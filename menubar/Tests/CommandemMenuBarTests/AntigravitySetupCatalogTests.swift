@@ -99,7 +99,7 @@ final class AntigravitySetupCatalogTests: XCTestCase {
         defer { ChatProviderModels.markAntigravityCatalogUnavailable() }
         XCTAssertTrue(ChatProviderModels.acceptAntigravityCatalog(Data(Self.wire().utf8)))
         var calls = 0
-        for target in [identity(profile: "other"), identity(provider: "local"), identity(provider: "codex")] {
+        for target in [identity(profile: "bad name"), identity(provider: "local"), identity(provider: "codex")] {
             let controller = AgentSetupController(identity: target, runner: { _, _, _ in
                 calls += 1
                 return .init(stdout: Self.wire(), exitCode: 0)

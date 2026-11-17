@@ -67,10 +67,10 @@ final class ProfileMenuBuilderTests: XCTestCase {
             row("codex", "default", "7d", pct: 97, limit: "at"),
         ], now: now, timeZone: utc)
         input.defaultAccounts = ["claude": "work"]
-        input.accounts = ["claude": ["default", "work"], "codex": ["default"], "gemini": ["default"]]
+        input.accounts = ["claude": ["default", "work"], "codex": ["default"], "gemini": ["default"], "antigravity": ["default"]]
         let rows = ProfileMenuBuilder.rows(input)
         XCTAssertEqual(rows.map(\.title), ["Alex", "", "Accounts", "Claude · work", "Codex · default",
-                                           "Gemini CLI · default", "Antigravity", "Limited-chat count is unknown; coverage incomplete", "", "Usage…", "Edit profile…", "Settings…"])
+                                           "Antigravity · default", "Gemini CLI · default", "Limited-chat count is unknown; coverage incomplete", "", "Usage…", "Edit profile…", "Settings…"])
         XCTAssertEqual(rows[0].kind, .header)
         let claude = rows[3]
         XCTAssertEqual(claude.detail, "week 81%")
@@ -79,8 +79,8 @@ final class ProfileMenuBuilderTests: XCTestCase {
         XCTAssertEqual(claude.submenu[0].detail, "week 12%", "each account shows its own headroom before a switch")
         XCTAssertEqual(claude.submenu[0].action, .setDefaultAccount(provider: "claude", account: "default"))
         XCTAssertEqual(rows[4].accessibilityLabel, "At limit. Codex, account default. Weekly 97 percent.")
-        XCTAssertFalse(rows[6].enabled)
-        XCTAssertTrue(rows[6].submenu.isEmpty)
+        XCTAssertTrue(rows[5].enabled, "named Antigravity profiles are switchable like the other providers")
+        XCTAssertFalse(rows[5].submenu.isEmpty)
         XCTAssertEqual(rows.last?.keyEquivalent, ",")
     }
 

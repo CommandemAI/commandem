@@ -29,10 +29,12 @@ func providerDocument(t *testing.T) map[string]any {
 
 func providerFixture() map[string]any {
 	return map[string]any{
-		"claude": map[string]any{"light": "123456", "dark": "ABCDEF"},
-		"codex":  map[string]any{"light": "555555", "dark": "BBBBBB"},
-		"gemini": map[string]any{"light": "234567", "dark": "BCDEF0"},
-		"other":  map[string]any{"light": "345678", "dark": "CDEF01"},
+		"claude":      map[string]any{"light": "123456", "dark": "ABCDEF"},
+		"codex":       map[string]any{"light": "555555", "dark": "BBBBBB"},
+		"gemini":      map[string]any{"light": "234567", "dark": "BCDEF0"},
+		"antigravity": map[string]any{"light": "456789", "dark": "DEF012"},
+		"copilot":     map[string]any{"light": "56789A", "dark": "EF0123"},
+		"other":       map[string]any{"light": "345678", "dark": "CDEF01"},
 	}
 }
 
@@ -65,8 +67,8 @@ func TestProviderIdentityTableIsFiniteAndKeepsUnchangedSeeds(t *testing.T) {
 		got = append(got, id)
 	}
 	sort.Strings(got)
-	if !reflect.DeepEqual(got, []string{"claude", "codex", "gemini", "other"}) {
-		t.Fatalf("provider identities = %v, want exactly claude/codex/gemini/other", got)
+	if !reflect.DeepEqual(got, []string{"antigravity", "claude", "codex", "copilot", "gemini", "other"}) {
+		t.Fatalf("provider identities = %v, want exactly claude/codex/gemini/antigravity/copilot/other", got)
 	}
 	for id, value := range raw {
 		pair, ok := value.(map[string]any)
@@ -88,13 +90,10 @@ func TestProviderIdentityTableIsFiniteAndKeepsUnchangedSeeds(t *testing.T) {
 			if id == "claude" && !((n>>16) > ((n>>8)&255) && ((n>>8)&255) > (n&255)) {
 				t.Errorf("Claude %s must be warm orange, got %s", appearance, hex)
 			}
-			if id == "codex" && ((n>>16) != ((n>>8)&255) || ((n>>8)&255) != (n&255)) {
-				t.Errorf("Codex %s must be neutral grey, got %s", appearance, hex)
-			}
 		}
 	}
 	for id, pairs := range map[string]map[string]string{
-		"gemini": {"light": "1BAF7A", "dark": "199E70"},
+		"gemini": {"light": "4285F4", "dark": "4285F4"},
 		"other":  {"light": "A6A49E", "dark": "6B6963"},
 	} {
 		pair, ok := raw[id].(map[string]any)
@@ -171,6 +170,7 @@ func TestProviderIdentityConsumersHaveNoPrivateHueCopies(t *testing.T) {
 		return string(b)
 	}
 	transcript := read("menubar/Sources/CommandemMenuBar/ChatTranscriptPalette.swift")
+	provider := read("menubar/Sources/CommandemMenuBar/ProviderIdentityPalette.swift")
 	usage := read("menubar/Sources/CommandemMenuBar/UsageDashboard.swift")
 	graph := read("menubar/Sources/CommandemMenuBar/SessionGraphView.swift")
 	for _, literal := range []string{"3987E5", "2A78D6", "D95926", "EB6834", "199E70", "1BAF7A"} {
@@ -180,8 +180,11 @@ func TestProviderIdentityConsumersHaveNoPrivateHueCopies(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(transcript, "DesignTokens.Provider.") {
-		t.Error("transcript does not consume generated provider pairs")
+	if !strings.Contains(provider, "DesignTokens.Provider.") || !strings.Contains(provider, "DesignTokens.ProviderGradient.") {
+		t.Error("shared provider adapter does not consume generated provider pairs and gradients")
+	}
+	if !strings.Contains(transcript, "ProviderIdentityPalette.solidSeed") {
+		t.Error("transcript does not consume the shared generated provider adapter")
 	}
 	if !strings.Contains(usage, "ProviderIdentityPalette") {
 		t.Error("Usage keeps a private provider palette instead of the shared adapter")

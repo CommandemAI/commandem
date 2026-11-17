@@ -42,12 +42,22 @@ object DesignTokens {
     object Provider {
         val claudeLight = Color(0xFF9F5034)
         val claudeDark = Color(0xFFD89573)
-        val codexLight = Color(0xFF4B4B4B)
-        val codexDark = Color(0xFFBFBFBF)
-        val geminiLight = Color(0xFF1BAF7A)
-        val geminiDark = Color(0xFF199E70)
+        val codexLight = Color(0xFF10A37F)
+        val codexDark = Color(0xFF10A37F)
+        val geminiLight = Color(0xFF4285F4)
+        val geminiDark = Color(0xFF4285F4)
+        val antigravityLight = Color(0xFF537FC4)
+        val antigravityDark = Color(0xFF537FC4)
+        val copilotLight = Color(0xFF8534F3)
+        val copilotDark = Color(0xFF8534F3)
         val otherLight = Color(0xFFA6A49E)
         val otherDark = Color(0xFF6B6963)
+    }
+
+    object ProviderGradient {
+        object Gemini {
+            val stopHexes = listOf("4285F4", "EA4335", "FBBC04", "34A853")
+        }
     }
 
     object Neutral {

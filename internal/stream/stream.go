@@ -19,6 +19,8 @@ import (
 	"io"
 	"net"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/contract"
 )
 
 // SchemaVersion is the format version emitted in the hello event.
@@ -143,7 +145,16 @@ func (e *Encoder) SnapshotFleet(projects any, offline bool, fleet any) {
 // empty, so an older consumer ignores the key and the wire format is
 // unchanged; no schema bump (the fleet_attention precedent).
 func (e *Encoder) SnapshotFull(projects any, offline bool, fleet, smartGroups any) {
+	e.SnapshotWithAvailability(projects, offline, fleet, smartGroups, nil)
+}
+
+// SnapshotWithAvailability adds only an observed source interruption. An absent
+// report preserves every legacy key/value; it does not claim completeness.
+func (e *Encoder) SnapshotWithAvailability(projects any, offline bool, fleet, smartGroups any, availability *contract.SourceAvailability) {
 	payload := map[string]any{"projects": projects}
+	if availability != nil {
+		payload["source_availability"] = availability
+	}
 	if offline {
 		payload["offline"] = true
 	}
@@ -176,7 +187,14 @@ func (e *Encoder) SnapshotFull(projects any, offline bool, fleet, smartGroups an
 // when zero -- zero pending review items is a real, meaningful count, not
 // an absent-field sentinel.
 func (e *Encoder) SnapshotWithReview(projects any, offline bool, fleet, smartGroups any, reviewTotal int) {
+	e.SnapshotWithReviewAndAvailability(projects, offline, fleet, smartGroups, reviewTotal, nil)
+}
+
+func (e *Encoder) SnapshotWithReviewAndAvailability(projects any, offline bool, fleet, smartGroups any, reviewTotal int, availability *contract.SourceAvailability) {
 	payload := map[string]any{"projects": projects, "review_total": reviewTotal}
+	if availability != nil {
+		payload["source_availability"] = availability
+	}
 	if offline {
 		payload["offline"] = true
 	}

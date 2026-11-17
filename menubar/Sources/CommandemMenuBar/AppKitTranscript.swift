@@ -121,6 +121,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
 
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
@@ -141,6 +142,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         s.accentName = accentName
         s.mediaRoot = mediaRoot
         s.mediaEpoch = TranscriptMedia.epochMatters(messages, root: mediaRoot) ? TranscriptMedia.epoch : 0
+        s.providerSeeds = providerPalette?.providerSeeds ?? .production
         _ = themeGeneration
         return s
     }

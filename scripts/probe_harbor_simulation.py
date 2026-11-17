@@ -100,17 +100,18 @@ cg=ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
 cg.CGMainDisplayID.restype=ctypes.c_uint32
 cg.CGDisplayIsAsleep.argtypes=[ctypes.c_uint32];cg.CGDisplayIsAsleep.restype=ctypes.c_uint32
 print('display_asleep',bool(cg.CGDisplayIsAsleep(cg.CGMainDisplayID())),flush=True)
+shutdown_module=module('harbor_probe_shutdown')
 with (parent/'app.log').open('xb') as log:
  argv=[str(app)]
  if args.theme:argv += ["-commandem.appearanceMode",args.theme,"-commandem.toolbarStyle","underline"]
- p=subprocess.Popen(argv,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
- try:
+ def receive_owned(p, cancellation):
   deadline=time.monotonic()+300
   if args.theme:
    capture=module('capture_family_media')
    capture.expected_for_theme=lambda theme:tuple('harbor-coordination-'+n+'-'+theme for n in ('plan-before-display','plan','build','review'))
    ordinal,last=1,None
    while p.poll() is None:
+    cancellation.check()
     if time.monotonic()>deadline:raise subprocess.TimeoutExpired(argv,300)
     try:
      request=capture.request_image(root/'coordination-captures',p,last,ordinal,deadline,log,args.theme,args.readiness_only)
@@ -122,22 +123,31 @@ with (parent/'app.log').open('xb') as log:
      (root/'coordination-captures/CAPTURE_ACK.json').write_text(json.dumps(ack))
     if request is not None:last,ordinal=request,ordinal+1
     time.sleep(0.05)
-   rc=p.wait(timeout=5)
-  else:rc=p.wait(timeout=300)
- except subprocess.TimeoutExpired:
-  os.killpg(p.pid,signal.SIGTERM)
-  try:rc=p.wait(timeout=5)
-  except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);rc=p.wait(timeout=5)
-  print('PARENT_TIMEOUT',flush=True)
+   p.wait(timeout=5)
+  else:
+   while p.poll() is None:
+    cancellation.check()
+    left=deadline-time.monotonic()
+    if left<=0:raise subprocess.TimeoutExpired(argv,300)
+    try:p.wait(timeout=min(0.2,left))
+    except subprocess.TimeoutExpired:pass
+ outcome=shutdown_module._run_owned_app(
+  lambda:subprocess.Popen(argv,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True),
+  receive_owned)
+ p,cleanup,cancellation=outcome['child'],outcome['retirement'],outcome['cancellation']
+ probe_error=outcome['error']
+ rc=cleanup['app_exit']
+ (parent/'APP_RETIREMENT.json').write_text(json.dumps(cleanup,indent=2))
+ if probe_error:print('PARENT_FAILURE '+probe_error,flush=True)
 result=root/'SIMULATION_RESULT.json'
 print('app_exit',rc,flush=True)
 if result.exists():
  shutil.copyfile(result,parent/'SIMULATION_RESULT.json');(parent/'SIMULATION_RESULT.json').chmod(0o600)
  print(result.read_text(),flush=True)
 else:print('No simulation result; app.log retained.',flush=True)
-shutdown_module=module('harbor_probe_shutdown')
-shutdown=shutdown_module.observe_shutdown(root,p.pid)
+shutdown=shutdown_module.observe_shutdown(root,p.pid if p is not None else None)
 (parent/'SHUTDOWN_RESULT.json').write_text(json.dumps(shutdown,indent=2))
+cancellation.restore_after_closure(app_closed=cleanup['app_process_closed'],group_clear=shutdown['passed'])
 owned=shutdown['remaining']
 (parent/'remaining-processes.txt').write_text('\n'.join(json.dumps(row,sort_keys=True) for row in owned))
 print('remaining owned rows',len(owned),flush=True)
@@ -145,7 +155,17 @@ simulation,simulation_error=None,None
 if result.exists():
  try:simulation=json.loads(result.read_text())
  except (OSError,ValueError) as error:simulation_error='actual simulation result could not be read: '+str(error)
-verdict=shutdown_module.probe_verdict(rc,simulation,shutdown,simulation_error=simulation_error)
+focus=shutdown_module._capture_focus(root) if args.theme and not args.readiness_only else None
+if focus is not None:
+ (parent/'FOCUS_RESULT.json').write_text(json.dumps(focus,indent=2))
+ if not focus['passed']:
+  probe_error=(probe_error+'; ' if probe_error else '')+'; '.join(focus['errors'])
+if probe_error:
+ simulation_error=(simulation_error+'; ' if simulation_error else '')+probe_error
+verdict=shutdown_module.probe_verdict(rc,simulation,shutdown,simulation_error=simulation_error,cancellation=cancellation)
+cleanup['cancellation']=verdict['cancellation']
+verdict['app_retirement']=cleanup
+verdict['focus']=focus
 (parent/'PROBE_RESULT.json').write_text(json.dumps(verdict,indent=2))
 if verdict['error']:print('probe_error',verdict['error'],flush=True)
 raise SystemExit(0 if verdict['passed'] else 1)

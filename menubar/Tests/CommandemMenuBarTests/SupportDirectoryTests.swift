@@ -2,16 +2,66 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class SupportDirectoryTests: XCTestCase {
+    private struct RootCases: Decodable {
+        let schema_version: Int
+        let cases: [RootCase]
+    }
+
+    private struct RootCase: Decodable {
+        let name: String
+        let environment: [String: String]
+        let expected: String
+    }
+
     private let base = URL(fileURLWithPath: "/fixture/Application Support", isDirectory: true)
 
     private func resolve(_ env: [String: String]) -> URL {
         CommandemSupportDir.resolve(environment: env, applicationSupport: base)
     }
 
+    @MainActor
+    func testSupportRootPrecedenceMatchesSharedGoContract() throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let table = try JSONDecoder().decode(RootCases.self, from: Data(contentsOf:
+            repository.appendingPathComponent("contract/support-root-cases.json")))
+        XCTAssertEqual(table.schema_version, 1)
+        XCTAssertFalse(table.cases.isEmpty)
+        let root = "/fixture/support-root-table"
+        let home = root + "/home"
+        let applicationSupport = URL(fileURLWithPath: home + "/Library/Application Support", isDirectory: true)
+        let defaultRoot = applicationSupport.appendingPathComponent("commandem").path
+        func expand(_ value: String) -> String {
+            value.replacingOccurrences(of: "$ROOT", with: root)
+                .replacingOccurrences(of: "$DEFAULT", with: defaultRoot)
+        }
+        for row in table.cases {
+            var environment = ["HOME": home]
+            for (key, value) in row.environment { environment[key] = expand(value) }
+            let expected = expand(row.expected)
+            XCTAssertEqual(CommandemSupportDir.resolve(environment: environment,
+                applicationSupport: applicationSupport).path, expected, row.name + ": app resolver")
+            XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: environment, home: home),
+                expected, row.name + ": recovery authority")
+        }
+    }
+
     func testNarrowSupportOverrideWinsOverBothHomeAliases() {
         XCTAssertEqual(resolve(["COMMANDEM_SUPPORT_DIR": "/fixture/narrow", "POLARIS_SUPPORT_DIR": "/fixture/legacy",
                                 "COMMANDEM_HOME": "/fixture/home", "POLARIS_HOME": "/fixture/old-home"]).path, "/fixture/narrow")
         XCTAssertEqual(resolve(["POLARIS_SUPPORT_DIR": "/fixture/legacy", "COMMANDEM_HOME": "/fixture/home"]).path, "/fixture/legacy")
+    }
+
+    @MainActor
+    func testSupportRootsRetainPrivatePrefixesWithoutFilesystemResolution() {
+        for root in ["/private/tmp", "/private/var"] {
+            let environment = ["COMMANDEM_SUPPORT_DIR": root + "/a/../."]
+            XCTAssertEqual(resolve(environment).path, root)
+            XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: environment), root)
+            XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: ["HOME": root]),
+                           root + "/Library/Application Support/commandem")
+        }
     }
 
     func testBlankCanonicalValuesFallThroughLikeGoHomeOverride() {

@@ -58,6 +58,35 @@ per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
 hook instead — Commercial ToS bars reverse-engineering its internal
 protocol, so no SDK).
 
+### Swift (menubar app) dependency: Sparkle 2
+
+- `https://github.com/sparkle-project/Sparkle`, product `Sparkle`, pinned
+  **exact `2.10.1`** in `menubar/Package.swift` (2.10.1 is the latest stable
+  2.x, released 2026-10-25; 2.10.0-beta.1 is a prerelease and is not used).
+  Exact, not `from:`, because the updater downloads and installs code: moving
+  the version is a reviewed change, never a side effect of `swift package
+  resolve`.
+- Why stdlib cannot meet it: the packaged app is distributed outside the Mac
+  App Store (Developer ID, notarised) and needs an update channel that
+  verifies what it installs. That means EdDSA signature verification of the
+  archive against a key in the app's Info.plist, a sandbox-aware installer
+  that replaces a running bundle and relaunches it, and a consent flow. Those
+  are the "do not hand-roll update and crypto code" cases the doctrine allows
+  (the same reasoning as SwiftTerm and webpush).
+- Owner decision, 2026-11-16: "Yes, add Sparkle; host the feed and downloads
+  on my own site." The feed and archives are hosted by the owner; nothing
+  here uploads or publishes.
+- Off unless packaged: the updater is created only when Info.plist carries
+  both `SUFeedURL` and `SUPublicEDKey`. `menubar/build.sh` never writes them;
+  `scripts/package-app.sh` does, from `COMMANDEM_APPCAST_URL` and
+  `COMMANDEM_SPARKLE_PUBLIC_KEY`. Developer builds embed the framework (the
+  binary links it) but run no updater, no check and show no menu item.
+- Licence: MIT. Sparkle's `LICENSE` file is in the package checkout at
+  `menubar/.build/checkouts/Sparkle/LICENSE` (it also lists the bundled
+  third-party notices, e.g. bsdiff, ed25519, SUSignatureVerifier helpers).
+  A packaged release must carry that notice; the framework in
+  `Contents/Frameworks/Sparkle.framework` does not include it by itself.
+
 ## Migration trigger status
 
 Triggers this doc set, and where they actually stand (kept honest so

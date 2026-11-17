@@ -124,6 +124,7 @@ COMMANDEM_CHAT_PERSONA=<slug> commandem chat <pat>  # per-tab agent PERSONA (the
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
+commandem announce --history --archived # also list archived (never deleted) note records, content-free
                               #   Legacy address/session/turn metadata stays
                               #   unknown; liveness/delivery are not verified.
 commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox

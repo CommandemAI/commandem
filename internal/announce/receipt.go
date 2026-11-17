@@ -271,8 +271,9 @@ func WriteReceipt(r Receipt) error {
 		return err
 	}
 	_ = os.Chmod(ReceiptDir(), 0o700)
-	pruneReceipts(maxReceipts)
-	return nil
+	// The receipt itself is durable by here; a failed archive of an older
+	// receipt keeps that receipt live (cap exceeded) and is reported by name.
+	return pruneReceipts(maxReceipts)
 }
 
 // ReceiptExists is the replay seam: only a valid, bounded receipt suppresses
@@ -365,15 +366,32 @@ func ReceiptSummary(r Receipt) string {
 	}
 }
 
-func pruneReceipts(keep int) {
+// pruneReceipts archives every receipt beyond keep (newest kept) and only then
+// removes it. A receipt whose archive append fails stays live; the first such
+// failure is returned as a *ArchiveError after the rest are processed.
+func pruneReceipts(keep int) error {
 	if keep <= 0 {
-		return
+		return nil
 	}
 	receipts, err := ListReceipts(0)
 	if err != nil || len(receipts) <= keep {
-		return
+		return nil
 	}
+	var first error
+	now := time.Now()
 	for _, r := range receipts[keep:] {
-		_ = os.Remove(receiptPath(r.ID))
+		p := receiptPath(r.ID)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if err := archiveRaw(ArchiveReceipts, r.ID, ArchivePruned, raw, now); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		_ = os.Remove(p)
 	}
+	return first
 }

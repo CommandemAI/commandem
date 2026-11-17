@@ -35,7 +35,7 @@ final class InboxOutsideGroupingReceivingTests: XCTestCase {
             ["name": "Orphan-workbench", "working_dir": "/fixture/worktrees/Orphan-workbench", "tags": ["agent-worktree"]],
         ]
         let data = try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": false, "projects": projects])
-        CommandemStream(model: model).handle(line: data)
+        CommandemStream(model: model, diagnosticsSink: { _ in }).handle(line: data)
         model.needsYouStore.source = .next([
             .init(id: "group:a", source: "fixture", kind: "attention", project: "Alpha", reason: "Check the local fixture"),
             .init(id: "group:b1", source: "fixture", kind: "attention", project: "Bravo", reason: "Choose the next task"),

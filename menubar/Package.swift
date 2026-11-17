@@ -39,7 +39,12 @@ let package = Package(
         // manifest uses the local CodeEditSymbols compatibility target and
         // omits dependency-only SwiftLint; see vendor/CodeEditSourceEditor.
         .package(path: "vendor/CodeEditSourceEditor"),
-        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0")
+        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),
+        // Sparkle 2: signed, verified auto-update for the packaged (Developer
+        // ID, non-App-Store) app. Pinned EXACT: the updater installs code, so
+        // a version change is reviewed on purpose, never picked up by a
+        // resolve. See docs/dependencies-and-migrations.md.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
     ],
     targets: [
         .target(
@@ -83,6 +88,7 @@ let package = Package(
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
                 .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sources/CommandemMenuBar"
         ),

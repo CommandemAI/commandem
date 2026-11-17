@@ -286,7 +286,7 @@ final class SnapshotTests: XCTestCase {
         // each state and the Settings control, light and dark.
         expected += Snapshot.privacyRedesignSnapshotNames
 #if DEBUG
-        expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png"]
+        expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png", "26j-antigravity-account-profile-light.png", "26j-antigravity-account-profile-dark.png"]
 #endif
         // The chat look's cases: thinking timeline (streaming, settled), saved steps (collapsed, expanded,
         // failures), the exchange hairline per look, and the agent-start row, each dark and light.

@@ -106,8 +106,13 @@ final class AgentIconColourReceivingTests: XCTestCase {
             try withHost(dark: dark, level: level, items: providers) { _, _, bar, ground, accent in
                 let palette = TranscriptPalette.current(dark: dark)
                 for item in self.providers {
-                    let chip = try XCTUnwrap(bar.chipView(for: item.id)), tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
+                    let chip = try XCTUnwrap(bar.chipView(for: item.id))
                     let bg = self.backdrop(selected: item.id == 0, ground: ground, accent: accent)
+                    if AgentIconKind.resolve(item.agent) == .gemini {
+                        try self.assertNativeGradient(chip, background: bg, dark: dark, level: level, accent: accent, selected: item.id == 0)
+                        continue
+                    }
+                    let tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
                     let actual = self.painted(tint, on: bg)
                     let expected = legible(palette.color(palette.agent(named: AgentIconKind.resolve(item.agent).rawValue)), on: bg, min: 3)
                     XCTAssertLessThan(self.distance(actual, expected), 0.025,
@@ -119,12 +124,114 @@ final class AgentIconColourReceivingTests: XCTestCase {
         } }
     }
 
-    func testCalmAndOffKeepActualNativeMarksNeutral() throws {
+    // Hue-family assay after the existing lightness fitter, never raw RGB
+    // equality. Fully opaque pixels also retain the original >=3 contrast gate.
+    private func gradientPixels(_ image: NSImage) throws -> [NSColor] {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+        guard bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
+              bitmap.pixelsWide <= 128, bitmap.pixelsHigh <= 128 else { throw Invalid.glyph }
+        return try ProviderRasterReceivingPixels.colors(bitmap, alpha: 0.995)
+    }
+    private func hue(_ color: NSColor) -> CGFloat? {
+        let c = TranscriptContrast.rgb(color), top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b))
+        let delta = top - low
+        guard delta > 0.08 else { return nil }
+        let sector: CGFloat
+        if top == c.r { sector = (c.g - c.b) / delta }
+        else if top == c.g { sector = (c.b - c.r) / delta + 2 }
+        else { sector = (c.r - c.g) / delta + 4 }
+        let value = sector * 60
+        return value < 0 ? value + 360 : value
+    }
+    private func containsFourHueFamilies(_ pixels: [NSColor], references: [NSColor]) -> Bool {
+        let hues = pixels.compactMap(hue)
+        return references.allSatisfy { color in
+            guard let target = hue(color) else { return false }
+            return hues.contains { actual in let d = abs(actual - target); return min(d, 360 - d) <= 12 }
+        }
+    }
+    private func referenceGradient(_ colors: [NSColor]) -> NSImage {
+        NSImage(size: NSSize(width: 32, height: 16), flipped: false) { rect in
+            NSGradient(colors: colors)?.draw(in: rect, angle: 0)
+            return true
+        }
+    }
+    private func assertNativeGradient(_ chip: ChatTabChipView, background: NSColor, dark: Bool,
+                                      level: ChatColourLevel, accent: NSColor, selected: Bool) throws {
+        let identity = try identityView(chip), image = try XCTUnwrap(identity.image)
+        let stops = try ["4285F4", "EA4335", "FBBC04", "34A853"].map { try XCTUnwrap(NSColor(hex: $0)) }
+            .map { legible($0, on: background, min: 3) }
+        let known = try gradientPixels(referenceGradient(stops))
+        let solid = try gradientPixels(referenceGradient([stops[0], stops[0]]))
+        guard containsFourHueFamilies(known, references: stops), !containsFourHueFamilies(solid, references: stops) else {
+            XCTFail("INSTRUMENT_INVALID: independent four-stop and solid controls must discriminate")
+            throw Invalid.glyph
+        }
+        XCTAssertNil(identity.contentTintColor, "A template tint would flatten the prepared gradient")
+        XCTAssertFalse(image.isTemplate)
+        let pixels = try gradientPixels(image)
+        XCTAssertGreaterThan(pixels.count, 4, "Actual cached glyph must deliver opaque ink")
+        XCTAssertTrue(containsFourHueFamilies(pixels, references: stops), "Actual native cached glyph must deliver all four fitted hue families")
+        // The minimum is equivalent to requiring every admitted opaque pixel
+        // to reach3, while one failure retains the actual cause instead of
+        // thousands of duplicate per-pixel assertion lines.
+        let measured = pixels.map { (color: $0, ratio: TranscriptContrast.ratio($0, background)) }
+        let worst = try XCTUnwrap(measured.min { $0.ratio < $1.ratio })
+        let nonFinite = measured.filter { !$0.ratio.isFinite }.count
+        let bad = measured.filter { !$0.ratio.isFinite || $0.ratio < 3 }.count
+        func rgba(_ color: NSColor) -> [CGFloat] {
+            let value = TranscriptContrast.rgb(color)
+            return [value.r, value.g, value.b, color.alphaComponent]
+        }
+        let repSpace = (image.representations.first as? NSBitmapImageRep)?.colorSpaceName.rawValue ?? "not-bitmap"
+        print("NATIVE_GRADIENT_CONTRAST dark=\(dark) level=\(level.rawValue) selected=\(selected) opaque=\(pixels.count) bad=\(bad) nonfinite=\(nonFinite) min=\(worst.ratio) ground=\(rgba(background)) worst=\(rgba(worst.color)) fittedStops=\(stops.map(rgba)) repSpace=\(repSpace)")
+        XCTAssertEqual(nonFinite, 0, "Every admitted opaque pixel must have a finite contrast")
+        XCTAssertGreaterThanOrEqual(worst.ratio, 3,
+            "Every admitted opaque gradient pixel must reach3; bad=\(bad)/\(pixels.count)")
+        let table = AgentIconColours.resolve(level: level, style: .glass, dark: dark, accent: accent)
+        XCTAssertTrue(image === table.gradientImage(for: .gemini, selected: selected),
+                      "Actual native image must belong to the bounded shared table")
+    }
+
+    func testGeminiSelectionAndOffReuseCachedImagesAndMountedChip() throws {
+        let items: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "Claude", agent: "claude", busy: false),
+            .init(id: 1, title: "Gemini", agent: "gemini", busy: false),
+        ]
+        try withHost(dark: false, level: .balanced, items: items) { host, _, bar, ground, accent in
+            let chip = try XCTUnwrap(bar.chipView(for: 1)), identity = try self.identityView(chip)
+            let original = try XCTUnwrap(identity.image)
+            let count = AgentIconImages.gradientCreationCountForTesting
+            for (level, selected) in [(ChatColourLevel.balanced, 1), (.off, 0), (.balanced, 0), (.balanced, 1), (.balanced, 0)] {
+                self.applyColours(bar, items: items, selected: selected, level: level, accent: accent, dark: false)
+                host.layoutSubtreeIfNeeded()
+                XCTAssertTrue(bar.chipView(for: 1) === chip)
+                XCTAssertTrue(try self.identityView(chip) === identity)
+                let table = AgentIconColours.resolve(level: level, style: .glass, dark: false, accent: accent)
+                if level == .off {
+                    XCTAssertTrue(identity.image === AgentIconImages.image(for: .gemini))
+                    XCTAssertNotNil(identity.contentTintColor)
+                } else {
+                    XCTAssertTrue(identity.image === table.gradientImage(for: .gemini, selected: selected == 1))
+                    XCTAssertNil(identity.contentTintColor)
+                    try self.assertNativeGradient(chip,
+                        background: self.backdrop(selected: selected == 1, ground: ground, accent: accent),
+                        dark: false, level: level, accent: accent, selected: selected == 1)
+                    if selected == 0 { XCTAssertTrue(identity.image === original) }
+                }
+            }
+            XCTAssertEqual(AgentIconImages.gradientCreationCountForTesting, count,
+                           "Selection/Off changes reuse the warmed two-image table")
+        }
+    }
+
+    func testOffAndAllCalmMarksStayNeutralIncludingGemini() throws {
         for dark in [false, true] { for level in [ChatColourLevel.calm, .off] {
             try withHost(dark: dark, level: level, items: providers) { _, _, bar, ground, accent in
                 for item in self.providers {
-                    let chip = try XCTUnwrap(bar.chipView(for: item.id)), tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
+                    let chip = try XCTUnwrap(bar.chipView(for: item.id))
                     let bg = self.backdrop(selected: item.id == 0, ground: ground, accent: accent)
+                    let tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
                     let neutral = self.painted(NSColor.secondaryLabelColor, on: bg)
                     let expected = legible(neutral, on: bg, min: 3)
                     XCTAssertLessThan(self.distance(self.painted(tint, on: bg), expected), 0.025)
