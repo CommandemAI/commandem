@@ -36,4 +36,10 @@ final class AgentPlanCardTests: XCTestCase {
         XCTAssertEqual(AgentPlanCard.decodePlan(#"{"run": {"run_id": "r1"}}"#), "")
         XCTAssertNil(AgentPlanCard.decodePlan("not json"))
     }
+
+    // Return in the pane's "Ask the agent to..." field must never approve a
+    // run that writes files.
+    func testApproveIsNotTheDefaultAction() {
+        XCTAssertNil(AgentPlanCard.approveShortcut)
+    }
 }

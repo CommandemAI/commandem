@@ -47,7 +47,8 @@ struct PlanReviewFacts: Equatable {
         }
         if let originSignal, !originSignal.isEmpty {
             let words = originSignal.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
-            return "Started by automation reacting to \(words)"
+            // origin_signal can be set by hand, so claim only the signal.
+            return "Started with signal \(words)"
         }
         if let kind, kind == "conduct" || kind == "orchestrate" {
             return "Started by \(kind == "conduct" ? "a" : "an") \(kind) run across projects"
@@ -120,13 +121,30 @@ struct PlanReviewFacts: Equatable {
             lines.append("Files named by the plan: \(shown)\(more)")
         }
         lines.append("On approval: runs with write permission on an isolated branch you review and merge")
-        if let enforcedBy, !enforcedBy.isEmpty, enforcedBy != "unknown" {
-            lines.append("Limits enforced by: \(enforcedBy)")
+        if let enforcedBy, !enforcedBy.isEmpty {
+            let known = LaunchEnforcedByVocab(rawValue: enforcedBy)
+            if known != LaunchEnforcedByVocab.unknown {
+                lines.append("Limits enforced by: \(Self.enforcedByLabel(known, raw: enforcedBy))")
+            }
         }
         lines.append(tokens > 0
             ? "Cost: No estimate for the run. Planning used \(Self.tokenText(tokens)) tokens"
             : "Cost: No estimate")
         return lines
+    }
+
+    /// Plain words for a `launch_enforced_by` value; a value this build does
+    /// not know is shown as Go sent it.
+    static func enforcedByLabel(_ value: LaunchEnforcedByVocab?, raw: String) -> String {
+        guard let value else { return raw }
+        switch value {
+        case .kernelSandbox: return "the operating system sandbox"
+        case .agentSandbox: return "the agent's own sandbox"
+        case .denyList: return "the tool deny list"
+        case .runCap: return "a run cap"
+        case .none: return "nothing (no enforcement)"
+        case .unknown: return raw
+        }
     }
 
     static func tokenText(_ n: Int64) -> String {
@@ -268,7 +286,9 @@ enum PlanRefusal {
     static func explain(_ raw: String) -> (sentence: String, known: Bool) {
         let r = raw.lowercased()
         // verbs.go:1994 and :2000, agentq.go:263 (worktree creation failed)
-        if r.contains("isolated worktree") {
+        // The colon keeps the success line ("executing in isolated worktree
+        // <dir>") from ever matching.
+        if r.contains("isolated worktree:") {
             return ("Could not start: the isolated branch could not be created. Discard this plan, or retry from the terminal with --in-place.", true)
         }
         // verbs.go:1949 (stale revision)
@@ -277,11 +297,17 @@ enum PlanRefusal {
         }
         // verbs.go:1670 (project checks failing)
         if r.contains("has failing checks") {
-            return ("Could not start: this project has failing checks. Fix them, then approve again.", true)
+            return ("Could not start: this project has failing checks. Fix them, then approve again. From the terminal, approve with --force to start anyway.", true)
         }
         // verbs.go:1981 (claim refused)
-        if r.contains("approval claim refused") {
+        // Go wraps several failures in "approval claim refused"
+        // (internal/agents/plan_discard.go:20-28); only the claim cases get
+        // the claim sentence, a busy store gets its own, the rest stay raw.
+        if r.contains("plan already approved") || r.contains("already claimed by another runner") {
             return ("Could not start: this plan was already claimed by another approval. Reload the stored plan.", true)
+        }
+        if r.contains("store lock unavailable") {
+            return ("Could not start: Commandem was busy; try again.", true)
         }
         // verbs.go:1968
         if r.contains("caller identity is unavailable") {
