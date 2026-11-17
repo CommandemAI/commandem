@@ -789,7 +789,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             let route = (textView as? TranscriptTextView)?.linkOpenRoute
             if let taken = TranscriptLinkRouter.relativeLink(url, openPath: actions?.openFile,
                                                              flash: actions?.flash ?? route?.flash,
-                                                             projectRoots: route?.projectRoots) { return taken }
+                                                             projectRoots: route?.ownProjectRoots) { return taken }
             return TranscriptLinkRouter.activate(url, openPath: actions?.openFile,
                 flash: actions?.flash ?? (textView as? TranscriptTextView)?.linkOpenRoute?.flash)
         }

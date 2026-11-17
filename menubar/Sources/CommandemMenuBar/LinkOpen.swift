@@ -934,6 +934,13 @@ enum LinkOpen {
         return all.filter { $0.name == project }.map(\.dir) + all.filter { $0.name != project }.map(\.dir)
     }
 
+    /// Only the clicked chat's own project folder (a relative link must never reach into another project).
+    @MainActor
+    static func ownProjectRoots(model: CommandemModel, project: String) -> [String] {
+        model.projects.filter { $0.name == project }.prefix(1)
+            .map { ($0.workingDir as NSString).expandingTildeInPath }.filter { !$0.isEmpty }
+    }
+
     // MARK: Route + perform
 
     /// How a menu choice reaches the pane that owns the click. Built by the
@@ -943,6 +950,9 @@ enum LinkOpen {
         var openFile: (String, Choice?) -> Void
         var projectRoots: () -> [String]
         var flash: ((String) -> Void)? = nil
+        /// The clicked chat's own project folder only: the sole roots a relative link may resolve against.
+        /// nil (a surface with no chat) means a relative link has nothing to resolve against.
+        var ownProjectRoots: (() -> [String])? = nil
     }
 
     /// The lister every on-demand menu path reads. Replaceable in tests, which

@@ -2581,7 +2581,8 @@ extension ChatPaneView {
                                       paneKey: chatNamespace, choice: choice, modifiers: [])
                 },
                 projectRoots: { LinkOpen.projectRoots(model: model, first: project) },
-                flash: { model.flash($0) }))
+                flash: { model.flash($0) },
+                ownProjectRoots: { LinkOpen.ownProjectRoots(model: model, project: project) }))
     }
 
     /// Select the sender's tab (the card header link). Same pane or another
