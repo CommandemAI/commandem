@@ -78,6 +78,19 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "\"right\":\"claude-opus\""), // Replay fixture compares two actual provider-model configurations.
         ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
         ("Snapshot.swift", "reminder from claude-swiftsmall (m-ad137ec2)"), // Owned-reminder inbox fixture: free-form text an agent wrote into a real reminder's detail field (D6/t-54617d52), not selected-agent display copy.
+        ("AgentAutonomySnapshots.swift", "5. How much agents may do on their own (Claude)"), // snapshot fixture text.
+        ("ChatModelBulkSnapshots.swift", "Claude"), // snapshot fixture text.
+        ("ChatModelBulkSnapshots.swift", "Opus is now used by 5 Claude chats and by new Claude chats."), // snapshot fixture text.
+        ("ChatModelBulkSnapshots.swift", "Opus is now used by 4 Claude chats; 2 skipped because their account does not list it."), // snapshot fixture text.
+        ("EditorLanguageSnapshots.swift", "id = \"claude\""), // snapshot fixture text.
+        ("LimitSettingsSnapshots.swift", "Claude"), // snapshot fixture text.
+        ("RelaunchDialogSnapshots.swift", "Textem \\u{00B7} Claude"), // snapshot fixture text.
+        ("RelaunchDialogSnapshots.swift", "Pathem \\u{00B7} Claude"), // snapshot fixture text.
+        ("Snapshot.swift", "Claude style. Which of these matches what you see?"), // snapshot fixture text.
+        ("Snapshot.swift", "Claude style: the parser moved into its own package."), // snapshot fixture text.
+        ("Snapshot.swift", "Its CLAUDE.md is from that repository, not from you."), // instruction file name.
+        ("Snapshot.swift", "CLAUDE.md changed in Commandem (your commit a1b2c3d)."), // instruction file name.
+        ("Snapshot.swift", "A Claude memory file changed while the chat in Textem was open."), // snapshot fixture text.
         ("Snapshot.swift", "\"description\": \"A blank starting point with the core toolset.\""), // Agent Builder's Managed Agents export-preview fixture -- real JSON captured against the real CLI (U2 follow-up); the model id inside is a wire identifier, not copy.
         ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land.\","), // Agent Builder's Deploy-preview fixture (the CLI's own literal dry-run stdout for the code-reviewer persona), real JSON captured against the real CLI.
         ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land: reads the full diff,"), // Same Deploy-preview fixture family, the longest-content variant (58p's taller sibling).
@@ -160,6 +173,25 @@ final class AgentCopyGuardTests: XCTestCase {
                                        file: "SeededDemoWorkspace.swift").isEmpty)
         XCTAssertFalse(Self.violations(#"Text("CLAUDE_CONFIG_DIR makes Claude reply")"#,
                                        file: "SeededDemoWorkspace.swift").isEmpty)
+    }
+
+    /// Batch 29 fixture exceptions stay narrow: each allows its own fixture
+    /// sentence only, so new product copy naming Claude in the same files
+    /// (or the routed Settings line written back as a literal) still fails.
+    func testFixtureExceptionsDoNotPermitProductCopy() {
+        XCTAssertFalse(Self.violations(#"Text("Applies to new chats of Claude only.")"#,
+                                       file: "SettingsWindow.swift").isEmpty)
+        XCTAssertTrue(Self.violations(#"Text("Applies to new chats of \(ChatAgentPrefs.label("claude")) only.")"#,
+                                      file: "SettingsWindow.swift").isEmpty)
+        for file in ["ChatModelBulkSnapshots.swift", "LimitSettingsSnapshots.swift",
+                     "RelaunchDialogSnapshots.swift", "AgentAutonomySnapshots.swift",
+                     "EditorLanguageSnapshots.swift", "Snapshot.swift"] {
+            XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#, file: file).isEmpty, file)
+        }
+        XCTAssertTrue(Self.violations(#"BulkStatusLine(text: "Opus is now used by 5 Claude chats and by new Claude chats.")"#,
+                                      file: "ChatModelBulkSnapshots.swift").isEmpty)
+        XCTAssertTrue(Self.violations(#"chat("b2", "Textem \u{00B7} Claude", .busy(.queued))"#,
+                                      file: "RelaunchDialogSnapshots.swift").isEmpty)
     }
 
     func testNoHardcodedAgentCopy() throws {
