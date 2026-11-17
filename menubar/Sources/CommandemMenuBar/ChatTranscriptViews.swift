@@ -773,7 +773,8 @@ struct ChatMessageRow: View, Equatable {
                             .modifier(UserFillModifier(look: rowLook, colour: userColour))
                     } else {
                         MarkdownText(text: (isLong && !toolExpanded) ? shown
-                                        : InferredOptionChips.rewrite(shown, role: role),
+                                        : InferredSectionTitles.rewrite(
+                                            InferredOptionChips.rewrite(shown, role: role), role: role),
                                      scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) },
                                      options: ChatOptionActions(

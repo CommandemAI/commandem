@@ -1298,6 +1298,34 @@ enum Snapshot {
         }
     }
 
+    /// Uniform chat formatting: a Codex-style message whose sections are plain
+    /// "Title:" lines gets the same heading as Claude's "##" sections; key:
+    /// value lines and a lone "Next:" stay prose. Light and dark.
+    static func renderInferredSectionTitlesSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "## Summary\n\nClaude style: the parser moved into its own package.\n\n## Verification\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Summary:\n\nCodex style: the parser moved into its own package.\n\nVerification:\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Status: passed\nBranch: main\nCommit: abc123\n\nNext:\n\nKey value lines and a lone label stay prose."),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            shot("inferred-titles-\(suffix)", into: dir, size: CGSize(width: 560, height: 520)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 500)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -2309,8 +2337,13 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-titles" {
+            renderInferredSectionTitlesSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
+        renderInferredSectionTitlesSample(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {

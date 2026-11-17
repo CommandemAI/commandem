@@ -865,7 +865,8 @@ enum TranscriptDoc {
             // Document-build time, pure, committed messages only; folded
             // previews are left alone.
             let shown = folded ? ChatMessageRow.foldedPreview(displayText)
-                : InferredOptionChips.rewrite(displayText, role: m.role)
+                : InferredSectionTitles.rewrite(
+                    InferredOptionChips.rewrite(displayText, role: m.role), role: m.role)
             // Build the body separately so the bubble + alignment can be
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
