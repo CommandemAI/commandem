@@ -51,6 +51,9 @@ final class ProviderGlyphRasterTests: XCTestCase {
         XCTAssertEqual(AgentIconImages.gradientFitOperationCountForTesting, fitted, "Repeated cached drawing must perform no pixel fitting")
         let off = ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
                                            background: palette.background)
+        XCTAssertTrue(off === ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
+                                                      background: palette.background),
+                      "An immediate lookup with the same inputs reuses the cached bitmap")
         let offBitmap = try XCTUnwrap(off.representations.first as? NSBitmapImageRep)
         XCTAssertNotNil(try singleInk(reference([102, 102, 102, 255])), "Known gray single ink is admitted")
         XCTAssertNotNil(try singleInk(reference([255, 0, 0, 255])), "Single ink is independent of hue")
@@ -70,8 +73,43 @@ final class ProviderGlyphRasterTests: XCTestCase {
         }
         XCTAssertNotNil(try singleInk(offBitmap))
         XCTAssertFalse(off === image, "Off never reuses a provider gradient")
-        XCTAssertTrue(off === ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
-                                                      background: palette.background))
+
+        // Cache lifetime is bounded, not process-long identity. Explicit sRGB
+        // neutral/grounds remove dynamic appearance from this eviction control.
+        let fixedNeutral = NSColor(srgbRed: 0.4, green: 0.4, blue: 0.4, alpha: 1)
+        let retained = ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
+            background: .white, neutral: fixedNeutral)
+        XCTAssertTrue(retained === ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
+            background: .white, neutral: fixedNeutral), "Healthy immediate identity control")
+        var groundKeys = Set<[CGFloat]>()
+        for index in 0..<65 {
+            let ground = NSColor(srgbRed: CGFloat(index + 16) / 255,
+                green: 64.0 / 255, blue: 160.0 / 255, alpha: 1)
+            // Match the actual cache's rgba conversion; fitted Off ink can
+            // coincide, but the supplied background remains part of its key.
+            let rgb = TranscriptContrast.rgb(ground)
+            groundKeys.insert([rgb.r, rgb.g, rgb.b, ground.alphaComponent])
+            _ = ProviderGlyphPaint.image(for: .local, palette: palette, level: .off,
+                background: ground, neutral: fixedNeutral)
+            XCTAssertLessThanOrEqual(ProviderGlyphPaint.cacheCountForTesting, 64)
+        }
+        XCTAssertEqual(groundKeys.count, 65, "All 65 actual background key tuples must differ")
+        let beforeReload = ProviderGlyphPaint.creationCountForTesting
+        let reloaded = ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
+            background: .white, neutral: fixedNeutral)
+        XCTAssertFalse(retained === reloaded, "65 distinct other keys must evict the retained entry")
+        XCTAssertEqual(ProviderGlyphPaint.creationCountForTesting, beforeReload + 1)
+        let retainedBitmap = try XCTUnwrap(retained.representations.first as? NSBitmapImageRep)
+        let reloadedBitmap = try XCTUnwrap(reloaded.representations.first as? NSBitmapImageRep)
+        XCTAssertEqual(try ProviderRasterReceivingPixels.decode(XCTUnwrap(retainedBitmap.cgImage)).bytes,
+                       try ProviderRasterReceivingPixels.decode(XCTUnwrap(reloadedBitmap.cgImage)).bytes,
+                       "A regenerated Off bitmap remains byte-for-byte the same neutral provider mark")
+        let hotRepeat = ProviderGlyphPaint.image(for: .gemini, palette: palette, level: .off,
+            background: .white, neutral: fixedNeutral)
+        XCTAssertTrue(reloaded === hotRepeat, "Identity is stable again after cache reload")
+        XCTAssertEqual(ProviderGlyphPaint.creationCountForTesting, beforeReload + 1,
+                       "The immediate repeat after eviction performs no additional raster creation")
+        print("PROVIDER_GLYPH_EVICTION distinct_ground_keys=\(groundKeys.count) cache_count=\(ProviderGlyphPaint.cacheCountForTesting) identity_changed=\(retained !== reloaded) hot_repeat=\(hotRepeat === reloaded)")
     }
     func testReceivingDecoderPreservesKnownSrgbAndDiscriminatesWrongTagAndColour() throws {
         let good = try ProviderRasterReceivingPixels.decode(ProviderRasterReceivingPixels.reference([102, 102, 102, 255]))

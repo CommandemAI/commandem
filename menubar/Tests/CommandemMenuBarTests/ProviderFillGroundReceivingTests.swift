@@ -73,6 +73,32 @@ final class ProviderFillGroundReceivingTests: XCTestCase {
         }
     }
     func testOffAndUnknownRemainNeutralAndGeminiStillHasOrderedFourStopFill() throws {
+        let anchors = try ["4285F4", "EA4335", "FBBC04", "34A853"].map { try XCTUnwrap(NSColor(hex: $0)) }
+        let interpolate: (NSColor, NSColor, CGFloat) -> NSColor = { left, right, amount in
+            let a = TranscriptContrast.rgb(left), b = TranscriptContrast.rgb(right)
+            return NSColor(srgbRed: a.r + (b.r - a.r) * amount,
+                           green: a.g + (b.g - a.g) * amount,
+                           blue: a.b + (b.b - a.b) * amount, alpha: 1)
+        }
+        let reference: (Int) -> NSColor = { index in
+            let position = CGFloat(index) * 3 / 64
+            let segment = min(2, Int(position))
+            return interpolate(anchors[segment], anchors[segment + 1], position - CGFloat(segment))
+        }
+        // A common black/white contrast fit preserves this chromatic direction.
+        // Compare independent owner-anchor interpolation, not fitted brightness.
+        let chromatic: (NSColor) -> [CGFloat] = { color in
+            let rgb = TranscriptContrast.rgb(color), values = [rgb.r, rgb.g, rgb.b]
+            let low = values.min()!, span = values.max()! - low
+            XCTAssertGreaterThan(span, 0.01, "A neutral ramp cannot satisfy provider hue order")
+            return values.map { ($0 - low) / max(span, 0.0001) }
+        }
+        let sameHue: (NSColor, NSColor) -> Bool = { left, right in
+            zip(chromatic(left), chromatic(right)).allSatisfy { pair in abs(pair.0 - pair.1) <= 0.002 }
+        }
+        XCTAssertTrue(sameHue(anchors[0], reference(0)), "Known ordered anchor must be admitted")
+        XCTAssertFalse(sameHue(anchors[3], reference(0)), "Reversed anchors must be refused")
+        XCTAssertFalse(sameHue(anchors[0], reference(10)), "A held blue band must not pass an interpolated sample")
         for dark in [false, true] {
             for name in ["claude", "codex", "antigravity", "copilot", "gemini", "other"] {
                 guard case .neutral = ProviderIdentityPalette.fill(name, dark: dark, level: .off, background: .white)
@@ -82,12 +108,29 @@ final class ProviderFillGroundReceivingTests: XCTestCase {
                 guard case .neutral = ProviderIdentityPalette.fill(name, dark: dark, level: .vivid, background: .white)
                 else { return XCTFail("Unknown exact series stays neutral") }
             }
+            guard case let .gradient(raw) = ProviderIdentityPalette.fill("gemini", dark: dark, level: .vivid)
+            else { return XCTFail("Gemini retains its four owner-specified source anchors") }
+            XCTAssertEqual(raw.stops.count, 4)
+            for (index, pair) in zip(raw.stops, anchors).enumerated() {
+                XCTAssertEqual(pair.0.location, CGFloat(index) / 3, accuracy: 0.0001)
+                same(NSColor(pair.0.color), pair.1)
+            }
             guard case let .gradient(value) = ProviderIdentityPalette.fill("gemini", dark: dark, level: .vivid, background: .white)
             else { return XCTFail("Gemini retains gradient rather than preview solid") }
-            XCTAssertEqual(value.stops.count, 4)
+            XCTAssertEqual(value.stops.count, 65, "Contrast fitting samples the smooth four-anchor source ramp")
+            guard value.stops.count == 65 else { continue }
             for (index, stop) in value.stops.enumerated() {
-                XCTAssertEqual(stop.location, CGFloat(index) / 3, accuracy: 0.0001)
+                XCTAssertEqual(stop.location, CGFloat(index) / 64, accuracy: 0.0001)
+                XCTAssertTrue(sameHue(NSColor(stop.color), reference(index)),
+                              "Fitted sample \(index) must retain blue-red-yellow-green interpolation order")
                 XCTAssertGreaterThanOrEqual(TranscriptContrast.ratio(NSColor(stop.color), .white), 3)
+            }
+            for index in 0..<(value.stops.count - 1) {
+                for amount: CGFloat in [0.25, 0.5, 0.75] {
+                    let between = interpolate(NSColor(value.stops[index].color), NSColor(value.stops[index + 1].color), amount)
+                    XCTAssertGreaterThanOrEqual(TranscriptContrast.ratio(between, .white), 3,
+                                               "Interpolation between fitted stops must retain fill contrast")
+                }
             }
         }
     }
