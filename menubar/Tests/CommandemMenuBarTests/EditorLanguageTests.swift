@@ -51,7 +51,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testEveryShippedLanguageHasGrammarQueryAndComments() throws {
-        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python])
+        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml])
         for language in CodeLanguage.allLanguages {
             XCTAssertNotNil(language.language, language.tsName)
             XCTAssertNotNil(TreeSitterModel.shared.query(for: language.id), language.tsName)
@@ -90,7 +90,7 @@ final class EditorLanguageTests: XCTestCase {
 
     func testTagFilterIdentifiersExist() {
         // The vendored editor's tag filter names these by id; they have no grammar yet.
-        for language in [CodeLanguage.html, .javascript, .typescript, .jsx, .tsx] {
+        for language in [CodeLanguage.html] {
             XCTAssertNil(language.language, language.tsName)
         }
         XCTAssertEqual(TreeSitterLanguage(rawValue: "markdown_inline"), .markdownInline)

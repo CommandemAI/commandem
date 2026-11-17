@@ -14,7 +14,12 @@ enum LanguageQueries {
         case .go: return CaptureAliases.normalize(goHighlights)
         case .swift: return CaptureAliases.normalize(swiftHighlights)
         case .python: return CaptureAliases.normalize(pythonHighlights)
-        case .markdownInline, .javascript, .typescript, .tsx, .yaml, .html, .rust, .bash, .css, .jsx, .ruby, .jsdoc, .plainText:
+        case .javascript: return CaptureAliases.normalize(javascriptHighlights)
+        case .jsx: return CaptureAliases.normalize(javascriptHighlights)
+        case .typescript: return CaptureAliases.normalize(javascriptHighlights + "\n" + typescriptHighlights)
+        case .tsx: return CaptureAliases.normalize(javascriptHighlights + "\n" + typescriptHighlights)
+        case .yaml: return CaptureAliases.normalize(yamlHighlights)
+        case .markdownInline, .html, .rust, .bash, .css, .ruby, .jsdoc, .plainText:
             return nil
         }
     }

@@ -25,7 +25,10 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", exact: "0.25.0"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.4-with-generated-files"),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-python", exact: "0.25.0")
+        .package(url: "https://github.com/tree-sitter/tree-sitter-python", exact: "0.25.0"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-javascript", exact: "0.25.0"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml", exact: "0.7.2")
     ],
     targets: [
         .target(
@@ -37,7 +40,10 @@ let package = Package(
                 .product(name: "TreeSitterMarkdown", package: "tree-sitter-markdown"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
                 .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
-                .product(name: "TreeSitterPython", package: "tree-sitter-python")
+                .product(name: "TreeSitterPython", package: "tree-sitter-python"),
+                .product(name: "TreeSitterJavaScript", package: "tree-sitter-javascript"),
+                .product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"),
+                .product(name: "TreeSitterYAML", package: "tree-sitter-yaml")
             ]
         ),
         // Release-mode timing tool: `swift run -c release --package-path
