@@ -371,6 +371,14 @@ func pinnedGlobal() Policy {
 	return g
 }
 
+// GlobalReadError is the owner policy.toml read or parse error, if any, on its
+// own so health can report it once for the fleet.
+func GlobalReadError() error { return LoadGlobal().readErr }
+
+// ProjectReadError is this project's own commandem.toml [policy] read or
+// parse error, if any.
+func ProjectReadError(workingDir string) error { return LoadProject(workingDir).readErr }
+
 // EffectiveMerge merges two explicit tiers -- the exported form of the merge
 // for callers/tests that construct policies in memory (EffectiveFor is the
 // file-loading production path).
