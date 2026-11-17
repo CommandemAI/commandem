@@ -57,6 +57,14 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "direct-1", text: "Cause:\nThe lock is held across the network call.\n\nFix:\nRelease the lock before sending.", titles: ["Cause", "Fix"]),
         .init(name: "direct-2", text: "**Context**\nThe flag is read once at launch.\n\n**Change**\nRead it on every request.\n\n**Test**\nAdded a case.", titles: ["Context", "Change", "Test"]),
         .init(name: "direct-3", text: "Overview:\nThree parts.\n\nDetails:\n- One\n- Two", titles: ["Overview", "Details"]),
+        .init(name: "pack-1", text: "Cause:\nThe handler never closed the stream.\nFix:\nClose it in a defer.\nTests:\nAdded a leak check.", titles: ["Cause", "Fix", "Tests"]),
+        .init(name: "pack-2", text: "**Problem**\nThe import is slow.\n**Cause**\nIt reads one row at a time.\n**Fix**\nBatch the reads.\n**Result**\nFour times faster.", titles: ["Problem", "Cause", "Fix", "Result"]),
+        .init(name: "pack-3", text: "Goal:\nShip the report.\nApproach:\n- Draft it\n- Review it\nOutcome:\nShipped on time.", titles: ["Goal", "Approach", "Outcome"]),
+        .init(name: "num-1", text: "Step 1: Install the tool\nRun the installer.\n\nStep 2: Configure it\nSet the token.\n\nStep 3: Run it\nStart the service.", titles: ["Step 1: Install the tool", "Step 2: Configure it", "Step 3: Run it"]),
+        .init(name: "num-2", text: "Part 1: The setup\n\nOne paragraph here.\n\nPart 2: The result\n\nAnother paragraph here.", titles: ["Part 1: The setup", "Part 2: The result"]),
+        .init(name: "num-3", text: "**Phase 1: Plan**\nDraft the outline.\n\n**Phase 2: Build**\nWrite the code.", titles: ["Phase 1: Plan", "Phase 2: Build"]),
+        .init(name: "paren-1", text: "**Findings (high confidence)**\nThe loop leaks.\n\n**Findings (low confidence)**\nThe cache may leak too.", titles: ["Findings (high confidence)", "Findings (low confidence)"]),
+        .init(name: "paren-2", text: "Cons (for the proposal):\n\n- Costly\n\nPros (for the proposal):\n\n- Simple", titles: ["Cons (for the proposal)", "Pros (for the proposal)"]),
     ]
 
     static let negatives: [Case] = [
@@ -112,6 +120,13 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "direct-neg-1", text: "Note:\nThe cache is stale.", titles: []),
         .init(name: "direct-neg-2", text: "Quick answer.\n\nReminder:\nThe release is on Friday.", titles: []),
         .init(name: "direct-neg-3", text: "Status: green\nOwner: platform\nNote:\nNothing else to report.", titles: []),
+        .init(name: "pack-neg-1", text: "Note:\nThe cache is cold.\nWarning:\nThis wipes the cache.", titles: []),
+        .init(name: "pack-neg-2", text: "Cause:\nA race.\n**Fix**\nA lock.\nTests:\nThree cases.", titles: []),
+        .init(name: "num-neg-1", text: "Step 1: Install the tool\nRun it.", titles: []),
+        .init(name: "num-neg-2", text: "I did Step 1: the install. Then Step 2: the config.\n\nStep 3: not yet, waiting on review.", titles: []),
+        .init(name: "fence-tilde-1", text: "Example output:\n```\n~~~\nSummary:\n\nlooks like a title\n\nResult:\n\nso does this\n~~~\n```\n\nThat is the end.", titles: []),
+        .init(name: "long-note-1", text: "Note:\n\n" + InferredSectionTitlesTests.filler + "", titles: []),
+        .init(name: "long-note-2", text: "**Important**\n\n" + InferredSectionTitlesTests.filler + "", titles: []),
     ]
 
     static let corpus: [Case] = positives + negatives
@@ -162,7 +177,7 @@ final class InferredSectionTitlesTests: XCTestCase {
     }
 
     func testDirectProseTitlesNeedTwoCandidates() {
-        for c in Self.corpus where c.name.hasPrefix("direct") {
+        for c in Self.corpus where c.name.hasPrefix("direct") || c.name.hasPrefix("pack") || c.name.hasPrefix("num") || c.name.hasPrefix("paren") || c.name.hasPrefix("fence") || c.name.hasPrefix("long-note") {
             XCTAssertEqual(real(c.text), c.titles, c.name)
         }
     }
