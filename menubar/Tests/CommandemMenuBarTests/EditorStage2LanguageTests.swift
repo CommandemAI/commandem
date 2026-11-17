@@ -12,7 +12,9 @@ final class EditorStage2LanguageTests: XCTestCase {
         ("python", "a.py", "# c\ndef f():\n    return \"x\"\n", ["keyword", "string", "comment"]),
         ("javascript", "a.js", "// c\nfunction f() { return \"x\" }\n", ["keyword", "string", "comment"]),
         ("typescript", "a.ts", "// c\nfunction f(): string { return \"x\" }\n", ["keyword", "string", "comment"]),
-        ("yaml", "a.yaml", "# c\nkey: \"x\"\nlist:\n  - 1\n", ["comment", "string", "property"])
+        ("yaml", "a.yaml", "# c\nkey: \"x\"\nlist:\n  - 1\n", ["comment", "string", "property"]),
+        ("html", "a.html", "<!-- c -->\n<div class=\"a\">x</div>\n", ["comment", "tag", "string"]),
+        ("rust", "a.rs", "// c\nfn main() { let s = \"x\"; }\n", ["keyword", "string", "comment"])
     ]
 
     /// The color family of a capture the editor recognizes, or nil.
