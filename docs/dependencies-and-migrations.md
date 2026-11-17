@@ -61,14 +61,14 @@ protocol, so no SDK).
 Swift (menubar) editor languages, 2026-11-16. The source editor's grammars come
 from SwiftTreeSitter 0.25.0 (BSD-3) plus one MIT grammar package per language
 (tree-sitter-json 0.24.8, tree-sitter-toml 0.7.0, tree-sitter-markdown 0.5.4),
-each pinned to an exact release and listed with its licence and commit in
+each pinned to an exact release and listed with its license and commit in
 `THIRD_PARTY_LICENSES.md`. Why stdlib cannot meet it: no Foundation or AppKit
 API parses source into a syntax tree, and hand-writing a lexer per language is
 not credible; the vendored editor (MIT) already consumes SwiftTreeSitter. The
 glue is `menubar/LanguageSupport` (module `CommandemLanguages`, about 250 lines
 of our own code, highlight queries embedded as constants so nothing reads a
 resource bundle on a render path). It replaces `CodeEditLanguages`, which has no
-licence (GitHub API `license: null`) and shipped a prebuilt 393 MB grammar
+license (GitHub API `license: null`) and shipped a prebuilt 393 MB grammar
 binary, and the unused `CodeEditSymbols` stand-in. `make licence-guard` and
 `make licence-guard-app` fail if either returns. Neon (BSD-3) was evaluated and
 deferred: its latest tag (0.6.0) does not compile against SwiftTreeSitter

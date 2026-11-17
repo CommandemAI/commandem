@@ -59,7 +59,7 @@ extension Snapshot {
     ## Next steps
 
     1. Ship the editor
-    2. Review the colours
+    2. Review the colors
     """
 
     static let editorLangJson = """

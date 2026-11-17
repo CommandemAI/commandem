@@ -66,7 +66,11 @@ var interp = regexp.MustCompile(`\\\([^)]*\)`)
 var lit = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 
 // allow lists exact exceptions as "path-suffix|word" with the reason.
-var allow = map[string]string{}
+var allow = map[string]string{
+	"menubar/Tests/CommandemMenuBarTests/InferredOptionChipsTests.swift|analysed":    "labeled eval corpus: synthetic replies keep their wording so recorded precision floors still match",
+	"menubar/Tests/CommandemMenuBarTests/InferredOptionChipsTests.swift|colours":     "labeled eval corpus: synthetic replies keep their wording so recorded precision floors still match",
+	"menubar/Tests/CommandemMenuBarTests/InferredSectionTitlesTests.swift|behaviour": "labeled eval corpus: synthetic replies keep their wording so recorded precision floors still match",
+}
 
 // allowPrefix exempts whole paths, each with a reason. Experiment and
 // instrument records keep their original wording so a recorded run still
