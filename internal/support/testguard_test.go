@@ -9,20 +9,87 @@ import (
 	"testing"
 )
 
+func decoyStartupHome(t *testing.T) string {
+	t.Helper()
+	fake := t.TempDir()
+	home, native, local := startupHome, startupNativeHome, startupLocalAppData
+	xdgData, xdgState := startupXDGDataHome, startupXDGStateHome
+	startupHome, startupNativeHome = fake, fake
+	startupLocalAppData = filepath.Join(fake, "local-appdata")
+	startupXDGDataHome, startupXDGStateHome = "", ""
+	t.Cleanup(func() {
+		startupHome, startupNativeHome, startupLocalAppData = home, native, local
+		startupXDGDataHome, startupXDGStateHome = xdgData, xdgState
+	})
+	for _, key := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "COMMANDEM_TEST_ALLOW_STARTUP_SUPPORT_DIR"} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("HOME", fake)
+	t.Setenv("USERPROFILE", fake)
+	t.Setenv("LOCALAPPDATA", startupLocalAppData)
+	return fake
+}
+
+func expectResolverRefusal(t *testing.T, action func()) {
+	t.Helper()
+	defer func() {
+		if got := recover(); got != errTestSupportResolution {
+			t.Errorf("want named resolver refusal, got %v", got)
+		}
+	}()
+	action()
+}
+
+func TestNativeGuardHomeUsesThePlatformStartupHome(t *testing.T) {
+	for _, tc := range []struct{ platform, home, native, want string }{
+		{"windows", "decoy-shell-home", "decoy-user-profile", "decoy-user-profile"},
+		{"windows", "decoy-shell-home", "", "decoy-shell-home"},
+		{"darwin", "decoy-shell-home", "decoy-native-home", "decoy-shell-home"},
+		{"linux", "decoy-shell-home", "decoy-native-home", "decoy-shell-home"},
+		{"darwin", "", "decoy-native-home", "decoy-native-home"},
+	} {
+		if got := nativeGuardHome(tc.platform, tc.home, tc.native); got != tc.want {
+			t.Errorf("%s guard home=%q want=%q", tc.platform, got, tc.want)
+		}
+	}
+}
+
+func TestDirIgnoresInheritedNarrowSupportOnceTestIsIsolated(t *testing.T) {
+	for _, key := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"} {
+		for _, isolation := range []string{"HOME", "COMMANDEM_HOME"} {
+			t.Run(key+"/"+isolation, func(t *testing.T) {
+				decoyStartupHome(t)
+				inherited := t.TempDir()
+				canonical, legacy := startupCommandemSupportDir, startupPolarisSupportDir
+				t.Cleanup(func() { startupCommandemSupportDir, startupPolarisSupportDir = canonical, legacy })
+				if key == "COMMANDEM_SUPPORT_DIR" {
+					startupCommandemSupportDir = inherited
+				} else {
+					startupPolarisSupportDir = inherited
+				}
+				t.Setenv(key, inherited)
+				isolated := t.TempDir()
+				t.Setenv(isolation, isolated)
+				want := isolated
+				if isolation == "HOME" {
+					want = filepath.Join(isolated, nativeStateSuffix())
+				}
+				if got := Dir(); got != want {
+					t.Errorf("inherited narrow support escaped deliberate %s isolation: got=%q want=%q", isolation, got, want)
+				}
+			})
+		}
+	}
+}
+
 // A test binary that isolated neither COMMANDEM_HOME nor HOME must be refused,
 // and the file it would have clobbered must be byte-identical afterwards. The
 // "real" home is simulated with a temp dir (startupHome is swapped), so this
 // control can never touch the owner's actual settings even when it fails.
 func TestGuardRefusesUnisolatedTestWrite(t *testing.T) {
-	fake := t.TempDir()
-	saved := startupHome
-	startupHome = fake
-	t.Cleanup(func() { startupHome = saved })
-	t.Setenv("COMMANDEM_HOME", "")
-	t.Setenv("POLARIS_HOME", "")
-	t.Setenv("HOME", fake)
-
-	path := SettingsPath()
+	decoyStartupHome(t)
+	// Seed independently: the resolver itself must now refuse this destination.
+	path := filepath.Join(startupSupportDir(), "settings.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -31,13 +98,10 @@ func TestGuardRefusesUnisolatedTestWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := SavePreferences(Preferences{DefaultMode: "plan"})
-	if !errors.Is(err, ErrTestWritesRealSettings) {
-		t.Fatalf("unisolated test write was not refused: %v", err)
-	}
-	if err := MutatePreferences(func(p *Preferences) error { p.DefaultMode = "plan"; return nil }); !errors.Is(err, ErrTestWritesRealSettings) {
-		t.Fatalf("unisolated MutatePreferences was not refused: %v", err)
-	}
+	expectResolverRefusal(t, func() { _ = SavePreferences(Preferences{DefaultMode: "plan"}) })
+	expectResolverRefusal(t, func() {
+		_ = MutatePreferences(func(p *Preferences) error { p.DefaultMode = "plan"; return nil })
+	})
 	if got, _ := os.ReadFile(path); string(got) != body {
 		t.Fatalf("refused write still changed the file:\n%s", got)
 	}
@@ -68,13 +132,7 @@ func TestGuardAllowsIsolatedTestWrite(t *testing.T) {
 // red without isolation, green with it, and it can never touch a real path
 // because startupHome itself is swapped to a temp dir.
 func TestGuardTestWriteRefusesPathsUnderTheRealSupportDirOnly(t *testing.T) {
-	fake := t.TempDir()
-	saved := startupHome
-	startupHome = fake
-	t.Cleanup(func() { startupHome = saved })
-	t.Setenv("COMMANDEM_HOME", "")
-	t.Setenv("POLARIS_HOME", "")
-	t.Setenv("HOME", fake)
+	fake := decoyStartupHome(t)
 
 	// startupSupportDir() recomputes from the swapped startupHome using
 	// resolveDir's own per-OS rule, rather than hardcoding the darwin
@@ -198,15 +256,8 @@ func TestDirHonorsADeliberatelyIsolatedCommandemHomeAlongsideHome(t *testing.T) 
 // is refused and the existing secret file, under a simulated real home, is
 // left byte-identical with no temp file beside it.
 func TestWriteSlackWebhookSecretRefusesUnisolatedTestWrite(t *testing.T) {
-	fake := t.TempDir()
-	saved := startupHome
-	startupHome = fake
-	t.Cleanup(func() { startupHome = saved })
-	t.Setenv("COMMANDEM_HOME", "")
-	t.Setenv("POLARIS_HOME", "")
-	t.Setenv("HOME", fake)
-
-	path := SlackWebhookSecretPath()
+	decoyStartupHome(t)
+	path := filepath.Join(startupSupportDir(), "slack_webhook.secret")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -215,10 +266,9 @@ func TestWriteSlackWebhookSecretRefusesUnisolatedTestWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := WriteSlackWebhookSecret("https://hooks.slack.com/services/TEST/FAKE/VALUE")
-	if !errors.Is(err, ErrTestWritesRealSupportDir) {
-		t.Fatalf("unisolated webhook secret write was not refused: %v", err)
-	}
+	expectResolverRefusal(t, func() {
+		_, _ = WriteSlackWebhookSecret("https://hooks.slack.com/services/TEST/FAKE/VALUE")
+	})
 	if got, _ := os.ReadFile(path); string(got) != body {
 		t.Fatalf("refused write still changed the secret file:\n%s", got)
 	}

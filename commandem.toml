@@ -28576,6 +28576,37 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4ac4d113"
+  title = "Refuse unisolated Go test support paths before raw writes"
+  status = "now"
+  note = "Real policy loss exposed two gaps: support.Dir ignores COMMANDEM_SUPPORT_DIR and raw os.WriteFile bypasses GuardTestWrite. Decoy-only raw-writer and inherited-home hook controls establish RED before resolver refusal, override parity and private test entry treatment. No owner support contents or provider calls are used."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Decoy RED reproduced raw support writes and legacy migration before guarding. Focused Go passed125methods with1Windows-onlyskip; shared16-case Go contract and mandatory14-control e2e adapter passed. Combined Swift RED exposed independent recovery precedence and operation brake-root mismatch; one resolver and canonical fixture treatment now pass25methods, zero skips/failures. Earlier lexical-normalization regression and both failed sample receipts are retained. Normal checkpoint and full qualification follow; no owner data/provider calls."
+    at = "2026-11-17T12:31:50Z"
+
+  [[mission.comment]]
+    text = "First full Go failed:10836pass74unchangedskips13fail. Four test-fixture causes convicted: journal setup crosses new resolver refusal, privacy settings and quota telemetry seeded in lower-priority roots, copied native-hook fixture missing wrapper dependencies. Test-only ports preserve all assertions and the 13 failing methods now pass focused validation. Fresh full Go and native boundary remain required; no admission yet."
+    at = "2026-11-17T12:47:44Z"
+
+  [[mission.comment]]
+    text = "Second full Go failed10849pass74unchangedskips1journalmethod: prior panic hid adjacent harness receiver retaining startupHOME. Three-line test-only HOME isolation retains ErrTestOrigin/mkdirFatal/positive harness control; ENTIRE journal package now149methodsPASS0skip/fail. One fresh final-tree fullGo and native boundary still required."
+    at = "2026-11-17T13:01:15Z"
+
+  [[mission.comment]]
+    text = "Full Go on2dc8b699a passed10952methods with exact74baseline skips. Independent precedence-risk review added actual demo brake/runner-path, unified/split app-harness and git-child override REDs. Narrow harness bindings/closed env forwarding now pass102Go methods(1existingplatformskip) and58Swift methods(0skip/fail); private LiveSnapshot/Guided branches source-reviewed only. Final roadmap union/nativeboundary/admission pending."
+    at = "2026-11-17T13:26:17Z"
+
+  [[mission.comment]]
+    text = "Final native boundary at cfe1b8d23 failed: 141 executed, 4 assertions in 2 Codex methods, 0 skips. Both real-CLI shims inherited a narrow support override while seeding their registry under broad HOME; source-convicted fixture mismatch after canonical precedence. Bind both roots identically in all seven analogous shim sites, preserving assertions and timeouts. Full Go 10952 passed with74 accepted skips stands. Fresh candidate/native required; no admission."
+    at = "2026-11-17T13:42:44Z"
+
+  [[mission.comment]]
+    text = "Repository-wide inherited-root audit corrected seven native shim sites, three internal test files, one dashboard legacy scrub, and41 opt-in research scripts/helpers. The child-process salt receiver is RED with old child binding and GREEN after treatment; focused Go119passed0skip/fail. Script syntax41 and3pure environment controls pass; no research/provider run. Native correction checkpoint8cff927a7 hooks passed; fresh boundary follows final broad-fixture checkpoint."
+    at = "2026-11-17T13:51:31Z"
+
+[[mission]]
   id = "m-b2780a88"
   title = "Alert when an agent's instruction or memory file changes from outside"
   status = "next"
