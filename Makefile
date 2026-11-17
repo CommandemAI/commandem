@@ -880,10 +880,6 @@ check-contract-clients:
 
 generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
 
-# Read-only gate for explicitly supplied, separately built app executables.
-# Debug must contain the reserved marker and defined driver witness; Release
-# must exclude the live environment namespace and defined driver families.
-# No build, launch, signing, install, or XCTest dependency is implicit here.
 # Licence guard (2026-11-16): CodeEditLanguages and CodeEditSymbols have no
 # licence and must not be built into or shipped in the app. `licence-guard`
 # greps menubar/; `licence-guard-app APP=...` checks a built .app (bundle
@@ -896,6 +892,10 @@ licence-guard:
 licence-guard-app:
 	@python3 -I scripts/check_no_codeedit_languages.py app "$(APP)"
 
+# Read-only gate for explicitly supplied, separately built app executables.
+# Debug must contain the reserved marker and defined driver witness; Release
+# must exclude the live environment namespace and defined driver families.
+# No build, launch, signing, install, or XCTest dependency is implicit here.
 # Actual private Debug scenario and compiled guard-leak control are separate.
 TEST_DRIVER_DEBUG_BINARY ?=
 TEST_DRIVER_RELEASE_BINARY ?=

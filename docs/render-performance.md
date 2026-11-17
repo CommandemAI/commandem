@@ -226,7 +226,7 @@ notification opened a broken Script Editor document instead of Commandem
 ALWAYS the fallback because the unsigned app could never get authorized). Signing
 binds the Info.plist, and `getNotificationSettings`/`requestAuthorization` then
 report authorized. Ad-hoc is sufficient (no Developer account). CONSTRAINT this
-imposes: SwiftPM resource bundles (SwiftTerm, CodeEditLanguages) must live in
+imposes: SwiftPM resource bundles (SwiftTerm and the grammar packages) must live in
 `Contents/Resources`, NOT `Contents/MacOS` or the `.app` root — codesign rejects
 a bundle-shaped dir in either of those ("bundle format unrecognized" / "unsealed
 contents in the bundle root"). The generated resource accessor resolves them from
@@ -263,7 +263,7 @@ shell the user can't see would be a surprise.
 **Swift dependency (the menubar's second): `CodeEditSourceEditor`.** The config
 editors (Add-project TOML, the Brief directives, the Config-tab manifests) now
 use a REAL code editor -- `CommandemSourceEditor.swift`, a themed wrapper around
-CodeEditApp's `CodeEditSourceEditor` (TextKit2 + tree-sitter) -- replacing the
+CodeEditApp's `CodeEditSourceEditor` (its own layout engine, not TextKit, plus tree-sitter) -- replacing the
 plain-NSTextView `CodeEditor` (deleted). Same "don't hand-roll it" doctrine as
 SwiftTerm: live syntax highlighting for any tree-sitter language, a line-number
 gutter, minimap, and find are not worth re-implementing. It's a themed commandem

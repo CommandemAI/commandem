@@ -110,10 +110,8 @@ cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
 # accessor (or a distribution build) needs an in-.app bundle, it's already
 # there and signed. (The editor's highlight queries are compiled into
 # CommandemLanguages, so nothing in the editor path reads these bundles.)
-for b in .build/"${CONFIG}"/*.bundle; do
-  [ -e "$b" ] || continue
-  cp -R "$b" "${APP}/Contents/Resources/"
-done
+source ./copy-resource-bundles.sh
+copy_resource_bundles ".build/${CONFIG}" "${APP}/Contents/Resources"
 # Sparkle 2 is a dynamic framework the executable links, so every bundle must
 # carry it or dyld refuses to launch the app. Embedding it does NOT enable
 # updates: the updater starts only when Info.plist has SUFeedURL and
@@ -170,6 +168,11 @@ for helper in CommandemEmbed CommandemGenerate CommandemTouchID; do
   fi
 done
 python3 ../scripts/verify-architectures.py "${ARCH_ARTIFACTS[@]}"
+
+# Licence gate on the finished app: an unlicensed editor package (bundle or
+# code) must never ship. Fails the build instead of signing or installing it.
+python3 -I ../scripts/check_no_codeedit_languages.py app "${APP}" \
+  || { echo "build.sh: the app contains an unlicensed package; refusing to sign or install it." >&2; exit 1; }
 
 # Codesign the ASSEMBLED bundle. `swift build` only linker-signs the
 # executable, which leaves the bundle with `Info.plist=not bound` and no sealed
