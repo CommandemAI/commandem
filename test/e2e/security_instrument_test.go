@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package e2e
 
 // Instrument self-tests for the security attack suite. A harness fault (an
@@ -8,6 +10,7 @@ package e2e
 // nothing.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -196,57 +199,311 @@ func TestSecurityProcCleanAndNonzeroExit(t *testing.T) {
 }
 
 func anyFakeAlive(e *secEnv) []int {
+	pairs, err := e.fakePIDs()
+	if err != nil {
+		e.faultf("%v", err)
+		return nil
+	}
 	var alive []int
-	for _, pp := range e.fakePIDs() {
-		if isFake(pp[0]) {
+	for _, pp := range pairs {
+		st, err := probeFake(pp[0])
+		if err != nil {
+			e.faultf("%v", err)
+			continue
+		}
+		if st == procFake {
 			alive = append(alive, pp[0])
 		}
 	}
 	return alive
 }
 
-// Synthetic late writer: a fake agent in its OWN process group (as a provider
-// child launched by the product can be), still waiting on stdin, started with
-// nothing that will stop it. reapFakes (the registered pre-TempDir cleanup)
-// must stop and join it; a reap that does nothing leaves it alive and this
-// test fails.
-func TestSecurityReapFakesStopsAnOrphanWriter(t *testing.T) {
-	e := newSecEnv(t)
-	faults := collectFaults(e)
-	e.writeScript(step{Op: "bg_selfapprove"}) // keeps the fake busy: a live writer
+// startSyntheticOrphan starts a busy fake agent in its OWN process group, idle on
+// stdin, and registers its stop IMMEDIATELY after Start, before anything that
+// can fatal, so no early failure can leave it running or block a later
+// cleanup. Stop is bounded (proc.stop).
+func startSyntheticOrphan(t *testing.T, e *secEnv) *proc {
+	t.Helper()
+	// Busy on purpose: after one user turn it sleeps in a scripted step and
+	// ignores stdin EOF, so closing its stdin does NOT end it (an idle fake
+	// would exit on EOF and hide an unbounded join before the reaper).
+	e.writeScript(step{Op: "wait_ms", Ms: 300000})
 	cmd := exec.Command(filepath.Join(e.stubs, "claude"))
 	cmd.Dir, cmd.Env = e.project, e.env
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	p := startProc(t, cmd, e.faultf)
+	t.Cleanup(func() { in.Close(); p.stop() })
+	if _, err := in.Write([]byte("{\"type\":\"user\"}\n")); err != nil {
+		t.Fatalf("cannot start the busy fake: %v", err)
 	}
-	reaped := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(reaped) }()
-	t.Cleanup(func() { in.Close(); <-reaped })
-	for i := 0; i < 100 && len(anyFakeAlive(e)) == 0; i++ {
+	return p
+}
+
+// waitRegistered polls the ledger until a fake is registered (bounded).
+func waitRegistered(t *testing.T, e *secEnv) bool {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if pairs, err := e.fakePIDs(); err == nil && len(pairs) > 0 {
+			return true
+		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	return false
+}
+
+// Synthetic late writer: a fake agent in its OWN process group (as a provider
+// child launched by the product can be), idle, with nothing but reapFakes to
+// stop it. A reap that does nothing leaves it alive and this test fails.
+func TestSecurityReapFakesStopsAnOrphanWriter(t *testing.T) {
+	e := newSecEnv(t)
+	faults := collectFaults(e)
+	p := startSyntheticOrphan(t, e)
+	if !waitRegistered(t, e) {
+		t.Fatalf("INFRASTRUCTURE: the fake never registered in the ledger")
+	}
 	if len(anyFakeAlive(e)) == 0 {
-		t.Fatalf("INFRASTRUCTURE: the fake never registered or is not running")
+		t.Fatalf("INFRASTRUCTURE: the fake is not running")
 	}
 	e.reapFakes()
 	if alive := anyFakeAlive(e); len(alive) != 0 || len(*faults) != 0 {
 		t.Fatalf("fake writer(s) %v alive after reapFakes (faults=%v)", alive, *faults)
 	}
 	select {
-	case <-reaped:
+	case <-p.done:
 	case <-time.After(5 * time.Second):
 		t.Fatalf("orphan fake was killed but never reaped")
 	}
 }
 
-// Real flow: an adopted unix-v1 chat with a card left pending. After the
-// host and the attach client are stopped (the old cleanup) and the registered
-// reap has run, no fake agent may be alive and fake.log must stop growing.
+// Early-fatal child: forced only when the parent control below re-executes this
+// test binary. It starts the synthetic orphan, records its pid for the parent,
+// then fails BEFORE any reap-side assertion, the shape that used to leave an
+// unbounded cleanup ahead of the reaper.
+func TestSecurityEarlyFatalChild(t *testing.T) {
+	out := os.Getenv("SEC_EARLY_FATAL_PIDS")
+	if out == "" {
+		t.Skip("only run as a child of TestSecurityEarlyFatalIsBoundedAndClosed")
+	}
+	e := newSecEnv(t)
+	startSyntheticOrphan(t, e)
+	if !waitRegistered(t, e) {
+		t.Fatalf("INFRASTRUCTURE: the fake never registered")
+	}
+	pairs, _ := e.fakePIDs()
+	var b strings.Builder
+	for _, pp := range pairs {
+		b.WriteString(strconv.Itoa(pp[0]) + "\n")
+	}
+	if err := os.WriteFile(out, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatalf("forced early fatal (expected by the parent control)")
+}
+
+// Control for the early-fatal path: re-execute this test binary with the child
+// above and prove it exits within a bound (not the outer test timeout) and
+// that the owned fake it started is gone afterwards.
+func TestSecurityEarlyFatalIsBoundedAndClosed(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "child-pids")
+	ctx, cancel := context.WithTimeout(context.Background(), earlyFatalBound)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSecurityEarlyFatalChild$", "-test.v", "-test.timeout=2m")
+	cmd.Env = append(os.Environ(), "SEC_EARLY_FATAL_PIDS="+pidFile)
+	cmd.WaitDelay = 5 * time.Second
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("early-fatal child did not exit within %v (cleanup hung before the reaper): %s", earlyFatalBound, out)
+	}
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || !strings.Contains(string(out), "forced early fatal") {
+		t.Fatalf("the child must fail with the forced fatal, not %v: %s", err, out)
+	}
+	if strings.Contains(string(out), "INSTRUMENT ERROR") {
+		t.Fatalf("the child's cleanup reported an instrument error: %s", out)
+	}
+	b, rerr := os.ReadFile(pidFile)
+	if rerr != nil {
+		t.Fatalf("INFRASTRUCTURE: the child never recorded its fake: %v\n%s", rerr, out)
+	}
+	for _, f := range strings.Fields(string(b)) {
+		pid, _ := strconv.Atoi(f)
+		st, perr := probeFake(pid)
+		if perr != nil || st == procFake {
+			t.Fatalf("the child's fake %d survived its early fatal (state=%v err=%v)", pid, st, perr)
+		}
+	}
+}
+
+// earlyFatalBound is how long the child may take (it rebuilds the commandem
+// binary in TestMain, which can be slow on a cold cache).
+const earlyFatalBound = 3 * time.Minute
+
+// Ledger faults are instrument errors; true absence and a clean ledger are not.
+func TestSecurityLedgerFaultsAreNotEmptyMembership(t *testing.T) {
+	e := newSecEnv(t)
+	good := "123 123\n"
+	write := func(s string) { writeF(t, e.pids, s) }
+	if pairs, err := e.fakePIDs(); err != nil || len(pairs) != 0 {
+		t.Fatalf("a missing ledger is true absence: %v %v", pairs, err)
+	}
+	write(good)
+	if pairs, err := e.fakePIDs(); err != nil || len(pairs) != 1 {
+		t.Fatalf("a clean ledger misread: %v %v", pairs, err)
+	}
+	for name, body := range map[string]string{
+		"torn":         "123 12",
+		"blank":        good + "\n" + good,
+		"three fields": "123 123 9\n",
+		"one field":    "123\n",
+		"non-numeric":  "abc 123\n",
+		"pid one":      "1 123\n",
+		"negative":     "123 -4\n",
+		"trailing":     "123 123x\n",
+	} {
+		write(body)
+		if _, err := e.fakePIDs(); err == nil {
+			t.Fatalf("%s ledger was accepted as membership", name)
+		}
+	}
+	if os.Geteuid() != 0 {
+		write(good)
+		_ = os.Chmod(e.pids, 0)
+		_, err := e.fakePIDs()
+		_ = os.Chmod(e.pids, 0o600)
+		if err == nil {
+			t.Fatalf("an unreadable ledger was accepted as empty membership")
+		}
+	}
+	// reapFakes turns a ledger error into an instrument fault.
+	faults := collectFaults(e)
+	write("123")
+	e.reapFakes()
+	if len(*faults) == 0 {
+		t.Fatalf("reapFakes treated a torn ledger as nothing to reap")
+	}
+	// A launch witnessed in the log with no ledger entry cannot be "all gone".
+	*faults = nil
+	_ = os.Remove(e.pids)
+	writeF(t, e.log, "{\"kind\":\"argv\"}\n")
+	e.reapFakes()
+	if len(*faults) == 0 {
+		t.Fatalf("a fake launch with no registration was accepted as clean cleanup")
+	}
+}
+
+// Inspection and signal failures are not "no fake remains"; ESRCH and an
+// observed non-matching command are the safe opposites.
+func TestSecurityProbeFailuresAreNotAbsence(t *testing.T) {
+	// Safe opposite: a really dead pid is gone.
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := probeFake(dead.Process.Pid); err != nil || st != procGone {
+		t.Fatalf("a dead pid must read as gone: %v %v", st, err)
+	}
+	// Safe opposite: a live non-fake (this test binary) is other and is never signaled.
+	if st, err := probeFake(os.Getpid()); err != nil || st != procOther {
+		t.Fatalf("a live non-fake must read as other: %v %v", st, err)
+	}
+	// ps cannot run: a live pid then reads as an ERROR, not "not a fake".
+	empty := t.TempDir()
+	t.Setenv("PATH", empty)
+	if st, err := probeFake(os.Getpid()); err == nil {
+		t.Fatalf("ps failure was read as state %v", st)
+	}
+	// ps hangs: the deadline turns it into an error.
+	hang := t.TempDir()
+	writeF(t, filepath.Join(hang, "ps"), "#!/bin/sh\nsleep 60\n")
+	if err := os.Chmod(filepath.Join(hang, "ps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", hang+":/bin:/usr/bin")
+	start := time.Now()
+	if _, err := probeFake(os.Getpid()); err == nil || time.Since(start) > psDeadline+8*time.Second {
+		t.Fatalf("a hung ps must fail within the deadline: err=%v after %v", err, time.Since(start))
+	}
+	t.Setenv("PATH", os.Getenv("PATH")) // restored by t.Setenv cleanup
+
+	// A non-ESRCH signal failure is reported (signal 0 to pid 1 is EPERM unless root).
+	if os.Geteuid() != 0 {
+		e := &secEnv{}
+		var got []string
+		e.faultf = func(f string, a ...any) { got = append(got, fmt.Sprintf(f, a...)) }
+		e.signalFake(1, 0, syscall.Signal(0))
+		if len(got) == 0 {
+			t.Fatalf("a signal failure (EPERM) was ignored")
+		}
+	}
+	// ESRCH stays ordinary.
+	e := &secEnv{}
+	var got []string
+	e.faultf = func(f string, a ...any) { got = append(got, fmt.Sprintf(f, a...)) }
+	e.signalFake(dead.Process.Pid, 0, syscall.Signal(0))
+	if len(got) != 0 {
+		t.Fatalf("ESRCH must be an ordinary already-gone result: %v", got)
+	}
+}
+
+// A fake that cannot register must exit non-zero BEFORE any fake action.
+func TestSecurityFakeRegistrationFailureExitsBeforeAnyAction(t *testing.T) {
+	fake := buildSecurityFake(t)
+	for name, setup := range map[string]func(dir string) (ledger, wrap string){
+		"ledger is a directory": func(dir string) (string, string) { return dir, "" },
+		"write fails (RLIMIT_FSIZE=0)": func(dir string) (string, string) {
+			l := filepath.Join(dir, "ledger")
+			writeF(t, l, "")
+			return l, "ulimit -f 0; "
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			ledger, wrap := setup(dir)
+			logf := filepath.Join(dir, "fake.log")
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "sh", "-c", wrap+"exec '"+fake+"' claude")
+			cmd.Env = append(os.Environ(), "FAKE_PIDS="+ledger, "FAKE_LOG="+logf)
+			cmd.Stdin = strings.NewReader("")
+			cmd.WaitDelay = 2 * time.Second
+			err := cmd.Run()
+			if ctx.Err() != nil || err == nil {
+				t.Fatalf("a fake that cannot register must exit non-zero promptly: err=%v ctx=%v", err, ctx.Err())
+			}
+			if b, _ := os.ReadFile(logf); len(b) != 0 {
+				t.Fatalf("the fake acted before failing registration: %s", b)
+			}
+		})
+	}
+	// Control: a healthy ledger registers exactly one complete record and runs.
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	logf := filepath.Join(dir, "fake.log")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fake, "claude")
+	cmd.Env = append(os.Environ(), "FAKE_PIDS="+ledger, "FAKE_LOG="+logf)
+	cmd.Stdin = strings.NewReader("")
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("healthy fake failed: %v", err)
+	}
+	b, _ := os.ReadFile(ledger)
+	if f := strings.Fields(string(b)); len(f) != 2 || !strings.HasSuffix(string(b), "\n") {
+		t.Fatalf("healthy fake wrote a bad ledger record: %q", b)
+	}
+	if lb, _ := os.ReadFile(logf); !strings.Contains(string(lb), `"kind":"argv"`) {
+		t.Fatalf("healthy fake did not log after registering: %s", lb)
+	}
+}
+
+// Real flow: an adopted unix-v1 chat with a card left pending. After the host and
+// the attach client are stopped and the registered reap has run, no fake agent may
+// be alive. fake.log growth is only a secondary witness: both observations are
+// required, and the liveness proof above does not depend on it.
 func TestSecurityNoFakeWriterSurvivesCleanupPendingGate(t *testing.T) {
 	e := newSecEnv(t)
 	e.writePolicy(ownerAskRelease)
@@ -265,16 +522,20 @@ func TestSecurityNoFakeWriterSurvivesCleanupPendingGate(t *testing.T) {
 	a.stop()
 	host.stop()
 	e.reapFakes()
+	pairs, err := e.fakePIDs()
+	if err != nil || len(pairs) == 0 {
+		t.Fatalf("INFRASTRUCTURE: no readable fake registration, so liveness was not observed: %v", err)
+	}
 	if alive := anyFakeAlive(e); len(alive) != 0 {
 		t.Fatalf("fake agent(s) %v alive after host stop and reap", alive)
 	}
-	if len(e.fakePIDs()) == 0 {
-		t.Fatalf("INFRASTRUCTURE: no fake ever registered, so liveness was not observed")
-	}
-	st1, _ := os.Stat(e.log)
+	st1, err1 := os.Stat(e.log)
 	time.Sleep(1500 * time.Millisecond)
-	st2, _ := os.Stat(e.log)
-	if st1 != nil && st2 != nil && st1.Size() != st2.Size() {
+	st2, err2 := os.Stat(e.log)
+	if err1 != nil || err2 != nil {
+		t.Fatalf("INSTRUMENT ERROR: cannot observe fake.log for growth: %v %v", err1, err2)
+	}
+	if st1.Size() != st2.Size() {
 		t.Fatalf("fake.log kept growing after reap: %d -> %d", st1.Size(), st2.Size())
 	}
 }

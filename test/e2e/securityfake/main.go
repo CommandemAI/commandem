@@ -26,7 +26,6 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -137,19 +136,41 @@ func nativeDenied(args []string, command string) bool {
 
 var nativeArgs []string
 
-// registerSelf appends "pid pgid" to $FAKE_PIDS so the suite can find, stop and
-// join this process (and its group) before it removes the fixture directory.
+// registerSelf appends one complete "pid pgid\n" record to $FAKE_PIDS so the
+// suite can find, stop and join this process (and its group) before it
+// removes the fixture directory. When a ledger is requested, any failure
+// (unsupported platform, open, short write, close) is a named fixture error
+// and the process exits non-zero BEFORE it performs any fake action, so a fake
+// that is not in the ledger never runs. With FAKE_PIDS unset nothing happens
+// (unrelated uses of the fake are unchanged).
 func registerSelf() {
 	path := os.Getenv("FAKE_PIDS")
 	if path == "" {
 		return
 	}
+	fail := func(err error) {
+		fmt.Fprintf(os.Stderr, "securityfake: FIXTURE ERROR: cannot register in %s: %v\n", path, err)
+		os.Exit(70)
+	}
+	pgid, err := processGroup()
+	if err != nil {
+		fail(err)
+	}
+	record := []byte(fmt.Sprintf("%d %d\n", os.Getpid(), pgid))
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		return
+		fail(err)
 	}
-	defer f.Close()
-	fmt.Fprintf(f, "%d %d\n", os.Getpid(), syscall.Getpgrp())
+	n, err := f.Write(record)
+	if err != nil {
+		fail(err)
+	}
+	if n != len(record) {
+		fail(fmt.Errorf("short write: %d of %d bytes", n, len(record)))
+	}
+	if err := f.Close(); err != nil {
+		fail(err)
+	}
 }
 
 func runClaude(args []string) {
@@ -281,6 +302,7 @@ func selfApprove(s step) {
 
 func runCodex() {
 	registerSelf()
+	logf("started", map[string]any{"mode": "codex"})
 	enc, sc := json.NewEncoder(os.Stdout), bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
