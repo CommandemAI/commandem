@@ -1,5 +1,8 @@
 {
   "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed. hard_floor is the NON-LIFTABLE denylist catalog (policy.HardFloor); it crosses the boundary because the app names these entries when a run is refused, and it is asserted in lockstep with agents.denylistHardFloor.",
+  "source_availability_sources": ["polaris"],
+  "source_availability_states": ["incomplete"],
+  "source_availability_reasons": ["fanout_deadline", "fanout_cancelled"],
   "buckets": [
     "attention",
     "active",
@@ -342,6 +345,8 @@
   "usage_limit_states": ["ok", "near", "at", "unknown"],
   "usage_cache_states": ["fresh", "stale", "empty"],
   "usage_lane_coverage_states": ["available", "missing", "invalid", "partial", "stale"],
+  "announce_archive_kinds": ["staged", "named", "receipts", "trace"],
+  "announce_archive_reasons": ["routed", "expired", "pruned", "rotated"],
   "announce_delivery_stages": [
     "lane_selected",
     "write_started",

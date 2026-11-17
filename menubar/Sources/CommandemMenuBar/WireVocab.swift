@@ -50,6 +50,33 @@ enum AgentPhase: String, CaseIterable {
     }
 }
 
+enum SourceAvailabilitySource: String, CaseIterable, Decodable, Sendable {
+    case polaris
+
+    /// Presentation is independent of the stable source identifier on the wire.
+    var displayName: String {
+        switch self {
+        case .polaris: return "Project status"
+        }
+    }
+}
+
+enum SourceAvailabilityState: String, CaseIterable, Decodable, Sendable {
+    case incomplete
+}
+
+enum SourceAvailabilityReason: String, CaseIterable, Decodable, Sendable {
+    case fanoutDeadline = "fanout_deadline"
+    case fanoutCancelled = "fanout_cancelled"
+
+    var caption: String {
+        switch self {
+        case .fanoutDeadline: return "deadline"
+        case .fanoutCancelled: return "cancelled"
+        }
+    }
+}
+
 enum AttentionBucket: String, CaseIterable {
     case attention
     case active

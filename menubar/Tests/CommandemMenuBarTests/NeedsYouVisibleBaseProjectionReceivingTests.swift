@@ -27,7 +27,7 @@ final class NeedsYouVisibleBaseProjectionReceivingTests: XCTestCase {
             ["name":"QuietPinned", "working_dir":"/fixture/QuietPinned"],
         ]
         let bytes = try JSONSerialization.data(withJSONObject: ["event":"snapshot", "stale":false, "projects":rows])
-        CommandemStream(model: model).handle(line: bytes)
+        CommandemStream(model: model, diagnosticsSink: { _ in }).handle(line: bytes)
         guard model.projects.count == 4 else { return XCTFail("INSTRUMENT_INVALID: actual model did not receive all four registered projects") }
         model.needsYouStore.source = .next([
             .init(id:"fixture:alpha-1", source:"fixture", kind:"attention", project:"Alpha", reason:"fixture decision"),
