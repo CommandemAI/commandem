@@ -28,10 +28,13 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptRowActions) private var rowActions
+    /// The chat's project directory: local Markdown media renders only from inside it (TranscriptMedia).
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch).
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     let messages: [CommandemChat.ChatMessage]
     let fontSizeName: String
     let fontDesignName: String
@@ -61,10 +64,16 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+        mediaEpoch.root = mediaRoot
+        let base = TranscriptDoc.Style.chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
+            .withMediaRoot(mediaRoot, epochMatters: false)
+        // Only a row that holds a media reference depends on the epoch; every
+        // other row keeps its key when a picture is answered.
+        guard messages.contains(where: { TranscriptMedia.mayHoldMedia($0.text, style: base) }) else { return base }
+        return base.withMediaRoot(mediaRoot)
     }
 
     @MainActor
