@@ -17999,6 +17999,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16 owner: Dock icon still not updating with activity. Convicted from mood_updates.log: the paint pipeline works (each body-onchange is followed by dock applied-*); the mood is pinned at failed(1) by one research-fixture project whose agent phase is permanently failed. standingBearMood (PolarBear.swift:104) ranks any failed phase above approvals, attention, waiting and working with no expiry; 44 log lines, working 0. Ruling for batch 28: failed drives the face only while agent.updated_at is under 10 minutes old; order approvals, waitingInput, fresh failure, working, attention, proud, quiet; 15 s re-evaluation; badge counts unchanged. RED reproduced by the Codex side lane; fix private in batch 28. Not yet verified in the installed app (needs a mood=working line during real work)."
     at = "2026-11-16T18:13:45Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:11Z"
+
 [[mission]]
   id = "m-3a1095a4"
   design = "docs/design-p2-private-demo-cli.md"
@@ -27635,6 +27639,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16 owner screenshot: one-step Thinking groups show a bar through the dot. Cause: the hairline case in ChatTranscriptDoc.swift filled the whole step block regardless of step count. Private on agent/claude-1-timeline-hairline: 6b586ecca (no line for one step; first dot centre to last dot centre; ends at the last dot when its text wraps) and 1328258c8 (line x from laid-out dot centres, device-pixel snapping). TimelineLineGeometryTests 6/6 after RED; the 2x dark render was viewed by the coordinator. Not checked in the assembled window."
     at = "2026-11-16T18:13:47Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:13Z"
+
 [[mission]]
   id = "m-2bf4cdbf"
   title = "Archived failure summary for the inbox"
@@ -28337,6 +28345,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16: owner asked for GUI support. The app account screen excluded Antigravity (AgentAccountProfiles.supportedProviders). Private on agent/claude-5-agy-accounts-ui: 7b09db5f0 (add, list, select, sign in via the existing Start sign-in button, remove; caveat that sign-in separation is unverified), 51f1d5d26 (Antigravity before Gemini CLI in the default order; saved order untouched), 033d12d6f (model catalogue kept apart per account with a launch-bound ticket; RED 3/3 with a fake CLI). Chat spawn honours the named account (cmd/commandem/chat.go:171-186). Offered to batch 28. Unverified: a real second sign-in and credential separation."
     at = "2026-11-16T18:13:46Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:12Z"
+
 [[mission]]
   id = "m-bbf60f88"
   title = "Bound hook concurrency while the owner uses the app"
@@ -28373,6 +28385,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-16 owner decision: Gemini is not a solid. Owner: the Gemini logo uses a smooth gradient blending blue, red, yellow and green. Ruling: smooth gradient on every fill, stroke and SwiftUI text we draw; single-ink surfaces (transcript document ink, 1 px lines, system menus) fall back to Google blue #4285F4 fitted; the violet candidate is dropped; text stops meet 4.6, fills 3:1. The Codex side lane also found its old raster assay read sRGB as Generic RGB and convicted a selected-dark contrast gap (repaired privately). Previews of every Gemini surface are owed before batch 28 gates."
     at = "2026-11-16T18:13:46Z"
+
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:13Z"
 
 [[mission]]
   id = "m-894ebd8b"
@@ -28549,5 +28565,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: 2026-11-16 clean-up scan found CodeEditLanguages (pinned 0.1.20) has no licence; verified upstream the same day (GitHub API license null, no LICENSE file, last push June 2025). The packaged app ships its grammar bundle, so it gates the public download, not only opening the source. CodeEditSymbols stub is also unlicensed with unknown provenance. Owner decision 2026-11-16: move to Neon and SwiftTreeSitter properly. Design and a proving spike are under way on agent/claude-2-neon-editor (licences fetched from upstream, dependency surface measured, language census, staged plan with a Thursday 2026-11-19 fallback of the unlicensed package fully removed). Nothing built for main yet."
   campaign = "Solid, installable builds for the public release"
+  issue = 0
+
+[[mission]]
+  id = "m-b4fe2b1e"
+  title = "Interface translation groundwork (after the November releases)"
+  status = "later"
+  note = "Owner decision 2026-11-16: start translation groundwork after this week's releases. Evidence: the macOS app, iOS app and web client have no String Catalog, .strings or .lproj files and no NSLocalizedString or String(localized:) calls; the interface is English only. Agents already answer in the user's language and the transcript renders any script; right-to-left layout is unverified. Plan, in stages that each land green: (1) a String Catalog for the macOS app with SwiftUI literal extraction, plus converting labels built in code; (2) a guard test that fails on new user-facing text that bypasses localization; (3) the same for iOS and the web client; (4) CLI output decision (likely stays English); (5) translations language by language with a review step; (6) right-to-left layout check. Not before the releases planned for the week of 2026-11-16."
+  campaign = "Reach native parity across every surface"
   issue = 0
 # <<< commandem roadmap <<<
