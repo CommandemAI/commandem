@@ -889,6 +889,8 @@ APP ?= /Applications/Commandem.app
 licence-guard:
 	@python3 -I scripts/test_check_no_codeedit_languages.py
 	@python3 -I scripts/check_no_codeedit_languages.py source .
+	@python3 -I scripts/test_check_grammar_probe_files.py
+	@python3 -I scripts/check_grammar_probe_files.py
 licence-guard-app:
 	@python3 -I scripts/check_no_codeedit_languages.py app "$(APP)"
 

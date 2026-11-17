@@ -73,8 +73,10 @@ binary, and the unused `CodeEditSymbols` stand-in. `make licence-guard` and
 `make licence-guard-app` fail if either returns. Neon (BSD-3) was evaluated and
 deferred: its latest tag (0.6.0) does not compile against SwiftTreeSitter
 0.25.0, its main branch is untagged, and the vendored editor already has its own
-incremental highlighter. Languages beyond JSON, TOML and Markdown (stage 2) open
+incremental highlighter. Languages without a grammar open
 as plain text, with jump-to-line, until their grammars are added.
+
+Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-with-generated-files, tree-sitter-python 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
 
 ### Swift (menubar app) dependency: Sparkle 2
 
