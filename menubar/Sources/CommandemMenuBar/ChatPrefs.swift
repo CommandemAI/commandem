@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // Chat preference stores + shared pickers, extracted verbatim from
@@ -1536,5 +1537,15 @@ final class ProjectViewState: ObservableObject {
                                            fallback: pk != project && !hasPaneSession ? .fresh : .auto)
         AppResponsivenessEvidence.beginPaneLoad(
             project: project, paneKey: pk, pane: tab.rawValue)
+        // "Use for all <Agent> chats" changed saved models; an open chat of
+        // that agent reloads its own and uses it from its next turn.
+        bulkModelObserver = NotificationCenter.default
+            .publisher(for: .commandemChatModelBulkApplied)
+            .sink { [weak self] note in
+                guard let self, (note.object as? String) == self.chatAgent else { return }
+                let current = ChatModelPrefs.model(for: self.project, agent: self.chatAgent, preferenceKey: self.prefKey)
+                if current != self.chatModel { self.chatModel = current }
+            }
     }
+    private var bulkModelObserver: AnyCancellable?
 }

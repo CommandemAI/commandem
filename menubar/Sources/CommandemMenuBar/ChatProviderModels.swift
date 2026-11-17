@@ -669,9 +669,26 @@ struct ChatProviderPicker: View {
     @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @State private var editingModel = false
     @State private var customModel = ""
+    /// One confirmation line after "Use for all chats", cleared after a while.
+    @State private var bulkStatus: String?
+    /// A model the catalog gained since it was last seen; nil when none.
+    @State private var pendingNewModel: String?
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            pickerRow
+            if let bulkStatus { BulkStatusLine(text: bulkStatus) }
+            if let pending = pendingNewModel {
+                NewModelNoticeRow(agent: ChatAgentPrefs.label(agent),
+                                  model: ChatProviderModels.label(pending, agent: agent, preferencesRaw: preferencesRaw, account: account),
+                                  onUse: { useNewModel(pending) },
+                                  onDismiss: { dismissNewModel(pending) })
+            }
+        }
+    }
+
+    private var pickerRow: some View {
         HStack(spacing: 4) {
             leading()
             ProviderSelectionMenu(title: "Agent", symbol: "sparkles", selection: $agent,
@@ -714,6 +731,9 @@ struct ChatProviderPicker: View {
                                           : !localRefreshAction.canRefresh(commandemPath: commandemPath)
                                   },
                                   onRefreshAction: modelRefreshAction,
+                                  bulkActionTitle: supportsBulkModel
+                                      ? "Use \(ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw, account: account)) for all \(ChatAgentPrefs.label(agent)) chats" : nil,
+                                  onBulkAction: supportsBulkModel ? { bulkApply(model) } : nil,
                                   statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText(for: account) : (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
@@ -760,6 +780,7 @@ struct ChatProviderPicker: View {
                 }
             }
             await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath)
+            refreshNewModelNotice()
         }
         // Install evidence for the agent list: single-flight, 5-minute TTL,
         // off the render path. The menu only ever reads the cached answer.
@@ -776,6 +797,54 @@ struct ChatProviderPicker: View {
             return { Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) } }
         }
         return nil
+    }
+
+    private var supportsBulkModel: Bool { ChatAgentPrefs.builtIn.contains(agent) && model != "default" }
+
+    private func isListed(_ model: String, account: String) -> Bool {
+        ChatProviderModels.models(for: agent, selected: "default", preferencesRaw: preferencesRaw,
+                                  includeHidden: true, account: account).contains(model)
+    }
+
+    /// Sets `chosen` for every open and saved tab of this agent plus its
+    /// default for new chats, once per action, through the app's prefs path.
+    private func bulkApply(_ chosen: String) {
+        let tabs = ChatModelBulk.tabs(agent: agent, states: ChatTabModel.shared.states)
+        let outcome = ChatModelBulk.apply(
+            model: chosen, agent: agent, tabs: tabs,
+            isListed: { tab in
+                let tabAccount = AgentAccountPrefs.supports(agent)
+                    ? AgentAccountPrefs.account(agent: agent, for: tab.project, preferenceKey: tab.namespace) : "default"
+                return isListed(chosen, account: tabAccount)
+            },
+            defaultListed: isListed(chosen, account: "default"))
+        if outcome.changed > 0, model != chosen, isListed(chosen, account: account) { model = chosen }
+        bulkStatus = outcome.line(agent: ChatAgentPrefs.label(agent),
+                                  model: ChatProviderModels.label(chosen, agent: agent, preferencesRaw: preferencesRaw, account: account))
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            bulkStatus = nil
+        }
+    }
+
+    private func refreshNewModelNotice() {
+        guard ChatAgentPrefs.builtIn.contains(agent) else { pendingNewModel = nil; return }
+        let catalog = ChatProviderModels.models(for: agent, selected: "default", preferencesRaw: preferencesRaw,
+                                                includeHidden: false, account: account)
+        pendingNewModel = NewModelWatch.pending(agent: agent, catalog: catalog)
+    }
+
+    private func useNewModel(_ chosen: String) {
+        NewModelWatch.markHandled(agent: agent, model: chosen)
+        pendingNewModel = nil
+        bulkApply(chosen)
+        refreshNewModelNotice()
+    }
+
+    private func dismissNewModel(_ chosen: String) {
+        NewModelWatch.markHandled(agent: agent, model: chosen)
+        pendingNewModel = nil
+        refreshNewModelNotice()
     }
 
     private var supportsCustomModel: Bool {
@@ -837,6 +906,8 @@ private struct ProviderSelectionMenu: View {
     var refreshActionTitle: String? = nil
     var refreshDisabledWhenOpened: (() -> Bool)? = nil
     var onRefreshAction: (() -> Void)? = nil
+    var bulkActionTitle: String? = nil
+    var onBulkAction: (() -> Void)? = nil
     var statusWhenOpened: (() -> String?)? = nil
     var symbolFor: ((String) -> String?)? = nil
 
@@ -880,6 +951,10 @@ private struct ProviderSelectionMenu: View {
                 items.append(.separator)
                 items.append(.init(title: status, disabled: true))
             }
+            if let bulkActionTitle, let onBulkAction {
+                items.append(.separator)
+                items.append(.init(title: bulkActionTitle, action: onBulkAction))
+            }
             if let refreshActionTitle, let onRefreshAction {
                 items.append(.separator)
                 items.append(.init(title: refreshActionTitle,
@@ -903,5 +978,42 @@ private struct ProviderSelectionMenu: View {
             list.append(.init(title: settingsActionTitle, action: onSettingsAction))
         }
         return list.isEmpty ? nil : { list }
+    }
+}
+
+/// One calm line when an agent's catalog gains a model: Use sets it for all of
+/// that agent's chats, Dismiss never asks about this model again.
+struct NewModelNoticeRow: View {
+    let agent: String
+    let model: String
+    let onUse: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "sparkles").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text("New \(agent) model: \(model). Use it for all \(agent) chats?")
+                .font(.caption).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Use", action: onUse)
+                .font(.caption).accessibilityLabel("Use \(model) for all \(agent) chats")
+            Button("Dismiss", action: onDismiss)
+                .font(.caption).accessibilityLabel("Dismiss the new \(agent) model notice")
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .background(Color.secondary.opacity(0.08))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The one confirmation line after "Use for all <Agent> chats".
+struct BulkStatusLine: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(text)
     }
 }
