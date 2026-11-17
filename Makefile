@@ -232,19 +232,19 @@ verify-architectures:
 	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
 
 test:
-	go test ./...
+	scripts/git-hooks/go-test-capped.sh ./...
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
 # commit and needs CGO). Run this before touching concurrency-sensitive
 # code (the chat proxy, the stores, the runner) so a data-race regression
 # is caught locally, not in production.
 test-race:
-	CGO_ENABLED=1 go test -race ./...
+	CGO_ENABLED=1 scripts/git-hooks/go-test-capped.sh -race ./...
 # End-to-end: build the REAL binary and drive actual `commandem <verb>`
 # commands in an isolated HOME, asserting on stdout/exit code (test/e2e).
 # Runs as part of `make test` too (it's under ./...); this target is the
 # focused, verbose way to run just the blackbox checks before a release.
 e2e:
-	go test -v -count=1 ./test/e2e/
+	scripts/git-hooks/go-test-capped.sh -v -count=1 ./test/e2e/
 menubar-test:
 	$(MAKE) swift-test-batch
 # Complete native qualification is swift-test-batch: ordinary tests and the
@@ -261,7 +261,7 @@ swift-test-full:
 swift-test-full-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
 	$(MAKE) menubar-relaunch-test
-	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
+	COMMANDEM_E2E_SWIFT=1 scripts/git-hooks/go-test-capped.sh -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 snapshot-test:
 	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) snapshot-test-awake
 snapshot-test-awake:
@@ -287,7 +287,7 @@ swift-test-rerun-failed:
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
 test-go-recorded:
-	go test -timeout 30m ./...
+	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
 	-scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
@@ -658,7 +658,7 @@ lint: vet
 		echo "commandem: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
 	fi
 coverage:
-	go test -coverprofile=/tmp/commandem-coverage.out ./...
+	scripts/git-hooks/go-test-capped.sh -coverprofile=/tmp/commandem-coverage.out ./...
 	go tool cover -html=/tmp/commandem-coverage.out -o /tmp/commandem-coverage.html
 	@echo "commandem: coverage report at /tmp/commandem-coverage.html"
 
@@ -698,7 +698,7 @@ ci-local: build lint test vulncheck golangci
 # requires each named check to turn red. Gated behind COMMANDEM_HARNESS_MUTANTS
 # because 14 builds are too heavy for the default `go test`.
 harness-mutants:
-	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- go test ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
+	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- scripts/git-hooks/go-test-capped.sh ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
 # Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
 # CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build
