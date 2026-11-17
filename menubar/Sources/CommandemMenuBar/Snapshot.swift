@@ -2284,6 +2284,10 @@ enum Snapshot {
             renderStoredPlanReviewCurrent(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {
+            renderPlanReviewCards(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
             renderMissionsPaneSamples(into: dir)
             return
