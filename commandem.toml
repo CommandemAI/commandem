@@ -28670,4 +28670,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner decision 2026-11-17: both automatic resume (default) and a manual Continue; automatic disrupts the user less. Trigger: recurring 'stalled Claude chats'; evidence drafts/stalled-chats/DIAGNOSIS.md: each relaunch kills in-flight turns, the resumed claude -p waits silently, and some tabs are skipped at reattach (identity, prestart state, privacy/account change). Change: record busy chats at relaunch admission, send one automatic continue note after reattach with Undo, setting to turn it off, and a reason line + Reopen for tabs that failed to reattach. Builder: claude-4 lane."
   issue = 0
+
+[[mission]]
+  id = "m-f082f1be"
+  title = "Switch all of an agent's chats to a model at once"
+  status = "next"
+  note = "Owner request 2026-11-17: batch-update the model for every chat of one agent, mainly when a new model releases. Change: model menu 'Use for all <Agent> chats' (open and saved tabs + default for new chats), and a one-time 'New <Agent> model' notice offering it; never sets a model the account doesn't list. Builder: claude-1 lane."
+  issue = 0
 # <<< commandem roadmap <<<
