@@ -522,7 +522,7 @@ enum GuidedAppTestDriverSlice {
                 "cfHome": environment["CFFIXED_USER_HOME"] == diagnosticRoot + "/home",
                 "foundationHome": NSHomeDirectory() == diagnosticRoot + "/home",
                 "goHome": environment["COMMANDEM_HOME"] == diagnosticRoot + "/go",
-                "support": environment["COMMANDEM_SUPPORT_DIR"] == diagnosticRoot + "/support",
+                "support": environment["COMMANDEM_SUPPORT_DIR"] == diagnosticRoot + "/go",
                 "noDotenv": environment["COMMANDEM_NO_DOTENV"] == "1",
                 "output": output.standardizedFileURL.path == diagnosticRoot + "/captures"
             ])
@@ -531,7 +531,7 @@ enum GuidedAppTestDriverSlice {
                   environment["CFFIXED_USER_HOME"] == runRoot + "/home",
                   NSHomeDirectory() == runRoot + "/home",
                   environment["COMMANDEM_HOME"] == runRoot + "/go",
-                  environment["COMMANDEM_SUPPORT_DIR"] == runRoot + "/support",
+                  environment["COMMANDEM_SUPPORT_DIR"] == runRoot + "/go",
                   environment["COMMANDEM_NO_DOTENV"] == "1",
                   output.standardizedFileURL.path == runRoot + "/captures" else { throw Failure.admission }
             var info = stat()
@@ -746,7 +746,7 @@ enum GuidedAppTestDriverSlice {
                   environment["CFFIXED_USER_HOME"] == runRoot + "/home",
                   NSHomeDirectory() == runRoot + "/home",
                   environment["COMMANDEM_HOME"] == runRoot + "/go",
-                  environment["COMMANDEM_SUPPORT_DIR"] == runRoot + "/support",
+                  environment["COMMANDEM_SUPPORT_DIR"] == runRoot + "/go",
                   environment["COMMANDEM_NO_DOTENV"] == "1",
                   output.standardizedFileURL.path == runRoot + "/captures" else {
                 throw OnboardingFailure.privateAdmission
