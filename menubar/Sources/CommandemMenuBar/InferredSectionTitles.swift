@@ -100,9 +100,9 @@ enum InferredSectionTitles {
         if raw.hasPrefix(" ") || raw.hasPrefix("\t") { return nil }
         var s = raw.trimmingCharacters(in: .whitespaces)
         guard s.count <= 60 else { return nil }
-        if s.hasPrefix("**"), s.hasSuffix("**"), s.count > 4 {
-            s = String(s.dropFirst(2).dropLast(2)).trimmingCharacters(in: .whitespaces)
-        }
+        // Bold only, like every other title form (plain lines are lead-ins).
+        guard s.hasPrefix("**"), s.hasSuffix("**"), s.count > 4 else { return nil }
+        s = String(s.dropFirst(2).dropLast(2)).trimmingCharacters(in: .whitespaces)
         guard s.range(of: "^(?:Step|Phase|Part|Stage|Option)\\s+[A-Za-z0-9]{1,3}:\\s+\\S", options: .regularExpression) != nil,
               !s.contains(where: { ".!?;`".contains($0) }), !s.contains("**"),
               s.split(separator: " ").count <= 10 else { return nil }
@@ -112,10 +112,6 @@ enum InferredSectionTitles {
     private static let questionStarters: Set<String> = [
         "which", "should", "do", "does", "can", "could", "would", "will", "is", "are",
         "did", "why", "where", "when", "who", "here", "there", "this", "these", "those", "that", "following",
-    ]
-    private static let clauseVerbs: Set<String> = [
-        "is", "are", "was", "were", "be", "been", "become", "becomes", "should", "will", "would",
-        "can", "could", "must", "may", "might", "has", "have", "had", "does", "do", "did",
     ]
     private static let pronouns: Set<String> = ["i", "i'll", "i'm", "i've", "you", "your", "we", "let's", "me", "my"]
 
@@ -136,20 +132,14 @@ enum InferredSectionTitles {
         }
         let colon = s.hasSuffix(":")
         if colon { s = String(s.dropLast()).trimmingCharacters(in: .whitespaces) }
-        guard bold || colon, !s.isEmpty else { return nil }
+        // Plain "Title:" lines are not titles: in real replies they are almost
+        // always sentence lead-ins (blind real set: 0 of 7). Bold-only lines only.
+        guard bold, !s.isEmpty else { return nil }
         // No other sentence punctuation and no further colon (key: value data).
         if s.contains(where: { ".!?;:,".contains($0) }) { return nil }
         guard let first = s.first, !first.isLowercase, first.isLetter || first.isNumber else { return nil }
         let words = s.split(separator: " ").map { $0.lowercased() }
         guard words.count <= 8, let head = words.first else { return nil }
-        // A plain colon line is a label, not a clause: real replies lead lists with
-        // sentences like "A practical workflow is:" or "Take each module in turn:".
-        // Such a lead-in has a verb of being or a modal, or runs past six words.
-        // Bold lines keep the looser limit.
-        if !bold {
-            if words.count > 6 { return nil }
-            if words.contains(where: { clauseVerbs.contains($0) }) { return nil }
-        }
         // "What I changed" / "What I checked" are ordinary report titles, so a
         // first-person "I" is allowed right after "what"; every other
         // first or second person wording marks a sentence, not a title.
