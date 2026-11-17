@@ -9,7 +9,10 @@ final class EditorStage2LanguageTests: XCTestCase {
     private static let rows: [(String, String, String, [String])] = [
         ("go", "main.go", "// greet\nfunc main() {\n\ts := \"hi\"\n\tprintln(s)\n}\n", ["keyword", "string", "comment"]),
         ("swift", "a.swift", "// c\nlet s = \"x\"\nfunc f() -> String { return s }\n", ["keyword", "string", "comment"]),
-        ("python", "a.py", "# c\ndef f():\n    return \"x\"\n", ["keyword", "string", "comment"])
+        ("python", "a.py", "# c\ndef f():\n    return \"x\"\n", ["keyword", "string", "comment"]),
+        ("javascript", "a.js", "// c\nfunction f() { return \"x\" }\n", ["keyword", "string", "comment"]),
+        ("typescript", "a.ts", "// c\nfunction f(): string { return \"x\" }\n", ["keyword", "string", "comment"]),
+        ("yaml", "a.yaml", "# c\nkey: \"x\"\nlist:\n  - 1\n", ["comment", "string", "property"])
     ]
 
     /// The color family of a capture the editor recognizes, or nil.
