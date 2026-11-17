@@ -176,7 +176,10 @@ func TestAgentRunEditEscalates(t *testing.T) {
 	if AlertCount(f.paths, "proj") != 1 {
 		t.Fatalf("AlertCount want 1")
 	}
-	if _, err := Accept(f.paths, e.ID); err != nil {
+	if _, err := Accept(f.paths, e.ID, false); err != nil || AlertCount(f.paths, "proj") != 1 {
+		t.Fatalf("preview must not clear the alert: %v", err)
+	}
+	if _, err := Accept(f.paths, e.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if AlertCount(f.paths, "proj") != 0 {
@@ -469,5 +472,28 @@ func BenchmarkNoChangePass(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_, _ = Check(env, targets)
+	}
+}
+
+// Spawn: a pending change is logged and an untrusted file is disclosed.
+// Spawning is never refused (the function returns lines only).
+func TestSpawnDisclosureNamesUntrustedFiles(t *testing.T) {
+	f := newFix(t)
+	gitIn(t, f.repo, "remote", "add", "origin", "https://github.com/acme/tool.git")
+	lines := SpawnDisclosure(Env{Paths: f.paths, Now: time.Now()}, f.tgt)
+	if len(lines) != 1 || !strings.Contains(lines[0], "CLAUDE.md came with the clone and was not written by you") {
+		t.Fatalf("lines = %q", lines)
+	}
+	// Once the owner trusts it, the disclosure stops.
+	if _, err := MarkTrusted(f.paths, filepath.Join(f.repo, "CLAUDE.md"), true); err != nil {
+		t.Fatal(err)
+	}
+	if lines := SpawnDisclosure(Env{Paths: f.paths, Now: time.Now()}, f.tgt); len(lines) != 0 {
+		t.Fatalf("trusted file still disclosed: %q", lines)
+	}
+	// Control: an owner repo discloses nothing.
+	g := newFix(t)
+	if lines := SpawnDisclosure(Env{Paths: g.paths, Now: time.Now()}, g.tgt); len(lines) != 0 {
+		t.Fatalf("owner repo disclosed %q", lines)
 	}
 }

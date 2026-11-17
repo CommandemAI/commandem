@@ -313,8 +313,9 @@ func AlertCount(p Paths, project string) int {
 	return n
 }
 
-// Accept clears one attention item and returns the event.
-func Accept(p Paths, id string) (Event, error) {
+// Accept finds one change by id and, when apply is true, clears its attention
+// item. With apply false it only reports what would be cleared.
+func Accept(p Paths, id string, apply bool) (Event, error) {
 	var found *Event
 	for _, e := range ReadEvents(p) {
 		if e.ID == id {
@@ -324,6 +325,9 @@ func Accept(p Paths, id string) (Event, error) {
 	}
 	if found == nil {
 		return Event{}, fmt.Errorf("no instruction change with id %q", id)
+	}
+	if !apply {
+		return *found, nil
 	}
 	sf, err := LoadStore(p)
 	if err != nil {
