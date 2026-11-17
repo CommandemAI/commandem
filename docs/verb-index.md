@@ -125,6 +125,7 @@ commandem chat <pat> --incognito # fresh Claude chat; no provider session persis
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
 commandem announce --history --archived # also list archived (never deleted) note records, content-free
+commandem announce name switch <project> <key> <agent> [--dry-run] [--json] # after a tab's agent changes, rename a provider-named @name to the new provider (old names stay aliases), note the renamed tab once and every other live lane of the SAME project once; refused in an agent run or plugin
                               #   Legacy address/session/turn metadata stays
                               #   unknown; liveness/delivery are not verified.
 commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox
