@@ -14,6 +14,10 @@ final class LiveChatRelaunchRecovery {
     private var attempted = false
     private var cancelled = false
     private var recoveryTask: Task<Void, Never>?
+    private var startQueue = RelaunchStartQueue(items: [], selected: [])
+
+    /// The owner opened a tab that is still waiting to reconnect: it starts next.
+    func promote(namespace: String) { startQueue.promote(namespace: namespace) }
 
     init(journal: LiveChatRelaunchJournal, trace: ((String) -> Void)? = nil) {
         self.journal = journal; self.trace = trace
@@ -191,11 +195,20 @@ final class LiveChatRelaunchRecovery {
                     targets.append(Target(chat: chat, configuration: config, resume: resume, generation: chat.generation))
                 }
             }
-            // At most two starts await provider readiness. Completion of a
-            // ready start releases its slot; live chats are not terminated.
+            // Visible tab first, then most recent use; a tab the owner opens while waiting jumps ahead.
+            // RelaunchStartPolicy.maxConcurrentReadiness starts await provider readiness at once.
+            for target in targets { target.chat.markRelaunchReconnecting() }
+            let byNamespace = Dictionary(targets.map { ($0.configuration.key, $0) }, uniquingKeysWith: { first, _ in first })
+            startQueue = RelaunchStartQueue(
+                items: targets.map { RelaunchStartItem(namespace: $0.configuration.key,
+                    lastUsed: ChatLastRead.get($0.configuration.key) ?? ChatLastRead.get($0.configuration.project)) },
+                selected: ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name))))
             await withTaskGroup(of: Void.self) { group in
-                for (index, target) in targets.enumerated() {
-                    if index >= 2 { await group.next() }
+                var running = 0
+                while true {
+                    if RelaunchStartPolicy.slots(running: running) == 0 { await group.next(); running -= 1; continue }
+                    guard let item = startQueue.next(), let target = byNamespace[item.namespace] else { break }
+                    running += 1
                     group.addTask { await self.run(target, model: model) }
                 }
                 await group.waitForAll()
@@ -245,7 +258,10 @@ final class LiveChatRelaunchRecovery {
             skip(target.resume.observation, reason: "prestart_state_changed")
             showReattachFailure(chat: chat, config: config, reason: "prestart_state_changed"); return
         }
+        // Spawn to provider-ready, logged so the next diagnosis can name slow sessions by size.
+        let spawnedAt = ContinuousClock.now
         config.start(chat, exactResume: target.resume.exactSessionID, expectedGeneration: target.generation)
+        defer { chat.clearRelaunchReconnecting() } // any outcome that set no banner of its own
         defer {
             // Window/quit preservation and explicit Stop own their disposition
             // after cancellation. A late attempt completion must not undo it.
@@ -268,6 +284,9 @@ final class LiveChatRelaunchRecovery {
                 return
             }
             if chat.canAcceptNamedAnnounce {
+                let elapsed = ContinuousClock.now - spawnedAt
+                let readyMs = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+                chat.clearRelaunchReconnecting()
                 guard chat.exactResumedSessionReady(target.resume.exactSessionID) else {
                     skip(target.resume.observation, reason: "exact_session_not_confirmed")
                     chat.showRelaunchInterruption("The previous live session was not confirmed. No continuation was sent."); return
@@ -304,7 +323,7 @@ final class LiveChatRelaunchRecovery {
                     chat.notice = "Session reattached. An automatic continuation was already attempted or could not be recorded safely; no message was sent."
                 }
                 chat.controlKey = config.controlKey(checkScopeID: chat.checkScopeID)
-                note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : (claimed && decision == .offerContinue ? "mid_turn_continue_offered" : "exact_session_reattached"))")
+                note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : (claimed && decision == .offerContinue ? "mid_turn_continue_offered" : "exact_session_reattached"))\(RelaunchLogFields.readySuffix(milliseconds: readyMs))")
                 return
             }
             do { try await Task.sleep(for: .milliseconds(200)) } catch {

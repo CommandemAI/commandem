@@ -8616,6 +8616,7 @@ extension CommandemChat {
             quotaBlocked: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity))
     }
     func showRelaunchInterruption(_ detail: String) {
+        if relaunchReconnectingSince != nil { relaunchResume = nil } // this notice replaces "Reconnecting"
         interruptedNotice = true; notice = detail
     }
     /// Claude can confirm exact resume in hello and ready without init/session
@@ -8711,6 +8712,23 @@ extension CommandemChat {
     func offerRelaunchContinue() {
         relaunchResume = .manualOffer
         interruptedNotice = true
+    }
+
+    /// A tab waiting for, or doing, its reconnect after a relaunch.
+    var relaunchReconnectingSince: Date? {
+        if case .reconnecting(let since) = relaunchResume { return since }
+        return nil
+    }
+    func markRelaunchReconnecting(now: Date = Date()) {
+        guard relaunchResume == nil else { return }
+        relaunchResume = .reconnecting(since: now)
+        interruptedNotice = true
+    }
+    /// Clears only the reconnecting state; a later resume or failure banner is left alone.
+    func clearRelaunchReconnecting() {
+        guard relaunchReconnectingSince != nil else { return }
+        relaunchResume = nil
+        interruptedNotice = false
     }
 
     func showRelaunchReattachFailure(_ line: String, reopen: (() -> Void)?) {
