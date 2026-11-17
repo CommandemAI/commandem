@@ -529,6 +529,12 @@ final class ChatHistoryPaging {
     // never claims quarantined Process/descriptor cleanup from awaiting a Task.
     func waitForPendingRead() async { let pending = task; await pending?.value }
 
+    /// Same painted content: presentation and publication match. The
+    /// interaction epoch advances on every scroll event and is not content.
+    static func sameContent(_ lhs: Window.Token, _ rhs: Window.Token) -> Bool {
+        lhs.presentation == rhs.presentation && lhs.publication == rhs.publication
+    }
+
     private func finish(_ fetched: HistoryPageFetch.Fetched, binding: UUID,
                         token: Window.Token, intentRun: UUID, taskID id: UUID, emptyBootstrap: Bool = false) {
         guard taskID == id else { return }
@@ -580,7 +586,7 @@ final class ChatHistoryPaging {
               responseAllows(store.inFlight == request, "inFlightChanged"),
               responseAllows(currentScope == request.scope, "requestScopeChanged"),
               let viewport = responseViewport(),
-              responseAllows(viewport.window.token == token, "viewportTokenChanged", viewport: viewport),
+              responseAllows(Self.sameContent(viewport.window.token, token), "viewportTokenChanged", viewport: viewport),
               responseAllows(qualified(viewport), "viewportQualificationRejected", viewport: viewport) else {
             _ = store.fail(request, currentScope: currentScope,
                            reason: "The reading position changed; request older history again.")
@@ -595,12 +601,16 @@ final class ChatHistoryPaging {
               fetched.input.representation == representation,
               store.inFlight == request,
               currentScope == request.scope,
-              let viewport = freshViewport(), viewport.window.token == token, qualified(viewport) else {
+              let viewport = freshViewport(), Self.sameContent(viewport.window.token, token), qualified(viewport) else {
             _ = store.fail(request, currentScope: currentScope,
                            reason: "The reading position changed; request older history again.")
             publish(status: .viewportRequired); return
         }
         #endif
+        // The read completed against a window that is still the same content.
+        // Scrolling since the read began only advanced the interaction epoch;
+        // anchor on the fresh viewport instead of discarding the page.
+        let token = viewport.window.token
         let oldRun = orderedRun()
         var derived = Set<UUID>()
         var proofRefusal: HistoryOrderedEviction.Rejection?
