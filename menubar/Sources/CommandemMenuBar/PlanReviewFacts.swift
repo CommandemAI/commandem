@@ -313,6 +313,15 @@ enum PlanRefusal {
         if r.contains("caller identity is unavailable") {
             return ("Could not start: the app could not identify this process to the runner. Try again.", true)
         }
+        // plan_execution_record.go:81 prints "execute failed: <err>" both for a
+        // run that never started (worktree not recorded; the worktree-creation
+        // case is mapped above) and for one that executed and failed.
+        if r.contains("record worktree before execution") {
+            return ("Could not start: " + raw, false)
+        }
+        if r.contains("execute failed") {
+            return ("The run started but failed. Its work is kept on the isolated branch for inspection; nothing was merged.", true)
+        }
         return ("Could not start: " + raw, false)
     }
 }
