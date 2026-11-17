@@ -52,7 +52,7 @@ func privateDemoCLI(t *testing.T) (*cli, string, []string, string) {
 	if err := os.Remove(sentinel); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"COMMANDEM_PRIVATE_DEMO=1", "COMMANDEM_PRIVATE_DEMO_ROOT=" + root, "COMMANDEM_HOME=" + filepath.Join(root, "commandem"), "COMMANDEM_SUPPORT_DIR=" + filepath.Join(root, "swift-support"), "CODEX_HOME=" + filepath.Join(root, "codex"), "CLAUDE_CONFIG_DIR=" + filepath.Join(root, "claude"), "COMMANDEM_NO_DOTENV=1", "PRIVATE_TEST_SENTINEL=" + sentinel, "PATH=" + filepath.Join(root, "sentinel-bin") + ":/usr/bin:/bin"}
+	env := []string{"COMMANDEM_PRIVATE_DEMO=1", "COMMANDEM_PRIVATE_DEMO_ROOT=" + root, "COMMANDEM_HOME=" + filepath.Join(root, "commandem"), "COMMANDEM_SUPPORT_DIR=" + filepath.Join(root, "commandem"), "CODEX_HOME=" + filepath.Join(root, "codex"), "CLAUDE_CONFIG_DIR=" + filepath.Join(root, "claude"), "COMMANDEM_NO_DOTENV=1", "PRIVATE_TEST_SENTINEL=" + sentinel, "PATH=" + filepath.Join(root, "sentinel-bin") + ":/usr/bin:/bin"}
 	return c, root, env, sentinel
 }
 
