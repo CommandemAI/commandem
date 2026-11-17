@@ -432,7 +432,7 @@ miss.
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
   agy also updates itself in the background; Commandem does not own that
   update and its `clis` receipt says so. Not verified: `agy acp` (new in 1.5.x)
-  is untested, and the hook's behaviour on agy versions other than 1.5.1.
+  is untested, and the hook's behavior on agy versions other than 1.5.1.
   The older guardrail-parity table and frozen capability matrix describe their
   earlier measured scope; they do not certify this new path.
 - **Goose has no shared project deny-rule confinement.** Its adapter has no
@@ -636,7 +636,7 @@ miss.
   in those eight methods as unexplained, not as proof of a regression or of
   flakiness.
 - **Weekly-only Claude accounts: a missing 5-hour window is excused only on
-  account-bound evidence, and that evidence has real gaps** (behaviour of
+  account-bound evidence, and that evidence has real gaps** (behavior of
   `internal/agents/windowshape.go` on main; see
   `docs/design-usage-window-shape.md`). Some Claude plans report a 7-day window
   and no 5-hour window. Commandem records, per account, the `unifiedWindows`

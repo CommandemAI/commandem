@@ -137,7 +137,7 @@ final class GeminiGradientSurfaceReceivingTests: XCTestCase {
                 ("graph", AnyView(SessionGraphSourceBadge(source: "gemini", account: "fixture")), 0)
             ]
             for (name, leaf, start) in leaves {
-                let title = name == "legend" ? "Gemini CLI" : "gemini · fixture"
+                let title = name == "legend" ? "Gemini" : "gemini · fixture"
                 let font: Font = name == "legend" ? HomeType.secondary : .caption2
                 // Independent high-contrast four-hue text and solid opposite
                 // validate coverage at these real fonts before grading a leaf.

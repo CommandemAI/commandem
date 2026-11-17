@@ -73,7 +73,7 @@ enum ChatModePrefs {
         }
         if agent == "gemini" {
             switch effective(mode, agent: agent) {
-            case "plan": return "read-only Gemini CLI plan mode"
+            case "plan": return "read-only Gemini plan mode"
             case "default": return "asks before edits and commands"
             case "acceptEdits": return "applies edits; asks before commands"
             case "bypassPermissions": return "reversible auto-approves; outward actions prompt"

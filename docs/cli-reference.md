@@ -45,7 +45,7 @@ Read the cross-project message board (all, or one project's thread + what it's w
 
 ### `commandem chatsearch [flags] <query>`
 
-Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.
+Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
 
 | flag | meaning |
 |---|---|
@@ -55,7 +55,7 @@ Full-text search across projects' conversation archives; --session searches one 
 | `-n, --max` | Maximum matching turns shown per session (0 = all). |
 | `--project` | Restrict to one project (name match). |
 | `--role` | Restrict to one side: user or assistant. |
-| `--session` | Search an exact Claude/Codex/Gemini CLI session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation. |
+| `--session` | Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation. |
 | `--since` | Only sessions active within this window (Go duration, e.g. 168h). |
 | `--tag` | Restrict to projects with this tag. |
 
@@ -410,11 +410,11 @@ git grep across every registered project, in parallel. With --in and --replace, 
 
 ### `commandem sessions [flags] <pattern>`
 
-List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.
+List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini CLI (empty = default). |
+| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Session provider: claude, codex, gemini, or local (listing/view only). |
 | `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. |
 | `--all-accounts` | List sessions across every configured account profile. |
@@ -516,7 +516,7 @@ Provider/Profile reported run tokens plus Claude archive session/model analysis 
 
 | flag | meaning |
 |---|---|
-| `--all-agents` | Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini CLI, windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory (git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage (not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) and later runs re-read only changed files. |
+| `--all-agents` | Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory (git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage (not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) and later runs re-read only changed files. |
 | `--archive-only` | With --all-agents: skip the legacy Claude session analysis (its by_project/by_session/by_model/total stay empty) and add a receipts object (per-run and per-Mission run-reported tokens, cost, turns and duration from finished-run receipts). Transcripts are still read and cached. This is the Usage pane's call. |
 | `--by-model` | Break down by model family (Opus/Sonnet/Haiku). |
 | `--by-session` | Break down by session (task); the default for a single project. |
@@ -531,7 +531,7 @@ Trace one provider-owned session with explicit message, tool, and result fidelit
 
 | flag | meaning |
 |---|---|
-| `--account` | Named Profile for Claude, Codex, or Gemini CLI (empty = default). |
+| `--account` | Named Profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Session provider: claude, codex, gemini, or local. |
 | `--all` | Show the full trace, not just the last -n events. |
 | `--json` | Emit machine-readable JSON. |
@@ -672,7 +672,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini CLI (empty = default). |
+| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local. |
 | `--allow-elevated` | With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked. |
 | `--allow-override` | With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated. |
@@ -1308,7 +1308,7 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini CLI (empty = default). |
+| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages. |
 | `--arm` | With --stress --execute: fake (default without a model name), real, or both. |
 | `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
@@ -1888,7 +1888,7 @@ Configure the standard directive modules (privacy/secrets/finish/commit) that `b
 | flag | meaning |
 |---|---|
 | `--disable` | Disable a module by id (same ids as --enable; run `onboard` to list them). |
-| `--enable` | Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|causal|validate-sample|lanes). |
+| `--enable` | Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|causal|validate-sample|lanes). |
 | `--json` | Emit machine-readable JSON. |
 | `--preview` | Print the rendered directive text for the enabled modules. |
 | `--set` | Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote). |

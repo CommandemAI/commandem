@@ -99,7 +99,7 @@ final class PlanMissionsListTests: XCTestCase {
         }
         XCTAssertEqual(carded.count, 1)
         XCTAssertTrue(carded[0].contains("Mission 2"))
-        XCTAssertTrue(carded[0].hasPrefix("\u{25B8}"), "the selected line carries the marker too (not colour alone)")
+        XCTAssertTrue(carded[0].hasPrefix("\u{25B8}"), "the selected line carries the marker too (not color alone)")
         let range = try XCTUnwrap(built.ranges[rows[1].id])
         XCTAssertEqual((built.text.string as NSString).substring(with: range), carded[0])
     }

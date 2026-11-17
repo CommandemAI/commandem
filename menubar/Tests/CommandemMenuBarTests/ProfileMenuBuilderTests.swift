@@ -70,7 +70,7 @@ final class ProfileMenuBuilderTests: XCTestCase {
         input.accounts = ["claude": ["default", "work"], "codex": ["default"], "gemini": ["default"], "antigravity": ["default"]]
         let rows = ProfileMenuBuilder.rows(input)
         XCTAssertEqual(rows.map(\.title), ["Alex", "", "Accounts", "Claude · work", "Codex · default",
-                                           "Antigravity · default", "Gemini CLI · default", "Limited-chat count is unknown; coverage incomplete", "", "Usage…", "Edit profile…", "Settings…"])
+                                           "Antigravity · default", "Gemini · default", "Limited-chat count is unknown; coverage incomplete", "", "Usage…", "Edit profile…", "Settings…"])
         XCTAssertEqual(rows[0].kind, .header)
         let claude = rows[3]
         XCTAssertEqual(claude.detail, "week 81%")
@@ -100,7 +100,7 @@ final class ProfileMenuBuilderTests: XCTestCase {
         input.defaultAccounts = ["codex": "team"]
         input.accounts = ["codex": ["default"]]
         let rows = ProfileMenuBuilder.rows(input)
-        XCTAssertFalse(rows.contains { $0.title.hasPrefix("Gemini CLI") })
+        XCTAssertFalse(rows.contains { $0.title.hasPrefix("Gemini") })
         let codex = rows.first { $0.title == "Codex · team" }
         XCTAssertEqual(codex?.submenu.prefix(2).map(\.title), ["default", "team"])
     }

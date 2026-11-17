@@ -301,5 +301,5 @@ real work, not a gamble. Not yet built; tracked.
 | Identical invalid calls in a row | 3 | none | the turn stops with "repeated identical invalid tool call" |
 
 An override in effect is disclosed as a `notice` on the turn (the stream limits once per turn, the shell
-limit on each shell call). The defaults are judgement calls, not measurements; the stress battery
+limit on each shell call). The defaults are judgment calls, not measurements; the stress battery
 (`commandem model --stress`, docs/local-harness-tests.md) uses short overrides to keep its hang scenarios fast.
