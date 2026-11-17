@@ -163,7 +163,8 @@ struct RelaunchConfirmationContent: Equatable {
         }
         if idle > 0 {
             if !lines.isEmpty { lines.append("") }
-            lines.append(idle == 1 ? "1 idle chat will restart idle." : "\(idle) idle chats will restart idle.")
+            lines.append(idle == 1 ? "1 idle chat will reopen when the app restarts."
+                                   : "\(idle) idle chats will reopen when the app restarts.")
             if unchecked > 0 {
                 lines.append(unchecked == 1 ? "1 idle chat was not checked for background work."
                                             : "\(unchecked) idle chats were not checked for background work.")
@@ -179,12 +180,11 @@ struct RelaunchConfirmationContent: Equatable {
         else { title = busy.count == 1 ? "A busy chat will stop" : "Busy chats will stop" }
         var body = "Stopping interrupts running work. Idle chats restart where they left off."
         if !unknown.isEmpty { body += "\nCommandem could not tell whether these are busy." }
-        let total = busy.count + unknown.count
-        let noun = total == 1 ? "chat" : "chats"
+        func part(_ n: Int, _ word: String) -> String { (n == 1 ? "1 \(word) chat" : "\(n) \(word) chats") }
         let button: String
-        if unknown.isEmpty { button = "Relaunch, stopping \(busy.count) busy \(noun)" }
-        else if busy.isEmpty { button = "Relaunch, stopping \(unknown.count) unchecked \(noun)" }
-        else { button = "Relaunch, stopping \(busy.count) busy and \(unknown.count) unchecked \(noun)" }
+        if unknown.isEmpty { button = "Relaunch, stopping " + part(busy.count, "busy") }
+        else if busy.isEmpty { button = "Relaunch, stopping " + part(unknown.count, "unchecked") }
+        else { button = "Relaunch, stopping " + part(busy.count, "busy") + " and " + part(unknown.count, "unchecked") }
         return RelaunchConfirmationContent(
             title: title, body: body, document: lines.joined(separator: "\n"), relaunchButton: button,
             listLabel: busy.isEmpty ? "Chats that could not be checked" : "Busy chats that will stop",
