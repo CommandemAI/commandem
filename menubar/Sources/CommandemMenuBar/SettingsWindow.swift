@@ -1313,7 +1313,8 @@ struct SettingsWindowView: View {
         for key in d.dictionaryRepresentation().keys
             where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
                 || key.hasPrefix(ChatEffortPrefs.defaultKey + ".")
-                || key.hasPrefix(ChatModePrefs.defaultKey + ".") {
+                || key.hasPrefix(ChatModePrefs.defaultKey + ".")
+                || key.hasPrefix(ChatAutonomyPrefs.key + ".") {
             d.removeObject(forKey: key)
         }
     }
@@ -1400,7 +1401,7 @@ struct SettingsWindowView: View {
             }
             Text(current?.detail ?? "Custom: your mode and Guarded auto behavior settings do not match one of the three choices.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Applies to new chats of Claude. Other agents keep their own mode settings.")
+            Text("Applies to new chats of Claude only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

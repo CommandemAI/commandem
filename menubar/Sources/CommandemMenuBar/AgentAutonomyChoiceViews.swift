@@ -67,7 +67,7 @@ struct AgentAutonomyStepContent: View {
     }
 
     @ViewBuilder private var content: some View {
-        Text("How much may \(ChatAgentPrefs.label(agent)) do on its own? You can change this later in Settings.")
+        Text("How much may \(ChatAgentPrefs.label(agent)) do on its own? This applies to \(ChatAgentPrefs.label(agent)) only; other agents keep their own settings. You can change it later in Settings.")
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         AgentAutonomyChoiceList(agent: agent, selection: $selection)

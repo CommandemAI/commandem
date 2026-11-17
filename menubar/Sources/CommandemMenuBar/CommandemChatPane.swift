@@ -286,7 +286,8 @@ struct ChatPaneView: View {
     // --disallowedTools/--settings, so it's part of the session identity in
     // bypassPermissions mode (chatKey): changing it re-wraps EVERY live Full-
     // auto conversation (restart + resume), not just new ones.
-    @AppStorage("commandem.chatAutonomy") var chatAutonomy = "standard"
+    // Unset reads as guarded, like the launch path; the per-agent tier joins the identity below.
+    @AppStorage(ChatAutonomyPrefs.key) var chatAutonomy = ChatAutonomyPrefs.defaultTier
     // The arm toggles are ALSO baked into the spawned claude's --disallowedTools/
     // --settings, so they belong in the session identity (chatKey) just like
     // autonomy: flipping either in Settings restarts+resumes the live session so
@@ -618,8 +619,10 @@ struct ChatPaneView: View {
         // agent match another tab's (two fresh tabs), so its namespace joins
         // the identity. Pane keys add nothing: their identities, and every
         // running chat's controlKey, stay byte-identical.
+        _ = chatAutonomy // keep observing the shared tier; the identity uses this agent's effective tier
         return CommandemChat.paneControlKey(project: project, resume: effectiveResume,
-            mode: mode, agent: chatAgent, autonomy: chatAutonomy,
+            mode: mode, agent: chatAgent,
+            autonomy: ChatAutonomyPrefs.effective(agent: chatAgent, defaults: TestPrefsOverride.defaults),
             allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
             workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
             namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)

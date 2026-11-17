@@ -61,13 +61,14 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         defer { TestPrefsOverride.active = nil }
         XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "claude", to: defaults))
         XCTAssertEqual(defaults.string(forKey: ChatModePrefs.defaultKey), "bypassPermissions")
-        XCTAssertEqual(defaults.string(forKey: "commandem.chatAutonomy"), "full")
+        XCTAssertEqual(defaults.string(forKey: ChatAutonomyPrefs.key(for: "claude")), "full")
         XCTAssertEqual(Set(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("commandem.") }),
-                       [ChatModePrefs.defaultKey, "commandem.chatAutonomy"])
-        // Ask for everything leaves the shared autonomy tier alone.
+                       [ChatModePrefs.defaultKey, ChatAutonomyPrefs.key(for: "claude")])
+        XCTAssertNil(defaults.string(forKey: ChatAutonomyPrefs.key), "the shared tier is never rewritten by a pick")
+        // Ask for everything leaves the agent's tier alone.
         XCTAssertTrue(AgentAutonomyChoice.askForEverything.apply(agent: "claude", to: defaults))
         XCTAssertEqual(defaults.string(forKey: ChatModePrefs.defaultKey), "default")
-        XCTAssertEqual(defaults.string(forKey: "commandem.chatAutonomy"), "full")
+        XCTAssertEqual(defaults.string(forKey: ChatAutonomyPrefs.key(for: "claude")), "full")
         XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .askForEverything)
     }
 
@@ -98,13 +99,54 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         XCTAssertEqual(ChatAutonomyPrefs.effective(defaults), "full")
     }
 
-    func testSettingsPickerDoesNotDefaultAutonomyToStandard() throws {
-        let file = URL(fileURLWithPath: #filePath)
+    /// Sources that may name the shared tier key directly: the helper itself, the TOML mirror, the
+    /// preset writer and the Settings reset/picker. Every other read goes through ChatAutonomyPrefs.
+    private static let sharedTierKeyAllowed: Set<String> = [
+        "AgentAutonomyChoice.swift", "PrefsSync.swift", "WorkModes.swift", "SettingsWindow.swift",
+    ]
+
+    func testNoSourceReadsTheSharedTierDirectlyOrDefaultsItToStandard() throws {
+        let sources = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/CommandemMenuBar/SettingsWindow.swift")
-        let text = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertFalse(text.contains(#"@AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard""#),
-                       "Settings must read an unset tier as guarded, as chat core does")
+            .appendingPathComponent("Sources/CommandemMenuBar")
+        let files = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 200, "the scan must find the sources")
+        let standardDefault = try NSRegularExpression(
+            pattern: #"@AppStorage\((ChatAutonomyPrefs\.key|"commandem\.chatAutonomy")\)[^\n=]*=\s*"standard""#)
+        var offenders: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let name = file.lastPathComponent
+            let whole = NSRange(text.startIndex..., in: text)
+            if standardDefault.firstMatch(in: text, range: whole) != nil { offenders.append(name + ": defaults the tier to standard") }
+            if !Self.sharedTierKeyAllowed.contains(name),
+               text.contains(#"forKey: "commandem.chatAutonomy")"#) || text.contains("forKey: ChatAutonomyPrefs.key)") {
+                offenders.append(name + ": reads the shared tier instead of ChatAutonomyPrefs.effective(agent:)")
+            }
+        }
+        XCTAssertEqual(offenders.sorted(), [], "unset must read as guarded and a read must honor the per-agent tier")
+        // The guard can fail: a synthetic offender is flagged by the same patterns.
+        let bad = #"@AppStorage("commandem.chatAutonomy") var tier = "standard""#
+        XCTAssertNotNil(standardDefault.firstMatch(in: bad, range: NSRange(bad.startIndex..., in: bad)))
+    }
+
+    func testCodexFullAccessDoesNotLiftClaudeOrOtherAgents() {
+        XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
+        XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "codex", defaults: defaults), "full")
+        for other in ["claude", "gemini", "local"] {
+            XCTAssertEqual(ChatAutonomyPrefs.effective(agent: other, defaults: defaults), "guarded", other)
+        }
+        // The shared tier remains the fallback for an agent with no tier of its own.
+        defaults.set("guarded-web", forKey: ChatAutonomyPrefs.key)
+        XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "claude", defaults: defaults), "guarded-web")
+        XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "codex", defaults: defaults), "full")
+    }
+
+    func testCurrentChoiceReadsThePerAgentTier() {
+        XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "codex", defaults: defaults), .fullAccess)
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .askRiskyOnly)
     }
 
     func testUnavailableChoicesSayWhatTheAgentDoesInstead() {
@@ -115,5 +157,22 @@ final class AgentAutonomyChoiceTests: XCTestCase {
                 if let note { XCTAssertFalse(note.contains("\u{2014}"), note); XCTAssertFalse(note.isEmpty) }
             }
         }
+    }
+
+    /// What the app puts in COMMANDEM_CHAT_AUTONOMY for a launched chat. Go honors that env before its
+    /// settings.toml seed (setIfUnset), so the per-agent value must be what is passed, never the shared one.
+    @MainActor func testLaunchEnvTierIsThePerAgentEffectiveTier() {
+        XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", defaults: defaults), "full")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "gemini", defaults: defaults), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "", defaults: defaults), "guarded")
+        // A mirrored shared tier (settings.toml) applies to agents with no tier of their own, never to Codex.
+        defaults.set("standard", forKey: ChatAutonomyPrefs.key)
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "standard")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", defaults: defaults), "full")
+        // Agents that never honored a tier still get none.
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", defaults: defaults))
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", defaults: defaults))
     }
 }
