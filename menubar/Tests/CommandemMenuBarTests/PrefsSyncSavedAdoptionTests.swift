@@ -298,4 +298,22 @@ final class PrefsSyncSavedAdoptionTests: XCTestCase {
         }
     }
 
+
+    /// A saved `autonomy = "standard"` with nothing stored must actually be stored: an unset value
+    /// launches as guarded, so treating "standard" as the unset fallback left the chat running a
+    /// different posture than the file the owner saved.
+    func testSavedStandardAutonomyIsWrittenWhenNothingIsStored() throws {
+        try withDefaults { d in
+            XCTAssertNil(d.string(forKey: "commandem.chatAutonomy"))
+            _ = try PrefsSync().adoptSavedSettingsJSON(json(["autonomy": "standard"]), previousJSON: json([:]), defaults: d)
+            XCTAssertEqual(d.string(forKey: "commandem.chatAutonomy"), "standard")
+        }
+    }
+
+    func testSavedGuardedAutonomyOverUnsetNeedsNoWrite() throws {
+        try withDefaults { d in
+            _ = try PrefsSync().adoptSavedSettingsJSON(json(["autonomy": "guarded"]), previousJSON: json([:]), defaults: d)
+            XCTAssertEqual(ChatAutonomyPrefs.effective(d), "guarded")
+        }
+    }
 }
