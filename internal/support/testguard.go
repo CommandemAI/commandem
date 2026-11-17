@@ -23,6 +23,27 @@ var startupHome = os.Getenv("HOME")
 // way startupHome lets it do so on darwin/Linux.
 var startupLocalAppData = os.Getenv("LOCALAPPDATA")
 
+// Capture the other native roots before tests replace environment values.
+// UserHomeDir reads environment only; Windows may supply USERPROFILE while HOME
+// is empty. Keep startupHome itself unchanged for inheritedStaleOverride.
+var startupNativeHome = func() string { home, _ := os.UserHomeDir(); return home }()
+var startupXDGDataHome = strings.TrimSpace(os.Getenv("XDG_DATA_HOME"))
+var startupXDGStateHome = strings.TrimSpace(os.Getenv("XDG_STATE_HOME"))
+
+func startupGuardHome() string {
+	return nativeGuardHome(runtime.GOOS, startupHome, startupNativeHome)
+}
+
+func nativeGuardHome(platform, environmentHome, nativeHome string) string {
+	if platform == "windows" && nativeHome != "" {
+		return nativeHome // UserHomeDir uses USERPROFILE, not an unrelated HOME.
+	}
+	if environmentHome != "" {
+		return environmentHome
+	}
+	return nativeHome
+}
+
 // startupSupportDir is what Dir() would resolve to under startupHome's
 // darwin/XDG rule, recomputed on every call (not cached) so a test that
 // swaps startupHome sees it reflected immediately.
@@ -41,11 +62,12 @@ var startupLocalAppData = os.Getenv("LOCALAPPDATA")
 // both the plain-test and the spawns-a-child-with-COMMANDEM_HOME-set shapes.
 // "" if no home could be resolved at startup.
 func startupSupportDir() string {
-	if startupHome == "" {
+	home := startupGuardHome()
+	if home == "" {
 		return ""
 	}
 	if runtime.GOOS == "darwin" {
-		return filepath.Join(startupHome, "Library", "Application Support", dirName)
+		return filepath.Join(home, "Library", "Application Support", dirName)
 	}
 	if runtime.GOOS == "windows" {
 		// Previously MISSING entirely (found via a native Windows ARM64
@@ -56,12 +78,63 @@ func startupSupportDir() string {
 		// write under the REAL Windows support dir, and the write-safety
 		// net (see guardTestSettingsWrite's doc comment for the incident
 		// it exists to prevent) was silently inert on Windows.
-		return windowsStateDir(startupHome, startupLocalAppData)
+		return windowsStateDir(home, startupLocalAppData)
 	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
-		return filepath.Join(xdg, dirName)
+	if startupXDGDataHome != "" {
+		return filepath.Join(startupXDGDataHome, dirName)
 	}
-	return filepath.Join(startupHome, ".local", "share", dirName)
+	return filepath.Join(home, ".local", "share", dirName)
+}
+
+func startupLogDir() string {
+	home := startupGuardHome()
+	if home == "" {
+		return ""
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Logs")
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(windowsStateDir(home, startupLocalAppData), "logs")
+	}
+	if startupXDGStateHome != "" {
+		return filepath.Join(startupXDGStateHome, dirName, "logs")
+	}
+	return filepath.Join(home, ".local", "state", dirName, "logs")
+}
+
+var errTestSupportResolution = errors.New("TEST_SUPPORT_RESOLUTION_REFUSED: a test binary resolved startup owner state; set a private COMMANDEM_SUPPORT_DIR, COMMANDEM_HOME or HOME")
+
+// Refuse at the resolver, before migration/stat or a returned path can reach a
+// raw writer. Explicit fixture overrides are deliberately NOT startup roots:
+// a child inheriting its own separate support directory remains legitimate.
+// This is a lexical path boundary, not a filesystem sandbox or symlink policy.
+func guardTestResolvedPath(path string) string {
+	if !testing.Testing() || os.Getenv("COMMANDEM_TEST_ALLOW_STARTUP_SUPPORT_DIR") == "1" || path == "" {
+		return path
+	}
+	candidate, err := filepath.Abs(path)
+	if err != nil {
+		panic(errTestSupportResolution)
+	}
+	roots := []string{startupSupportDir(), startupLogDir()}
+	if runtime.GOOS == "darwin" && startupGuardHome() != "" {
+		roots = append(roots, filepath.Join(startupGuardHome(), "Library", "Application Support", legacyDirName))
+	}
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		root, err = filepath.Abs(root)
+		if err != nil {
+			panic(errTestSupportResolution)
+		}
+		rel, err := filepath.Rel(root, candidate)
+		if err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel))) {
+			panic(errTestSupportResolution)
+		}
+	}
+	return path
 }
 
 // testHomeOverride returns the live HOME environment variable when a test
@@ -104,6 +177,8 @@ func testHomeOverride() string {
 // home.
 var startupCommandemHome = strings.TrimSpace(os.Getenv("COMMANDEM_HOME"))
 var startupPolarisHome = strings.TrimSpace(os.Getenv("POLARIS_HOME"))
+var startupCommandemSupportDir = strings.TrimSpace(os.Getenv("COMMANDEM_SUPPORT_DIR"))
+var startupPolarisSupportDir = strings.TrimSpace(os.Getenv("POLARIS_SUPPORT_DIR"))
 
 // inheritedStaleOverride reports whether the environment variable named key,
 // currently holding value, is a value this process INHERITED at startup
@@ -148,6 +223,10 @@ func inheritedStaleOverride(key, value string) bool {
 		startupValue = startupCommandemHome
 	case "POLARIS_HOME":
 		startupValue = startupPolarisHome
+	case "COMMANDEM_SUPPORT_DIR":
+		startupValue = startupCommandemSupportDir
+	case "POLARIS_SUPPORT_DIR":
+		startupValue = startupPolarisSupportDir
 	default:
 		return false
 	}
@@ -156,7 +235,21 @@ func inheritedStaleOverride(key, value string) bool {
 	}
 	// Compared the same way startupHome itself was captured (no trimming),
 	// so this never drifts from what package init actually recorded.
-	return os.Getenv("HOME") != startupHome
+	if os.Getenv("HOME") != startupHome {
+		return true
+	}
+	// A test's fresh broad support override is another explicit isolation
+	// action. Do not let a narrower value inherited from the test runner keep
+	// that test in the runner's shared directory. Production precedence stays
+	// narrowest-first, and a child's inherited private override is unchanged.
+	if key == "COMMANDEM_SUPPORT_DIR" || key == "POLARIS_SUPPORT_DIR" {
+		for k, original := range map[string]string{"COMMANDEM_HOME": startupCommandemHome, "POLARIS_HOME": startupPolarisHome} {
+			if live := strings.TrimSpace(os.Getenv(k)); live != "" && live != original {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ErrTestWritesRealSettings is returned when a test binary tries to write the
