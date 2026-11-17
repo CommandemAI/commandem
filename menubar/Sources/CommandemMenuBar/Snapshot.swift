@@ -5087,11 +5087,11 @@ enum Snapshot {
                 .preferredColorScheme(.light)
         }
         trace("36e-instruction-detail")
-        shot("36e-instruction-detail", into: dir, size: CGSize(width: 640, height: 300)) {
+        shot("36e-instruction-detail", into: dir, size: CGSize(width: 640, height: 520)) {
             ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})
         }
         trace("36e-instruction-detail-light")
-        shot("36e-instruction-detail-light", into: dir, size: CGSize(width: 640, height: 300)) {
+        shot("36e-instruction-detail-light", into: dir, size: CGSize(width: 640, height: 520)) {
             ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})
                 .preferredColorScheme(.light)
         }
