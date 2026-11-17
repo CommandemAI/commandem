@@ -80,6 +80,9 @@ func TestCheckCLAUDEMDQuality_RichDoc_Passes(t *testing.T) {
 // but pin it here too since it's the behavioral contract the acceptance
 // criteria depend on).
 func TestRunProjectChecks_IncludesCLAUDEMDQuality(t *testing.T) {
+	// RunProjectChecks includes policy_readable, which reads the owner's
+	// policy.toml; isolate it so this test never touches the real one.
+	policyFixture(t, "", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("# TODO\n"), 0o644); err != nil {
 		t.Fatal(err)
