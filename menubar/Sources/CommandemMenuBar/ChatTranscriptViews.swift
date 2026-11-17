@@ -146,7 +146,7 @@ private struct ToolResultImagePreview: View {
             image = nil
             failed = false
             let ref = reference
-            let loaded = await Task.detached(priority: .utility) { TranscriptImage.thumbnail(ref) }.value
+            let loaded = await TranscriptMedia.toolRowPicture(ref)
             if let loaded { image = loaded } else { failed = true }
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import ImageIO
 
 // Affordance ledger (audit F3; revised 2026-09-23): settled tool images stay
@@ -11,24 +12,61 @@ import ImageIO
 // thumbnail.
 // No inline full-resolution decode or per-image SwiftUI history row remains.
 // Missing images retain a textual fallback. At most four images per result.
+//
+// Look (owner-approved 2026-11-13): every thumbnail is framed with the active
+// chat look's corner radius and a hairline border from the transcript palette
+// (the system separator when colour is off), and carries a one-line caption
+// (file name and size) in the meta colour. The frame is drawn INTO the
+// attachment's image; the document gains one caption paragraph per picture and
+// no new attribute kind.
+//
+// The document build decodes nothing. `append` reserves each picture's box
+// from the file header (one bounded header read the first time a picture is
+// seen, remembered afterwards) and the decode runs on TranscriptMedia's image
+// lane, exactly as for local Markdown images. `thumbnail(_:)` still decodes on
+// the caller's thread; its one caller is the live tail, on a background task.
+// (Until 2026-11-13 the build decoded every tool image it had not cached.)
+//
+// Cache: least-recently-used within a byte budget, shared by tool images,
+// Markdown images and video posters. A picture that an attachment or a row
+// still shows is also found through a weak table, so rebuilding a transcript
+// with more pictures than the budget holds neither re-decodes nor re-requests
+// what is on screen. (It was 16 entries first-in-first-out: past 16 pictures
+// every rebuild evicted, re-decoded and re-requested.)
 enum TranscriptImage {
     static let maxPixelSize = 512
-    static let cacheLimit = 16 // 16 MiB for 512 x 512 RGBA8 thumbnails
-    private struct Key: Hashable {
+    /// Sixteen worst-case 512 x 512 RGBA8 thumbnails, counted in bytes so that
+    /// ordinary, smaller thumbnails are kept in greater number.
+    static let cacheByteBudget = 16 << 20
+    struct Key: Hashable {
         let path: String
         let size: Int
+        /// Modification time, for project media that can be rewritten in
+        /// place. 0 for tool images, whose transient files never are.
+        var mtime: TimeInterval = 0
     }
     private static let lock = NSLock()
     private static var cache: [Key: NSImage] = [:]
+    /// Least recently used first.
     private static var order: [Key] = []
+    private static var costs: [Key: Int] = [:]
+    private static var total = 0
+    private final class Shown {
+        weak var image: NSImage?
+        init(_ image: NSImage) { self.image = image }
+    }
+    /// Every picture handed out that something still retains (an attachment
+    /// in a mounted document, a live row). Weak: it keeps nothing alive.
+    private static var shown: [Key: Shown] = [:]
+    /// Test instrument: thumbnails decoded so far.
+    nonisolated(unsafe) private(set) static var decodes = 0
+    private static let decodeLock = NSLock()
 
-    static func thumbnail(_ reference: ChatImageReference) -> NSImage? {
-        // Serialize misses too: document and live-tail requests share one decode.
-        lock.lock()
-        defer { lock.unlock() }
-        let key = Key(path: reference.path, size: reference.sizeBytes)
-        if let hit = cache[key] { return hit }
-        guard let source = CGImageSourceCreateWithURL(reference.localURL as CFURL,
+    /// One bounded thumbnail of the file at `url`. No cache and no lock held
+    /// while decoding, so it is safe on any thread.
+    static func decode(_ url: URL) -> NSImage? {
+        lock.lock(); decodes += 1; lock.unlock()
+        guard let source = CGImageSourceCreateWithURL(url as CFURL,
                 [kCGImageSourceShouldCache: false] as CFDictionary),
               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -36,11 +74,255 @@ enum TranscriptImage {
                 kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
                 kCGImageSourceShouldCacheImmediately: true,
               ] as CFDictionary) else { return nil }
-        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+
+    /// The picture's pixel size from the file's header (orientation applied).
+    /// Reads the header only; nothing is decoded.
+    static func pixelSize(of url: URL) -> NSSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return orientation >= 5 ? NSSize(width: height, height: width) : NSSize(width: width, height: height)
+    }
+
+    /// The size the FILE declares, before any decode. ImageIO first; when it
+    /// reports nothing (a PNG that is only a signature and an IHDR chunk, or
+    /// a truncated stream) the PNG header itself is read: 8 byte signature,
+    /// then the IHDR chunk whose first two big-endian words are width and
+    /// height. 33 bytes at most are read. nil means the file declares no
+    /// size, and a caller treats that as "do not decode".
+    static func declaredPixelSize(of url: URL) -> NSSize? {
+        if let size = pixelSize(of: url) { return size }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 24), head.count == 24 else { return nil }
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        let bytes = [UInt8](head)
+        guard Array(bytes[0..<8]) == signature, Array(bytes[12..<16]) == Array("IHDR".utf8) else { return nil }
+        func word(_ at: Int) -> Double {
+            Double(UInt32(bytes[at]) << 24 | UInt32(bytes[at + 1]) << 16 | UInt32(bytes[at + 2]) << 8 | UInt32(bytes[at + 3]))
+        }
+        let width = word(16), height = word(20)
+        guard width > 0, height > 0 else { return nil }
+        return NSSize(width: width, height: height)
+    }
+
+    /// RGBA8 bytes of a thumbnail (its size is its pixel size).
+    static func cost(_ image: NSImage) -> Int {
+        max(1, Int(image.size.width.rounded(.up)) * Int(image.size.height.rounded(.up)) * 4)
+    }
+
+    /// Caller holds `lock`. Most recently used last; evicts from the front
+    /// until the budget holds (the newest entry always stays).
+    private static func insert(_ image: NSImage, for key: Key) {
+        if cache[key] != nil {
+            total -= costs[key] ?? 0
+            order.removeAll { $0 == key }
+        }
+        let cost = Self.cost(image)
         cache[key] = image
+        costs[key] = cost
+        total += cost
         order.append(key)
-        if order.count > cacheLimit { cache.removeValue(forKey: order.removeFirst()) }
+        shown[key] = Shown(image)
+        while total > cacheByteBudget, order.count > 1 {
+            let old = order.removeFirst()
+            cache.removeValue(forKey: old)
+            total -= costs.removeValue(forKey: old) ?? 0
+        }
+        if shown.count > 1024 { shown = shown.filter { $0.value.image != nil } }
+    }
+
+    /// A cache read only: never decodes. A hit becomes the most recently used.
+    static func cached(_ key: Key) -> NSImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = cache[key] {
+            if order.last != key, let index = order.firstIndex(of: key) {
+                order.remove(at: index)
+                order.append(key)
+            }
+            return hit
+        }
+        // Evicted, but still on screen somewhere: no decode, no new request.
+        if let alive = shown[key]?.image {
+            insert(alive, for: key)
+            return alive
+        }
+        return nil
+    }
+
+    /// Shares the one bounded cache (and its memory budget) with tool images.
+    static func store(_ image: NSImage, for key: Key) {
+        lock.lock()
+        defer { lock.unlock() }
+        insert(image, for: key)
+    }
+
+    /// Bytes the strong cache holds now (test instrument).
+    static var cachedBytes: Int { lock.lock(); defer { lock.unlock() }; return total }
+
+    static func resetCacheForTesting() {
+        lock.lock()
+        cache.removeAll(); order.removeAll(); costs.removeAll(); shown.removeAll(); total = 0
+        lock.unlock()
+    }
+
+    /// Decodes on the CALLER's thread on a miss: for background callers only
+    /// (the live tail). The document build uses `append`, which never decodes.
+    static func thumbnail(_ reference: ChatImageReference) -> NSImage? {
+        let key = Key(path: reference.path, size: reference.sizeBytes)
+        if let hit = cached(key) { return hit }
+        // Serialize misses: two rows asking for one file share one decode.
+        decodeLock.lock()
+        defer { decodeLock.unlock() }
+        if let hit = cached(key) { return hit }
+        guard let image = decode(reference.localURL) else { return nil }
+        store(image, for: key)
         return image
+    }
+
+    // MARK: Look
+
+    /// How a thumbnail is framed and captioned, resolved once per append from
+    /// the document style (nil = a caller with no chat look).
+    struct Frame {
+        var radius: CGFloat
+        var border: NSColor
+        var captionColor: NSColor
+        var captionFont: NSFont
+        /// The reserved box before a picture arrives.
+        var placeholder: NSColor
+
+        static let borderAlpha: CGFloat = 0.35
+
+        init(style: TranscriptDoc.Style?) {
+            // The palette exists only when the colour layer is on.
+            let palette: TranscriptPalette? = style.flatMap { $0.colour == .off ? nil : $0.palette }
+            radius = max(0, style?.rowLook.radius ?? 8)
+            if let palette {
+                let meta = palette.color(.meta)
+                border = meta.withAlphaComponent(Self.borderAlpha)
+                captionColor = meta
+                placeholder = meta.withAlphaComponent(0.12)
+            } else {
+                border = .separatorColor
+                captionColor = .secondaryLabelColor
+                placeholder = .quaternaryLabelColor
+            }
+            captionFont = NSFont.systemFont(ofSize: max((style?.bodySize ?? 13) - 3, 9))
+        }
+    }
+
+    enum Overlay: Equatable {
+        case none
+        /// A play glyph, and the duration once it is known.
+        case play(duration: String?)
+        /// No picture: the one-line reason (undecodable, timed out, too large).
+        case unavailable(String)
+    }
+
+    /// `picture` inside `box`, clipped to the look's rounded rectangle with a
+    /// hairline border. The picture keeps its aspect and sits top-leading; the
+    /// frame hugs the picture, so a reserved box larger than the picture shows
+    /// no bars. nil = the neutral placeholder filling the box. Drawn lazily,
+    /// at display time, so dynamic colours follow the appearance.
+    static func framed(_ picture: NSImage?, box: NSSize, frame: Frame, overlay: Overlay = .none) -> NSImage {
+        NSImage(size: box, flipped: false) { rect in
+            var target = rect
+            if let picture, picture.size.width > 0, picture.size.height > 0 {
+                let scale = min(rect.width / picture.size.width, rect.height / picture.size.height)
+                let size = NSSize(width: picture.size.width * scale, height: picture.size.height * scale)
+                target = NSRect(x: rect.minX, y: rect.maxY - size.height, width: size.width, height: size.height)
+            }
+            let edge = target.insetBy(dx: 0.5, dy: 0.5)
+            let radius = min(frame.radius, min(edge.width, edge.height) / 2)
+            let path = NSBezierPath(roundedRect: edge, xRadius: radius, yRadius: radius)
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            if let picture {
+                picture.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1)
+            } else {
+                frame.placeholder.setFill()
+                target.fill()
+            }
+            switch overlay {
+            case .none:
+                break
+            case .unavailable(let reason):
+                let text = NSAttributedString(string: reason, attributes: [
+                    .font: frame.captionFont, .foregroundColor: frame.captionColor,
+                ])
+                let size = text.size()
+                text.draw(at: NSPoint(x: target.midX - size.width / 2, y: target.midY - size.height / 2))
+            case .play(let duration):
+                // A dark disc with a white triangle: legible on any frame.
+                let side = min(44, min(target.width, target.height) * 0.6)
+                let disc = NSRect(x: target.midX - side / 2, y: target.midY - side / 2, width: side, height: side)
+                NSColor.black.withAlphaComponent(0.5).setFill()
+                NSBezierPath(ovalIn: disc).fill()
+                let glyph = NSBezierPath()
+                glyph.move(to: NSPoint(x: disc.minX + side * 0.38, y: disc.minY + side * 0.28))
+                glyph.line(to: NSPoint(x: disc.minX + side * 0.38, y: disc.minY + side * 0.72))
+                glyph.line(to: NSPoint(x: disc.minX + side * 0.74, y: disc.midY))
+                glyph.close()
+                NSColor.white.setFill()
+                glyph.fill()
+                if let duration {
+                    let text = NSAttributedString(string: duration, attributes: [
+                        .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                        .foregroundColor: NSColor.white,
+                    ])
+                    let size = text.size()
+                    let badge = NSRect(x: target.maxX - size.width - 14, y: target.minY + 6,
+                                       width: size.width + 8, height: size.height + 2)
+                    NSColor.black.withAlphaComponent(0.55).setFill()
+                    NSBezierPath(roundedRect: badge, xRadius: 4, yRadius: 4).fill()
+                    text.draw(at: NSPoint(x: badge.minX + 4, y: badge.minY + 1))
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            frame.border.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+            return true
+        }
+    }
+
+    /// One picture paragraph and its caption paragraph. The gap that used to
+    /// follow the picture now follows the caption, so the two read as a unit.
+    static func block(_ attachment: NSTextAttachment, caption: NSAttributedString?, frame: Frame) -> NSAttributedString {
+        let picture = NSMutableParagraphStyle()
+        picture.paragraphSpacingBefore = paragraphGap
+        picture.paragraphSpacing = caption == nil ? paragraphGap : captionGap
+        // No `.link` on the attachment. A link on an attachment character
+        // competes with the attachment's own click tracking, and when it did
+        // fire it went through the Markdown file-link router, which sends a
+        // path outside the project (tool images live in a transient dir) to
+        // VS Code. Double-click is routed explicitly instead: see `mouseDown`.
+        let run = NSMutableAttributedString(attachment: attachment)
+        run.append(NSAttributedString(string: "\n"))
+        run.addAttribute(.paragraphStyle, value: picture, range: NSRange(location: 0, length: run.length))
+        guard let caption, caption.length > 0 else { return run }
+        let below = NSMutableParagraphStyle()
+        below.paragraphSpacing = paragraphGap
+        below.lineBreakMode = .byTruncatingMiddle
+        let line = NSMutableAttributedString(attributedString: caption)
+        line.append(NSAttributedString(string: "\n", attributes: [.font: frame.captionFont]))
+        line.addAttribute(.paragraphStyle, value: below, range: NSRange(location: 0, length: line.length))
+        run.append(line)
+        return run
+    }
+
+    static func caption(name: String, bytes: Int, frame: Frame) -> NSAttributedString {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(max(0, bytes)), countStyle: .file)
+        return NSAttributedString(string: String(name.prefix(80)) + " · " + size, attributes: [
+            .font: frame.captionFont, .foregroundColor: frame.captionColor,
+        ])
     }
 
     /// Vertical gap above and below each image paragraph. Stacked images used
@@ -48,38 +330,28 @@ enum TranscriptImage {
     /// multiple images"): each was an attachment plus a bare newline, with no
     /// paragraph spacing, so consecutive thumbnails sat edge to edge.
     static let paragraphGap: CGFloat = 6
+    /// Between a picture and its own caption.
+    static let captionGap: CGFloat = 2
 
-    static func append(_ references: [ChatImageReference], to text: NSMutableAttributedString) {
-        let para = NSMutableParagraphStyle()
-        para.paragraphSpacingBefore = paragraphGap
-        para.paragraphSpacing = paragraphGap
+    /// Tool result images in the document: a reserved box per picture, the
+    /// decode off the build (TranscriptMedia.toolPicture).
+    static func append(_ references: [ChatImageReference], to text: NSMutableAttributedString,
+                       style: TranscriptDoc.Style? = nil) {
+        let look = Frame(style: style)
         for reference in references.prefix(4) {
-            guard let image = thumbnail(reference) else {
+            guard let picture = TranscriptMedia.toolPicture(reference, look: look) else {
                 text.append(NSAttributedString(string: "[image] Image unavailable\n"))
                 continue
             }
-            let attachment = Attachment(url: reference.localURL)
-            attachment.image = image
-            let scale = min(1, min(320 / image.size.width, 200 / image.size.height))
-            attachment.bounds = NSRect(origin: .zero, size: NSSize(
-                width: image.size.width * scale, height: image.size.height * scale))
-            // No `.link` on the attachment any more. A link on an attachment
-            // character competes with the attachment cell's own click
-            // tracking, and when it did fire it went through the Markdown
-            // file-link router, which sends a path outside the project (tool
-            // images live in a transient dir) to VS Code. Double-click is
-            // routed explicitly instead: see `open(cell:)`.
-            let run = NSMutableAttributedString(attachment: attachment)
-            run.append(NSAttributedString(string: "\n"))
-            run.addAttribute(.paragraphStyle, value: para,
-                             range: NSRange(location: 0, length: run.length))
-            text.append(run)
+            text.append(picture)
         }
     }
 
     /// An image attachment that remembers the original file, so a double-click
     /// can open the full-resolution image rather than the 512px thumbnail.
-    final class Attachment: NSTextAttachment {
+    /// Identity-compared and never copied: the native-body seal admits it as it
+    /// does the decoration objects (ChatHistoryViewport.sealNativeBody).
+    class Attachment: NSTextAttachment {
         let url: URL
         init(url: URL) {
             self.url = url
@@ -141,6 +413,46 @@ class TranscriptTextView: NSTextView {
     override func moveUp(_ sender: Any?) { asUserScroll { super.moveUp(sender) } }
     override func moveDown(_ sender: Any?) { asUserScroll { super.moveDown(sender) } }
     var onOpenImage: ((URL) -> Void)?
+    private var mediaObserver: NSObjectProtocol?
+
+    /// A picture that finished loading is drawn into the attachment that is
+    /// already in the document. Its bounds were final from the start, so this
+    /// only repaints that one character; no text and no height changes.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, mediaObserver == nil {
+            mediaObserver = NotificationCenter.default.addObserver(
+                forName: TranscriptMedia.didInstall, object: nil, queue: .main) { [weak self] note in
+                    self?.redrawAttachment(note.object as AnyObject?)
+                }
+        } else if window == nil, let observer = mediaObserver {
+            NotificationCenter.default.removeObserver(observer)
+            mediaObserver = nil
+        }
+        // The chat or image this view showed is gone: do not leave the system
+        // panel open on a file this view opened.
+        if window == nil { TranscriptQuickLook.release(owner: self) }
+    }
+
+    // Quick Look panel control: only the view that opened the panel takes it.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { TranscriptQuickLook.owns(self) }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { TranscriptQuickLook.begin(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { TranscriptQuickLook.end(panel, owner: self) }
+
+    deinit {
+        if let mediaObserver { NotificationCenter.default.removeObserver(mediaObserver) }
+    }
+
+    func redrawAttachment(_ attachment: AnyObject?) {
+        guard let attachment, let storage = textStorage, let layout = layoutManager else { return }
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length),
+                                   options: [.longestEffectiveRangeNotRequired]) { value, range, stop in
+            guard (value as AnyObject?) === attachment else { return }
+            layout.invalidateDisplay(forCharacterRange: range)
+            stop.pointee = true
+        }
+    }
+
     var onOpenChatAppearanceSettings: (() -> Void)?
     var chatHistoryContextMenuRoutes: ChatHistoryContextMenu.Routes? {
         didSet {
@@ -179,8 +491,21 @@ class TranscriptTextView: NSTextView {
         // A right-click ON a link leads with the Open With menu; AppKit's own
         // Open Link / Copy Link rows are dropped because ours replace them.
         let point = convert(event.locationInWindow, from: nil)
-        if let hit = LinkOpen.linkURL(at: point, in: self),
-           let linkItems = LinkOpen.menuItems(for: hit.url, route: linkOpenRoute, resolve: linkTargetResolver) {
+        // A picture or poster has no link of its own; its file gets the same
+        // LinkOpen menu (Open, Open With, per-kind default, Reveal in Finder).
+        let pictureURL = LinkOpen.linkURL(at: point, in: self) == nil ? TranscriptMedia.attachmentURL(at: point, in: self) : nil
+        if let url = LinkOpen.linkURL(at: point, in: self)?.url ?? pictureURL,
+           var linkItems = LinkOpen.menuItems(for: url, route: linkOpenRoute, resolve: linkTargetResolver) {
+            // Quick Look, for a picture or poster inside the allowed roots only.
+            // Text only here: the file checks run when the item is chosen, off the main thread.
+            if let picture = pictureURL,
+               TranscriptQuickLook.isLexicallyInside(picture, roots: linkOpenRoute?.projectRoots() ?? []) {
+                let confined = picture
+                let item = NSMenuItem(title: "Quick Look", action: #selector(quickLookPicture(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = confined
+                linkItems.insert(item, at: 0)
+            }
             for item in menu.items where LinkOpen.isNativeLinkItem(item) { menu.removeItem(item) }
             for (offset, item) in linkItems.enumerated() {
                 item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
@@ -229,8 +554,22 @@ class TranscriptTextView: NSTextView {
         return menu
     }
 
+    @objc func quickLookPicture(_ sender: NSMenuItem) {
+        let url = (sender.representedObject as? TranscriptMenuOwnership)?.retainedRepresentedObject as? URL
+            ?? sender.representedObject as? URL
+        if let url { TranscriptQuickLook.showConfined(url, roots: linkOpenRoute?.projectRoots() ?? [], owner: self) }
+    }
+
     /// Menu key / Shift-F10 on a link the selection sits in opens the same menu.
     override func keyDown(with event: NSEvent) {
+        // Space on a selected picture or poster is Quick Look, as in Finder.
+        if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+           let storage = textStorage,
+           let file = TranscriptImage.url(selected: selectedRange(), in: storage),
+           TranscriptQuickLook.isLexicallyInside(file, roots: linkOpenRoute?.projectRoots() ?? []) {
+            TranscriptQuickLook.showConfined(file, roots: linkOpenRoute?.projectRoots() ?? [], owner: self)
+            return
+        }
         if LinkOpen.isMenuKey(event), let link = LinkOpen.keyboardLink(in: self),
            let items = LinkOpen.menuItems(for: link.url, route: linkOpenRoute, resolve: linkTargetResolver) {
             let menu = NSMenu()
@@ -244,8 +583,15 @@ class TranscriptTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        guard event.clickCount == 2, let ts = textStorage,
-              let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
+        guard event.clickCount == 2, let ts = textStorage else { return }
+        // A video poster opens through LinkOpen (Open With and the per-kind
+        // default apply). It is never played in place and never sent to the
+        // image pane.
+        if let video = TranscriptMedia.video(selected: selectedRange(), in: ts) {
+            TranscriptMedia.openVideo(video, route: linkOpenRoute)
+            return
+        }
+        guard let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
         onOpenImage?(url)
     }
 }

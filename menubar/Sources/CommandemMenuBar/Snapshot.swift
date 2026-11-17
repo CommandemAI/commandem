@@ -2296,6 +2296,10 @@ enum Snapshot {
             renderEditorLanguageSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "37-media" {
+            renderTranscriptMedia(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "wordmark" {
             renderWordmarkSamples(into: dir)
             return
@@ -2351,6 +2355,7 @@ enum Snapshot {
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
         renderProfileFooterSamples(into: dir)
+        renderTranscriptMedia(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)
