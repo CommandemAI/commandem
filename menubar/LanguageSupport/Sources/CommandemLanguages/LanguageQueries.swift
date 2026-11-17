@@ -19,7 +19,9 @@ enum LanguageQueries {
         case .typescript: return CaptureAliases.normalize(javascriptHighlights + "\n" + typescriptHighlights)
         case .tsx: return CaptureAliases.normalize(javascriptHighlights + "\n" + typescriptHighlights)
         case .yaml: return CaptureAliases.normalize(yamlHighlights)
-        case .markdownInline, .html, .rust, .bash, .css, .ruby, .jsdoc, .plainText:
+        case .html: return CaptureAliases.normalize(htmlHighlights)
+        case .rust: return CaptureAliases.normalize(rustHighlights)
+        case .markdownInline, .bash, .css, .ruby, .jsdoc, .plainText:
             return nil
         }
     }

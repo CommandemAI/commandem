@@ -1,10 +1,12 @@
 import Foundation
 import SwiftTreeSitter
 import TreeSitterGo
+import TreeSitterHTML
 import TreeSitterJSON
 import TreeSitterJavaScript
 import TreeSitterMarkdown
 import TreeSitterPython
+import TreeSitterRust
 import TreeSitterSwift
 import TreeSitterTOML
 import TreeSitterTSX
@@ -70,7 +72,9 @@ public struct CodeLanguage: Hashable, Sendable {
         case .typescript: return Language(tree_sitter_typescript())
         case .tsx: return Language(tree_sitter_tsx())
         case .yaml: return Language(tree_sitter_yaml())
-        case .markdownInline, .html, .rust, .bash, .css, .ruby, .jsdoc, .plainText:
+        case .html: return Language(tree_sitter_html())
+        case .rust: return Language(tree_sitter_rust())
+        case .markdownInline, .bash, .css, .ruby, .jsdoc, .plainText:
             return nil
         }
     }
@@ -107,10 +111,11 @@ public extension CodeLanguage {
     static let typescript = CodeLanguage(id: .typescript, tsName: "typescript", extensions: ["ts", "mts", "cts"], lineComment: "//", rangeComment: ("/*", "*/"))
     static let tsx = CodeLanguage(id: .tsx, tsName: "tsx", extensions: ["tsx"], lineComment: "//", rangeComment: ("/*", "*/"))
     static let yaml = CodeLanguage(id: .yaml, tsName: "yaml", extensions: ["yaml", "yml"], lineComment: "#")
-    static let html = CodeLanguage(id: .html, tsName: "html")  // identifier only; no grammar yet
+    static let html = CodeLanguage(id: .html, tsName: "html", extensions: ["html", "htm"], rangeComment: ("<!--", "-->"))
+    static let rust = CodeLanguage(id: .rust, tsName: "rust", extensions: ["rs"], lineComment: "//", rangeComment: ("/*", "*/"))
 
     /// Languages that have a grammar.
-    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml]
+    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust]
 
     /// The language for a file URL, chosen by extension. Unknown extensions get
     /// plain text. (Shebang and modeline sniffing are not done; the parameters

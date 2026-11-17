@@ -42,7 +42,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testUnshippedAndExtensionlessFilesFallBackToPlainText() {
-        for name in ["page.html", "Makefile", "Dockerfile", "LICENSE", "x.unknown"] {
+        for name in ["page.unknownext", "Makefile", "Dockerfile", "LICENSE", "x.unknown"] {
             let language = detect(name)
             XCTAssertEqual(language, .default, name)
             XCTAssertNil(language.language, "plain text has no grammar: \(name)")
@@ -51,7 +51,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testEveryShippedLanguageHasGrammarQueryAndComments() throws {
-        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml])
+        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust])
         for language in CodeLanguage.allLanguages {
             XCTAssertNotNil(language.language, language.tsName)
             XCTAssertNotNil(TreeSitterModel.shared.query(for: language.id), language.tsName)
@@ -89,9 +89,9 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testTagFilterIdentifiersExist() {
-        // The vendored editor's tag filter names these by id; they have no grammar yet.
-        for language in [CodeLanguage.html] {
-            XCTAssertNil(language.language, language.tsName)
+        // The vendored editor's tag filter names these by id; all have grammars now.
+        for language in [CodeLanguage.html, .javascript, .typescript, .jsx, .tsx] {
+            XCTAssertNotNil(language.language, language.tsName)
         }
         XCTAssertEqual(TreeSitterLanguage(rawValue: "markdown_inline"), .markdownInline)
         XCTAssertEqual(TreeSitterLanguage(rawValue: "go"), .go)
