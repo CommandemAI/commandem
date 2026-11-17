@@ -269,6 +269,37 @@ final class PrivacyRecoveryReceiverTests: XCTestCase {
         XCTAssertEqual(actual.descriptor, original.descriptor)
     }
 
+    func testSupportRootNarrowOverridesMatchTheGoProducerWithDifferentBroadRoots() {
+        let cases: [(String, [String: String], String?)] = [
+            ("absolute narrow without HOME", ["COMMANDEM_SUPPORT_DIR": "/fixture/native"], "/fixture/native"),
+            ("different broad root", ["COMMANDEM_SUPPORT_DIR": "/fixture/native", "COMMANDEM_HOME": "/fixture/go"], "/fixture/native"),
+            ("legacy narrow", ["POLARIS_SUPPORT_DIR": "/fixture/legacy-native", "POLARIS_HOME": "/fixture/legacy-go"], "/fixture/legacy-native"),
+            ("canonical narrow wins", ["COMMANDEM_SUPPORT_DIR": "/fixture/native", "POLARIS_SUPPORT_DIR": "/fixture/legacy-native", "COMMANDEM_HOME": "/fixture/go"], "/fixture/native"),
+            ("blank canonical", ["COMMANDEM_SUPPORT_DIR": " ", "POLARIS_SUPPORT_DIR": "/fixture/legacy-native", "COMMANDEM_HOME": "/fixture/go"], "/fixture/legacy-native"),
+            ("narrow root retained", ["COMMANDEM_SUPPORT_DIR": "/", "COMMANDEM_HOME": "/fixture/go"], "/"),
+            ("relative refuses without fallback", ["COMMANDEM_SUPPORT_DIR": "relative", "COMMANDEM_HOME": "/fixture/go"], nil),
+            ("NUL refuses without fallback", ["COMMANDEM_SUPPORT_DIR": "/fixture/invalid\0root", "COMMANDEM_HOME": "/fixture/go"], nil),
+        ]
+        for (name, environment, want) in cases {
+            XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: environment), want, name)
+        }
+    }
+
+    func testSupportRootTildeUsesOnlyAnExplicitHome() {
+        let cases: [(String, [String: String], String?, String?)] = [
+            ("environment HOME wins", ["COMMANDEM_SUPPORT_DIR": "~/state", "HOME": "/fixture/home", "COMMANDEM_HOME": "/fixture/go"], "/fixture/fallback", "/fixture/home/state"),
+            ("injected home", ["POLARIS_SUPPORT_DIR": "~/state"], "/fixture/fallback", "/fixture/fallback/state"),
+            ("bare tilde", ["COMMANDEM_SUPPORT_DIR": "~", "HOME": "/fixture/home"], nil, "/fixture/home"),
+            ("lexical cleanup", ["COMMANDEM_SUPPORT_DIR": "~/a/../state///", "HOME": "/fixture/home"], nil, "/fixture/home/state"),
+            ("no HOME never consults owner", ["COMMANDEM_SUPPORT_DIR": "~/state"], nil, nil),
+            ("relative HOME refuses", ["COMMANDEM_SUPPORT_DIR": "~/state", "HOME": "relative"], nil, nil),
+            ("other user never expanded", ["COMMANDEM_SUPPORT_DIR": "~fixture-user/state", "HOME": "/fixture/home", "COMMANDEM_HOME": "/fixture/go"], nil, nil),
+        ]
+        for (name, environment, explicitHome, want) in cases {
+            XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: environment, home: explicitHome), want, name)
+        }
+    }
+
     func testSupportRootResolutionUsesOnlyGoOverridesAndDoesNotProbeLegacyState() {
         XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: ["COMMANDEM_HOME": " /fixture/current/// ", "POLARIS_HOME": "/fixture/legacy"], home: "/fixture/home"), "/fixture/current")
         XCTAssertEqual(PrivacyRecoveryReceiver.goSupportRoot(environment: ["POLARIS_HOME": "/fixture/legacy/"], home: "/fixture/home"), "/fixture/legacy")
