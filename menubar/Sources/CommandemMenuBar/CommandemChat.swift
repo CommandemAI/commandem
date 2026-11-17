@@ -1714,6 +1714,10 @@ final class CommandemChat {
     // so ordering-sensitive flows never see a stale array.
     @ObservationIgnored private var liveBuf: [ChatMessage] = []
 
+    /// Where the reader left saved history when the tab was switched away
+    /// (see ChatHistoryPaging.ReadingMemo). Cleared on jump to latest.
+    @ObservationIgnored var historyReadingMemo: ChatHistoryPaging.ReadingMemo?
+
     private func commitLive() {
         guard !liveBuf.isEmpty else { return }
         messages.append(contentsOf: liveBuf)
