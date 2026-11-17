@@ -3,6 +3,27 @@
 > Historical sections moved from root CLAUDE.md (original line ranges: 4542,4870).
 > Current native cohort requirements are below; historical evidence is preserved.
 
+## Go state isolation
+
+Run repository Go tests through `scripts/git-hooks/go-test-capped.sh`, or the
+Make test targets that use it. The entry pins the selected Go tool's cache
+paths before creating a private `HOME` and `COMMANDEM_HOME`, clears inherited
+support-directory aliases, and runs the child with umask `022`. It preserves
+the requested test arguments and failure exit code. An individual fixture still
+needs its own temporary state when it shares a package process with other tests.
+Set `COMMANDEM_GO_JOBS` to change the package cap; build `-p` flags in the
+explicit test arguments are refused so they cannot override it silently.
+The check conservatively refuses cap-shaped tokens before `-args` / `--args`;
+write a regex such as `-run=-p` as one argument when that literal is needed.
+
+In a test binary, support path resolution refuses the startup home's default
+support and log directories before inspecting or migrating them. This also
+protects raw writers that bypass `store.WriteAtomic`. Use a temporary `HOME`
+or an explicit private `COMMANDEM_HOME` / `COMMANDEM_SUPPORT_DIR`; returning an
+empty path would merely turn an unsafe absolute write into a relative one.
+Go and Swift both give `COMMANDEM_SUPPORT_DIR` priority over `COMMANDEM_HOME`,
+with the corresponding legacy `POLARIS_*` alias after each canonical name.
+
 ## Current native qualification entry
 
 Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact

@@ -21,7 +21,7 @@ extension ProcessInfo {
 /// real support dir and corrupted the real app's lifecycle marker.
 ///
 /// Precedence, narrowest-wins:
-/// 1. COMMANDEM_SUPPORT_DIR (or legacy POLARIS_SUPPORT_DIR) -- a Swift-only,
+/// 1. COMMANDEM_SUPPORT_DIR (or legacy POLARIS_SUPPORT_DIR) -- a shared,
 ///    non-user-facing knob that redirects ALL app-side state. Exists for the
 ///    soak/live-snapshot harnesses, which run BESIDE a live app on purpose
 ///    and need the narrowest possible override; tilde-expanded.
@@ -48,6 +48,23 @@ enum CommandemSupportDir {
     /// Go's homeOverride selects the first NONEMPTY canonical/legacy value.
     /// A present-but-blank canonical value must not mask a usable legacy one.
     static func resolve(environment: [String: String], applicationSupport: URL) -> URL {
+        let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+        let fallback = applicationSupport.appendingPathComponent("commandem", isDirectory: true).path
+        return URL(fileURLWithPath: selectedPath(environment: environment, home: home,
+            defaultPath: fallback, authority: false) ?? fallback, isDirectory: true)
+    }
+
+    /// Recovery may only transmit an absolute, NUL-free authority. Its home
+    /// comes from the supplied environment or fixture, never an owner lookup.
+    static func recoveryRoot(environment: [String: String], home: String?) -> String? {
+        let base = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? home
+        return selectedPath(environment: environment, home: base, defaultPath: nil, authority: true)
+    }
+
+    /// Selection, tilde expansion and cleanup stay together so recovery cannot
+    /// silently select a different root from the app or the Go producer.
+    private static func selectedPath(environment: [String: String], home: String?,
+                                     defaultPath: String?, authority: Bool) -> String? {
         func firstNonempty(_ keys: [String]) -> String? {
             for key in keys {
                 if let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
@@ -56,16 +73,53 @@ enum CommandemSupportDir {
             }
             return nil
         }
-        if let o = firstNonempty(["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]) {
-            return URL(fileURLWithPath: (o as NSString).expandingTildeInPath, isDirectory: true)
+        func admitted(_ path: String) -> Bool {
+            !authority || (path.hasPrefix("/") && !path.contains("\0"))
         }
-        if let h = firstNonempty(["COMMANDEM_HOME", "POLARIS_HOME"]) {
+        if var path = firstNonempty(["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]) {
+            if path == "~" || path.hasPrefix("~/") {
+                guard let home, admitted(home) else { return nil }
+                path = home + String(path.dropFirst())
+            } else if path.hasPrefix("~"), !authority {
+                // Preserve the app's native named-user tilde behavior. Recovery
+                // cannot consult account records to expand another user's home.
+                path = (path as NSString).expandingTildeInPath
+            }
+            // Validate before URL conversion can turn a relative value into an
+            // absolute path or hide an embedded NUL. Never try a broader alias.
+            guard admitted(path) else { return nil }
+            return cleanPath(path)
+        }
+        if var path = firstNonempty(["COMMANDEM_HOME", "POLARIS_HOME"]) {
             // Match Go's trailing-slash cleanup, including its root-only
             // override falling back to the default (not to the legacy alias).
-            var path = h
             while path.hasSuffix("/") { path.removeLast() }
-            if !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
+            if !path.isEmpty { return admitted(path) ? path : nil }
         }
-        return applicationSupport.appendingPathComponent("commandem", isDirectory: true)
+        if let defaultPath { return admitted(defaultPath) ? defaultPath : nil }
+        guard let home, admitted(home) else { return nil }
+        return cleanPath(home + "/Library/Application Support/commandem")
+    }
+
+    /// Match Go's filepath.Clean without consulting the filesystem. Foundation
+    /// standardization can rewrite /private/tmp or /private/var through aliases,
+    /// changing the exact authority that the Go producer bound to its receipt.
+    private static func cleanPath(_ path: String) -> String {
+        let absolute = path.hasPrefix("/")
+        var components: [Substring] = []
+        for component in path.split(separator: "/") {
+            if component == "." { continue }
+            if component == ".." {
+                if let last = components.last, last != ".." {
+                    components.removeLast()
+                } else if !absolute {
+                    components.append(component)
+                }
+            } else {
+                components.append(component)
+            }
+        }
+        let result = (absolute ? "/" : "") + components.joined(separator: "/")
+        return result.isEmpty ? "." : result
     }
 }
