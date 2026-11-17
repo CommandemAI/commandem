@@ -28574,4 +28574,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner decision 2026-11-16: start translation groundwork after this week's releases. Evidence: the macOS app, iOS app and web client have no String Catalog, .strings or .lproj files and no NSLocalizedString or String(localized:) calls; the interface is English only. Agents already answer in the user's language and the transcript renders any script; right-to-left layout is unverified. Plan, in stages that each land green: (1) a String Catalog for the macOS app with SwiftUI literal extraction, plus converting labels built in code; (2) a guard test that fails on new user-facing text that bypasses localization; (3) the same for iOS and the web client; (4) CLI output decision (likely stays English); (5) translations language by language with a review step; (6) right-to-left layout check. Not before the releases planned for the week of 2026-11-16."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-4ac4d113"
+  title = "Refuse unisolated Go test support paths before raw writes"
+  status = "now"
+  note = "Real policy loss exposed two gaps: support.Dir ignores COMMANDEM_SUPPORT_DIR and raw os.WriteFile bypasses GuardTestWrite. Decoy-only raw-writer and inherited-home hook controls establish RED before resolver refusal, override parity and private test entry treatment. No owner support contents or provider calls are used."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Decoy RED reproduced raw support writes and legacy migration before guarding. Focused Go passed125methods with1Windows-onlyskip; shared16-case Go contract and mandatory14-control e2e adapter passed. Combined Swift RED exposed independent recovery precedence and operation brake-root mismatch; one resolver and canonical fixture treatment now pass25methods, zero skips/failures. Earlier lexical-normalization regression and both failed sample receipts are retained. Normal checkpoint and full qualification follow; no owner data/provider calls."
+    at = "2026-11-17T12:31:50Z"
 # <<< commandem roadmap <<<

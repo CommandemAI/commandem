@@ -86,6 +86,7 @@ run_cell() { # <arm> <trial>  -- isolated COMMANDEM_HOME (memory-pollution lesso
     rm -rf "$base"; return
   fi
   export COMMANDEM_HOME="$home"
+  unset COMMANDEM_SUPPORT_DIR POLARIS_SUPPORT_DIR
   export COMMANDEM_A2A_PROBE="$(probe_for "$arm")"
   "$CM" init "$work" >/dev/null 2>&1; "$CM" add --yes "$work" >/dev/null 2>&1
   "$CM" projects 2>/dev/null | grep -q "$proj" || { echo "  $arm t$tr REGISTER-FAIL"; unset COMMANDEM_HOME COMMANDEM_A2A_PROBE; return; }
