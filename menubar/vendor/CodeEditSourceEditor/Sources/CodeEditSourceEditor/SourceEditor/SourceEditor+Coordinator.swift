@@ -16,8 +16,6 @@ extension SourceEditor {
         private weak var controller: TextViewController?
         var isUpdatingFromRepresentable: Bool = false
         var isUpdateFromTextView: Bool = false
-        /// The cursor positions last applied to, or reported by, the controller.
-        var lastCursorPositions: [CursorPosition]?
         var text: TextAPI
         @Binding var editorState: SourceEditorState
 
@@ -135,7 +133,6 @@ extension SourceEditor {
             guard let controller = notification.object as? TextViewController else {
                 return
             }
-            lastCursorPositions = controller.cursorPositions
             updateState { $0.cursorPositions = controller.cursorPositions }
         }
 

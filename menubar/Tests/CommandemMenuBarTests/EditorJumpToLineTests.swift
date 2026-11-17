@@ -65,7 +65,7 @@ final class EditorJumpToLineTests: XCTestCase {
     }
 
     func testPlainFallbackFileLandsOnTheRequestedLine() throws {
-        let (window, host, defaults, suite) = try mount("notes.go", jump: 100)  // .go has no grammar yet
+        let (window, host, defaults, suite) = try mount("notes.xyz", jump: 100)  // unknown extension: plain text
         defer { window.orderOut(nil); window.contentView = nil; defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(wait(host) { editor(in: host).flatMap(caretOffset) == offset(ofLine: 100) },
                       "caret did not land on line 100 of a plain-text file")
@@ -85,10 +85,48 @@ final class EditorJumpToLineTests: XCTestCase {
 
     func testWithoutAJumpTheCaretStaysAtTheTop() throws {
         // Control: the assertions above can fail.
-        let (window, host, defaults, suite) = try mount("notes.go", jump: nil)
+        let (window, host, defaults, suite) = try mount("notes.xyz", jump: nil)
         defer { window.orderOut(nil); window.contentView = nil; defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(wait(host) { editor(in: host) != nil })
         _ = wait(host) { false }  // let any (unwanted) jump happen
         XCTAssertNotEqual(editor(in: host).flatMap(caretOffset), offset(ofLine: 100))
+    }
+
+    func testAThemeChangeAfterTheUserScrollsAwayDoesNotJumpBack() throws {
+        let (window, host, defaults, suite) = try mount("notes.xyz", jump: 100)
+        defer { window.orderOut(nil); window.contentView = nil; defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(wait(host) { editor(in: host) != nil }, "editor never mounted")
+        let e = try XCTUnwrap(editor(in: host))
+        let scroll = try XCTUnwrap(e.enclosingScrollView)
+        XCTAssertTrue(wait(host) { scroll.contentView.bounds.origin.y > 500 })
+        _ = wait(host) { false }  // let the settle passes finish
+        // The user scrolls to the top.
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        // An outside update: a theme/accent change re-renders the editor.
+        defaults.set("teal", forKey: ThemePrefs.accentKey)
+        defaults.set("dark", forKey: ThemePrefs.modeKey)
+        _ = wait(host) { false }
+        XCTAssertEqual(scroll.contentView.bounds.origin.y, 0, accuracy: 1,
+                       "a refresh re-applied an old jump request")
+    }
+
+    func testTheViewDoesNotFlickerBackAfterReachingTheTarget() throws {
+        let (window, host, defaults, suite) = try mount("notes.xyz", jump: 100)
+        defer { window.orderOut(nil); window.contentView = nil; defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(wait(host) { editor(in: host) != nil }, "editor never mounted")
+        let e = try XCTUnwrap(editor(in: host))
+        let scroll = try XCTUnwrap(e.enclosingScrollView)
+        XCTAssertTrue(wait(host) { scroll.contentView.bounds.origin.y > 500 })
+        // From the first moment at the target, for two seconds (through the settle passes and the
+        // binding consumption), the offset must never fall back toward the top.
+        var lowest = scroll.contentView.bounds.origin.y
+        let end = ProcessInfo.processInfo.systemUptime + 2
+        while ProcessInfo.processInfo.systemUptime < end {
+            host.layoutSubtreeIfNeeded()
+            lowest = min(lowest, scroll.contentView.bounds.origin.y)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+        }
+        XCTAssertGreaterThan(lowest, 500, "the view snapped back toward the top (lowest offset \(lowest))")
     }
 }

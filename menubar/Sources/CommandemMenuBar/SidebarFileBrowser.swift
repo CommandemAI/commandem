@@ -288,7 +288,8 @@ struct FilePaneView: View {
             if !checkFindings.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(checkFindings) { f in
-                        Button { findingsJump = f.line } label: {
+                        // Only an editor can jump; with none mounted a stored request would fire later.
+                        Button { if showingEditor { findingsJump = f.line } } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.caption2).foregroundStyle(StatusPalette.warn)
@@ -453,6 +454,7 @@ struct FilePaneView: View {
                                   fileURL: URL(fileURLWithPath: fullPath),
                                   jumpLine: $findingsJump)
                 .onAppear { if let l = initialLine { findingsJump = l } }
+                .onDisappear { findingsJump = nil }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if fileIsMarkdown(fileName), !showMarkdownSource {
             ScrollView {

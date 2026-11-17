@@ -12,9 +12,9 @@ Commandem owns the adjacent `Package.swift` and three deviations from upstream
   (`CodeLanguage`, `TreeSitterLanguage`, `TreeSitterModel`) backed by
   SwiftTreeSitter and licensed grammar packages.
 - An unused icon-package import is removed from `FindPanelView.swift`.
-- `SourceEditor.swift` `updateControllerWithState` (and a `lastCursorPositions` field on the
-  coordinator): upstream compared the cursor state with itself, so a position set after mount
-  was never applied. It now applies a requested position once and scrolls it into view.
+- `SourceEditor.swift` `updateControllerWithState`: the restore of `state.scrollPosition` on every
+  SwiftUI update is removed. The state lags the scroll notifications by a turn, so an update right
+  after a scroll (a jump, or the user) re-applied a stale offset and the view snapped back.
 - The two `Documentation.md` sentences about the old package are reworded.
 
 The manifest also removes the upstream SwiftLint build plugin.

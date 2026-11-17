@@ -121,7 +121,6 @@ public struct SourceEditor: NSViewControllerRepresentable {
         controller.completionDelegate = completionDelegate
         controller.jumpToDefinitionModel?.delegate = jumpToDefinitionDelegate
 
-        context.coordinator.lastCursorPositions = state.cursorPositions
         context.coordinator.setController(controller)
         return controller
     }
@@ -141,7 +140,7 @@ public struct SourceEditor: NSViewControllerRepresentable {
             context.coordinator.isUpdateFromTextView = false
         } else {
             context.coordinator.isUpdatingFromRepresentable = true
-            updateControllerWithState(state, controller: controller, coordinator: context.coordinator)
+            updateControllerWithState(state, controller: controller)
             context.coordinator.isUpdatingFromRepresentable = false
         }
 
@@ -161,49 +160,16 @@ public struct SourceEditor: NSViewControllerRepresentable {
         return
     }
 
-    private static func scrollCaretLineIntoView(_ controller: TextViewController) {
-        guard let textView = controller.textView,
-              let scrollView = controller.scrollView,
-              let offset = textView.selectionManager.textSelections.first?.range.location else { return }
-        textView.layoutManager.layoutLines()
-        guard let rect = textView.layoutManager.rectForOffset(offset) else { return }
-        let clip = scrollView.contentView
-        let maxY = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
-        let targetY = min(max(0, rect.midY - clip.bounds.height / 2), maxY)
-        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: targetY))
-        scrollView.reflectScrolledClipView(clip)
-    }
-
-    private func updateControllerWithState(
-        _ state: SourceEditorState,
-        controller: TextViewController,
-        coordinator: Coordinator
-    ) {
-        // Commandem fix (upstream compared the state with itself, so a cursor position set after
-        // the editor mounted was never applied): apply a state-requested position once, comparing
-        // against the last position applied or reported, and scroll it into view.
-        if let cursorPositions = state.cursorPositions, cursorPositions != coordinator.lastCursorPositions {
-            coordinator.lastCursorPositions = cursorPositions
+    private func updateControllerWithState(_ state: SourceEditorState, controller: TextViewController) {
+        if let cursorPositions = state.cursorPositions, cursorPositions != state.cursorPositions {
             controller.setCursorPositions(cursorPositions)
-            // TextView.scrollSelectionToVisible scrolls to the selection's bounding rect, which is
-            // empty for a bare caret, so it never moves the view. Center the caret's line instead.
-            Self.scrollCaretLineIntoView(controller)
-            // Line heights are estimates until laid out, so the caret's rect moves after the first
-            // pass; settle it on the next runloop turns.
-            for delay in [0.0, 0.15] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak controller] in
-                    if let controller { Self.scrollCaretLineIntoView(controller) }
-                }
-            }
         }
 
-        let scrollView = controller.scrollView
-        if let scrollPosition = state.scrollPosition, scrollPosition != scrollView?.contentView.bounds.origin {
-            controller.scrollView.scroll(controller.scrollView.contentView, to: scrollPosition)
-            controller.scrollView.reflectScrolledClipView(controller.scrollView.contentView)
-            controller.gutterView.needsDisplay = true
-            NotificationCenter.default.post(name: NSView.frameDidChangeNotification, object: controller.textView)
-        }
+        // Commandem: upstream re-applied `state.scrollPosition` on every SwiftUI update. The state
+        // is written back from scroll notifications that arrive on a later turn, so an update that
+        // lands right after a scroll (a jump, or the user) restored a STALE offset and the view
+        // snapped back. Commandem never sets a scroll position from outside, so the restore is
+        // removed (see README.commandem.md).
 
         if let findText = state.findText, findText != controller.findViewController?.viewModel.findText {
             controller.findViewController?.viewModel.findText = findText
