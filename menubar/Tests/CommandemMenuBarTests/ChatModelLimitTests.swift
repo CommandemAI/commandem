@@ -36,6 +36,9 @@ final class ChatModelLimitClassifierTests: XCTestCase {
             "You've reached your weekly limit",
             "You've reached your usage limit. Resets at 3pm",
             "You've reached your limit",
+            "You've reached your Claude Max limit",
+            "You've reached your organization's limit",
+            "You've reached your Pro plan limit",
             "Selected model is at capacity. Please try a different model.",
             "Credit balance is too low",
             "the budget limit was discussed",
@@ -138,6 +141,7 @@ final class ChatModelLimitChatTests: XCTestCase {
         printf '%s\n' '{"event":"ready"}'
         while IFS= read -r line; do
           printf '%s\n' "$line" >> "$root/frames.jsonl"
+          printf '%s %s\n' "$model" "$line" >> "$root/frames-by-model.log"
           [ -f "$root/delay" ] && sleep 1
           mode=$(cat "$root/mode"); limited=$(cat "$root/limited")
           text=""
@@ -159,6 +163,9 @@ final class ChatModelLimitChatTests: XCTestCase {
             printf '%s\n' '{"event":"message","role":"assistant","text":"done on the answering model"}'
             printf '%s\n' '{"event":"result"}'
           fi
+          # the real proxy hands the next queued message to claude right after a
+          # finished turn; model that gap so a slow decision lets it through
+          [ -n "$text" ] && [ -f "$root/release" ] && sleep 0.5
         done
         """#
         try body.write(to: script, atomically: true, encoding: .utf8)
@@ -250,14 +257,52 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertEqual(frames().count, 2, "exactly one resend")
     }
 
-    func testTheSameLimitSentenceAsAMessageThenResultAlsoFallsBack() async throws {
+    func testAnAssistantReplyThatQuotesTheLimitSentenceIsOrdinaryText() async throws {
         let chat = try await start(mode: "models", limited: ["fable"], shape: "result")
+        chat.messages.append(.init(role: "assistant", text: ChatModelLimitClassifierTests.ownerText))
         chat.sendOwnerMessage("plain question")
+        try await waitFor("turn finished") { self.frames().count == 1 && !chat.busy
+            && chat.messages.filter { $0.role == "assistant" }.count >= 2 }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(lines("spawns.log"), ["fable"], "a quoted sentence never switches model")
+        XCTAssertEqual(frames().count, 1)
+        XCTAssertNil(chat.modelLimit)
+        XCTAssertNil(chat.modelFallbackApplied)
+        XCTAssertEqual(userBubbles(chat, "plain question"), 1)
+        XCTAssertEqual(chat.messages.filter { $0.role == "assistant" && $0.text.contains("reached your Fable limit") }.count, 2,
+                       "neither the earlier quote nor this turn's reply is deleted")
+    }
+
+    func testRetryRemovesOnlyLimitLinesAfterTheRefusedBubble() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"])
+        let earlier = CommandemChat.ChatMessage(role: "assistant", text: ChatModelLimitClassifierTests.ownerText)
+        chat.messages.append(earlier)
+        chat.sendOwnerMessage("new question")
         try await waitFor("fallback answered") {
-            self.lines("spawns.log") == ["fable", "opus"] && self.frames().count == 2
+            self.lines("spawns.log") == ["fable", "opus"]
                 && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
         }
-        XCTAssertEqual(userBubbles(chat, "plain question"), 1)
+        XCTAssertTrue(chat.messages.contains { $0.id == earlier.id }, "an earlier quote is history, not this turn's refusal")
+    }
+
+    func testQueuedMessageNeverReachesTheLimitedModelWhileTheRuleIsRead() async throws {
+        try "x".write(to: root.appendingPathComponent("release"), atomically: true, encoding: .utf8)
+        try "x".write(to: root.appendingPathComponent("delay"), atomically: true, encoding: .utf8)
+        let chat = try await start(mode: "models", limited: ["fable"])
+        chat.modelLimitRuleSource = { _, _ in
+            try? await Task.sleep(for: .milliseconds(900)) // a slow limits read
+            return nil
+        }
+        chat.sendOwnerMessage("first")
+        try await waitFor("first in flight") { chat.busy && self.frames().count == 1 }
+        chat.sendOwnerMessage("second") // the proxy queues it and releases it when the turn ends
+        try await waitFor("second delivered on the fallback") {
+            self.lines("frames-by-model.log").contains { $0.hasPrefix("opus ") && $0.contains("second") }
+        }
+        let byModel = lines("frames-by-model.log")
+        XCTAssertFalse(byModel.contains { $0.hasPrefix("fable ") && $0.contains("second") },
+                       "the queued message must not reach the limited model: \(byModel)")
+        XCTAssertEqual(byModel.filter { $0.contains("second") }.count, 1, "delivered exactly once")
     }
 
     func testFallbackModelAlsoLimitedStopsAndShowsTheBannerWithoutASecondResend() async throws {
@@ -361,6 +406,12 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertFalse(limit.others.contains("sonnet"))
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(lines("spawns.log"), ["fable"])
+    }
+
+    func testTheBannerLabelsModelsWithTheChatsAccount() {
+        let named = CommandemChat.ModelLimitState(model: "Fable", detail: "", current: "fable",
+            primary: "opus", others: [], autoFailed: false, account: "work")
+        XCTAssertEqual(named.account, "work")
     }
 
     func testFallbackPreferenceDefaultsOnAndIsWrittenOnlyWhenToggled() {

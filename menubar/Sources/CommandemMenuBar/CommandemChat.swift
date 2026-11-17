@@ -4476,7 +4476,6 @@ final class CommandemChat {
         // guard above) does not count.
         if interruptedNotice { interruptedNotice = false }
         if modelLimit != nil { modelLimit = nil }
-        modelLimitSeenText = nil
         // HELD: a provider limit is in effect. Keep the message locally with a
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
@@ -5675,6 +5674,7 @@ final class CommandemChat {
         var others: [String]       // every other manual choice
         var autoFailed: Bool       // an automatic fallback already ran this turn
         var named = false          // an unclassified error that merely names a catalogue model (manual only)
+        var account = "default"   // labels follow the chat's account
     }
     /// Set when the turn ended on a per-model limit that needs the owner.
     var modelLimit: ModelLimitState?
@@ -5695,7 +5695,6 @@ final class CommandemChat {
     /// One automatic fallback per turn, never a loop. Cleared by a completed
     /// turn, a new owner message, or the owner's own retry.
     @ObservationIgnored private var modelFallbackUsedThisTurn = false
-    @ObservationIgnored private var modelLimitSeenText: String?
     @ObservationIgnored private var modelLimitRestartTask: Task<Void, Never>?
 
     /// What the effective quota rule says for this project: its action and the
@@ -5726,6 +5725,8 @@ final class CommandemChat {
     /// What the fallback needs from the refused turn, kept with the limit event
     /// so a resend never depends on the 16-turn `sentTurns` ring.
     @ObservationIgnored private var modelLimitSent: (id: UUID, turn: SentTurn)?
+    /// The bubble the limit refused, fixed before stop() clears queued flags.
+    @ObservationIgnored private var modelLimitRefusedID: UUID?
 #if DEBUG
     func forgetSentTurnsForTesting() { sentTurns.removeAll(); sentTurnOrder.removeAll() }
 #endif
@@ -5741,21 +5742,41 @@ final class CommandemChat {
     /// The quota rule is read asynchronously, then the turn either falls back
     /// once automatically or shows the banner.
     private func handleModelLimit(raw: String) -> Bool {
-        guard let limit = ChatCapacityError.modelLimit(raw),
-              let args = lastStartArgs, args.agent == "claude" else { return false }
+        guard let args = lastStartArgs, args.agent == "claude" else { return false }
+        let account = args.account.isEmpty ? "default" : args.account
+        let catalogue = modelLadderSource(args.agent, args.model, account)
+        // Only the error event reaches here: an assistant reply that merely
+        // quotes the sentence is ordinary text and is never classified.
+        guard let limit = ChatCapacityError.modelLimit(raw, knownModels: catalogue) else { return false }
         commitLive()
         loading = false
         streamingBuf = ""; thinkingBuf = ""; flushRender()
         busy = false
         pendingConfirm = nil
         clearSteering()
-        modelLimitSeenText = nil
+        modelLimitRefusedID = messages.last(where: { $0.role == "user" && !$0.queued })?.id
         if let refused = messages.last(where: { $0.role == "user" && !$0.queued }),
            let turn = sentTurns[refused.id] {
             modelLimitSent = (refused.id, turn)
         }
-        let account = args.account.isEmpty ? "default" : args.account
-        let catalogue = modelLadderSource(args.agent, args.model, account)
+        // The proxy releases one queued message per finished turn, so a queued
+        // message would otherwise reach the limited model while the rule is
+        // read. Hold queued input locally and stop the proxy NOW, before any
+        // asynchronous decision; the ready drain delivers it after the resend.
+        let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
+        if !queued.isEmpty {
+            heldSends = queued.map { q in
+                let turn = sentTurns[q.id]
+                return HeldSend(id: q.id, text: turn?.text ?? ChatAutomaticReason.payloadBody(q.text, known: q.automaticReason),
+                                images: turn?.images ?? [], wire: turn?.wire, roadmapRef: turn?.roadmapRef,
+                                automaticReason: q.automaticReason, authorship: q.authorship)
+            } + heldSends
+            pendingHeldDispatch = true
+            pendingHeldDispatchAutomaticReason = nil
+        }
+        let evidenceBubble = activeEvidenceBubble
+        activeEvidenceBubble = nil // keep the turn's evidence for the retry to carry
+        if process != nil { stop() }
         let restartGeneration = generation
         modelLimitDecision?.cancel()
         modelLimitDecision = Task { @MainActor [weak self] in
@@ -5779,10 +5800,10 @@ final class CommandemChat {
             }
             self.modelLimit = ModelLimitState(model: limit.model, detail: ChatCapacityError.sanitized(raw),
                                               current: args.model, primary: plan.primary, others: plan.others,
-                                              autoFailed: self.modelFallbackUsedThisTurn)
+                                              autoFailed: self.modelFallbackUsedThisTurn, account: account)
             self.lastError = ChatCapacityError.message(raw)
+            self.activeEvidenceBubble = evidenceBubble
             self.noteTurnFailed(failureClass: "model_limit")
-            self.advanceQueue()
         }
         return true
     }
@@ -5802,7 +5823,7 @@ final class CommandemChat {
         let others = catalogue.filter { $0 != named && $0 != args.model }
         return ModelLimitState(model: Self.modelNoticeName(named, agent: args.agent, account: account),
                                detail: ChatCapacityError.sanitized(raw), current: args.model,
-                               primary: nil, others: others, autoFailed: false, named: true)
+                               primary: nil, others: others, autoFailed: false, named: true, account: account)
     }
 
     /// Resend the refused prompt once on `target`, resuming this conversation.
@@ -5814,29 +5835,24 @@ final class CommandemChat {
     func retryAfterModelLimit(on target: String, limitedModel: String? = nil, automatic: Bool = false,
                               orderNote: String? = nil) -> Bool {
         commitLive()
+        let refusedIndex = modelLimitRefusedID.flatMap { id in messages.lastIndex(where: { $0.id == id }) }
+            ?? messages.lastIndex(where: { $0.role == "user" && !$0.queued })
         guard let args = lastStartArgs, target != args.model,
-              let index = messages.lastIndex(where: { $0.role == "user" && !$0.queued }),
+              let index = refusedIndex,
               !messages[index].text.isEmpty else { return false }
+        modelLimitRefusedID = nil
         let message = messages[index]
         let sent = sentTurns[message.id] ?? (modelLimitSent?.id == message.id ? modelLimitSent?.turn : nil)
         let limited = limitedModel ?? modelLimit?.model ?? "Model"
+        // Drop the refused bubble and only the provider's limit lines that came
+        // after it in this turn; an earlier row that merely quotes the sentence
+        // is ordinary history. Queued input was already held when the limit
+        // arrived (handleModelLimit), so nothing is left behind a dead proxy.
+        var position = 0
         messages.removeAll { row in
-            row.id == message.id
-                || (row.role == "assistant" && ChatCapacityError.modelLimit(row.text) != nil)
-        }
-        // Messages queued behind the refused turn die with the torn-down proxy
-        // (its stdin queue goes with it). Hold them locally; the ready drain
-        // delivers them in order after the resend, so none is left stuck.
-        let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
-        if !queued.isEmpty {
-            heldSends = queued.map { q in
-                let turn = sentTurns[q.id]
-                return HeldSend(id: q.id, text: turn?.text ?? ChatAutomaticReason.payloadBody(q.text, known: q.automaticReason),
-                                images: turn?.images ?? [], wire: turn?.wire, roadmapRef: turn?.roadmapRef,
-                                automaticReason: q.automaticReason, authorship: q.authorship)
-            } + heldSends
-            pendingHeldDispatch = true
-            pendingHeldDispatchAutomaticReason = nil
+            defer { position += 1 }
+            return row.id == message.id
+                || (position > index && row.role == "assistant" && ChatCapacityError.modelLimit(row.text) != nil)
         }
         carryTurnEvidenceForRetry(from: message.id)
         modelLimit = nil
@@ -6727,7 +6743,6 @@ final class CommandemChat {
                     ChatMessage(role: role, text: text, timestamp: ts, historical: true))
             } else {
                 flushHistory()
-                if role == "assistant", ChatCapacityError.modelLimit(text) != nil { modelLimitSeenText = text }
                 // Dedupe the proxy's per-SESSION-START system disclosures (the
                 // "elevated approval ON ..." / "interactive approval
                 // unavailable ..." banners): the pane restarts the proxy on
@@ -6884,9 +6899,6 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
-            // claude can end the turn on the limit sentence as an ordinary
-            // assistant message followed by a result, not an error event.
-            if let seen = modelLimitSeenText, handleModelLimit(raw: seen) { break }
             modelFallbackUsedThisTurn = false
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
