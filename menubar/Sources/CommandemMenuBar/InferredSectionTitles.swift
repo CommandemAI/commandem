@@ -113,6 +113,10 @@ enum InferredSectionTitles {
         "which", "should", "do", "does", "can", "could", "would", "will", "is", "are",
         "did", "why", "where", "when", "who", "here", "there", "this", "these", "those", "that", "following",
     ]
+    private static let clauseVerbs: Set<String> = [
+        "is", "are", "was", "were", "be", "been", "become", "becomes", "should", "will", "would",
+        "can", "could", "must", "may", "might", "has", "have", "had", "does", "do", "did",
+    ]
     private static let pronouns: Set<String> = ["i", "i'll", "i'm", "i've", "you", "your", "we", "let's", "me", "my"]
 
     /// The title if this single line looks like one, else nil. Line-local rules
@@ -138,6 +142,14 @@ enum InferredSectionTitles {
         guard let first = s.first, !first.isLowercase, first.isLetter || first.isNumber else { return nil }
         let words = s.split(separator: " ").map { $0.lowercased() }
         guard words.count <= 8, let head = words.first else { return nil }
+        // A plain colon line is a label, not a clause: real replies lead lists with
+        // sentences like "A practical workflow is:" or "Take each module in turn:".
+        // Such a lead-in has a verb of being or a modal, or runs past six words.
+        // Bold lines keep the looser limit.
+        if !bold {
+            if words.count > 6 { return nil }
+            if words.contains(where: { clauseVerbs.contains($0) }) { return nil }
+        }
         // "What I changed" / "What I checked" are ordinary report titles, so a
         // first-person "I" is allowed right after "what"; every other
         // first or second person wording marks a sentence, not a title.
