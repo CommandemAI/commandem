@@ -71,8 +71,8 @@ final class EditorLanguageTests: XCTestCase {
         XCTAssertTrue(names.isSuperset(of: ["comment", "property", "string", "number"]), "\(names)")
         // The three deliberate edits to the upstream query: keys are property
         // (not type), and booleans are not the coloured `boolean` capture.
-        XCTAssertFalse(names.contains("type"), "bare keys must stay property-coloured")
-        XCTAssertFalse(names.contains("boolean"), "booleans stay uncoloured, as before")
+        XCTAssertFalse(names.contains("type"), "bare keys must stay property-colored")
+        XCTAssertFalse(names.contains("boolean"), "booleans stay uncolored, as before")
         XCTAssertTrue(names.contains("constant.builtin"))
     }
 

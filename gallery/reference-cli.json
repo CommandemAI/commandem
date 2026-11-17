@@ -485,6 +485,13 @@
       "takes_project": false
     },
     {
+      "name": "instructions",
+      "short": "Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": true
+    },
+    {
       "name": "issue",
       "short": "Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.",
       "group": "agent",
@@ -633,7 +640,7 @@
     },
     {
       "name": "observe",
-      "short": "Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
+      "short": "Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -661,7 +668,7 @@
     },
     {
       "name": "orchestrate",
-      "short": "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
+      "short": "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -1053,7 +1060,7 @@
     },
     {
       "name": "swarm",
-      "short": "Inspect and control a bounded swarm of worker runs.",
+      "short": "Inspect and control a bounded squadron of worker runs.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false

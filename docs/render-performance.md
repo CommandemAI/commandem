@@ -279,7 +279,7 @@ Three integration facts a future maintainer needs:
   `TreeSitterLanguage`, `TreeSitterModel`); ours is backed by SwiftTreeSitter and
   licensed grammar packages (JSON, TOML, Markdown today; see
   `THIRD_PARTY_LICENSES.md`). The previous language package and the icon
-  stand-in had no licence and were removed 2026-11-16; `make licence-guard`
+  stand-in had no license and were removed 2026-11-16; `make licence-guard`
   keeps them out. Highlight queries are compiled in as constants, so no bundle
   or file is read on the render path. A file with no grammar opens as plain
   text and still jumps to a line. (The editor's text view is CodeEditTextView's
