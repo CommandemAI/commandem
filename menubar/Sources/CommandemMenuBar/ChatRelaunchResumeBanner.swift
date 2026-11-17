@@ -9,6 +9,8 @@ struct ChatRelaunchResumeBanner: View {
     var onContinue: () -> Void = {}
     var onDismiss: () -> Void = {}
     var onReopen: (() -> Void)? = nil
+    /// Called when a reconnecting banner appears: the owner is looking at this tab, so it goes first.
+    var onVisible: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: Space.sm) {
@@ -22,11 +24,12 @@ struct ChatRelaunchResumeBanner: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, Space.sm)
         .accessibilityElement(children: .contain)
+        .onAppear { if case .reconnecting = state { onVisible?() } }
     }
 
     private var symbol: String {
         switch state {
-        case .pending, .sent, .manualOffer: return "arrow.triangle.2.circlepath"
+        case .pending, .sent, .manualOffer, .reconnecting: return "arrow.triangle.2.circlepath"
         case .reattachFailed: return "exclamationmark.triangle"
         }
     }
@@ -44,6 +47,10 @@ struct ChatRelaunchResumeBanner: View {
             Text("The app restarted during your last reply. Continue where it left off?")
         case .reattachFailed(let line):
             Text(line)
+        case .reconnecting(let since):
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(RelaunchReconnectingText.line(elapsed: context.date.timeIntervalSince(since)))
+            }
         }
     }
 
@@ -61,6 +68,8 @@ struct ChatRelaunchResumeBanner: View {
         case .reattachFailed:
             if let onReopen { Button("Reopen", action: onReopen) }
             Button("Dismiss", action: onDismiss)
+        case .reconnecting:
+            EmptyView()
         }
     }
 }
