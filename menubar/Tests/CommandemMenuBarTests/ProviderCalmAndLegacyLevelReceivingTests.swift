@@ -50,7 +50,7 @@ final class ProviderCalmAndLegacyLevelReceivingTests: XCTestCase {
                             XCTAssertGreaterThan(avatarChroma, 4, "Upper-level avatar/ring opposite must actually paint")
                         } else {
                             XCTAssertEqual(glyphChroma, 0, "Off/Calm Gemini glyph must be neutral")
-                            XCTAssertEqual(avatarChroma, 0, "Off/Calm Gemini avatar must have no provider-coloured ring or glyph")
+                            XCTAssertEqual(avatarChroma, 0, "Off/Calm Gemini avatar must have no provider-colored ring or glyph")
                         }
                     }
                 }

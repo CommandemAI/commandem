@@ -25,7 +25,7 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         case .bubbles: return "Blue bubbles with the standard font and size."
         case .vsCode: return "Flat, left-aligned text with sender labels and a monospaced font."
         case .compact: return "90% text, fast animation and condensed steps."
-        case .page: return "No bubbles: a centred 640pt column that reads like a document, your turns as a tinted block with a stripe."
+        case .page: return "No bubbles: a centered 640pt column that reads like a document, your turns as a tinted block with a stripe."
         case .conversation: return "Soft bubbles: your turns tinted on the right, replies on a quiet neutral bubble on the left."
         case .console: return "A log: monospaced, left-anchored, no fills, a stripe marks your turns."
         }

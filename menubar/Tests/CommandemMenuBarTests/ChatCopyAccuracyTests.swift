@@ -14,9 +14,9 @@ final class ChatCopyAccuracyTests: XCTestCase {
 
     func testSettingsDoesNotClaimEveryColourIsChecked() throws {
         let s = try source("SettingsWindow.swift")
-        XCTAssertFalse(s.contains("Every colour is checked against the background"),
-                       "text and accent colours are checked; tinted, soft and solid FILLS are not")
-        XCTAssertTrue(s.contains("Text and accent colours are checked"))
+        XCTAssertFalse(s.contains("Every color is checked against the background"),
+                       "text and accent colors are checked; tinted, soft and solid FILLS are not")
+        XCTAssertTrue(s.contains("Text and accent colors are checked"))
     }
 
     func testSavedActivityRowsAreConfinedToTheColumn() throws {
@@ -24,7 +24,7 @@ final class ChatCopyAccuracyTests: XCTestCase {
         let start = try XCTUnwrap(s.range(of: "if message.role == \"history_activity\" {"))
         let tail = String(s[start.lowerBound...].prefix(900))
         XCTAssertTrue(tail.contains("TranscriptLaneLayout"),
-                      "a saved tool call/output row ran full width beside a centred column")
+                      "a saved tool call/output row ran full width beside a centered column")
     }
 
     func testRememberedPermissionHelpDoesNotClaimCrossAgentScope() throws {

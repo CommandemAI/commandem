@@ -62,6 +62,6 @@ final class OffNoteOuterCacheTests: XCTestCase {
         XCTAssertEqual(ordinaryDoc, doc(ordinary, style), "ordinary Off document keeps its existing cache behavior")
         XCTAssertEqual(ordinaryHost, host(ordinary, style), "ordinary Off host keeps its existing cache behavior")
         XCTAssertEqual(ordinaryFragment, TranscriptDoc.fragmentKey(ordinary[0], style: style),
-                       "ordinary Off fragment uses appearance-following system colours")
+                       "ordinary Off fragment uses appearance-following system colors")
     }
 }
