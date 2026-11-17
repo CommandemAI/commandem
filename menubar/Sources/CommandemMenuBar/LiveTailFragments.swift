@@ -85,6 +85,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         /// What a refused link says (the pane's flash).
         var onFlash: ((String) -> Void)?
         var onOpenPath: ((String) -> Void)?
+        var onProjectRoots: (() -> [String])?
         var onOpenTable: ((UUID, Int) -> Void)?
         var onCopyToComposer: ((String) -> Void)?
         var onOptionsSelectionChanged: (([String]) -> Void)?
@@ -100,7 +101,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
                   openRoadmapRef: onOpenRoadmapRef, openPath: onOpenPath,
                   noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
-                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash)
+                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
+                  projectRoots: onProjectRoots)
         }
 
         /// The SAME dispatch as the settled document (TranscriptLinkRouter.clicked): this host used to
@@ -379,6 +381,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         // check the project boundary, so it opens nothing.
         coordinator.onOpenFileRef = { ref in noteActions?.openFileRef?(ref) }
         coordinator.onOpenPath = noteActions?.openFile
+        coordinator.onProjectRoots = noteActions?.linkRoute?.projectRoots
         coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
         coordinator.onFlash = noteActions?.flash
         coordinator.onCopyToComposer = noteActions?.copyToComposer

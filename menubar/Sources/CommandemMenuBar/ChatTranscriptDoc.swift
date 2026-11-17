@@ -5278,6 +5278,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// Opens an absolute Markdown file link. Unlike a tool-row link, its
         /// path is already carried by the URL rather than a message id.
         var onOpenPath: ((String) -> Void)?
+        var onProjectRoots: (() -> [String])?
         /// An option chip was tapped (single-select load, or multi-select
         /// send). See TranscriptDocView.onCopyToComposer for why this exists.
         var onCopyToComposer: ((String) -> Void)?
@@ -5311,7 +5312,8 @@ struct TranscriptDocView: NSViewRepresentable {
                   openRoadmapRef: onOpenRoadmapRef, openFile: onOpenFile,
                   openPath: onOpenPath, noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
-                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash)
+                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
+                  projectRoots: onProjectRoots)
         }
 
         /// Every link click goes through the ONE dispatch the live tail's fragment host uses too. Without a
@@ -5492,6 +5494,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
         context.coordinator.onOpenPath = openCB
+        context.coordinator.onProjectRoots = linkOpenRoute?.projectRoots
         (tv as? TranscriptTextView)?.onOpenImage = onOpenImage
         (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
         (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(messages: msgs, route: linkOpenRoute)
