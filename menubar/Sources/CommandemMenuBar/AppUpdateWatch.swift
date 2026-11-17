@@ -313,18 +313,15 @@ enum AppUpdateWatch {
     @MainActor static func relaunchConfirmationAlert(chats: [RelaunchGuardChat]) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Chat work may still be running"
-        let subject = chats.count == 1 ? "This chat will stop." : "These chats will stop."
-        alert.informativeText = subject
-        if chats.contains(where: \.workUncertain) {
-            alert.informativeText += "\nRunning work could not be determined."
-        }
-        let height = min(240, CGFloat(max(1, chats.count)) * 20 + 8)
+        let content = RelaunchConfirmationContent.make(chats: chats)
+        alert.messageText = content.title
+        alert.informativeText = content.body
+        let height = min(240, CGFloat(content.lineCount) * 20 + 8)
         let list = RelaunchConfirmationList(frame: NSRect(x: 0, y: 0, width: 400, height: height))
         list.hasVerticalScroller = true
         list.autohidesScrollers = true
         list.borderType = .bezelBorder
-        list.setAccessibilityLabel("Chats that will stop")
+        list.setAccessibilityLabel(content.listLabel)
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: height))
         text.isEditable = false
         text.isRichText = false
@@ -337,7 +334,7 @@ enum AppUpdateWatch {
         text.maxSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.containerSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
-        text.string = chats.map { "• " + $0.label }.joined(separator: "\n")
+        text.string = content.document
         if let container = text.textContainer, let layout = text.layoutManager {
             layout.ensureLayout(for: container)
             text.setFrameSize(NSSize(width: 400, height: max(height, layout.usedRect(for: container).height + 8)))
@@ -345,8 +342,7 @@ enum AppUpdateWatch {
         list.documentView = text
         alert.accessoryView = list
         let notNow = alert.addButton(withTitle: "Not now")
-        let noun = chats.count == 1 ? "chat" : "chats"
-        alert.addButton(withTitle: "Relaunch anyway, stopping \(chats.count) \(noun)").keyEquivalent = ""
+        alert.addButton(withTitle: content.relaunchButton).keyEquivalent = ""
         list.notNowButton = notNow
         notNow.keyEquivalent = "\r"
         alert.window.defaultButtonCell = notNow.cell as? NSButtonCell

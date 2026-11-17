@@ -8693,7 +8693,11 @@ extension CommandemChat {
                      busy: busy || manualQueuedTurn, live: live,
                      // An attach client cannot certify the separate host's provider tree.
                      pid: live && (transportDir ?? "").isEmpty ? process?.processIdentifier : nil,
-                     willDetach: relaunchWillDetach)
+                     willDetach: relaunchWillDetach,
+                     queued: manualQueuedTurn, turnRunning: busy,
+                     awaitingApproval: laneLifecycle?.isAwaitingApproval ?? (pendingConfirm != nil || pendingPlan != nil),
+                     turnEverObserved: laneLifecycle?.hasCompletedTurn ?? false,
+                     attached: live && !(transportDir ?? "").isEmpty)
     }
 }
 
