@@ -28649,4 +28649,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner decision 2026-11-17. Trigger: codex/default and codex/reg-at-scarcrux-com showed identical weekly usage; read-only check found both auth.json files carry the same ChatGPT account identity (separate logins, same account), likely after a client sign-in rewrote ~/.codex/auth.json on 2026-11-15 19:06. Evidence: drafts/codex-accounts/FINDINGS.md (non-secret identifier hashes only). Change: compare a non-secret account identifier (hash) across named accounts per provider (Codex, Claude, Gemini, Antigravity where available); flag duplicates in Settings > Accounts and usage --fleet (additive JSON field), with the owner step to re-sign one in. Never read or display token contents. RED first with two fixture homes sharing an account id."
   issue = 0
+
+[[mission]]
+  id = "m-ce0fd063"
+  title = "Per-device signing keys for phone and web approvals"
+  status = "later"
+  note = "Owner decision 2026-11-17: remote Allow requires a tap on the Mac now; signing keys later. Side's estimate: native phone signing 4-7 days, browser WebAuthn 4-7 more. Prerequisite: protect the trusted public-key enrollment from agent-writable replacement (anchor not yet designed). Restores phone Allow without the Mac tap once qualified on real devices."
+  issue = 0
 # <<< commandem roadmap <<<
