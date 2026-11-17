@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -65,5 +67,38 @@ func TestLimitsSetRefusesInvalidRuleWithoutWriting(t *testing.T) {
 	}
 	if _, err := os.Stat(support.SettingsPath()); !os.IsNotExist(err) {
 		t.Fatalf("invalid rule wrote settings: %v", err)
+	}
+}
+
+// The Settings editor offers a window picker. The window vocabulary belongs to
+// the Go core (limitpolicy.validWindow), so `limits --json` publishes it
+// rather than the shell keeping its own guess.
+func TestLimitsJSONPublishesKnownWindows(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	code, out := execVerbStdout(t, "limits", "--json")
+	if code != 0 {
+		t.Fatalf("limits --json: exit=%d output=%s", code, out)
+	}
+	var got struct {
+		KnownWindows []string `json:"known_windows"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("limits --json is not JSON: %v\n%s", err, out)
+	}
+	want := []string{"five_hour", "seven_day", "daily", "unknown"}
+	if strings.Join(got.KnownWindows, ",") != strings.Join(want, ",") {
+		t.Fatalf("known_windows = %v, want %v", got.KnownWindows, want)
+	}
+	// Every published name must be one Validate accepts, so the list cannot
+	// drift from the validator.
+	for _, w := range got.KnownWindows {
+		r := limitpolicy.Resolved{OnExhausted: limitpolicy.Wait, WaitMax: "1h", Then: limitpolicy.Stop,
+			Windows:  map[string]limitpolicy.Action{w: limitpolicy.Wait},
+			Near:     limitpolicy.NearResolved{Action: limitpolicy.NearIgnore, MaxSignalAge: "1m", DestinationMaxUsedPct: 80},
+			Handback: limitpolicy.HandbackResolved{Mode: limitpolicy.HandbackOff, MaxSignalAge: "1m"}}
+		if err := r.Validate(); err != nil {
+			t.Fatalf("published window %q fails Validate: %v", w, err)
+		}
 	}
 }
