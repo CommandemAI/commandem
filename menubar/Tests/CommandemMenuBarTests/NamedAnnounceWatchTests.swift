@@ -27,11 +27,14 @@ final class NamedAnnounceWatchTests: XCTestCase {
     }
 
     private func directory() throws -> URL {
-        let raw = FileManager.default.temporaryDirectory
+        let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("named-announce-test-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let raw = root.appendingPathComponent("announce_named", isDirectory: true)
         try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: false,
                                                attributes: [.posixPermissions: 0o700])
-        addTeardownBlock { try? FileManager.default.removeItem(at: raw) }
         guard let buffer = Darwin.realpath(raw.path, nil) else {
             throw NSError(domain: "NamedAnnounceFixture", code: Int(errno),
                           userInfo: [NSLocalizedDescriptionKey: "INSTRUMENT_INVALID: fixture realpath failed"])

@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // TestMain scrubs every GIT_* variable from the test process env before any
@@ -61,45 +60,15 @@ func TestMain(m *testing.M) {
 	// POLARIS_HOME and the agent-run markers below, and for the identical
 	// reason: a test's hermeticity must not depend on whether the shell that
 	// launched `go test` was itself agent-spawned. MUST run before the HOME
-	// override two blocks down: the lookup follows the exact same
-	// COMMANDEM_HOME/POLARIS_HOME/HOME resolution chain stashguard.Dir() used
-	// to generate the directory that is actually sitting on PATH right now,
-	// so computing it after swapping HOME would resolve a different
-	// (nonexistent) directory and strip nothing.
+	// override two blocks down: the candidate paths must use the inherited
+	// support overrides and HOME that stashguard.Dir() saw when the shim was
+	// generated. Computing them after swapping HOME would name a different
+	// directory and leave the inherited shim on PATH.
 	//
-	// Uses support.InspectionPath (the non-migrating resolver), NOT
-	// support.Path: this call's only job is to compute a path string for a
-	// PATH comparison, so it must never have the production side effect of
-	// support.Path's migrate=true branch. Before this fix it used
-	// support.Path, and because TestMain runs before every test AND before
-	// every re-exec'd child process (a test that spawns
-	// exec.Command(os.Args[0], ...) runs this same TestMain again in the
-	// child, inheriting whatever HOME the parent had just set via
-	// t.Setenv), this incidental lookup silently migrated a legacy
-	// ~/Library/Application Support/polaris directory the PARENT test had
-	// just seeded under its OWN isolated HOME -- before that test's actual
-	// assertions ran. Reproduced: TestCollaborationRecoveryInboxMainPreservesStartupState's
-	// "legacy" subtest failed deterministically (its seeded polaris/
-	// incognito/abandoned-fixture tree came back renamed to commandem/...,
-	// even though the subtest's own dispatch path never resolves through
-	// the migrating Dir()). `go tool trace`-style conviction: instrumenting
-	// migrateLegacyDir to print its caller showed the stack rooted at this
-	// exact line via TestMain -> support.Path -> Dir -> resolveDir, never at
-	// the recovery-inbox dispatch code. Switching to InspectionPath removes
-	// the side effect entirely; the PATH-scrub behavior is unchanged
-	// (InspectionPath resolves the identical directory in every case this
-	// repo's CI and dev machines are in -- it only differs from Path when a
-	// legacy-but-not-yet-migrated directory exists, which never applies to
-	// this hermetic test HOME).
-	if shimDir := support.InspectionPath("stashguard", "bin"); shimDir != "" {
-		var kept []string
-		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-			if dir != shimDir {
-				kept = append(kept, dir)
-			}
-		}
-		os.Setenv("PATH", strings.Join(kept, string(os.PathListSeparator)))
-	}
+	// Even InspectionPath can inspect the inherited support directory before
+	// HOME is private. Compare only possible inherited shim path strings;
+	// never resolve, inspect or migrate state merely to scrub the test PATH.
+	os.Setenv("PATH", scrubInheritedTestStashguardPATH(os.Getenv("PATH"), runtime.GOOS, os.Getenv))
 
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "GIT_") {
@@ -127,6 +96,8 @@ func TestMain(m *testing.M) {
 	// overrides are cleared too (they outrank HOME in support.Dir).
 	os.Unsetenv("COMMANDEM_HOME")
 	os.Unsetenv("POLARIS_HOME")
+	os.Unsetenv("COMMANDEM_SUPPORT_DIR")
+	os.Unsetenv("POLARIS_SUPPORT_DIR")
 	// Agent-run markers: the runtime SETS these on a spawn (RunTurn,
 	// startDetachedRun, a plugin spawn). When `go test` runs INSIDE an
 	// agent/detached run -- a fan-out worktree autopilot, the runner, a soak --
@@ -163,12 +134,71 @@ func TestMain(m *testing.M) {
 		}
 	}
 	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
-	if err == nil {
-		os.Setenv("HOME", tmp)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "test setup refuses to run without a private HOME:", err)
+		os.Exit(1)
 	}
+	os.Setenv("HOME", tmp)
 	code := m.Run()
 	if tmp != "" {
 		os.RemoveAll(tmp) // os.Exit skips defers; clean up explicitly
 	}
 	os.Exit(code)
+}
+
+// This is a pure test-startup PATH comparison, not a state resolver or an
+// exception to the support guard. Include both Darwin spellings without
+// probing which directory exists, and preserve unrelated PATH entries.
+func scrubInheritedTestStashguardPATH(path, goos string, getenv func(string) string) string {
+	candidates := map[string]bool{}
+	home := getenv("HOME")
+	expansionHome := home
+	if goos == "windows" {
+		expansionHome = getenv("USERPROFILE")
+	}
+	add := func(root string) {
+		if root != "" {
+			candidates[filepath.Join(root, "stashguard", "bin")] = true
+		}
+	}
+	for _, key := range []string{"COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"} {
+		root := strings.TrimSpace(getenv(key))
+		if strings.HasSuffix(key, "_SUPPORT_DIR") && expansionHome != "" {
+			if root == "~" {
+				root = expansionHome
+			} else if strings.HasPrefix(root, "~/") {
+				root = filepath.Join(expansionHome, filepath.FromSlash(root[2:]))
+			} else if goos == "windows" && strings.HasPrefix(root, `~\`) {
+				root = filepath.Join(expansionHome, root[2:])
+			}
+		}
+		add(root)
+	}
+	switch goos {
+	case "darwin":
+		if home != "" {
+			base := filepath.Join(home, "Library", "Application Support")
+			add(filepath.Join(base, "commandem"))
+			add(filepath.Join(base, "polaris"))
+		}
+	case "windows":
+		if local := strings.TrimSpace(getenv("LOCALAPPDATA")); local != "" {
+			add(filepath.Join(local, "commandem"))
+		} else if profile := getenv("USERPROFILE"); profile != "" {
+			add(filepath.Join(profile, ".local", "share", "commandem"))
+		}
+	default:
+		if xdg := strings.TrimSpace(getenv("XDG_DATA_HOME")); xdg != "" {
+			add(filepath.Join(xdg, "commandem"))
+		} else if home != "" {
+			add(filepath.Join(home, ".local", "share", "commandem"))
+		}
+	}
+	var kept []string
+	for _, entry := range filepath.SplitList(path) {
+		if !candidates[filepath.Clean(entry)] {
+			kept = append(kept, entry)
+		}
+	}
+	return strings.Join(kept, string(os.PathListSeparator))
 }

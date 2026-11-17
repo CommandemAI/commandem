@@ -59,3 +59,26 @@ func TestAnnounceHistoryRealBinary(t *testing.T) {
 		t.Fatalf("content-shaped fields leaked into history: %s", out)
 	}
 }
+
+// The real binary lists archived note records only behind --archived.
+func TestAnnounceHistoryArchivedRealBinary(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := supportPath(c.home, "announce-archive")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"archived_at":"2026-11-16T00:00:00Z","reason":"pruned","kind":"receipts","record":{"id":"arch-1","project":"p"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "receipts-2026-11-16.jsonl"), []byte(line+"garbage\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errb, code := c.run("announce", "--history", "--json")
+	if code != 0 || errb != "" || strings.Contains(out, "arch-1") {
+		t.Fatalf("default history exit=%d stderr=%q out=%s", code, errb, out)
+	}
+	out, errb, code = c.run("announce", "--history", "--archived", "--json")
+	if code != 0 || errb != "" || !strings.Contains(out, `"id": "arch-1"`) && !strings.Contains(out, `"id":"arch-1"`) ||
+		!strings.Contains(out, `"archived_skipped": 1`) && !strings.Contains(out, `"archived_skipped":1`) {
+		t.Fatalf("archived history exit=%d stderr=%q out=%s", code, errb, out)
+	}
+}

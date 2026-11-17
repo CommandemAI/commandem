@@ -14,6 +14,7 @@ enum CommandemExec {
     /// silently point at a different installation than the desktop app.
     static func commandemBinaryPath(home: String = NSHomeDirectory(),
                                     environment: [String: String] = ProcessInfo.processInfo.environment,
+                                    bundleURL: URL = Bundle.main.bundleURL,
                                     isExecutable: (String) -> Bool = {
                                         FileManager.default.isExecutableFile(atPath: $0)
                                     }) -> String? {
@@ -26,6 +27,11 @@ enum CommandemExec {
                   let exact = environment["COMMANDEM_PRIVATE_DEMO_CLI"], isExecutable(exact) else { return nil }
             return exact
         }
+        // Packaged applications carry their version-matched CLI. Demo
+        // admission above stays authoritative; developer builds without this
+        // helper retain the existing external fallback order below.
+        let bundled = bundleURL.appendingPathComponent("Contents/Helpers/commandem").path
+        if isExecutable(bundled) { return bundled }
         var candidates: [String] = []
         for name in ["commandem", "polaris"] {
             candidates += [

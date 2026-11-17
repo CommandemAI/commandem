@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Finite presentation key; unknown adapters never extend an unbounded image cache.
 enum AgentIconKind: String, CaseIterable, Equatable, Sendable {
-    case claude, codex, gemini, antigravity, local, grok, acp, unknown
+    case claude, codex, gemini, antigravity, copilot, local, grok, acp, unknown
 
     static func resolve(_ identifier: String) -> Self {
         // A Character can contain arbitrarily many combining scalars. Inspect
@@ -19,6 +19,7 @@ enum AgentIconKind: String, CaseIterable, Equatable, Sendable {
         case "codex", "acp:codex": return .codex
         case "gemini", "acp:gemini": return .gemini
         case "antigravity", "acp:antigravity": return .antigravity
+        case "copilot", "acp:copilot": return .copilot
         case "grok", "acp:grok": return .grok
         case "local", "acp:local": return .local
         default: return value.hasPrefix("acp:") ? .acp : .unknown
@@ -32,6 +33,7 @@ enum AgentIconKind: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .claude, .codex, .gemini, .antigravity, .local, .grok:
             return ChatAgentPrefs.label(rawValue)
+        case .copilot: return "GitHub Copilot"
         case .acp: return "ACP agent"
         case .unknown: return "Agent"
         }
@@ -43,6 +45,7 @@ enum AgentIconKind: String, CaseIterable, Equatable, Sendable {
         case .codex: return "CX"
         case .gemini: return "G"
         case .antigravity: return "A"
+        case .copilot: return "CP" // text fallback, never an invented official mark
         case .local: return "L"
         case .grok: return "X"
         case .acp: return "AC"
@@ -57,16 +60,25 @@ struct AgentIcon: View {
     private let kind: AgentIconKind
     private let size: CGFloat
     private let decorative: Bool
+    private let background: NSColor?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var suppliedPalette
 
-    init(agentIdentifier: String, size: CGFloat = 14, decorative: Bool = true) {
+    init(agentIdentifier: String, size: CGFloat = 14, decorative: Bool = true, background: NSColor? = nil) {
         self.kind = AgentIconKind.resolve(agentIdentifier)
         self.size = size.isFinite ? min(32, max(8, size)) : 14
         self.decorative = decorative
+        self.background = background
     }
 
     var body: some View {
-        Image(nsImage: AgentIconImages.image(for: kind))
-            .renderingMode(.template)
+        let palette = suppliedPalette ?? TranscriptPalette.current(dark: scheme == .dark)
+        let ground = background ?? palette.background
+        let image = ProviderGlyphPaint.image(for: kind, palette: palette,
+            level: look.colour, background: ground)
+        Image(nsImage: image)
+            .renderingMode(.original)
             .resizable()
             .aspectRatio(contentMode: .fit)
             .frame(width: size, height: size)
@@ -75,13 +87,16 @@ struct AgentIcon: View {
     }
 }
 
-/// Fixed lazy cache. Callers keep their existing tint, selection, hover and status layers.
+/// Fixed lazy template cache. Fitted gradient images belong to bounded colour tables;
+/// neither path changes hover or status layers.
 @MainActor
 enum AgentIconImages {
 #if DEBUG
     // Development probes only; main-actor counters, no production subscription.
     private(set) static var lookupCountForTesting = 0
     private(set) static var creationCountForTesting = 0
+    private(set) static var gradientCreationCountForTesting = 0
+    private(set) static var rasterCreationCountForTesting = 0
 #endif
     static func image(for identifier: String) -> NSImage {
         image(for: AgentIconKind.resolve(identifier))
@@ -115,6 +130,7 @@ enum AgentIconImages {
         case .codex: return codex
         case .gemini: return gemini
         case .antigravity: return antigravity
+        case .copilot: return copilot
         case .grok: return grok
         case .local: return local
         case .acp: return acp
@@ -126,15 +142,156 @@ enum AgentIconImages {
     private static let codex = make(.codex)
     private static let gemini = make(.gemini)
     private static let antigravity = make(.antigravity)
+    private static let copilot = make(.copilot)
     private static let grok = make(.grok)
     private static let local = make(.local)
     private static let localNoModel = make(.local, noModel: true)
     private static let acp = make(.acp)
     private static let unknown = make(.unknown)
 
-    private static func make(_ kind: AgentIconKind, noModel: Bool = false) -> NSImage {
+    static func paintedImage(for kind: AgentIconKind, ink: NSColor) -> NSImage {
+        let template = image(for: kind)
+        let image = NSImage(size: template.size, flipped: false) { rect in
+            template.draw(in: rect)
+            ink.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        return rasterized(image) ?? template
+    }
+
+    /// Resolve drawing handlers once into a fixed raster before cache insertion.
+    /// A retained provider image contains one bitmap representation, so repeated
+    /// glyph paints only blit pixels rather than executing a gradient handler.
+    static func rasterized(_ drawing: NSImage) -> NSImage? {
+        let pixels = 64
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let raster = CGContext(data: nil, width: pixels, height: pixels,
+                  bitsPerComponent: 8, bytesPerRow: pixels * 4, space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let context = NSGraphicsContext(cgContext: raster, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        let bounds = NSRect(x: 0, y: 0, width: CGFloat(pixels), height: CGFloat(pixels))
+        context.cgContext.clear(bounds)
+        drawing.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let rendered = raster.makeImage() else { return nil }
+        let bitmap = NSBitmapImageRep(cgImage: rendered)
+        bitmap.size = drawing.size
+        let image = NSImage(size: drawing.size)
+        image.addRepresentation(bitmap)
+        image.isTemplate = false
 #if DEBUG
-        creationCountForTesting += 1
+        rasterCreationCountForTesting += 1
+#endif
+        return image
+    }
+
+    /// Each prepared image belongs to the bounded shared provider paint cache.
+    /// The shared template cache is never recoloured or mutated.
+    static func gradientImage(for kind: AgentIconKind, stops: [NSColor], background: NSColor? = nil) -> NSImage? {
+        guard kind == .gemini, stops.count >= 2,
+              let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                        colors: stops.map(\.cgColor) as CFArray, locations: nil) else { return nil }
+        guard let image = rasterized(make(kind, gradient: gradient)) else { return nil }
+        guard let background else { return image } // Popup material is not an invented solid ground.
+        return fitOpaqueGradientPixels(image, on: background)
+    }
+
+    #if DEBUG
+    struct GradientFitSample {
+        let elapsedNS: UInt64
+        let examined: Int
+        let modified: Int
+        let succeeded: Bool
+    }
+    private(set) static var gradientFitSamplesForTesting: [GradientFitSample] = []
+    private(set) static var gradientFitOperationCountForTesting = 0
+    #endif
+
+    /// ICC-aware decode only at cache creation. colorAt returns a Generic RGB
+    /// NSColor even for our sRGB-tagged bitmap, so usingColorSpace on that
+    /// value would brighten already-correct bytes and fit the wrong pixels.
+    private static func fitOpaqueGradientPixels(_ image: NSImage, on background: NSColor) -> NSImage? {
+        #if DEBUG
+        gradientFitOperationCountForTesting += 1
+        #endif
+        let began = DispatchTime.now().uptimeNanoseconds
+        var examined = 0, modified = 0, succeeded = false
+        defer {
+            #if DEBUG
+            if gradientFitSamplesForTesting.count >= 64 { gradientFitSamplesForTesting.removeFirst() }
+            gradientFitSamplesForTesting.append(.init(elapsedNS: DispatchTime.now().uptimeNanoseconds - began,
+                examined: examined, modified: modified, succeeded: succeeded))
+            #endif
+        }
+        guard let bitmap = image.representations.first as? NSBitmapImageRep,
+              let source = bitmap.cgImage, source.width == 64, source.height == 64,
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 64 * 64 * 4)
+        let decoded = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: 64, height: 64,
+                bitsPerComponent: 8, bytesPerRow: 64 * 4, space: space,
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+            return true
+        }
+        guard decoded else { return nil }
+        func color(at index: Int) -> NSColor {
+            let alpha = CGFloat(bytes[index + 3]) / 255
+            return NSColor(srgbRed: min(1, CGFloat(bytes[index]) / 255 / alpha),
+                green: min(1, CGFloat(bytes[index + 1]) / 255 / alpha),
+                blue: min(1, CGFloat(bytes[index + 2]) / 255 / alpha), alpha: alpha)
+        }
+        func store(_ color: NSColor, at index: Int) {
+            let rgb = TranscriptContrast.rgb(color)
+            let alphaByte = CGFloat(bytes[index + 3])
+            for (offset, value) in [rgb.r, rgb.g, rgb.b].enumerated() {
+                bytes[index + offset] = UInt8(clamping: Int((min(1, max(0, value)) * alphaByte).rounded()))
+            }
+            // The original alpha byte/mask is never changed.
+        }
+        for index in stride(from: 0, to: bytes.count, by: 4) {
+            guard bytes[index + 3] >= 254 else { continue }
+            examined += 1
+            let original = color(at: index)
+            let ratio = TranscriptContrast.ratio(original, background)
+            guard ratio.isFinite else { return nil }
+            guard ratio < 3 else { continue }
+            var fitted = false
+            for target in [CGFloat(3.02), 3.1, 3.5, 4.6] {
+                store(legible(original, on: background, min: target), at: index)
+                if TranscriptContrast.ratio(color(at: index), background) >= 3 { fitted = true; break }
+            }
+            if !fitted {
+                let extreme = TranscriptContrast.ratio(.black, background) >= TranscriptContrast.ratio(.white, background)
+                    ? NSColor.black : NSColor.white
+                store(extreme, at: index)
+                guard TranscriptContrast.ratio(color(at: index), background) >= 3 else { return nil }
+            }
+            modified += 1
+        }
+        succeeded = true
+        guard modified > 0 else { return image } // Correct light raster stays byte-for-byte untouched.
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let corrected = CGImage(width: 64, height: 64, bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: 64 * 4, space: space,
+                bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else {
+            succeeded = false; return nil
+        }
+        let result = NSImage(size: image.size)
+        let representation = NSBitmapImageRep(cgImage: corrected)
+        representation.size = image.size
+        result.addRepresentation(representation)
+        result.isTemplate = false
+        return result
+    }
+
+    private static func make(_ kind: AgentIconKind, noModel: Bool = false, gradient: CGGradient? = nil) -> NSImage {
+#if DEBUG
+        if gradient == nil { creationCountForTesting += 1 } else { gradientCreationCountForTesting += 1 }
 #endif
         let candidate = noModel ? AgentIconGeometry.processor(hollow: true) : AgentIconGeometry.path(for: kind)
         let path = candidate.flatMap { candidate -> CGPath? in
@@ -158,7 +315,13 @@ enum AgentIconImages {
                 context.scaleBy(x: scale, y: -scale)
                 context.translateBy(x: -bounds.minX, y: -bounds.minY)
                 context.addPath(path)
-                context.fillPath(using: kind.fillRule)
+                if let gradient {
+                    context.clip(using: kind.fillRule)
+                    context.drawLinearGradient(gradient,
+                        start: CGPoint(x: bounds.minX, y: bounds.midY),
+                        end: CGPoint(x: bounds.maxX, y: bounds.midY),
+                        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                } else { context.fillPath(using: kind.fillRule) }
             } else {
                 let text = kind.monogram as NSString
                 let attributes: [NSAttributedString.Key: Any] = [
@@ -171,7 +334,7 @@ enum AgentIconImages {
             }
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = gradient == nil
         return image
     }
 }
@@ -222,6 +385,7 @@ private enum AgentIconGeometry {
         case .codex: return codex
         case .gemini: return gemini
         case .antigravity: return antigravity
+        case .copilot: return nil // finite CP monogram, not vendor geometry
         case .grok: return grok
         case .local: return processor(hollow: false)
         case .acp: return terminal()

@@ -51,12 +51,12 @@ enum BearMood: Equatable {
 }
 
 // bearMood derives the single most-important mood from live model state, in
-// priority order (offline > failed > approvals > attention > waiting >
-// working > proud > quiet) -- subject to BearMoodDebouncer deciding whether
+// standing priority order (approvals > waiting > fresh failure > working >
+// attention > proud > quiet) -- subject to BearMoodDebouncer deciding whether
 // "offline" is actually allowed to win right now (see below).
 @MainActor
 func bearMood(_ model: CommandemModel, now: Date = Date()) -> BearMood {
-    BearMoodDebouncer.resolve(standing: standingBearMood(model),
+    BearMoodDebouncer.resolve(standing: standingBearMood(model, now: now),
                               connected: model.streamConnected,
                               disconnectedSince: model.streamDisconnectedAt,
                               now: now)
@@ -80,10 +80,10 @@ func bearMood(_ model: CommandemModel, now: Date = Date()) -> BearMood {
 // MoodLog.bodyObserved caps what it actually writes to 5 names so a large
 // fleet-wide spike (e.g. this orchestration swarm) doesn't bloat the log.
 @MainActor
-func moodContributors(_ mood: BearMood, model: CommandemModel) -> [String] {
+func moodContributors(_ mood: BearMood, model: CommandemModel, now: Date = Date()) -> [String] {
     switch mood {
     case .failed:
-        return model.projects.filter { $0.agent?.phase == "failed" }.map(\.name).sorted()
+        return model.projects.filter { BearMoodFailureFreshness.contains($0, now: now) }.map(\.name).sorted()
     case .approvals:
         return Set(model.pendingApprovals.map(\.project)).sorted()
     case .attention:
@@ -100,20 +100,32 @@ func moodContributors(_ mood: BearMood, model: CommandemModel) -> [String] {
 // BearMoodDebouncer can decide WHEN `.offline` is allowed to override it,
 // rather than offline short-circuiting everything else unconditionally --
 // see BearMoodDebouncer's doc comment for why that was the bug.
+/// Timestamp policy only: acknowledgment/snooze projection is a separate unit.
+/// Reuse the existing Go timestamp and shared literal parser; never restamp an old
+/// terminal phase from snapshot receipt time or a different activity event.
+enum BearMoodFailureFreshness {
+    static let window: TimeInterval = 10 * 60
+
+    static func contains(_ project: CommandemProject, now: Date) -> Bool {
+        guard project.agent?.phase == "failed",
+              let raw = project.agent?.updatedAt,
+              let stamp = SharedLiteralISO8601Dates.parse(raw) else { return false }
+        let age = now.timeIntervalSince(stamp)
+        return age >= 0 && age < window
+    }
+}
+
 @MainActor
-private func standingBearMood(_ model: CommandemModel) -> BearMood {
-    // A failed agent run worries the robot -- ranked high (above generic
-    // attention) so the distinct worried face shows, not the generic alert.
-    let failed = model.projects.filter { $0.agent?.phase == "failed" }.count
-    if failed > 0 { return .failed(failed) }
+private func standingBearMood(_ model: CommandemModel, now: Date) -> BearMood {
     let appr = model.pendingApprovals.count
     if appr > 0 { return .approvals(appr) }
+    if model.projects.contains(where: { $0.hasWaitingChat }) { return .waitingInput }
+    let failed = model.projects.filter { BearMoodFailureFreshness.contains($0, now: now) }.count
+    if failed > 0 { return .failed(failed) }
+    if !model.activeProjects.isEmpty { return .working }
     let attn = model.attentionProjects.count
     if attn > 0 { return .attention(attn) }
-    if model.projects.contains(where: { $0.hasWaitingChat }) { return .waitingInput }
-    if !model.activeProjects.isEmpty { return .working }
-    // Nothing pressing, but a run finished clean and is waiting to be reviewed:
-    // the robot is proud of the completed work instead of merely resting.
+    // A clean finished run keeps the existing proud behavior.
     if model.projects.contains(where: { $0.agent?.phase == "done" }) { return .proud }
     return .quiet
 }
@@ -144,7 +156,7 @@ private func standingBearMood(_ model: CommandemModel) -> BearMood {
 // CONTINUOUSLY for `offlineDebounceSeconds` -- comfortably above the
 // observed 12s maximum blip, so none of the logged flaps would have shown
 // offline at all. A genuinely sustained outage still surfaces it the next
-// time some tracked model property changes (see the honest limit below).
+// time its leaf reevaluates (including the 15s off-render clock).
 enum BearMoodDebouncer {
     static let offlineDebounceSeconds: TimeInterval = 15
 
@@ -152,14 +164,10 @@ enum BearMoodDebouncer {
     /// continuously for at least `offlineDebounceSeconds`, in which case
     /// `.offline` wins over whatever the standing mood would be.
     ///
-    /// Honest limit: there is no standalone timer here -- this is
-    /// re-evaluated only when SOME tracked model property next changes a
-    /// SwiftUI body that reads it, so a disconnect that persists in total
-    /// silence could keep showing the standing mood slightly past the
-    /// debounce window. In practice that's not the failure mode this
-    /// fixes: `streamConnected` itself edges on every reconnect attempt
-    /// and `lastError` updates on every retry, so a real outage still
-    /// surfaces within seconds, not minutes.
+    /// The pure policy has no timer. MenuBarLabel reevaluates it off render
+    /// every 15s, so a silent sustained disconnect is eventually reflected
+    /// without a project mutation. The established 15s threshold and absolute
+    /// offline override (including approvals) are unchanged.
     static func resolve(standing: BearMood, connected: Bool,
                         disconnectedSince: Date?, now: Date = Date()) -> BearMood {
         guard !connected else { return standing }

@@ -24,14 +24,20 @@ final class ProfileMenuLimitRowTests: XCTestCase {
         XCTAssertEqual(many.first?.accessibilityLabel, "5 chats are on an account at its limit.")
     }
 
-    func testRowSitsUnderTheAccountRows() {
+    func testRowSitsUnderTheAccountRows() throws {
         var state = ProfileMenuInput(rows: [], now: Date(timeIntervalSince1970: 1_800_000_000),
                                      timeZone: TimeZone(identifier: "UTC")!)
         state.lanesAtLimitStatus = "available"
         state.lanesAtLimit = [FleetLanesAtLimit(provider: "codex", account: "work", tabs: 2)]
-        let all = ProfileMenuBuilder.rows(state).map(\.title)
-        XCTAssertEqual(all.firstIndex(of: "2 chats are on an account at its limit"),
-                       all.firstIndex(of: "Antigravity")! + 1)
+        let all = ProfileMenuBuilder.rows(state)
+        let lastAccount = try XCTUnwrap(all.lastIndex { row in
+            row.submenu.contains { item in
+                if case .some(.setDefaultAccount(_, _)) = item.action { return true }
+                return false
+            }
+        }, "The menu must contain account-selection rows")
+        let limitedChats = try XCTUnwrap(all.firstIndex { $0.action == .openLimitedChats })
+        XCTAssertEqual(limitedChats, lastAccount + 1)
     }
 
     /// Wired to the store: Go's lanes_at_limit reaches the menu input unchanged.

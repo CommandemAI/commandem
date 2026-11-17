@@ -19,8 +19,23 @@ enum AppUpdateWatch {
                                    "COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT"])
     }
 
+    /// A packaged build lets Sparkle own install-and-relaunch. While Sparkle is
+    /// installing, the bundle on disk changes under this process; that is the
+    /// update in progress, not a developer rebuild, so the "Relaunch to update"
+    /// banner must not announce it a second time.
+    static func shouldSurfaceBundleChange(sparkleInstalling: Bool) -> Bool { !sparkleInstalling }
+
     /// Fires at most once per process, on the main actor.
+    @MainActor
     static func start(onStale: @escaping @MainActor () -> Void) {
+        // Packaged builds only (the controller is inert without both Sparkle
+        // keys): start Sparkle once, here, at app launch and never from a view.
+        // Its own consent prompt decides whether automatic checks ever run.
+        UpdaterController.shared.relaunchGuard = AppUpdateRelaunchGuard.shared
+        if UpdaterController.shared.start() == false,
+           let why = UpdaterController.shared.configuration.diagnostic {
+            note("updater not started: \(why)")
+        }
         // Breadcrumb to a readable file. The user reported "there is no update
         // option" while running an 84-minute-stale build, and the detection
         // logic verifies CORRECT in isolation -- so the failure is somewhere
@@ -31,6 +46,10 @@ enum AppUpdateWatch {
         CommandemRelaunch.watch(config) { info in
             note("STALE detected: installed=\(ISO8601DateFormatter().string(from: info.installedAt)) " +
                  "launched=\(ISO8601DateFormatter().string(from: info.launchedAt))")
+            guard shouldSurfaceBundleChange(sparkleInstalling: UpdaterController.shared.installInProgress) else {
+                note("STALE ignored: Sparkle is installing an update")
+                return
+            }
             onStale()
             note("onStale delivered -- model.updateAvailable should now be true")
         }
@@ -341,7 +360,16 @@ enum AppUpdateWatch {
         }
         AppRelaunchWorkAdmission.request { beginAdmittedRelaunch() }
     }
-    @MainActor private static func beginAdmittedRelaunch() {
+    /// Sparkle's install-and-relaunch goes through the SAME admission and chat
+    /// pause as the "Relaunch to update" button; only the final step differs:
+    /// instead of the relaunch helper, `proceed` lets Sparkle continue.
+    @MainActor static func relaunchForUpdate(proceed: @escaping @MainActor () -> Void) {
+        AppRelaunchWorkAdmission.request {
+            beginAdmittedRelaunch(launch: { proceed(); return true })
+        }
+    }
+
+    @MainActor private static func beginAdmittedRelaunch(launch: (@MainActor () -> Bool)? = nil) {
         relaunchAdmissionGranted = true
         let progress = RelaunchProgress.shared
         if progress.inProgress {
@@ -362,7 +390,7 @@ enum AppUpdateWatch {
                                            onWaiting: { progress.waitingChats = $0 }) {
             progress.waitingChats = 0
             RunLoop.main.perform(inModes: [.common]) {
-                if !relaunchGuardEffects.launch() {
+                if !(launch ?? relaunchGuardEffects.launch)() {
                     progress.inProgress = false
                     note("relaunch helper refused or failed; application remains open")
                 }
@@ -435,7 +463,8 @@ enum AppUpdateWatch {
         recheckHookBuild(model)
         let launched = ProcessInfo.processInfo.systemUptime
         _ = launched  // (uptime unused; kept for future logging)
-        guard let installed = CommandemRelaunch.installedBuildDate(),
+        guard shouldSurfaceBundleChange(sparkleInstalling: UpdaterController.shared.installInProgress),
+              let installed = CommandemRelaunch.installedBuildDate(),
               installed > processStart else { return }
         let revision = observationRevision(installed)
         guard !model.updateAvailable || model.updateObservationRevision != revision else { return }
@@ -490,5 +519,13 @@ enum AppUpdateWatch {
         guard inProgress else { return "Relaunch to Update" }
         guard waiting > 0 else { return "Relaunching…" }
         return "Waiting for \(waiting) running chat\(waiting == 1 ? "" : "s")… Relaunch Now"
+    }
+}
+
+/// Production adapter for `UpdateRelaunchGuard`.
+@MainActor final class AppUpdateRelaunchGuard: UpdateRelaunchGuard {
+    static let shared = AppUpdateRelaunchGuard()
+    func prepareForRelaunch(proceed: @escaping @MainActor () -> Void) {
+        AppUpdateWatch.relaunchForUpdate(proceed: proceed)
     }
 }

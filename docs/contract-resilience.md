@@ -75,6 +75,33 @@ Older producers omit the new field. Missing or unfamiliar coverage means
 unknown, with no fallback to the legacy status. Consumers retain known positive
 `lanes_at_limit` records with an incomplete-coverage qualifier. An empty list
 with unknown coverage does not establish that no chat is on a limited account.
+## Announce archive: note records are archived, never deleted
+
+Before a record leaves a live announce store it is appended to
+`<support>/announce-archive/` (directory 0700, files 0600): one JSON object per
+line, one file per UTC day and kind (`staged-YYYY-MM-DD.jsonl`,
+`named-`, `receipts-` and `trace-` likewise). A line is `{archived_at, reason, kind, record}`
+where `record` is the store's own bytes and `reason` is `routed`, `expired`,
+`pruned` or `rotated`. The staged store holds note text, so staged archives do
+too (0600); the receipt store is content-free, so receipt archives are.
+If the append fails the record stays live (a cap may be exceeded) and an error
+naming kind and id is returned. Code never removes archive lines; a corrupt line
+is skipped and counted on read, never rewritten. Hot paths never read the
+archive. `announce --history --archived` (additive `archived` and
+`archived_skipped` JSON keys, content-free) lists it.
+
+The app (`AnnounceArchive.swift`) writes the same lines before it prunes: named
+notes past the 512 history cap (`named`, `pruned`; note text, so 0600), receipts
+past 500 (`receipts`, `pruned`; content-free), and delivery traces at 500
+(`trace`, `rotated`; oldest completed notes only, so recording continues; active
+notes stay live and `noteCapacity` is reported only when the archive write
+fails or nothing is completed). A failed append keeps the record live and logs
+`commandem-announce: archive <kind> record "<id>" failed ... kept in live store`
+once per record. Kinds and reasons are in `contract/vocab.json`
+(`announce_archive_kinds`, `announce_archive_reasons`);
+`contract/announce-archive-golden.jsonl` is one Swift-written line the Go
+reader test decodes.
+
 ## Per-input announce observations
 
 `announce --history --json` retains the existing schema_version, receipts,
@@ -118,3 +145,63 @@ nor replaced. This cache is catalogue data only, not authentication or approval
 state. Cache and catalogue validation failures retain the last usable in-memory
 choices and produce a quiet menu status rather than silently treating them as a
 new successful refresh.
+
+## Observed project-source interruptions
+
+Status JSON and stream snapshots may include additive `source_availability`:
+`{"source":"polaris","state":"incomplete","reason":"fanout_deadline"}`
+(or `fanout_cancelled`). `polaris` names the existing `sources.polaris` merged
+project aggregate, including its augmentations. It does not declare GitHub or
+the network offline. Reports come only from the observed aggregate context
+error. An absent report means **not reported**, preserving legacy producer
+behavior; it never asserts a measured complete source. Exact source/state/
+reason vocabulary is pinned in contract/vocab.json and asserted Go and Swift.
+
+An observed interruption preserves the prior project attention baseline and
+does not cache partial results. Existing per-project errors remain present
+for older consumers; genuine completed per-project failures remain actionable.
+Stream recovery publishes even when project rows match the prior healthy
+rows, because availability participates in deduplication. An interrupted
+initial fetch cannot seed attention; its first unreported live result seeds
+silently, matching existing initial-snapshot behavior.
+
+Swift retains accepted polaris rows and project-derived notification/recovery
+baselines while a present incomplete or unreadable report is received. Cold
+incomplete data is not admitted. The footer names polaris and the first
+observed unavailable-since time. Retry, hello and another interruption do not
+advance that time. Legacy absence admits fresh input as before, including
+genuine project errors and healthy empty sources:{} status. Ack/state failures,
+monitor events and independent fleet/review projections retain their meanings.
+
+## Sidebar stream ownership and recovery
+
+The owner observed a reconnecting footer, missing sections and error suggestions
+on every row while the registry and a separately invoked CLI stream remained
+healthy. Owned native fixtures reproduced two ways the app's reader/requester
+could remain pending: a direct child surviving TERM, and a leader exiting while
+a descendant retained stdout. Those reproductions establish the lifecycle gaps;
+they do not convict the cause of that historical owner incident.
+
+Each launch binds its own attempt identity and native child PID, birth, owner
+and parent metadata. Byte liveness is measured off the main actor. When the
+reader is blocked delivering its own line on the main actor, silence killing is
+deferred and logged as backpressure; that is not proof the child is healthy.
+The existing 20-second silence threshold and five-second checks remain.
+
+Stop requests TERM only for the matching child and schedules a fresh identity
+check before KILL after two seconds. Unknown or changed identity refuses the
+signal and records why. Stop or actual leader exit also schedules reader
+retirement after three seconds, including when an inherited writer keeps
+producing bytes. Each reader owns and closes its descriptor; only an actual
+zero-byte read counts as EOF. Retirement and discarded buffered output have
+separate numeric diagnostics. Neither a signal request nor cancellation counts
+as closure: the original requester retains ownership until both reader tasks,
+the watchdog and the actual child exit have been joined.
+
+These are scheduled deadlines, not hard real-time guarantees under starvation.
+An already pending main-actor delivery cannot finish while that actor remains
+hung; denied signals or a missing actual exit receipt also leave closure
+unresolved. The native check and signal are not an atomic kernel capability.
+Stderr is drained with a 4 KiB in-memory tail; persistent `STREAM-ATTEMPT` records
+contain attempt identity, categorical reasons and counts, not raw stderr.
+For stale rows and source interruption semantics, see the preceding section.

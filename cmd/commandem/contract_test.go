@@ -12,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/debrief"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/launch"
@@ -33,28 +34,31 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
-	RunFailureKinds       []string `json:"run_failure_kinds"`
-	ReceiptBranchStates   []string `json:"receipt_branch_states"`
-	BridgeFixStates       []string `json:"bridge_fix_states"`
-	Buckets               []string `json:"buckets"`
-	AgentPhases           []string `json:"agent_phases"`
-	CheckStatuses         []string `json:"check_statuses"`
-	MonitorStatuses       []string `json:"monitor_statuses"`
-	StreamEvents          []string `json:"stream_events"`
-	ChatLaneStates        []string `json:"chat_lane_states"`
-	ChatPrivacyPhases     []string `json:"chat_privacy_phases"`
-	ChatPrivacyAuthorship []string `json:"chat_privacy_authorship"`
-	PrivacyTriggerKinds   []string `json:"privacy_trigger_kinds"`
-	PrivacyOwnerRules     []string `json:"privacy_owner_messages_rules"`
-	PrivacyRuleSources    []string `json:"privacy_rule_sources"`
-	PrivacyRuleIDs        []string `json:"privacy_rule_ids"`
-	PrivacyCauses         []string `json:"privacy_decision_causes"`
-	RunPrivacy            []string `json:"run_privacy"`
-	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
-	LaunchDoneStates      []string `json:"launch_done_states"`
-	LaunchHistory         []string `json:"launch_history_states"`
-	OutcomeCheck          []string `json:"agentdef_outcome_check_states"`
-	UsageLaneCoverage     []string `json:"usage_lane_coverage_states"`
+	SourceAvailabilitySources []string `json:"source_availability_sources"`
+	SourceAvailabilityStates  []string `json:"source_availability_states"`
+	SourceAvailabilityReasons []string `json:"source_availability_reasons"`
+	RunFailureKinds           []string `json:"run_failure_kinds"`
+	ReceiptBranchStates       []string `json:"receipt_branch_states"`
+	BridgeFixStates           []string `json:"bridge_fix_states"`
+	Buckets                   []string `json:"buckets"`
+	AgentPhases               []string `json:"agent_phases"`
+	CheckStatuses             []string `json:"check_statuses"`
+	MonitorStatuses           []string `json:"monitor_statuses"`
+	StreamEvents              []string `json:"stream_events"`
+	ChatLaneStates            []string `json:"chat_lane_states"`
+	ChatPrivacyPhases         []string `json:"chat_privacy_phases"`
+	ChatPrivacyAuthorship     []string `json:"chat_privacy_authorship"`
+	PrivacyTriggerKinds       []string `json:"privacy_trigger_kinds"`
+	PrivacyOwnerRules         []string `json:"privacy_owner_messages_rules"`
+	PrivacyRuleSources        []string `json:"privacy_rule_sources"`
+	PrivacyRuleIDs            []string `json:"privacy_rule_ids"`
+	PrivacyCauses             []string `json:"privacy_decision_causes"`
+	RunPrivacy                []string `json:"run_privacy"`
+	LaunchEnforcedBy          []string `json:"launch_enforced_by"`
+	LaunchDoneStates          []string `json:"launch_done_states"`
+	LaunchHistory             []string `json:"launch_history_states"`
+	OutcomeCheck              []string `json:"agentdef_outcome_check_states"`
+	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -94,6 +98,9 @@ func assertSetEqual(t *testing.T, name string, got, want []string) {
 
 func TestGoVocabMatchesContract(t *testing.T) {
 	v := loadVocab(t)
+	assertSetEqual(t, "source_availability_sources", []string{string(contract.SourceAvailabilityPolaris)}, v.SourceAvailabilitySources)
+	assertSetEqual(t, "source_availability_states", []string{string(contract.SourceAvailabilityIncomplete)}, v.SourceAvailabilityStates)
+	assertSetEqual(t, "source_availability_reasons", []string{string(contract.SourceAvailabilityFanoutDeadline), string(contract.SourceAvailabilityFanoutCancelled)}, v.SourceAvailabilityReasons)
 	assertSetEqual(t, "run_failure_kinds", runreview.FailureKinds(), v.RunFailureKinds)
 	assertSetEqual(t, "receipt_branch_states", agents.ReceiptBranchStates(), v.ReceiptBranchStates)
 	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
