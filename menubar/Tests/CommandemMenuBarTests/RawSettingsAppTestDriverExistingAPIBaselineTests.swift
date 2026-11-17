@@ -30,7 +30,7 @@ final class RawSettingsAppTestDriverExistingAPIBaselineTests: XCTestCase {
              "CFFIXED_USER_HOME": root.appendingPathComponent("home").path,
              "TMPDIR": root.appendingPathComponent("tmp").path + "/",
              "COMMANDEM_HOME": root.appendingPathComponent("state").path,
-             "COMMANDEM_SUPPORT_DIR": root.appendingPathComponent("support").path,
+             "COMMANDEM_SUPPORT_DIR": root.appendingPathComponent("state").path,
              "COMMANDEM_NO_DOTENV": "1"])
     }
 
