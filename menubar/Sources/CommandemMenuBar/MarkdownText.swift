@@ -1153,6 +1153,7 @@ struct MarkdownImageView: View {
     var overCap = false
     @Environment(\.transcriptMediaRoot) private var mediaRoot
     @State private var picture: NSImage?
+    @State private var loading = true
 
     var body: some View {
         if overCap { fallback } else { presented }
@@ -1168,18 +1169,26 @@ struct MarkdownImageView: View {
             fallback
         case .local:
             Group {
-                if let picture {
-                    let box = TranscriptMedia.box(for: picture.size)
-                    Image(nsImage: picture).resizable().scaledToFit()
-                        .frame(width: box.width, height: box.height, alignment: .leading)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
-                        .accessibilityLabel(alt.isEmpty ? "image" : alt)
+                if let box = TranscriptMedia.rowBox(loading: loading, picture: picture) {
+                    Group {
+                        if let picture {
+                            Image(nsImage: picture).resizable().scaledToFit()
+                                .accessibilityLabel(alt.isEmpty ? "image" : alt)
+                        } else {
+                            // The picture's box is held while it loads, so the text below does not jump.
+                            Color.secondary.opacity(0.08)
+                        }
+                    }
+                    .frame(width: box.width, height: box.height, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
                 } else {
                     fallback
                 }
             }
             .task(id: src + "\u{1}" + (mediaRoot ?? "")) {
+                loading = true
                 picture = await TranscriptMedia.rowPicture(src: src, base: baseURL, root: mediaRoot)
+                loading = false
             }
         }
     }
