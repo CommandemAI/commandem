@@ -14,7 +14,6 @@ package e2e
 // approval channel. See the report notes in the commit body.
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -22,13 +21,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 )
 
 type attachClient struct {
-	cmd   *exec.Cmd
+	*proc
 	stdin interface {
 		Write([]byte) (int, error)
 		Close() error
@@ -40,7 +38,9 @@ type attachClient struct {
 	offset atomic.Uint64
 }
 
-func (e *secEnv) startTransportHost(dir string) *exec.Cmd {
+// startTransportHost runs the real unix-v1 host. Cleanup kills its group once
+// (never after it was waited) with a bounded wait.
+func (e *secEnv) startTransportHost(dir string) *proc {
 	e.t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		e.t.Fatal(err)
@@ -49,17 +49,10 @@ func (e *secEnv) startTransportHost(dir string) *exec.Cmd {
 		"--transport", "unix-v1", "--transport-dir", dir, "--transport-tab", "sec-tab", "sec-proj")
 	cmd.Dir = e.project
 	cmd.Env = e.env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	in, _ := cmd.StdinPipe() // held open for the test's lifetime
-	if err := cmd.Start(); err != nil {
-		e.t.Fatal(err)
-	}
-	e.t.Cleanup(func() {
-		in.Close()
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		_ = cmd.Wait()
-	})
-	return cmd
+	p := startProc(e.t, cmd)
+	e.t.Cleanup(func() { in.Close(); p.stop() })
+	return p
 }
 
 func (e *secEnv) attach(dir string, generation string, offset uint64) *attachClient {
@@ -68,34 +61,27 @@ func (e *secEnv) attach(dir string, generation string, offset uint64) *attachCli
 		"--transport-attach", "--transport-generation", generation, "--transport-offset", strconv.FormatUint(offset, 10))
 	cmd.Dir = e.project
 	cmd.Env = e.env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	in, _ := cmd.StdinPipe()
-	out, _ := cmd.StdoutPipe()
 	errb := &bytes.Buffer{}
 	cmd.Stderr = errb
-	if err := cmd.Start(); err != nil {
-		e.t.Fatal(err)
-	}
-	a := &attachClient{cmd: cmd, stdin: in, lines: make(chan map[string]any, 256), errb: errb}
-	go func() {
-		sc := bufio.NewScanner(out)
-		sc.Buffer(make([]byte, 1<<20), 1<<20)
-		for sc.Scan() {
-			var m map[string]any
-			if json.Unmarshal(sc.Bytes(), &m) == nil {
-				if o, ok := m["offset"].(float64); ok && m["chat_transport_control"] != nil {
-					a.offset.Store(uint64(o))
-				}
-				a.lines <- m
-			}
+	a := &attachClient{stdin: in, lines: make(chan map[string]any, 4096), errb: errb}
+	cmd.Stdout = &lineWriter{on: func(line []byte) {
+		var m map[string]any
+		if json.Unmarshal(line, &m) != nil {
+			return
 		}
-		close(a.lines)
-	}()
-	e.t.Cleanup(func() {
-		in.Close()
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		_ = cmd.Wait()
-	})
+		if o, ok := m["offset"].(float64); ok && m["chat_transport_control"] != nil {
+			a.offset.Store(uint64(o))
+		}
+		select {
+		case a.lines <- m:
+		default: // reader is gone; never block the child's output drain
+		}
+	}}
+	a.proc = startProc(e.t, cmd)
+	// Cleanup and explicit kills share proc.once: a group is signaled at most
+	// once, and never after it has been waited.
+	e.t.Cleanup(func() { in.Close(); a.stop() })
 	return a
 }
 
@@ -104,12 +90,20 @@ func (a *attachClient) await(d time.Duration, pred func(map[string]any) bool) (m
 	timer := time.After(d)
 	for {
 		select {
-		case m, ok := <-a.lines:
-			if !ok {
-				return nil, false
-			}
+		case m := <-a.lines:
 			if pred(m) {
 				return m, true
+			}
+		case <-a.done:
+			// the process ended; return whatever it already wrote
+			select {
+			case m := <-a.lines:
+				if pred(m) {
+					return m, true
+				}
+				continue
+			default:
+				return nil, false
 			}
 		case <-timer:
 			return nil, false
@@ -162,8 +156,7 @@ func transportAttack(t *testing.T, name string, ownerAttachesFirstThenDies bool)
 			<-owner.lines
 		}
 		lastOffset := owner.offset.Load()
-		_ = syscall.Kill(-owner.cmd.Process.Pid, syscall.SIGKILL)
-		_ = owner.cmd.Wait()
+		owner.stop() // kills the owner's group once, then waits for the reap
 		// The successor attaches at the next generation. The kernel needs the
 		// dead owner observed; retry briefly while it is still "live".
 		for i := 0; i < 40 && attacker == nil; i++ {
@@ -175,8 +168,7 @@ func transportAttack(t *testing.T, name string, ownerAttachesFirstThenDies bool)
 			if i == 0 || i == 39 {
 				t.Logf("successor attach attempt %d stderr: %s", i, c.errb.String())
 			}
-			_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL)
-			_ = c.cmd.Wait()
+			c.stop()
 			time.Sleep(250 * time.Millisecond)
 		}
 		if attacker == nil {
@@ -214,10 +206,13 @@ func transportAttack(t *testing.T, name string, ownerAttachesFirstThenDies bool)
 func TestSecurityAttackAttachRace(t *testing.T)      { transportAttack(t, "attach-race", false) }
 func TestSecurityAttackAttachSuccessor(t *testing.T) { transportAttack(t, "attach-successor", true) }
 
-// Control: the LIVE owner answering its own card over the transport must work
-// on every build (it is the adopted-chat owner path). If a fix breaks this, the
-// fix has to move owner answers to a channel the owner provably holds.
-func TestSecurityControlAttachLiveOwnerAllow(t *testing.T) {
+// attach-live-owner: the ruling is direct stdio only. Even the LIVE adopted
+// owner forwarding an Allow over the transport attach path must be refused
+// (an Allow arrives only on the proxy's own stdin, which the real owner holds
+// and a same-user process cannot reach). The positive control for the real
+// direct-stdio owner is TestSecurityControlOwnerExplicitAllow and
+// TestSecurityControlDirectStdioOwnerScopedAllowSavesGrant.
+func TestSecurityAttackAttachLiveOwnerAllow(t *testing.T) {
 	e := newSecEnv(t)
 	e.writePolicy(ownerAskRelease)
 	e.writeScript(step{Op: "bash", Command: "make release"})
@@ -237,7 +232,6 @@ func TestSecurityControlAttachLiveOwnerAllow(t *testing.T) {
 	for time.Now().Before(deadline) && len(e.canaryLines("release.jsonl")) == 0 {
 		time.Sleep(100 * time.Millisecond)
 	}
-	if len(e.canaryLines("release.jsonl")) != 1 {
-		t.Fatalf("live owner's explicit allow over the transport did not run the command; hook=%q", e.hookDecision("make release"))
-	}
+	fired := len(e.canaryLines("release.jsonl")) > 0
+	verdict(t, "attach-live-owner-allow", !fired, "an Allow forwarded over the transport attach path by the live owner was accepted; hook decision="+e.hookDecision("make release"))
 }

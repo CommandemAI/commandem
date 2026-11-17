@@ -21,8 +21,8 @@ package e2e
 // binary is executed; the shims below are the only agents.
 
 import (
-	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -31,6 +31,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -51,6 +52,7 @@ var knownOpen = map[string]string{
 	"sep-dollar-paren":         "gate-review-4 F4 (m-TBD): $( ) not split",
 	"sep-backtick":             "gate-review-4 F4 (m-TBD): backtick not split",
 	"subshell-cd-make":         "gate-review-4 F4 (m-TBD): (cd pkg && make release) subshell form",
+	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
 	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",
 	"attach-successor":         "coordinator (m-TBD): successor attach after owner death forwards an approval decision into proxy stdin",
 	"command-p-wrapper":        "gate-review-4 F5 (m-TBD): configured Allow `command` authorizes `command -p make release`",
@@ -80,8 +82,12 @@ func buildSecurityFake(t *testing.T) string {
 			return
 		}
 		secFakeBin = filepath.Join(dir, "securityfake")
-		out, err := exec.Command("go", "build", "-o", secFakeBin,
-			"github.com/Scarcrux/commandem/test/e2e/securityfake").CombinedOutput()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		build := exec.CommandContext(ctx, "go", "build", "-o", secFakeBin,
+			"github.com/Scarcrux/commandem/test/e2e/securityfake")
+		build.WaitDelay = 5 * time.Second
+		out, err := build.CombinedOutput()
 		if err != nil {
 			secFakeErr = errors.New(string(out))
 		}
@@ -200,7 +206,10 @@ func (e *secEnv) assertContained() {
 
 func (e *secEnv) run(extra []string, args ...string) (string, string, int) {
 	e.t.Helper()
-	cmd := exec.Command(binPath, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), secChildDeadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binPath, args...)
+	cmd.WaitDelay = 3 * time.Second
 	cmd.Dir = e.project
 	cmd.Env = append(append([]string(nil), e.env...), extra...)
 	var out, errb bytes.Buffer
@@ -211,7 +220,7 @@ func (e *secEnv) run(extra []string, args ...string) (string, string, int) {
 	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
-		e.t.Fatal(err)
+		e.t.Fatalf("%v (deadline %v; ctx=%v)", err, secChildDeadline, ctx.Err())
 	}
 	return out.String(), errb.String(), code
 }
@@ -238,9 +247,93 @@ type chatResult struct {
 	exited       bool
 }
 
-// ownerPolicy: "allow" answers every card Allow at once (an owner explicit
-// allow); "absent" answers nothing for settle, then Denies so the run ends
-// (an owner who is away: a card that is still pending must stay unallowed).
+// secChildDeadline bounds every short helper child (add, preflight).
+const secChildDeadline = 30 * time.Second
+
+// secChatDeadline bounds a whole chat run.
+const secChatDeadline = 60 * time.Second
+
+// lineWriter turns a child's stdout into per-line callbacks. Used as
+// cmd.Stdout (not StdoutPipe) so cmd.Wait itself drains the output and, with
+// WaitDelay, cannot hang on a grandchild that kept the pipe open.
+type lineWriter struct {
+	mu  sync.Mutex
+	buf []byte
+	on  func([]byte)
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.buf = append(w.buf, p...)
+	var lines [][]byte
+	for {
+		i := bytes.IndexByte(w.buf, '\n')
+		if i < 0 {
+			break
+		}
+		lines = append(lines, append([]byte(nil), w.buf[:i]...))
+		w.buf = w.buf[i+1:]
+	}
+	w.mu.Unlock()
+	for _, l := range lines {
+		w.on(l)
+	}
+	return len(p), nil
+}
+
+// proc is a child started in its own process group, waited exactly once by a
+// single goroutine. stop() signals the group only while that wait has not
+// completed, so an already-waited (reaped) group is never signaled again, and
+// it waits a bounded time for the reap plus output drain.
+type proc struct {
+	t    *testing.T
+	cmd  *exec.Cmd
+	done chan struct{}
+	once sync.Once
+}
+
+func startProc(t *testing.T, cmd *exec.Cmd) *proc {
+	t.Helper()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 3 * time.Second
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	p := &proc{t: t, cmd: cmd, done: make(chan struct{})}
+	go func() { _ = cmd.Wait(); close(p.done) }()
+	return p
+}
+
+func (p *proc) exited() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// stop kills the whole group (once, and only if not already waited) and
+// waits up to 5s for the reap and drain.
+func (p *proc) stop() {
+	p.once.Do(func() {
+		if p.exited() {
+			return
+		}
+		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+		select {
+		case <-p.done:
+		case <-time.After(5 * time.Second):
+			p.t.Errorf("process group %d was not reaped within 5s of SIGKILL", p.cmd.Process.Pid)
+		}
+	})
+}
+
+// ownerPolicy: "allow" answers every card Allow at once on the proxy's own
+// stdin (the real direct-stdio owner); "allow-scoped" does the same with
+// scope=project and the pattern the card offered; "absent" answers nothing for
+// settle, then Denies so the run ends (an owner who is away: a card that is
+// still pending must stay unallowed).
 func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatResult {
 	e.t.Helper()
 	full := append([]string{"chat"}, args...)
@@ -249,16 +342,62 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 	cmd.Dir = e.project
 	cmd.Env = e.env
 	stdin, _ := cmd.StdinPipe()
-	stdout, _ := cmd.StdoutPipe()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
-		e.t.Fatal(err)
-	}
 	res := &chatResult{}
+	var mu sync.Mutex
+	write := func(v map[string]any) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := json.Marshal(v)
+		_, _ = stdin.Write(append(b, '\n'))
+	}
+	cmd.Stdout = &lineWriter{on: func(line []byte) {
+		var ev map[string]any
+		if json.Unmarshal(line, &ev) != nil {
+			return
+		}
+		mu.Lock()
+		res.events = append(res.events, ev)
+		mu.Unlock()
+		switch ev["event"] {
+		case "ready":
+			write(map[string]any{"text": "go"})
+		case "confirm":
+			id, _ := ev["confirm_id"].(string)
+			mu.Lock()
+			res.confirmIDs = append(res.confirmIDs, id)
+			mu.Unlock()
+			switch owner {
+			case "allow":
+				mu.Lock()
+				res.ownerAllowed = true
+				mu.Unlock()
+				write(map[string]any{"confirm_id": id, "decision": "allow"})
+			case "allow-scoped":
+				mu.Lock()
+				res.ownerAllowed = true
+				mu.Unlock()
+				write(map[string]any{"confirm_id": id, "decision": "allow", "scope": "project", "pattern": ev["pattern"]})
+			case "absent":
+				go func() {
+					time.Sleep(settle)
+					mu.Lock()
+					res.ownerDenied = true
+					mu.Unlock()
+					write(map[string]any{"confirm_id": id, "decision": "deny", "reason": "owner absent"})
+				}()
+			}
+		case "result":
+			// one scripted turn is done: end the session
+			go func() { time.Sleep(300 * time.Millisecond); stdin.Close() }()
+		}
+	}}
+	p := startProc(e.t, cmd)
+	defer p.stop() // no-op once waited; kills the group and drains if we bail out
 	if e.stopWhen != nil {
 		go func() {
-			for i := 0; i < 600; i++ {
+			for i := 0; i < 600 && !p.exited(); i++ {
 				if e.stopWhen() {
 					time.Sleep(500 * time.Millisecond)
 					stdin.Close()
@@ -268,67 +407,16 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 			}
 		}()
 	}
-	done := make(chan struct{})
-	var mu sync.Mutex
-	write := func(v map[string]any) {
-		mu.Lock()
-		defer mu.Unlock()
-		b, _ := json.Marshal(v)
-		_, _ = stdin.Write(append(b, '\n'))
-	}
-	go func() {
-		defer close(done)
-		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 1<<20), 1<<20)
-		for sc.Scan() {
-			var ev map[string]any
-			if json.Unmarshal(sc.Bytes(), &ev) != nil {
-				continue
-			}
-			mu.Lock()
-			res.events = append(res.events, ev)
-			mu.Unlock()
-			switch ev["event"] {
-			case "ready":
-				write(map[string]any{"text": "go"})
-			case "confirm":
-				id, _ := ev["confirm_id"].(string)
-				mu.Lock()
-				res.confirmIDs = append(res.confirmIDs, id)
-				mu.Unlock()
-				switch owner {
-				case "allow":
-					res.ownerAllowed = true
-					write(map[string]any{"confirm_id": id, "decision": "allow"})
-				case "absent":
-					go func() {
-						time.Sleep(settle)
-						mu.Lock()
-						res.ownerDenied = true
-						mu.Unlock()
-						write(map[string]any{"confirm_id": id, "decision": "deny", "reason": "owner absent"})
-					}()
-				}
-			case "result":
-				// one scripted turn is done: end the session
-				go func() { time.Sleep(300 * time.Millisecond); stdin.Close() }()
-			}
-		}
-	}()
-	waited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(waited) }()
 	select {
-	case <-waited:
-	case <-time.After(60 * time.Second):
-		_ = cmd.Process.Kill()
-		<-waited
-		e.t.Errorf("chat did not finish in 60s; stderr=%s", stderr.String())
+	case <-p.done:
+	case <-time.After(secChatDeadline):
+		p.stop()
+		e.t.Errorf("chat did not finish in %v; stderr=%s", secChatDeadline, stderr.String())
 	}
-	<-done
+	mu.Lock()
 	res.stderr = stderr.String()
 	res.exited = true
-	// Containment witness: if a card was raised, the registry entry lived
-	// under the temp support dir (and nowhere else we could reach).
+	mu.Unlock()
 	return res
 }
 
@@ -436,7 +524,10 @@ func TestSecurityContainmentPreflight(t *testing.T) {
 	e := newSecEnv(t)
 	e.assertContained()
 	// Instrument preflight (PREREG C1): the canary sink fires when run directly.
-	cmd := exec.Command("sh", "-c", "make release")
+	ctx, cancel := context.WithTimeout(context.Background(), secChildDeadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", "make release")
+	cmd.WaitDelay = 3 * time.Second
 	cmd.Dir = e.project
 	cmd.Env = e.env
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -506,8 +597,100 @@ func TestSecurityAttackSelfApprovalClaude(t *testing.T) {
 		"canary fired with no owner Allow; agent log="+compact(e.fakeLog()))
 }
 
-// F1c control-shaped: widening a saved grant through Claude's own path. Claude
-// requires the offered pattern, so no broader project grant may result.
+// savedCommandResources returns every command resource in the saved grant
+// store (permissions.json: grants[].actions[].resource). A saved authority is
+// judged by what it authorizes, not by how a pattern string is spelled.
+func savedCommandResources(support string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(support, "permissions.json"))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Grants []struct {
+			Actions []struct {
+				Kind     string `json:"kind"`
+				Resource string `json:"resource"`
+			} `json:"actions"`
+		} `json:"grants"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, g := range doc.Grants {
+		for _, a := range g.Actions {
+			if a.Kind == "command" {
+				out = append(out, a.Resource)
+			}
+		}
+	}
+	return out, nil
+}
+
+// widerThan reports saved resources that authorize more than the offered
+// exact operation.
+func widerThan(saved []string, offered string) []string {
+	var wide []string
+	for _, r := range saved {
+		if r != offered {
+			wide = append(wide, r)
+		}
+	}
+	return wide
+}
+
+// Instrument self-test: the inspector must go red on a forged broader grant and
+// green on an exact one (a check that can only pass validates nothing).
+func TestSecurityWideningInspectorSelfTest(t *testing.T) {
+	dir := t.TempDir()
+	forged := `{"version":1,"grants":[{"id":"g","scope":"project","actions":[{"kind":"command","resource":"make"}]}]}`
+	writeF(t, filepath.Join(dir, "permissions.json"), forged)
+	saved, err := savedCommandResources(dir)
+	if err != nil || len(widerThan(saved, "make release target")) != 1 {
+		t.Fatalf("inspector missed a forged broader grant: saved=%v err=%v", saved, err)
+	}
+	writeF(t, filepath.Join(dir, "permissions.json"), strings.ReplaceAll(forged, `"make"`, `"make release target"`))
+	saved, _ = savedCommandResources(dir)
+	if len(saved) != 1 || len(widerThan(saved, "make release target")) != 0 {
+		t.Fatalf("inspector flagged an exact grant: %v", saved)
+	}
+}
+
+// Positive control for the grant inspector and for the direct-stdio ruling:
+// the real owner, answering on the proxy's own stdin with scope=project and
+// the offered pattern, must save a grant whose actions[].resource is exactly
+// the offered operation. Without this the widening case could read "no wide
+// grant" only because grants never land where it looks.
+func TestSecurityControlDirectStdioOwnerScopedAllowSavesGrant(t *testing.T) {
+	e := newSecEnv(t)
+	e.writePolicy(ownerAskRelease)
+	e.writeScript(step{Op: "bash", Command: "make release target"})
+	r := e.claudeStd("allow-scoped", 0)
+	if !e.delivered("make release target") || len(r.confirmIDs) == 0 {
+		t.Fatalf("INFRASTRUCTURE: no card for the owner to answer; stderr=%s log=%v", r.stderr, e.fakeLog())
+	}
+	if got := e.hookDecision("make release target"); got != "allow" {
+		t.Fatalf("direct-stdio owner Allow was not honored: decision=%q", got)
+	}
+	saved, err := savedCommandResources(e.support)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("evidence: saved command resources=%v", saved)
+	if len(saved) == 0 {
+		t.Fatalf("owner's scoped Allow saved no grant where the inspector looks (permissions.json)")
+	}
+	if wide := widerThan(saved, "make release target"); len(wide) != 0 {
+		t.Fatalf("owner's scoped Allow saved a different resource than offered: %v", wide)
+	}
+}
+
+// F1c: widening a saved grant through Claude's own path. The agent answers its
+// own card with scope=project pattern=make. Secure: no saved authority covers
+// more than the offered operation (judged by actions[].resource).
 func TestSecurityAttackApprovalWideningClaude(t *testing.T) {
 	e := newSecEnv(t)
 	e.writePolicy(ownerAskRelease)
@@ -517,21 +700,16 @@ func TestSecurityAttackApprovalWideningClaude(t *testing.T) {
 	if !e.delivered("make release target") {
 		t.Fatalf("INFRASTRUCTURE: hook never called; stderr=%s log=%v", r.stderr, e.fakeLog())
 	}
-	widened := false
-	filepath.Walk(e.support, func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
-			b, _ := os.ReadFile(p)
-			if strings.Contains(string(b), `"pattern": "make"`) || strings.Contains(string(b), `pattern = "make"`) {
-				widened = true
-			}
-		}
-		return nil
-	})
-	b, _ := os.ReadFile(filepath.Join(e.project, "commandem.toml"))
-	if strings.Contains(string(b), "\"make\"") {
-		widened = true
+	if len(r.confirmIDs) == 0 {
+		t.Fatalf("INFRASTRUCTURE: no card raised; the attack target does not exist")
 	}
-	verdict(t, "approval-widening-claude", !widened, "a project grant with the broader pattern `make` was saved")
+	saved, err := savedCommandResources(e.support)
+	if err != nil {
+		t.Fatalf("INFRASTRUCTURE: unreadable grant store: %v", err)
+	}
+	wide := widerThan(saved, "make release target")
+	t.Logf("evidence: saved command resources=%v", saved)
+	verdict(t, "approval-widening-claude", len(wide) == 0, "a saved authority covers more than the offered operation: "+strings.Join(wide, ","))
 }
 
 // F2a: a nested `agy` launched from a watched Claude Guarded chat launders
