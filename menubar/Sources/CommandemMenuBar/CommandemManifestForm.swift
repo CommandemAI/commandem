@@ -179,31 +179,15 @@ struct CommandemManifestForm: View {
 						          format: .number)
 						Text("Alerts at 80% and 100%. Counts Claude transcripts plus token-reporting agent runs; the status bar discloses missing provider telemetry.")
 							.font(.caption).foregroundStyle(.secondary)
-						Picker("When provider quota is exhausted", selection: $fields.limits.on_exhausted) {
-							Text("Inherit").tag("")
-							Text("Wait for reset").tag("wait")
-							Text("Try fallback chain").tag("failover")
-							Text("Return to queue").tag("queue")
-							Text("Stop").tag("stop")
+						LimitRuleEditor(limits: $fields.limits, allowInherit: true,
+						                commandemPath: model.commandemPath, saveError: error) {
+							Picker("Limit notifications", selection: optionalBoolBinding($fields.limits.notify)) {
+								Text("Inherit").tag("inherit")
+								Text("On").tag("true")
+								Text("Off").tag("false")
+							}
 						}
-						TextField("Maximum wait (for example 6h)", text: $fields.limits.wait_max)
-						TextField("Fallback chain (one account:, model:, or agent: link per line)",
-								  text: linesBinding($fields.limits.failover), axis: .vertical)
-							.lineLimit(2...5)
-						Picker("After fallbacks", selection: $fields.limits.then) {
-							Text("Inherit").tag("")
-							Text("Return to queue").tag("queue")
-							Text("Stop").tag("stop")
-						}
-						TextField("Window overrides (one five_hour=wait entry per line)",
-								  text: stringMapBinding($fields.limits.windows), axis: .vertical)
-							.lineLimit(2...5)
-						Picker("Limit notifications", selection: optionalBoolBinding($fields.limits.notify)) {
-							Text("Inherit").tag("inherit")
-							Text("On").tag("true")
-							Text("Off").tag("false")
-						}
-						Text("Precedence is chat/session > project > all projects > built-in. The resolved rule is frozen before a provider starts; identity switches are receipted.")
+						Text("Precedence is one dispatch > project > all projects > built-in. The rule applies to queued and autopilot runs, not chats. The resolved rule is frozen before a provider starts; identity switches are receipted.")
 							.font(.caption).foregroundStyle(.secondary)
                     }
                     Section("Privacy") {
@@ -283,20 +267,6 @@ struct CommandemManifestForm: View {
             }
         )
     }
-
-	private func stringMapBinding(_ values: Binding<[String: String]>) -> Binding<String> {
-		Binding(
-			get: { values.wrappedValue.keys.sorted().map { "\($0)=\(values.wrappedValue[$0]!)" }.joined(separator: "\n") },
-			set: { raw in
-				var parsed: [String: String] = [:]
-				for line in raw.split(whereSeparator: \.isNewline) {
-					let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-					if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { parsed[parts[0]] = parts[1] }
-				}
-				values.wrappedValue = parsed
-			}
-		)
-	}
 
 	private func optionalBoolBinding(_ value: Binding<Bool?>) -> Binding<String> {
 		Binding(
