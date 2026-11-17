@@ -1160,8 +1160,11 @@ struct ChatPaneView: View {
 
     private var noticeSetupIsEligible: Bool {
         let expected = agentSetupContext
-        return !chat.hasMessages && !chat.loading && !chat.busy
+        let eligible = !chat.hasMessages && !chat.loading && !chat.busy
             && dismissedAgentSetup != expected.invitation
+        // A tab that is reconnecting after a relaunch shows "Reconnecting" instead of the setup card.
+        return ChatBlankState.resolve(reconnecting: chat.relaunchReconnectingSince != nil,
+                                      setupEligible: eligible) == .setupCard
     }
 
     /// Length-delimited in-memory identity, never raw notice text or a hash.
@@ -1404,7 +1407,19 @@ struct ChatPaneView: View {
                 onDiscard: { guard canAct() else { return }; chat.discardRestoredUnsent() })
         }
 
-        if source == .interrupted, chat.interruptedNotice {
+        if source == .interrupted, chat.interruptedNotice, let relaunch = chat.relaunchResume {
+            ChatRelaunchResumeBanner(
+                state: relaunch,
+                onUndo: { guard canAct() else { return }; chat.undoRelaunchResume() },
+                onContinue: {
+                    guard canAct() else { return }
+                    chat.relaunchResume = nil
+                    chat.continueFromInterruption()
+                },
+                onDismiss: { guard canAct() else { return }; chat.relaunchResume = nil; chat.dismissInterruptedNotice() },
+                onReopen: chat.relaunchReopenAction.map { reopen in { guard canAct() else { return }; reopen() } },
+                onVisible: { LiveChatRelaunchRecovery.active?.promote(namespace: chat.registryPreferenceKey) })
+        } else if source == .interrupted, chat.interruptedNotice {
             ChatInterruptedBanner(
                 onContinue: { guard canAct() else { return }; chat.continueFromInterruption() },
                 onDismiss: { guard canAct() else { return }; chat.dismissInterruptedNotice() })

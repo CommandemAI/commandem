@@ -315,7 +315,7 @@ struct SettingsWindowView: View {
     private var sendAtReset = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
-    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "off"
+    @AppStorage(RelaunchResumePrefs.key) private var resumeInterruptedAfterRelaunch = true
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
@@ -649,25 +649,11 @@ struct SettingsWindowView: View {
 
                 autonomyChoiceRow
 
-                // SHORT OPTION LABELS. "Resume + continue ALL on launch" did
-                // not fit the row and rendered as "Resume + continue ALL on l…"
-                // -- so the CURRENT VALUE of a security-adjacent setting was
-                // unreadable (live-snapshot 2026-09-08). The caption below
-                // already spells out each mode in full, so the option text does
-                // not have to carry the explanation as well; it only has to
-                // distinguish the three, which it now does at any width.
-                Picker("Send a message after restart", selection: $fullAutoRestartMode) {
-                    Text("Armed chats").tag("all")
-                    Text("Visible armed chats").tag("current")
-                    Text("No message").tag("off")
-                }
-                Text(fullAutoRestartMode == "all"
-                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Only explicitly armed chats interrupted mid-turn may send one continuation, at most once per conversation. Privacy, Stop, account and usage-limit gates still apply."
-                    : (fullAutoRestartMode == "current"
-                        ? "Previously live, still-open tabs reattach to their exact sessions. Only explicitly armed, interrupted chats visible at startup may send a continuation, at most once per conversation; background chats reattach without one."
-                        : "Previously live, still-open tabs reattach to their exact saved sessions without sending a continuation. Idle and closed tabs stay unstarted."))
-                    .font(.caption)
-                    .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
+                Toggle("Resume interrupted chats after relaunch", isOn: $resumeInterruptedAfterRelaunch)
+                Text(resumeInterruptedAfterRelaunch
+                    ? "When the app restarts during a reply, that chat gets one automatic note (\u{201C}Continue where you left off\u{201D}) after ten seconds, with an Undo. It is never sent under a usage hold, a privacy review or a pending approval, or after you send something yourself."
+                    : "Chats cut off by a restart show a Continue button instead. Nothing is sent for you.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             }
             if showsTab("appearance") { Section("Appearance") {
@@ -1215,7 +1201,7 @@ struct SettingsWindowView: View {
         "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",
         // Audit quick-win #4: the omitted-from-reset stragglers.
         "commandem.chatSuggestions", "commandem.chatSmartReplies",
-        "commandem.chatAutonomy", "commandem.fullAutoRestartMode",
+        "commandem.chatAutonomy", "commandem.fullAutoRestartMode", RelaunchResumePrefs.key,
         "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
         FileLinkOpen.prefKey, FileLinkOpen.applicationPathKey,
         // Per-link "Always open with" defaults (LinkOpen): view/behavior

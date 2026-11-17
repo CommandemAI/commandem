@@ -1,0 +1,93 @@
+import XCTest
+@testable import CommandemMenuBar
+
+final class RelaunchStartOrderTests: XCTestCase {
+    private func item(_ ns: String, _ t: Double?) -> RelaunchStartItem {
+        .init(namespace: ns, lastUsed: t.map { Date(timeIntervalSince1970: $0) })
+    }
+    private func drain(_ q: RelaunchStartQueue) -> [String] {
+        var q = q; var out: [String] = []
+        while let i = q.next() { out.append(i.namespace) }
+        return out
+    }
+    private var items: [RelaunchStartItem] { [item("A", 100), item("B", 300), item("C", 200), item("D", nil)] }
+
+    // MARK: Order
+
+    func testVisibleTabFirstThenMostRecentUseThenUnknown() {
+        XCTAssertEqual(drain(.init(items: items, selected: ["C"])), ["C", "B", "A", "D"])
+    }
+
+    func testWithNothingSelectedItIsPureRecency() {
+        XCTAssertEqual(drain(.init(items: items, selected: [])), ["B", "C", "A", "D"])
+    }
+
+    func testSeveralVisiblePanesKeepTheirPaneOrderAtTheFront() {
+        XCTAssertEqual(drain(.init(items: items, selected: ["A", "D"])), ["A", "D", "B", "C"])
+    }
+
+    func testTiesAndUnknownRecencyKeepTheJournalOrder() {
+        let tied = [item("X", nil), item("Y", nil), item("Z", 50), item("W", 50)]
+        XCTAssertEqual(drain(.init(items: tied, selected: [])), ["Z", "W", "X", "Y"])
+    }
+
+    func testASelectedNamespaceThatIsNotPendingChangesNothing() {
+        XCTAssertEqual(drain(.init(items: items, selected: ["nope"])), ["B", "C", "A", "D"])
+    }
+
+    // MARK: Selecting a pending tab
+
+    func testSelectingAPendingTabJumpsItToTheFront() {
+        var q = RelaunchStartQueue(items: items, selected: ["C"])
+        q.promote(namespace: "A")
+        XCTAssertEqual(drain(q), ["A", "C", "B", "D"])
+    }
+
+    func testPromotingAfterSomeStartedOnlyReordersWhatIsStillPending() {
+        var q = RelaunchStartQueue(items: items, selected: ["C"])
+        XCTAssertEqual(q.next()?.namespace, "C")
+        q.promote(namespace: "D")
+        q.promote(namespace: "C") // already started: nothing to promote
+        XCTAssertEqual(drain(q), ["D", "B", "A"])
+    }
+
+    func testPromotingTheFrontOrAnUnknownTabIsHarmless() {
+        var q = RelaunchStartQueue(items: items, selected: ["C"])
+        q.promote(namespace: "C"); q.promote(namespace: "ghost")
+        XCTAssertEqual(drain(q), ["C", "B", "A", "D"])
+    }
+
+    // MARK: Concurrency
+
+    func testFourReadinessWaitsMayRunAtOnce() {
+        XCTAssertEqual(RelaunchStartPolicy.maxConcurrentReadiness, 4)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 0), 4)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 3), 1)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 4), 0)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 9), 0)
+    }
+
+    // MARK: Reconnecting versus the setup card
+
+    func testReconnectingWinsOverTheSetupCard() {
+        XCTAssertEqual(ChatBlankState.resolve(reconnecting: true, setupEligible: true), .reconnecting)
+        XCTAssertEqual(ChatBlankState.resolve(reconnecting: true, setupEligible: false), .reconnecting)
+        XCTAssertEqual(ChatBlankState.resolve(reconnecting: false, setupEligible: true), .setupCard)
+        XCTAssertEqual(ChatBlankState.resolve(reconnecting: false, setupEligible: false), .none)
+    }
+
+    func testReconnectingLineShowsWholeElapsedSeconds() {
+        XCTAssertEqual(RelaunchReconnectingText.line(elapsed: 0), "Reconnecting\u{2026} 0s")
+        XCTAssertEqual(RelaunchReconnectingText.line(elapsed: 7.9), "Reconnecting\u{2026} 7s")
+        XCTAssertEqual(RelaunchReconnectingText.line(elapsed: -3), "Reconnecting\u{2026} 0s")
+        XCTAssertFalse(RelaunchReconnectingText.line(elapsed: 12).contains("\u{2014}"))
+    }
+
+    // MARK: Instrument
+
+    func testReadySuffixIsAnAdditiveFieldOrNothing() {
+        XCTAssertEqual(RelaunchLogFields.readySuffix(milliseconds: 4321), " ready_ms=4321")
+        XCTAssertEqual(RelaunchLogFields.readySuffix(milliseconds: nil), "")
+        XCTAssertEqual(RelaunchLogFields.readySuffix(milliseconds: -5), " ready_ms=0")
+    }
+}

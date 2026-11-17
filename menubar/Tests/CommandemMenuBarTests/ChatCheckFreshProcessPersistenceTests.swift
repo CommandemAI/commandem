@@ -236,7 +236,7 @@ final class ChatCheckFreshProcessPersistenceTests: XCTestCase {
         TestPrefsOverride.active = defaults
         InteractionEventJournal.pathOverride = root.appendingPathComponent("interaction.jsonl"); InteractionEventJournal.resetForTesting()
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
-        ChatAutoContinuePrefs.setDefaultOn(false); defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        ChatAutoContinuePrefs.setDefaultOn(false); defaults.set(false, forKey: RelaunchResumePrefs.key)
         let project = "chat-check-fresh-" + runID
         let namespace = ChatRegistry.chatTabKey(paneKey: project, tab: 1)
         let context = ChatCheckScopePrefs.Context(project: project, namespace: namespace, agent: "codex", account: "default")
