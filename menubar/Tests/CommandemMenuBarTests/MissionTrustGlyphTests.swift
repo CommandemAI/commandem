@@ -48,7 +48,7 @@ final class MissionTrustGlyphTests: XCTestCase {
             XCTAssertEqual(receiptDisplayLabel(r), unprovenLabel)
             XCTAssertFalse(receiptDisplayLabel(r).lowercased().contains("verified"))
             XCTAssertNotEqual(receiptReasonColor(r), TrustGlyph.forTrust(MissionTrustVocab.verified.rawValue).color,
-                "an unproven pass must not be painted the verified colour")
+                "an unproven pass must not be painted the verified color")
             let hover = receiptTrustHover(t)
             XCTAssertTrue(hover.contains("How it is known: " + unprovenKnownBy), hover)
             XCTAssertFalse(hover.contains("\u{2014}"), "no em-dash in user-facing strings")

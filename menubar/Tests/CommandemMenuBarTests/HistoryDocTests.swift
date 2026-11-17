@@ -38,7 +38,7 @@ final class HistoryDocTests: XCTestCase {
         XCTAssertTrue(s.contains("USER"), "the role label is kept")
         XCTAssertTrue(s.contains("12:34"), "and its timestamp")
         XCTAssertTrue(d.text.runs.contains { $0.foregroundColor == .blue },
-                      "a user turn keeps its colour -- per-run attributes, not a lost affordance")
+                      "a user turn keeps its color -- per-run attributes, not a lost affordance")
         XCTAssertTrue(d.text.runs.contains { $0.font == .caption2 },
                       "the two type sizes the rows used both survive")
     }

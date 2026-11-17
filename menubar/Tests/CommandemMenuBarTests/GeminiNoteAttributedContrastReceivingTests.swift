@@ -163,7 +163,7 @@ final class GeminiNoteAttributedContrastReceivingTests: XCTestCase {
                 outcome = Result {
                     for preset in [ChatStylePreset.conversation, .page, .console] {
                         for queued in [false, true] {
-                            var style = TranscriptDoc.Style(bodySize: 14, designName: "System", agentName: "Gemini CLI")
+                            var style = TranscriptDoc.Style(bodySize: 14, designName: "System", agentName: "Gemini")
                             style.apply(look: Snapshot.chatLook(for: preset, colour: .vivid))
                             style.dark = dark; style.colour = .vivid; style.noteLook = .shipped
                             style = style.inProject(fileRoot)

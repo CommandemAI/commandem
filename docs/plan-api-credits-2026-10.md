@@ -44,7 +44,7 @@ current pricing, Batches eligibility, caching notes, and expected value.
 ### Mission 160 — Benchmark v2 (directive-effect calibration)
 
 **Question:** does a given directive/module measurably change agent
-behaviour on tasks designed to discriminate (paired McNemar battery), and —
+behavior on tasks designed to discriminate (paired McNemar battery), and —
 Stage 2 — does ours outperform other public directive corpora per token
 spent?
 

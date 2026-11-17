@@ -15,7 +15,7 @@ gets, plus optional routing. It cannot say "this worker is the read-only
 bug-hunter auditor, that one is the spec extractor". The Agent Builder already
 produces those named, reviewable definitions.
 
-**Evidence (current behaviour).**
+**Evidence (current behavior).**
 
 - A template worker row carries only `project`, `task`, `role`, `agent`,
   `model`, `effort`, `account`, `verify`
@@ -487,7 +487,7 @@ not exist yet.
 
 | # | Unit | First failing test (red before green) | Notes |
 |---|---|---|---|
-| S0 | Spike, no product change: which claude flag set narrows tools and delivers a system prompt. Build candidate argv A (`--append-system-prompt` + complement `--disallowedTools`), B (`--tools`), C (`--agents` JSON + `--agent`) | A fake-claude test that asserts the argv each candidate builds | Real behaviour needs one owner-approved paid canary; do not run without it |
+| S0 | Spike, no product change: which claude flag set narrows tools and delivers a system prompt. Build candidate argv A (`--append-system-prompt` + complement `--disallowedTools`), B (`--tools`), C (`--agents` JSON + `--agent`) | A fake-claude test that asserts the argv each candidate builds | Real behavior needs one owner-approved paid canary; do not run without it |
 | U1 | `internal/swarmtemplate`: parse and validate `definition` on worker and routing; render substitution; refuse with loadout/decompose | `Parse` of a template with `definition = "project:x"` currently errors "unknown template key" (`template.go:115-117`); test expects success. Plus golden: a template with no `definition` has unchanged parse and revision hash | Pure package, no I/O |
 | U2 | `internal/agentdef`: `LoadProjectReadOnly`, `LoadLibraryReadOnly`; new resolver returning `Snapshot{Definition, Data, Pin}` | Resolver does not exist. Cases: missing, corrupt (assert no `.corrupt` created and file bytes unchanged), newer schema, 1-byte edit changes sha, library version immutable, symlinked dir refused | Reuse store hardening |
 | U3 | Pure `Project(def, engine, ctx) -> Applied` with honoured/unhonoured/class | Function does not exist. Table test over the five engines mirroring section 4.2; property test that no input yields a deny-set removal or an `allow_web` lift (fed definitions `Validate` rejects) | The invariant test lives here |
@@ -495,7 +495,7 @@ not exist yet.
 | U5 | `--plan-revision` on execute; drift refusal; required for `--json`/non-interactive | Flag unknown today. Test: preview, edit definition, execute with old revision -> refused naming worker, zero run records (store inspected) | Reuses compile-snapshot pattern |
 | U6 | Claude execution: carrier in `initialWorkerRoute`, preamble at the goal seam, model/effort, narrowing via a new additive parameter on the claude arg builder (mechanism chosen by S0) | Fake-claude argv capture: with a definition, `--disallowedTools` is a superset of the baseline plus the complement; with no definition the argv is byte-identical to a golden recorded from current main | Purely additive |
 | U7 | Swarm record: `Worker.definition`, content-dependent schema stamp, conditional `PlanRevision`, contract mirror and regen, `swarm show/report` rendering | A v2 record is refused by `Update` at ceiling 1 (existing store test pattern); `PlanRevision` for a no-definition roster equals the pre-change golden; contract check passes | Run the contract regen commands from lane-rules |
-| U8 | Self-gate regression tests (can land with U5) | Under `COMMANDEM_AGENT_RUN=1` and `COMMANDEM_PLUGIN=1`, `swarm run X --execute --yes` and `swarm template save` with definition keys exit non-zero and spawn nothing | Asserts, does not add, behaviour |
+| U8 | Self-gate regression tests (can land with U5) | Under `COMMANDEM_AGENT_RUN=1` and `COMMANDEM_PLUGIN=1`, `swarm run X --execute --yes` and `swarm template save` with definition keys exit non-zero and spawn nothing | Asserts, does not add, behavior |
 | U9 | codex execution (model/effort, `plan` -> read-only sandbox, refuse `tools.allow`) | Fake codex adapter: argv shows `-s read-only` for `plan`; `tools.allow` refuses before spawn | Needs per-worker mode plumbing from U6 |
 | U10 | gemini, antigravity, local rows; each starts as "refuse every safety-class field" and loosens only with evidence | Table-driven refusal test | Floors for antigravity and local must be read first (UNVERIFIED here) |
 | U11 | `FromSwarm` carries refs; first consumer: built-in `bug-hunter` template using `bug-hunter-auditor` (`internal/agentdef/templates/bug-hunter-auditor.toml`) and the existing findings validator (`internal/agentdef/findings`) | Round-trip: capture a definition-bearing swarm, re-save, re-preview yields the same refs and a fresh digest | Closes the T2 dangling item in `docs/design-agent-builder.md` |
@@ -510,8 +510,8 @@ lane-rules "NEW FLAGS" and "CLI HELP TEXT").
 After U6, a declared-versus-honoured parity battery per engine: for each field
 in 4.2 marked H, a definition that sets it and a fake or sandboxed adapter that
 reports what it received; the score is the fraction of declared fields observed
-in the child's argv or environment. This measures plumbing, not model behaviour,
-and costs nothing. A separate paid test of whether a preamble changes behaviour
+in the child's argv or environment. This measures plumbing, not model behavior,
+and costs nothing. A separate paid test of whether a preamble changes behavior
 needs the "validate on a sample" directive's preregistration and owner
 go-ahead; not proposed here.
 

@@ -110,7 +110,7 @@ final class ProviderOwnerFillReceivingTests: XCTestCase {
 
         let actual = try render(UsageBarChart(days: days, agents: ["gemini"]), level: .vivid)
         guard chromaticPixels(actual) > 50 else {
-            XCTFail("INSTRUMENT_INVALID: actual baseline Canvas delivered no coloured segment")
+            XCTFail("INSTRUMENT_INVALID: actual baseline Canvas delivered no colored segment")
             throw Invalid.actualSegment
         }
         print("OWNER_PROVIDER_FILL actualCanvasHueFamilyCoverage=\(try hueFamilyCoverage(actual)) fittedReferenceGradient=true fittedSolidOpposite=false")
@@ -127,7 +127,7 @@ final class ProviderOwnerFillReceivingTests: XCTestCase {
             let vivid = try render(leaf, level: .vivid)
             let off = try render(leaf, level: .off)
             guard chromaticPixels(vivid) > 50 else {
-                XCTFail("INSTRUMENT_INVALID: \(name) Vivid opposite delivered no provider colour")
+                XCTFail("INSTRUMENT_INVALID: \(name) Vivid opposite delivered no provider color")
                 throw Invalid.vividOpposite
             }
             print("OWNER_PROVIDER_OFF leaf=\(name) vividChromaticPixels=\(chromaticPixels(vivid)) offChromaticPixels=\(chromaticPixels(off))")

@@ -105,7 +105,7 @@ R17. S/AutomationsView.swift:213,223 | "This performs only the declared X effect
 R18. S/SwarmLiveDoc.swift:97-108 and S/SwarmListDoc.swift:90 | text link runs "Open run · Steer · Budget · Kill"; counts "%d✓ %d✗ %d… %d☠" [review] | a,d | Row buttons (or a trailing "..." menu) Open, Message, Limits, Stop. Counts "3 done, 1 failed, 2 running, 0 stopped".
 R19. S/SwarmListDoc.swift:52-53,63 | "job -- give `conduct`, `orchestrate --goal`, or `recipe run --execute` a --name to start one, or run a saved template with `swarm run <template> --execute`." / "... N older swarm(s) not shown (row budget N; pass --all to the CLI for the rest)." | a | "No Squadrons yet. Start one from the Bridge." button "New Squadron". / "N older Squadrons hidden." button "Show all".
 R20. S/SwarmLiveView.swift:142 | "Save this swarm's report as Markdown (`swarm report --md`)." | a | "Save this Squadron's report as a Markdown file."
-R21. internal/worktree/worktree.go:48,78 shown at S/BranchReviewDialog.swift:186 and S/ChangeReviewCard.swift:193 | branch "polaris/autopilot-Textem-20261104-164100-3340" as the row's second line [review] | g,b | New branches "commandem/..."; keep recognising "polaris/" on read. Row shows "Autopilot run, Nov 4, 4:41 PM"; branch name in tooltip and Copy.
+R21. internal/worktree/worktree.go:48,78 shown at S/BranchReviewDialog.swift:186 and S/ChangeReviewCard.swift:193 | branch "polaris/autopilot-Textem-20261104-164100-3340" as the row's second line [review] | g,b | New branches "commandem/..."; keep recognizing "polaris/" on read. Row shows "Autopilot run, Nov 4, 4:41 PM"; branch name in tooltip and Copy.
 R22. S/BranchReviewDialog.swift:229 | Text(rv.reason) | b | UNVERIFIED content; copy table.
 R23. S/CommandemPanes.swift:879,894 | button "Export IDs"; Text(s.id) session UUID as the detail header [review] | b | "Copy session IDs" in a "..." menu. Header shows the session's first prompt and date; id behind Copy.
 R24. S/CommandemPanes.swift:170,200 and S/MessagingHistory.swift:51,108 | event and stage names with underscores replaced ("check transition", "\(e.id) · \(link_status)") | b | Label tables.
@@ -269,7 +269,7 @@ B7 Plan, Launch, Debrief (P1-P23): 1.5 days, of which P18/P19 (plain fields in G
 B8 Health, Brief, Config, Discover, Builder (D1-D20): 1.5 days.
 B9 Settings and chrome (E-SET-1..19, M1-M9): 1 day.
 B10 dashes (P8, 138 literals): 0.5 day, mechanical, but each needs a human read because a dash usually marks a sentence that should be two.
-B11 legacy naming in Go artefacts (worktree branch prefix, polaris-*.log names, polaris_manifest check id): 0.5 day plus a compatibility read path. Not owner-visible daily except the branch name (R21) and the health row (D1).
+B11 legacy naming in Go artifacts (worktree branch prefix, polaris-*.log names, polaris_manifest check id): 0.5 day plus a compatibility read path. Not owner-visible daily except the branch name (R21) and the health row (D1).
 Total: about 11 to 12 working days for one builder. Sizes are estimates from site counts, not measured.
 
 ## 6. Go strings used by BOTH the CLI and the app, and how to split them

@@ -81,7 +81,7 @@ protocol, so no SDK).
   `scripts/package-app.sh` does, from `COMMANDEM_APPCAST_URL` and
   `COMMANDEM_SPARKLE_PUBLIC_KEY`. Developer builds embed the framework (the
   binary links it) but run no updater, no check and show no menu item.
-- Licence: MIT. Sparkle's `LICENSE` file is in the package checkout at
+- License: MIT. Sparkle's `LICENSE` file is in the package checkout at
   `menubar/.build/checkouts/Sparkle/LICENSE` (it also lists the bundled
   third-party notices, e.g. bsdiff, ed25519, SUSignatureVerifier helpers).
   A packaged release must carry that notice; the framework in

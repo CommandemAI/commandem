@@ -33,7 +33,7 @@ metadata. It requested no model turn, account probe, sign-in or update.
 |---|---|---|---|
 | Claude Code | 2.1.281 | [npm 2.1.314](https://registry.npmjs.org/@anthropic-ai/claude-code/latest) | Existing profile-aware `auth status --json`; no paid-model entitlement proof. |
 | Codex | 0.160.0 | [npm 0.166.0](https://registry.npmjs.org/@openai/codex/latest) | Existing profile-aware `login status`; no model turn. |
-| Gemini CLI | 0.59.0 | [npm 0.66.0](https://registry.npmjs.org/@google/gemini-cli/latest) | Local profile configuration and attributed last-use failures; sign-in remains unverified. |
+| Gemini | 0.59.0 | [npm 0.66.0](https://registry.npmjs.org/@google/gemini-cli/latest) | Local profile configuration and attributed last-use failures; sign-in remains unverified. |
 | Grok Build | Unrecognized version output | [npm 1.0.70](https://registry.npmjs.org/@xai-official/grok/latest) | Credential-cache presence/mtime only; a cached token can be expired. |
 | Antigravity | 1.4.9 | [darwin_arm64 manifest 1.4.11](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json) | No dedicated free authenticated-status contract qualified here. |
 | Copilot | Not found by this resolver | [npm 1.0.105](https://registry.npmjs.org/@github/copilot/latest) | No Commandem native account check wired; GitHub CLI credentials alone do not prove Copilot access. |

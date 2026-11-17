@@ -89,7 +89,7 @@ witnesses along one path, by inclusive sample count:
 
 Note there is **no `.alignmentGuide(...)` and no `.firstTextBaseline`
 anywhere in this view path** (all 89 source files checked). This is default
-centre-guide resolution on plain `VStack`/`HStack`.
+center-guide resolution on plain `VStack`/`HStack`.
 
 ## Frame census (1090 main-thread samples, one representative capture)
 
@@ -186,7 +186,7 @@ the time goes.
 
 ## The question for Apple
 
-Is the observed behaviour — **an alignment-guide query on a stack child
+Is the observed behavior — **an alignment-guide query on a stack child
 triggering that stack's full `placeChildren` pass, recursively, ~38 levels
 deep, on scroll** — expected? If so, what composition avoids it? We have found
 no view-level change that reduces it: flattening the tree made it worse,

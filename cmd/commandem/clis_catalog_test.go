@@ -115,7 +115,7 @@ func TestClisCatalogExecuteBypassesStartup(t *testing.T) {
 }
 
 // The catalog exposes the additive display fields the pickers render:
-// "Gemini CLI" as the agent label and a non-empty summary for every agent,
+// "Gemini" as the agent label and a non-empty summary for every agent,
 // with routing ids untouched.
 func TestClisCatalogCarriesLabelAndSummary(t *testing.T) {
 	root := newRootCmd()
@@ -143,7 +143,7 @@ func TestClisCatalogCarriesLabelAndSummary(t *testing.T) {
 		}
 		labels[agent.ID] = agent.Label
 	}
-	if labels["gemini"] != "Gemini CLI" || labels["antigravity"] != "Antigravity" {
+	if labels["gemini"] != "Gemini" || labels["antigravity"] != "Antigravity" {
 		t.Fatalf("labels = %v", labels)
 	}
 }

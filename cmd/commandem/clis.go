@@ -85,7 +85,7 @@ func cliCanary(name string) string {
 		// for the CLI's free tier), not a rate limit -- retrying it does
 		// nothing. See docs/known-limitations.md.
 		if ineligible, at := agents.GeminiIneligibleObservation(); ineligible {
-			return "observed IneligibleTierError at " + at.UTC().Format(time.RFC3339) + " (consumer Google OAuth rejected for this CLI's free tier; migrate to Antigravity, or set GEMINI_API_KEY, which Commandem now selects for its own turns without changing your Gemini CLI settings)"
+			return "observed IneligibleTierError at " + at.UTC().Format(time.RFC3339) + " (consumer Google OAuth rejected for this CLI's free tier; migrate to Antigravity, or set GEMINI_API_KEY, which Commandem now selects for its own turns without changing your Gemini settings)"
 		}
 		if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
 			return "observed 429 exhaustion at " + at.UTC().Format(time.RFC3339) + " (may be transient; retry to refresh)"

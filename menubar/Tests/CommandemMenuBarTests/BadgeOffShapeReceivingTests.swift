@@ -68,7 +68,7 @@ final class BadgeOffShapeReceivingTests: XCTestCase {
         XCTAssertTrue(active.workingIndicatorVisibleForTesting, "Hiding the state is not a hollow ring")
         let activePath = try XCTUnwrap(active.workingIndicatorDrawnPathFrameForTesting)
         XCTAssertEqual(try alpha(activeBadge.fillColorForTesting), 0, accuracy: 0.0001,
-            "Off working must have a real hollow shape, not another solid coloured disc")
+            "Off working must have a real hollow shape, not another solid colored disc")
         let line = try XCTUnwrap(activeBadge.strokeColorForTesting)
         let lineInk = try XCTUnwrap(NSColor(cgColor: line)?.usingColorSpace(.sRGB))
         let track = try XCTUnwrap(bar.subviews.compactMap { $0 as? ToolbarGlassTrackView }.first)
@@ -167,7 +167,7 @@ final class BadgeOffShapeReceivingTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ink.alphaComponent, 0.95)
                 let channels = [ink.redComponent, ink.greenComponent, ink.blueComponent]
                 XCTAssertLessThanOrEqual(try XCTUnwrap(channels.max()) - (try XCTUnwrap(channels.min())), 0.025,
-                    "Off state ink must be neutral, not the accent-purple disc retained while provider icons turn grey")
+                    "Off state ink must be neutral, not the accent-purple disc retained while provider icons turn gray")
             }
         }
     }

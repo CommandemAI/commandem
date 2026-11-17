@@ -70,7 +70,7 @@ Trigger, traced and reproduced:
 So the data is fine, one project's file is broken, and the app throws away a good payload
 and tells the owner something vaguer than what it knows. It shows on every project's tab.
 
-Correct behaviour:
+Correct behavior:
 - Decode stdout even on a non-zero exit. If it decodes, use it and read `source_errors`.
 - No top banner when the roadmap loaded. If `source_errors` is non-empty, one quiet line in
   the list footer: "1 project could not be read: scar-axr-mechanical (commandem.toml). Open
@@ -96,7 +96,7 @@ Stays ONE document (`PlanMissionsDocView`). No per-row buttons.
   2. `Check failed` / `Check out of date` (readiness failed / stale)
   3. `Check not reviewed` (draft, needs_review)
   4. `Ready` (unblocked and check preflighted)
-  5. `No check` in tertiary colour (unblocked, nothing set)
+  5. `No check` in tertiary color (unblocked, nothing set)
 - "Ready to start" = status now or next, no unfinished dependency, no dependency issue,
   has a durable id, check set and reviewed. Measured consequence: today zero Missions meet
   the check clause, so a strict Ready filter would be empty. Owner decision 1.
@@ -131,7 +131,7 @@ Stay one document. Nothing shares a line with the title.
 
 - Line 1: title, semibold, wraps to 2 lines.
 - Line 2 (meta, plain text runs, no overlaid pill): `Now · C8 · 6 of 10 Missions done · Theater: products`.
-  Status is a coloured word. The progress bar sits under this line, fixed width.
+  Status is a colored word. The progress bar sits under this line, fixed width.
 - Line 3: the why, up to 2 lines at 700pt and wider, 3 lines below; cap 240 characters, then "more".
 - Line 4: the Now Missions (max 3, as today) then "3 more queued".
 - Line 5 (links): `View Missions · Open in chat · Comments 2`. "Comments 0" is not drawn.
@@ -179,7 +179,7 @@ Width 300 (today 278, `:1985`). Order and copy:
 
 Main window minimum is 900 wide; the Plan pane then has about 640.
 
-| Pane content width | Behaviour |
+| Pane content width | Behavior |
 |---|---|
 | 1,000 and up | scope rail (168) + list + panel (300) |
 | 760 to 999 | scope rail collapses to a "Scope" menu in the counts row |

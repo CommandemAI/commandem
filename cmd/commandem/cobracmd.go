@@ -396,7 +396,7 @@ func subcommands() []*cobra.Command {
 			}, cmdBrief),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
-				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|causal|validate-sample|lanes).")
+				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|causal|validate-sample|lanes).")
 				fs.String("disable", "", "Disable a module by id (same ids as --enable; run `onboard` to list them).")
 				fs.String("set", "", "Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote).")
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
@@ -1156,13 +1156,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently).")
 				fs.Bool("yes", false, "Required alongside --detach (a backgrounded run can't show a confirmation prompt).")
 			}, cmdRunner),
-		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
+		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
@@ -1194,7 +1194,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local.")
-				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
 				fs.Bool("stats", false, "Claude tool-frequency histogram (across the selected Profile, or one session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
@@ -1204,7 +1204,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -1500,7 +1500,7 @@ func subcommands() []*cobra.Command {
 				fs.String("expect", "", "Plan hash printed by the replacement preview; rejects stale files/options.")
 			}, cmdSearch),
 		leafCobra("chatsearch [flags] <query>",
-			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
+			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.BoolP("i", "i", false, "Case-insensitive match (mirrors `search`).")
@@ -1510,7 +1510,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("project", "", "Restrict to one project (name match).")
-				fs.String("session", "", "Search an exact Claude/Codex/Gemini CLI session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
+				fs.String("session", "", "Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
 			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
@@ -1857,7 +1857,7 @@ func subcommands() []*cobra.Command {
 			"Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h, or today for since local midnight). Empty = all time.")
-				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini CLI, "+
+				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, "+
 					"windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory "+
 					"(git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage "+
 					"(not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) "+
@@ -2171,7 +2171,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")
