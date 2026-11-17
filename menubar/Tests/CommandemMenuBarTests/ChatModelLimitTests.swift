@@ -561,6 +561,29 @@ final class ChatModelLimitChatTests: XCTestCase {
         try await waitFor("restarted on the other agent") { self.lines("agents.log").last == "codex" }
     }
 
+    /// A hold saved by an older build has no provenance. Once its reset has
+    /// passed it must stop blocking the next send.
+    func testALegacyHoldWhoseResetHasPassedNoLongerBlocksASend() async throws {
+        let chat = try await start(mode: "models", limited: [], model: "opus")
+        chat.quotaHold = CommandemChat.QuotaHold(kind: .limit, reason: "Provider usage limit reached.",
+            resetsAt: Date().addingTimeInterval(-600), hits: 1, startedAt: Date().addingTimeInterval(-7200), sendAtReset: false)
+        chat.sendOwnerMessage("hello after the reset")
+        try await waitFor("sent, not held") { self.frames().count == 1 }
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertEqual(chat.heldCount, 0)
+    }
+
+    func testALegacyHoldWithAFutureResetStillBlocks() async throws {
+        let chat = try await start(mode: "models", limited: [], model: "opus")
+        chat.quotaHold = CommandemChat.QuotaHold(kind: .limit, reason: "Provider usage limit reached.",
+            resetsAt: Date().addingTimeInterval(3600), hits: 1, startedAt: Date(), sendAtReset: false)
+        chat.sendOwnerMessage("hello before the reset")
+        XCTAssertEqual(chat.heldCount, 1)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(frames().count, 0)
+        XCTAssertNotNil(chat.quotaHold)
+    }
+
     func testFallbackPreferenceDefaultsOnAndIsWrittenOnlyWhenToggled() {
         let fresh = ScratchDefaults(suiteName: "commandem-model-limit-pref-" + UUID().uuidString)!
         let prior = TestPrefsOverride.active

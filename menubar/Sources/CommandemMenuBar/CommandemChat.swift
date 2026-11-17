@@ -4508,6 +4508,14 @@ final class CommandemChat {
         // HELD: a provider limit is in effect. Keep the message locally with a
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
+        // A hold saved by an older build records no agent, account or model, so
+        // nothing but its reset time can say it has ended. Once that has passed
+        // it blocks nothing: drop it and let this send (and any held ones) go.
+        if let stale = quotaHold, stale.agent.isEmpty, let at = stale.resetsAt, at <= Date() {
+            holdReleaseItem?.cancel(); holdReleaseItem = nil
+            quotaHold = nil
+            ChatTrace.note("HOLD-DROPPED \(traceProject) legacy-hold-past-reset")
+        }
         if quotaHold != nil && !force {
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
