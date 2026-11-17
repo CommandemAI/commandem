@@ -143,6 +143,53 @@ import XCTest
         let cursors=await f.reader.cursors
         XCTAssertEqual(cursors,["0"],"exactly one read for the page")
     }
+    // Reading memo: the place survives a tab switch and is rebuilt by re-reading.
+    private func readTwoPages(_ f: Fixture) async throws {
+        try await f.firstPage()
+        f.value.older(); await f.value.waitForPendingRead(); f.settle() // explicit step
+        f.value.older(); await f.value.waitForPendingRead(); f.settle() // read "1"
+    }
+
+    func testTheReadingPlaceSurvivesATabSwitchAndRefetchReachesIt() async throws {
+        let a = try Fixture(); defer { a.value.retire() }
+        try await readTwoPages(a)
+        let memo = try XCTUnwrap(a.value.readingMemo(), "a reader who scrolled up has a place")
+        XCTAssertEqual(memo.reads, 2)
+        a.value.retire() // the tab switch tears the pager down
+        XCTAssertNil(a.value.readingMemo(), "a retired pager remembers nothing itself; the memo was taken first")
+        let b = try Fixture(); defer { b.value.retire() }
+        let loaded = await b.value.resume(memo, pageCap: 8, afterEachRead: { b.settle() })
+        XCTAssertEqual(loaded, 2)
+        let cursors = await b.reader.cursors
+        XCTAssertEqual(cursors, ["0", "1"], "refetch reads exactly up to the remembered depth")
+    }
+
+    func testASourceChangeDiscardsTheMemo() async throws {
+        let a = try Fixture(); defer { a.value.retire() }
+        try await readTwoPages(a)
+        let memo = try XCTUnwrap(a.value.readingMemo())
+        let b = try Fixture(); defer { b.value.retire() }
+        let other = HistoryPageStore.Scope(chatObject: UUID(), commandemIdentity: "owned-cli", project: "owned-project",
+            workbench: false, provider: "codex", account: "default", session: "another-session",
+            chatGeneration: 1, presentationGeneration: 1)
+        b.current = other
+        let loaded = await b.value.resume(memo, pageCap: 8, afterEachRead: { b.settle() })
+        XCTAssertEqual(loaded, 0)
+        let cursors = await b.reader.cursors
+        XCTAssertTrue(cursors.isEmpty, "a different session never reads on the old memo")
+    }
+
+    func testRefetchIsBoundedByThePageCap() async throws {
+        let a = try Fixture(); defer { a.value.retire() }
+        try await readTwoPages(a)
+        let memo = try XCTUnwrap(a.value.readingMemo())
+        let b = try Fixture(); defer { b.value.retire() }
+        let loaded = await b.value.resume(memo, pageCap: 1, afterEachRead: { b.settle() })
+        XCTAssertLessThanOrEqual(loaded, 1)
+        let cursors = await b.reader.cursors
+        XCTAssertLessThanOrEqual(cursors.count, 1, "returning never reads past the cap")
+    }
+
     func testSelectionPreventsAnExplicitWindowStepAndSourceRead() async throws {
         let f=try Fixture();defer{f.value.retire()};try await f.firstPage()
         let before=f.value.batch.token;f.pins=[try XCTUnwrap(f.value.batch.windowIDs.last)]
