@@ -151,6 +151,8 @@ fi
 
 # ----------------------------------------------------------------- package --
 [ -d "${APP}" ] || die "app bundle not found: ${APP} (build it first: ./menubar/build.sh release)."
+python3 -I "${ROOT}/scripts/check_no_codeedit_languages.py" app "${APP}" >&2 \
+  || die "the app contains an unlicensed package (see above); refusing to package it."
 [ -f "${ENTITLEMENTS}" ] || die "entitlements file not found: ${ENTITLEMENTS}"
 [ -f "${IDENTITY_LIB}" ] || die "identity helper not found: ${IDENTITY_LIB}"
 # shellcheck disable=SC1090

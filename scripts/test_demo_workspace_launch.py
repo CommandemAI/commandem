@@ -58,47 +58,8 @@ class DemoWorkspaceLaunchTests(unittest.TestCase):
             self.assertEqual((contents / "Resources/Owned.bundle/sentinel").read_bytes(), b"owned resource")
             self.assertEqual(binding["source_app_executable_sha256"], launcher.digest(executable))
 
-    def test_documented_codeedit_selfalias_has_exactly_one_physical_duplicate(self):
-        with tempfile.TemporaryDirectory() as raw:
-            base = Path(raw)
-            source = base / "Contents"
-            resource = source / "Resources"
-            language = resource / "CodeEditLanguages_CodeEditLanguages.bundle/Resources"
-            queries = language / "tree-sitter-fixture"
-            queries.mkdir(parents=True)
-            query = queries / "highlights.scm"
-            query.write_bytes(b"owned query bytes\n")
-            query.chmod(0o644)
-            alias = language / "Resources"
-            alias.symlink_to(".")
-            source_stat = query.stat()
-            copied = base / "copied"
-            launcher._copy_private_bundle_directory(resource, copied, source)
-            private_language = copied / "CodeEditLanguages_CodeEditLanguages.bundle/Resources"
-            plain = private_language / "tree-sitter-fixture/highlights.scm"
-            doubled = private_language / "Resources/tree-sitter-fixture/highlights.scm"
-            self.assertEqual(plain.read_bytes(), b"owned query bytes\n")
-            self.assertEqual(doubled.read_bytes(), plain.read_bytes())
-            self.assertNotEqual(plain.stat().st_ino, doubled.stat().st_ino)
-            self.assertFalse((private_language / "Resources/Resources").exists(), "Only one extra Resources component is supported")
-            for entry in [copied, *copied.rglob("*")]:
-                info = entry.lstat()
-                self.assertFalse(stat.S_ISLNK(info.st_mode), entry)
-                self.assertEqual(info.st_uid, os.getuid())
-                if stat.S_ISDIR(info.st_mode): self.assertEqual(stat.S_IMODE(info.st_mode), 0o700, entry)
-                else:
-                    self.assertTrue(stat.S_ISREG(info.st_mode), entry)
-                    self.assertEqual(info.st_nlink, 1, entry)
-                    self.assertEqual(stat.S_IMODE(info.st_mode), 0o600, entry)
-            self.assertTrue(alias.is_symlink())
-            self.assertEqual(os.readlink(alias), ".")
-            after = query.stat()
-            self.assertEqual((after.st_ino, after.st_size, after.st_mode, after.st_mtime_ns, after.st_ctime_ns),
-                             (source_stat.st_ino, source_stat.st_size, source_stat.st_mode, source_stat.st_mtime_ns, source_stat.st_ctime_ns))
-            self.assertEqual(query.read_bytes(), b"owned query bytes\n")
-
-    def test_resource_selfalias_exception_refuses_other_bundle_names_and_targets(self):
-        for bundle, target in (("Other.bundle", "."), ("CodeEditLanguages_CodeEditLanguages.bundle", "./")):
+    def test_resource_selfalias_is_refused_for_every_bundle(self):
+        for bundle, target in (("Other.bundle", "."), ("Other.bundle", "./")):
             with self.subTest(bundle=bundle, target=target), tempfile.TemporaryDirectory() as raw:
                 base = Path(raw)
                 source = base / "Contents"
@@ -112,22 +73,6 @@ class DemoWorkspaceLaunchTests(unittest.TestCase):
                     launcher._copy_private_bundle_directory(resource, base / "copied", source)
                 self.assertEqual(os.readlink(alias), target)
                 self.assertEqual((language / "sentinel").read_bytes(), b"owned bytes")
-
-    def test_finite_resource_duplicate_still_counts_against_entry_budget(self):
-        with tempfile.TemporaryDirectory() as raw:
-            base = Path(raw)
-            source = base / "Contents"
-            resource = source / "Resources"
-            language = resource / "CodeEditLanguages_CodeEditLanguages.bundle/Resources"
-            language.mkdir(parents=True)
-            for index in range(2500): (language / ("query-%04d" % index)).write_bytes(b"q")
-            alias = language / "Resources"
-            alias.symlink_to(".")
-            with self.assertRaisesRegex(ValueError, "private bundle entry bound exceeded"):
-                launcher._copy_private_bundle_directory(resource, base / "copied", source)
-            self.assertEqual(os.readlink(alias), ".")
-            self.assertEqual(len(list(language.glob("query-*"))), 2500)
-            self.assertLessEqual(len(list((base / "copied").rglob("*"))), 4999)
 
     def test_bundle_alias_escape_and_cycles_refuse_without_changing_source(self):
         for variant in ("escape", "link-cycle", "directory-cycle"):

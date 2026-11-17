@@ -880,6 +880,20 @@ check-contract-clients:
 
 generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
 
+# Licence guard (2026-11-16): CodeEditLanguages and CodeEditSymbols have no
+# licence and must not be built into or shipped in the app. `licence-guard`
+# greps menubar/; `licence-guard-app APP=...` checks a built .app (bundle
+# names and the main binary). Fixture tests prove each can fail.
+APP ?= /Applications/Commandem.app
+.PHONY: licence-guard licence-guard-app
+licence-guard:
+	@python3 -I scripts/test_check_no_codeedit_languages.py
+	@python3 -I scripts/check_no_codeedit_languages.py source .
+	@python3 -I scripts/test_check_grammar_probe_files.py
+	@python3 -I scripts/check_grammar_probe_files.py
+licence-guard-app:
+	@python3 -I scripts/check_no_codeedit_languages.py app "$(APP)"
+
 # Read-only gate for explicitly supplied, separately built app executables.
 # Debug must contain the reserved marker and defined driver witness; Release
 # must exclude the live environment namespace and defined driver families.

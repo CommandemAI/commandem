@@ -2292,6 +2292,10 @@ enum Snapshot {
             renderMissionsPaneSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "editor-lang" {
+            renderEditorLanguageSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "wordmark" {
             renderWordmarkSamples(into: dir)
             return
