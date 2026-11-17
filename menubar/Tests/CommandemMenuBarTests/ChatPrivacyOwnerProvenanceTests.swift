@@ -69,7 +69,7 @@ final class ChatPrivacyOwnerProvenanceTests: XCTestCase {
         for key in environment.keys { setenv(key, root.path, 1) }
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
         ChatAutoContinuePrefs.setDefaultOn(false)
-        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set(false, forKey: RelaunchResumePrefs.key)
     }
 
     override func tearDownWithError() throws {

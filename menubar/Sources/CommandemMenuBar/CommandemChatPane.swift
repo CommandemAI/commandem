@@ -1401,7 +1401,18 @@ struct ChatPaneView: View {
                 onDiscard: { guard canAct() else { return }; chat.discardRestoredUnsent() })
         }
 
-        if source == .interrupted, chat.interruptedNotice {
+        if source == .interrupted, chat.interruptedNotice, let relaunch = chat.relaunchResume {
+            ChatRelaunchResumeBanner(
+                state: relaunch,
+                onUndo: { guard canAct() else { return }; chat.undoRelaunchResume() },
+                onContinue: {
+                    guard canAct() else { return }
+                    chat.relaunchResume = nil
+                    chat.continueFromInterruption()
+                },
+                onDismiss: { guard canAct() else { return }; chat.relaunchResume = nil; chat.dismissInterruptedNotice() },
+                onReopen: chat.relaunchReopenAction.map { reopen in { guard canAct() else { return }; reopen() } })
+        } else if source == .interrupted, chat.interruptedNotice {
             ChatInterruptedBanner(
                 onContinue: { guard canAct() else { return }; chat.continueFromInterruption() },
                 onDismiss: { guard canAct() else { return }; chat.dismissInterruptedNotice() })

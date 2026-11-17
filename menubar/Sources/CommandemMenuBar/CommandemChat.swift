@@ -1617,6 +1617,12 @@ final class CommandemChat {
     @ObservationIgnored private var process: Process? { didSet { updateRelaunchGuardInventory() } }
     @ObservationIgnored private var relaunchSnapshotStopping = false
     @ObservationIgnored private var relaunchContinuationGeneration: Int?
+    /// What the notice strip shows about a relaunch; drives ChatRelaunchResumeBanner.
+    var relaunchResume: RelaunchResumeBanner?
+    @ObservationIgnored var relaunchResumeCountdown: RelaunchResumeCountdown?
+    @ObservationIgnored var relaunchReopenAction: (() -> Void)?
+    /// The owner (not the app) has sent something since this controller was created.
+    @ObservationIgnored var ownerSentSinceLaunch = false
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
@@ -4415,6 +4421,7 @@ final class CommandemChat {
               automaticReason: ChatAutomaticReason? = nil,
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
+        if !auto { ownerSentSinceLaunch = true }
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
         // bubble: it fires true after the actual pipe write, never earlier.
@@ -8625,22 +8632,91 @@ extension CommandemChat {
         return [scope.project, scope.provider, scope.account, scope.session].map { Data($0.utf8) }
             == [candidate.project, candidate.provider, candidate.account, candidate.session].map { Data($0.utf8) }
     }
+    static let relaunchResumePrompt = "Continue where you left off; the app restarted during your last reply."
+
+    func relaunchResumeFacts(interrupted: Bool, enabled: Bool, alreadyResumed: Bool = false) -> RelaunchResumeFacts {
+        .init(interrupted: interrupted, enabled: enabled,
+              quotaHold: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
+              privacyReview: privacyIssue != nil || relaunchPrivacyForbidsRetention,
+              pendingApproval: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
+              ownerSentSinceRestart: ownerSentSinceLaunch || !heldSends.isEmpty || pendingResend != nil,
+              alreadyResumed: alreadyResumed)
+    }
+
+    /// Opens the undo window for the automatic note. The note is sent only when the window ends and every
+    /// rule still holds. Consumed before anything is scheduled, so no later event can schedule it again.
     @discardableResult
-    func sendRelaunchContinuation(session: String, expectedGeneration: Int) -> Bool {
+    func scheduleRelaunchContinuation(session: String, expectedGeneration: Int, now: Date = Date()) -> Bool {
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
               lastStartArgs?.agent != "claude" || sessionID != nil,
-              ChatAutoContinuePrefs.isArmed(for: registryProject),
-              ["all", "current"].contains(ChatAutoContinuePrefs.restartMode),
-              !KillSentinel.active, quotaHold == nil, !Self.autoContinueQuotaHalt(rateLimit?.severity),
-              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
-              heldSends.isEmpty, pendingResend == nil, !relaunchPrivacyForbidsRetention else { return false }
-        // Consume before send: a failed or uncertain write cannot be retried by
-        // another ready event. The prior snapshot was already durably claimed.
+              !KillSentinel.active, heldSends.isEmpty, pendingResend == nil,
+              RelaunchResumePolicy.decide(relaunchResumeFacts(interrupted: true, enabled: true)) == .autoSend
+        else { return false }
         relaunchContinuationGeneration = generation
-        send(Self.autoContinuePrompt, auto: true, automaticReason: .reconnect)
+        let countdown = RelaunchResumeCountdown(startedAt: now)
+        relaunchResumeCountdown = countdown
+        relaunchResume = .pending(deadline: countdown.deadline)
+        interruptedNotice = true
+        let ownerGeneration = generation
+        Task { @MainActor [weak self] in
+            let wait = countdown.deadline.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            self?.fireRelaunchResume(session: session, generation: ownerGeneration)
+        }
         return true
+    }
+
+    func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) {
+        guard var countdown = relaunchResumeCountdown, generation == expected else { return }
+        let outcome = countdown.fire(now: now, facts: relaunchResumeFacts(interrupted: true, enabled: true))
+        relaunchResumeCountdown = countdown
+        switch outcome {
+        case .notYet: return
+        case .skip:
+            relaunchResume = nil; interruptedNotice = false
+        case .send:
+            guard !busy, canAcceptNamedAnnounce, exactResumedSessionReady(session) else {
+                relaunchResume = nil; interruptedNotice = false; return
+            }
+            relaunchResume = .sent
+            send(Self.relaunchResumePrompt, auto: true, automaticReason: .reconnect)
+            interruptedNotice = true // send() clears the notice; the Stop affordance stays for a moment
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(RelaunchResumePrefs.undoSeconds))
+                guard let self, self.relaunchResume == .sent else { return }
+                self.relaunchResume = nil; self.interruptedNotice = false
+            }
+        }
+    }
+
+    /// Undo while pending cancels the send; after it was sent the same button stops the turn.
+    func undoRelaunchResume(now: Date = Date()) {
+        guard var countdown = relaunchResumeCountdown else { return }
+        let outcome = countdown.undo(now: now)
+        relaunchResumeCountdown = countdown
+        switch outcome {
+        case .cancelled:
+            relaunchResume = nil; interruptedNotice = false
+            notice = "Automatic resume cancelled. Nothing was sent."
+        case .offerStop:
+            interrupt()
+            relaunchResume = nil; interruptedNotice = false
+        case .nothingToUndo: break
+        }
+    }
+
+    /// Setting off: one tap Continue for a turn the relaunch cut off.
+    func offerRelaunchContinue() {
+        relaunchResume = .manualOffer
+        interruptedNotice = true
+    }
+
+    func showRelaunchReattachFailure(_ line: String, reopen: (() -> Void)?) {
+        relaunchResume = .reattachFailed(line)
+        relaunchReopenAction = reopen
+        interruptedNotice = true
     }
 }
 
