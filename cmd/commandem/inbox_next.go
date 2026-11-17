@@ -355,6 +355,8 @@ func attentionSentence(r rules.Reason) string {
 		return "a high-severity code issue was found"
 	case rules.ReasonLinks:
 		return "broken links were found"
+	case rules.ReasonInstructions:
+		return "an agent instruction file changed and is waiting for your review"
 	case rules.ReasonBudget:
 		return "an agent run is near or over its budget"
 	case rules.ReasonAgentPlan:
