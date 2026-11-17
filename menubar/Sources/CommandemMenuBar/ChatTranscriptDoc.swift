@@ -867,14 +867,23 @@ enum TranscriptDoc {
             // contentFold contract: settled content past the fold renders the
             // folded preview plus a named elision (no expand affordance here).
             let folded = ChatMessageRow.shouldFold(displayText) && !expandedBody
-            let shown = folded ? ChatMessageRow.foldedPreview(displayText) : displayText
+            // Uniform choices across providers: an assistant message that ends
+            // in a short list of choices but has no ```options fence (Codex,
+            // Gemini CLI, Antigravity) gets the same chips Claude's fence does.
+            // Document-build time, pure, committed messages only; folded
+            // previews are left alone.
+            let shown = folded ? ChatMessageRow.foldedPreview(displayText)
+                : InferredSectionTitles.rewrite(
+                    InferredOptionChips.rewrite(displayText, role: m.role), role: m.role)
             // Build the body separately so the bubble + alignment can be
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
             appendMarkdown(shown, into: bodyBuf, style: style, message: m.id,
                            allowsInferredCallouts: m.role == "assistant")
-            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil {
+            // Never beside the message's own inferred chips: two chip blocks would compete.
+            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil,
+               InferredOptionChips.infer(displayText, role: m.role) == nil {
                 bodyBuf.append(optionChips("Summon super", style: style, multi: false))
             }
             // Exclude trailing newlines so the bubble hugs its last line

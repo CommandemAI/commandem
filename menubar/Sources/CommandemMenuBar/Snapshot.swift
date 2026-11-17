@@ -1293,6 +1293,63 @@ enum Snapshot {
         }
     }
 
+    /// Uniform chat formatting: a Codex-style message ending in a bare bullet
+    /// list (no fence) shows the SAME chips as a Claude message with an
+    /// ```options fence, in the settled-document renderer, light and dark.
+    static func renderInferredOptionChipsSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Claude style. Which of these matches what you see?\n\n```options\nPhone Wi-Fi is off; Mac pane is open\nI can't do that right now\nThe pane disappeared\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Codex style. Which of these matches what you see?\n\n\u{2022} Phone Wi-Fi is off; Mac pane is open\n\u{2022} I can't do that right now\n\u{2022} The pane disappeared"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Status summary, not a choice:\n\n\u{2022} Tests pass\n\u{2022} Roadmap updated"),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            TranscriptDoc.clearOptionChecks()
+            shot("inferred-chips-\(suffix)", into: dir, size: CGSize(width: 560, height: 520)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 500)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
+    /// Uniform chat formatting: a message whose sections are bold-only lines
+    /// gets the same heading as Claude's "##" sections; plain "Title:" lines,
+    /// key: value lines and a lone "Next:" stay prose. Light and dark.
+    static func renderInferredSectionTitlesSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "## Summary\n\nClaude style: the parser moved into its own package.\n\n## Verification\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "**Summary**\n\nBold style: the parser moved into its own package.\n\n**Verification**\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Summary:\n\nPlain colon lines are lead-ins, so they stay prose.\n\nStatus: passed\nBranch: main\n\nNext:\n\nA lone label stays prose too."),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            shot("inferred-titles-\(suffix)", into: dir, size: CGSize(width: 560, height: 700)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 680)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -2357,6 +2414,14 @@ enum Snapshot {
             renderLocalModelLabelSample(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-titles" {
+            renderInferredSectionTitlesSample(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
+            renderInferredOptionChipsSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
             renderStoredPlanReviewCurrent(into: dir)
             return
@@ -2430,6 +2495,8 @@ enum Snapshot {
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
         renderLocalModelLabelSample(into: dir)
+        renderInferredOptionChipsSample(into: dir)
+        renderInferredSectionTitlesSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)

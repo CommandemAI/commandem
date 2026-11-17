@@ -197,6 +197,15 @@ struct ChatHeaderTelemetry: View {
         return chat.connected ? "Connected" : "Disconnected"
     }
 
+    /// The one token line for engines without a quota feed (hover and overflow
+    /// menu). When the engine reported no counts the zeros were never
+    /// measured, so say so with the same wording the Claude and Codex help use.
+    static func otherAgentTokenLine(agent: String, input: Int, output: Int, reported: Bool) -> String {
+        let label = ChatAgentPrefs.label(agent)
+        guard reported else { return "\(label): tokens unavailable (not reported by the provider yet)" }
+        return "\(label): \(input) in \u{00B7} \(output) out"
+    }
+
     /// Pure builder for the compact glyph's HOVER text, so a test can assert
     /// the exact per-agent copy without rendering SwiftUI (the
     /// `ChatHeaderTelemetryTests` pattern every other tooltip in this file
@@ -221,7 +230,8 @@ struct ChatHeaderTelemetry: View {
                                             inputTokens: promptTokens, outputTokens: outputTokens,
                                             tokensReported: tokenUsageReported)
         default:
-            let base = "\(ChatAgentPrefs.label(agent)): \(promptTokens) in \u{00B7} \(outputTokens) out"
+            let base = otherAgentTokenLine(agent: agent, input: promptTokens, output: outputTokens,
+                                           reported: tokenUsageReported)
             return hasContext ? base + "\n" + contextLabel : base
         }
     }
