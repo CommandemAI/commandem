@@ -52,7 +52,7 @@ enum ChatCapacityError {
     // notice (a trial plan not including a model) that is not a chat error. Their
     // errors that merely name a catalogue model get the manual banner only
     // (CommandemChat.namedModelError); nothing switches model automatically.
-    static func modelLimit(_ raw: String) -> ModelLimit? {
+    static func modelLimit(_ raw: String, knownModels: [String] = []) -> ModelLimit? {
         let cleaned = sanitized(raw)
         guard kind(cleaned) == nil, !isModelCapacity(cleaned), !isContextOverflow(cleaned) else { return nil }
         let lower = cleaned.lowercased()
@@ -64,6 +64,11 @@ enum ChatCapacityError {
               let range = Range(match.range(at: 1), in: lower) else { return nil }
         let words = lower[range].split(separator: " ").map(String.init)
         guard !words.isEmpty, !words.contains(where: accountScopeWords.contains) else { return nil }
+        // The captured words must name a model: a family (Fable, Opus, Sonnet,
+        // Haiku) or a catalogue id. "Claude Max" or "organization's" is an
+        // account or plan limit, where switching model does not help.
+        let known = Set(knownModels.map { $0.lowercased() })
+        guard words.contains(where: { ChatModelFallback.rank(of: $0) != nil || known.contains($0) }) else { return nil }
         let display = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
         return ModelLimit(model: display)
     }
