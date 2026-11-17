@@ -109,17 +109,6 @@ enum PrivacyRecoveryReceiver {
 
     static func goSupportRoot(environment: [String: String] = ProcessInfo.processInfo.environment,
                               home: String? = nil) -> String? {
-        for key in ["COMMANDEM_HOME", "POLARIS_HOME"] {
-            if let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
-                let root = value.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
-                if root.isEmpty { break }
-                return root.hasPrefix("/") && !root.contains("\0") ? root : nil
-            }
-        }
-        // Production Go fails when HOME is absent. A test may supply the
-        // explicit already-resolved home; never infer the owner's real home.
-        guard let base = environment["HOME"].flatMap({ $0.isEmpty ? nil : $0 }) ?? home else { return nil }
-        guard base.hasPrefix("/"), !base.contains("\0") else { return nil }
-        return URL(fileURLWithPath: base).appendingPathComponent("Library/Application Support/commandem").standardizedFileURL.path
+        CommandemSupportDir.recoveryRoot(environment: environment, home: home)
     }
 }
