@@ -2291,6 +2291,10 @@ enum Snapshot {
             renderWordmarkSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "setup-mode-choice" {
+            renderAgentAutonomySamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
             renderUserQuestionCallouts(into: dir)
             return
