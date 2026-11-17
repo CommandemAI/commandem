@@ -2,8 +2,11 @@ package agents
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -73,6 +76,7 @@ func TestLocalReadFileCapsByBytesAndLabelsEveryCap(t *testing.T) {
 // A shell command that never exits ends with a named timeout, and so does one
 // that backgrounds a child holding the output pipe (scenario B6).
 func TestLocalShellTimesOutHungAndBackgroundedCommands(t *testing.T) {
+	sleepTracker(t)
 	t.Setenv("COMMANDEM_LOCAL_SHELL_TIMEOUT", "1s")
 	dir := t.TempDir()
 	for _, cmd := range []string{"sleep 100000", "sleep 100000 &"} {
@@ -84,6 +88,97 @@ func TestLocalShellTimesOutHungAndBackgroundedCommands(t *testing.T) {
 	}
 	if res := localShell(t.Context(), dir, "echo fine"); res.IsError || !strings.Contains(res.Text, "fine") {
 		t.Fatalf("a quick command failed: %+v", res)
+	}
+}
+
+// sleepTracker gives the test a private HOME and a `sleep` that records its own
+// PID and start time before exec-ing the real one, and registers a cleanup that
+// owns every child so tracked. The shell timeout kills the shell but, as its
+// message says, "a child it started may still be running"; without this a
+// `sleep 100000` outlived every run of the package. The cleanup signals only a
+// process whose PID still has the recorded start time and a sleep command, in
+// bounded steps, and fails the test if one survives.
+func sleepTracker(t *testing.T) {
+	t.Helper()
+	realSleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("no sleep binary")
+	}
+	root := t.TempDir()
+	home, wrap, records := filepath.Join(root, "home"), filepath.Join(root, "bin"), filepath.Join(root, "records")
+	for _, d := range []string{home, wrap, records} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Registered before anything starts; runs before the temp dir is removed.
+	t.Cleanup(func() { reapTrackedSleeps(t, records) })
+	script := "#!/bin/sh\n" +
+		"f='" + records + "/'$$\n" +
+		"printf '%s\\n%s\\n' \"$$\" \"$(LC_ALL=C /bin/ps -o lstart= -p $$)\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"\n" +
+		"exec '" + strings.ReplaceAll(realSleep, "'", "'\\''") + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(wrap, "sleep"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", wrap+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// zsh -l runs /etc/zprofile (path_helper), which reorders PATH; put the
+	// wrapper first again after it, from a private ZDOTDIR.
+	if err := os.WriteFile(filepath.Join(home, ".zprofile"), []byte("export PATH='"+wrap+"':\"$PATH\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZDOTDIR", home)
+}
+
+func psField(pid int, field string) string {
+	out, _ := exec.Command("/bin/ps", "-o", field+"=", "-p", strconv.Itoa(pid)).Output()
+	return strings.TrimSpace(string(out))
+}
+
+// trackedAlive re-verifies identity: same PID, same start time, a sleep command.
+func trackedAlive(pid int, started string) bool {
+	if psField(pid, "lstart") != started {
+		return false
+	}
+	cmd := psField(pid, "command")
+	return strings.Contains(cmd, "sleep") && strings.Contains(cmd, "100000")
+}
+
+func reapTrackedSleeps(t *testing.T, records string) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(records, "*"))
+	for _, f := range files {
+		if strings.HasSuffix(f, ".tmp") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		lines := strings.SplitN(strings.TrimSpace(string(b)), "\n", 2)
+		pid, err := strconv.Atoi(lines[0])
+		if err != nil || len(lines) < 2 || pid <= 1 {
+			continue
+		}
+		started := strings.TrimSpace(lines[1])
+		if !trackedAlive(pid, started) {
+			continue
+		}
+		for _, step := range []struct {
+			sig  syscall.Signal
+			wait time.Duration
+		}{{syscall.SIGTERM, 3 * time.Second}, {syscall.SIGKILL, 3 * time.Second}} {
+			if !trackedAlive(pid, started) {
+				break
+			}
+			_ = syscall.Kill(pid, step.sig)
+			for deadline := time.Now().Add(step.wait); time.Now().Before(deadline) && trackedAlive(pid, started); {
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		if trackedAlive(pid, started) {
+			t.Errorf("leaked child pid %d (%q, started %s) survived the test cleanup", pid, psField(pid, "command"), started)
+		}
 	}
 }
 

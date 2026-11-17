@@ -10,6 +10,8 @@ struct ChatNoticeItem: Equatable, Identifiable, Sendable {
     let id: String
     let kind: Kind
     let title: String
+    /// Optional bounded supporting text, independent of the raw diagnostic in Details.
+    var supportingText: String? = nil
     /// Host-curated concise presentation label; original full actions remain in Details.
     var primaryActionTitle: String? = nil
     var primaryActionEnabled = true

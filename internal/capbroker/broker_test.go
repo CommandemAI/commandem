@@ -54,7 +54,9 @@ func TestBrokerLineageDeniesForeignCaller(t *testing.T) {
 
 func isolate(t *testing.T) {
 	t.Helper()
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", home)
 }
 
 // testRunID keeps the production invariant that a run ID owns one socket while
