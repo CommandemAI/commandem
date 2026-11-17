@@ -156,7 +156,8 @@ func TestFleetUsageNoProbeNeverStartsCodexAndServesSnapshot(t *testing.T) {
 	}
 
 	mins, reset := 10080, now.Add(48*time.Hour).Unix()
-	saveFleetCodexSnapshot([]fleetCodexAccount{{Name: "default", Report: &agents.CodexQuotaReport{
+	defaultHome := filepath.Join(os.Getenv("HOME"), ".codex")
+	saveFleetCodexSnapshot([]fleetCodexAccount{{Name: "default", Home: defaultHome, Report: &agents.CodexQuotaReport{
 		CheckedAt:  now.Add(-2 * time.Minute),
 		RateLimits: &agents.CodexQuotaSnapshot{LimitID: "codex", Primary: &agents.CodexQuotaWindow{UsedPercent: 97, WindowDurationMins: &mins, ResetsAt: &reset}},
 	}}}, now)
@@ -169,7 +170,7 @@ func TestFleetUsageNoProbeNeverStartsCodexAndServesSnapshot(t *testing.T) {
 		t.Fatalf("codex snapshot row: %+v", row)
 	}
 	// A failed later probe keeps the last known report instead of wiping it.
-	saveFleetCodexSnapshot([]fleetCodexAccount{{Name: "default", Source: "quota read timed out"}}, now.Add(time.Hour))
+	saveFleetCodexSnapshot([]fleetCodexAccount{{Name: "default", Home: defaultHome, Source: "quota read timed out"}}, now.Add(time.Hour))
 	rep = readFleetUsageNoProbe(now.Add(time.Hour))
 	row = fleetRow(t, rep, "codex", "7d")
 	if row.UsedPct == nil || *row.UsedPct != 97 || row.CacheState != fleetCacheStale {

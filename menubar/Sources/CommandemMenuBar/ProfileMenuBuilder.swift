@@ -82,9 +82,9 @@ struct ProfilePosture: Equatable {
 /// One account's usage as menu text and as speech.
 enum ProfileUsageText {
     /// Fixed order. Local models have no quota and are left out.
-    static let providers = ["claude", "codex", "gemini", "antigravity"]
+    static let providers = ["claude", "codex", "antigravity", "gemini"]
     /// Providers whose default account can be switched.
-    static let switchable: Set<String> = ["claude", "codex", "gemini"]
+    static let switchable: Set<String> = ["claude", "codex", "gemini", "antigravity"]
 
     static func label(_ provider: String) -> String {
         ChatAgentPrefs.label(provider)
@@ -143,8 +143,7 @@ enum ProfileUsageText {
             spoken.append("\(windowSpoken(row.window)) \(pct) percent.")
             state = worse(state, row.limitState)
         }
-        let formatter = ISO8601DateFormatter()
-        let resets = windows.compactMap { $0.resets_at.flatMap(formatter.date(from:)) }.filter { $0 > now }
+        let resets = windows.compactMap { $0.resets_at.flatMap(SharedLiteralISO8601Dates.parseWhole) }.filter { $0 > now }
         if let soonest = resets.min() {
             parts.append("resets " + format(soonest, "EEE HH:mm", timeZone))
             let minutes = Calendar(identifier: .gregorian).dateComponents(in: timeZone, from: soonest).minute ?? 0
@@ -160,7 +159,7 @@ enum ProfileUsageText {
             parts.append(ageText)
             spoken.append(ageText + ".")
             // A stale number is kept and labelled, never shown as current.
-            if let at = windows.compactMap({ $0.as_of.flatMap(formatter.date(from:)) }).filter({ $0 <= now }).min() {
+            if let at = windows.compactMap({ $0.as_of.flatMap(SharedLiteralISO8601Dates.parseWhole) }).filter({ $0 <= now }).min() {
                 parts.append("as of " + format(at, "HH:mm", timeZone))
                 spoken.append("As of " + format(at, "h:mm a", timeZone) + ".")
             } else {

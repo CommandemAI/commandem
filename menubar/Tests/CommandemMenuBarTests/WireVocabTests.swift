@@ -6,6 +6,9 @@ import XCTest
 // either side of the build boundary fails one of the two tests.
 final class WireVocabTests: XCTestCase {
     struct Vocab: Decodable {
+        let source_availability_sources: [String]
+        let source_availability_states: [String]
+        let source_availability_reasons: [String]
         let run_failure_kinds: [String]
         let buckets: [String]
         let agent_phases: [String]
@@ -74,6 +77,13 @@ final class WireVocabTests: XCTestCase {
     private func assertSet(_ name: String, _ got: [String], _ want: [String]) {
         XCTAssertEqual(Set(got), Set(want),
             "\(name): Swift WireVocab drifted from contract/vocab.json")
+    }
+
+    func testSourceAvailabilityVocabMatchesContract() throws {
+        let v = try loadFixture()
+        assertSet("source_availability_sources", SourceAvailabilitySource.allCases.map(\.rawValue), v.source_availability_sources)
+        assertSet("source_availability_states", SourceAvailabilityState.allCases.map(\.rawValue), v.source_availability_states)
+        assertSet("source_availability_reasons", SourceAvailabilityReason.allCases.map(\.rawValue), v.source_availability_reasons)
     }
 
     func testWireVocabMatchesContract() throws {

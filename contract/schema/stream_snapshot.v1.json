@@ -586,6 +586,25 @@
       },
       "type": "array"
     },
+    "source_availability": {
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "source",
+        "state"
+      ],
+      "type": "object"
+    },
     "stale": {
       "type": "boolean"
     },

@@ -2,6 +2,152 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class CommandemExecTests: XCTestCase {
+    func testEveryProductionCLIResolverDelegatesToCanonicalBundledFirstLookup() throws {
+        let menubar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sourceRoot = menubar.appendingPathComponent("Sources/CommandemMenuBar", isDirectory: true)
+        let resolvers = [
+            ("RenderWatch.swift", "private static func commandemBinaryPath() -> String? {"),
+            ("ChatTransportAdoption.swift", "static func resolveCommandemPathForLaunch() -> String? {"),
+            ("CommandemStream.swift", "private func findCommandem() -> URL? {")
+        ]
+        for (file, signature) in resolvers {
+            let source = try String(contentsOf: sourceRoot.appendingPathComponent(file), encoding: .utf8)
+            guard let start = source.range(of: signature),
+                  let end = source.range(of: "\n    }", range: start.upperBound..<source.endIndex) else {
+                XCTFail("RESOLVER_INVENTORY_INVALID missing resolver body in \(file)")
+                continue
+            }
+            let body = String(source[start.upperBound..<end.lowerBound])
+            XCTAssertTrue(body.contains("CommandemExec.commandemBinaryPath()"),
+                          "\(file) must use the canonical bundled-first resolver")
+            for copiedFallback in ["go/bin", "homebrew/bin", "isExecutableFile"] {
+                XCTAssertFalse(body.contains(copiedFallback),
+                               "\(file) keeps a private external-only CLI resolver")
+            }
+        }
+    }
+
+    private struct OwnedCLIPaths {
+        let root, bundle, helper, developer, resourcesCopy: URL
+        var home: String { root.appendingPathComponent("home").path }
+    }
+
+    private func ownedCLIPaths() throws -> OwnedCLIPaths {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bundled-cli-owned-" + UUID().uuidString)
+        let bundle = root.appendingPathComponent("Owned Commandem.app", isDirectory: true)
+        let helper = bundle.appendingPathComponent("Contents/Helpers/commandem")
+        let developer = root.appendingPathComponent("home/go/bin/commandem")
+        let resourcesCopy = bundle.appendingPathComponent("Contents/Resources/commandem")
+        for directory in [root, helper.deletingLastPathComponent(), developer.deletingLastPathComponent(), resourcesCopy.deletingLastPathComponent()] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        for file in [helper, developer, resourcesCopy] {
+            try Data("#!/bin/sh\nexit 73\n".utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        }
+        return OwnedCLIPaths(root: root, bundle: bundle, helper: helper, developer: developer, resourcesCopy: resourcesCopy)
+    }
+
+    func testPackagedCLIInjectedOwnedBundleUsesTheExecutableInHelpersBeforeDeveloperCopy() throws {
+        let fixture = try ownedCLIPaths()
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.helper.path)
+        // No executable is launched: this receiver exercises the real default
+        // executable predicate on owned files, including a bundle path with spaces.
+    }
+
+    func testPackagedCLIInjectedBundleMissingHelperKeepsOwnedDeveloperFallback() throws {
+        let fixture = try ownedCLIPaths()
+        try FileManager.default.removeItem(at: fixture.helper)
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.developer.path, "a Resources copy must not masquerade as the Helpers executable")
+    }
+
+    func testPackagedCLIInjectedBundleNonExecutableHelperKeepsOwnedDeveloperFallback() throws {
+        let fixture = try ownedCLIPaths()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fixture.helper.path)
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.developer.path)
+    }
+
+    // Existing resolver API only: pretend named candidates are executable;
+    // never inspect/create a real app bundle or start a subprocess here.
+    func testPackagedCLIBundledCopyOutranksDeveloperInstall() {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/commandem").path
+        let home = "/owned-bundle-lookup-home"
+        let developer = home + "/go/bin/commandem"
+        var checked: [String] = []
+        let resolved = CommandemExec.commandemBinaryPath(home: home, environment: [:], isExecutable: { path in
+            checked.append(path)
+            return path == bundled || path == developer
+        })
+        XCTAssertEqual(resolved, bundled, "PACKAGED_CLI_MUST_PRECEDE_POSSIBLY_STALE_DEVELOPER_COPY")
+        XCTAssertEqual(checked.first, bundled, "BUNDLED_CLI_CANDIDATE_WAS_NEVER_PROBED_FIRST")
+        XCTAssertEqual(checked, [bundled], "successful bundled lookup must stop before probing external copies")
+    }
+
+    func testPackagedCLIOnlyInstallationResolvesWithoutExternalDeveloperPaths() {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/commandem").path
+        var checked: [String] = []
+        let resolved = CommandemExec.commandemBinaryPath(home: "/owned-bundle-only-home", environment: [:], isExecutable: { path in
+            checked.append(path)
+            return path == bundled
+        })
+        XCTAssertEqual(resolved, bundled, "PACKAGED_APP_WITH_ONLY_ITS_OWN_CLI_MUST_RESOLVE")
+        XCTAssertEqual(checked, [bundled])
+    }
+
+    func testPackagedCLIMissingBundledCopyKeepsDeveloperFallback() {
+        let home = "/owned-developer-lookup-home"
+        let developer = home + "/go/bin/commandem"
+        let resolved = CommandemExec.commandemBinaryPath(home: home, environment: [:], isExecutable: { $0 == developer })
+        XCTAssertEqual(resolved, developer)
+    }
+
+    func testPackagedCLILegacyNameRemainsAvailableAfterCommandemCandidates() {
+        let home = "/owned-legacy-lookup-home"
+        let legacy = home + "/go/bin/polaris"
+        var checked: [String] = []
+        let resolved = CommandemExec.commandemBinaryPath(home: home, environment: [:], isExecutable: { path in
+            checked.append(path)
+            return path == legacy
+        })
+        XCTAssertEqual(resolved, legacy)
+        XCTAssertTrue(checked.contains(home + "/go/bin/commandem"))
+        XCTAssertTrue(checked.contains(home + "/.local/bin/commandem"))
+        XCTAssertEqual(checked.last, legacy)
+    }
+
+    func testPackagedCLIPrivateDemoExactOverrideStillWins() {
+        let exact = "/owned-private-demo/bin/commandem"
+        var checked: [String] = []
+        let environment = ["COMMANDEM_PRIVATE_DEMO": "1", "COMMANDEM_PRIVATE_DEMO_CLI": exact]
+        let resolved = CommandemExec.commandemBinaryPath(home: "/owned-demo-lookup-home", environment: environment, isExecutable: { path in
+            checked.append(path)
+            return true
+        })
+        XCTAssertEqual(resolved, exact)
+        XCTAssertEqual(checked, [exact], "demo isolation must precede bundled and developer candidates")
+    }
+
+    func testPackagedCLIPrivateDemoRefusalDoesNotFallThrough() {
+        var checked: [String] = []
+        let resolved = CommandemExec.commandemBinaryPath(home: "/owned-demo-lookup-home",
+            environment: ["COMMANDEM_PRIVATE_DEMO": "1"], isExecutable: { path in
+                checked.append(path)
+                return true
+            })
+        XCTAssertNil(resolved)
+        XCTAssertTrue(checked.isEmpty, "missing exact demo CLI must not select any ordinary executable")
+    }
+
+    func testPackagedCLINoExecutableCandidateStillReturnsNil() {
+        let resolved = CommandemExec.commandemBinaryPath(home: "/owned-empty-lookup-home", environment: [:], isExecutable: { _ in false })
+        XCTAssertNil(resolved)
+    }
+
     func testCaptureWithNilPath() async {
         let r = await CommandemExec.capture(commandemPath: nil, ["status"])
         XCTAssertFalse(r.ok)

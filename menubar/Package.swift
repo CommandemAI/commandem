@@ -40,7 +40,12 @@ let package = Package(
         .package(path: "vendor/CodeEditSourceEditor"),
         // The editor's language layer: SwiftTreeSitter plus licensed grammar
         // packages, every one pinned to an exact release. See LanguageSupport.
-        .package(path: "LanguageSupport")
+        .package(path: "LanguageSupport"),
+        // Sparkle 2: signed, verified auto-update for the packaged (Developer
+        // ID, non-App-Store) app. Pinned EXACT: the updater installs code, so
+        // a version change is reviewed on purpose, never picked up by a
+        // resolve. See docs/dependencies-and-migrations.md.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
     ],
     targets: [
         .target(
@@ -84,6 +89,7 @@ let package = Package(
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
                 .product(name: "CommandemLanguages", package: "LanguageSupport"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sources/CommandemMenuBar"
         ),

@@ -19,9 +19,10 @@ import Foundation
 //   - non-live, no --draft -> skipped.
 //
 // After routing, the watcher writes a content-free durable outcome receipt and
-// removes the stage. Receipt failure is logged but cannot block delivery or
-// retain a stage that would replay. A valid receipt also suppresses delivery
-// if a prior successful tick left its stage behind. Off-main by construction,
+// archives the original stage before removing it. Archive failure keeps the
+// stage live; a valid receipt suppresses delivery on the next retry. Receipt
+// failure alone does not retain a stage when archiving succeeds. If both writes
+// fail, a later tick may deliver a duplicate rather than lose the note. Off-main by construction,
 // ProgressWatch's pattern): the directory read + JSON decode + file unlink run
 // on a background Task, and only the delivery hops to the (MainActor)
 // ChatRegistry -- so the poll never touches the render path, not even a stat.
@@ -97,13 +98,13 @@ enum AnnounceWatch {
             // durable. A leftover staging file can be removed without
             // replaying the note.
             if AnnounceReceiptStore.hasValidReceipt(id: rec.id) {
-                try? fm.removeItem(at: url)
+                archiveAndRemoveStage(data, id: rec.id, at: url)
                 continue
             }
             let resolution = await MainActor.run { deliverResolved(rec) }
-            // Receipt persistence is intentionally best-effort and happens
-            // AFTER routing. A full/read-only disk must never block a live
-            // operator note or turn it into a duplicate retry.
+            // Receipt persistence remains best-effort and happens AFTER
+            // routing. A valid receipt suppresses routing while archive
+            // persistence is retried; archive failure must preserve the stage.
             do {
                 try AnnounceReceiptStore.write(
                     AnnounceReceiptStore.receipt(for: rec, resolution: resolution))
@@ -111,8 +112,20 @@ enum AnnounceWatch {
                 NSLog("commandem-announce: outcome receipt failed for %@: %@",
                       rec.id, error.localizedDescription)
             }
-            try? fm.removeItem(at: url) // routed once, including skip/expiry
+            archiveAndRemoveStage(data, id: rec.id, at: url) // includes skip/expiry
         }
+    }
+
+    /// Keep the original staged JSON (including unknown fields) before unlinking.
+    /// The archive belongs to this exact live directory, including injected stores.
+    private static func archiveAndRemoveStage(_ data: Data, id: String, at url: URL) {
+        do {
+            try AnnounceArchive.append(kind: .staged, id: id, reason: .routed, record: data,
+                directory: AnnounceArchive.directory(forLive: url.deletingLastPathComponent()))
+        } catch {
+            return // append reports a content-free named error; the stage stays live.
+        }
+        try? FileManager.default.removeItem(at: url)
     }
 
     // marked applies the operator marker. Centralized so a live send and a

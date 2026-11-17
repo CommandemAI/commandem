@@ -49,8 +49,58 @@ enum SidebarTree {
     /// a subdirectory of it) -- the same `isLaneDirPath` check Go runs.
     private static func isLaneDirPath(_ dir: String) -> Bool {
         guard !dir.isEmpty else { return false }
-        let url = URL(fileURLWithPath: dir).standardizedFileURL
-        return url.deletingLastPathComponent().lastPathComponent == workbenchDirName
+        // Go's fallback is lexical filepath cleaning. Foundation URL
+        // standardization can consult the filesystem, including from a body.
+        var parts: [Substring] = []
+        for part in dir.split(separator: "/") {
+            if part == "." { continue }
+            if part == ".." {
+                if let last = parts.last, last != ".." { parts.removeLast() }
+                else if !dir.hasPrefix("/") { parts.append(part) }
+            } else { parts.append(part) }
+        }
+        return parts.count >= 2 && parts[parts.count - 2] == workbenchDirName
+    }
+
+    /// Prepare once on project publication; render paths only read this value.
+    struct Projection: Equatable {
+        let workbenchNames: Set<String>
+        let fixtureNames: Set<String>
+        let parentByName: [String: String]
+        let counts: [String: Int]
+
+        init(_ projects: [CommandemProject]) {
+            let lanes = Set(projects.filter(SidebarTree.isWorkbench).map(\.name))
+            workbenchNames = lanes
+            fixtureNames = Set(projects.filter(SidebarTree.isFixture).map(\.name))
+            let bases = projects.filter { !lanes.contains($0.name) }.map(\.name)
+            var parents: [String: String] = [:]
+            for lane in lanes {
+                parents[lane] = bases.filter { lane.hasPrefix($0 + "-") }
+                    .max { $0.count == $1.count ? $0 > $1 : $0.count < $1.count }
+            }
+            parentByName = parents
+            if projects.contains(where: { $0.workbenchCount != nil }) {
+                var wire: [String: Int] = [:]
+                for project in projects {
+                    if let count = project.workbenchCount, count > 0 { wire[project.name] = count }
+                }
+                counts = wire
+            } else {
+                counts = parents.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+            }
+        }
+
+        func rowHidden(_ project: CommandemProject, search: String, showInfra: Bool = false,
+                       expandedParents: Set<String> = []) -> Bool {
+            if showInfra { return false }
+            let parent = parentByName[project.name]
+            guard fixtureNames.contains(project.name) || parent != nil else { return false }
+            let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+            if !query.isEmpty && project.name.lowercased().contains(query) { return false }
+            if let parent, expandedParents.contains(parent) { return false }
+            return true
+        }
     }
 
     /// The registered base project a workbench belongs under, or nil.

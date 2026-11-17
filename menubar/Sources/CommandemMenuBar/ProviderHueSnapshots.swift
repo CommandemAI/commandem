@@ -8,8 +8,8 @@ import SwiftUI
 extension Snapshot {
     static func renderProviderHueSamples(into dir: String) {
         if let request = ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_MATRIX"] {
-            guard request == "1", ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"] != "b" else {
-                FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: selected candidate A and exact matrix selector required\n".utf8))
+            guard request == "1", ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"] == nil else {
+                FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: matrix uses unchanged production context; choose sample a/b separately\n".utf8))
                 return
             }
             renderProviderHueFinalMatrix(into: dir)
@@ -17,6 +17,7 @@ extension Snapshot {
         }
         guard let candidate = ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"],
               candidate == "a" || candidate == "b" else { return }
+        let providerSeeds: ProviderSeedContext = .production // Owner chose the gradient; A/B solids are retired.
         let suite = "provider-hue-sample-" + UUID().uuidString
         guard let defaults = ScratchDefaults(suiteName: suite) else { return }
         let priorDefaults = TestPrefsOverride.active
@@ -29,12 +30,7 @@ extension Snapshot {
         ChatStylePreset.conversation.apply(to: defaults)
         defaults.set(ChatColourLevel.vivid.rawValue, forKey: TranscriptLookPrefs.colourKey)
         defaults.set(StatusPaletteStyle.standard.rawValue, forKey: StatusPalette.styleKey)
-        let seeds: [String: [String: String]] = [
-            "claude": ["light": DesignTokens.Provider.Claude.lightHex, "dark": DesignTokens.Provider.Claude.darkHex],
-            "codex": ["light": DesignTokens.Provider.Codex.lightHex, "dark": DesignTokens.Provider.Codex.darkHex],
-            "gemini": ["light": DesignTokens.Provider.Gemini.lightHex, "dark": DesignTokens.Provider.Gemini.darkHex],
-            "other": ["light": DesignTokens.Provider.Other.lightHex, "dark": DesignTokens.Provider.Other.darkHex],
-        ]
+        let seeds = ProviderHueSampleFixture.seeds(context: providerSeeds)
         if let data = try? JSONSerialization.data(withJSONObject: seeds, options: [.sortedKeys]) {
             try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("provider-hue-sample-" + candidate + "-compiled-seeds.json"))
         }
@@ -44,7 +40,7 @@ extension Snapshot {
         for dark in [false, true] {
             let measurementURL = URL(fileURLWithPath: dir).appendingPathComponent("provider-hue-sample-" + candidate + (dark ? "-dark" : "-light") + "-measurements.json")
             do {
-                let record = try ProviderHueMeasurement.measure(dark: dark)
+                let record = try ProviderHueMeasurement.measure(dark: dark, providerSeeds: providerSeeds)
                 let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
                 try data.write(to: measurementURL, options: .withoutOverwriting)
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: measurementURL.path)
@@ -55,8 +51,8 @@ extension Snapshot {
                 return // Do not let an unadmitted measurement look like a qualified pair of samples.
             }
             shot("provider-hues-\(candidate)-\(dark ? "dark" : "light")", into: dir,
-                 size: CGSize(width: 1120, height: 1160)) {
-                ProviderHueComponentSheet(candidate: candidate, dark: dark)
+                 size: CGSize(width: 1120, height: 1680)) {
+                ProviderHueComponentSheet(candidate: candidate, dark: dark, providerSeeds: providerSeeds)
                     .defaultAppStorage(defaults)
                     .preferredColorScheme(dark ? .dark : .light)
             }
@@ -67,30 +63,74 @@ extension Snapshot {
 private struct ProviderHueComponentSheet: View {
     let candidate: String
     let dark: Bool
+    let providerSeeds: ProviderSeedContext
     private var palette: TranscriptPalette {
-        .init(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil))
+        .init(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil, providerSeeds: providerSeeds))
     }
     private let days = ProviderHueSampleFixture.days
     private let messages = ProviderHueSampleFixture.messages
     var body: some View {
-        let agents = ["claude", "codex", "gemini", "other"]
+        let agents = ProviderHueMeasurement.identities
         let look = ProviderHueSampleFixture.look
         VStack(alignment: .leading, spacing: 14) {
-            Text("Provider identity sample \(candidate.uppercased()) · Vivid · \(dark ? "dark" : "light")")
+            Text("Provider identity: smooth Gemini gradient · Vivid · \(dark ? "dark" : "light")")
                 .font(.title2.bold())
             Text("Synthetic component fixtures. No provider usage or assembled-window claim.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Actual native chips, selected and unselected").font(.headline)
-            ForEach(0..<4, id: \.self) { selected in
-                ProviderHueNativeStrip(selected: selected, dark: dark).frame(height: 36)
+            ForEach(0..<agents.count, id: \.self) { selected in
+                ProviderHueNativeStrip(selected: selected, dark: dark, providerSeeds: providerSeeds).frame(height: 36)
             }
+            Text("Provider labels and fills beside both neighbours").font(.headline)
             HStack(spacing: 20) {
-                Text(ChatAgentPrefs.label("claude") + " identity").foregroundStyle(Color(nsColor: palette.color(.agentClaude)))
+                ForEach(["gemini", "antigravity", "copilot"], id: \.self) { id in
+                    Text(UsageFormat.agent(id)).foregroundStyle(ProviderIdentityPalette.textFill(id, dark: dark,
+                        level: .vivid, background: palette.background,
+                        normal: Color(nsColor: palette.color(palette.agent(named: id)))).style)
+                }
+            }.font(.body.bold())
+            HStack(spacing: 20) {
+                ForEach(["gemini", "antigravity", "copilot"], id: \.self) { id in
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(ProviderIdentityPalette.fill(id, dark: dark, level: .vivid,
+                                background: palette.background).style).frame(width: 14, height: 14)
+                        Text(UsageFormat.agent(id)).foregroundStyle(ProviderIdentityPalette.textFill(id, dark: dark,
+                        level: .vivid, background: palette.background,
+                        normal: Color(nsColor: palette.color(palette.agent(named: id)))).style)
+                    }
+                }
+            }.font(.caption)
+            Text("Gemini uses a continuous blue-red-yellow-green gradient. Document ink and system-menu single ink use fitted Google blue.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 20) {
+                Text("Codex identity").foregroundStyle(Color(nsColor: palette.color(.agentCodex)))
                 Text("Approve").foregroundStyle(Color(nsColor: palette.color(.warn)))
                 Text("Failed").foregroundStyle(Color(nsColor: palette.color(.bad)))
-                Text("Gemini identity").foregroundStyle(Color(nsColor: palette.color(.agentGemini)))
-                Text("Passed (fixture label)").foregroundStyle(Color(nsColor: palette.color(.good)))
+                Text("Passed").foregroundStyle(Color(nsColor: palette.color(.good)))
+                Text("App accent (purple fixture)").foregroundStyle(Color(nsColor: palette.color(.you)))
             }.font(.body.bold())
+            let verified = OverviewAppearance(palette: palette, level: .vivid)
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 2).fill(verified.state(.good)).frame(width: 14, height: 14)
+                Text("Verified chart: actual OverviewAppearance.state(.good)").foregroundStyle(verified.state(.good))
+            }
+            .font(.caption.bold()).padding(8).background(Color(nsColor: verified.card), in: RoundedRectangle(cornerRadius: 6))
+            Text("Actual shared SwiftUI glyphs and note avatars").font(.headline)
+            HStack(spacing: 24) {
+                ForEach(agents, id: \.self) { id in
+                    VStack(spacing: 6) {
+                        AgentIcon(agentIdentifier: id == "other" ? "acp:fixture" : id, size: 24, background: palette.background)
+                        HStack(spacing: 5) {
+                            Image(nsImage: OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: id), px: 30,
+                                level: look.colour, providerSeeds: providerSeeds))
+                            Image(nsImage: OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: id, roleID: "developer"), px: 30,
+                                level: look.colour, providerSeeds: providerSeeds))
+                        }
+                        Text(id).font(.caption)
+                    }
+                }
+            }
             Text("Actual document and note projection").font(.headline)
             TranscriptDocView(messages: messages, fontSizeName: "100", fontDesignName: "System", newMarker: nil)
                 .environment(\.chatAgentName, ChatAgentPrefs.label("claude"))
@@ -116,17 +156,20 @@ private struct ProviderHueComponentSheet: View {
             Spacer(minLength: 0)
         }
         .padding(24)
-        .frame(width: 1120, height: 1160, alignment: .topLeading)
+        .frame(width: 1120, height: 1680, alignment: .topLeading)
         .background(Color(nsColor: palette.background))
+        .environment(\.transcriptPalette, palette)
+        .environment(\.transcriptLook, look)
     }
 }
 
 private struct ProviderHueNativeStrip: NSViewRepresentable {
     let selected: Int
     let dark: Bool
+    let providerSeeds: ProviderSeedContext
     func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
     func updateNSView(_ view: ChatTabBarContainerView, context: Context) {
-        ProviderHueSampleFixture.apply(view, selected: selected, dark: dark)
+        ProviderHueSampleFixture.apply(view, selected: selected, dark: dark, providerSeeds: providerSeeds)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 1072, height: 36)
@@ -139,7 +182,7 @@ private enum ProviderHueSampleFixture {
     static let days: [UsageChartDay] = (1...3).map { day in
         UsageChartDay(key: "2026-11-0\(day)", label: "Nov \(day)",
             perAgent: ["claude": Int64(day * 1400), "codex": Int64((4 - day) * 1200),
-                       "gemini": 2100, "other": 600], cacheRead: 0)
+                       "gemini": 2100, "antigravity": 900, "copilot": 800, "other": 600], cacheRead: 0)
     }
     static let messages: [CommandemChat.ChatMessage] = {
         var assistant = CommandemChat.ChatMessage(role: "assistant", text:
@@ -160,18 +203,27 @@ private enum ProviderHueSampleFixture {
             agentFillRaw: values.agentFill, measure: values.measure, columnRaw: values.column,
             colourRaw: ChatColourLevel.vivid.rawValue)
     }
-    static func apply(_ view: ChatTabBarContainerView, selected: Int, dark: Bool) {
+    static func seeds(context: ProviderSeedContext) -> [String: [String: String]] {
+        Dictionary(uniqueKeysWithValues: ProviderIdentityPalette.Identity.allCases.map { identity in
+            (identity.rawValue, ["light": ProviderIdentityPalette.solidHex(identity, dark: false, context: context) ?? "untinted",
+                                 "dark": ProviderIdentityPalette.solidHex(identity, dark: true, context: context) ?? "untinted"])
+        })
+    }
+    static func apply(_ view: ChatTabBarContainerView, selected: Int, dark: Bool,
+                      providerSeeds: ProviderSeedContext = .production) {
         let items: [ChatTabStrip.Item] = [
             .init(id: 0, title: ChatAgentPrefs.label("claude"), agent: "claude", busy: true, needsYou: true),
             .init(id: 1, title: "Codex", agent: "codex", busy: true),
             .init(id: 2, title: "Gemini CLI", agent: "gemini", busy: false),
-            .init(id: 3, title: "Custom", agent: "acp:fixture", busy: false),
+            .init(id: 3, title: "Antigravity", agent: "antigravity", busy: false),
+            .init(id: 4, title: "GitHub Copilot", agent: "copilot", busy: false),
+            .init(id: 5, title: "Custom", agent: "acp:fixture", busy: false),
         ]
         view.apply(items: items, selected: selected, paneKey: "provider-hue-fixture-\(selected)",
             accent: .systemPurple, style: .glass, dark: dark, canStartDrag: false,
             onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
             onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil },
-            iconsOnly: false, colourLevel: .vivid, statusStyle: .standard)
+            iconsOnly: false, colourLevel: .vivid, statusStyle: .standard, providerSeeds: providerSeeds)
     }
 }
 
@@ -180,7 +232,7 @@ private enum ProviderHueSampleFixture {
 @MainActor
 enum ProviderHueMeasurement {
     enum Invalid: Error { case inputs, nativeAdmission, image, sample, document }
-    static let identities = ["claude", "codex", "gemini", "other"]
+    static let identities = ["claude", "codex", "gemini", "antigravity", "copilot", "other"]
     private static let references = ["warning", "failure", "success", "disabled"]
     private final class Window: NSWindow {
         override var canBecomeKey: Bool { false }
@@ -228,7 +280,7 @@ enum ProviderHueMeasurement {
         }
         return centre
     }
-    private static func native(dark: Bool, ground: NSColor) throws -> [[String: Any]] {
+    private static func native(dark: Bool, ground: NSColor, providerSeeds: ProviderSeedContext) throws -> [[String: Any]] {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 1072, height: 72))
         root.wantsLayer = true; root.layer?.backgroundColor = ground.cgColor
         let container = ChatTabBarContainerView()
@@ -246,13 +298,13 @@ enum ProviderHueMeasurement {
         window.contentView = root; window.setIsVisible(true)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         var rows: [[String: Any]] = []
-        for selected in 0..<4 {
-            ProviderHueSampleFixture.apply(container, selected: selected, dark: dark)
+        for selected in 0..<identities.count {
+            ProviderHueSampleFixture.apply(container, selected: selected, dark: dark, providerSeeds: providerSeeds)
             let deadline = ContinuousClock.now.advanced(by: .seconds(2))
             var admitted = false
             repeat {
                 root.layoutSubtreeIfNeeded(); window.displayIfNeeded()
-                if (0..<4).allSatisfy({ container.bar.chipView(for: $0).map { $0.bounds.width > 10 && $0.bounds.height > 10 } ?? false }) {
+                if (0..<identities.count).allSatisfy({ container.bar.chipView(for: $0).map { $0.bounds.width > 10 && $0.bounds.height > 10 } ?? false }) {
                     admitted = true; break
                 }
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
@@ -268,22 +320,37 @@ enum ProviderHueMeasurement {
             let solver = ChromePalette.resolve(theme: ThemeStore.current, dark: dark,
                 accessibility: .init(reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
                                      increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast))
-            for id in 0..<4 {
+            for id in 0..<identities.count {
                 guard let chip = container.bar.chipView(for: id),
                       let identity = chip.subviews.compactMap({ $0 as? NSImageView }).first(where: { $0.image === chip.identityImageForTesting }),
-                      !identity.isHidden, let tint = identity.contentTintColor,
+                      !identity.isHidden, let identityImage = identity.image,
                       let fillCG = chip.layer?.backgroundColor, let fill = NSColor(cgColor: fillCG) else { throw Invalid.nativeAdmission }
                 let point = chip.convert(NSPoint(x: identity.frame.midX, y: 2.5), to: root)
                 let actualGround = try sample(image, point: point, in: root)
-                let painted = TranscriptContrast.blend(tint, over: actualGround, alpha: tint.alphaComponent * identity.alphaValue)
+                let tint = identity.contentTintColor
+                let isGradient = identities[id] == "gemini"
+                guard (isGradient ? (!identityImage.isTemplate && tint == nil) : (identityImage.isTemplate && tint != nil))
+                else { throw Invalid.nativeAdmission }
                 let solverGround = TranscriptContrast.blend(fill, over: solver.ground, alpha: fill.alphaComponent)
-                let solverInk = TranscriptContrast.blend(tint, over: solverGround, alpha: tint.alphaComponent * identity.alphaValue)
+                let ownedContrast = tint.map { ink in
+                    Double(TranscriptContrast.ratio(TranscriptContrast.blend(ink, over: actualGround,
+                        alpha: ink.alphaComponent * identity.alphaValue), actualGround))
+                }
+                let solverContrast = tint.map { ink in
+                    Double(TranscriptContrast.ratio(TranscriptContrast.blend(ink, over: solverGround,
+                        alpha: ink.alphaComponent * identity.alphaValue), solverGround))
+                }
                 let badge = chip.subviews.compactMap { $0 as? NativeIconStatusBadge }.first
                 let badgeFill = badge?.fillColorForTesting.flatMap { NSColor(cgColor: $0) }
                 let trackLayer = track.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
                 rows.append([
                     "identity": identities[id], "provider_input": chip.item.agent, "selected_identity": identities[selected], "selected": selected == id,
-                    "actual_identity_tint_rgba": channels(tint), "actual_identity_alpha": Double(identity.alphaValue),
+                    "actual_identity_tint_rgba": tint.map(channels) as Any? ?? NSNull(),
+                    "actual_identity_image_is_template": identityImage.isTemplate,
+                    "actual_identity_paint": isGradient ? "cached_gradient_image" : "template_tint",
+                    "glyph_representation": identities[id] == "copilot" ? "CP text monogram; no official mark claimed" : "existing cached provider outline or fallback",
+                    "gradient_pixel_hues_qualified": false,
+                    "actual_identity_alpha": Double(identity.alphaValue),
                     "actual_chip_layer_fill_rgba": channels(fill),
                     "actual_track_root_layer_rgba": trackLayer.map(channels) as Any? ?? NSNull(),
                     "solver_track_ground_rgba": channels(solver.ground), "solver_is_opaque": solver.opaque,
@@ -291,8 +358,8 @@ enum ProviderHueMeasurement {
                     "owned_cache_display_ground_rgba": channels(actualGround),
                     "owned_ground_sample_point": [Double(point.x), Double(point.y)],
                     "owned_ground_sample_basis": "3x3 blank chip interior below the actual identity frame; no screen pixels",
-                    "glyph_contrast_on_owned_sample": Double(TranscriptContrast.ratio(painted, actualGround)),
-                    "glyph_contrast_on_solver_ground": Double(TranscriptContrast.ratio(solverInk, solverGround)),
+                    "glyph_contrast_on_owned_sample": ownedContrast as Any? ?? NSNull(),
+                    "glyph_contrast_on_solver_ground": solverContrast as Any? ?? NSNull(),
                     "actual_badge_visible": chip.workingIndicatorVisibleForTesting,
                     "actual_badge_fill_rgba": badgeFill.map(channels) as Any? ?? NSNull(),
                     "badge_policy": "Vivid badges use shared status signal colours under the standard status palette; actual fill recorded",
@@ -300,16 +367,16 @@ enum ProviderHueMeasurement {
                 ])
             }
         }
-        guard rows.count == 16 else { throw Invalid.nativeAdmission }
+        guard rows.count == identities.count * identities.count else { throw Invalid.nativeAdmission }
         return rows
     }
-    static func measure(dark: Bool) throws -> [String: Any] {
+    static func measure(dark: Bool, providerSeeds: ProviderSeedContext = .production) throws -> [String: Any] {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         var result: Result<[String: Any], Error>!
-        appearance.performAsCurrentDrawingAppearance { result = Result { try measureCurrentAppearance(dark: dark) } }
+        appearance.performAsCurrentDrawingAppearance { result = Result { try measureCurrentAppearance(dark: dark, providerSeeds: providerSeeds) } }
         return try result.get()
     }
-    private static func measureCurrentAppearance(dark: Bool) throws -> [String: Any] {
+    private static func measureCurrentAppearance(dark: Bool, providerSeeds: ProviderSeedContext) throws -> [String: Any] {
         // A nil verification override alone does not disable a loaded theme.
         // Refuse caller contamination instead of measuring an invented ground.
         if case .some = ThemeStore.current { throw Invalid.inputs }
@@ -319,7 +386,7 @@ enum ProviderHueMeasurement {
         for (index, id) in identities.enumerated() {
             let label = id == "other" ? "Custom" : ChatAgentPrefs.label(id)
             var style = TranscriptDoc.Style.chat(fontSizeName: "100", designName: "System", bubbleName: "Blue",
-                agentName: label, look: ProviderHueSampleFixture.look, dark: dark, accentName: "system", foldSteps: true)
+                agentName: label, look: ProviderHueSampleFixture.look, dark: dark, accentName: "system", foldSteps: true, providerSeeds: providerSeeds)
             style.showSender = true; style.showStamp = false
             var message = CommandemChat.ChatMessage(role: "assistant", text: "WARNING FAILED PASSED")
             message.id = UUID(uuidString: "0A60477F-0000-4000-8000-00000000001\(index)")!
@@ -338,20 +405,22 @@ enum ProviderHueMeasurement {
                       let decoration = document.attribute(TranscriptDoc.bubbleAttr, at: range.location, effectiveRange: nil) as? BubbleDecoration else { throw Invalid.document }
                 let bodyGround: NSColor
                 if decoration.treatment == .soft {
-                    bodyGround = TranscriptContrast.blend(decoration.fill, over: pane, alpha: TranscriptRowLook.softAgentAlpha)
+                    bodyGround = decoration.providerGradient?.paintsWash == true
+                        ? ProviderIdentityPalette.contrastGround(on: pane, fillOpacity: TranscriptRowLook.softAgentAlpha)
+                        : TranscriptContrast.blend(decoration.fill, over: pane, alpha: TranscriptRowLook.softAgentAlpha)
                 } else if decoration.fill.alphaComponent == 0 { bodyGround = pane }
                 else { throw Invalid.document } // Never guess another decoration's paint model.
                 references[name] = colour
                 statusRows.append(["word": word, "actual_builder_ink_rgba": channels(colour),
                     "body_ground_from_actual_decoration_rgba": channels(bodyGround),
-                    "ground_basis": "actual builder BubbleDecoration + the production softAgentAlpha draw constant",
+                    "ground_basis": "actual builder BubbleDecoration + production softAgentAlpha; least favourable gradient composite where present",
                     "contrast_on_body_ground": Double(TranscriptContrast.ratio(colour, bodyGround)),
                     "contrast_on_pane_ground": Double(TranscriptContrast.ratio(colour, pane))])
             }
             rows.append(["identity": id, "actual_header_ink_rgba": channels(ink), "pane_ground_rgba": channels(pane),
                 "header_contrast": Double(TranscriptContrast.ratio(ink, pane)), "actual_builder_status_words": statusRows])
         }
-        guard let ground = commonGround, rows.count == 4 else { throw Invalid.document }
+        guard let ground = commonGround, rows.count == identities.count else { throw Invalid.document }
         references["disabled"] = disabledReference(on: ground)
         let actual = try finiteCollisions(inks: inks, references: references)
         // Independently supplied equality controls. The production palette and
@@ -361,12 +430,55 @@ enum ProviderHueMeasurement {
         for (identity, reference) in controlPairs { control[identity] = references[reference]! }
         let rejected = try finiteCollisions(inks: control, references: references)
         guard controlPairs.allSatisfy({ rejected.contains($0.0 + "=" + $0.1) }) else { throw Invalid.inputs }
+        let comparisonPalette = TranscriptPalette(.init(dark: dark, accent: .systemPurple,
+            status: .standard, theme: nil, providerSeeds: providerSeeds))
+        let overview = OverviewAppearance(palette: comparisonPalette, level: .vivid)
+        let verifiedInk = NSColor(overview.state(.good))
+        let solidRows: [[String: Any]] = identities.compactMap { name in
+            guard let identity = ProviderIdentityPalette.Identity(rawValue: name),
+                  let source = ProviderIdentityPalette.solidSeed(identity, dark: dark, context: providerSeeds) else { return nil }
+            let fitted = comparisonPalette.color(comparisonPalette.agent(named: name))
+            var row: [String: Any] = ["identity": name, "source_rgba": channels(source), "fitted_text_rgba": channels(fitted),
+                    "text_ground_rgba": channels(comparisonPalette.background),
+                    "text_contrast": Double(TranscriptContrast.ratio(fitted, comparisonPalette.background)),
+                    "ordered_fill_stops_are_separate": name == "gemini"]
+            let fill = ProviderIdentityPalette.fill(name, dark: dark, level: .vivid,
+                context: providerSeeds, background: comparisonPalette.background)
+            switch fill {
+            case let .solid(value):
+                let color = NSColor(value)
+                row["fitted_fill_rgba"] = channels(color)
+                row["fill_contrast_on_pane"] = Double(TranscriptContrast.ratio(color, comparisonPalette.background))
+            case let .gradient(value):
+                row["fitted_fill_stops_rgba"] = value.stops.map { channels(NSColor($0.color)) }
+                row["fill_stop_contrasts_on_pane"] = value.stops.map {
+                    Double(TranscriptContrast.ratio(NSColor($0.color), comparisonPalette.background))
+                }
+            case .neutral: break
+            }
+            return row
+        }
         return ["schema_version": 1, "result": "measured", "appearance": dark ? "dark" : "light",
             "claim": "actual owned native tint/layer/raster samples and actual document builder attributes; no assembled window",
-            "actual_native_rows": try native(dark: dark, ground: ground), "actual_document_rows": rows,
+            "provider_seed_context": providerSeeds.rawValue,
+            "effective_provider_seeds": ProviderHueSampleFixture.seeds(context: providerSeeds),
+            "gemini_gradient_stops": DesignTokens.ProviderGradient.Gemini.stopHexes,
+            "gemini_production_identity": "smooth left-to-right gradient; Google blue only on single-ink surfaces",
+            "actual_native_rows": try native(dark: dark, ground: ground, providerSeeds: providerSeeds), "actual_document_rows": rows,
             "candidate_collisions": actual, "independent_control_collisions": rejected,
             "comparison_policy": "finite provider/reference pairs; equality of rounded8-bit sRGB channels only, not perceptual certification",
             "reference_rgba": references.mapValues(channels),
+            "single_ink_fallback_measurements": solidRows,
+            "additional_reference_inks": [
+                "verified_chart_rgba": channels(verifiedInk),
+                "verified_chart_ground_rgba": channels(overview.card),
+                "verified_chart_contrast": Double(TranscriptContrast.ratio(verifiedInk, overview.card)),
+                "verified_chart_source": "OverviewRunsCard.color(.verified) delegates to OverviewAppearance.state(.good)",
+                "app_accent_source_rgba": channels(.systemPurple),
+                "app_accent_fitted_text_rgba": channels(comparisonPalette.color(.you)),
+                "app_accent_ground_rgba": channels(comparisonPalette.background),
+                "app_accent_policy": "explicit purple fixture; no owner preference read or current-owner-accent claim"
+            ],
             "native_badge_policy": "shared IconStatusBadgeSignal and NativeIconStatusColours; standard status palette; actual fill recorded",
             "native_badge_status_hues_qualified": false]
     }
@@ -399,18 +511,15 @@ extension Snapshot {
         let priorDefaults = TestPrefsOverride.active
         ThemeStore.verificationOverride = nil
         defer { ThemeStore.verificationOverride = priorTheme; TestPrefsOverride.active = priorDefaults }
-        let seeds: [String: [String: String]] = [
-            "claude": ["light": DesignTokens.Provider.Claude.lightHex, "dark": DesignTokens.Provider.Claude.darkHex],
-            "codex": ["light": DesignTokens.Provider.Codex.lightHex, "dark": DesignTokens.Provider.Codex.darkHex],
-            "gemini": ["light": DesignTokens.Provider.Gemini.lightHex, "dark": DesignTokens.Provider.Gemini.darkHex],
-            "other": ["light": DesignTokens.Provider.Other.lightHex, "dark": DesignTokens.Provider.Other.darkHex],
-        ]
+        let seeds = ProviderHueSampleFixture.seeds(context: .production)
         // Independent receiving contract, not another production hue table.
         guard seeds == ["claude": ["light": "9F5034", "dark": "D89573"],
-                        "codex": ["light": "4B4B4B", "dark": "BFBFBF"],
-                        "gemini": ["light": "1BAF7A", "dark": "199E70"],
-                        "other": ["light": "A6A49E", "dark": "6B6963"]] else {
-            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: compiled seeds do not match selected A plus pending measured Other pair\n".utf8))
+                        "codex": ["light": "10A37F", "dark": "10A37F"],
+                        "gemini": ["light": "4285F4", "dark": "4285F4"],
+                        "antigravity": ["light": "537FC4", "dark": "537FC4"],
+                        "copilot": ["light": "8534F3", "dark": "8534F3"],
+                        "other": ["light": "untinted", "dark": "untinted"]] else {
+            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: compiled seeds do not match settled provider contract and Google-blue single-ink fallback\n".utf8))
             return
         }
         for level in ChatColourLevel.allCases {
@@ -462,7 +571,7 @@ extension Snapshot {
             }
         }
         let data: [String: Any] = [
-            "schema_version": 1, "result": "registered_inputs_only_not_a_render_verdict", "candidate": "a",
+            "schema_version": 1, "result": "registered_inputs_only_not_a_render_verdict", "candidate": "production_gemini_gradient_blue_fallback",
             "compiled_provider_seeds": seeds, "fixture_messages": fixture,
             "document_level_delivery": deliveredDocumentLevels,
             "off_document_policy": "Legacy typed renderer input only; selectable chat levels are Calm, Balanced and Vivid. Stored Off still normalizes to the chat default.",
@@ -470,7 +579,11 @@ extension Snapshot {
             "images": ProviderHueFinalMatrixCatalog.entries.map { ["name": $0.name, "logical_width": $0.width, "logical_height": $0.height] },
             "reuse": "56 badge-sidebar/badge-tabs component images from the SAME source/binary, captured separately",
             "native_status_prerequisite": "shared standard status rule and actual native receiving cohort green; old purple dots are not accepted",
-            "usage_graph_policy": "Core provider colours are invariant at all selected levels, including Off. No optional neutral ladder is claimed.",
+            "usage_graph_policy": "Off is monochrome; Gemini fills and SwiftUI labels use the continuous left-to-right blue-red-yellow-green gradient. Text fits at 4.6:1, marks at 3:1 on their actual known grounds.",
+            "single_ink_fallbacks": ["attributed transcript text", "1px timeline hairlines", "system-menu single ink"],
+            "decorative_wash_policy": "Translucent card washes keep existing low alpha; their final contrast is not claimed as a 3:1 identity mark. Opaque rails fit against their composite grounds.",
+            "gradient_direction": "left-to-right on every surface, including each narrow rail's own bounds",
+            "readout_ground": "Gemini hover labels use the same explicit provider host ground within the unchanged panel bounds; other readouts retain regularMaterial",
             "claim": "Actual synthetic component renderers; not an assembled window, provider verification or visual acceptance",
         ]
         do {
@@ -528,11 +641,11 @@ private struct ProviderHueFinalDocumentSheet: View {
 private struct ProviderHueFinalUsageSheet: View {
     let level: ChatColourLevel
     let dark: Bool
-    private let agents = ["claude", "codex", "gemini", "other"]
+    private let agents = ProviderHueMeasurement.identities
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Actual Usage and Session Graph · selected level \(level.rawValue.capitalized) · \(dark ? "dark" : "light")").font(.headline)
-            Text("Core behavior is invariant at every selected colour level, including Off. No neutral chart/graph ladder is included.")
+            Text("Off is monochrome. Other levels share provider fills; Gemini uses the ordered four-colour gradient.")
                 .font(.caption).foregroundStyle(.secondary)
             UsageLegend(agents: agents)
             HStack(alignment: .top, spacing: 24) {
@@ -551,6 +664,8 @@ private struct ProviderHueFinalUsageSheet: View {
         }
         .padding(24).frame(width: 1120, height: 520, alignment: .topLeading)
         .background(Color(nsColor: TranscriptPalette(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil)).background))
+        .environment(\.transcriptLook, ProviderIdentityPalette.look(level: level))
+        .environment(\.transcriptPalette, TranscriptPalette(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil)))
     }
 }
 

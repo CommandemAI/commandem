@@ -17999,6 +17999,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16 owner: Dock icon still not updating with activity. Convicted from mood_updates.log: the paint pipeline works (each body-onchange is followed by dock applied-*); the mood is pinned at failed(1) by one research-fixture project whose agent phase is permanently failed. standingBearMood (PolarBear.swift:104) ranks any failed phase above approvals, attention, waiting and working with no expiry; 44 log lines, working 0. Ruling for batch 28: failed drives the face only while agent.updated_at is under 10 minutes old; order approvals, waitingInput, fresh failure, working, attention, proud, quiet; 15 s re-evaluation; badge counts unchanged. RED reproduced by the Codex side lane; fix private in batch 28. Not yet verified in the installed app (needs a mood=working line during real work)."
     at = "2026-11-16T18:13:45Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:11Z"
+
 [[mission]]
   id = "m-3a1095a4"
   design = "docs/design-p2-private-demo-cli.md"
@@ -27635,6 +27639,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16 owner screenshot: one-step Thinking groups show a bar through the dot. Cause: the hairline case in ChatTranscriptDoc.swift filled the whole step block regardless of step count. Private on agent/claude-1-timeline-hairline: 6b586ecca (no line for one step; first dot centre to last dot centre; ends at the last dot when its text wraps) and 1328258c8 (line x from laid-out dot centres, device-pixel snapping). TimelineLineGeometryTests 6/6 after RED; the 2x dark render was viewed by the coordinator. Not checked in the assembled window."
     at = "2026-11-16T18:13:47Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:13Z"
+
 [[mission]]
   id = "m-2bf4cdbf"
   title = "Archived failure summary for the inbox"
@@ -28337,16 +28345,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-16: owner asked for GUI support. The app account screen excluded Antigravity (AgentAccountProfiles.supportedProviders). Private on agent/claude-5-agy-accounts-ui: 7b09db5f0 (add, list, select, sign in via the existing Start sign-in button, remove; caveat that sign-in separation is unverified), 51f1d5d26 (Antigravity before Gemini CLI in the default order; saved order untouched), 033d12d6f (model catalogue kept apart per account with a launch-bound ticket; RED 3/3 with a fake CLI). Chat spawn honours the named account (cmd/commandem/chat.go:171-186). Offered to batch 28. Unverified: a real second sign-in and credential separation."
     at = "2026-11-16T18:13:46Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:12Z"
+
 [[mission]]
   id = "m-bbf60f88"
   title = "Bound hook concurrency while the owner uses the app"
-  status = "now"
+  status = "done"
   note = "Owner-approved tooling unit before sidebar work. Evidence: batch 27 ordinary push ran go test -timeout 30m ./... with no -p cap or GOFLAGS/GOMAXPROCS override; private qualification used -p 4. Default hook package parallelism to 4 with an explicit quiet-machine environment override; check commit Go/Swift load paths and preserve failure behavior and tested-tree recording. Audit retained hook windows against the named weekend HANGs; no recorded completed overlap was found and untimed phases remain unknown, so do not claim retrospective causation. RED first through owned fake Go/Swift entrypoints; no real provider or owner support state. Update docs/dev-workflow.md and keep all tests/builds serial."
   issue = 0
 
   [[mission.comment]]
     text = "Existing-entry controls RED on unchanged source (10 failing, 3 healthy methods). Treatment passes all13matching; pure6, Swift fake17 and complete receipt56 compatibility tests pass. Plain capped build/vet/full Go:10911 passed74skipped0failed, no new App HANG. One exact owned stress-fixture sleep was kernel birth/cwd/group verified and terminated after raw test exit0; six older sleeps untouched. Fixture cleanup stays separate. Independent source reviews found no blocker; timing evidence finds no retained completed-hook overlap with supplied HANG windows, untimed phases unknown. Normal commit, admission and ordinary push remain pending."
     at = "2026-11-16T10:36:48Z"
+
+  [[mission.comment]]
+    text = "Delivered and ordinarily pushed at c1cc0afc2. Direct origin/main match; actual pushGo argv-p4, automatic tested-tree memo, rebuilt App stamp and persistent signature verified; unchanged CLI21599 input receipt valid. Own lease released, no installer or owner relaunch. Raw private/full push fixture residuals each owned one stress sleep and exact cleanup retained; six older processes preserved. No newAppHANG during gates/push. Durable archive hook-cap-c1cc0afc2."
+    at = "2026-11-16T10:52:32Z"
 
 [[mission]]
   id = "m-35767681"
@@ -28369,6 +28385,143 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-16 owner decision: Gemini is not a solid. Owner: the Gemini logo uses a smooth gradient blending blue, red, yellow and green. Ruling: smooth gradient on every fill, stroke and SwiftUI text we draw; single-ink surfaces (transcript document ink, 1 px lines, system menus) fall back to Google blue #4285F4 fitted; the violet candidate is dropped; text stops meet 4.6, fills 3:1. The Codex side lane also found its old raster assay read sRGB as Generic RGB and convicted a selected-dark contrast gap (repaired privately). Previews of every Gemini surface are owed before batch 28 gates."
     at = "2026-11-16T18:13:46Z"
+
+  [[mission.comment]]
+    text = "2026-11-16: shipped in batch 28 (d2a36aefc, pushed and installed 21:19 Eastern). Gates: full Go 10,940 passed, 74 accepted skips, 0 failed; native boundary 141/0/0; full Swift 7,921 passed with 7 stale expectations corrected under a narrow correction gate (36 focused, 18 relaunch, all passed); mandatory snapshot passed. Not yet verified in the owner's relaunched window."
+    at = "2026-11-17T02:30:13Z"
+
+[[mission]]
+  id = "m-894ebd8b"
+  title = "Keep sidebar state through stream outages and finish reliable composer presentation"
+  status = "now"
+  note = "Owner-critical: reconnecting sidebar appeared to lose projects while registry/CLI were intact. Source leads: byte liveness stamped on main actor, no TERM escalation, cached/incomplete snapshots can replace admitted projects and global fanout timeout injects errors on all rows; incident trigger unconvicted, instrument it content-free. RED real mixed-section snapshot/cached overwrite and finite fake-child controls, retain cold-cache/fresh-empty/genuine-error opposites. Add owned attempt/reconnect reasons, last-known sections and stable out-of-date time; validate delayed-main and TERM/pipe-EOF lifetime before changes. Same app unit: live-in-process catalogue outranks disk regardless timestamps, reject future disk; Claude Latest/Pinned unique menu rows and stored-value selection; approved shared five-provider hues/gradient/Off with Gemini smooth blue-red-yellow-green gradient on fills, strokes and SwiftUI text; fitted Google blue only for single-ink surfaces. Full Go/native/preflight/fullSwift/snapshot/Release gates serialized capped, app HANG/load watch; exact source/files reported before edits."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner now requires one large batch28 gate set/install: each unit private RED/GREEN/focused/commit, then sidebar reconnect/resilience, cacheprecedence, groupedClaude menu, 5-provider hues/Gemini gradient, usage-limit banner, note-card header, plus readySonnetSwiftbundlelookup/archive/old-name units. Add releaseblocker canonical bundledCLI lookup Contents/Helpers/commandem before external candidates; 4resolversdelegate, dev/demo behavior pinned. New read-only hangreport /tmp/app-hangs/FINDINGS.md supports but doesnotconvict saturation; 347messagechat/streamsnapshotnotimplicated. Instrument HANG evenSTARVED with boundedtop/waitclassification; reuseISOformatters overviewmodel/footer/commits; move SidebarTree isWorkbench URL/lstat offrender toderivedrowmetadata. NamedAnnounce scan/archiving, Codexusage and stressfixture cleanup now belongcoordinatorSonnetlanes, no duplicateedits here. Model/cache firstnative14pass5semanticRED1clockinvalid; one-shot2ms sameprocessbarrier restoresvalidlaterRED. Sidebar first9parents invalidprivateHOMEaliasstringguard, nowstrictPOSIX/devinode/lstat same-owned/tmpalias pendingprobe. Providerdata4RED1healthy; generateddata+packagegreen. Nativefocusedmatching currentlycompiling withjobs4 andHANG/loadwatch."
+    at = "2026-11-16T11:25:27Z"
+
+  [[mission.comment]]
+    text = "Private checkpoint: model/cache treatment now passes36focused methods including publication/no-closed-menu-work, timestamp-only no-publication, literal Other-model-ID collision and actual stored selection; final8component PNGs produced, prior8visuallyinspected and comparison recorded. Initialclocktie and sidebarlaunchadmission invalidsamples remainretained; fixedwith2ms one-processbarrier/strictprivateinode aliasguards, not relabelled. Sidebaractual6semanticRED3healthy1namedhelper skip nowconvicts cache/unknown replacement and missingstale/exitcontext; bundledlookupactual2RED5healthy. No production sidebar/lookup appliedyet. ProviderGo data/generator16tests pass, Swift consumers/contrast/Off and Gemini solidchoice stillpending. Allworkstaysprivate foronebatch28gate/install."
+    at = "2026-11-16T12:25:58Z"
+
+  [[mission.comment]]
+    text = "Private batch28 progress: exact reviewed dependencies assembled at44ed5c438. Archive app correctedpair5eae18a59+03f97cb99 plusarm64package53e543d4d applied; six capfixture paths nested. BothSwift andGo archivedirectory/leafsymlink controls convicted escape; descriptorrelative guards applied, Swiftmatching20 andGopackage190pass2namedhelperskip0fail. Originalsidebar9parentsnowGREEN. Newtypedpolaris availability fourSwiftRED andactualGoaggregateRED withhealthy/cacheopposites; grantreceived, additiveproducer/decoder treatmentapplied, clients/gatematchingpending. Threehotpathguards andSTARVEDsamplerequestRED, treatmentappliedpendingmatching. Profileenumeration recursivefallback convicted bytwo actualStorageProfileserrorcases andone explicitlyinjectedempty; physicaldefaultcachedoppositehealthy. Refusalappliedpendingmatching, no guessedhome/no cacheprobe. Firstlifecyclehealthy sampleINVALIDbeforearm: Foundationnewprocessgroupdiffersfromguardian. Ownedprearmjoinfixturecorrectionaccepted, recoverypolicyUNCHANGEDuntilpositive/adversecontrols. Provider4consumerRED validatedwithgradient/solidopposites; v3painttreatmentnotappliedyet. MoodtimestampalreadyGo.updated_at, coorruledfreshnessonly/noackfield; baseline11nativecontrols prepared. Banner/notegeometry existingAPIreceivers prepared. Newhook speedtips NOT adopted pendingtrustreview. Oneheavylock+slot prioritymarkeronlywhilequeued/running; threehelperssourceonly. Allprivate, nofinalGo/fullSwift/Release/installclaim."
+    at = "2026-11-16T14:00:00Z"
+
+  [[mission.comment]]
+    text = "Batch 28 private checkpoint 304c28171 passed normal hooks. Focused core sample retained as 69 passed, 14 failed, 1 helper skipped; corrected nominal mood/lifecycle matching later passed 34 methods. Three real stream cases are now convicted: ignored TERM, an exited leader holding silent stdout, and a continuously writing inherited stdout all left the original requester unjoined; exact fixture cleanup closed the registered peers. Banner now has valid existing-view RED for account attribution, reset hint and Usage action. Strict gradient raster receivers caught a private device-RGB conversion regression; applying explicit sRGB before any further paint fitting. Core treatments are private and unqualified until focused matching/renders, full Go, native gates and Release. Codex identity-qualified switching is batch 29 only; batch 28 banner has text, Usage and Dismiss."
+    at = "2026-11-16T15:33:39Z"
+
+  [[mission.comment]]
+    text = "Batch28 progress: ICC-aware receiving controls convicted a real selected-dark Gemini interpolation gap after refuting GenericRGB assay drift. Cache-miss fit preserves alpha and healthy light bytes; actual5 primitive and25 mounted/header methods pass with32 originals. Four A/B colour previews and measurements archived; Gemini solid remains owner-pending. Final boundary review convicted stale staged package number, silent oversized archive scan, missing RenderWatch shared resolver and Off provider note decoration; RED controls retained and narrow treatments now match20 packaging, announce scoped package, and102 native methods,0fail0skip. Independent Antigravity receiver has3 valid baseline RED assertions with private fake nominal/canary controls; allthree incoming UI/catalogue commits remain unadopted until reviewedtip. Final fullGo/native140/preflight/fullSwift/snapshot/Release and installation not run yet."
+    at = "2026-11-16T17:07:16Z"
+
+  [[mission.comment]]
+    text = "Authoritative digest 20261116-1711 read: owner chose the smooth Gemini gradient, neither solid preview. Actual existing-API receiver closed: 14 methods, 10 passed and 4 Gemini failures (38 assertions), source unchanged, no HANG/load stop. Known continuous/hard-band controls discriminate; actual Canvas already continuous but selected-dark interpolation falls to 2.647:1, note ring stays neutral and is not a cached bitmap, text remains secondary one-ink, fallback still green. Exact optional timeline chain passed all six methods. Reviewed Antigravity chain remains private: independent nominal chat path passes, but named Settings guard refuses before dispatch; reported r321 to coordinator author. Two fixture-only state/title corrections applied, not yet rerun. No final batch gates or install claimed."
+    at = "2026-11-16T18:44:05Z"
+
+  [[mission.comment]]
+    text = "Assessment pause boundary 2026-11-16: coordinator accepted production Gemini gradient light/dark previews and all four Antigravity commits after 227 executed, 226 passed, one inherited optional skip, zero failed. New actual kind-pill paint receiver convicted 33pt paint beside30pt avatar against14pt font target (16 cases); narrow single-line paint-only fix applied. Revised native live fixture uses NSHostingView and OffLocal/provider-delta attribution after ImageRenderer bridge placeholder. Latest matching stopped at load>18 sustained60s after successful compilation, before either test method ran: treatment remains runtime UNVERIFIED. Full final gates/Release/admission/install/push NOT RUN. Private capture harness50 unit controls pass, but old-C2 readiness sample refused at private bundle signing before any app launch; loader/assembled proof remains open. All unfinished evidence preserved for assessment; do not resume until owner says assessment complete."
+    at = "2026-11-16T20:19:19Z"
+
+  [[mission.comment]]
+    text = "Coordinator whole-diff review16 corrections: combined17 native receivers ran on unfixed products,15 failed and2 healthy controls passed; overflow-menu control already green, not misreported as RED. ActualD appcast RED2cases with4opposites; actualE archive history exited1/hid readable siblings. In combined phase1, treatedD/E matching passed23 Python and43 Go methods. A/B/C/F/G/H/I narrow treatments now applied, including accepted simultaneous receipt+archive failure duplicate-delivery comment and same-policy Calm textFill guard. ONE combined GREEN with neighbours and normal checkpoint next; final gate set remains pending that closure. No install/push."
+    at = "2026-11-16T23:04:55Z"
+
+  [[mission.comment]]
+    text = "Combined review-fix matching FAILED honestly:149 native executed,146 passed,2known child-entry skips,1stale ProviderNeutralWaiting expectation (waitingInput vs attention). AllA-Inewreceivers passed;23Python and43Go matching passed. Coordinator approved only correcting that Dock test, preserving attention count and attention-only opposite; no separate rerun. Corrected method added to final151-class preflight and fullsuite. Actual guardian KILL EPERM row preceded independently asserted renderer+guardian reap/group absence; no unclosed group inferred. Proceed normalcheckpoint thenone finalgatephase withprivateGoHOME+COMMANDEM_HOME/cappedjobs/rawskipcensus."
+    at = "2026-11-16T23:17:06Z"
+
+  [[mission.comment]]
+    text = "Final Go attempt1 naturalFAIL retained:10922pass17fail75skip; build/vet passed and all owned groups closed. Ten mode-fixture failures came from callerumask077, six Week failures from global background optout; product unchanged. Stale webdistCSS/gzip was a real generated-artifact omission after reviewedtokensCSS change: TestWebClientDistInSync RED20733vs21071CSSbytes/4602vs4672gzip; repo go generate ./web/... now regenerates ONLYthose2files toexactexpected sizes. Coordinator approved nextcaller childumask022, no globalWeekoptout, privatebin onlyhash-pinned publicgopls/precommit/osvscanner whileHOME/supportprivate, onefreshfullGo. No testassertions weakened, no freshfullrun yet."
+    at = "2026-11-16T23:55:09Z"
+
+  [[mission.comment]]
+    text = "Final normal native boundary passed 141/0/0. Unchanged full Swift batch on bc4ad1df1 FAILED: 7,921 passed, 201 skipped, seven failed methods (136 assertion diagnostics); mandatory snapshot passed in 541.472 s with owned closure, known guardian EPERM retained. Coordinator approved one provider-display expression plus test-only ports for Antigravity account/order, smooth 65-sample gradient, Agent runs accessibility labels and bounded cache eviction. All original failed evidence is retained. Correction verification is pending: affected classes plus model-menu images, dedicated relaunch and discrimination, then Release and bundle checks. The other ordinary methods and mandatory snapshot stand by explicit ruling; no full gate relabelling. Source-reading cannot prove historical cache occupancy; the new 65-key control will test legal eviction and unchanged neutral pixels. Batch 29 LRU/theme warm-up remains queued."
+    at = "2026-11-17T01:19:02Z"
+
+[[mission]]
+  id = "m-5503d453"
+  title = "Codex fleet usage: bind each account row to its own home"
+  status = "done"
+  note = "Trigger: usage --fleet showed default and named Codex accounts at one figure while default is exhausted. Evidence: inherited CODEX_HOME resolved default to the named home. Change: fleet reads use explicit storage homes; cache records source_home; mismatched or provenance-less default entries read as unknown."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped: fleet Codex reads use StorageProfiles homes; snapshot source_home; tests TestFleetCodex* (RED seen first)."
+    at = "2026-11-16T11:11:51Z"
+
+[[mission]]
+  id = "m-a378e55e"
+  title = "Stress test: own and reap the sleep children it leaks"
+  status = "done"
+  note = "Trigger: six sleep 100000 processes alive after full go test runs. Mechanism: localShell timeout kills the shell but not its child. Change: test-only tracker with a PID/start-time recording sleep wrapper and a verified bounded cleanup."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped test-only tracker; RED showed a surviving backgrounded sleep detected, GREEN x3 leaves none. internal/harnesstest/scenarios_b.go:194 also uses sleep 100000 (not touched)."
+    at = "2026-11-16T11:17:39Z"
+
+[[mission]]
+  id = "m-955d5e60"
+  title = "Archive note records instead of deleting (Go side)"
+  status = "now"
+  note = "Owner: \"notes are deleted? shouldn't they be archived\". Go sites: announce.Remove, pruneReceipts. Archive in announce-archive/, announce --history --archived. Swift writers (receipt prune, trace cap 500, NamedAnnounceStore 512) pending."
+  issue = 0
+
+[[mission]]
+  id = "m-1c0a0a8d"
+  title = "Release package: embed CLI, hardened runtime, notarise (m-867a0072)"
+  status = "next"
+  note = "Trigger: packaged release. Evidence: app bundle has no commandem binary; flags=0x0; --timestamp=none. Done on agent/claude-5-release-package: scripts/package-app.sh, make package/notarize, entitlements, dry-run test with 4 mutants, README claims corrected, docs. Open: Swift lookup of Contents/Helpers/commandem (spec in /tmp/sonnet-wave1/claude-5-FACTS.md), update channel, real signed build and owner-approved notarisation."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner 2026-11-16 'Yes, add Sparkle; host the feed and downloads on my own site'. Evidence: packaged app had no update channel (Relaunch to update only sees a rebuilt bundle). Mechanism/change: Sparkle 2.10.1 pinned exact; UpdaterController starts only when Info.plist has SUFeedURL and SUPublicEDKey (package-app.sh writes them from COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY, refuses without); build.sh embeds the framework but writes no keys; package signs Sparkle helpers, framework, then app with hardened runtime; CFBundleVersion set to git rev-list --count; make appcast wraps generate_appcast (Keychain key, dry-run tested only). Effect: 14 Python dry-run tests and 7 Swift config-gate tests pass. Confidence: config gate and signing order proven by tests; a real signed/notarised update round trip, Sparkle relaunch vs chat pause, and hardened launch with the framework are untested. Owner steps: generate_keys, set the two env vars, notarise, make appcast, upload (docs/dev-workflow.md Updates)."
+    at = "2026-11-16T12:08:23Z"
+
+[[mission]]
+  id = "m-5ea429a1"
+  title = "Reuse unchanged named-announce records between watcher ticks"
+  status = "next"
+  note = "Coordinator-reviewed e5126528c: cache directory open/fstat signature, read only on change and full 60-second fallback; disabled-cache RED19 reads versus1, lane reports35 matching GREEN. Exact patch integrated privately; batch28 focused/preflight/final gate still pending. No prune change."
+  issue = 0
+
+[[mission]]
+  id = "m-2212b31a"
+  title = "Retire old app labels without changing persistent order keys"
+  status = "next"
+  note = "Coordinator-reviewed 2a7933303: remove retired Monitor/Runs display labels, shrink ScreenNameGuard allowlist with planted-literal control; lane reports100 matching GREEN. Snapshot fixture title changes, final batch mandatory snapshot pending. ProjectNavStrip saved-order key and CLI observe text remain separately open."
+  issue = 0
+
+[[mission]]
+  id = "m-f7807190"
+  title = "Report Codex profiles signed in to the same provider account"
+  status = "next"
+  note = "Owner/coordinator observed default and named home have identical non-secret account identifiers after desktop app rewrote default auth. NextGo unit: accountlist andfleetusage additive same-account-as disclosure, twofakehomes REDfirst; compare onlynon-secret identifier, neverprint/storetokens, noagent signin. Notstarted; ownercriticalappbatch28first."
+  issue = 0
+
+[[mission]]
+  id = "m-e974668d"
+  title = "Fence standalone notification watcher against incomplete aggregate sources"
+  status = "next"
+  note = "Source review found runNotifyWatcherGated innotify.go consumes aggregate projects without newavailability guard. Appstream/status scope granted andbeingfixed; standalonewatcher unqualified. NextactualexistingAPI interruptionreceiver andnarrowguard afterscope review. Do notclaimstreamtests qualifyseparatewatcher. No incident attribution."
+  issue = 0
+
+[[mission]]
+  id = "m-ad57d1f6"
+  title = "Refuse gate receipts whose claimed command differs from the executed gate"
+  status = "next"
+  note = "Read-onlyreview ofproposedgate-speed0145d377e finds callercontrolled --as label canattesttrue asfullGo; cceaf base alsoomitsGoFlags/envclosure andflattensargv. Allspeedtipsunadopted. Privatebare reporeproductionprepared, unrun. Requireactualexecutionlineage/env/testcounts/failurecleanup beforetrustedmemo. Noownermemoswritten."
+  issue = 0
+
+[[mission]]
+  id = "m-a2f73a3f"
+  title = "Bound interrupted stream partial-line buffering without rejecting valid snapshots"
+  status = "next"
+  note = "Trigger: descriptor-owned stream retirement review found the existing live no-newline accumulator has no size cap. This is inherited behavior, not a new unbounded delivery queue. Define a wire-safe limit from actual snapshot sizes (318 KiB monitor line observed), add discriminating oversized/no-newline and legitimate-large-line controls, and request an explicit cap contract before implementation. Current batch only retires readers on stop or observed exit and records discarded bytes; it does not claim bounded total stream memory."
+  issue = 0
 
 [[mission]]
   id = "m-6c68444f"
@@ -28404,5 +28557,21 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Announce: notes to a Codex lane mid-turn stay at bytes_written, unconfirmed"
   status = "next"
   note = "Trigger: 2026-11-16 from about 16:40 UTC every coordinator note to the Codex side tab recorded last stage bytes_written and 'not confirmed', and the tab kept asking for rulings already sent; earlier the same day mid-turn notes were acknowledged. The lane showed one continuous turn since the 09:32 relaunch. Mechanism not convicted (candidates: steer accepted only between tool calls, a full proxy queue, a lost acknowledgement). Worked around with a digest file the owner pointed the tab at. Wanted: an instrument that says where a note is (queued for next turn, delivered, dropped) and a replay for unconfirmed notes; no guess shipped as a fix."
+  issue = 0
+
+[[mission]]
+  id = "m-216b620f"
+  title = "Replace unlicensed CodeEditLanguages with Neon and SwiftTreeSitter"
+  status = "now"
+  note = "Trigger: 2026-11-16 clean-up scan found CodeEditLanguages (pinned 0.1.20) has no licence; verified upstream the same day (GitHub API license null, no LICENSE file, last push June 2025). The packaged app ships its grammar bundle, so it gates the public download, not only opening the source. CodeEditSymbols stub is also unlicensed with unknown provenance. Owner decision 2026-11-16: move to Neon and SwiftTreeSitter properly. Design and a proving spike are under way on agent/claude-2-neon-editor (licences fetched from upstream, dependency surface measured, language census, staged plan with a Thursday 2026-11-19 fallback of the unlicensed package fully removed). Nothing built for main yet."
+  campaign = "Solid, installable builds for the public release"
+  issue = 0
+
+[[mission]]
+  id = "m-b4fe2b1e"
+  title = "Interface translation groundwork (after the November releases)"
+  status = "later"
+  note = "Owner decision 2026-11-16: start translation groundwork after this week's releases. Evidence: the macOS app, iOS app and web client have no String Catalog, .strings or .lproj files and no NSLocalizedString or String(localized:) calls; the interface is English only. Agents already answer in the user's language and the transcript renders any script; right-to-left layout is unverified. Plan, in stages that each land green: (1) a String Catalog for the macOS app with SwiftUI literal extraction, plus converting labels built in code; (2) a guard test that fails on new user-facing text that bypasses localization; (3) the same for iOS and the web client; (4) CLI output decision (likely stays English); (5) translations language by language with a review step; (6) right-to-left layout check. Not before the releases planned for the week of 2026-11-16."
+  campaign = "Reach native parity across every surface"
   issue = 0
 # <<< commandem roadmap <<<

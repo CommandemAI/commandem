@@ -1262,9 +1262,17 @@ struct ChatPaneView: View {
                     primaryActionTitle: "Review", hasDetails: true,
                     hasAvailableDetailAction: true)
             case .quotaHold:
+                // Attribute the refusal to the started child, never a pending picker selection.
+                let started = chat.startedAccount
                 item = .init(id: id, kind: .quotaHold,
-                    title: "\(ChatAgentPrefs.label(chatAgent)) usage limit",
-                    primaryActionTitle: "Review", hasDetails: true,
+                    title: ChatUsageLimitPresentation.title(
+                        provider: ChatAgentPrefs.label(started?.agent ?? chatAgent),
+                        account: started?.account),
+                    supportingText: chat.quotaHold.flatMap {
+                        ChatUsageLimitPresentation.resetHint(
+                            structuredReset: $0.resetsAt, reason: $0.reason, now: Date())
+                    },
+                    primaryActionTitle: "Open Usage", hasDetails: true,
                     hasAvailableDetailAction: true)
             case .error:
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
@@ -1344,6 +1352,7 @@ struct ChatPaneView: View {
         case .interrupted: chat.continueFromInterruption()
         case .reconnect: chat.retryReconnectNow()
         case .vscode: pick = .auto
+        case .quotaHold: model.openUsage(for: project)
         default: break // Review actions open lazy Details in the shared row.
         }
     }

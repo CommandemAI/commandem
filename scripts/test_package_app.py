@@ -1,0 +1,366 @@
+"""scripts/package-app.sh in --dry-run against a fake minimal .app.
+
+No signing, no keychain, no Apple contact: --dry-run only prints commands and
+the identity comes from a fixture helper. COMMANDEM_PACKAGE_SCRIPT lets a
+mutation check point the same assertions at a deliberately broken copy.
+"""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = Path(os.environ.get("COMMANDEM_PACKAGE_SCRIPT", ROOT / "scripts/package-app.sh"))
+
+IDENT_OK = 'commandem_codesign_identity() { printf "FIXTUREID\\n"; }\n'
+IDENT_NONE = "commandem_codesign_identity() { return 1; }\n"
+IDENT_ADHOC = 'commandem_codesign_identity() { printf -- "-\\n"; }\n'
+PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleShortVersionString</key><string>9.8.7</string>
+</dict></plist>
+"""
+FEED = "https://example.invalid/commandem/appcast.xml"
+SPARKLE_ENV = {"COMMANDEM_APPCAST_URL": FEED,
+               "COMMANDEM_SPARKLE_PUBLIC_KEY": "FIXTUREPUBKEY=",
+               "COMMANDEM_BUILD_NUMBER": "4242"}
+ENTITLEMENTS = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n'
+
+
+class PackageAppTests(unittest.TestCase):
+    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None):
+        with tempfile.TemporaryDirectory(prefix="cm-package-") as folder:
+            tmp = Path(folder)
+            app = tmp / "Commandem.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            (app / "Contents/Info.plist").write_text(PLIST)
+            (app / "Contents/MacOS/Commandem").write_text(app_archs)
+            (tmp / "lipo.sh").write_text('#!/bin/sh\ncat "$2"\n')
+            (tmp / "lipo.sh").chmod(0o755)
+            fw = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
+            for rel in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Updater.app"):
+                (fw / rel).mkdir(parents=True)
+            (fw / "Autoupdate").write_text("x")
+            (app / "Contents/Frameworks/Sparkle.framework/Versions/Current").symlink_to("B")
+            (tmp / "ident.sh").write_text(identity)
+            (tmp / "e.entitlements").write_text(ENTITLEMENTS)
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
+                "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"),
+                "COMMANDEM_PACKAGE_LIPO": str(tmp / "lipo.sh"),
+            }
+            if not no_sparkle_env:
+                env.update(SPARKLE_ENV)
+            env.update(env_extra or {})
+            if staged_build is not None:
+                staged = tmp / "out/stage/Commandem.app"
+                (staged / "Contents/MacOS").mkdir(parents=True)
+                staged_plist = PLIST.replace("</dict>", f"<key>CFBundleVersion</key><string>{staged_build}</string></dict>")
+                (staged / "Contents/Info.plist").write_text(staged_plist)
+                (staged / "Contents/MacOS/Commandem").write_text(app_archs)
+            if inferred_build is not None:
+                fakebin = tmp / "bin"
+                fakebin.mkdir()
+                fakegit = fakebin / "git"
+                fakegit.write_text('#!/bin/sh\ncase "$*" in\n*rev-parse*) echo false ;;\n*rev-list*) echo ' + str(inferred_build) + ' ;;\n*describe*) echo fixture ;;\n*) exit 97 ;;\nesac\n')
+                fakegit.chmod(0o755)
+                env["PATH"] = str(fakebin) + ":" + env["PATH"]
+            def output_state():
+                return {str(p.relative_to(tmp / "out")): p.read_bytes()
+                        for p in (tmp / "out").rglob("*") if p.is_file()}
+            before_output = output_state()
+            argv = ["/bin/bash", str(script or SCRIPT),
+                    "--app", str(app), "--out", str(tmp / "out"),
+                    "--entitlements", str(tmp / "e.entitlements"), *args]
+            p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(output_state(), before_output, "dry run must not create or change output")
+            if staged_build is None:
+                self.assertFalse((tmp / "out").exists(), "dry run must not create output")
+            return p
+
+    def commands(self, p):
+        return [l for l in p.stdout.splitlines() if l.startswith("+ ")]
+
+    def test_package_dry_run_sequence_and_flags(self):
+        p = self.run_script("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        cmds = self.commands(p)
+        signs = [i for i, c in enumerate(cmds) if "codesign --force" in c]
+        # CLI helper, 2 XPC services, Autoupdate, Updater.app, framework, bundle
+        self.assertEqual(len(signs), 7, cmds)
+        nested, bundle = cmds[signs[0]], cmds[signs[-1]]
+        self.assertIn("Contents/Helpers/commandem", nested)
+        self.assertNotIn("--entitlements", nested)
+        self.assertTrue(nested.rstrip().endswith("Contents/Helpers/commandem"), nested)
+        self.assertTrue(bundle.rstrip().endswith("stage/Commandem.app"), bundle)
+        for i in signs:
+            c = cmds[i]
+            self.assertIn("--options runtime", c)
+            self.assertIn("--timestamp ", c + " ")
+            self.assertNotIn("--timestamp=none", c)
+            self.assertIn("FIXTUREID", c)
+            self.assertNotIn("--deep", c)
+        self.assertIn("--entitlements", bundle)
+        for i in signs[:-1]:
+            self.assertNotIn("--entitlements", cmds[i])
+        # embed happens before either signature; verify after both
+        embed = next(i for i, c in enumerate(cmds) if "install -m 0755" in c and "Contents/Helpers/commandem" in c)
+        self.assertLess(embed, signs[0])
+        verify = next(i for i, c in enumerate(cmds) if "codesign --verify --deep --strict" in c)
+        self.assertGreater(verify, signs[1])
+        self.assertGreater(verify, signs[-1])
+        self.assertTrue(any("lipo -create" in c for c in cmds))
+        self.assertTrue(any("GOARCH=arm64" in c for c in cmds))
+        self.assertTrue(any("GOARCH=amd64" in c for c in cmds))
+        self.assertIn("/usr/sbin/spctl -a -vv", p.stdout)
+        self.assertIn("Commandem-9.8.7-b4242-macos-arm64.zip", p.stdout)
+        self.assertIn("shasum -a 256", p.stdout)
+
+    def test_sparkle_helpers_signed_before_framework_before_app(self):
+        p = self.run_script("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        cmds = self.commands(p)
+        def idx(suffix):
+            hits = [i for i, c in enumerate(cmds) if "codesign --force" in c and c.rstrip().endswith(suffix)]
+            self.assertEqual(len(hits), 1, (suffix, cmds))
+            return hits[0]
+        fw = "stage/Commandem.app/Contents/Frameworks/Sparkle.framework"
+        helpers = [idx(f"{fw}/Versions/B/{h}") for h in
+                   ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Autoupdate", "Updater.app")]
+        framework, bundle = idx(fw), idx("stage/Commandem.app")
+        self.assertLess(max(helpers), framework)
+        self.assertLess(framework, bundle)
+        # plist keys are written before any signature seals the bundle
+        first_sign = min(i for i, c in enumerate(cmds) if "codesign --force" in c)
+        for key in ("SUFeedURL", "SUPublicEDKey", "CFBundleVersion"):
+            w = [i for i, c in enumerate(cmds) if f"plutil -replace {key} " in c]
+            self.assertEqual(len(w), 1, key)
+            self.assertLess(w[0], first_sign)
+
+    def test_plist_keys_written_in_dry_run(self):
+        p = self.run_script("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"plutil -replace SUFeedURL -string {FEED} ", p.stdout)
+        self.assertIn("plutil -replace SUPublicEDKey -string FIXTUREPUBKEY= ", p.stdout)
+        self.assertIn("plutil -replace CFBundleVersion -string 4242 ", p.stdout)
+        self.assertIn("stage/Commandem.app/Contents/Info.plist", p.stdout)
+
+    def test_missing_feed_or_key_refuses_distribution_packaging(self):
+        for name in ("COMMANDEM_APPCAST_URL", "COMMANDEM_SPARKLE_PUBLIC_KEY"):
+            p = self.run_script("--dry-run", env_extra={name: ""})
+            self.assertNotEqual(p.returncode, 0, name)
+            self.assertIn(name, p.stderr)
+            self.assertNotIn("codesign --force", p.stdout)
+        p = self.run_script("--dry-run", no_sparkle_env=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("COMMANDEM_APPCAST_URL", p.stderr)
+
+    def test_feed_must_be_https_and_build_number_numeric(self):
+        p = self.run_script("--dry-run", env_extra={"COMMANDEM_APPCAST_URL": "http://example.invalid/a.xml"})
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("https", p.stderr)
+        for bad in ("abc", "0", "007"):
+            p = self.run_script("--dry-run", "--build-number", bad)
+            self.assertNotEqual(p.returncode, 0, bad)
+            self.assertIn("build number", p.stderr)
+
+    def test_artifact_name_follows_the_app_executable_architectures(self):
+        for archs, label in (("arm64", "arm64"), ("arm64 x86_64", "universal"), ("x86_64 arm64", "universal")):
+            p = self.run_script("--dry-run", app_archs=archs)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(f"Commandem-9.8.7-b4242-macos-{label}.zip", p.stdout)
+            other = "universal" if label == "arm64" else "arm64"
+            self.assertNotIn(f"-macos-{other}.zip", p.stdout)
+            self.assertIn(f"app executable architectures: {archs}", p.stdout)
+
+    def test_app_executable_without_arm64_is_refused(self):
+        for archs in ("x86_64", ""):
+            p = self.run_script("--dry-run", app_archs=archs)
+            self.assertNotEqual(p.returncode, 0, archs)
+            self.assertIn("arm64", p.stderr)
+
+    def test_shallow_clone_cannot_supply_a_build_number(self):
+        def git(cwd, *a):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],
+                           cwd=cwd, check=True, capture_output=True,
+                           env={"PATH": "/usr/bin:/bin", "HOME": str(cwd), "GIT_CONFIG_GLOBAL": "/dev/null"})
+        with tempfile.TemporaryDirectory(prefix="cm-shallow-") as folder:
+            origin = Path(folder) / "origin"
+            origin.mkdir()
+            git(origin, "init", "-q")
+            for n in ("a", "b", "c"):
+                (origin / n).write_text(n)
+                git(origin, "add", n)
+                git(origin, "commit", "-q", "-m", n)
+            for name, extra, ok in (("shallow", ["--depth", "1"], False), ("full", [], True)):
+                clone = Path(folder) / name
+                git(Path(folder), "clone", "-q", *extra, f"file://{origin}", str(clone))
+                (clone / "scripts").mkdir()
+                (clone / "scripts/package-app.sh").write_text(SCRIPT.read_text())
+                p = self.run_script("--dry-run", script=clone / "scripts/package-app.sh",
+                                    env_extra={"COMMANDEM_BUILD_NUMBER": ""})
+                if ok:
+                    self.assertEqual(p.returncode, 0, p.stderr)
+                    self.assertIn("build 3;", p.stdout)
+                else:
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertIn("shallow", p.stderr)
+                    self.assertNotIn("codesign --force", p.stdout)
+
+    def test_default_package_number_ignores_a_prior_staged_release(self):
+        p = self.run_script("--dry-run", staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": ""})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 9.8.7 build 4243;", p.stdout)
+        self.assertIn("Commandem-9.8.7-b4243-macos-arm64.zip", p.stdout)
+        self.assertNotIn("Commandem-9.8.7-b4241-macos-arm64.zip", p.stdout)
+
+    def test_explicit_package_number_wins_over_both_staged_and_inferred(self):
+        p = self.run_script("--dry-run", "--build-number", "5252",
+                            staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": ""})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 9.8.7 build 5252;", p.stdout)
+        self.assertIn("Commandem-9.8.7-b5252-macos-arm64.zip", p.stdout)
+
+    def test_notarize_uses_the_existing_staged_number_without_reinferring(self):
+        p = self.run_script("--notarize", "--dry-run", "--version", "9.8.7",
+                            staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": "",
+                                       "COMMANDEM_NOTARIZE_APPROVED": "1",
+                                       "COMMANDEM_NOTARY_PROFILE": "fixture"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("Commandem-9.8.7-b4241-macos-arm64.zip", p.stdout)
+        self.assertNotIn("Commandem-9.8.7-b4243-macos-arm64.zip", p.stdout)
+        self.assertIn("+ xcrun notarytool submit", p.stdout)
+
+    def test_missing_embedded_sparkle_framework_refused(self):
+        with tempfile.TemporaryDirectory(prefix="cm-package-nofw-") as folder:
+            tmp = Path(folder)
+            app = tmp / "Commandem.app"
+            (app / "Contents").mkdir(parents=True)
+            (app / "Contents/Info.plist").write_text(PLIST)
+            (tmp / "ident.sh").write_text(IDENT_OK)
+            (tmp / "e.entitlements").write_text(ENTITLEMENTS)
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
+                   "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"), **SPARKLE_ENV}
+            p = subprocess.run(["/bin/bash", str(SCRIPT), "--dry-run", "--app", str(app),
+                                "--out", str(tmp / "out"), "--entitlements", str(tmp / "e.entitlements")],
+                               env=env, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("Sparkle.framework", p.stderr)
+
+    def test_package_never_mentions_notarytool(self):
+        p = self.run_script("--dry-run", env_extra={"COMMANDEM_NOTARIZE_APPROVED": "1"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("notarytool submit", p.stdout)
+        self.assertNotIn("stapler", p.stdout)
+
+    def test_notarize_refuses_without_approval(self):
+        p = self.run_script("--notarize", "--dry-run", "--version", "9.8.7",
+                            env_extra={"COMMANDEM_NOTARY_PROFILE": "p"})
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("COMMANDEM_NOTARIZE_APPROVED=1", p.stderr)
+        self.assertIn("would upload", p.stdout)
+        self.assertNotIn("notarytool submit", p.stdout)
+
+    def test_notarize_dry_run_with_approval_prints_but_does_not_run(self):
+        p = self.run_script("--notarize", "--dry-run", "--version", "9.8.7",
+                            env_extra={"COMMANDEM_NOTARIZE_APPROVED": "1",
+                                       "COMMANDEM_NOTARY_PROFILE": "prof"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("+ xcrun notarytool submit", p.stdout)
+        self.assertIn("--keychain-profile prof", p.stdout)
+        self.assertIn("+ xcrun stapler staple", p.stdout)
+
+    def test_notarize_needs_profile(self):
+        p = self.run_script("--notarize", "--dry-run", "--version", "9.8.7",
+                            env_extra={"COMMANDEM_NOTARIZE_APPROVED": "1"})
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("COMMANDEM_NOTARY_PROFILE", p.stderr)
+        self.assertNotIn("notarytool submit", p.stdout)
+
+    def test_missing_identity_refused(self):
+        for ident in (IDENT_NONE, IDENT_ADHOC):
+            p = self.run_script("--dry-run", identity=ident)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("no Developer ID signing identity", p.stderr)
+            self.assertNotIn("codesign --force", p.stdout)
+
+
+APPCAST = Path(os.environ.get("COMMANDEM_APPCAST_SCRIPT", ROOT / "scripts/make-appcast.sh"))
+
+
+class MakeAppcastTests(unittest.TestCase):
+    def run_appcast(self, *args, env_extra=None):
+        with tempfile.TemporaryDirectory(prefix="cm-appcast-") as folder:
+            env = {"PATH": "/usr/bin:/bin", "HOME": folder, "LANG": "C", "LC_ALL": "C"}
+            env.update(env_extra or {})
+            return subprocess.run(["/bin/bash", str(APPCAST), "--dry-run", "--archives", folder + "/a",
+                                   "--tool", "/fixture/bin/generate_appcast", *args],
+                                  env=env, capture_output=True, text=True, timeout=30)
+
+    def run_generated_feed(self, items, archives):
+        with tempfile.TemporaryDirectory(prefix="cm-appcast-items-") as folder:
+            root = Path(folder)
+            for name in archives:
+                (root / name).write_bytes(b"owned fake archive")
+            feed = root / "fixture.xml"
+            feed.write_text('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>' + items + '</channel></rss>')
+            tool = root / "fake-appcast"
+            tool.write_text('#!/bin/sh\ncp "$FAKE_FEED" "$4"\n')
+            tool.chmod(0o700)
+            return subprocess.run(["/bin/bash", str(APPCAST), "--archives", str(root),
+                                   "--tool", str(tool), "--download-url-prefix", "https://example.invalid/"],
+                                  env={"PATH": "/usr/bin:/bin", "HOME": str(root), "FAKE_FEED": str(feed)},
+                                  capture_output=True, text=True, timeout=30)
+
+    def test_arm64_requirement_is_required_on_each_enclosure_item(self):
+        names = ["Commandem-1-macos-arm64.zip", "Commandem-2-macos-arm64.zip"]
+        items = '<item><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><enclosure url="https://example.invalid/' + names[0] + '"/></item>'
+        items += '<item><enclosure url="https://example.invalid/' + names[1] + '"/></item>'
+        result = self.run_generated_feed(items, names)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(names[1], result.stderr)
+
+    def test_arm64_requirement_missing_is_failure(self):
+        name = "Commandem-1-macos-arm64.zip"
+        result = self.run_generated_feed('<item><enclosure url="https://example.invalid/' + name + '"/></item>', [name])
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(name, result.stderr)
+
+    def test_arm64_requirement_valid_and_universal_opposite(self):
+        arm = "Commandem-1-macos-arm64.zip"
+        universal = "Commandem-2-macos-universal.zip"
+        items = '<item><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><enclosure url="https://example.invalid/' + arm + '"/></item>'
+        items += '<item><enclosure url="https://example.invalid/' + universal + '"/></item>'
+        result = self.run_generated_feed(items, [arm, universal])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dry_run_prints_command_without_private_key_arguments(self):
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        cmd = [l for l in p.stdout.splitlines() if l.startswith("+ ")]
+        self.assertEqual(len(cmd), 1, p.stdout)
+        self.assertIn("/fixture/bin/generate_appcast", cmd[0])
+        self.assertIn("--download-url-prefix https://example.invalid/commandem/", cmd[0])
+        self.assertIn("appcast.xml", cmd[0])
+        for forbidden in ("--ed-key-file", "-s", "--ed-key", "--ed-private-key", "-f"):
+            self.assertNotIn(forbidden, cmd[0].split())
+        self.assertIn("never read or printed", p.stdout)
+
+    def test_refuses_without_a_prefix_source(self):
+        p = self.run_appcast()
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("COMMANDEM_APPCAST_URL", p.stderr)
+
+    def test_refuses_non_https_prefix(self):
+        p = self.run_appcast("--download-url-prefix", "http://example.invalid/")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("https", p.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

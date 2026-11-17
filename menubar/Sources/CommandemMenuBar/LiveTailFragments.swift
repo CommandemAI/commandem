@@ -25,6 +25,7 @@ import SwiftUI
 struct TranscriptFragmentHost: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptRowActions) private var rowActions
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
@@ -61,7 +62,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
 
     private var style: TranscriptDoc.Style {
         .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
-              agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName)
+              agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
+              providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
     }
 

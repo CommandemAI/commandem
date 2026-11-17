@@ -59,11 +59,20 @@ struct ChatNoticeRow<Details: View>: View, Equatable {
     private func line(_ item: ChatNoticeItem, more: Int?, capturedIDs: Set<String>?,
                       hiddenCount: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-            Text(item.title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(item.title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .lineLimit(item.kind == .quotaHold ? 2 : 1)
+                    .truncationMode(.tail)
+                    .accessibilityLabel(item.title)
+                if let supportingText = item.supportingText {
+                    Text(supportingText)
+                        .lineLimit(2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(supportingText)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
             if let title = item.primaryActionTitle, !title.isEmpty {
                 Button(title) {
                     if item.primaryOpensDetails { detailsID = item.id }

@@ -277,7 +277,7 @@ final class NotificationOutboxTests: XCTestCase {
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
-        return (model, CommandemStream(model: model))
+        return (model, CommandemStream(model: model, diagnosticsSink: { _ in }))
     }
 
     private func snapshotLine(action: String?) -> Data {
