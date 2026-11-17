@@ -3487,6 +3487,21 @@ func healthPolicyResult(t *testing.T, c *cli, project string) (map[string]any, i
 	return nil, code
 }
 
+func healthFleetPolicyResult(t *testing.T, c *cli) map[string]any {
+	t.Helper()
+	out, _, _ := c.run("health", "alpha", "--check", "policy_readable", "--json")
+	var v struct {
+		Fleet []map[string]any `json:"fleet"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("health --json not valid JSON: %v\n%s", err, out)
+	}
+	if len(v.Fleet) != 1 {
+		t.Fatalf("want exactly one fleet item, got %d:\n%s", len(v.Fleet), out)
+	}
+	return v.Fleet[0]
+}
+
 func TestHealthPolicyReadable(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -3494,12 +3509,17 @@ func TestHealthPolicyReadable(t *testing.T) {
 	if ch, code := healthPolicyResult(t, c, "alpha"); ch["status"] != "pass" || code != 0 {
 		t.Fatalf("readable policy must pass with exit 0: exit %d, %v", code, ch)
 	}
-	// An owner policy file that exists but does not parse is flagged, with the
-	// file and the repair in the message, and health exits non-zero.
+	// An owner policy file that exists but does not parse is ONE fleet item
+	// (naming the file and the repair), not a failure of every project; health
+	// exits non-zero because dispatch is refused until it is repaired.
 	writeF(t, supportPath(c.home, "policy.toml"), "not = = toml\n")
 	ch, code := healthPolicyResult(t, c, "alpha")
-	if ch["status"] != "fail" || code != 1 || !strings.Contains(fmt.Sprint(ch["message"]), "policy.toml") {
-		t.Fatalf("malformed owner policy: exit %d, %v", code, ch)
+	if ch["status"] != "pass" {
+		t.Fatalf("a bad owner policy must not fail the project check: %v", ch)
+	}
+	fleet := healthFleetPolicyResult(t, c)
+	if fleet["status"] != "fail" || code != 1 || !strings.Contains(fmt.Sprint(fleet["message"]), "policy.toml") {
+		t.Fatalf("malformed owner policy: exit %d, fleet %v", code, fleet)
 	}
 	// Moving it aside restores the shipped default and a pass.
 	if err := os.Remove(supportPath(c.home, "policy.toml")); err != nil {
