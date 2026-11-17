@@ -95,7 +95,7 @@ enum ClaudeModelMenu {
         let pinnedIDs = Set(pinned.map(\.id))
         let unknown = explicit.filter { !pinnedIDs.contains($0) }
         let nameCounts = Dictionary(grouping: pinned, by: \.name).mapValues(\.count)
-        var rows: [Row] = [.model(id: "default", title: "Claude's default", checked: selected == "default"), .heading("Latest")]
+        var rows: [Row] = [.model(id: "default", title: ChatAgentPrefs.label("claude") + "'s default", checked: selected == "default"), .heading("Latest")]
         rows += latestAliases.map { .model(id: $0, title: latestTitle($0, label: aliasLabels[$0]), checked: $0 == selected) }
         if !explicit.isEmpty {
             rows += [.separator, .heading("Pinned versions")]
