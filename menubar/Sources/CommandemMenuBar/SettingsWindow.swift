@@ -759,12 +759,12 @@ struct SettingsWindowView: View {
                     set: { transcriptDensityRaw = $0 })) {
                     ForEach(TranscriptLookPrefs.Density.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Picker("Colour in chat", selection: Binding(
+                Picker("Color in chat", selection: Binding(
                     get: { ChatColourLevel.parse(transcriptColourRaw.isEmpty ? nil : transcriptColourRaw).rawValue },
                     set: { transcriptColourRaw = $0 })) {
                     ForEach(ChatColourLevel.selectable, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Text("Vivid is the default. Calm colours who is speaking, code and results. Balanced adds tool-family marks, diff colours, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Text and accent colours are checked against the background in either appearance; bubble fills are not.")
+                Text("Vivid is the default. Calm colors who is speaking, code and results. Balanced adds tool-family marks, diff colors, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Text and accent colors are checked against the background in either appearance; bubble fills are not.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Wrap code in the conversation", isOn: $transcriptWrapCode)

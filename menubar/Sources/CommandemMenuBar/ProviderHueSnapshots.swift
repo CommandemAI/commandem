@@ -81,7 +81,7 @@ private struct ProviderHueComponentSheet: View {
             ForEach(0..<agents.count, id: \.self) { selected in
                 ProviderHueNativeStrip(selected: selected, dark: dark, providerSeeds: providerSeeds).frame(height: 36)
             }
-            Text("Provider labels and fills beside both neighbours").font(.headline)
+            Text("Provider labels and fills beside both neighbors").font(.headline)
             HStack(spacing: 20) {
                 ForEach(["gemini", "antigravity", "copilot"], id: \.self) { id in
                     Text(UsageFormat.agent(id)).foregroundStyle(ProviderIdentityPalette.textFill(id, dark: dark,
@@ -186,7 +186,7 @@ private enum ProviderHueSampleFixture {
     }
     static let messages: [CommandemChat.ChatMessage] = {
         var assistant = CommandemChat.ChatMessage(role: "assistant", text:
-            "## Fictional colour review\nThe sender label uses the same provider identity as the chart.\n\n```swift\nlet fixture = true\n```")
+            "## Fictional color review\nThe sender label uses the same provider identity as the chart.\n\n```swift\nlet fixture = true\n```")
         assistant.id = UUID(uuidString: "0A60477F-0000-4000-8000-000000000001")!
         assistant.timestamp = Date(timeIntervalSince1970: 1793520000)
         var note = CommandemChat.ChatMessage(role: "user", text:
@@ -362,7 +362,7 @@ enum ProviderHueMeasurement {
                     "glyph_contrast_on_solver_ground": solverContrast as Any? ?? NSNull(),
                     "actual_badge_visible": chip.workingIndicatorVisibleForTesting,
                     "actual_badge_fill_rgba": badgeFill.map(channels) as Any? ?? NSNull(),
-                    "badge_policy": "Vivid badges use shared status signal colours under the standard status palette; actual fill recorded",
+                    "badge_policy": "Vivid badges use shared status signal colors under the standard status palette; actual fill recorded",
                     "chip_frame": NSStringFromRect(chip.frame), "identity_frame": NSStringFromRect(identity.frame),
                 ])
             }
@@ -645,7 +645,7 @@ private struct ProviderHueFinalUsageSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Actual Usage and Session Graph · selected level \(level.rawValue.capitalized) · \(dark ? "dark" : "light")").font(.headline)
-            Text("Off is monochrome. Other levels share provider fills; Gemini uses the ordered four-colour gradient.")
+            Text("Off is monochrome. Other levels share provider fills; Gemini uses the ordered four-color gradient.")
                 .font(.caption).foregroundStyle(.secondary)
             UsageLegend(agents: agents)
             HStack(alignment: .top, spacing: 24) {

@@ -60,7 +60,7 @@ E dynamic       one document; sections ordered by state; every row carries its a
 | Nothing to show | Monitor is an empty room | idle block | two idle tabs | fine | 4-5 lines |
 | Noise at 57 projects | needs severity fix | same | same | hidden | same fix; hygiene cannot rise |
 | One needs-you count | Monitor grows its own | ok | Health tab wants a badge | ok | ok: inbox count only |
-| Home | links to two places | one | one | one | one; Home summarises its top |
+| Home | links to two places | one | one | one | one; Home summarizes its top |
 | Names | two Monitors remain | one | one | one | one |
 | Render risk | today's 3 columns stay | low | low | none | medium: one document, a reducer |
 | Migration | small | medium | medium | small | large, but two pure units first |
@@ -217,7 +217,7 @@ same word for the same thing at two scopes is the smaller confusion (Plan alread
 | Runs | Runs (this project), Log | Control and Checks fold into the scoped board; Log stays |
 | Review | this project's Review list | new content under the old name |
 Sessions are chat history, so they sit with Chat; News and Stats describe the project, so Overview.
-The placements are a judgement, not a measurement. Global Matrix keeps its name.
+The placements are a judgment, not a measurement. Global Matrix keeps its name.
 
 ### Name of the Run-stage screen: "Runs"
 Every row is a run or becomes one through its action. "Run" is the project verb (`run` starts

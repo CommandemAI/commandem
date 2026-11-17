@@ -4,7 +4,7 @@ Provider identity comes from `contract/tokens.json` and its generated clients.
 Gemini uses a continuous left-to-right blue–red–yellow–green gradient, including
 SwiftUI provider text, glyphs, chart bars, legend marks, avatar rings and drawn
 provider rails. Each narrow rail spans the full gradient within its own bounds.
-Colour level Off remains monochrome; the other providers retain their existing
+Color level Off remains monochrome; the other providers retain their existing
 policies. The green stop is [Google Green 500, `#34A853`](https://partnermarketinghub.withgoogle.com/brands/android-enterprise/visual-identity/color-palette/);
 the four-stop order is the owner's chosen Gemini treatment, not a claim that
 Google specifies that gradient.

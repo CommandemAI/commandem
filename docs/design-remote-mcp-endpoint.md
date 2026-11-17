@@ -346,7 +346,7 @@ What the owner actually does, end to end, once this ships:
    `token` set to the value from step 1.
 3. Declare the MCP server on the relevant agent definition:
    `mcp_servers: [{type: "url", name: "commandem", url:
-   "https://mac.example.ts.net/mcp"}]`, plus a matching `mcp_toolset` tool
+   "https://mac.example.ts.net/mcp"}] 0 mcp_toolset` tool
    entry (both required per the MCP connector doc -- "the API rejects
    agent definitions with unreferenced servers or dangling toolsets").
 4. At session creation, pass that vault's id in `vault_ids`. Anthropic

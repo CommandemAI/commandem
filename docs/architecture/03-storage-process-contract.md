@@ -151,7 +151,7 @@ support-dir debris; the test-suite Preferences leak; the board's exit-1-discards
   that goes wrong). So: the socket serves reads and subscriptions; `approve`, `kill`, `enqueue`, `roadmap --set`
   remain argv. This is the single most important constraint in this document.
 - **Same-uid honesty.** A local socket adds no secrecy: an agent running as the owner can already read every
-  file. It must add no AUTHORITY either, which reads-only guarantees. Peer-cred check = defence against other
+  file. It must add no AUTHORITY either, which reads-only guarantees. Peer-cred check = defense against other
   users, nothing more. Do not describe it as a boundary against agents.
 - **Stale binary.** The core self-exits via binwatch (launchd restarts it). Add the build commit to `hello`; the
   app shows "core is newer/older than app" instead of mis-decoding. Clients reconnect with backoff and fall
@@ -172,7 +172,7 @@ support-dir debris; the test-suite Preferences leak; the board's exit-1-discards
   inputs, and a `policy_version`.
 - **Every read model carries its own partial-failure field** (`sources:[{name, ok, error}]`) and exits 0 when
   it has data. The board bug is the template for the rule: **exit status reports whether the command ran, not
-  whether every source was healthy.** This is a behaviour change to a frozen shape, so do it in the new read
+  whether every source was healthy.** This is a behavior change to a frozen shape, so do it in the new read
   model and leave `roadmap --board --json` alone except for the app no longer discarding on `source_errors`.
 - **Labels and counts ship in the payload.** A shell that computes a count, a label, a sort order or "which
   actions does this row offer" has re-derived policy. vocab.json covers 46 enum families; it does not cover

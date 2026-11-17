@@ -37,7 +37,7 @@ The bar is now **Chat, Overview, Plan, Monitor, Review, Code, Terminal**. The Pr
   saved `Project` expands IN PLACE to Overview, Plan, Monitor, Review; `Roadmap` maps to Plan; `Board`,
   `Comms`, `Messages`, `Activity`, `Actions` to Monitor; `Insights` to Review; `More` and `Manage` to
   Monitor (no committed table ever listed their panes; Monitor is the broadest operational group and holds
-  Config, the pane "Manage" stood for, so this is a judgement, not a recovered fact). `Overview` is a
+  Config, the pane "Manage" stood for, so this is a judgment, not a recovered fact). `Overview` is a
   current title and no longer translates. Hidden tabs still hide by tab raw value, so hiding Roadmap hides
   Missions, Campaigns and News together; a button with no visible entries disappears; the bar is never
   empty. Drag to reorder, the right-click menu (a hide submenu per button listing its panes), icons only

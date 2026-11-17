@@ -212,7 +212,7 @@ final class UpdateBannerRailReceivingTests: XCTestCase {
                         let distance = abs(painted.redComponent - expected.redComponent)
                             + abs(painted.greenComponent - expected.greenComponent)
                             + abs(painted.blueComponent - expected.blueComponent)
-                        print("UPDATE-MARKER-PAINT \(theme) \(level.rawValue) centre=\(x),\(y) rgb=\(painted) expected=\(expected) distance=\(distance)")
+                        print("UPDATE-MARKER-PAINT \(theme) \(level.rawValue) center=\(x),\(y) rgb=\(painted) expected=\(expected) distance=\(distance)")
                         XCTAssertLessThanOrEqual(distance, 0.18,
                             "UPDATE_MARKER_ABSENT: installed update must paint the shared solid badge at its existing icon position")
                         if level == .off {

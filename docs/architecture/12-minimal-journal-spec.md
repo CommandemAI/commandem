@@ -358,7 +358,7 @@ Hermetic HOME, minimal env, real binary.
 
 ## 12. What I could not verify
 
-- Nothing here was built or run. Every behaviour in sections 3 to 9 is DESIGN.
+- Nothing here was built or run. Every behavior in sections 3 to 9 is DESIGN.
 - fsync cost per append on this Mac (Go's `Sync` is a full flush on macOS). Unmeasured. The batch call exists
   because of it. If one `mark` takes long enough to feel, that is the first thing to measure, on a quiet machine.
 - Power loss. `SIGKILL` leaves the page cache intact, so the crash tests prove "acknowledged means present after
@@ -368,7 +368,7 @@ Hermetic HOME, minimal env, real binary.
   `COMMANDEM_SUPPORT_DIR` read Swift-side only). If neither holds, the harness guard is blind and only
   `verify`'s `test_origin` check, which relies on the same variables, is left. Someone should check with one
   Swift test before JN4 lands.
-- flock behaviour on a support dir that lives on a network or iCloud-backed volume.
+- flock behavior on a support dir that lives on a network or iCloud-backed volume.
 - Windows: `I/filelock` has a real implementation and chmod 0400 maps to read-only, but none of this was run there.
 - The links spec (10) appeared while this was being written. I read its slice table only: it edits
   `C/cobracmd.go` and `CLAUDE.md` (overlap noted in section 10) and does not name `C/inbox.go`. I did not read

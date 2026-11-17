@@ -475,7 +475,7 @@ re-verification sweeps or a daemon schedule; the judges grade; building Crews.
 
 ## (f) What I could not verify
 
-- Any behaviour of the proposed journal, index, verifier or stream. All of it is unbuilt. My failure sequences are
+- Any behavior of the proposed journal, index, verifier or stream. All of it is unbuilt. My failure sequences are
   read from code paths, not reproduced.
 - Whether merge conflicts in `commandem.toml` are mostly textual or semantic. "36 commit bodies mention conflicts"
   is a grep, not a conflict count.
@@ -484,7 +484,7 @@ re-verification sweeps or a daemon schedule; the judges grade; building Crews.
   by my regex, which includes non-state constants).
 - The composition of the 307 GB by size. The `.git` count is a floor from a walk I stopped at 25 seconds.
 - What a `commandem` verb can write when called from inside Codex's or the seatbelt sandbox.
-- iCloud behaviour for anything: sync-state is not enabled on this machine.
+- iCloud behavior for anything: sync-state is not enabled on this machine.
 - Fsync cost per append, event volume per day, and projection fold time. No numbers exist.
 - Whether any process other than those in 01 s4 writes agents.json (for example the app through a CLI child I did
   not trace).

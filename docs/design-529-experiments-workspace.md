@@ -100,7 +100,7 @@ consumes; it spends nothing.
 - Mission 527 (receipt comprehension): declare it with `unit_kind =
   "human"`, `results = []` (nothing run), `decision = "pending"`, and the
   preregistered thresholds copied verbatim into `threshold`. The workspace
-  renders a preregistered-but-unrun suite distinctly (grey, "0 cells; not
+  renders a preregistered-but-unrun suite distinctly (gray, "0 cells; not
   run") so a viewer cannot mistake the design for a result.
 - ImpossibleBench and VAKRA: declare them with `external = true` and their
   `docs/data-impossiblebench-*.jsonl` / archive sources so the external

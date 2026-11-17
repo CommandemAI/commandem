@@ -125,7 +125,7 @@ The menu must show the effective value and scope in its label/check state. A loc
 
 ## Approved per-surface design
 
-The owner approved the hierarchy below, including its new capabilities. “Reuse” names an existing capability; approval does not assert that a new menu or capability has shipped. U1 only exposes actions with an existing canonical implementation and admission. Approved new actions outside U2/U3 require their own bounded implementation and qualification; absent capabilities remain omitted or disabled with an honest reason. Keep first-level menus short, stable and contextual; settings belong in submenus, and destructive entries are separated at the bottom. Disabled items need a useful reason in help/AX, not only grey text.
+The owner approved the hierarchy below, including its new capabilities. “Reuse” names an existing capability; approval does not assert that a new menu or capability has shipped. U1 only exposes actions with an existing canonical implementation and admission. Approved new actions outside U2/U3 require their own bounded implementation and qualification; absent capabilities remain omitted or disabled with an honest reason. Keep first-level menus short, stable and contextual; settings belong in submenus, and destructive entries are separated at the bottom. Disabled items need a useful reason in help/AX, not only gray text.
 
 | Target | Relevant proposed menu, in reading order | Reuse versus new work |
 |---|---|---|

@@ -77,7 +77,7 @@ Commandem's evidenced differentiation is the combination below:
 Competitors can add overlapping capabilities. Re-run the official-doc matrix
 before a public comparison and claim only the measured combination.
 
-> Superseded (2026-11-06): chat is the main function of the product and is marketed; product shots and marketing centre on it, overriding "never market it".
+> Superseded (2026-11-06): chat is the main function of the product and is marketed; product shots and marketing center on it, overriding "never market it".
 
 **The uncomfortable implication -- apply this honestly and some of our own verbs
 FAIL it.** `commit` (draft a message), `explain`, `write-tests` -- claude does

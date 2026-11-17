@@ -66,10 +66,10 @@ final class ChatColourPerfProbeTests: XCTestCase {
 
     func testColouredDocumentDoesNotRegressScrollLayoutAndDrawCost() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
-                          "set COMMANDEM_PROBES=1 to run the colour-layer probe")
+                          "set COMMANDEM_PROBES=1 to run the color-layer probe")
         let msgs = fixture(copies: 3)   // 63 messages: past the 60-message clamp
         let arms = [
-            Arm(name: "today (default, colour off)", preset: nil, level: .off),
+            Arm(name: "today (default, color off)", preset: nil, level: .off),
             Arm(name: "default + Calm", preset: nil, level: .calm),
             Arm(name: "default + Balanced", preset: nil, level: .balanced),
             Arm(name: "default + Vivid", preset: nil, level: .vivid),
@@ -89,26 +89,26 @@ final class ChatColourPerfProbeTests: XCTestCase {
         var valid = base > CGFloat(steps) * delta * 0.5
         for arm in arms {
             let ratio = (moved[arm] ?? 0) / max(1, base)
-            print("colour-probe: \(arm.name) scrolled=\(Int(moved[arm] ?? 0))px match-ratio=\(String(format: "%.2f", ratio))")
+            print("color-probe: \(arm.name) scrolled=\(Int(moved[arm] ?? 0))px match-ratio=\(String(format: "%.2f", ratio))")
             if ratio < 0.8 || ratio > 1.25 { valid = false }   // different layouts scroll different distances
         }
-        print("colour-probe: knob \(valid ? "VALID" : "check scroll-distance match before trusting timing")")
+        print("color-probe: knob \(valid ? "VALID" : "check scroll-distance match before trusting timing")")
         let baseMed = totals[arms[0]]!.sorted()[2]
         for arm in arms {
             let s = totals[arm]!.sorted()
             let delta = (s[2] - baseMed) / baseMed * 100
-            print("colour-probe: \(arm.name) layout+draw median=\(us(s[2]))us reps=\(s.map(us)) vs-today=\(Int(delta.rounded()))%")
+            print("color-probe: \(arm.name) layout+draw median=\(us(s[2]))us reps=\(s.map(us)) vs-today=\(Int(delta.rounded()))%")
         }
         XCTAssertGreaterThan(base, CGFloat(steps) * delta * 0.5, "the baseline arm must actually scroll")
         for arm in arms.dropFirst() where arm.preset == nil {
             let med = totals[arm]!.sorted()[2]
-            XCTAssertLessThan(med, baseMed * 1.5, "\(arm.name): colour must be near free at scroll time")
+            XCTAssertLessThan(med, baseMed * 1.5, "\(arm.name): color must be near free at scroll time")
         }
     }
 
     func testColdFragmentBuildCostWithAndWithoutTheTintPass() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
-                          "set COMMANDEM_PROBES=1 to run the colour-layer probe")
+                          "set COMMANDEM_PROBES=1 to run the color-layer probe")
         func cold(_ level: ChatColourLevel) -> TimeInterval {
             var best = TimeInterval.infinity
             for _ in 0..<5 {
@@ -122,7 +122,7 @@ final class ChatColourPerfProbeTests: XCTestCase {
             return best
         }
         let off = cold(.off), calm = cold(.calm), balanced = cold(.balanced), vivid = cold(.vivid)
-        print("colour-probe: cold build of 63 messages (best of 5) off=\(us(off))us calm=\(us(calm))us "
+        print("color-probe: cold build of 63 messages (best of 5) off=\(us(off))us calm=\(us(calm))us "
               + "balanced=\(us(balanced))us vivid=\(us(vivid))us "
               + "vivid-vs-off=\(Int(((vivid - off) / off * 100).rounded()))%")
         XCTAssertLessThan(vivid, off * 3 + 0.05, "the tint pass must stay bounded")

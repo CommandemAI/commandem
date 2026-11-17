@@ -59,7 +59,7 @@ final class ProviderGlyphRasterTests: XCTestCase {
         XCTAssertNotNil(try singleInk(reference([255, 0, 0, 255])), "Single ink is independent of hue")
         let twoColour = try ProviderRasterReceivingPixels.referencePixels(
             [255, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255], width: 2, height: 2)
-        XCTAssertNil(try singleInk(NSBitmapImageRep(cgImage: twoColour)), "Two-colour control cannot count as single ink")
+        XCTAssertNil(try singleInk(NSBitmapImageRep(cgImage: twoColour)), "Two-color control cannot count as single ink")
         XCTAssertNil(try singleInk(bitmap), "Actual vivid Gemini remains multicolour")
         let normal = ProviderGlyphPaint.image(for: .local, palette: palette, level: .off, background: palette.background)
         let normalInk = try XCTUnwrap(singleInk(try XCTUnwrap(normal.representations.first as? NSBitmapImageRep)))
