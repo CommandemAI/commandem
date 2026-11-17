@@ -1269,6 +1269,30 @@ enum Snapshot {
         }
     }
 
+    /// Owner report "local still says this even with a model selected": a
+    /// Local tab with a configured model but no loaded catalog names the model,
+    /// and its hover card carries the unconfirmed qualifier with no empty "· ·".
+    @MainActor static func renderLocalModelLabelSample(into dir: String) {
+        let previous = ChatProviderModels.localCatalog
+        ChatProviderModels.installLocalCatalogFixture(
+            .init(server: nil, state: "unreachable", models: [], evidence: []))
+        defer { ChatProviderModels.installLocalCatalogFixture(previous) }
+        let hover = ChatTabHoverSnapshotProvider.capture(project: "Synthetic workspace", agent: "local",
+            configuredModel: "qwen3:8b", effort: "default", account: "default", chat: nil)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("local-model-label-\(suffix)", into: dir, size: CGSize(width: 520, height: 330)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ChatTabStrip(items: ChatTabStrip.items(ids: [0], agent: { _ in "local" }, busy: { _ in false },
+                        modelLabel: { _ in "qwen3:8b" }, label: { _, _ in "Local" }),
+                        selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                    ChatTabHoverCard(snapshot: hover)
+                }
+                .padding(12)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -2329,6 +2353,10 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "local-model-label" {
+            renderLocalModelLabelSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
             renderStoredPlanReviewCurrent(into: dir)
             return
@@ -2401,6 +2429,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderLocalModelLabelSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
