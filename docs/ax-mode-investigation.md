@@ -782,7 +782,7 @@ what moves the gate). Do not re-attempt this specific removal expecting a win.
 The result is informative beyond the one edit: the sample is FULL of
 LazyLayout/LazyLayoutViewCache frames, and deleting the lazy container that
 produced them did not help. So those frames are a SYMPTOM of the exact-
-resolution pass walking the tree, not the cost centre themselves. Reading a
+resolution pass walking the tree, not the cost center themselves. Reading a
 sample's frame histogram as a to-do list is the trap here -- the frames name
 where time is SPENT, not what would be SAVED by deleting that thing.
 
@@ -1621,7 +1621,7 @@ explicitAlignment witnesses along one path: **L1=381, L2=172, L3=38, L4=9,
 L5=3, L6=1 samples.**
 
 There is **no `.alignmentGuide(...)` and no `.firstTextBaseline` anywhere in the
-chat path** (all 89 files grepped). This is plain DEFAULT centre-guide
+chat path** (all 89 files grepped). This is plain DEFAULT center-guide
 resolution on `VStack(spacing: 0)`.
 
 ### Ranked map: what contributes the levels
