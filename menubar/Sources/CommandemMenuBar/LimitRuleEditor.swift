@@ -170,6 +170,9 @@ struct LimitRuleEditor<Trailing: View>: View {
     @ViewBuilder private var chainSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Fallback chain").font(.subheadline.weight(.medium))
+            Text(LimitRuleModel.chatNote)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if chain.isEmpty {
                 Text("No fallbacks yet. Each one is tried in order when the provider runs out.")
                     .font(.caption).foregroundStyle(.secondary)
