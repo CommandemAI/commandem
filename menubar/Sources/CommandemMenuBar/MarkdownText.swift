@@ -69,7 +69,9 @@ struct MarkdownText: View {
         // StackLayout resize loop) is structurally gone with the per-item
         // HStacks themselves.
         return VStack(alignment: .leading, spacing: Space.sm) {
-            ForEach(Array(Self.cachedSegments(text, scale: scale).enumerated()), id: \.offset) { _, seg in
+            let segments = Self.cachedSegments(text, scale: scale)
+            let overCap = TranscriptMedia.imageOverCap(in: segments)
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, seg in
                 switch seg {
                 case .text(let a):
                     withMenu(Text(a)
@@ -91,7 +93,7 @@ struct MarkdownText: View {
                     TableBlockView(table: tbl, inlineMarkdown: Self.inlineMarkdown)
 
                 case .image(let alt, let src):
-                    MarkdownImageView(alt: alt, src: src, baseURL: baseURL)
+                    MarkdownImageView(alt: alt, src: src, baseURL: baseURL, overCap: overCap.contains(index))
                 }
             }
         }
@@ -1147,10 +1149,16 @@ struct MarkdownImageView: View {
     let alt: String
     let src: String
     let baseURL: URL?
+    /// Past the per-document picture cap: the label only, no decode.
+    var overCap = false
     @Environment(\.transcriptMediaRoot) private var mediaRoot
     @State private var picture: NSImage?
 
     var body: some View {
+        if overCap { fallback } else { presented }
+    }
+
+    @ViewBuilder private var presented: some View {
         switch TranscriptMedia.rowPresentation(alt: alt, src: src, root: mediaRoot) {
         case .link(let label, let url):
             LinkOpenWebLink(url: url) { Text(label) }

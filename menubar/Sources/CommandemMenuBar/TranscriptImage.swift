@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import ImageIO
 
 // Affordance ledger (audit F3; revised 2026-09-23): settled tool images stay
@@ -428,7 +429,15 @@ class TranscriptTextView: NSTextView {
             NotificationCenter.default.removeObserver(observer)
             mediaObserver = nil
         }
+        // The chat or image this view showed is gone: do not leave the system
+        // panel open on a file this view opened.
+        if window == nil { TranscriptQuickLook.release(owner: self) }
     }
+
+    // Quick Look panel control: only the view that opened the panel takes it.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { TranscriptQuickLook.owns(self) }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { TranscriptQuickLook.begin(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { TranscriptQuickLook.end(panel, owner: self) }
 
     deinit {
         if let mediaObserver { NotificationCenter.default.removeObserver(mediaObserver) }
@@ -546,7 +555,7 @@ class TranscriptTextView: NSTextView {
     @objc func quickLookPicture(_ sender: NSMenuItem) {
         let url = (sender.representedObject as? TranscriptMenuOwnership)?.retainedRepresentedObject as? URL
             ?? sender.representedObject as? URL
-        if let url { TranscriptQuickLook.show(url) }
+        if let url { TranscriptQuickLook.show(url, owner: self) }
     }
 
     /// Menu key / Shift-F10 on a link the selection sits in opens the same menu.
@@ -556,7 +565,7 @@ class TranscriptTextView: NSTextView {
            let storage = textStorage,
            let file = TranscriptImage.url(selected: selectedRange(), in: storage),
            let confined = TranscriptQuickLook.confined(file, roots: linkOpenRoute?.projectRoots() ?? []) {
-            TranscriptQuickLook.show(confined)
+            TranscriptQuickLook.show(confined, owner: self)
             return
         }
         if LinkOpen.isMenuKey(event), let link = LinkOpen.keyboardLink(in: self),

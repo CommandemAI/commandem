@@ -36,11 +36,50 @@ enum TranscriptQuickLook {
     nonisolated(unsafe) static var present: ((URL) -> Void)?
     private static var source: DataSource?
 
+    /// Test seam: stands in for closing the real panel.
+    nonisolated(unsafe) static var closePanel: (() -> Void)?
+    /// The one view that opened the panel; only it takes panel control.
+    nonisolated(unsafe) private(set) static weak var owner: AnyObject?
+    static var hasSource: Bool { source != nil }
+    static func owns(_ candidate: AnyObject) -> Bool { source != nil && owner === candidate }
+
+    /// The panel asks the responder chain for control; the opener hands over
+    /// its one-item data source and nothing else.
     @MainActor
-    static func show(_ url: URL) {
-        if let present { present(url); return }
+    static func begin(_ panel: QLPreviewPanel) {
+        panel.dataSource = source
+        panel.delegate = nil
+        panel.reloadData()
+    }
+
+    /// The panel let go (closed, or another responder took it): forget the file.
+    @MainActor
+    static func end(_ panel: QLPreviewPanel?, owner candidate: AnyObject) {
+        guard owner === candidate else { return }
+        if let panel, panel.dataSource === source { panel.dataSource = nil }
+        source = nil; owner = nil
+    }
+
+    /// The opening view left its window (the chat or image changed): close the
+    /// panel if it is ours and drop the data source.
+    @MainActor
+    static func release(owner candidate: AnyObject) {
+        guard owner === candidate else { return }
+        if let closePanel { closePanel() }
+        else if present == nil, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+                panel.dataSource === source {
+            panel.dataSource = nil
+            panel.close()
+        }
+        source = nil; Self.owner = nil
+    }
+
+    @MainActor
+    static func show(_ url: URL, owner: AnyObject? = nil) {
         let data = DataSource(url: url)
         source = data // the panel keeps its data source weakly
+        Self.owner = owner
+        if let present { present(url); return }
         guard let panel = QLPreviewPanel.shared() else { return }
         panel.dataSource = data
         panel.reloadData()

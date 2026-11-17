@@ -3439,7 +3439,7 @@ extension TranscriptDoc.Style {
     func withMediaRoot(_ root: String?, epochMatters: Bool = true) -> TranscriptDoc.Style {
         var s = self
         s.mediaRoot = root
-        s.mediaEpoch = root == nil || !epochMatters ? 0 : TranscriptMedia.epoch
+        s.mediaEpoch = root == nil || !epochMatters ? 0 : TranscriptMedia.epoch(forRoot: root)
         return s
     }
 
@@ -4900,7 +4900,7 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.transcriptRowActions) private var rowActions
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch): rare, once per project and refresh.
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
-    @ObservedObject private var mediaEpoch = TranscriptMedia.Epoch.shared
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     // Observe the setting here: the enclosing transcript can compare equal
@@ -4992,7 +4992,8 @@ struct TranscriptDocView: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+        mediaEpoch.root = mediaRoot
+        return .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block,
