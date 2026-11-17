@@ -145,9 +145,9 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertNil(t(7, hidden: hidePlan), "six buttons are showing")
         XCTAssertEqual(t(6, hidden: "Files"), .tab(.search), "Code opens its first VISIBLE tab")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: hidePlan, orderRaw: ""),
-                       "Chat ⌘1, Overview ⌘2, Monitor ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
+                       "Chat ⌘1, Overview ⌘2, Bridge ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: "", orderRaw: order),
-                       "Terminal ⌘1, Review ⌘2, Chat ⌘3, Overview ⌘4, Plan ⌘5, Monitor ⌘6, Code ⌘7")
+                       "Terminal ⌘1, Review ⌘2, Chat ⌘3, Overview ⌘4, Plan ⌘5, Bridge ⌘6, Code ⌘7")
     }
 
     func testCmd5To7DoNotCollideWithAnyOtherDefaultBinding() {
@@ -167,9 +167,9 @@ final class KeyBindingsTests: XCTestCase {
     func testHelpSummaryComesFromTheGroupTable() {
         let summary = ToolbarShortcuts.helpSummary
         for (i, g) in ProjectTabBar.groups.prefix(8).enumerated() {
-            XCTAssertTrue(summary.contains("\(g.title) ⌘\(i + 1)"))
+            XCTAssertTrue(summary.contains("\(g.label) ⌘\(i + 1)"))
         }
-        XCTAssertEqual(summary, "Chat ⌘1, Overview ⌘2, Plan ⌘3, Monitor ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
+        XCTAssertEqual(summary, "Chat ⌘1, Overview ⌘2, Plan ⌘3, Bridge ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
     }
 
     func testCustomizedTabBindingsSurviveTheDefaultChange() {

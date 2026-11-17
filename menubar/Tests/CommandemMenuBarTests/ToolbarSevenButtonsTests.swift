@@ -303,14 +303,14 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         let titles = menu?.items.map(\.title) ?? []
         XCTAssertTrue(titles.contains("Icons only"))
         XCTAssertTrue(titles.contains("Reset tab layout"))
-        for group in ["Plan", "Monitor", "Review", "Code", "Overview"] {
+        for group in ["Plan", "Bridge", "Review", "Code", "Overview"] {
             XCTAssertTrue(titles.contains(group), "a hide submenu for \(group)")
         }
-        let monitor = menu?.items.first { $0.title == "Monitor" }?.submenu?.items.map(\.title) ?? []
+        let monitor = menu?.items.first { $0.title == "Bridge" }?.submenu?.items.map(\.title) ?? []
         for pane in ["Control", "Messages", "Checks", "Output", "Config"] {
             XCTAssertTrue(monitor.contains(pane), "\(pane) can be hidden individually")
         }
-        let log = menu?.items.first { $0.title == "Monitor" }?.submenu?.items.first { $0.title == "Output" }
+        let log = menu?.items.first { $0.title == "Bridge" }?.submenu?.items.first { $0.title == "Output" }
         XCTAssertEqual(log?.state, .off, "a hidden pane is unticked")
         XCTAssertTrue(monitor.contains("Move group left") && monitor.contains("Move group right"))
         let plan = menu?.items.first { $0.title == "Plan" }?.submenu?.items.map(\.title) ?? []

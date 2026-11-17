@@ -13,7 +13,7 @@ import (
 // newSwarmCobra is deliberately pure. Both ordinary command construction and
 // the finite pre-startup inspection path use these exact flag definitions.
 func newSwarmCobra() *cobra.Command {
-	return withLong(leafCobra("swarm [ls|show|report|stop|kill|steer|budget|add|remove|merge|run|template] ...", "Inspect and control a bounded swarm of worker runs.",
+	return withLong(leafCobra("swarm [ls|show|report|stop|kill|steer|budget|add|remove|merge|run|template] ...", "Inspect and control a bounded squadron of worker runs.",
 		func(fs *pflag.FlagSet) {
 			fs.Bool("json", false, "Emit a named JSON object.")
 			fs.IntP("n", "n", 20, "Maximum swarms to list (0 = all).")

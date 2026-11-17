@@ -888,7 +888,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused.")
 			}, cmdNudge)),
-		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
+		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
@@ -905,7 +905,7 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks/projects (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
-				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "Name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
@@ -922,7 +922,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with commandem kill.")
 			}, cmdOrchestrate),
 			"Bounded parallel fan-out: run independent sub-tasks concurrently, each an\n"+
-				"isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal\n"+
+				"isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal\n"+
 				"ACROSS projects with --all/--group/--tag.\n\n"+
 				"Related verbs: `conduct` runs the SAME dispatch machinery (worktrees,\n"+
 				"guardrails, receipts) but has a routed LLM decompose one goal into a\n"+
@@ -943,7 +943,7 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent project runs (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
-				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "Name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
@@ -1015,7 +1015,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
+				fs.String("swarm", "", "Filter to one squadron's runs/items; id, id prefix or name.")
 				fs.Bool("prune", false, "Archive terminal live records; pending failed/stopped history remains in the archive; in-flight work stays live, then list.")
 				fs.Bool("repair-caps", false, "Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
@@ -1573,9 +1573,9 @@ func subcommands() []*cobra.Command {
 			}, cmdMonitor)),
 		leafCobra("journal [show|marks|mark|enable|verify]", journalShortHelp, registerJournalFlags, cmdJournal),
 		leafCobra("observe",
-			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
+			"Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the complete machine-readable Monitor snapshot.")
+				fs.Bool("json", false, "Emit the complete machine-readable Bridge snapshot.")
 				fs.IntP("n", "n", 50, "Maximum recent receipts (0 = omit receipts).")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) in the health signals; hidden by default.")
 				fs.Bool("include-unregistered", false, "Include health.json entries for names that are not registered projects (removed lanes, renamed or archived projects); hidden by default, never deleted.")
@@ -1763,7 +1763,7 @@ func subcommands() []*cobra.Command {
 			"Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
+				fs.String("swarm", "", "Filter to one squadron's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict.")
 				fs.String("since", "", "Recency window before the journal cut-over and for successful runs/notifications (Go duration; default 48h); post-cut-over failures wait for confirmed acknowledgment.")
@@ -1819,7 +1819,7 @@ func subcommands() []*cobra.Command {
 				fs.String("theater", "", "With run: broadcast across every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "With run: broadcast across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Bool("execute", false, "With run --all/--group/--tag/--projects: actually dispatch (default dry-run).")
-				fs.String("name", "", "With run --execute across projects: name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "With run --execute across projects: name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("fanout", 3, "With run --all/--group/--tag: max concurrent project runs.")

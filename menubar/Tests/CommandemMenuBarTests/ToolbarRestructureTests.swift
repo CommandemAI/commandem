@@ -45,7 +45,7 @@ final class ToolbarRestructureTests: XCTestCase {
     func testStripEqualsItsSectionForAllThree() {
         for section in ProjectNavStrip.Section.allCases {
             let group = ProjectTabBar.groups.first { $0.section == section }
-            XCTAssertEqual(group?.title, section.title)
+            XCTAssertEqual(group?.title, section.key)
             XCTAssertEqual(group?.entries, section.entries, "\(section.title): button and strip cannot drift")
         }
         XCTAssertEqual(ProjectNavStrip.Section.plan.entries.count, 4)

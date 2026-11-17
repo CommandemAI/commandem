@@ -52,7 +52,7 @@ test("SwarmsScreen: an empty list shows an empty state, not a blank screen", () 
       limitSignal: new Signal(20),
     }),
   );
-  assert.match(html, /No swarms yet/);
+  assert.match(html, /No squadrons yet/);
 });
 
 test("SwarmsScreen: each row shows name, plain-language status/verdict, worker counts, and age", () => {
