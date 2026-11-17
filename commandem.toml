@@ -28656,4 +28656,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Owner decision 2026-11-17: remote Allow requires a tap on the Mac now; signing keys later. Side's estimate: native phone signing 4-7 days, browser WebAuthn 4-7 more. Prerequisite: protect the trusted public-key enrollment from agent-writable replacement (anchor not yet designed). Restores phone Allow without the Mac tap once qualified on real devices."
   issue = 0
+
+[[mission]]
+  id = "m-ac597bbb"
+  title = "Chat directives reach every supported agent"
+  status = "next"
+  note = "Owner decision 2026-11-17: all chat-facing directives (options blocks, American spelling, reply headings, how to ask the owner) must be followed by every agent Commandem supports, for a seamless chat across agents. Trigger: Codex replies rarely use headings; blind title detection failed 0/7 on real Codex replies. Change: one shared directive source delivered via instruction files and via the per-session prompt for agents without a file; guard test over every registered agent x chat-facing module. Builder: claude-5 lane; reserved-file hooks go to @commandem-side."
+  issue = 0
 # <<< commandem roadmap <<<
