@@ -30,7 +30,9 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml", exact: "0.7.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", exact: "0.23.2"),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.24.2")
+        .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.24.2"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-css", exact: "0.25.0")
     ],
     targets: [
         .target(
@@ -47,7 +49,9 @@ let package = Package(
                 .product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"),
                 .product(name: "TreeSitterYAML", package: "tree-sitter-yaml"),
                 .product(name: "TreeSitterHTML", package: "tree-sitter-html"),
-                .product(name: "TreeSitterRust", package: "tree-sitter-rust")
+                .product(name: "TreeSitterRust", package: "tree-sitter-rust"),
+                .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
+                .product(name: "TreeSitterCSS", package: "tree-sitter-css")
             ]
         ),
         // Release-mode timing tool: `swift run -c release --package-path
