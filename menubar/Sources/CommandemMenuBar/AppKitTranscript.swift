@@ -61,6 +61,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.linkOpenRoute) private var linkOpenRoute
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     let messages: [CommandemChat.ChatMessage]
     var presentationIdentity: ChatTranscriptPresentationIdentity? = nil
     let fontSizeName: String
@@ -138,6 +140,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
         s.apply(look: look)
         s.dark = colorScheme == .dark
         s.accentName = accentName
+        s.mediaRoot = mediaRoot
+        mediaEpoch.root = mediaRoot
+        s.mediaEpoch = TranscriptMedia.epochMatters(messages, root: mediaRoot) ? TranscriptMedia.epoch(forRoot: mediaRoot) : 0
         s.providerSeeds = providerPalette?.providerSeeds ?? .production
         _ = themeGeneration
         return s

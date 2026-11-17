@@ -461,6 +461,8 @@ struct FilePaneView: View {
                 MarkdownText(text: editBuffer,
                              baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
                     .linkOpenRouted()
+                    // Local images in the previewed document: only from inside this project.
+                    .environment(\.transcriptMediaRoot, (workingDir as NSString).expandingTildeInPath)
                     .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if !editBuffer.isEmpty || oversize {
