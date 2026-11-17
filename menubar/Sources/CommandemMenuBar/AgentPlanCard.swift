@@ -75,6 +75,9 @@ struct AgentPlanCard: View, Equatable {
     /// Widest the card grows; wider panes leave the rest empty.
     static let maxWidth: CGFloat = 640
     static let titleCap = 140
+    /// Approving starts a run with write permission, so it is never the
+    /// default (Return) action of the window.
+    static let approveShortcut: KeyboardShortcut? = nil
     /// Lines of plan shown while collapsed.
     static let previewLines = 12
     /// Most plan text laid out when expanded (the Go side already caps what
@@ -224,10 +227,10 @@ struct AgentPlanCard: View, Equatable {
         let hasPlan = validatedReadable
         HStack(spacing: Space.sm) {
             if let approval, let onApprove {
-                // Primary action: prominent style and the default (Return) key.
+                // Primary action: prominent style, but not the Return key.
                 Button("Approve & Execute", action: onApprove)
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(Self.approveShortcut)
                     .disabled(!approval.canApprove || approval.busy || !hasPlan)
             }
             if let onEdit, let plan, hasPlan {

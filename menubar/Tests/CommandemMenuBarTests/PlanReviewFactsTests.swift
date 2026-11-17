@@ -12,7 +12,7 @@ final class PlanReviewFactsTests: XCTestCase {
         f.kind = "orchestrate"
         XCTAssertEqual(f.askerPhrase, "Started by an orchestrate run across projects")
         f.kind = nil; f.unattended = false; f.originSignal = "checks-failing"
-        XCTAssertEqual(f.askerPhrase, "Started by automation reacting to checks failing")
+        XCTAssertEqual(f.askerPhrase, "Started with signal checks failing")
         f.originSignal = nil; f.requestedBy = "owner"; f.requestedFrom = "Textem chat"
         XCTAssertEqual(f.askerPhrase, "Asked by you from the Textem chat")
     }
@@ -44,9 +44,9 @@ final class PlanReviewFactsTests: XCTestCase {
     }
 
     func testDecodesRunRecordAndStoredPreview() throws {
-        let run = ##"{"run":{"run_id":"r","task":"T","agent":"claude","model":"opus","kind":"conduct","enqueued_at":"2026-11-16T14:05:00Z","in_tokens":10,"out_tokens":5,"posture":{"enforced_by":"tool floor"}}}"##
+        let run = ##"{"run":{"run_id":"r","task":"T","agent":"claude","model":"opus","kind":"conduct","enqueued_at":"2026-11-16T14:05:00Z","in_tokens":10,"out_tokens":5,"posture":{"enforced_by":"deny_list"}}}"##
         let f = try XCTUnwrap(PlanReviewFacts.decode(run, project: "Textem", plan: ""))
-        XCTAssertEqual(f.kind, "conduct"); XCTAssertEqual(f.tokens, 15); XCTAssertEqual(f.enforcedBy, "tool floor")
+        XCTAssertEqual(f.kind, "conduct"); XCTAssertEqual(f.tokens, 15); XCTAssertEqual(f.enforcedBy, "deny_list")
         XCTAssertNotNil(f.askedAt)
         let prev = ##"{"plan":{"project":"P","task":"T2","plan":"p","agent":"codex","created_at":"2026-11-16T14:05:00.123456Z"}}"##
         let g = try XCTUnwrap(PlanReviewFacts.decode(prev, project: "P", plan: "p"))
@@ -87,6 +87,47 @@ final class PlanReviewFactsTests: XCTestCase {
         let unknown = PlanRefusal.explain("weird provider outage")
         XCTAssertEqual(unknown.sentence, "Could not start: weird provider outage")
         XCTAssertFalse(unknown.known)
+    }
+
+    // Go wraps several different failures in "approval claim refused"
+    // (verbs.go:1981; internal/agents/plan_discard.go:20-28). Only the claim
+    // cases may say "already claimed".
+    func testClaimRefusalIsNotAlwaysAlreadyClaimed() {
+        let prefix = "commandem: approval claim refused; nothing executed: "
+        let claimed = PlanRefusal.explain(prefix + "plan already approved: plan discard: state is not planned")
+        XCTAssertTrue(claimed.sentence.contains("already claimed")); XCTAssertTrue(claimed.known)
+        XCTAssertTrue(PlanRefusal.explain(prefix + "run already claimed by another runner").sentence.contains("already claimed"))
+        let busy = PlanRefusal.explain(prefix + "plan discard: store lock unavailable")
+        XCTAssertEqual(busy.sentence, "Could not start: Commandem was busy; try again.")
+        for other in ["plan discard: no exact project state", "plan was discarded: plan discard: state is not planned",
+                      "plan approval: invalid new execution record"] {
+            let r = PlanRefusal.explain(prefix + other)
+            XCTAssertFalse(r.sentence.contains("already claimed"), other)
+            XCTAssertTrue(r.sentence.contains(other), other)
+            XCTAssertFalse(r.known, other)
+        }
+    }
+
+    func testWorktreeSuccessLineIsNeverShownAsAFailure() {
+        let ok = PlanRefusal.explain("commandem: executing in isolated worktree /tmp/wt (branch agent/x)")
+        XCTAssertFalse(ok.known)
+        XCTAssertFalse(ok.sentence.contains("isolated branch could not be created"))
+        XCTAssertTrue(PlanRefusal.explain("commandem: isolated worktree: git worktree add failed").known)
+    }
+
+    func testFailingChecksRefusalMentionsForce() {
+        XCTAssertTrue(PlanRefusal.explain("proj has failing checks: build").sentence.contains("--force"))
+    }
+
+    func testEnforcedByUsesTheVocabEnumAndRealValues() {
+        var f = PlanReviewFacts()
+        for value in LaunchEnforcedByVocab.allCases {
+            f.enforcedBy = value.rawValue
+            let shown = f.touchLines.contains { $0.hasPrefix("Limits enforced by:") }
+            XCTAssertEqual(shown, value != .unknown, value.rawValue)
+        }
+        f.enforcedBy = "deny_list"
+        XCTAssertTrue(f.touchLines.contains("Limits enforced by: the tool deny list"))
     }
 
     func testBannerDoesNotApproveWithoutReview() throws {

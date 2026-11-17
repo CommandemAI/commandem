@@ -33,7 +33,7 @@ extension Snapshot {
             $0.requestedBy = "owner"; $0.requestedFrom = "Textem chat"
             $0.agent = "claude"; $0.model = "sonnet"; $0.effort = "medium"
             $0.files = PlanReviewFacts.files(inPlan: shortPlan)
-            $0.tokens = 3_800; $0.enforcedBy = "tool floor"
+            $0.tokens = 3_800; $0.enforcedBy = "deny_list"
         }
         let agent = facts {
             $0.task = "Plan the removal of the sync polling loop so idle projects stop waking the runner. This came out of the idle-wakeup audit and touches every sync module, so list the order of changes and the tests that prove nothing regressed. " + String(repeating: "More detail follows here. ", count: 12)
