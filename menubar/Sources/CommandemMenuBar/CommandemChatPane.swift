@@ -1276,8 +1276,10 @@ struct ChatPaneView: View {
                     hasAvailableDetailAction: true)
             case .error:
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
-                item = .init(id: id, kind: capacity ? .modelCapacity : .chatError,
-                    title: capacity ? "Model temporarily at capacity" : "Chat needs your attention",
+                let limited = chat.modelLimit
+                item = .init(id: id, kind: capacity || limited != nil ? .modelCapacity : .chatError,
+                    title: limited.map { $0.named ? "\($0.model) could not answer" : "\($0.model) limit reached" }
+                        ?? (capacity ? "Model temporarily at capacity" : "Chat needs your attention"),
                     primaryActionTitle: "Review", hasDetails: true,
                     hasAvailableDetailAction: true)
             case .generic:
@@ -1489,7 +1491,13 @@ struct ChatPaneView: View {
         }
 
         if source == .error, chat.reconnectStatus == nil, chat.quotaHold == nil, let err = chat.lastError {
-            if ChatCapacityError.isModelCapacity(err) {
+            if let limit = chat.modelLimit {
+                ChatModelLimitBanner(
+                    limit: limit, agent: chatAgent,
+                    onRetry: { guard canAct() else { return }; retryAfterModelLimit(on: $0) },
+                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) })
+                    .equatable()
+            } else if ChatCapacityError.isModelCapacity(err) {
                 ChatModelCapacityBanner(
                     detail: err,
                     alternatives: models.filter { $0 != chatModel },
@@ -2184,6 +2192,14 @@ struct ChatPaneView: View {
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }
+        .onChange(of: chat.modelFallbackApplied) { applied in
+            // The chat already restarted itself on this model after a
+            // per-model limit. Settle the watch first so the picker change
+            // below is not read as a fresh owner switch (a second restart).
+            guard let applied, applied.model != chatModel else { return }
+            settledModelWatch = (project, chatAgent, applied.model, chatEffort)
+            chatModel = applied.model
+        }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,
                                        agent: chatAgent)) { next in

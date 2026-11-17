@@ -534,6 +534,16 @@ enum ChatLifecyclePrefs {
         ResumeUnsent(rawValue: TestPrefsOverride.defaults.string(forKey: resumeUnsentKey) ?? "") ?? .autoResend
     }
 
+    // A per-model limit ("You've reached your Fable limit") leaves the rest of
+    // the account usable. ON (default): the chat resends the same turn once on
+    // the next model down the same provider and says so in the transcript.
+    // OFF: the chat shows a banner and the owner picks the model. Written only
+    // when the owner flips the setting, never per message.
+    static let modelLimitFallbackKey = "commandem.chatModelLimitFallback"
+    static var modelLimitFallback: Bool {
+        TestPrefsOverride.defaults.object(forKey: modelLimitFallbackKey) as? Bool ?? true
+    }
+
     // SLICE 1 of the mission: stored + readable only. App-started
     // non-detached unattended runs do NOT yet auto-detach on this
     // preference -- wiring that up is the next slice (see the mission

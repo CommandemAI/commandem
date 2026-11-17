@@ -1,0 +1,374 @@
+import Foundation
+import XCTest
+@testable import CommandemMenuBar
+
+/// Owner report 2026-11-16: "You've reached your Fable limit. Switch to another
+/// model ..." produced no recovery. These pin the classifier, the ladder, and
+/// the chat's behavior against a recording fake proxy (no real provider).
+final class ChatModelLimitClassifierTests: XCTestCase {
+    static let ownerText = "You've reached your Fable limit. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."
+
+    func testOwnerTextIsAModelLimitNamingFable() {
+        XCTAssertEqual(ChatCapacityError.modelLimit(Self.ownerText), .init(model: "Fable"))
+        XCTAssertNil(ChatCapacityError.kind(Self.ownerText), "must not enter the account quota hold")
+        XCTAssertFalse(ChatCapacityError.isModelCapacity(Self.ownerText))
+    }
+
+    func testCloseVariantsClassify() {
+        let cases: [(String, String)] = [
+            ("You\u{2019}ve reached your Opus limit.", "Opus"),
+            ("you have reached your sonnet limit", "Sonnet"),
+            ("YOU'VE REACHED YOUR HAIKU LIMIT.", "Haiku"),
+            ("Error: You've reached the Fable limit for this plan", "Fable"),
+            ("You've reached your Opus 4 limit", "Opus 4"),
+        ]
+        for (raw, model) in cases {
+            XCTAssertEqual(ChatCapacityError.modelLimit(raw)?.model, model, raw)
+        }
+    }
+
+    func testAccountWideAndOtherWordingKeepsItsClassification() {
+        for raw in [
+            "You've hit your session limit · resets 1am (America/New_York)",
+            "You've hit your limit · resets 1am",
+            "usage limit reached",
+            "rate_limit_exceeded",
+            "You've reached your weekly limit",
+            "You've reached your usage limit. Resets at 3pm",
+            "You've reached your limit",
+            "Selected model is at capacity. Please try a different model.",
+            "Credit balance is too low",
+            "the budget limit was discussed",
+        ] {
+            XCTAssertNil(ChatCapacityError.modelLimit(raw), raw)
+        }
+        XCTAssertEqual(ChatCapacityError.kind("You've hit your session limit · resets 1am"), .limit)
+        XCTAssertEqual(ChatCapacityError.kind("usage limit reached"), .limit)
+        XCTAssertEqual(ChatCapacityError.kind("rate_limit_exceeded"), .limit)
+        XCTAssertTrue(ChatCapacityError.isModelCapacity("Selected model is at capacity. Please try a different model."))
+    }
+
+    func testAmbiguousTextThatAlsoCarriesAnAccountPatternFailsSafe() {
+        XCTAssertNil(ChatCapacityError.modelLimit("You've reached your Fable limit. usage limit reached, resets 1am"))
+    }
+}
+
+final class ChatModelFallbackLadderTests: XCTestCase {
+    private let catalogue = ["default", "opus", "fable", "sonnet", "haiku"]
+
+    func testFableFallsToOpusThenTheRest() {
+        let plan = ChatModelFallback.plan(limited: "Fable", current: "fable", catalogue: catalogue)
+        XCTAssertEqual(plan.primary, "opus")
+        XCTAssertEqual(plan.others, ["sonnet", "haiku"])
+    }
+
+    func testOpusFallsToSonnetAndNeverUpward() {
+        let plan = ChatModelFallback.plan(limited: "Opus", current: "opus", catalogue: catalogue)
+        XCTAssertEqual(plan.primary, "sonnet")
+        XCTAssertEqual(plan.others, ["fable", "haiku"], "a stronger model is a manual choice, never automatic")
+    }
+
+    func testHaikuHasNothingBelowButOffersTheRest() {
+        let plan = ChatModelFallback.plan(limited: "Haiku", current: "haiku", catalogue: catalogue)
+        XCTAssertNil(plan.primary)
+        XCTAssertEqual(plan.others, ["fable", "opus", "sonnet"])
+    }
+
+    func testHiddenModelsAreNotInTheCatalogueSoTheyAreSkipped() {
+        let plan = ChatModelFallback.plan(limited: "Fable", current: "fable", catalogue: ["default", "fable", "sonnet"])
+        XCTAssertEqual(plan.primary, "sonnet")
+    }
+
+    func testPinnedIdsRankByFamilyAndLimitedFamilyIsExcluded() {
+        let plan = ChatModelFallback.plan(limited: "Opus", current: "opus",
+                                          catalogue: ["default", "claude-opus-4-1", "claude-sonnet-5", "opus"])
+        XCTAssertEqual(plan.primary, "claude-sonnet-5")
+        XCTAssertFalse(plan.others.contains("claude-opus-4-1"))
+    }
+
+    func testFallbackChainModelLinksReplaceTheDefaultOrder() {
+        let plan = ChatModelFallback.plan(limited: "Fable", current: "fable", catalogue: catalogue,
+                                          chain: ["haiku", "not-in-catalogue", "fable", "sonnet"])
+        XCTAssertEqual(plan.primary, "haiku", "the rule's order wins; a hidden or limited entry is skipped")
+        XCTAssertEqual(plan.others.first, "sonnet")
+        XCTAssertTrue(plan.others.contains("opus"))
+    }
+
+    func testUnusableChainFallsBackToTheDefaultLadder() {
+        let plan = ChatModelFallback.plan(limited: "Fable", current: "fable", catalogue: catalogue, chain: ["fable", "gone"])
+        XCTAssertEqual(plan.primary, "opus")
+    }
+
+    func testUnknownTierOffersEverythingByHandWithNoAutomaticTarget() {
+        let plan = ChatModelFallback.plan(limited: "Zeta", current: "default", catalogue: catalogue)
+        XCTAssertNil(plan.primary)
+        XCTAssertEqual(plan.others, ["opus", "fable", "sonnet", "haiku"])
+    }
+}
+
+/// Chat-level behavior. A fake `commandem chat` records every spawn (with its
+/// --model) and every turn frame, and answers per the mode files.
+@MainActor
+final class ChatModelLimitChatTests: XCTestCase {
+    private var root: URL!
+    private var script: URL!
+    private var suite: String!
+    private var defaults: UserDefaults!
+    private var priorDefaults: UserDefaults?
+    private var environment: [String: String?] = [:]
+    private var chats: [CommandemChat] = []
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("model-limit-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        script = root.appendingPathComponent("fake-commandem")
+        let dir = root.path.replacingOccurrences(of: "'", with: "'\\''")
+        let body = #"""
+        #!/bin/sh
+        umask 077
+        [ "$1" = chat ] || { printf '%s\n' '{}'; exit 0; }
+        root='\#(dir)'
+        model=default; prev=""
+        for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
+        printf '%s\n' "$model" >> "$root/spawns.log"
+        printf '%s\n' '{"event":"hello","provider":"claude","resumed":"","capabilities":[]}'
+        printf '%s\n' '{"event":"session","session_id":"synthetic-limit-session"}'
+        printf '%s\n' '{"event":"ready"}'
+        while IFS= read -r line; do
+          printf '%s\n' "$line" >> "$root/frames.jsonl"
+          [ -f "$root/delay" ] && sleep 1
+          mode=$(cat "$root/mode"); limited=$(cat "$root/limited")
+          text=""
+          case "$mode" in
+            account) text="You've hit your session limit · resets 1am (America/New_York)" ;;
+            models) case "$limited" in *" $model "*)
+                name=$(printf '%s' "$model" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
+                text="You've reached your $name limit. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue." ;;
+              esac ;;
+          esac
+          if [ -n "$text" ]; then
+            printf '%s\n' "{\"event\":\"message\",\"role\":\"assistant\",\"text\":\"$text\"}"
+            if [ "$(cat "$root/shape")" = error ]; then
+              printf '%s\n' "{\"event\":\"error\",\"message\":\"$text\"}"
+            else
+              printf '%s\n' '{"event":"result"}'
+            fi
+          else
+            printf '%s\n' '{"event":"message","role":"assistant","text":"done on the answering model"}'
+            printf '%s\n' '{"event":"result"}'
+          fi
+        done
+        """#
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        suite = "commandem-model-limit-" + UUID().uuidString
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        environment = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"].map {
+            ($0, getenv($0).map { String(cString: $0) })
+        })
+        for key in environment.keys { setenv(key, root.path, 1) }
+        defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
+        ChatAutoContinuePrefs.setDefaultOn(false)
+        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+    }
+
+    override func tearDownWithError() throws {
+        for chat in chats { chat.stop() }
+        chats = []
+        TestPrefsOverride.active = priorDefaults
+        defaults.removePersistentDomain(forName: suite)
+        for (key, value) in environment {
+            if let value { setenv(key, value, 1) } else { unsetenv(key) }
+        }
+        try? FileManager.default.removeItem(at: root)
+        try super.tearDownWithError()
+    }
+
+    private func waitFor(_ what: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("did not settle: \(what)")
+        throw NSError(domain: "ModelLimitFixture", code: 2)
+    }
+
+    private func lines(_ name: String) -> [String] {
+        ((try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+    }
+    private func frames() -> [[String: Any]] {
+        lines("frames.jsonl").compactMap {
+            (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
+        }
+    }
+
+    private func start(mode: String, limited: [String], shape: String = "error",
+                       model: String = "fable", autoFallback: Bool = true) async throws -> CommandemChat {
+        try mode.write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
+        try (" " + limited.joined(separator: " ") + " ").write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
+        try shape.write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
+        defaults.set(autoFallback, forKey: ChatLifecyclePrefs.modelLimitFallbackKey)
+        let chat = CommandemChat()
+        chats.append(chat)
+        chat.modelLadderSource = { _, _, _ in ["default", "opus", "fable", "sonnet", "haiku"] }
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: model, agent: "claude", account: "default", privacyMode: .standard)
+        try await waitFor("chat ready") { chat.isRunning && chat.connected && !chat.loading }
+        return chat
+    }
+
+    private func userBubbles(_ chat: CommandemChat, _ text: String) -> Int {
+        chat.messages.filter { $0.role == "user" && $0.text.hasPrefix(text) }.count
+    }
+
+    func testAutomaticFallbackResendsOnceOnTheNextModelWithoutDuplicatingTheBubble() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"])
+        chat.sendOwnerMessage("summarize the Missions", images: ["/tmp/synthetic-attachment.png"])
+        try await waitFor("fallback answered") {
+            self.lines("spawns.log").count == 2 && self.frames().count == 2
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertEqual(lines("spawns.log"), ["fable", "opus"])
+        let sent = frames()
+        XCTAssertEqual(sent.compactMap { $0["text"] as? String }, ["summarize the Missions", "summarize the Missions"])
+        XCTAssertEqual(sent.map { ($0["images"] as? [String]) ?? [] }, [["/tmp/synthetic-attachment.png"], ["/tmp/synthetic-attachment.png"]],
+                       "attachments ride the resend")
+        XCTAssertEqual(userBubbles(chat, "summarize the Missions"), 1, "one bubble, not two")
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.hasPrefix("Fable limit reached. Continued this turn on Opus.") })
+        XCTAssertFalse(chat.messages.contains { $0.role == "assistant" && $0.text.contains("reached your Fable limit") })
+        XCTAssertNil(chat.modelLimit)
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertEqual(chat.modelFallbackApplied?.model, "opus", "the picker follows the chat")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(frames().count, 2, "exactly one resend")
+    }
+
+    func testTheSameLimitSentenceAsAMessageThenResultAlsoFallsBack() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"], shape: "result")
+        chat.sendOwnerMessage("plain question")
+        try await waitFor("fallback answered") {
+            self.lines("spawns.log") == ["fable", "opus"] && self.frames().count == 2
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertEqual(userBubbles(chat, "plain question"), 1)
+    }
+
+    func testFallbackModelAlsoLimitedStopsAndShowsTheBannerWithoutASecondResend() async throws {
+        let chat = try await start(mode: "models", limited: ["fable", "opus"])
+        chat.sendOwnerMessage("hard question")
+        try await waitFor("second limit shown") { chat.modelLimit != nil }
+        let limit = try XCTUnwrap(chat.modelLimit)
+        XCTAssertEqual(limit.model, "Opus")
+        XCTAssertEqual(limit.primary, "sonnet")
+        XCTAssertTrue(limit.autoFailed)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(lines("spawns.log"), ["fable", "opus"], "no third spawn")
+        XCTAssertEqual(frames().count, 2, "no second automatic resend")
+        XCTAssertEqual(userBubbles(chat, "hard question"), 1)
+        XCTAssertNil(chat.quotaHold)
+    }
+
+    func testAutomaticFallbackOffShowsTheBannerAndDoesNotResend() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"], autoFallback: false)
+        chat.sendOwnerMessage("hello")
+        try await waitFor("banner state") { chat.modelLimit != nil }
+        let limit = try XCTUnwrap(chat.modelLimit)
+        XCTAssertEqual(limit.model, "Fable")
+        XCTAssertEqual(limit.primary, "opus")
+        XCTAssertEqual(limit.others, ["sonnet", "haiku"])
+        XCTAssertFalse(limit.autoFailed)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(lines("spawns.log"), ["fable"])
+        XCTAssertEqual(frames().count, 1)
+        XCTAssertNil(chat.modelFallbackApplied)
+        // The owner's own retry from the banner resends once, bubble not duplicated.
+        XCTAssertTrue(chat.retryAfterModelLimit(on: "sonnet"))
+        try await waitFor("manual retry answered") {
+            self.lines("spawns.log") == ["fable", "sonnet"] && self.frames().count == 2
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertEqual(userBubbles(chat, "hello"), 1)
+        XCTAssertNil(chat.modelLimit)
+    }
+
+    func testAccountWideLimitStillEntersTheQuotaHoldWithNoModelSwitch() async throws {
+        let chat = try await start(mode: "account", limited: [])
+        chat.sendOwnerMessage("anything")
+        try await waitFor("quota hold") { chat.quotaHold != nil }
+        XCTAssertEqual(chat.quotaHold?.kind, .limit)
+        XCTAssertNil(chat.modelLimit)
+        XCTAssertNil(chat.modelFallbackApplied)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(lines("spawns.log"), ["fable"], "no model switch")
+        XCTAssertEqual(frames().count, 1)
+    }
+
+    func testMessageQueuedDuringTheFallbackRestartIsDeliveredNotStuck() async throws {
+        try "x".write(to: root.appendingPathComponent("delay"), atomically: true, encoding: .utf8)
+        let chat = try await start(mode: "models", limited: ["fable"])
+        chat.sendOwnerMessage("first")
+        try await waitFor("first in flight") { chat.busy && self.frames().count == 1 }
+        chat.messages.append(.init(role: "user", text: "second", queued: true))
+        try await waitFor("both delivered") {
+            self.lines("spawns.log") == ["fable", "opus"]
+                && self.frames().compactMap { $0["text"] as? String }.suffix(2) == ["first", "second"]
+        }
+        XCTAssertFalse(chat.messages.contains { $0.queued }, "nothing left queued behind a dead proxy")
+        XCTAssertEqual(userBubbles(chat, "second"), 1)
+        XCTAssertEqual(userBubbles(chat, "first"), 1)
+    }
+
+    func testResendKeepsAttachmentsEvenWhenTheSendRingForgotTheTurn() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"], autoFallback: false)
+        chat.sendOwnerMessage("with a picture", images: ["/tmp/synthetic-old.png"])
+        try await waitFor("banner state") { chat.modelLimit != nil }
+        chat.forgetSentTurnsForTesting()
+        XCTAssertTrue(chat.retryAfterModelLimit(on: "opus"))
+        try await waitFor("retry delivered") { self.frames().count == 2 }
+        XCTAssertEqual(frames().last?["images"] as? [String], ["/tmp/synthetic-old.png"])
+    }
+
+    func testFailoverRuleChainOrderIsUsedAndDisclosed() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"])
+        chat.modelLimitRuleSource = { _, _ in .init(action: "failover", models: ["haiku", "opus"]) }
+        chat.sendOwnerMessage("chain question")
+        try await waitFor("chain fallback") { self.lines("spawns.log") == ["fable", "haiku"] && self.frames().count == 2 }
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.contains("Order taken from your fallback chain.") })
+    }
+
+    func testStopRuleStillGetsThePerModelFallbackAndSaysWhichOrderApplied() async throws {
+        let chat = try await start(mode: "models", limited: ["fable"])
+        chat.modelLimitRuleSource = { _, _ in .init(action: "stop", models: ["haiku"]) }
+        chat.sendOwnerMessage("stop rule question")
+        try await waitFor("default fallback") { self.lines("spawns.log") == ["fable", "opus"] && self.frames().count == 2 }
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.contains("your quota rule is stop") })
+    }
+
+    func testUnclassifiedErrorNamingACatalogueModelOffersTheBannerButNeverSwitches() async throws {
+        let chat = try await start(mode: "models", limited: [])
+        chat.handle(Data(#"{"event":"error","message":"provider refused: sonnet is not available for this plan"}"#.utf8))
+        let limit = try XCTUnwrap(chat.modelLimit)
+        XCTAssertTrue(limit.named)
+        XCTAssertNil(limit.primary, "no automatic target")
+        XCTAssertTrue(limit.others.contains("opus"))
+        XCTAssertFalse(limit.others.contains("sonnet"))
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(lines("spawns.log"), ["fable"])
+    }
+
+    func testFallbackPreferenceDefaultsOnAndIsWrittenOnlyWhenToggled() {
+        let fresh = ScratchDefaults(suiteName: "commandem-model-limit-pref-" + UUID().uuidString)!
+        let prior = TestPrefsOverride.active
+        TestPrefsOverride.active = fresh
+        defer { TestPrefsOverride.active = prior }
+        XCTAssertTrue(ChatLifecyclePrefs.modelLimitFallback)
+        XCTAssertNil(fresh.object(forKey: ChatLifecyclePrefs.modelLimitFallbackKey), "reading never writes")
+        fresh.set(false, forKey: ChatLifecyclePrefs.modelLimitFallbackKey)
+        XCTAssertFalse(ChatLifecyclePrefs.modelLimitFallback)
+    }
+}

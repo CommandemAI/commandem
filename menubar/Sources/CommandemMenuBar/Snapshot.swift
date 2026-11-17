@@ -1470,6 +1470,43 @@ enum Snapshot {
         }
     }
 
+    /// A per-model limit ("You've reached your Fable limit"): the manual
+    /// recovery banner and the transcript notice an automatic fallback leaves,
+    /// each in light and dark.
+    static func renderModelLimitSamples(into dir: String) {
+        let limit = CommandemChat.ModelLimitState(
+            model: "Fable",
+            detail: "You've reached your Fable limit. Switch to another model, or manage usage credits to continue.",
+            current: "fable", primary: "opus", others: ["sonnet", "haiku"], autoFailed: false)
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "Summarize the open Missions and what blocks each one.",
+                                      timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "system",
+                text: "Fable limit reached. Continued this turn on Opus. Opus stays selected for your next messages; switch back from the model menu.",
+                timestamp: now.addingTimeInterval(-110)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Three Missions are open. Two wait on review; one waits on a failing check.",
+                                      timestamp: now.addingTimeInterval(-90)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-model-limit-banner-\(suffix)", into: dir, size: CGSize(width: 760, height: 62)) {
+                ChatModelLimitBanner(limit: limit, agent: "claude", onRetry: { _ in }, onUsage: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("chat-model-limit-notice-\(suffix)", into: dir, size: CGSize(width: 640, height: 200)) {
+                AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: messages.count, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     /// The Claude persona swap on an open chat: the plain notice (the new
     /// instructions are a message; the earlier ones remain in history) and the
     /// two-choice prompt, as the tab context menu presents them.
@@ -2314,6 +2351,7 @@ enum Snapshot {
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
+        renderModelLimitSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)

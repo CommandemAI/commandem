@@ -24,6 +24,50 @@ enum ChatCapacityError {
         return modelCapacityPatterns.contains(where: lower.contains)
     }
 
+    /// A PER-MODEL limit: the account still has headroom on other models, so
+    /// switching model helps. Claude words it "You've reached your Fable
+    /// limit. Switch to another model, or manage usage credits at ..."
+    /// (verified live 2026-11-16, an assistant message with error
+    /// "rate_limit", isApiErrorMessage true, status 429). Account-wide
+    /// wording ("you've hit your session limit", "usage limit reached",
+    /// "weekly limit") is NOT this: switching model does not help, so it stays
+    /// with `kind(_:)` and the quota hold. Ambiguous text (no model word, or
+    /// an account-scope word where the model should be) returns nil, the safe
+    /// side: never auto-switch on an account-wide limit.
+    struct ModelLimit: Equatable {
+        /// Display word as the provider wrote it, capitalized ("Fable").
+        let model: String
+    }
+
+    private static let accountScopeWords: Set<String> = [
+        "usage", "weekly", "daily", "monthly", "hourly", "session", "sessions", "rate", "plan",
+        "free", "message", "messages", "token", "tokens", "credit", "credits", "spending",
+        "extra", "overage", "current", "5-hour", "five-hour", "7-day", "seven-day", "api",
+        "account", "monthly", "quota", "request", "requests", "concurrency", "context",
+    ]
+
+    // Claude only. Gemini and Antigravity per-model refusals are UNCLASSIFIED
+    // pending a real captured error: the repo holds only account-level wording
+    // ("Individual quota reached", RESOURCE_EXHAUSTED) and an owner-seen product
+    // notice (a trial plan not including a model) that is not a chat error. Their
+    // errors that merely name a catalogue model get the manual banner only
+    // (CommandemChat.namedModelError); nothing switches model automatically.
+    static func modelLimit(_ raw: String) -> ModelLimit? {
+        let cleaned = sanitized(raw)
+        guard kind(cleaned) == nil, !isModelCapacity(cleaned), !isContextOverflow(cleaned) else { return nil }
+        let lower = cleaned.lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+            .replacingOccurrences(of: "\u{2018}", with: "'")
+        let pattern = #"\byou(?:'ve| have) reached (?:your|the) ([a-z0-9][a-z0-9.\-]*(?: [a-z0-9][a-z0-9.\-]*){0,2}?) limit\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: lower, range: NSRange(lower.startIndex..., in: lower)),
+              let range = Range(match.range(at: 1), in: lower) else { return nil }
+        let words = lower[range].split(separator: " ").map(String.init)
+        guard !words.isEmpty, !words.contains(where: accountScopeWords.contains) else { return nil }
+        let display = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        return ModelLimit(model: display)
+    }
+
     static func isContextOverflow(_ raw: String) -> Bool {
         let lower = sanitized(raw).lowercased()
         return contextOverflowPatterns.contains(where: lower.contains)
