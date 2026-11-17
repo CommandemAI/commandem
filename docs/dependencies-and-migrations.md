@@ -58,6 +58,30 @@ per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
 hook instead — Commercial ToS bars reverse-engineering its internal
 protocol, so no SDK).
 
+Swift (menubar) editor languages, 2026-11-16. The source editor's grammars come
+from SwiftTreeSitter 0.25.0 (BSD-3) plus one MIT grammar package per language
+(tree-sitter-json 0.24.8, tree-sitter-toml 0.7.0, tree-sitter-markdown 0.5.4),
+each pinned to an exact release and listed with its licence and commit in
+`THIRD_PARTY_LICENSES.md`. Why stdlib cannot meet it: no Foundation or AppKit
+API parses source into a syntax tree, and hand-writing a lexer per language is
+not credible; the vendored editor (MIT) already consumes SwiftTreeSitter. The
+glue is `menubar/LanguageSupport` (module `CommandemLanguages`, about 250 lines
+of our own code, highlight queries embedded as constants so nothing reads a
+resource bundle on a render path). It replaces `CodeEditLanguages`, which has no
+licence (GitHub API `license: null`) and shipped a prebuilt 393 MB grammar
+binary, and the unused `CodeEditSymbols` stand-in. `make licence-guard` and
+`make licence-guard-app` fail if either returns. Neon (BSD-3) was evaluated and
+deferred: its latest tag (0.6.0) does not compile against SwiftTreeSitter
+0.25.0, its main branch is untagged, and the vendored editor already has its own
+incremental highlighter. Languages without a grammar open
+as plain text, with jump-to-line, until their grammars are added.
+
+Stage 2 grammars (2026-11-17): tree-sitter-html 0.23.2, tree-sitter-rust 0.24.2, tree-sitter-bash 0.25.1, tree-sitter-css 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
+Stage 2 grammars (2026-11-17): tree-sitter-javascript 0.25.0, tree-sitter-typescript 0.23.2, tree-sitter-yaml 0.7.2, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
+Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-with-generated-files, tree-sitter-python 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
 ### Swift (menubar app) dependency: Sparkle 2
 
 - `https://github.com/sparkle-project/Sparkle`, product `Sparkle`, pinned
