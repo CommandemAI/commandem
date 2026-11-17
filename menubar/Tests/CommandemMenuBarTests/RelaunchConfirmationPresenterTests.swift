@@ -152,8 +152,9 @@ final class RelaunchConfirmationPresenterTests: XCTestCase {
 
     func testSingleChatCopyAndActualSafeDefault() throws {
         try withOwnedSheet { _, alert, _ in
-            XCTAssertEqual(alert.buttons[1].title, "Relaunch anyway, stopping 1 chat")
-            XCTAssertTrue(alert.informativeText.hasPrefix("This chat will stop."))
+            XCTAssertEqual(alert.buttons[1].title, "Relaunch, stopping 1 busy chat")
+            XCTAssertEqual(alert.messageText, "A busy chat will stop")
+            XCTAssertTrue(alert.informativeText.hasPrefix("Stopping interrupts running work."))
             XCTAssertEqual(alert.buttons[0].title, "Not now")
             XCTAssertTrue(alert.window.defaultButtonCell === (alert.buttons[0].cell as? NSButtonCell),
                           "Return's native default cell must remain Not now alongside the Escape route")
@@ -165,9 +166,10 @@ final class RelaunchConfirmationPresenterTests: XCTestCase {
         try withOwnedSheet(count: 200) { _, alert, _ in
             let list = try XCTUnwrap(alert.accessoryView as? NSScrollView)
             let text = try XCTUnwrap(list.documentView as? NSTextView)
-            XCTAssertEqual(list.accessibilityLabel(), "Chats that will stop")
+            XCTAssertEqual(list.accessibilityLabel(), "Busy chats that will stop")
             XCTAssertTrue(text.string.contains("Chat 0"))
-            XCTAssertTrue(text.string.contains("Chat 199"))
+            XCTAssertFalse(text.string.contains("Chat 199"), "a read cap is not a render cap: rows are capped")
+            XCTAssertTrue(text.string.contains("and 150 more"))
             XCTAssertLessThanOrEqual(alert.window.frame.height, 600)
             XCTAssertLessThanOrEqual(list.frame.height, 240)
             XCTAssertGreaterThan(text.frame.height, list.contentView.bounds.height)
@@ -177,8 +179,11 @@ final class RelaunchConfirmationPresenterTests: XCTestCase {
     func testUnknownWorkIsExplicitOnTheRealConfirmation() throws {
         var chat = rows(1)[0]
         chat.workUncertain = true
+        chat.disposition = .unknown(.separateHost)
         try withOwnedSheet(chats: [chat]) { _, alert, _ in
-            XCTAssertTrue(alert.informativeText.contains("Running work could not be determined."))
+            XCTAssertEqual(alert.messageText, "Some chats could not be checked")
+            XCTAssertTrue(alert.informativeText.contains("Commandem could not tell whether these are busy."))
+            XCTAssertEqual(alert.buttons[1].title, "Relaunch, stopping 1 unchecked chat")
             XCTAssertEqual(alert.buttons[0].title, "Not now")
         }
     }

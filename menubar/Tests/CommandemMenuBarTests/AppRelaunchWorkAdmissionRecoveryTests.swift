@@ -195,22 +195,19 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
         }
     }
 
-    func testUnknownIdleLiveCensusAsksWithUncertaintyWithoutStoppingProxy() async throws {
+    /// A live idle chat that never started a turn has nothing to lose: a missing child census alone no
+    /// longer asks. (Evidence-missing chats that CAN hide work, such as an attached separate host, are
+    /// covered by RelaunchGroupingTests.)
+    func testUnknownCensusOnIdleChatWithNoTurnHistoryDoesNotPrompt() async throws {
         try await withFixture { fixture in
             let chat = try fixture.chat(busy: false, live: true)
             fixture.unknownCounts = true
             AppUpdateWatch.relaunch()
-            let prompted = await wait { fixture.prompts == 1 }
-            XCTAssertTrue(prompted)
-            XCTAssertTrue(fixture.presented.first?.contains { $0.workUncertain } == true,
-                          "unknown observation must reach the actual confirmation as uncertainty")
-            XCTAssertEqual(fixture.refusals, []); XCTAssertEqual(fixture.launches, 0)
-            XCTAssertTrue(chat.isRunning)
-            XCTAssertTrue(ChatRegistry.shared.allChats().contains { $0.chat === chat })
-            fixture.answer(false)
-            await Task.yield()
-            XCTAssertEqual(fixture.launches, 0)
-            XCTAssertTrue(chat.isRunning)
+            let launched = await wait { fixture.launches == 1 }
+            XCTAssertTrue(launched)
+            XCTAssertEqual(fixture.prompts, 0)
+            XCTAssertEqual(fixture.refusals, [])
+            _ = chat // admitted: the relaunch itself then stops the idle proxy, as for any admitted relaunch
         }
     }
 
