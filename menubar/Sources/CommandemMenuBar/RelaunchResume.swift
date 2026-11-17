@@ -137,4 +137,6 @@ enum RelaunchResumeBanner: Equatable {
     case manualOffer
     /// The tab could not reattach: a plain line and a Reopen button.
     case reattachFailed(String)
+    /// The tab is waiting its turn to reconnect (or reconnecting): shown instead of any setup card.
+    case reconnecting(since: Date)
 }
