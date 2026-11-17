@@ -22,7 +22,7 @@ final class PrivateDemoStartupTests: XCTestCase {
             ["COMMANDEM_PRIVATE_DEMO": "1", "COMMANDEM_PRIVATE_DEMO_ROOT": root.path,
              "COMMANDEM_PRIVATE_DEMO_CLI": root.appendingPathComponent("bin/commandem").path,
              "COMMANDEM_HOME": root.appendingPathComponent("commandem").path,
-             "COMMANDEM_SUPPORT_DIR": root.appendingPathComponent("swift-support").path,
+             "COMMANDEM_SUPPORT_DIR": root.appendingPathComponent("commandem").path,
              "CODEX_HOME": root.appendingPathComponent("codex").path,
              "CLAUDE_CONFIG_DIR": root.appendingPathComponent("claude").path, "COMMANDEM_NO_DOTENV": "1",
              "COMMANDEM_PRIVATE_DEMO_CLI_SHA256": cliDigest]
@@ -72,6 +72,26 @@ final class PrivateDemoStartupTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         let alias = f.root.path.replacingOccurrences(of: "/private/tmp/", with: "/tmp/")
         assertRefused(f.environment.mapValues { $0.replacingOccurrences(of: f.root.path, with: alias) })
+    }
+    func testPrivateDemoBrakeUsesUnifiedSupportRootContract() throws {
+        let f = try fixture()
+        let admitted = try PrivateDemoConfiguration.validate(environment: f.environment)
+        let brakeRoot = f.root.appendingPathComponent("commandem", isDirectory: true)
+        let effective = CommandemSupportDir.resolve(environment: f.environment,
+            applicationSupport: f.root.appendingPathComponent("unused-default", isDirectory: true))
+        XCTAssertEqual(admitted.support.path, brakeRoot.path,
+                       "Private UI state and the checked runner brake must share one root")
+        XCTAssertEqual(effective.path, brakeRoot.path,
+                       "The actual shared support resolver must select the checked brake root")
+        XCTAssertEqual(try? Data(contentsOf: effective.appendingPathComponent("agents.runner.stop")),
+                       Data("stop\n".utf8), "The actual runner support root must contain the admitted brake")
+
+        var unified = f.environment
+        unified["COMMANDEM_SUPPORT_DIR"] = brakeRoot.path
+        XCTAssertNoThrow(try PrivateDemoConfiguration.validate(environment: unified))
+        var split = unified
+        split["COMMANDEM_SUPPORT_DIR"] = f.root.appendingPathComponent("swift-support").path
+        assertRefused(split)
     }
     func testPartialBlankLegacyOrConflictingRequestsCannotFallThroughToNormalApp() throws {
         for env in [["COMMANDEM_PRIVATE_DEMO": ""], ["COMMANDEM_PRIVATE_DEMO_ROOT": "/"],
