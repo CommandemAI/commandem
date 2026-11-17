@@ -9,7 +9,11 @@ import Quartz
 enum TranscriptQuickLook {
     /// `url` resolved through symlinks, when it is an existing regular file
     /// that lies inside one of `roots` both as written and after resolution.
+    /// Test instrument: called whenever the file system is touched.
+    nonisolated(unsafe) static var fileSystemProbe: (@Sendable (String) -> Void)?
+
     static func confined(_ url: URL, roots: [String]) -> URL? {
+        fileSystemProbe?(url.path)
         guard !roots.isEmpty else { return nil }
         let written = url.standardizedFileURL.path
         guard roots.contains(where: { FileLinkOpen.relativePath(written, under: $0) != nil }) else { return nil }
@@ -17,8 +21,7 @@ enum TranscriptQuickLook {
         guard roots.contains(where: {
             FileLinkOpen.relativePath(real, under: URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) != nil
         }) else { return nil }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: real, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
+        guard TranscriptMedia.regularFileStat(real) != nil else { return nil }
         return URL(fileURLWithPath: real)
     }
 

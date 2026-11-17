@@ -308,6 +308,19 @@ enum TranscriptMedia {
         }
     }
 
+    /// The file's own stat, taken from an open descriptor that never follows a
+    /// link and never blocks, and only for a regular file with one name. More
+    /// than one name means a hard link, which can alias a file outside the
+    /// project that the path checks cannot see.
+    static func regularFileStat(_ path: String) -> stat? {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1 else { return nil }
+        return st
+    }
+
     /// `path` as a regular image or video file inside `root`, or nil.
     ///
     /// Confinement is the helper the file links use (`FileLinkOpen.relativePath`:
@@ -326,11 +339,10 @@ enum TranscriptMedia {
         if imageExtensions.contains(ext) { kind = .image }
         else if videoExtensions.contains(ext) { kind = .video }
         else { return nil }
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: real),
-              (attrs[.type] as? FileAttributeType) == .typeRegular else { return nil }
+        guard let st = regularFileStat(real) else { return nil }
         var file = LocalFile(url: URL(fileURLWithPath: real),
-                             size: (attrs[.size] as? NSNumber)?.intValue ?? 0,
-                             mtime: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0,
+                             size: Int(st.st_size),
+                             mtime: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9,
                              kind: kind)
         // Header only, and only under the byte cap. A video's frame size is
         // not read here (AVFoundation is asynchronous): it reserves 16:9.
@@ -438,6 +450,10 @@ enum TranscriptMedia {
         boxes[key] = made
         return made
     }
+
+    /// The box a SwiftUI row holds for a picture: its shape once loaded, the
+    /// reserved box while it loads, nothing when it could not load. Stub.
+    static func rowBox(loading: Bool, picture: NSImage?) -> NSSize? { nil }
 
     /// The box a picture of `size` is drawn in: aspect kept, never larger than
     /// `maximumBox`, never upscaled.
