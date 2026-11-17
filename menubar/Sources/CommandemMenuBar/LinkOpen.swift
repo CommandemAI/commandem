@@ -721,6 +721,50 @@ enum LinkOpen {
         var resolveSymlinks: (String) -> String = { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
     }
 
+    // MARK: Relative links in chat replies
+
+    /// What a relative Markdown link (no scheme) resolves to on click.
+    enum RelativeResolution: Equatable {
+        /// Not a relative file reference (a scheme, an absolute path, an anchor, empty): untouched.
+        case notRelative
+        /// An existing regular file inside a project root; routed like an absolute file link.
+        case file(String)
+        /// A plain one-line refusal naming what was looked for.
+        case refused(String)
+    }
+
+    /// Resolves `url` against `roots` in order. File checks run here, on click, never during layout.
+    static func resolveRelative(_ url: URL, roots: [String],
+                                fileManager: FileManager = .default) -> RelativeResolution {
+        guard url.scheme == nil else { return .notRelative }
+        var text = url.relativeString
+        if let cut = text.firstIndex(where: { $0 == "#" || $0 == "?" }) { text = String(text[..<cut]) }
+        guard !text.isEmpty, !text.hasPrefix("/") else { return .notRelative }
+        guard let rel = text.removingPercentEncoding, !rel.isEmpty, !rel.contains("\0") else { return .notRelative }
+        let shownPath = rel.count > 120 ? String(rel.prefix(119)) + "…" : rel
+        guard !roots.isEmpty else {
+            return .refused("Cannot open \(shownPath): this chat has no project folder to look in.")
+        }
+        func inside(_ path: String, _ root: String) -> Bool { path == root || path.hasPrefix(root + "/") }
+        var escaped = false
+        for rawRoot in roots {
+            let root = URL(fileURLWithPath: rawRoot).standardizedFileURL.path
+            let candidate = URL(fileURLWithPath: root).appendingPathComponent(rel).standardizedFileURL.path
+            guard inside(candidate, root) else { escaped = true; continue }
+            let realRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+            let real = URL(fileURLWithPath: candidate).resolvingSymlinksInPath().path
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: real, isDirectory: &isDirectory), !isDirectory.boolValue,
+                  (try? fileManager.attributesOfItem(atPath: real))?[.type] as? FileAttributeType == .typeRegular
+            else { continue }
+            guard inside(real, realRoot) else { escaped = true; continue }
+            return .file(real)
+        }
+        if escaped { return .refused("Cannot open \(shownPath): it points outside the project folder.") }
+        let looked = URL(fileURLWithPath: roots[0]).appendingPathComponent(rel).standardizedFileURL.path
+        return .refused("Cannot open \(shownPath): no file at \(looked).")
+    }
+
     /// The project root that contains `path`, if any.
     static func containingRoot(of path: String, roots: [String]) -> String? {
         roots.first { FileLinkOpen.relativePath(path, under: $0) != nil }
