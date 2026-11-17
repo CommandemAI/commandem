@@ -1,4 +1,4 @@
-Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.
+Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
 
 Usage:
   commandem chatsearch [flags] <query>
@@ -11,6 +11,6 @@ Flags:
   -n, --max string       Maximum matching turns shown per session (0 = all). (default "5")
       --project string   Restrict to one project (name match).
       --role string      Restrict to one side: user or assistant.
-      --session string   Search an exact Claude/Codex/Gemini CLI session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.
+      --session string   Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.
       --since string     Only sessions active within this window (Go duration, e.g. 168h).
       --tag string       Restrict to projects with this tag.

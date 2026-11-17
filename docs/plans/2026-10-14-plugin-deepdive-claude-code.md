@@ -242,7 +242,7 @@ two mandatory human decision gates.
    `additionalContext` — no LLM call, near-zero latency.
 2. **LLM-review layer** (Stop hook): captures a `git stash create` baseline
    SHA on every UserPromptSubmit, diffs against it at Stop, runs TWO Haiku
-   analyses (concrete vulnerability scan + "areas of concern" category
+   analyzes (concrete vulnerability scan + "areas of concern" category
    scan) on ONLY the session's own changes, exits 2 to force Claude to
    address findings before actually stopping (capped at 3 fires per turn).
    Also hooks `git commit`/`git push`/Graphite's `gt create`/`gt modify`/

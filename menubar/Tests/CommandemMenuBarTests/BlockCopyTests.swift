@@ -148,7 +148,7 @@ final class BlockCopyTests: XCTestCase {
     func testCopyResultIsNilForAnotherBlocksHash() {
         TranscriptDoc.noteCopyResult(hash: 123, ok: true)
         XCTAssertNil(TranscriptDoc.copyResult(forHash: 456),
-                     "only the block that was copied flips -- not its neighbours")
+                     "only the block that was copied flips -- not its neighbors")
     }
 
     func testClearRevertsToTheCopyControl() {

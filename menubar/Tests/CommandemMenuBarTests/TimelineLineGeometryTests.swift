@@ -106,7 +106,7 @@ final class TimelineLineGeometryTests: XCTestCase {
                 let x = BubbleLayoutManager.snappedLineX(centre: c, scale: scale)
                 XCTAssertEqual(x * scale, (x * scale).rounded(), accuracy: 0.0001, "left edge on a device pixel, c=\(c) scale=\(scale)")
                 XCTAssertEqual((x + 1) * scale, ((x + 1) * scale).rounded(), accuracy: 0.0001, "right edge too")
-                XCTAssertEqual(x + 0.5, c, accuracy: 0.5, "stays on the dot's centre to within a device pixel")
+                XCTAssertEqual(x + 0.5, c, accuracy: 0.5, "stays on the dot's center to within a device pixel")
             }
         }
     }
@@ -125,8 +125,8 @@ final class TimelineLineGeometryTests: XCTestCase {
         // Each step's dot is the character just before its text (dot, tab, text).
         let first = dotCentre(l, at: s.range(of: "STEP-A").location - 2)
         let last = dotCentre(l, at: s.range(of: "STEP-C").location - 2)
-        XCTAssertEqual(line.minY, first, accuracy: 0.75, "starts at the first dot's centre, not above it")
-        XCTAssertEqual(line.maxY, last, accuracy: 0.75, "ends at the last dot's centre, not below it")
+        XCTAssertEqual(line.minY, first, accuracy: 0.75, "starts at the first dot's center, not above it")
+        XCTAssertEqual(line.maxY, last, accuracy: 0.75, "ends at the last dot's center, not below it")
         XCTAssertEqual(line.width, 1)
     }
 

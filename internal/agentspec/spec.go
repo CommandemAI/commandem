@@ -96,7 +96,7 @@ var builtins = []Spec{
 			EffortLevels: []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"},
 		},
 	},
-	{Name: "gemini", Label: "Gemini CLI"},
+	{Name: "gemini", Label: "Gemini"},
 	{
 		Name: "antigravity", Label: "Antigravity",
 		Models: ModelCatalog{

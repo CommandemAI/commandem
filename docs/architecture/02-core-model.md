@@ -263,7 +263,7 @@ reserves from its run and every enclosing scope, or from none.
 | Multi-process writers | proven (flock per file); N locks, cross-store updates not atomic | one append lock per machine; dual write with agents.json is the risk | strong | strong |
 | Offline / local-first | yes | yes | yes | yes |
 | Hand-editable roadmap | yes | yes (manifest primary, edits detected) | NO unless the manifest becomes an export, which breaks git-merged roadmaps | yes, same as B |
-| Sync (iCloud, Outposts) | whole-file sync of agents.json; conflict behaviour unverified | per-machine append files merge by union; Outpost events import as batches | a database file in iCloud is a known corruption hazard; needs a sync protocol | DB local, event files synced: workable |
+| Sync (iCloud, Outposts) | whole-file sync of agents.json; conflict behavior unverified | per-machine append files merge by union; Outpost events import as batches | a database file in iCloud is a known corruption hazard; needs a sync protocol | DB local, event files synced: workable |
 | Migration cost | lowest per feature, paid again for every feature | low to start (additive), medium over time | highest: every store and reader, plus a driver dependency | high |
 | Testability | per-store fixtures; cross-store joins hard | best: fixture log -> golden projection | good with an in-memory DB | good |
 | Performance now / 10x | fine / joins become scans (board already 0.72 s) | fine / needs monthly segments + checkpoints past roughly 1M events | best | best |
@@ -326,7 +326,7 @@ the 48 h window (`rules.KilledAttentionMaxAge`, inbox.go:583-589) still shows un
 - How workbench manifests reach the primary one on `land` (whether the seam or a git merge writes the final bytes), so
   how many roadmap changes would arrive as `out_of_band`. This decides how useful task provenance is in practice.
 - Whether every `WriteMissions` caller can supply an actor; whether the app writes the manifest only through the CLI.
-- iCloud behaviour for concurrently appended files, and the current conflict behaviour of whole-file agents.json sync.
+- iCloud behavior for concurrently appended files, and the current conflict behavior of whole-file agents.json sync.
 - Whether process-lineage attribution is practical for chat children (they are not queue runs).
 - Event volume per day; projection rebuild time; journal size at 10x. The "~1M events" threshold is a guess.
 - The cost of re-verifying done Missions, and whether a clean-checkout check is affordable for Swift-heavy checks

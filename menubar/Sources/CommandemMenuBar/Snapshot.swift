@@ -1503,7 +1503,7 @@ enum Snapshot {
         }
     }
 
-    /// A Gemini CLI tab with a Persona and the enforcement label its hello
+    /// A Gemini tab with a Persona and the enforcement label its hello
     /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
     /// show it. The label strings are the Go engine's own sentences.
     static func renderChatTabPersonaGeminiSamples(into dir: String) {
@@ -1514,7 +1514,7 @@ enum Snapshot {
             copyToComposer: { _ in }, resend: { _ in }, retry: {},
             toggleTool: { _ in }, openFile: { _ in })
         let now = Date()
-        var tab = ChatTabStrip.Item(id: 1, title: "Gemini CLI", agent: "gemini", busy: false)
+        var tab = ChatTabStrip.Item(id: 1, title: "Gemini", agent: "gemini", busy: false)
         tab.personaDetail = ChatTabPersonaMenu.chipDetail(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced)
         let messages: [CommandemChat.ChatMessage] = [
             CommandemChat.ChatMessage(role: "system",
@@ -1528,7 +1528,7 @@ enum Snapshot {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         AgentIcon(agentIdentifier: "gemini", size: 14)
-                        Text("Gemini CLI").font(.system(size: 12, weight: .medium))
+                        Text("Gemini").font(.system(size: 12, weight: .medium))
                         Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
                         Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
                         Spacer()
@@ -10096,7 +10096,7 @@ extension Snapshot {
     /// composer menus open with, drawn as a panel. An NSMenu cannot render
     /// off-screen, so this is the row data and wording (labels, subtitles,
     /// "not installed", the Show all toggle), not a capture of the native
-    /// menu chrome. Fixture install evidence: Gemini CLI missing, the rest
+    /// menu chrome. Fixture install evidence: Gemini missing, the rest
     /// present, Claude selected.
     static func renderAgentPickerSamples(into dir: String) {
         let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
@@ -10136,10 +10136,10 @@ extension Snapshot {
             panel("Default: installed agents only", showAll: false, selected: "claude")
         }
         shot("00z-agent-picker-show-all", into: dir, size: CGSize(width: 420, height: 380)) {
-            panel("Show all agents on (Gemini CLI marked not installed)", showAll: true, selected: "claude")
+            panel("Show all agents on (Gemini marked not installed)", showAll: true, selected: "claude")
         }
         shot("00z-agent-picker-current-missing", into: dir, size: CGSize(width: 420, height: 380)) {
-            panel("Tab already uses Gemini CLI: shown even though missing", showAll: false, selected: "gemini")
+            panel("Tab already uses Gemini: shown even though missing", showAll: false, selected: "gemini")
         }
     }
 

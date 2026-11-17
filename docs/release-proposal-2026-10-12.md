@@ -111,7 +111,7 @@ Three Swift commits used the `!` breaking marker:
   No external contract changes."*
 - `356c325d3` `feat(ui)!: the document transcript is the DEFAULT chat
   renderer` -- footer: *"BREAKING CHANGE: chat renders as a TextKit
-  document by default; bubble colours and chat backgrounds do not apply
+  document by default; bubble colors and chat backgrounds do not apply
   unless the SwiftUI renderer is re-enabled in Settings."* User-visible,
   but reversible via one Settings toggle -- not a removed capability or a
   broken contract.

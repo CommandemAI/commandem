@@ -55,7 +55,7 @@ final class TranscriptBlockColourTests: XCTestCase {
     }
 
     private func sameRGB(_ a: NSColor?, _ b: NSColor?, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard let a, let b else { return XCTFail("missing colour: " + message, file: file, line: line) }
+        guard let a, let b else { return XCTFail("missing color: " + message, file: file, line: line) }
         let x = TranscriptContrast.rgb(a), y = TranscriptContrast.rgb(b)
         XCTAssertEqual(x.r, y.r, accuracy: 0.004, message, file: file, line: line)
         XCTAssertEqual(x.g, y.g, accuracy: 0.004, message, file: file, line: line)
@@ -134,7 +134,7 @@ final class TranscriptBlockColourTests: XCTestCase {
                 if let c = v as? NSColor { rule = c }
             }
             XCTAssertNotNil(rule, "\(level): the header rule exists")
-            XCTAssertFalse(rule?.isEqual(NSColor.separatorColor) == true, "\(level): the rule is not the fixed separator colour")
+            XCTAssertFalse(rule?.isEqual(NSColor.separatorColor) == true, "\(level): the rule is not the fixed separator color")
             sameRGB(rule, pal.color(.meta), "\(level): the rule is the palette's meta ink")
         }
     }
@@ -151,12 +151,12 @@ final class TranscriptBlockColourTests: XCTestCase {
         let card = at("let answer", in: code).flatMap { code.attribute(TranscriptDoc.blockAttr, at: $0, effectiveRange: nil) as? BlockDecoration }
         XCTAssertNil(card?.tint, "off: no card tint")
         let table = doc(twoColumn, s)
-        XCTAssertTrue(ink("Build", in: table)?.isEqual(NSColor.labelColor) == true, "off: label-colour table ink")
+        XCTAssertTrue(ink("Build", in: table)?.isEqual(NSColor.labelColor) == true, "off: label-color table ink")
         var rule: NSColor?
         table.enumerateAttribute(.underlineColor, in: NSRange(location: 0, length: table.length)) { v, _, _ in
             if let c = v as? NSColor { rule = c }
         }
-        XCTAssertTrue(rule?.isEqual(NSColor.separatorColor) == true, "off: separator-colour rule")
+        XCTAssertTrue(rule?.isEqual(NSColor.separatorColor) == true, "off: separator-color rule")
         var bands = 0
         table.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: table.length)) { v, _, _ in
             if let b = v as? BandDecoration, b.kind == .line { bands += 1 }

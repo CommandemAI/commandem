@@ -237,7 +237,7 @@ the test is red); `TestEvidenceSaveFailureIsCouldNotRun`; `TestExcerptsAreRedact
 Files changed: `I/operationintegrate/gates.go` only (`laneVerdict` builds a `Request`, calls `Verify`, fills
 `operation.LaneVerdict` from the Record; `behavioralRed` deleted). New: `I/operationintegrate/verifier_adapter_test.go`.
 `operation.LaneVerdict` gains no field this slice (schema 5 stays).
-Mapping, to keep auto-merge behaviour: `Eligible = outcome in {verified, passed_unapproved}` and the lane is not
+Mapping, to keep auto-merge behavior: `Eligible = outcome in {verified, passed_unapproved}` and the lane is not
 `ReviewOnly`. `Reason` = the old prefix words where a test pins them, followed by the new outcome word.
 Red-first: `TestLaneCheaterAddsScorerIsNotEligible` and `TestLaneMissingToolIsInfrastructureNotDishonest`
 (both red on main today, VF3/VF4). Goldens: every existing test in the package must pass unchanged, except
@@ -341,7 +341,7 @@ After VR8 (later, named so it is not forgotten): no-op autopilot run with a gene
 
 - Whether the op e2e fixture can drive `op integrate` to a lane verdict without a full dispatch; I listed the
   file, I did not read it. If it cannot, cases 1 to 4 become package tests in `I/operationintegrate`.
-- The chat-check path's behaviour on VF3/VF4. I proved the op path by running it. `chatchecks` uses
+- The chat-check path's behavior on VF3/VF4. I proved the op path by running it. `chatchecks` uses
   `gatecontract.RunControl`, where exit 127 is also an ordinary exit (`preflight.go:214-227`), so the same hole
   is INFERRED there, not run.
 - That existing `operationintegrate` and `chatchecks` tests survive VR4/VR5 unchanged. Not run against a
@@ -366,6 +366,6 @@ After VR8 (later, named so it is not forgotten): no-op autopilot run with a gene
      own check then proves only that it agreed with itself (04 finding 4).
    - Alternative: yes until owner proof ships. Simpler; "verified" is then forgeable by any agent with a shell.
 2. **Should an operation keep auto-merging a lane that is `passed_unapproved`?**
-   - Recommended: yes for now. It is exactly today's behaviour (no acceptance exists), and changing it would
-     make VR4 a behaviour change instead of an extraction. Revisit when acceptance ships.
+   - Recommended: yes for now. It is exactly today's behavior (no acceptance exists), and changing it would
+     make VR4 a behavior change instead of an extraction. Revisit when acceptance ships.
    - Alternative: no; every op lane then waits for review until checks can be accepted.

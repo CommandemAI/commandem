@@ -1,6 +1,6 @@
 # View modes for a planning screen: what users actually use, and how many is too many
 
-Prepared 2026-11-12. Web research with a standard search tool; several pages were read only through search snippets or a small summarising fetcher, so quotes are marked "verified" only where the fetched page text returned them. Source dates were mostly not exposed by the tools; where a date is unknown it says so. Vendor and blog material is labelled as marketing/opinion.
+Prepared 2026-11-12. Web research with a standard search tool; several pages were read only through search snippets or a small summarizing fetcher, so quotes are marked "verified" only where the fetched page text returned them. Source dates were mostly not exposed by the tools; where a date is unknown it says so. Vendor and blog material is labelled as marketing/opinion.
 
 Our measurable roadmap (context): ~1,600 items; 11 planned dates (0.7%), 33 due dates (2.1%), 123 priority (7.7%), 166 size (10.4%), 59 dependency (3.7%).
 
@@ -86,7 +86,7 @@ I did not find a documented tool that hides a view tab until data exists, nor an
 1. The cross-tool consensus is a trio: a list/table, a board, and a timeline, as per-view layouts the user adds, never five fixed tabs.
 2. Board and list are the daily surfaces; nothing I found shows people living in timeline or graph views, though both have vocal requesters.
 3. Dependencies are wanted mostly as arrows on a timeline or relations on an item, not as a standalone graph.
-4. Solo developers gravitate to the lowest-overhead surface: a text file or one board, and report over-organising as the real risk.
+4. Solo developers gravitate to the lowest-overhead surface: a text file or one board, and report over-organizing as the real risk.
 5. Fear of backlog growth is a recurring, sourced theme (Shape Up); at 1,600 items the planning problem is triage, not visualisation.
 6. Views that need data (timeline, graph) are only useful when that data is filled, and ours is at 0.7% dates and 3.7% dependencies.
 7. Choice-overload theory is weak at 3 to 5 tabs; the cost of extra views is maintenance, render cost and clutter, not decision time.

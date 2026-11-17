@@ -369,7 +369,7 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
                         // is asserted exactly above on avatar.bounds.size;
                         // this enclosing rectangle supplies its centre only.
                         XCTAssertEqual(avatarCenter, nameCenter, accuracy: 1.5,
-                            "actual avatar draw rectangle centres on the first header cap row")
+                            "actual avatar draw rectangle centers on the first header cap row")
                         print("NOTE_ATTACHMENT_BASELINE provider=\(provider) path=\(path) avatar_frame=\(avatarFrame) cap_center=\(nameCenter) attachment_glyph_location=\(layout.origin(at: avatarRange.location)) bounds_origin=\(avatar.bounds.origin)")
                         var positions = [nameX, layout.origin(at: body.location).x]
                         let bodyGlyphs = layout.manager.glyphRange(forCharacterRange: body, actualCharacterRange: nil)

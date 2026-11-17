@@ -32,7 +32,7 @@ final class AgentDisplayTests: XCTestCase {
     }
 
     func testGeminiCLIAndAntigravityAreDistinguishable() {
-        XCTAssertEqual(ChatAgentPrefs.label("gemini"), "Gemini CLI")
+        XCTAssertEqual(ChatAgentPrefs.label("gemini"), "Gemini")
         XCTAssertEqual(ChatAgentPrefs.label("antigravity"), "Antigravity")
         XCTAssertEqual(ChatAgentPrefs.label("claude"), "Claude")
         XCTAssertEqual(ChatAgentPrefs.label("api:acme"), "acme API")
@@ -71,13 +71,13 @@ final class AgentDisplayTests: XCTestCase {
         let rows = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: false,
                                          installed: installed) { _ in }
         let titles = rows.filter { !$0.isSeparator }.map(\.title)
-        XCTAssertFalse(titles.contains("Gemini CLI"), "missing agent hidden by default")
+        XCTAssertFalse(titles.contains("Gemini"), "missing agent hidden by default")
         XCTAssertEqual(titles.last, "Show all agents")
         XCTAssertEqual(rows.first { $0.title == "Antigravity" }?.subtitle, AgentDisplay.summary(for: "antigravity"))
 
         let all = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: true,
                                         installed: installed) { _ in }
-        let gemini = all.first { $0.title == "Gemini CLI" }
+        let gemini = all.first { $0.title == "Gemini" }
         XCTAssertEqual(gemini?.subtitle?.hasPrefix("Not installed."), true)
         XCTAssertEqual(all.last?.checked, true)
     }

@@ -55,7 +55,7 @@ func TestEveryCatalogAgentHasASummary(t *testing.T) {
 func TestGeminiAndAntigravityAreDistinguishable(t *testing.T) {
 	gemini, _ := Lookup("gemini")
 	agy, _ := Lookup("antigravity")
-	if gemini.Label != "Gemini CLI" || agy.Label != "Antigravity" {
+	if gemini.Label != "Gemini" || agy.Label != "Antigravity" {
 		t.Fatalf("labels = %q / %q", gemini.Label, agy.Label)
 	}
 	if !strings.Contains(gemini.Summary, "terminal agent") || !strings.Contains(agy.Summary, "agy") {
@@ -70,7 +70,7 @@ func TestGeminiAndAntigravityAreDistinguishable(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("routing ids changed: %v", got)
 	}
-	if a, ok := func() (agentcli.Agent, bool) { return agentcli.Lookup("gemini") }(); !ok || a.Bin != "gemini" || a.Label != "Gemini CLI" {
+	if a, ok := func() (agentcli.Agent, bool) { return agentcli.Lookup("gemini") }(); !ok || a.Bin != "gemini" || a.Label != "Gemini" {
 		t.Fatalf("agentcli gemini = %+v", a)
 	}
 }
