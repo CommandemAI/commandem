@@ -456,8 +456,8 @@ final class TranscriptMediaTests: XCTestCase {
             XCTAssertNotEqual(markdownCaption.location, NSNotFound)
             func ink(_ range: NSRange) -> NSColor? { doc.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor }
             func font(_ range: NSRange) -> NSFont? { doc.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont }
-            XCTAssertEqual(ink(markdownCaption), ink(toolCaption), "colour \(colour): one caption colour")
-            XCTAssertEqual(font(markdownCaption), font(toolCaption), "colour \(colour): one caption font")
+            XCTAssertEqual(ink(markdownCaption), ink(toolCaption), "color \(colour): one caption color")
+            XCTAssertEqual(font(markdownCaption), font(toolCaption), "color \(colour): one caption font")
         }
     }
 }
