@@ -836,6 +836,18 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", counts[check], plural(counts[check]), clipLine(out[i].Evidence, 180))
 		}
 	}
+	// Owner-wide health items are one signal for the fleet, never one per project.
+	for _, c := range health.FleetChecks() {
+		if c.Status == health.StatusPass {
+			continue
+		}
+		out = append(out, observeSignal{
+			ID: stableSignalID("health", "fleet", c.Name), Source: "health", Kind: "fleet-health",
+			State: string(c.Status), Severity: "warning", Summary: "All projects: " + c.Name,
+			Evidence: clipLine(c.Message, 240), ObservedAt: now.UTC(), FreshUntil: now.Add(7 * 24 * time.Hour),
+			CorrelationKey: "fleet:" + c.Name, Actions: signalActions("open", "retry"),
+		})
+	}
 	noteObserveHidden(ctx, hiddenLanes)
 	noteObserveHiddenUnregistered(ctx, hiddenUnregistered)
 	return out, nil
