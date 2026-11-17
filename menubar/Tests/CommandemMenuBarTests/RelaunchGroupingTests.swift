@@ -115,4 +115,33 @@ final class RelaunchGroupingTests: XCTestCase {
         XCTAssertEqual(c.document.components(separatedBy: "\u{2022}").count - 1, RelaunchConfirmationContent.rowCap)
         XCTAssertFalse((c.title + c.body + c.document + c.relaunchButton).contains("\u{2014}"))
     }
+
+    func testElevenIdleTabsNeverPromptWithOrWithoutABaseline() {
+        let withBaseline = (0..<11).map { chat("w\($0)", pid: Int32(200 + $0)) }
+        let counts = Dictionary(uniqueKeysWithValues: (0..<11).map { (Int32(200 + $0), 0) })
+        let a = RelaunchWorkGuard.grouped(chats: withBaseline, descendants: counts)
+        XCTAssertFalse(a.needsDecision)
+        XCTAssertTrue(a.idle.allSatisfy { $0.disposition == .idle })
+        let without = (0..<11).map { chat("n\($0)", observed: true, pid: Int32(300 + $0)) }
+        let b = RelaunchWorkGuard.grouped(chats: without, descendants: [:])
+        XCTAssertFalse(b.needsDecision)
+        XCTAssertTrue(b.idle.allSatisfy { $0.disposition == .idleUnchecked })
+    }
+
+    func testIdleWithNoBaselineIsUncheckedNotAsked() {
+        let g = RelaunchWorkGuard.grouped(chats: [chat("old", observed: true)], descendants: [:])
+        XCTAssertEqual(g.idle.first?.disposition, .idleUnchecked)
+        XCTAssertFalse(g.needsDecision)
+    }
+
+    func testFootnoteCountsUncheckedIdleChatsOnlyWhenTheDialogShows() {
+        let busy = row("b", .busy(.running))
+        let c = RelaunchConfirmationContent.make(chats: [busy, row("i", .idle), row("u1", .idleUnchecked), row("u2", .idleUnchecked)])
+        XCTAssertTrue(c.document.contains("3 idle chats will restart idle."))
+        XCTAssertTrue(c.document.contains("2 idle chats were not checked for background work."))
+        let none = RelaunchConfirmationContent.make(chats: [busy, row("i", .idle)])
+        XCTAssertFalse(none.document.contains("not checked"))
+        let one = RelaunchConfirmationContent.make(chats: [busy, row("u", .idleUnchecked)])
+        XCTAssertTrue(one.document.contains("1 idle chat was not checked for background work."))
+    }
 }
