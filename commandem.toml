@@ -28586,4 +28586,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner 2026-11-17: users will edit these files themselves, so an outside edit is normal, not an incident. The alert must be calm and informational: note the change in the Log with the diff and the writer when known, no alarm styling, no attention badge for an edit by the owner (for example a git commit by the owner identity or an edit with no agent run active); escalate to an attention item only when the writer is an agent run, a dependency install, or a freshly cloned third-party repo."
     at = "2026-11-17T12:34:53Z"
+
+  [[mission.comment]]
+    text = "Owner 2026-11-17: an edit made during an interactive chat the owner is directing counts as the owner's edit and stays quiet (Log entry only). Design spec: /tmp/instruction-alert/SPEC.md (tracked files per engine via known account homes, additive fingerprint store with redacted snapshots, stat-only polling at most once a minute within a 25 ms budget, writer attribution order git commit > unattended agent run > dependency install > fresh clone > chat > owner/unknown, attention only for agent runs, dependency installs and fresh clones, secrets redacted and diffs capped)."
+    at = "2026-11-17T12:57:55Z"
 # <<< commandem roadmap <<<
