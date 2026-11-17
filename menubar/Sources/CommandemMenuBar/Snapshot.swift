@@ -7080,6 +7080,16 @@ enum Snapshot {
         }
 
         trace("39-inbox")
+        // Same-account warning beside an account (unrendered until renders resume).
+        trace("39b-same-account")
+        shot("39b-same-account", into: dir, size: CGSize(width: 560, height: 110)) {
+            SameAccountNoticeView(text: FleetSameAccount(
+                provider: "codex", accounts: ["default", "reg"], fingerprint: "abc123def456",
+                owner_step: "Sign reg in as its own account (commandem model --agent codex --sign-in --account reg), or drop the duplicate profile, then rerun commandem usage --fleet --cached."
+            ).notice(for: "reg") ?? "")
+            .padding(16)
+        }
+
         shot("39-inbox", into: dir, size: CGSize(width: 580, height: 480)) {
             InboxView(model: m, preview: [
                 .init(kind: "approval", urgency: 100, project: "berkeleybot",
