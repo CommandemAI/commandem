@@ -1155,6 +1155,28 @@ struct ChatPaneView: View {
         return headline + (prefix.count > 160 ? "…" : "")
     }
 
+    /// "Blank tab after relaunch": a tab selected after launch that has a recorded
+    /// session but nothing loaded (launch restore covers only the selected tab and
+    /// a few more, and a start that returns early leaves it empty) shows its first
+    /// history page. Passive and asynchronous: nothing here blocks the render path,
+    /// connects a provider or resumes a turn.
+    private func loadHistoryForSelectionIfNeeded() {
+        let key = chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey
+        let action = ChatStartupHistory.selectionAction(
+            hasMessages: chat.hasMessages, everStarted: chat.everStarted, isRunning: chat.isRunning,
+            hasSavedHistory: chat.savedHistory != nil,
+            recordedSession: ChatLiveSessionPrefs.id(for: project, agent: chatAgent, preferenceKey: key),
+            alreadyAttempted: chat.selectionHistoryAttempted)
+        guard case .load = action, let path = model.commandemPath else { return }
+        chat.selectionHistoryAttempted = true
+        let chat = chat, namespace = chatNamespace
+        Task { @MainActor in
+            guard let executable = ChatHistoryExecutableIdentity.inspect(path),
+                  let candidate = ChatStartupHistory.candidate(forNamespace: namespace) else { return }
+            await chat.restoreStartupHistory(candidate, executable: executable) { !Task.isCancelled }
+        }
+    }
+
     private var noticeSetupIsEligible: Bool {
         let expected = agentSetupContext
         return ChatSetupCardEligibility.isEligible(
@@ -1941,6 +1963,7 @@ struct ChatPaneView: View {
             // Demo providers are disabled. Do not retire a loaded fictional
             // transcript before the lower-level explicit-start gate refuses.
             guard !SeededDemoWorkspace.active else { return }
+            loadHistoryForSelectionIfNeeded()
             // Reattach, don't restart: the chat is owned by
             // ChatRegistry and survives tab AND project switches. If
             // it's already the same conversation running, leave it

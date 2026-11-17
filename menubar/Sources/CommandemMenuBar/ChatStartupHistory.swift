@@ -15,6 +15,37 @@ enum ChatStartupHistory {
         let page: HistoryPageWire.Page
         let metadata: ChatHistoryPageMetadata
     }
+    /// What to do when a tab with a recorded session is selected after launch.
+    enum SelectionAction: Equatable { case none, load(session: String) }
+
+    /// Pure rule for the "blank tab after relaunch" gap: launch restores only the
+    /// selected tab plus a few background pages, and a tab selected later whose
+    /// start did not complete (quota hold, missing path) stays empty. A tab that
+    /// has a recorded session, no messages, was never started and has not tried
+    /// yet should load its first history page, passively and asynchronously.
+    static func selectionAction(hasMessages: Bool, everStarted: Bool, isRunning: Bool,
+                                hasSavedHistory: Bool, recordedSession: String?,
+                                alreadyAttempted: Bool) -> SelectionAction {
+        guard !hasMessages, !everStarted, !isRunning, !hasSavedHistory, !alreadyAttempted,
+              let session = recordedSession, !session.isEmpty, session != "@latest",
+              session.utf8.count <= 4096, !session.contains("\0") else { return .none }
+        return .load(session: session)
+    }
+
+    /// The load candidate for a tab chosen by namespace, or nil when it does not
+    /// qualify (same eligibility as launch restore: open tab, standard privacy,
+    /// codex or claude, ordinary check scope, a real pick).
+    @MainActor
+    static func candidate(forNamespace namespace: String) -> Candidate? {
+        let pane = ChatRegistry.basePaneKey(namespace)
+        let project = ChatRegistry.projectName(forPaneKey: pane)
+        for id in ChatTabStore.state(for: pane).ids
+        where ChatTabStore.resolvedNamespace(forLocalID: id, inPane: pane) == namespace {
+            return candidate(project: project, pane: pane, id: id)
+        }
+        return nil
+    }
+
     @MainActor
     private static func candidate(project: String, pane: String, id: Int) -> Candidate? {
         let state = ChatTabStore.state(for: pane)
