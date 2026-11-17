@@ -193,6 +193,9 @@ struct ProviderAccountView: View {
                          : "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("provider.account.selected")
+                    if let notice = AccountUsageStore.shared.sameAccountNotice(provider: provider, account: selectedAccount) {
+                        SameAccountNoticeView(text: notice)
+                    }
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
