@@ -2311,6 +2311,10 @@ enum Snapshot {
             renderLimitSettingsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "model-bulk" {
+            renderModelBulkSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
             renderUserQuestionCallouts(into: dir)
             return
@@ -2319,6 +2323,7 @@ enum Snapshot {
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
         renderLimitSettingsSamples(into: dir)
+        renderModelBulkSamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)
 #if DEBUG
