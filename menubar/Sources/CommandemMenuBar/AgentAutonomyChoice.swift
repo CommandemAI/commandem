@@ -8,6 +8,13 @@ enum ChatAutonomyPrefs {
     static func effective(_ defaults: UserDefaults) -> String {
         defaults.string(forKey: key) ?? defaultTier
     }
+    /// Additive per-agent override of the shared tier: `commandem.chatAutonomy.<agent>`.
+    static func key(for agent: String) -> String { key + "." + agent }
+    /// What a chat of `agent` launches with: its own tier, else the shared one, else guarded.
+    static func effective(agent: String, defaults: UserDefaults) -> String {
+        if !agent.isEmpty, let own = defaults.string(forKey: key(for: agent)) { return own }
+        return effective(defaults)
+    }
     /// Agents whose launch honors the autonomy tier (CommandemChat.launchAutonomy).
     static let tierAgents: Set<String> = ["claude", "codex", "gemini", "local"]
 }
@@ -89,7 +96,8 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
 
     /// Effective values for `agent` read from `defaults`, so the unset fallbacks match what chats use.
     static func current(agent: String, defaults: UserDefaults) -> AgentAutonomyChoice? {
-        current(mode: storedMode(agent: agent, defaults: defaults), autonomy: ChatAutonomyPrefs.effective(defaults))
+        current(mode: storedMode(agent: agent, defaults: defaults),
+                autonomy: ChatAutonomyPrefs.effective(agent: agent, defaults: defaults))
     }
 
     /// The mode a new chat of `agent` starts in, from `defaults` (mirrors ChatModePrefs.globalMode).
@@ -106,7 +114,8 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
     func apply(agent: String, to defaults: UserDefaults) -> Bool {
         guard let m = mapping(for: agent) else { return false }
         defaults.set(m.mode, forKey: agent == "claude" ? ChatModePrefs.defaultKey : ChatModePrefs.defaultKey + "." + agent)
-        if let autonomy = m.autonomy { defaults.set(autonomy, forKey: ChatAutonomyPrefs.key) }
+        // This agent's own tier only: the shared tier (and every other agent) is untouched.
+        if let autonomy = m.autonomy { defaults.set(autonomy, forKey: ChatAutonomyPrefs.key(for: agent)) }
         return true
     }
 }
