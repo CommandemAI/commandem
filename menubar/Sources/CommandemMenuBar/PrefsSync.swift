@@ -443,7 +443,7 @@ extension PrefsSync {
             }
         }
         if autonomyChanged {
-            _ = planString("commandem.chatAutonomy", configured(next.autonomy), fallback: "standard")
+            _ = planString(ChatAutonomyPrefs.key, configured(next.autonomy), fallback: ChatAutonomyPrefs.defaultTier)
         }
         if overrideChanged, defaults.bool(forKey: "commandem.chatAllowOverride") != (next.chatAllowOverride ?? false) {
             writes.append(Write(key: "commandem.chatAllowOverride", value: next.chatAllowOverride ?? false))
