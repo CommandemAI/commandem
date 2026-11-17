@@ -68,7 +68,7 @@ func Catalog() []Entry {
 		{ID: "codex", Label: "OpenAI Codex", Binary: "codex", Method: MethodNPM, NPMPackage: "@openai/codex",
 			DocsURL: "https://github.com/openai/codex", Support: SupportFull,
 			SupportNote: "Chat, autopilot and approvals work under Codex's own sandbox."},
-		{ID: "gemini", Label: "Gemini CLI", Binary: "gemini", Method: MethodNPM, NPMPackage: "@google/gemini-cli",
+		{ID: "gemini", Label: "Gemini", Binary: "gemini", Method: MethodNPM, NPMPackage: "@google/gemini-cli",
 			DocsURL: "https://github.com/google-gemini/gemini-cli", Support: SupportFull,
 			SupportNote: "Chat and approvals work; account status is local configuration only."},
 		{ID: "antigravity", Label: "Antigravity", Binary: "agy", Method: MethodManual,

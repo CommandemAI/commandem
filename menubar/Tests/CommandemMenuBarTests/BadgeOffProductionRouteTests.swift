@@ -15,7 +15,7 @@ final class BadgeOffProductionRouteTests: XCTestCase {
     func testActualSidebarBadgeLeafConsumesTheExistingStoredColourLevel() throws {
         let badge = try read("IconStatusBadge.swift")
         XCTAssertTrue(badge.contains("@AppStorage(TranscriptLookPrefs.colourKey)"),
-            "The production badge leaf must follow the existing app colour preference, not a snapshot-only paint override")
+            "The production badge leaf must follow the existing app color preference, not a snapshot-only paint override")
         XCTAssertTrue(badge.contains("ChatColourLevel(rawValue:"), "Stored Off must remain Off")
         XCTAssertGreaterThanOrEqual(badge.components(separatedBy: "IconStatusBadgeAppearance.form(state:").count - 1, 2,
             "The actual native and SwiftUI paint paths must use the one form decision")
@@ -26,7 +26,7 @@ final class BadgeOffProductionRouteTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(source.components(separatedBy: "statusBadgeState: statusBadgeState(p)").count - 1, 3,
             "Compact, selectable and ordinary rows need the same source-owned projection")
         XCTAssertFalse(source.contains("@AppStorage(TranscriptLookPrefs.colourKey)"),
-            "Do not move the colour preference subscription into the large window root")
+            "Do not move the color preference subscription into the large window root")
     }
     func testNativeProducerCarriesTheExactTabGateInputWithoutInferringItFromMessages() throws {
         let window = try read("CommandemWindow.swift")

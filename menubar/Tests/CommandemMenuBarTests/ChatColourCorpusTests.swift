@@ -80,7 +80,7 @@ final class ChatColourCorpusTests: XCTestCase {
             for w in l.want where !got.contains(w) { fn += 1; print("corpus FN status: \(l.text) missed \(w)") }
         }
         let p = tp + fp == 0 ? 1 : Double(tp) / Double(tp + fp)
-        print("colour-corpus: status words lines=\(status.count) tp=\(tp) fp=\(fp) fn=\(fn) precision=\(String(format: "%.2f", p))")
+        print("color-corpus: status words lines=\(status.count) tp=\(tp) fp=\(fp) fn=\(fn) precision=\(String(format: "%.2f", p))")
         XCTAssertGreaterThanOrEqual(status.count, 20)
     }
 
@@ -98,7 +98,7 @@ final class ChatColourCorpusTests: XCTestCase {
             for w in want where !got.contains(w) { fn += 1; print("corpus FN figure: \(text) missed \(w)") }
         }
         let p = tp + fp == 0 ? 1 : Double(tp) / Double(tp + fp)
-        print("colour-corpus: figures+paths lines=\(figures.count) tp=\(tp) fp=\(fp) fn=\(fn) precision=\(String(format: "%.2f", p))")
+        print("color-corpus: figures+paths lines=\(figures.count) tp=\(tp) fp=\(fp) fn=\(fn) precision=\(String(format: "%.2f", p))")
         XCTAssertGreaterThanOrEqual(figures.count, 15)
     }
 
@@ -107,7 +107,7 @@ final class ChatColourCorpusTests: XCTestCase {
         for (t, want) in questions {
             if Callout.endsWithQuestion(t) == want { correct += 1 } else { print("corpus miss question: \(t)") }
         }
-        print("colour-corpus: ends-with-question lines=\(questions.count) correct=\(correct) accuracy=\(String(format: "%.2f", Double(correct) / Double(questions.count)))")
+        print("color-corpus: ends-with-question lines=\(questions.count) correct=\(correct) accuracy=\(String(format: "%.2f", Double(correct) / Double(questions.count)))")
         XCTAssertGreaterThanOrEqual(questions.count, 8)
         XCTAssertGreaterThanOrEqual(status.count + figures.count + questions.count, 40)
     }

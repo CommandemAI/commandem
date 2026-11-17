@@ -34,16 +34,18 @@ type ModuleConfig struct {
 
 	// Bundled workflow modules (modules_extra.go). Additive: a config file
 	// written before these existed simply lacks the keys.
-	AskOptions     Toggle `toml:"ask_options"`
-	Workbench      Toggle `toml:"workbench"`
-	RoadmapCurrent Toggle `toml:"roadmap_current"`
-	BoardScope     Toggle `toml:"board_scope"`
-	NoPublish      Toggle `toml:"no_publish"`
-	BackgroundWait Toggle `toml:"background_wait"`
-	RenameFolder   Toggle `toml:"rename_folder"`
-	Causal         Toggle `toml:"causal"`
-	ValidateSample Toggle `toml:"validate_sample"`
-	Lanes          Toggle `toml:"lanes"`
+	AskOptions       Toggle `toml:"ask_options"`
+	Workbench        Toggle `toml:"workbench"`
+	RoadmapCurrent   Toggle `toml:"roadmap_current"`
+	BoardScope       Toggle `toml:"board_scope"`
+	NoPublish        Toggle `toml:"no_publish"`
+	BackgroundWait   Toggle `toml:"background_wait"`
+	RenameFolder     Toggle `toml:"rename_folder"`
+	Causal           Toggle `toml:"causal"`
+	ValidateSample   Toggle `toml:"validate_sample"`
+	Lanes            Toggle `toml:"lanes"`
+	AmericanSpelling Toggle `toml:"american_spelling"`
+	ReplyHeadings    Toggle `toml:"reply_headings"`
 }
 
 // Toggle is a plain on/off module.

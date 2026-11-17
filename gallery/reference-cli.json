@@ -192,7 +192,7 @@
     },
     {
       "name": "chatsearch",
-      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
+      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -941,7 +941,7 @@
     },
     {
       "name": "sessions",
-      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
+      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": true
