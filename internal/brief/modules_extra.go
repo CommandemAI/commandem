@@ -152,6 +152,16 @@ var extraModules = []extraModule{
 			"Don't call the rename done until the chat history shows up under the new path.",
 	},
 	{
+		ID: "american-spelling", Heading: "Use American spelling", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.AmericanSpelling },
+		Body: "Write American English in everything you produce: code comments, identifiers you create, " +
+			"user-facing text, docs, commit messages and replies (color, behavior, center, license, organize, " +
+			"favorite, gray, canceled). Do not rename existing identifiers, file names or stored keys just to " +
+			"change their spelling; those are frozen.\n\n" +
+			"Why: mixed British and American spelling crept into a product written for American users when " +
+			"agents copied the spelling of their instructions.",
+	},
+	{
 		ID: "causal", Heading: "Causal design: every change explains itself",
 		get: func(c *ModuleConfig) *Toggle { return &c.Causal },
 		Body: "Work here is causal: design, code and process changes carry a reconstructable chain -- " +
