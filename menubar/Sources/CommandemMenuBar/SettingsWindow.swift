@@ -265,7 +265,9 @@ struct SettingsWindowView: View {
     @AppStorage(BranchMergePrefs.skipConfirmKey) private var skipBranchMergeConfirm = false
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
-    @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
+    @AppStorage(ChatAutonomyPrefs.key) private var chatAutonomy = ChatAutonomyPrefs.defaultTier
+    // Read only so the posture row below refreshes when the default mode changes.
+    @AppStorage(ChatModePrefs.defaultKey) private var storedDefaultChatMode = ""
     @AppStorage(PrivacyModePrefs.globalKey) private var privacyModeRaw = PrivacyMode.standard.rawValue
     // Chat appearance -- previously reachable ONLY from the tray submenu, so the
     // "convenience mirror" claim above had quietly become false. Mirrored here.
@@ -644,6 +646,8 @@ struct SettingsWindowView: View {
                 }
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
+
+                autonomyChoiceRow
 
                 // SHORT OPTION LABELS. "Resume + continue ALL on launch" did
                 // not fit the row and rendered as "Resume + continue ALL on l…"
@@ -1309,7 +1313,8 @@ struct SettingsWindowView: View {
         for key in d.dictionaryRepresentation().keys
             where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
                 || key.hasPrefix(ChatEffortPrefs.defaultKey + ".")
-                || key.hasPrefix(ChatModePrefs.defaultKey + ".") {
+                || key.hasPrefix(ChatModePrefs.defaultKey + ".")
+                || key.hasPrefix(ChatAutonomyPrefs.key + ".") {
             d.removeObject(forKey: key)
         }
     }
@@ -1380,6 +1385,27 @@ struct SettingsWindowView: View {
 
     // autonomyBlurb explains the selected Guarded-auto contract tier. "full" is
     // the disclosed opt-in (orange) -- nothing is walled, so it says so plainly.
+    /// The first-setup question, shown again here with the same wording (AgentAutonomyChoice).
+    private var autonomyChoiceRow: some View {
+        let _ = (chatAutonomy, storedDefaultChatMode) // refresh when either stored value changes
+        let current = AgentAutonomyChoice.current(agent: "claude", defaults: TestPrefsOverride.defaults)
+        return VStack(alignment: .leading, spacing: 4) {
+            Picker("How much agents may do on their own", selection: Binding<String>(
+                get: { current?.rawValue ?? "custom" },
+                set: { raw in
+                    guard let choice = AgentAutonomyChoice(rawValue: raw) else { return }
+                    choice.apply(agent: "claude", to: TestPrefsOverride.defaults)
+                })) {
+                ForEach(AgentAutonomyChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                if current == nil { Text("Custom").tag("custom") }
+            }
+            Text(current?.detail ?? "Custom: your mode and Guarded auto behavior settings do not match one of the three choices.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Applies to new chats of Claude only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private func autonomyBlurb(_ tier: String) -> String {
         switch tier {
         case "guarded":
