@@ -8,7 +8,13 @@ struct ActivityDetailView: View {
     let event: CommandemActivity.Event
     let workingDir: String?
     let onClose: () -> Void
+    // Only the instruction_change detail acts (Accept / Trust); both default so
+    // every other call site is unchanged.
+    var commandemPath: String? = nil
+    var onChanged: (() -> Void)? = nil
 
+    @State private var acting = false
+    @State private var actionNote = ""
     @State private var header = ""       // commit: author/date + message + --stat (files)
     @State private var diff: [String] = []
     @State private var truncated = false
@@ -60,7 +66,8 @@ struct ActivityDetailView: View {
                                 .font(.caption2).foregroundStyle(.tertiary)
                         }
                     }
-                    if event.kind != "commit" { nonCommitDetail }
+                    if event.kind == "instruction_change" { instructionDetail }
+                    else if event.kind != "commit" { nonCommitDetail }
                 }
                 .padding(Space.md)
             }
@@ -78,6 +85,64 @@ struct ActivityDetailView: View {
                 Text("Full run receipts are in the queue's Receipts view (`commandem queue --receipts`).")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
+        }
+    }
+
+    // An instruction or memory file change. Calm by default: the entry says what
+    // changed and who the evidence points to. Only a change that needs a look
+    // (an agent run, an install, a third-party clone) offers Accept; a cloned
+    // file offers Trust. The diff is already redacted and capped Go-side and is
+    // rendered as ONE text document, not a stack of rows.
+    @ViewBuilder private var instructionDetail: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            if let d = event.detail, !d.isEmpty {
+                Text(Self.diffDocument(d))
+                    .font(.system(.caption2, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("No line changes to show.").font(.caption).foregroundStyle(.secondary)
+            }
+            labeled("When", event.ts)
+            if event.needsReview == true || event.trustFile != nil {
+                HStack(spacing: Space.sm) {
+                    if event.needsReview == true {
+                        Button("Accept") { run(["instructions", "accept", event.id, "--apply"]) }
+                            .help("Mark this change as reviewed. The file is left as it is.")
+                    }
+                    if let f = event.trustFile {
+                        Button("Trust \(f)") { run(["instructions", "trust", event.project, f, "--apply"]) }
+                            .help("Mark this file as yours. Commandem never edits or removes it.")
+                    }
+                    if acting { ProgressView().controlSize(.small) }
+                    if !actionNote.isEmpty {
+                        Text(actionNote).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    static func diffDocument(_ text: String) -> AttributedString {
+        var out = AttributedString()
+        let lines = text.components(separatedBy: "\n")
+        for (i, l) in lines.enumerated() {
+            var a = AttributedString(l + (i < lines.count - 1 ? "\n" : ""))
+            if l.hasPrefix("+") { a.foregroundColor = StatusPalette.good }
+            else if l.hasPrefix("-") { a.foregroundColor = StatusPalette.bad }
+            else { a.foregroundColor = .secondary }
+            out += a
+        }
+        return out
+    }
+
+    private func run(_ args: [String]) {
+        acting = true
+        Task {
+            let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+            acting = false
+            actionNote = r.ok ? "Done." : "Could not complete that. Run it from the terminal to see why."
+            if r.ok { onChanged?() }
         }
     }
 
@@ -114,6 +179,7 @@ struct ActivityDetailView: View {
         case "commit": return "arrow.triangle.branch"
         case "run": return "cpu"
         case "deploy": return "shippingbox"
+        case "instruction_change": return "doc.text.magnifyingglass"
         default: return "checkmark.seal"
         }
     }
