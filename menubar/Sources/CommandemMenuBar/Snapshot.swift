@@ -1298,9 +1298,9 @@ enum Snapshot {
         }
     }
 
-    /// Uniform chat formatting: a Codex-style message whose sections are plain
-    /// "Title:" lines gets the same heading as Claude's "##" sections; key:
-    /// value lines and a lone "Next:" stay prose. Light and dark.
+    /// Uniform chat formatting: a message whose sections are bold-only lines
+    /// gets the same heading as Claude's "##" sections; plain "Title:" lines,
+    /// key: value lines and a lone "Next:" stay prose. Light and dark.
     static func renderInferredSectionTitlesSample(into dir: String) {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
@@ -1310,9 +1310,9 @@ enum Snapshot {
             CommandemChat.ChatMessage(role: "assistant",
                 text: "## Summary\n\nClaude style: the parser moved into its own package.\n\n## Verification\n\n- Ran the focused tests"),
             CommandemChat.ChatMessage(role: "assistant",
-                text: "Summary:\n\nCodex style: the parser moved into its own package.\n\nVerification:\n\n- Ran the focused tests"),
+                text: "**Summary**\n\nBold style: the parser moved into its own package.\n\n**Verification**\n\n- Ran the focused tests"),
             CommandemChat.ChatMessage(role: "assistant",
-                text: "Status: passed\nBranch: main\nCommit: abc123\n\nNext:\n\nKey value lines and a lone label stay prose."),
+                text: "Summary:\n\nPlain colon lines are lead-ins, so they stay prose.\n\nStatus: passed\nBranch: main\n\nNext:\n\nA lone label stays prose too."),
         ]
         for (suffix, dark) in [("light", false), ("dark", true)] {
             TranscriptDoc.resetCopyPayloads()
