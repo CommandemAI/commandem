@@ -309,6 +309,14 @@ extension ChatPaneView {
             restartOnCurrentSettings()
             return
         }
+        // A hold that does not cover the new target no longer blocks it: restart
+        // on the new model now so the held messages go out (a held send never
+        // reaches the "applies on your next message" path).
+        if chat.quotaHold != nil,
+           !chat.quotaHoldStillCovers(agent: chatAgent, account: agentAccount, model: chatModel) {
+            restartOnCurrentSettings()
+            return
+        }
         guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
         chat.notice = "Model set to \(ChatProviderModels.label(chatModel, agent: chatAgent)). Applies on your next message."
