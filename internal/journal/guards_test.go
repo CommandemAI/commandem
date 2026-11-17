@@ -59,6 +59,9 @@ func TestHarnessEnvRefusedOnDefaultDir(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			j := fixture(t)
 			t.Setenv("COMMANDEM_HOME", "")
+			// fixture already clears POLARIS_HOME. Keep the independent support
+			// resolver in an owned HOME while isolating the harness-only guard.
+			t.Setenv("HOME", t.TempDir())
 			t.Setenv(key, "1")
 			ops := j.fs()
 			ops.guard = func(string) error { return nil }
