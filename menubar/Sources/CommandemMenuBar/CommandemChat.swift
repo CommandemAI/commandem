@@ -3003,6 +3003,7 @@ final class CommandemChat {
                        address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
         process = p
         LiveChatRelaunchRecovery.active?.observed(self)
+        scheduleInitialRelaunchBaseline()
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
         stdoutRead = readHandle
@@ -8578,6 +8579,7 @@ extension CommandemChat {
     // reaches a transport-capable chat's bridge -- can be driven directly.
     // The real production collector; tests do not install a synthetic cohort.
     func testRecordRelaunchIdleBaseline() async -> Bool { await recordRelaunchIdleBaseline() }
+    func testScheduleInitialRelaunchBaseline() { scheduleInitialRelaunchBaseline() }
 
     func testSeedTransportCapableProcess(_ process: Process, transportDir: String,
                                          stdin: FileHandle? = nil, stdoutRead: FileHandle? = nil) {
@@ -8663,6 +8665,23 @@ extension CommandemChat {
                                     chat: relaunchGuardRow(label: ""))
     }
 
+    /// Record the first idle cohort once this proxy and its direct provider child are up, before any
+    /// turn, so every live chat has a baseline and later children can be told apart from resident ones.
+    func scheduleInitialRelaunchBaseline() {
+        let owned = process
+        let ownedGeneration = generation
+        Task { @MainActor [weak self] in
+            // The provider child may not be up yet: retry a few times, never block, stop on any change.
+            for delay in [0.2, 0.5, 1.0, 2.0, 4.0] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !Task.isCancelled, self.process === owned,
+                      self.generation == ownedGeneration, owned?.isRunning == true else { return }
+                if RelaunchChatInventory.idleBaseline(chatID: self.relaunchGuardRow(label: "").id) != nil { return }
+                if await self.recordRelaunchIdleBaseline() { return }
+            }
+        }
+    }
+
     /// Record only an actual idle turn-end cohort of this exact owned proxy.
     /// Native sampling runs off-main. Any intervening busy/queue/process edge
     /// invalidates the receipt, even if its final Boolean becomes idle again.
@@ -8700,7 +8719,11 @@ extension CommandemChat {
                      busy: busy || manualQueuedTurn, live: live,
                      // An attach client cannot certify the separate host's provider tree.
                      pid: live && (transportDir ?? "").isEmpty ? process?.processIdentifier : nil,
-                     willDetach: relaunchWillDetach)
+                     willDetach: relaunchWillDetach,
+                     queued: manualQueuedTurn, turnRunning: busy,
+                     awaitingApproval: laneLifecycle?.isAwaitingApproval ?? (pendingConfirm != nil || pendingPlan != nil),
+                     turnEverObserved: laneLifecycle?.hasCompletedTurn ?? false,
+                     attached: live && !(transportDir ?? "").isEmpty)
     }
 }
 
