@@ -1,5 +1,7 @@
 import Foundation
 import SwiftTreeSitter
+import TreeSitterBash
+import TreeSitterCSS
 import TreeSitterGo
 import TreeSitterHTML
 import TreeSitterJSON
@@ -74,7 +76,9 @@ public struct CodeLanguage: Hashable, Sendable {
         case .yaml: return Language(tree_sitter_yaml())
         case .html: return Language(tree_sitter_html())
         case .rust: return Language(tree_sitter_rust())
-        case .markdownInline, .bash, .css, .ruby, .jsdoc, .plainText:
+        case .bash: return Language(tree_sitter_bash())
+        case .css: return Language(tree_sitter_css())
+        case .markdownInline, .ruby, .jsdoc, .plainText:
             return nil
         }
     }
@@ -113,9 +117,11 @@ public extension CodeLanguage {
     static let yaml = CodeLanguage(id: .yaml, tsName: "yaml", extensions: ["yaml", "yml"], lineComment: "#")
     static let html = CodeLanguage(id: .html, tsName: "html", extensions: ["html", "htm"], rangeComment: ("<!--", "-->"))
     static let rust = CodeLanguage(id: .rust, tsName: "rust", extensions: ["rs"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let bash = CodeLanguage(id: .bash, tsName: "bash", extensions: ["sh", "bash", "zsh"], lineComment: "#")
+    static let css = CodeLanguage(id: .css, tsName: "css", extensions: ["css"], rangeComment: ("/*", "*/"))
 
     /// Languages that have a grammar.
-    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust]
+    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust, .bash, .css]
 
     /// The language for a file URL, chosen by extension. Unknown extensions get
     /// plain text. (Shebang and modeline sniffing are not done; the parameters
