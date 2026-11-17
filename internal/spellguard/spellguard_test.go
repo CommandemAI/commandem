@@ -12,6 +12,7 @@ package spellguard
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -58,6 +59,10 @@ func isTok(c byte) bool {
 	return c == '_' || c == '.' || c == '/' || c == '-' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
+// interp matches a Swift string interpolation, whose contents are code (an
+// identifier such as colour), not prose.
+var interp = regexp.MustCompile(`\\\([^)]*\)`)
+
 var lit = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 
 // allow lists exact exceptions as "path-suffix|word" with the reason.
@@ -90,7 +95,27 @@ func skipDir(p string) bool {
 	return false
 }
 
+// ignoredDirs lists the gitignored directories (top-level ignored trees such
+// as ios/build-duo/ or ios/SourcePackages/) as slash-separated paths relative
+// to root, each with a trailing slash. Without git it returns nothing and the
+// name-based skipDir list still applies.
+func ignoredDirs(root string) map[string]bool {
+	out, err := exec.Command("git", "-C", root, "ls-files", "--others", "--ignored",
+		"--exclude-standard", "--directory").Output()
+	set := map[string]bool{}
+	if err != nil {
+		return set
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasSuffix(line, "/") {
+			set[line] = true
+		}
+	}
+	return set
+}
+
 func Findings(t testing.TB, root string) []string {
+	ignored := ignoredDirs(root)
 	var found []string
 	roots := []string{"menubar/Sources", "menubar/Tests", "ios", "web/src", "cmd", "internal", "contract", "docs", "README.md", "CLAUDE.md"}
 	for _, r := range roots {
@@ -100,6 +125,9 @@ func Findings(t testing.TB, root string) []string {
 			}
 			if d.IsDir() {
 				if skipDir(p) {
+					return fs.SkipDir
+				}
+				if rel, err := filepath.Rel(root, p); err == nil && ignored[filepath.ToSlash(rel)+"/"] {
 					return fs.SkipDir
 				}
 				return nil
@@ -186,6 +214,7 @@ func scanCode(s, block string) []string {
 		}
 		for _, l := range lit.FindAllString(line, -1) {
 			body := l[1 : len(l)-1]
+			body = interp.ReplaceAllString(body, "")
 			if strings.Contains(body, " ") || (body != "" && body[0] >= 'A' && body[0] <= 'Z') {
 				out = append(out, brit(body)...)
 			}
@@ -232,10 +261,50 @@ func TestScannerDiscriminates(t *testing.T) {
 	if len(scanCode(`Text("Calm colors who is speaking")`, `"""`)) != 0 {
 		t.Error("American prose flagged")
 	}
+	if len(scanCode(`let n = "\(preset)/\(colour)/row \(i)"`, `"""`)) != 0 {
+		t.Error("string interpolation (code) flagged as prose")
+	}
 	if len(scanCode(`let k = "commandem.colourLevel"`, `"""`)) != 0 {
 		t.Error("identifier-like key flagged")
 	}
 	if len(scanMarkdown("The `colourKey` field. Behaviour here.\n```\ncolour\n```\n")) != 1 {
 		t.Error("markdown scan wrong")
+	}
+}
+
+// Gitignored build trees (ios/build*, SourcePackages, derived data) hold
+// vendored and generated text the repo does not own; the scan must not walk
+// them. RED first: a British sentence in an ignored directory was reported.
+func TestIgnoredBuildDirectoriesAreNotScanned(t *testing.T) {
+	root := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "core.hooksPath=" + os.DevNull}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Skipf("git unavailable for the fixture: %v %s", err, out)
+		}
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init", "-q")
+	write(".gitignore", "ios/build-fixture/\nios/SourcePackages/\n")
+	write("ios/build-fixture/Vendor.swift", "let s = \"Calm colours who is speaking\"\n")
+	write("ios/SourcePackages/Dep.swift", "let s = \"Calm colours who is speaking\"\n")
+	write("ios/Sources/App.swift", "let s = \"Calm colors who is speaking\"\n")
+	if got := Findings(t, root); len(got) != 0 {
+		t.Fatalf("scan walked ignored build directories: %v", got)
+	}
+	// Discrimination: the same sentence in a tracked-path directory IS reported.
+	write("ios/Sources/Bad.swift", "let s = \"Calm colours who is speaking\"\n")
+	if got := Findings(t, root); len(got) != 1 {
+		t.Fatalf("tracked British text must be reported once, got %v", got)
 	}
 }
