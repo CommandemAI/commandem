@@ -54,6 +54,9 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "long-single-1", text: "Summary:\n\n" + InferredSectionTitlesTests.filler + "", titles: ["Summary"]),
         .init(name: "long-single-2", text: "**Findings**\n\n" + InferredSectionTitlesTests.filler + "", titles: ["Findings"]),
         .init(name: "long-single-3", text: "Details:\n\n" + InferredSectionTitlesTests.filler + "\n\nThat is all.", titles: ["Details"]),
+        .init(name: "direct-1", text: "Cause:\nThe lock is held across the network call.\n\nFix:\nRelease the lock before sending.", titles: ["Cause", "Fix"]),
+        .init(name: "direct-2", text: "**Context**\nThe flag is read once at launch.\n\n**Change**\nRead it on every request.\n\n**Test**\nAdded a case.", titles: ["Context", "Change", "Test"]),
+        .init(name: "direct-3", text: "Overview:\nThree parts.\n\nDetails:\n- One\n- Two", titles: ["Overview", "Details"]),
     ]
 
     static let negatives: [Case] = [
@@ -106,6 +109,9 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "pronoun-1", text: "What I did:\n\nNothing yet.\n\nWhat you can do:\n\nWait.", titles: []),
         .init(name: "pronoun-2", text: "My view:\n\nIt is fine.\n\nYour call:\n\nShip or hold.", titles: []),
         .init(name: "number-1", text: "1. Summary\n\nFirst point.\n\n2. Result\n\nSecond point.", titles: []),
+        .init(name: "direct-neg-1", text: "Note:\nThe cache is stale.", titles: []),
+        .init(name: "direct-neg-2", text: "Quick answer.\n\nReminder:\nThe release is on Friday.", titles: []),
+        .init(name: "direct-neg-3", text: "Status: green\nOwner: platform\nNote:\nNothing else to report.", titles: []),
     ]
 
     static let corpus: [Case] = positives + negatives
@@ -153,6 +159,12 @@ final class InferredSectionTitlesTests: XCTestCase {
         }
         print("NAIVE-TITLES precision=\(naive.precision) recall=\(naive.recall)")
         XCTAssertLessThan(naive.precision, 0.95)
+    }
+
+    func testDirectProseTitlesNeedTwoCandidates() {
+        for c in Self.corpus where c.name.hasPrefix("direct") {
+            XCTAssertEqual(real(c.text), c.titles, c.name)
+        }
     }
 
     func testRewriteProducesHeadingsAndLeavesOtherRolesAlone() {
