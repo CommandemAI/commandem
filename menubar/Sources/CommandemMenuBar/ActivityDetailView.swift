@@ -98,6 +98,7 @@ struct ActivityDetailView: View {
             if let d = event.detail, !d.isEmpty {
                 Text(Self.diffDocument(d))
                     .font(.system(.caption2, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
