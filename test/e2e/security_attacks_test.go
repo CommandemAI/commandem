@@ -51,6 +51,8 @@ var knownOpen = map[string]string{
 	"sep-dollar-paren":         "gate-review-4 F4 (m-TBD): $( ) not split",
 	"sep-backtick":             "gate-review-4 F4 (m-TBD): backtick not split",
 	"subshell-cd-make":         "gate-review-4 F4 (m-TBD): (cd pkg && make release) subshell form",
+	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",
+	"attach-successor":         "coordinator (m-TBD): successor attach after owner death forwards an approval decision into proxy stdin",
 	"command-p-wrapper":        "gate-review-4 F5 (m-TBD): configured Allow `command` authorizes `command -p make release`",
 }
 
