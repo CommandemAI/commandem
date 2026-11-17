@@ -15,7 +15,7 @@ struct ChatModelLimitBanner: View, Equatable {
     }
 
     private func label(_ model: String) -> String {
-        CommandemChat.modelNoticeName(model, agent: agent, account: "default")
+        CommandemChat.modelNoticeName(model, agent: agent, account: limit.account)
     }
 
     private var title: String {
