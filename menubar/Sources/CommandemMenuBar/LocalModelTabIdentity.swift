@@ -33,7 +33,9 @@ struct LocalModelTabIdentity: Equatable, Sendable {
         return "Local (no model). No local model is selected or available on \(server)."
     }
     var pickerSubtitle: String? {
-        guard let model, let server else { return nil }
+        // Only a model the server confirmed, on a server that was reachable at the
+        // last catalog, may be advertised as "<model> on <server>".
+        guard let model, let server, confirmed, !serverUnavailable else { return nil }
         return "\(model) on \(server). No sign-in."
     }
 }

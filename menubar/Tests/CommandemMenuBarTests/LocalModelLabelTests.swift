@@ -70,4 +70,23 @@ import XCTest
         XCTAssertEqual(ChatTabHoverCard.summaryLine(agentLabel: "Local", modelLabel: "", effortLabel: "Provider default effort"),
                        "Local · Provider default effort")
     }
+
+    /// Review finding 4: the picker must not say "<model> on <server>" while the
+    /// server is unreachable or the model is only configured, not confirmed.
+    func testPickerSubtitleIsNilUnlessConfirmedAndServerAvailable() throws {
+        let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
+        let unreachable = ChatProviderModels.LocalCatalog(server: "http://localhost:11434", state: "unreachable", models: [], evidence: [])
+        ChatProviderModels.installLocalCatalogFixture(unreachable)
+        let id = LocalModelTabCache.shared.identity(configured: "qwen3:8b")
+        XCTAssertEqual(id.model, "qwen3:8b")
+        XCTAssertNil(id.pickerSubtitle)
+        XCTAssertTrue(try XCTUnwrap(tab(configured: "qwen3:8b")).helpText.contains("unreachable"))
+        // Configured but not confirmed by a loaded catalog.
+        ChatProviderModels.installLocalCatalogFixture(notLoaded)
+        XCTAssertNil(LocalModelTabCache.shared.identity(configured: "qwen3:8b").pickerSubtitle)
+        // Confirmed and reachable keeps the subtitle.
+        ChatProviderModels.installLocalCatalogFixture(try catalog(models: ["qwen3:8b"]))
+        XCTAssertEqual(LocalModelTabCache.shared.identity(configured: "qwen3:8b").pickerSubtitle,
+                       "qwen3:8b on http://localhost:11434. No sign-in.")
+    }
 }
