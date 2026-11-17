@@ -33,6 +33,9 @@ const (
 	KindRun    = "run"
 	KindCheck  = "check"
 	KindDeploy = "deploy"
+	// KindInstructionChange: an agent instruction or memory file changed from
+	// outside Commandem. Always Significance "" and never a notification.
+	KindInstructionChange = "instruction_change"
 )
 
 // Event is one item in the activity feed.
@@ -89,6 +92,7 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	events = append(events, checkEvents(200)...)
 	events = append(events, deployEvents(configs)...)
 	events = append(events, directiveSyncEvents()...)
+	events = append(events, instructionChangeEvents(configs)...)
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TS.After(events[j].TS) })
 	if len(events) > limit {
 		events = events[:limit]

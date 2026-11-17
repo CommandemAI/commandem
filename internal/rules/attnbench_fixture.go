@@ -151,6 +151,17 @@ func buildAttnCorpus() []AttnCase {
 		},
 	)
 
+	// ---- instruction-alerts (urgency 74): an agent's instruction file changed
+	// during an agent run, install or third-party clone and is unaccepted.
+	cases = append(cases,
+		AttnCase{
+			Name:       "instruction-alerts/agent-run-edit",
+			Project:    project.Project{Name: "pathem", InstructionAlerts: 1},
+			WantReason: ReasonInstructions, Relevant: true,
+			Note: "an unattended run edited AGENTS.md -- review the diff, then accept",
+		},
+	)
+
 	// ---- agent-plan (urgency 70): a plan awaiting your approve. Actionable.
 	cases = append(cases,
 		AttnCase{

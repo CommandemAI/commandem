@@ -174,6 +174,12 @@ type Project struct {
 	// link check is configured. Broken links elevate to attention.
 	Links *LinksInfo `json:"links,omitempty"`
 
+	// InstructionAlerts counts changes to an agent's instruction or memory
+	// files that nobody has accepted yet and whose writer was an agent run, a
+	// dependency install or a third-party commit in a fresh clone. Owner and
+	// chat edits never raise it. Populated from internal/instructions.
+	InstructionAlerts int `json:"instruction_alerts,omitempty"`
+
 	// Vuln holds the last dependency-vulnerability scan summary. Populated
 	// by merging vulnscan.json; nil until the project has been scanned
 	// (`commandem vulns`). A critical/high finding elevates to attention

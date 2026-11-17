@@ -26,6 +26,7 @@ var reasonBaseline = map[Reason]prBaseline{
 	ReasonVulnCritical:  {1.0, 1.0},
 	ReasonCodeScan:      {1.0, 1.0},
 	ReasonLinks:         {1.0, 1.0},
+	ReasonInstructions:  {1.0, 1.0},
 	ReasonAgentPlan:     {1.0, 1.0},
 	ReasonKilled:        {1.0, 1.0},
 	ReasonReview:        {1.0, 1.0},

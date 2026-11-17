@@ -153,6 +153,7 @@ Registry & hygiene:
   icon                   Set a project's avatar emoji (or --clear for the monogram).
   import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a commandem.toml manifest in the current dir.
+  instructions           Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).
   manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
   new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.

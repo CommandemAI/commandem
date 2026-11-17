@@ -110,6 +110,22 @@
     "snooze",
     "kill"
   ],
+  "activity_kinds": [
+    "commit",
+    "run",
+    "check",
+    "deploy",
+    "instruction_change"
+  ],
+  "instruction_change_writers": [
+    "owner_commit",
+    "third_party_commit",
+    "agent_run",
+    "dependency_install",
+    "chat",
+    "owner_presumed",
+    "unknown"
+  ],
   "autonomy_tiers": [
     "standard",
     "guarded",

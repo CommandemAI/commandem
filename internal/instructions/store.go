@@ -25,6 +25,9 @@ func DefaultPaths() Paths { return PathsIn(support.Dir()) }
 
 // PathsIn builds the paths under dir.
 func PathsIn(dir string) Paths {
+	if dir == "" {
+		return Paths{}
+	}
 	return Paths{
 		Store:     filepath.Join(dir, "instruction_fingerprints.json"),
 		Changes:   filepath.Join(dir, "instruction_changes.jsonl"),
