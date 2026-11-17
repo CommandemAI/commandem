@@ -165,6 +165,19 @@ actor ChatTabNameReader {
         return directory
     }
 
+    /// Asks Go to rename a provider-named tab after its agent changed. Go owns
+    /// the rule (which names change, the new number, the notices) and refuses
+    /// it inside an agent run; the app only reports the switch.
+    @discardableResult
+    func switchName(_ target: OpenChatTabName) async -> Bool {
+        guard !target.commandemPath.isEmpty, !target.agent.isEmpty else { return false }
+        let reply = await capture(target.commandemPath,
+            ["announce", "name", "switch", target.project, target.preferenceKey, target.agent], Self.captureTimeout)
+        // A rename changes the directory the hover and the @ list read.
+        invalidate(commandemPath: target.commandemPath)
+        return reply.ok
+    }
+
     /// A bounded mutation for an explicitly registered open tab. Hover/list
     /// remain passive. Reject a reply for a different exact namespace before
     /// it can become a rename target or a displayed name.
