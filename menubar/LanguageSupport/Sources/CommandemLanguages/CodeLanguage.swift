@@ -2,10 +2,14 @@ import Foundation
 import SwiftTreeSitter
 import TreeSitterGo
 import TreeSitterJSON
+import TreeSitterJavaScript
 import TreeSitterMarkdown
 import TreeSitterPython
 import TreeSitterSwift
 import TreeSitterTOML
+import TreeSitterTSX
+import TreeSitterTypeScript
+import TreeSitterYAML
 
 /// Identifier of a language layer. `rawValue` is the name tree-sitter injection
 /// queries use (`injection.language`), so `TreeSitterLanguage(rawValue:)` maps
@@ -61,7 +65,12 @@ public struct CodeLanguage: Hashable, Sendable {
         case .go: return Language(tree_sitter_go())
         case .swift: return Language(tree_sitter_swift())
         case .python: return Language(tree_sitter_python())
-        case .markdownInline, .javascript, .typescript, .tsx, .yaml, .html, .rust, .bash, .css, .jsx, .ruby, .jsdoc, .plainText:
+        case .javascript: return Language(tree_sitter_javascript())
+        case .jsx: return Language(tree_sitter_javascript())
+        case .typescript: return Language(tree_sitter_typescript())
+        case .tsx: return Language(tree_sitter_tsx())
+        case .yaml: return Language(tree_sitter_yaml())
+        case .markdownInline, .html, .rust, .bash, .css, .ruby, .jsdoc, .plainText:
             return nil
         }
     }
@@ -93,14 +102,15 @@ public extension CodeLanguage {
     static let go = CodeLanguage(id: .go, tsName: "go", extensions: ["go"], lineComment: "//", rangeComment: ("/*", "*/"))
     static let swift = CodeLanguage(id: .swift, tsName: "swift", extensions: ["swift"], lineComment: "//", rangeComment: ("/*", "*/"))
     static let python = CodeLanguage(id: .python, tsName: "python", extensions: ["py", "pyi", "pyw"], lineComment: "#")
+    static let javascript = CodeLanguage(id: .javascript, tsName: "javascript", extensions: ["js", "mjs", "cjs"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let jsx = CodeLanguage(id: .jsx, tsName: "jsx", extensions: ["jsx"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let typescript = CodeLanguage(id: .typescript, tsName: "typescript", extensions: ["ts", "mts", "cts"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let tsx = CodeLanguage(id: .tsx, tsName: "tsx", extensions: ["tsx"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let yaml = CodeLanguage(id: .yaml, tsName: "yaml", extensions: ["yaml", "yml"], lineComment: "#")
     static let html = CodeLanguage(id: .html, tsName: "html")  // identifier only; no grammar yet
-    static let javascript = CodeLanguage(id: .javascript, tsName: "javascript")  // identifier only; no grammar yet
-    static let jsx = CodeLanguage(id: .jsx, tsName: "jsx")  // identifier only; no grammar yet
-    static let typescript = CodeLanguage(id: .typescript, tsName: "typescript")  // identifier only; no grammar yet
-    static let tsx = CodeLanguage(id: .tsx, tsName: "tsx")  // identifier only; no grammar yet
 
     /// Languages that have a grammar.
-    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python]
+    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml]
 
     /// The language for a file URL, chosen by extension. Unknown extensions get
     /// plain text. (Shebang and modeline sniffing are not done; the parameters

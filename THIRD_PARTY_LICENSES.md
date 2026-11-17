@@ -69,6 +69,9 @@ verified against its own `LICENSE`/`LICENSE.md` file in the fetched checkout:
 | `tree-sitter-go` (tree-sitter/tree-sitter-go) 0.25.0, commit 1547678a9da59885853f5f5cc8a99cc203fa2e2c | MIT, Copyright (c) 2014 Max Brunsfeld |
 | `tree-sitter-swift` (alex-pinkus/tree-sitter-swift) 0.7.4-with-generated-files, commit 82bb3a533e0801fd2bbaa11dc49676e10bf41948 | MIT, Copyright (c) 2021 alex-pinkus |
 | `tree-sitter-python` (tree-sitter/tree-sitter-python) 0.25.0, commit 293fdc02038ee2bf0e2e206711b69c90ac0d413f | MIT, Copyright (c) 2016 Max Brunsfeld |
+| `tree-sitter-javascript` (tree-sitter/tree-sitter-javascript) 0.25.0, commit 44c892e0be055ac465d5eeddae6d3e194424e7de | MIT, Copyright (c) 2014 Max Brunsfeld |
+| `tree-sitter-typescript` (tree-sitter/tree-sitter-typescript) 0.23.2, commit f975a621f4e7f532fe322e13c4f79495e0a7b2e7 | MIT, Copyright (c) 2017 Max Brunsfeld |
+| `tree-sitter-yaml` (tree-sitter-grammars/tree-sitter-yaml) 0.7.2, commit 7708026449bed86239b1cd5bce6e3c34dbca6415 | MIT, Copyright (c) 2024 tree-sitter-grammars contributors; (c) 2019-2021 Ika |
 | `Rearrange` (ChimeHQ/Rearrange) | BSD-3-Clause |
 | `TextFormation` (ChimeHQ/TextFormation) | BSD-3-Clause |
 | `TextStory` (ChimeHQ/TextStory) | BSD-3-Clause |
