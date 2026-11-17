@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package e2e
 
 // Transport attach attacks (coordinator addition): an adopted unix-v1 chat
