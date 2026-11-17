@@ -22,6 +22,7 @@ let package = Package(
                 .product(name: "PlanningSyncContract", package: "menubar"),
                 .product(name: "GestureContract", package: "menubar"),
                 .product(name: "CollaborationSyncContract", package: "menubar"),
+                .product(name: "DesignTokens", package: "menubar"),
             ],
             path: "Sources",
             exclude: [
@@ -29,9 +30,9 @@ let package = Package(
                 "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift", "RoadmapView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift", "MobileThemeViews.swift",
-                "MobileDestinationsView.swift", "MobileRecoveryInboxView.swift", "MobileGestureShortcutPad.swift",
+                "MobileDestinationsView.swift", "MobileRecoveryInboxView.swift", "MobileGestureShortcutPad.swift", "MobileWordmarkView.swift",
             ],
-            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileActivityFixture.swift", "MobileChatSteering.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift", "MobileDestinationsModel.swift", "CommandemAPI+Destinations.swift", "LocalCommentsRecovery.swift", "CommandemAPI+RecoveryInbox.swift", "MobileRecoveryInboxModel.swift", "MobileGestureShortcutSession.swift"]
+            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileActivityFixture.swift", "MobileChatSteering.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift", "MobileDestinationsModel.swift", "CommandemAPI+Destinations.swift", "LocalCommentsRecovery.swift", "CommandemAPI+RecoveryInbox.swift", "MobileRecoveryInboxModel.swift", "MobileGestureShortcutSession.swift", "MobileWordmark.swift"]
         ),
         .testTarget(
             name: "CommandemTests",
@@ -40,6 +41,7 @@ let package = Package(
                 .product(name: "PlanningSyncContract", package: "menubar"),
                 .product(name: "GestureContract", package: "menubar"),
                 .product(name: "CollaborationSyncContract", package: "menubar"),
+                .product(name: "DesignTokens", package: "menubar"),
             ],
             path: "Tests"
         ),

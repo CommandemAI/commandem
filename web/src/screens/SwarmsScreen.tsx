@@ -43,7 +43,7 @@ export function SwarmsScreen(props: {
 
   if (state.loading && !state.data) {
     return (
-      <div className="loading" role="status" aria-label="Loading swarms">
+      <div className="loading" role="status" aria-label="Loading squadrons">
         Loading...
       </div>
     );
@@ -69,10 +69,10 @@ export function SwarmsScreen(props: {
         </button>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
-      <h1>Swarms</h1>
+      <h1>Squadrons</h1>
 
       {swarms.length === 0 ? (
-        <div className="empty-state">No swarms yet.</div>
+        <div className="empty-state">No squadrons yet.</div>
       ) : (
         swarms.map((s) => (
           <div className="card" key={s.id}>
@@ -101,7 +101,7 @@ export function SwarmsScreen(props: {
         <button
           type="button"
           className="btn btn-secondary load-more"
-          aria-label="Load more swarms"
+          aria-label="Load more squadrons"
           onClick={() => {
             limitSignal.set(limitSignal.get() + LOAD_MORE_STEP);
             resource.refreshNow();
