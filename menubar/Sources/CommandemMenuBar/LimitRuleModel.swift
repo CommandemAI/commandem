@@ -154,6 +154,9 @@ struct WindowRow: Identifiable, Equatable {
 }
 
 enum LimitRuleModel {
+    /// limits.failover is read by autopilot, runner and launch only; chats
+    /// ignore it, so the editor says so next to the chain.
+    static let chatNote = "The fallback chain applies to queued and autopilot runs, not chats."
     struct Option: Equatable { let value: String; let label: String }
 
     /// The four actions Go validates (policy.go:239-241).
@@ -286,6 +289,6 @@ enum LimitRuleModel {
             body = "use \"\(onExhausted)\""
         }
         let overrides = windows.map { "; for \(windowPhrase($0.key)), \(actionPhrase($0.action))" }.joined()
-        return "When a provider runs out: \(body)\(overrides)."
+        return "When a provider runs out during a queued or autopilot run: \(body)\(overrides)."
     }
 }
