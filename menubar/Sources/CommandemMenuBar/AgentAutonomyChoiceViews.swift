@@ -10,33 +10,37 @@ struct AgentAutonomyChoiceList: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             ForEach(AgentAutonomyChoice.allCases) { choice in
                 let note = choice.unavailableNote(for: agent)
-                Button { if note == nil { selection = choice } } label: {
-                    HStack(alignment: .top, spacing: Space.sm) {
-                        Image(systemName: selection == choice ? "largecircle.fill.circle" : "circle")
-                            .foregroundStyle(note == nil ? Color.accentColor : Color.secondary)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(choice.title).fontWeight(.medium)
-                                if choice.isRecommended {
-                                    Text("Recommended").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Button { if note == nil { selection = choice } } label: {
+                        HStack(alignment: .top, spacing: Space.sm) {
+                            Image(systemName: selection == choice ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(note == nil ? Color.accentColor : Color.secondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(choice.title).fontWeight(.medium)
+                                    if choice.isRecommended {
+                                        Text("Recommended").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
-                            }
-                            Text(choice.detail).font(.caption).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let note {
-                                Text(note).font(.caption).foregroundStyle(.orange)
+                                Text(choice.detail).font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .disabled(note != nil)
+                    .accessibilityIdentifier("agent.setup.autonomy.\(choice.rawValue)")
+                    // Outside the disabled button, so the note is never dimmed with the choice it explains.
+                    if let note {
+                        Text(note).font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 18 + Space.sm)
+                            .accessibilityIdentifier("agent.setup.autonomy.note.\(choice.rawValue)")
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(note != nil)
-                .opacity(note == nil ? 1 : 0.7)
-                .accessibilityIdentifier("agent.setup.autonomy.\(choice.rawValue)")
             }
         }
     }
