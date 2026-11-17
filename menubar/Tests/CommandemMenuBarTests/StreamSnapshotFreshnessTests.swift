@@ -8,7 +8,7 @@ final class StreamSnapshotFreshnessTests: XCTestCase {
         let defaults = ScratchDefaults(suiteName: suite)!
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false)
-        return (model, CommandemStream(model: model))
+        return (model, CommandemStream(model: model, diagnosticsSink: { _ in }))
     }
 
     func testCachedSourceTimeAndFreshRecovery() throws {

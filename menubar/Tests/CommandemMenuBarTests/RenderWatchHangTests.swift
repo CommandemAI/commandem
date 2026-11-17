@@ -16,6 +16,26 @@ import XCTest
 // disable-able (threshold 0) so a debugging session can silence it.
 final class RenderWatchHangTests: XCTestCase {
 
+    // Existing request-budget API. Low CPU must remain diagnostic context,
+    // not suppress the stack that could distinguish blocking from starvation.
+    func testStarvedHangStillClaimsOneEligibleDiagnosticRequest() {
+        let beat = Date(timeIntervalSince1970: 1000)
+        let now = beat.addingTimeInterval(6)
+        var ordinary = RenderWatch.SampleBudget()
+        XCTAssertEqual(ordinary.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
+            starved: false, threshold: 5, cooldown: 180, now: now), .requested)
+        var starved = RenderWatch.SampleBudget()
+        XCTAssertEqual(starved.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
+            starved: true, threshold: 5, cooldown: 180, now: now), .requested,
+            "STARVED_HANG_MUST_NOT_DISCARD_ITS_ONLY_STACK_EVIDENCE")
+        XCTAssertEqual(starved.claimRequest(tier: .stall, expectedBeat: beat, currentBeat: beat,
+            starved: true, threshold: 1, cooldown: 180, now: now), .alreadyRequested)
+        var early = RenderWatch.SampleBudget()
+        XCTAssertEqual(early.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
+            starved: true, threshold: 5, cooldown: 180, now: beat.addingTimeInterval(2)), .ineligible)
+    }
+
+
     func testReportsOnceThresholdCrossed() {
         XCTAssertTrue(RenderWatch.shouldReportHang(since: 5, threshold: 5, alreadyReported: false),
                       "a stall at the threshold must report")
@@ -109,31 +129,39 @@ extension RenderWatchHangTests {
     // Exercise the same state transition used at the production request
     // sites. Skip -> resume must leave a request possible; both tiers then
     // share that one request, without moving the cooldown on duplicates.
-    func testSamplingBudgetSkipThenResumeSharesOneRequestAcrossTiers() {
+    func testSamplingBudgetStarvedAndNormalShareOneRequestAcrossTiers() {
         let beat = Date(timeIntervalSince1970: 1000)
         var budget = RenderWatch.SampleBudget()
+        let requestedAt = beat.addingTimeInterval(2)
         XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: beat, currentBeat: beat,
-                                           starved: true, threshold: 1, cooldown: 180,
-                                           now: beat.addingTimeInterval(2)), .skippedLowCPU)
-        XCTAssertEqual(budget.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
-                                           starved: true, threshold: 5, cooldown: 180,
-                                           now: beat.addingTimeInterval(6)), .skippedLowCPU)
-        XCTAssertFalse(budget.episodeSampled)
-        XCTAssertNil(budget.lastStallSampleAt, "a skipped request must not start the STALL cooldown")
-
-        let requestedAt = beat.addingTimeInterval(7)
-        XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: beat, currentBeat: beat,
-                                           starved: false, threshold: 1, cooldown: 180,
-                                           now: requestedAt), .requested)
+            starved: true, threshold: 1, cooldown: 180, now: requestedAt), .requested)
         XCTAssertTrue(budget.episodeSampled)
+        XCTAssertTrue(budget.captureActive)
         XCTAssertEqual(budget.lastStallSampleAt, requestedAt)
         XCTAssertEqual(budget.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
-                                           starved: false, threshold: 5, cooldown: 180,
-                                           now: beat.addingTimeInterval(8)), .alreadyRequested)
+            starved: true, threshold: 5, cooldown: 180, now: beat.addingTimeInterval(6)), .alreadyRequested)
         XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: beat, currentBeat: beat,
-                                           starved: false, threshold: 1, cooldown: 180,
-                                           now: beat.addingTimeInterval(9)), .alreadyRequested)
-        XCTAssertEqual(budget.lastStallSampleAt, requestedAt, "duplicates must not extend the cooldown")
+            starved: false, threshold: 1, cooldown: 180, now: beat.addingTimeInterval(7)), .alreadyRequested)
+        XCTAssertEqual(budget.lastStallSampleAt, requestedAt, "duplicates cannot extend the cooldown")
+    }
+
+    func testActiveDiagnosticSpansEpisodesUntilBothComponentsFinish() {
+        let beat = Date(timeIntervalSince1970: 1000)
+        let next = beat.addingTimeInterval(10)
+        var budget = RenderWatch.SampleBudget()
+        XCTAssertEqual(budget.claimRequest(tier: .hang, expectedBeat: beat, currentBeat: beat,
+            starved: true, threshold: 5, cooldown: 180, now: beat.addingTimeInterval(6)), .requested)
+        budget.completeEpisode()
+        XCTAssertEqual(budget.claimRequest(tier: .hang, expectedBeat: next, currentBeat: next,
+            starved: false, threshold: 5, cooldown: 180, now: next.addingTimeInterval(6)), .captureBusy)
+        XCTAssertFalse(budget.episodeSampled, "busy rejection cannot consume the next episode")
+        let completion = HangPressureSnapshot.Completion { budget.completeCapture() }
+        completion.finish("sample")
+        XCTAssertTrue(budget.captureActive)
+        completion.finish("top")
+        XCTAssertFalse(budget.captureActive)
+        XCTAssertEqual(budget.claimRequest(tier: .hang, expectedBeat: next, currentBeat: next,
+            starved: true, threshold: 5, cooldown: 180, now: next.addingTimeInterval(7)), .requested)
     }
 
     func testSamplingBudgetRetainsStallCooldownButHangCanRequest() {
@@ -143,7 +171,7 @@ extension RenderWatchHangTests {
         XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: beat, currentBeat: beat,
                                            starved: false, threshold: 1, cooldown: 180,
                                            now: requestedAt), .requested)
-        budget.completeEpisode()
+        budget.completeEpisode(); budget.completeCapture()
         let nextBeat = beat.addingTimeInterval(60)
         XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: nextBeat, currentBeat: nextBeat,
                                            starved: false, threshold: 1, cooldown: 180,
@@ -153,7 +181,7 @@ extension RenderWatchHangTests {
                                            starved: false, threshold: 5, cooldown: 180,
                                            now: nextBeat.addingTimeInterval(5)), .requested)
         XCTAssertEqual(budget.lastStallSampleAt, requestedAt, "HANG preserves the STALL-only cooldown")
-        budget.completeEpisode()
+        budget.completeEpisode(); budget.completeCapture()
         let laterBeat = beat.addingTimeInterval(190)
         XCTAssertEqual(budget.claimRequest(tier: .stall, expectedBeat: laterBeat, currentBeat: laterBeat,
                                            starved: false, threshold: 1, cooldown: 180,

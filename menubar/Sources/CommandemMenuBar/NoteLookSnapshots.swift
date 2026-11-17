@@ -345,6 +345,36 @@ extension Snapshot {
         return (messages, thinking)
     }
 
+    /// Three thinking groups in one chat, to check the timeline line against its dots: one step (a dot and
+    /// no line), three steps (a line from the first dot to the last), and a last step that wraps to several
+    /// lines (the line still stops at that step's dot, not at the bottom of its text).
+    @MainActor static func timelineStepCountsFixture() -> [CommandemChat.ChatMessage] {
+        let t0 = Date().addingTimeInterval(-10 * 60)
+        var n = 0.0
+        func msg(_ role: String, _ text: String) -> CommandemChat.ChatMessage {
+            n += 1
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            m.timestamp = t0.addingTimeInterval(n * 20)
+            return m
+        }
+        let wrapped = "Working out why the two counts disagree: the summary reads the last checkpoint while the reader "
+            + "counts rows as they are now, so the totals can differ until the next checkpoint runs, and the "
+            + "coverage line should say that in plain words instead of leaving it to be inferred."
+        return [
+            msg("user", "Show the three timeline cases."),
+            msg("assistant", "One step first."),
+            msg("thinking", "Reading the journal reader entry point"),
+            msg("assistant", "Now three steps."),
+            msg("thinking", "Reading the journal reader entry point"),
+            msg("thinking", "Checking how rows with an empty node are filtered"),
+            msg("thinking", "Planning the focused test run"),
+            msg("assistant", "Now a last step that wraps."),
+            msg("thinking", "Reading the journal reader entry point"),
+            msg("thinking", wrapped),
+            msg("assistant", "Done."),
+        ]
+    }
+
     /// Saved steps where one command fails with an exit code and one fails with none.
     @MainActor static func failedStepsFixture() -> [CommandemChat.ChatMessage] {
         var out = savedActivityFixture(secondTurn: false)
@@ -485,6 +515,8 @@ extension Snapshot {
                   thinking: streaming.thinking, height: 520),
             .init(slug: "timeline-settled", preset: .conversation, colour: .vivid,
                   messages: noteLookFixture().filter { OperatorNoteCard.card(for: $0) == nil }, height: 620),
+            .init(slug: "timeline-steps", preset: .conversation, colour: .vivid, messages: timelineStepCountsFixture(),
+                  height: 700, widths: [560]),
             .init(slug: "steps-failure", preset: .conversation, colour: .vivid, messages: failedStepsFixture(),
                   expand: true, height: 980),
             .init(slug: "saved-collapsed", preset: .conversation, colour: .vivid,
@@ -529,6 +561,31 @@ extension Snapshot {
                                messages: streaming.messages, thinking: streaming.thinking, height: 520))
             cases.append(.init(slug: "saved-expanded-\(preset.rawValue)", preset: preset, colour: colour,
                                messages: savedActivityFixture(secondTurn: false), expand: true, height: 980))
+        }
+        func renderCases() {
+            for c in cases {
+                c.preset.apply(to: defaults)
+                let values = c.preset.values
+                let lookValues = chatLook(for: c.preset, colour: c.colour)
+                HarnessLookSwitch.expandAllRuns = c.expand
+                HarnessLookSwitch.expandAllNotes = c.expandNotes
+                for (scheme, dark) in [("dark", true), ("light", false)] {
+                    for width in c.widths {
+                        let name = "39-chatlook-\(c.slug)-\(scheme)" + (c.widths.count > 1 ? "-\(Int(width))" : "")
+                        trace(name)
+                        shot(name, into: dir, size: CGSize(width: width, height: c.height)) {
+                            NoteLookFixtureView(messages: c.messages, values: values, look: lookValues, dark: dark,
+                                                defaults: defaults, actions: noop, thinking: c.thinking)
+                        }
+                    }
+                }
+            }
+        }
+        // COMMANDEM_CHATLOOK_SLUG=<slug>: render just that case (a dev shortcut; the full cohort is the gate).
+        if let only = ProcessInfo.processInfo.environment["COMMANDEM_CHATLOOK_SLUG"], !only.isEmpty {
+            cases = cases.filter { $0.slug == only }
+            renderCases()
+            return
         }
         let noteSpacingPair = noteSpacingPairFixture()
         // The SAME reply in the live tail (left) and in the settled document (right), per look: the two
@@ -589,30 +646,14 @@ extension Snapshot {
                 .preferredColorScheme(dark ? .dark : .light)
             }
         }
-        for c in cases {
-            c.preset.apply(to: defaults)
-            let values = c.preset.values
-            let lookValues = chatLook(for: c.preset, colour: c.colour)
-            HarnessLookSwitch.expandAllRuns = c.expand
-            HarnessLookSwitch.expandAllNotes = c.expandNotes
-            for (scheme, dark) in [("dark", true), ("light", false)] {
-                for width in c.widths {
-                    let name = "39-chatlook-\(c.slug)-\(scheme)" + (c.widths.count > 1 ? "-\(Int(width))" : "")
-                    trace(name)
-                    shot(name, into: dir, size: CGSize(width: width, height: c.height)) {
-                        NoteLookFixtureView(messages: c.messages, values: values, look: lookValues, dark: dark,
-                                            defaults: defaults, actions: noop, thinking: c.thinking)
-                    }
-                }
-            }
-        }
+        renderCases()
     }
 
 }
 
 /// The file names `Snapshot.renderChatLookCohort` writes (SnapshotTests asserts each exists and is not blank).
 enum ChatLookCohort {
-    static let slugs = ["timeline-streaming", "timeline-settled", "steps-failure", "saved-collapsed", "saved-expanded",
+    static let slugs = ["timeline-streaming", "timeline-settled", "timeline-steps", "steps-failure", "saved-collapsed", "saved-expanded",
                         "agent-row", "agent-row-calm", "hairline-conversation", "hairline-console", "hairline-page",
                         "blocks-conversation", "blocks-console", "blocks-page", "blocks-live", "composer-edge",
                         "blocks-off", "blocks-live-off", "notes-off", "notes-calm", "notes-expanded",

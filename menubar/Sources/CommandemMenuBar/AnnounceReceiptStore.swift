@@ -184,7 +184,18 @@ enum AnnounceReceiptStore {
             let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             return left > right
         }
-        for url in sorted.dropFirst(maxReceipts) { try? fm.removeItem(at: url) }
+        for url in sorted.dropFirst(maxReceipts) {
+            // Archive (content-free receipt bytes) before removing; a failed
+            // archive keeps the receipt live and is logged by name.
+            let id = url.deletingPathExtension().lastPathComponent
+            guard let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+                  size.intValue <= maxReceiptBytes,
+                  let data = try? Data(contentsOf: url),
+                  (try? AnnounceArchive.append(kind: .receipts, id: id, reason: .pruned, record: data,
+                                                  directory: AnnounceArchive.directory(forLive: directory))) != nil
+            else { continue }
+            try? fm.removeItem(at: url)
+        }
     }
 
     private static func stamp(_ date: Date) -> String {

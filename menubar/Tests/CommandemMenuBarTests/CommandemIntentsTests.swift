@@ -59,12 +59,14 @@ final class CommandemIntentsTests: XCTestCase {
 
     func testIntentCLIResolutionUsesDesktopLookupOrder() {
         var checked: [String] = []
-        let path = CommandemExec.commandemBinaryPath(home: "/Users/fixture") { candidate in
+        let bundle = URL(fileURLWithPath: "/owned-intent-fixture/Commandem.app", isDirectory: true)
+        let path = CommandemExec.commandemBinaryPath(home: "/Users/fixture", environment: [:], bundleURL: bundle) { candidate in
             checked.append(candidate)
             return candidate == "/opt/homebrew/bin/commandem"
         }
         XCTAssertEqual(path, "/opt/homebrew/bin/commandem")
         XCTAssertEqual(checked, [
+            bundle.appendingPathComponent("Contents/Helpers/commandem").path,
             "/Users/fixture/go/bin/commandem",
             "/opt/homebrew/bin/commandem",
         ])
