@@ -203,6 +203,13 @@ extension ChatPaneView {
         chatModel = targetModel
     }
 
+    /// Retry a prompt a per-model limit refused, on the owner's chosen model.
+    /// The chat restarts itself and resends once; the picker follows it.
+    func retryAfterModelLimit(on targetModel: String) {
+        guard targetModel != chatModel else { return }
+        _ = chat.retryAfterModelLimit(on: targetModel)
+    }
+
     // Refusal recovery: resend the SAME prompt on a session carrying nothing.
     // A refusal that repeats on every retry is usually reacting to context the
     // user cannot see -- the resumed transcript (retries reattach to it by
@@ -299,6 +306,14 @@ extension ChatPaneView {
         settledModelWatch = settled
         guard isGenuine else { return }
         if chat.pendingResend != nil {
+            restartOnCurrentSettings()
+            return
+        }
+        // A hold that does not cover the new target no longer blocks it: restart
+        // on the new model now so the held messages go out (a held send never
+        // reaches the "applies on your next message" path).
+        if chat.quotaHold != nil,
+           !chat.quotaHoldStillCovers(agent: chatAgent, account: agentAccount, model: chatModel) {
             restartOnCurrentSettings()
             return
         }
