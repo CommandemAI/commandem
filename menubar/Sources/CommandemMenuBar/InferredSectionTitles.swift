@@ -24,6 +24,7 @@ enum InferredSectionTitles {
         guard text.contains(":") || text.contains("**") else { return [] }
         let lines = text.components(separatedBy: "\n")
         var out: [(Int, String)] = []
+        var direct: [(Int, String)] = []
         var inFence = false
         for (i, raw) in lines.enumerated() {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
@@ -34,13 +35,17 @@ enum InferredSectionTitles {
             // Followed by content, not the end of the message.
             guard let next = lines[(i + 1)...].first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { continue }
             let nextTrim = next.trimmingCharacters(in: .whitespaces)
-            // A title directly above prose text is a label on that sentence, not alone.
-            if i + 1 < lines.count, !lines[i + 1].trimmingCharacters(in: .whitespaces).isEmpty,
-               !InferredOptionChips.isListLine(lines[i + 1]) { continue }
+            // A title directly above prose is a label on that sentence unless the
+            // message has two or more such lines (a repeated structure); held
+            // here and admitted below only in that case.
+            let directProse = i + 1 < lines.count
+                && !lines[i + 1].trimmingCharacters(in: .whitespaces).isEmpty
+                && !InferredOptionChips.isListLine(lines[i + 1])
             // Leave a choice lead-in to the option-chip rewrite.
             if nextTrim.lowercased().hasPrefix("```options") { continue }
-            out.append((i, title))
+            if directProse { direct.append((i, title)) } else { out.append((i, title)) }
         }
+        if out.count + direct.count >= 2 { out = (out + direct).sorted { $0.0 < $1.0 } }
         let words = text.split(whereSeparator: \.isWhitespace).count
         return out.count >= 2 || words >= 120 ? out : []
     }

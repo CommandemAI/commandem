@@ -1316,11 +1316,11 @@ enum Snapshot {
         ]
         for (suffix, dark) in [("light", false), ("dark", true)] {
             TranscriptDoc.resetCopyPayloads()
-            shot("inferred-titles-\(suffix)", into: dir, size: CGSize(width: 560, height: 520)) {
+            shot("inferred-titles-\(suffix)", into: dir, size: CGSize(width: 560, height: 700)) {
                 AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
                                      newMarker: nil, actions: noop, canRetry: false,
                                      windowBase: msgs.count, onShowAllHistory: {})
-                    .frame(height: 500)
+                    .frame(height: 680)
                     .preferredColorScheme(dark ? .dark : .light)
             }
         }
