@@ -37,6 +37,9 @@ final class ScreenNameGuardTests: XCTestCase {
         "Kill all", "Kill All", "Clear sentinel", "Install launchd",
         "Swarm stop requested", "Select a swarm", "Fleet dispatched",
         "fleet in flight", "Plan fleet", "Dispatch \\(plan.count) fleet",
+        // Release polish: Monitor / Runs used as a screen name inside prose.
+        "Approvals, Runs, Monitor", "before Monitor refreshes", "signal from Monitor",
+        "Monitor is partial", "Monitor: all projects",
     ]
 
     /// (title, destination) pairs for destinations that still carry two
@@ -234,5 +237,22 @@ final class ScreenNameGuardTests: XCTestCase {
         }
         XCTAssertEqual(FleetAreaTab.swarms.title, "Squadrons")
         XCTAssertEqual(FleetAreaTab.swarms.rawValue, "Swarms")
+    }
+
+    /// Release polish: the project bar's live section reads Bridge, while the
+    /// stored key (saved tab order, section memory, shortcut id) stays Monitor.
+    func testMonitorSectionReadsBridgeButKeepsItsStoredKey() {
+        let s = ProjectNavStrip.Section.monitor
+        XCTAssertEqual(s.title, "Bridge")
+        XCTAssertEqual(s.key, "Monitor")
+        XCTAssertEqual(ProjectSectionMemory.sectionKey(s), "monitor")
+        let g = try! XCTUnwrap(ProjectTabBar.groups.first { $0.section == .monitor })
+        XCTAssertEqual(g.title, "Monitor", "group title is the persisted order key")
+        XCTAssertEqual(g.label, "Bridge")
+        XCTAssertEqual(ProjectTabBar.groups.first { $0.section == .plan }?.label, "Plan")
+        let a = try! XCTUnwrap(KBCommandAction.sections.first { $0.id == "sectionMonitor" })
+        XCTAssertEqual(a.title, "Open Bridge: this project")
+        XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: "", orderRaw: ""),
+                       "Chat ⌘1, Overview ⌘2, Plan ⌘3, Bridge ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
     }
 }
