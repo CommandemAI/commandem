@@ -20,6 +20,9 @@ type limitsCLIResult struct {
 	Project       string               `json:"project,omitempty"`
 	Rule          limitpolicy.Resolved `json:"rule"`
 	Simulation    *limitSimulation     `json:"simulation,omitempty"`
+	// KnownWindows is additive and read-only: set only for the plain read so
+	// the `limits test` and `limits set` shapes are unchanged.
+	KnownWindows []string `json:"known_windows,omitempty"`
 }
 
 type limitSimulation struct {
@@ -125,6 +128,9 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	result := limitsCLIResult{SchemaVersion: 1, Project: projectName, Rule: rule}
+	if !test && !set {
+		result.KnownWindows = limitpolicy.KnownWindows()
+	}
 	if test {
 		window, _ := cmd.Flags().GetString("window")
 		window = strings.TrimSpace(window)

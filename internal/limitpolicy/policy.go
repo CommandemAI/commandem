@@ -318,8 +318,20 @@ func validAction(a Action) bool { return a == Wait || a == Failover || a == Queu
 func validNearAction(a NearAction) bool {
 	return a == NearIgnore || a == NearNotify || a == NearPrepare || a == NearFailover
 }
+
+// KnownWindows lists the window names Validate accepts, in display order. The
+// Settings editor reads it through `limits --json` instead of keeping a copy.
+func KnownWindows() []string {
+	return []string{string(FiveHour), string(SevenDay), string(Daily), string(Unknown)}
+}
+
 func validWindow(w string) bool {
-	return w == string(FiveHour) || w == string(SevenDay) || w == string(Daily) || w == string(Unknown)
+	for _, known := range KnownWindows() {
+		if w == known {
+			return true
+		}
+	}
+	return false
 }
 func normalizeWindow(w string) string {
 	w = strings.ToLower(strings.TrimSpace(w))
