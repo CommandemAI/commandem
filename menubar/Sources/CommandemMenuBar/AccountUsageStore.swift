@@ -49,6 +49,7 @@ final class AccountUsageStore {
         var lanesAtLimit: [FleetLanesAtLimit]
         // Local coverage state from lanes_at_limit_coverage, never the legacy source-status key.
         var lanesAtLimitStatus: String? = nil
+        var sameAccount: [FleetSameAccount] = []
     }
 
     /// nil until the first successful read of this launch ("checking…").
@@ -67,6 +68,12 @@ final class AccountUsageStore {
         return snapshot.map { AccountUsageFreshness.rows($0.rows, capturedAt: lastSuccessfulReadStarted, now: now(), forceStale: lastError != nil || lastWarmError != nil) }
     }
     var lanesAtLimit: [FleetLanesAtLimit] { snapshot?.lanesAtLimit ?? [] }
+    /// The same-account warning for one account of one provider, from memory.
+    func sameAccountNotice(provider: String, account: String) -> String? {
+        snapshot?.sameAccount
+            .first { $0.provider == provider && $0.accounts.contains { $0.caseInsensitiveCompare(account) == .orderedSame } }?
+            .notice(for: account)
+    }
     var lanesAtLimitStatus: String? {
         _ = lastObservation
         guard let raw = snapshot?.lanesAtLimitStatus else { return nil }
@@ -170,7 +177,8 @@ final class AccountUsageStore {
         }
         return .snapshot(Snapshot(rows: envelope.rows, cache: envelope.cache,
                                   lanesAtLimit: envelope.lanes_at_limit ?? [],
-                                  lanesAtLimitStatus: envelope.lanes_at_limit_coverage))
+                                  lanesAtLimitStatus: envelope.lanes_at_limit_coverage,
+                                  sameAccount: envelope.same_account ?? []))
     }
 
     private func apply(_ result: CommandemExec.Result, startedAt: Date) {

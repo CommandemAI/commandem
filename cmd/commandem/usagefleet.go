@@ -140,6 +140,26 @@ type fleetUsageReport struct {
 	// Source readability above keeps its frozen meaning. Coverage separately
 	// qualifies the freshness/completeness of the passive account/quota JOIN.
 	LanesAtLimitCoverage string `json:"lanes_at_limit_coverage,omitempty"`
+	// SameAccount (additive) lists named accounts of one provider that are
+	// signed in as the same account (hash comparison of a non-secret identifier,
+	// never a token). Absent when there is no duplicate or no identifier.
+	SameAccount []agentaccount.SameAccountGroup `json:"same_account,omitempty"`
+}
+
+// fleetSameAccount compares the non-secret account fingerprints of every named
+// account, per provider that has one (Codex, Claude), and returns the groups of
+// two or more signed in as the same account. Unknown never groups; an unreadable
+// provider is skipped. It reads auth/config files in memory only.
+func fleetSameAccount() []agentaccount.SameAccountGroup {
+	var out []agentaccount.SameAccountGroup
+	for _, agent := range []string{"claude", "codex"} {
+		groups, err := agentaccount.SameAccountGroups(agent)
+		if err != nil {
+			continue
+		}
+		out = append(out, groups...)
+	}
+	return out
 }
 
 // fleetLanesAtLimit answers "which chats sit on an account that cannot act"
@@ -1044,6 +1064,14 @@ func printFleetUsage(rep fleetUsageReport, now time.Time) {
 			identity += "/" + r.Account
 		}
 		fmt.Printf("%-22s %-12s %-7s %-19s %-23s %s | %s\n", identity, r.Kind, r.Window, value, reset, freshness, r.Source)
+	}
+	for _, g := range rep.SameAccount {
+		names := make([]string, 0, len(g.Accounts))
+		for _, a := range g.Accounts {
+			names = append(names, g.Provider+"/"+a)
+		}
+		fmt.Printf("same account: %s share one sign-in (fingerprint %s), so they share one quota. %s\n",
+			strings.Join(names, " and "), g.Fingerprint, g.OwnerStep)
 	}
 }
 
