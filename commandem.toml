@@ -28677,4 +28677,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner request 2026-11-17: batch-update the model for every chat of one agent, mainly when a new model releases. Change: model menu 'Use for all <Agent> chats' (open and saved tabs + default for new chats), and a one-time 'New <Agent> model' notice offering it; never sets a model the account doesn't list. Builder: claude-1 lane."
   issue = 0
+
+[[mission]]
+  id = "m-1193aa1d"
+  title = "Faster chat reconnect after relaunch"
+  status = "next"
+  note = "Trigger: owner 2026-11-17 'so much lag loading and resuming chats'. Evidence (drafts/chat-open-lag/DIAGNOSIS.md, CONFIRMED): history loads are fast (median ~98 ms); relaunch bursts of 18-21 tabs took 58-371 s because LiveChatRelaunchRecovery runs at most 2 readiness waits, and the same large Claude sessions (15-76 MB) finish last; the blank setup card shows during the wait. Change: selected tab first then recency order, concurrency 4, 'Reconnecting... Ns' state, spawn-to-ready timing in the relaunch log. Builder: claude-4 lane. Later: resume-from-summary for large sessions once timings name them."
+  issue = 0
 # <<< commandem roadmap <<<
