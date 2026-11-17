@@ -65,6 +65,7 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "num-3", text: "**Phase 1: Plan**\nDraft the outline.\n\n**Phase 2: Build**\nWrite the code.", titles: ["Phase 1: Plan", "Phase 2: Build"]),
         .init(name: "paren-1", text: "**Findings (high confidence)**\nThe loop leaks.\n\n**Findings (low confidence)**\nThe cache may leak too.", titles: ["Findings (high confidence)", "Findings (low confidence)"]),
         .init(name: "paren-2", text: "Cons (for the proposal):\n\n- Costly\n\nPros (for the proposal):\n\n- Simple", titles: ["Cons (for the proposal)", "Pros (for the proposal)"]),
+        .init(name: "real-mixed-1", text: "Required steps:\n\n1. One\n2. Two\n\nA simple approach is:\n\n- Write the test\n\nImportant limits:\n\n- Cost\n- Time", titles: ["Required steps", "Important limits"]),
     ]
 
     static let negatives: [Case] = [
@@ -127,6 +128,10 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "fence-tilde-1", text: "Example output:\n```\n~~~\nSummary:\n\nlooks like a title\n\nResult:\n\nso does this\n~~~\n```\n\nThat is the end.", titles: []),
         .init(name: "long-note-1", text: "Note:\n\n" + InferredSectionTitlesTests.filler + "", titles: []),
         .init(name: "long-note-2", text: "**Important**\n\n" + InferredSectionTitlesTests.filler + "", titles: []),
+        .init(name: "real-lead-is", text: "A simple approach is:\n\n- Write the test\n- Fix it\n\nThe two risks are:\n\n- Time\n- Cost", titles: []),
+        .init(name: "real-lead-modal", text: "Our next steps should be:\n\n- Draft it\n- Review it\n\nThe options become:\n\n- A\n- B", titles: []),
+        .init(name: "real-lead-imperative", text: "Take each module in turn and check its imports:\n\n- Loader\n\nRun the focused tests against every module:\n\n- Writer", titles: []),
+        .init(name: "real-lead-long", text: "Existing controls that already cover this path in the suite:\n\n- Loader\n\nRemaining gaps in the reviewed path today:\n\n- Writer", titles: []),
     ]
 
     static let corpus: [Case] = positives + negatives
@@ -177,7 +182,7 @@ final class InferredSectionTitlesTests: XCTestCase {
     }
 
     func testDirectProseTitlesNeedTwoCandidates() {
-        for c in Self.corpus where c.name.hasPrefix("direct") || c.name.hasPrefix("pack") || c.name.hasPrefix("num") || c.name.hasPrefix("paren") || c.name.hasPrefix("fence") || c.name.hasPrefix("long-note") {
+        for c in Self.corpus where c.name.hasPrefix("direct") || c.name.hasPrefix("real-") || c.name.hasPrefix("pack") || c.name.hasPrefix("num") || c.name.hasPrefix("paren") || c.name.hasPrefix("fence") || c.name.hasPrefix("long-note") {
             XCTAssertEqual(real(c.text), c.titles, c.name)
         }
     }
