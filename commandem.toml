@@ -28642,4 +28642,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner approved 2026-11-17 (zero model spend). agent/claude-7 aa9210f79, 250fc0b63; fixes for side's audit on agent/claude-8-security-suite. On main every attack fails its secure assertion with knownOpen emptied; controls pass. Each security fix by @commandem-side must remove its knownOpen entry and turn the case green. Prereg: drafts/security-experiments/PREREG-DRAFT-1.md."
   issue = 0
+
+[[mission]]
+  id = "m-7a1938af"
+  title = "Warn when two named accounts sign in as the same account"
+  status = "next"
+  note = "Owner decision 2026-11-17. Trigger: codex/default and codex/reg-at-scarcrux-com showed identical weekly usage; read-only check found both auth.json files carry the same ChatGPT account identity (separate logins, same account), likely after a client sign-in rewrote ~/.codex/auth.json on 2026-11-15 19:06. Evidence: drafts/codex-accounts/FINDINGS.md (non-secret identifier hashes only). Change: compare a non-secret account identifier (hash) across named accounts per provider (Codex, Claude, Gemini, Antigravity where available); flag duplicates in Settings > Accounts and usage --fleet (additive JSON field), with the owner step to re-sign one in. Never read or display token contents. RED first with two fixture homes sharing an account id."
+  issue = 0
 # <<< commandem roadmap <<<
