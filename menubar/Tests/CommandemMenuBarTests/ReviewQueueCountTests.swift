@@ -14,7 +14,7 @@ final class ReviewQueueCountTests: XCTestCase {
             notificationCenter: NotificationCenterStore(defaults: defaults),
             synchronizeManifestPreferences: false,
             manifestMirrorSync: { _ in })
-        return (model, CommandemStream(model: model))
+        return (model, CommandemStream(model: model, diagnosticsSink: { _ in }))
     }
 
     // Kept byte-for-byte in parity with Snapshot.reviewQueueFixtureModel's own
@@ -102,7 +102,7 @@ final class ReviewQueueCountTests: XCTestCase {
 
     func testUnavailableTransitionPublishesOnceWithoutChangingNotifications() {
         let model = Snapshot.reviewQueueFixtureModel(count: 7)
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         let change = ReviewCountObservation()
         withObservationTracking { _ = model.reviewTotal } onChange: {
             MainActor.assumeIsolated { change.count += 1 }
@@ -152,7 +152,7 @@ final class ReviewQueueCountTests: XCTestCase {
         withObservationTracking { _ = model.notificationCount } onChange: {
             MainActor.assumeIsolated { notifications.count += 1 }
         }
-        deliver("0", to: CommandemStream(model: model))
+        deliver("0", to: CommandemStream(model: model, diagnosticsSink: { _ in }))
         XCTAssertEqual(model.reviewTotal, 0)
         XCTAssertEqual(model.attentionProjects.count, 1)
         XCTAssertEqual(model.notificationCount, 3)

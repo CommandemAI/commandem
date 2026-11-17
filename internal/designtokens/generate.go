@@ -53,6 +53,18 @@ func (ts *TokenSet) GenerateSwift() []byte {
 	}
 	b.WriteString("    }\n\n")
 
+	if len(ts.ProviderGradient) > 0 {
+		b.WriteString("    public enum ProviderGradient {\n")
+		for _, name := range ProviderOrder {
+			if stops, ok := ts.ProviderGradient[name]; ok {
+				b.WriteString(fmt.Sprintf("        public enum %s {\n", csharpCase(name)))
+				b.WriteString(fmt.Sprintf("            public static let stopHexes = [%s]\n", quotedHexStops(stops, "")))
+				b.WriteString("        }\n")
+			}
+		}
+		b.WriteString("    }\n\n")
+	}
+
 	b.WriteString("    public enum Accent {\n")
 	for _, name := range AccentOrder {
 		b.WriteString(fmt.Sprintf("        public static let %sHex = %q\n", name, ts.Accent[name]))
@@ -99,6 +111,17 @@ func (ts *TokenSet) GenerateCSS() []byte {
 		b.WriteString(fmt.Sprintf("  --cm-provider-%s-dark: #%s;\n", name, pair.Dark))
 	}
 	b.WriteString("\n")
+
+	for _, name := range ProviderOrder {
+		if stops, ok := ts.ProviderGradient[name]; ok {
+			for index, hex := range stops {
+				b.WriteString(fmt.Sprintf("  --cm-provider-%s-gradient-stop-%d: #%s;\n", name, index, hex))
+			}
+		}
+	}
+	if len(ts.ProviderGradient) > 0 {
+		b.WriteString("\n")
+	}
 
 	for _, name := range AccentOrder {
 		b.WriteString(fmt.Sprintf("  --cm-accent-%s: #%s;\n", cssCase(name), ts.Accent[name]))
@@ -163,6 +186,18 @@ func (ts *TokenSet) GenerateKotlin() []byte {
 		writeKotlinColorPair(&b, "        ", name, ts.Provider[name])
 	}
 	b.WriteString("    }\n\n")
+
+	if len(ts.ProviderGradient) > 0 {
+		b.WriteString("    object ProviderGradient {\n")
+		for _, name := range ProviderOrder {
+			if stops, ok := ts.ProviderGradient[name]; ok {
+				b.WriteString(fmt.Sprintf("        object %s {\n", csharpCase(name)))
+				b.WriteString(fmt.Sprintf("            val stopHexes = listOf(%s)\n", quotedHexStops(stops, "")))
+				b.WriteString("        }\n")
+			}
+		}
+		b.WriteString("    }\n\n")
+	}
 
 	b.WriteString("    object Neutral {\n")
 	writeKotlinColorPair(&b, "        ", "", ts.Neutral)
@@ -248,6 +283,18 @@ func (ts *TokenSet) GenerateCSharp() []byte {
 	}
 	b.WriteString("    }\n\n")
 
+	if len(ts.ProviderGradient) > 0 {
+		b.WriteString("    public static class ProviderGradient\n    {\n")
+		for _, name := range ProviderOrder {
+			if stops, ok := ts.ProviderGradient[name]; ok {
+				b.WriteString(fmt.Sprintf("        public static class %s\n        {\n", csharpCase(name)))
+				b.WriteString(fmt.Sprintf("            public static System.Collections.Generic.IReadOnlyList<string> StopHexes { get; } = System.Array.AsReadOnly(new[] { %s });\n", quotedHexStops(stops, "#")))
+				b.WriteString("        }\n")
+			}
+		}
+		b.WriteString("    }\n\n")
+	}
+
 	b.WriteString("    public static class Neutral\n    {\n")
 	writeCSharpColorPair(&b, "        ", "", ts.Neutral)
 	b.WriteString("    }\n\n")
@@ -288,6 +335,16 @@ func writeCSharpColorPair(b *strings.Builder, indent, label string, c ColorPair)
 	}
 	b.WriteString(fmt.Sprintf("%spublic const string %s = \"#%s\";\n", indent, lightName, c.Light))
 	b.WriteString(fmt.Sprintf("%spublic const string %s = \"#%s\";\n", indent, darkName, c.Dark))
+}
+
+// quotedHexStops keeps the declared stop order and each output's existing hex
+// string convention. It emits data only; consumers choose paint direction.
+func quotedHexStops(stops []string, prefix string) string {
+	quoted := make([]string, len(stops))
+	for index, hex := range stops {
+		quoted[index] = fmt.Sprintf("%q", prefix+hex)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // csharpCase upper-cases the first letter for a C# public-member name

@@ -181,7 +181,7 @@ struct AgentSetupView: View {
                 .accessibilityIdentifier("agent.setup.check-catalog")
                 Text("This explicitly reads Antigravity's model catalog. It does not send a model completion or certify account status.")
                     .font(.caption).foregroundStyle(.secondary)
-                if antigravityCatalog.state == .available {
+                if antigravityCatalog.state(for: catalogAccount) == .available {
                     ScrollView {
                         Text(antigravityModelText)
                             .font(.system(.caption, design: .monospaced))
@@ -201,9 +201,11 @@ struct AgentSetupView: View {
         }
     }
 
+    private var catalogAccount: String { identity.profile.isEmpty ? "default" : identity.profile }
+
     private var antigravityCatalogCaption: String {
-        switch antigravityCatalog.state {
-        case .available: return "\(antigravityCatalog.models.count) models from the latest completed catalog check are available in the model picker."
+        switch antigravityCatalog.state(for: catalogAccount) {
+        case .available: return "\(antigravityCatalog.models(for: catalogAccount).count) models from the latest completed catalog check are available in the model picker."
         case .empty: return "Antigravity returned an empty model catalog. Keep the provider default or check again."
         case .unrecognized: return "Catalog text was received, but model IDs could not be verified. Keep the provider default or enter an explicit model ID."
         case .unavailable: return "The latest catalog check could not complete. This does not establish an authentication failure."
@@ -215,7 +217,8 @@ struct AgentSetupView: View {
     /// with the snapshot; native AX traversal inside this scroll host is not
     /// an admission oracle for model delivery.
     var antigravityModelText: String {
-        Self.antigravityCatalogRows(models: antigravityCatalog.models, labels: antigravityCatalog.labels)
+        Self.antigravityCatalogRows(models: antigravityCatalog.models(for: catalogAccount),
+                                    labels: antigravityCatalog.labels(for: catalogAccount))
     }
 
     static func antigravityCatalogRows(models: [String], labels: [String: String]) -> String {

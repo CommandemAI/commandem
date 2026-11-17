@@ -99,7 +99,7 @@ enum OperationLiveFixture {
                 Set(try FileManager.default.contentsOfDirectory(atPath: child(relative).path))
             }
             try admit(root, directory: true, mode: 0o700)
-            for relative in ["home", "tmp", "go", "go/projects", "swift-support", "providers",
+            for relative in ["home", "tmp", "go", "swift-support", "providers",
                              "providers/codex", "providers/claude", "bin", "workspace", "captures", "receipts",
                              "OperationLiveFixture.app", "OperationLiveFixture.app/Contents",
                              "OperationLiveFixture.app/Contents/MacOS"] {
@@ -111,6 +111,14 @@ enum OperationLiveFixture {
                                     ("COMMANDEM_LIVE_SNAPSHOT", "captures")] {
                 guard env[key] == child(relative).path else { try refuse("fixture environment directory binding refused") }
             }
+            // The CLI and app share the canonical support root. Seed admission
+            // must secure that root rather than the lower-priority COMMANDEM_HOME.
+            let support = CommandemSupportDir.resolve(environment: env,
+                applicationSupport: child("home/Library/Application Support"))
+            guard support.path == child("swift-support").path else {
+                try refuse("fixture canonical support directory binding refused")
+            }
+            try admit(support.appendingPathComponent("projects"), directory: true, mode: 0o700)
             guard foundationHome == child("home").path,
                   foundationTemporary == child("tmp").path || foundationTemporary == child("tmp").path + "/",
                   bundlePath == child("OperationLiveFixture.app").path,
@@ -122,18 +130,18 @@ enum OperationLiveFixture {
             for key in ["CFBundleURLTypes", "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations"] {
                 guard info[key] == nil else { try refuse("fixture cannot register URL/document/type handlers") }
             }
-            for relative in ["home", "tmp", "swift-support", "providers/codex", "providers/claude", "captures"] {
+            for relative in ["home", "tmp", "go", "providers/codex", "providers/claude", "captures"] {
                 guard try names(relative).isEmpty else { try refuse("fixture initial private directories must be empty") }
             }
-            guard try names("go") == ["projects", "agents.runner.stop"],
-                  try names("go/projects") == ["CedarFixture.toml"],
+            guard Set(try FileManager.default.contentsOfDirectory(atPath: support.path)) == ["projects", "agents.runner.stop"],
+                  Set(try FileManager.default.contentsOfDirectory(atPath: support.appendingPathComponent("projects").path)) == ["CedarFixture.toml"],
                   try names("workspace") == ["commandem.toml"],
                   try names("receipts") == ["argv.jsonl"],
-                  try read(child("go/agents.runner.stop")) == Data("stop\n".utf8),
+                  try read(support.appendingPathComponent("agents.runner.stop")) == Data("stop\n".utf8),
                   try read(child("receipts/argv.jsonl")).isEmpty else { try refuse("fixture seed allowlist refused") }
             let seed = "name = \"CedarFixture\"\nworking_dir = \"\(child("workspace").path)\"\nforge = \"none\"\n\n[op]\nmissions = [\"m-0000000a\", \"m-0000000b\"]\n\n[[mission]]\nid = \"m-0000000a\"\ntitle = \"Preview first fixture Mission\"\nstatus = \"now\"\n\n[[mission]]\nid = \"m-0000000b\"\ntitle = \"Preview second fixture Mission\"\nstatus = \"next\"\n"
             guard try read(child("workspace/commandem.toml")) == Data(seed.utf8),
-                  try read(child("go/projects/CedarFixture.toml")) == Data(seed.utf8) else {
+                  try read(support.appendingPathComponent("projects/CedarFixture.toml")) == Data(seed.utf8) else {
                 try refuse("only exact synthetic two-Mission registry/manifest seed is admitted")
             }
             let cli = child("bin/commandem"), backend = child("bin/commandem-real")

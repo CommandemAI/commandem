@@ -41,9 +41,10 @@ See [the family media refresh notes](docs/media-refresh-20261105.md).
 commandem status                      # "what needs me right now?" across every repo
 commandem open backend --agent codex  # route the best agent per project
 
-# Run it unattended, safely: in a throwaway git worktree (never your working
-# tree), refusing to accept "done" until tests pass, and seeded with how you
-# fixed this in your other repos (seeding is on by default):
+# Run it unattended with guardrails: in a throwaway git worktree (not your
+# working tree), refusing to accept "done" until tests pass, and seeded with how
+# you fixed this in your other repos (seeding is on by default). The guardrails
+# are best-effort, so review the diff:
 commandem autopilot api "fix the retry race" --worktree --verify "go test ./..."
 
 commandem recall "flaky retry"        # how did I solve this before? (any repo)
@@ -399,7 +400,7 @@ commandem enqueue my-project "add tests for the auth module"
 commandem queue                           # review what's staged
 commandem runner                          # drain up to 3 projects concurrently (plan-only default)
 
-# ...or run one goal unattended with guardrails: isolated git worktree,
+# ...or run one goal unattended with guardrails: a throwaway git worktree,
 # won't accept "done" until the verify check passes.
 commandem autopilot my-project "fix the flaky retry test" \
   --worktree --verify "go test ./..."
@@ -604,8 +605,8 @@ say-so: policy/prefs/persona/env writes are refused inside a run, and a
 hard-floor lift requires a global source. Enforcement is best-effort
 deny-by-name (claude's --disallowedTools prefix matching), not a
 sandbox: a determined agent can wrap a command. Review the diff.
-- **Non-claude chat agents get an equivalent floor through native sandboxes or Commandem-owned execution.** `commandem chat --agent codex|gemini|local` is interactive and human-watched. `commandem autopilot --agent codex|gemini|local|...` runs the same unattended loop under that agent's native sandbox (e.g. codex's kernel-level `workspace-write`) and requires `--verify`, since there is no claude-style tool denylist to fall back on; `runner`/`orchestrate`/`conduct` still build claude turns at their own seams.
-  - **codex** — the default runs `-s workspace-write`, a real macOS **seatbelt sandbox** that **blocks network** (verified) and, with the `/tmp` and `$TMPDIR` exclusions Commandem passes, confines writes to the workspace plus a linked worktree's own git dirs (codex's own defaults leave `/tmp` and `$TMPDIR` writable; see `docs/known-limitations.md` for what stays open). This is arguably *stronger* than claude's deny-by-name floor (a kernel sandbox, not name-matching). `--mode plan` → `-s read-only`.
+- **Non-claude chat agents get a different floor, not an equivalent one: a native sandbox or Commandem-owned execution, depending on the agent and transport.** `commandem chat --agent codex|gemini|local` is interactive and human-watched. `commandem autopilot --agent codex|gemini|local|...` runs the same unattended loop under that agent's native sandbox (e.g. codex's kernel-level `workspace-write`) and requires `--verify`, since there is no claude-style tool denylist to fall back on; `runner`/`orchestrate`/`conduct` still build claude turns at their own seams.
+  - **codex**: the default runs `-s workspace-write`, a real macOS **seatbelt sandbox** that **blocks network** and, with the `/tmp` and `$TMPDIR` exclusions Commandem passes, confines writes to the workspace plus a linked worktree's own git dirs (codex's own defaults leave `/tmp` and `$TMPDIR` writable). Measured with `codex sandbox` and one real two-turn run on codex 0.167.0; older versions are unmeasured. It is a kernel sandbox rather than deny-by-name matching, which is a difference, not a ranking: a run on a durable lane branch can still move other branches, and the `--verify` gate runs agent-written code outside the sandbox (see `docs/known-limitations.md`). `--mode plan` → `-s read-only`.
   - **gemini** — watched desktop/`--approve` chats use Gemini 0.59's ACP permission transport and Commandem's shared Once / Conversation / Project / All projects grants. Commandem wraps ACP in its own seatbelt because Gemini's `-s` wrapper waits for stdin EOF and cannot start a persistent ACP connection: writes are confined to the workspace + Gemini state, and egress is forced through a Google-API-only proxy. Non-watched headless turns retain Gemini's native `-s` sandbox. `--mode plan` → `--approval-mode plan`.
   - **local** — watched chats advertise only four OpenAI-compatible function schemas: project-confined read, search, exact edit, and shell-through-gate. The local server cannot execute them; Commandem canonicalizes paths against symlink escapes, applies shared policy and grants, then executes an approved call itself. Plan and unwatched turns advertise no tools. Reads/searches are confined and automatic; default mode asks before edits and every shell command.
   - **Opt out** with `--mode bypassPermissions` (codex `danger-full-access`, Gemini bare `--yolo`, or the local executor following the selected autonomy tier) — the deliberate escape hatch, disclosed on stderr like `autopilot --allow-web`. The posture is logged every run.

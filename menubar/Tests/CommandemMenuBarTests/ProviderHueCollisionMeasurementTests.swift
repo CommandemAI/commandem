@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class ProviderHueCollisionMeasurementTests: XCTestCase {
     private let identities: [String: NSColor] = [
-        "claude": .red, "codex": .gray, "gemini": .green, "other": .purple,
+        "claude": .red, "codex": .gray, "gemini": .green, "antigravity": .blue, "copilot": .magenta, "other": .purple,
     ]
     private let references: [String: NSColor] = [
         "warning": .yellow, "failure": .black, "success": .white, "disabled": .brown,

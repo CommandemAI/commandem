@@ -70,22 +70,23 @@ type TextRole struct {
 
 // TokenSet is the full contract/tokens.json document.
 type TokenSet struct {
-	Notes    map[string]string    `json:"_notes"`
-	Version  int                  `json:"version"`
-	Status   StatusTokens         `json:"status"`
-	Bucket   map[string]string    `json:"bucket"`
-	Neutral  ColorPair            `json:"neutral"`
-	Provider map[string]ColorPair `json:"provider"`
-	Accent   map[string]string    `json:"accent"`
-	Text     map[string]TextRole  `json:"text"`
+	Notes            map[string]string    `json:"_notes"`
+	Version          int                  `json:"version"`
+	Status           StatusTokens         `json:"status"`
+	Bucket           map[string]string    `json:"bucket"`
+	Neutral          ColorPair            `json:"neutral"`
+	Provider         map[string]ColorPair `json:"provider"`
+	ProviderGradient map[string][]string  `json:"providerGradient,omitempty"`
+	Accent           map[string]string    `json:"accent"`
+	Text             map[string]TextRole  `json:"text"`
 }
 
 // AccentOrder, BucketOrder, ProviderOrder, and TextOrder fix the iteration order for the
 // map-typed sections above. Go map order is randomized, so generation would
 // be non-deterministic (and the sync test would flap) without an explicit,
-// hand-maintained order here. Load validates every declared key is present
-// in the JSON, and every JSON key is declared here, so the two can't
-// silently drift apart.
+// hand-maintained order here. Load validates the complete solid provider table;
+// optional providerGradient entries are a validated subset emitted in the same
+// provider order. The other ordered maps retain their complete key contracts.
 var (
 	AccentOrder = []string{
 		"blue", "indigo", "purple", "pink", "red", "orange", "yellow",
@@ -93,9 +94,14 @@ var (
 		"cbBlue", "cbSky", "cbGreen", "cbVermilion", "cbPurple",
 	}
 	BucketOrder   = []string{"attention", "active", "idle"}
-	ProviderOrder = []string{"claude", "codex", "gemini", "other"}
+	ProviderOrder = []string{"claude", "codex", "gemini", "antigravity", "copilot", "other"}
 	TextOrder     = []string{"primary", "secondary", "tertiary", "disabled"}
 )
+
+// A gradient is a finite ordered paint input, not an unbounded colour list.
+// The current owner-selected fill has four stops; the additive format admits
+// ordinary two-stop fills without requiring one provider-specific schema.
+const maxProviderGradientStops = 16
 
 // Load reads and validates contract/tokens.json (or an equivalent fixture
 // path, e.g. in a test).
@@ -123,6 +129,25 @@ func (ts *TokenSet) validate() error {
 		for _, appearance := range []struct{ name, hex string }{{"light", pair.Light}, {"dark", pair.Dark}} {
 			if err := validateHex(appearance.hex); err != nil {
 				return fmt.Errorf("provider %q %s: %w", name, appearance.name, err)
+			}
+		}
+	}
+	gradientNames := make([]string, 0, len(ts.ProviderGradient))
+	for name := range ts.ProviderGradient {
+		gradientNames = append(gradientNames, name)
+	}
+	sort.Strings(gradientNames)
+	for _, name := range gradientNames {
+		if _, ok := ts.Provider[name]; !ok {
+			return fmt.Errorf("providerGradient %q names an unknown provider", name)
+		}
+		stops := ts.ProviderGradient[name]
+		if len(stops) < 2 || len(stops) > maxProviderGradientStops {
+			return fmt.Errorf("providerGradient %q must contain 2..%d ordered hex stops", name, maxProviderGradientStops)
+		}
+		for index, hex := range stops {
+			if err := validateHex(hex); err != nil {
+				return fmt.Errorf("providerGradient %q stop %d: %w", name, index, err)
 			}
 		}
 	}

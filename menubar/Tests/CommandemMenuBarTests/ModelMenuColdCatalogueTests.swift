@@ -30,8 +30,8 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         override var canBecomeMain: Bool { false }
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     }
-    private func declaration(_ ids: [String]) throws -> Data {
-        let models = ids.map { ["id": $0, "label": "Declared " + $0] }
+    private func declaration(_ ids: [String], labels: [String: String] = [:]) throws -> Data {
+        let models = ids.map { ["id": $0, "label": labels[$0] ?? "Declared " + $0] }
         return try JSONSerialization.data(withJSONObject: ["schema_version": 1, "catalog": [
             ["id": "claude", "label": "Claude", "models": ["static": models,
              "discover_cmd": ["model", "--agent", "claude", "--json"], "effort_levels": []]]]])
@@ -77,12 +77,15 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         let root, path, calls: URL
         func recordedCalls() -> [String] { (try? String(contentsOf: calls, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? [] }
     }
-    private func fakeCLI() throws -> FakeCLI {
+    private func fakeCLI(declaredIDs: [String] = ["fixture-claude-declared"],
+                         declaredLabels: [String: String] = [:],
+                         discovery: String? = nil) throws -> FakeCLI {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("model-menu-owned-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let path = root.appendingPathComponent("owned-commandem"), calls = root.appendingPathComponent("argv.log")
         let quote: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let declared = String(decoding: try declaration(["fixture-claude-declared"]), as: UTF8.self)
+        let declared = String(decoding: try declaration(declaredIDs, labels: declaredLabels), as: UTF8.self)
+        let claudeDiscovery = discovery ?? #"{"agent":"claude","catalog":[{"id":"fixture-claude-discovered"}],"alias_targets":{"fable":{"id":"fixture-fable-current","name":"Fixture Fable current"}}}"#
         let body = """
         #!/bin/sh
         printf '%s\\n' "$*" >> \(quote(calls.path))
@@ -91,7 +94,7 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
           clis) printf '%s\\n' \(quote(declared)) ;;
           model)
             case "$3" in
-              claude) printf '%s\\n' '{"agent":"claude","catalog":[{"id":"fixture-claude-discovered"}],"alias_targets":{"fable":{"id":"fixture-fable-current","name":"Fixture Fable current"}}}' ;;
+              claude) printf '%s\\n' \(quote(claudeDiscovery)) ;;
               codex) printf '%s\\n' '{"agent":"codex","models":["fixture-codex-account-model"],"efforts":{"fixture-codex-account-model":["low","high"]}}' ;;
               *) exit 73 ;;
             esac ;;
@@ -110,8 +113,9 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         return try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
     }
     private func modelRows(_ menu: NSMenu) throws -> [NSMenuItem] {
-        let start = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Model" })
-        return Array(menu.items.dropFirst(start + 1).prefix { !$0.isSeparatorItem && !$0.isSectionHeader })
+        try wholeModelGroup(menu).filter {
+            !$0.isSeparatorItem && !$0.isSectionHeader && $0.action != nil && $0.title != "Other model…"
+        }
     }
     private func withMounted(_ input: Inputs, cli: FakeCLI,
                              body: (NSHostingView<AnyView>) async throws -> Void) async throws {
@@ -290,6 +294,118 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         XCTAssertEqual(ChatProviderModels.snapshotCodexForTesting(), seeded)
         XCTAssertEqual(ChatProviderModels.codexModels(), ["fixture-codex-account-model"])
         XCTAssertEqual(ChatProviderModels.efforts(for: "codex", model: "fixture-codex-account-model"), ["default", "low", "high"])
+    }
+
+    // Unlike modelRows(), span the whole Model group, including its new
+    // internal headers/separators, and stop at the next unrelated control.
+    private func wholeModelGroup(_ menu: NSMenu) throws -> [NSMenuItem] {
+        let start = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Model" })
+        return Array(menu.items.dropFirst(start + 1).prefix {
+            !($0.isSectionHeader && ["Effort", "Thinking", "Agent", "Profile"].contains($0.title))
+        })
+    }
+
+    func testLiteralOtherModelIDKeepsItsActionAndDoesNotDuplicateTheEntryCommand() async throws {
+        let literal = "Other model…"
+        let cli = try fakeCLI(declaredIDs: [], discovery: #"{"agent":"claude","catalog":[{"id":"Other model…"}]}"#)
+        defer { try? FileManager.default.removeItem(at: cli.root) }
+        try await withColdClaude {
+            await ClaudeModelCatalog.shared.refresh(commandemPath: cli.path.path, force: true)
+            XCTAssertTrue(ClaudeModelCatalog.choices.contains(literal), "MODEL_COMMAND_INSTRUMENT_INVALID: literal ID not admitted")
+            let input = Inputs(agent: "claude")
+            try await withMounted(input, cli: cli) { host in
+                let selectable = try wholeModelGroup(coordinator(host).makePrimaryMenu()).filter {
+                    !$0.isSectionHeader && !$0.isSeparatorItem && $0.action != nil && $0.isEnabled
+                }
+                XCTAssertEqual(Set(selectable.map(\.title)).count, selectable.count,
+                               "LITERAL_MODEL_ID_MUST_NOT_DUPLICATE_THE_ENTRY_COMMAND_TITLE")
+                let literalRow = try XCTUnwrap(selectable.first { $0.title == literal })
+                XCTAssertEqual(selectable.last?.title, "Other model… (enter ID)", "DISTINCT_ENTRY_COMMAND_MUST_REMAIN_LAST")
+                let handler = try XCTUnwrap(literalRow.target as? NSObject)
+                _ = handler.perform(try XCTUnwrap(literalRow.action), with: literalRow)
+                XCTAssertEqual(input.modelWrites, [literal], "literal row must still select its exact provider ID")
+                XCTAssertEqual(input.model, literal)
+            }
+        }
+    }
+
+    func testClaudeGroupedMenuKeepsUniquePinnedRowsAndExactAliasCheckboxIdentity() async throws {
+        let ids = ["claude-fable-5-2", "claude-opus-4-6", "claude-sonnet-4-5",
+                   "claude-sonnet-4-5-20250929", "claude-sonnet-4-5-20251001",
+                   "claude-sonnet-4-10", "claude-sonnet-4-9", "claude-3-7-sonnet-20250219",
+                   "claude-haiku-4-5", "fixture-unknown-model"]
+        let labels = ["claude-fable-5-2": "Fable 5.2", "claude-opus-4-6": "Opus 4.6",
+                      "claude-sonnet-4-5": "Sonnet 4.5", "claude-sonnet-4-5-20250929": "Sonnet 4.5",
+                      "claude-sonnet-4-5-20251001": "Sonnet 4.5", "claude-sonnet-4-10": "Sonnet 4.10",
+                      "claude-sonnet-4-9": "Sonnet 4.9", "claude-3-7-sonnet-20250219": "Sonnet 3.7",
+                      "claude-haiku-4-5": "Haiku 4.5", "fixture-unknown-model": "fixture-unknown-model"]
+        let targets = ["fable": ["id": "claude-fable-5-2", "name": "Fable 5.2"],
+                       "opus": ["id": "claude-opus-4-6", "name": "Opus 4.6"],
+                       "sonnet": ["id": "claude-sonnet-4-5", "name": "Sonnet 4.5"],
+                       "haiku": ["id": "claude-haiku-4-5", "name": "Haiku 4.5"]]
+        let wire: [String: Any] = ["agent": "claude", "catalog": ids.map { ["id": $0] }, "alias_targets": targets]
+        let discovery = String(decoding: try JSONSerialization.data(withJSONObject: wire), as: UTF8.self)
+        let cli = try fakeCLI(declaredIDs: ids, declaredLabels: labels, discovery: discovery)
+        defer { try? FileManager.default.removeItem(at: cli.root) }
+        try await withColdClaude {
+            await ClaudeModelCatalog.shared.refresh(commandemPath: cli.path.path, force: true)
+            XCTAssertTrue(cli.recordedCalls().contains("model --agent claude --json"), "MODEL_GROUP_INSTRUMENT_INVALID: fake discovery not delivered")
+            XCTAssertEqual(Set(ClaudeModelCatalog.choices), Set(aliases + ids), "MODEL_GROUP_INSTRUMENT_INVALID: offered IDs were not accepted")
+            let input = Inputs(agent: "claude")
+            input.model = "sonnet"
+            try await withMounted(input, cli: cli) { host in
+                let group = try wholeModelGroup(coordinator(host).makePrimaryMenu())
+                let headers = group.filter(\.isSectionHeader).map(\.title)
+                XCTAssertEqual(headers, ["Latest", "Pinned versions"], "CLAUDE_MENU_GROUPS_MISSING")
+                XCTAssertTrue(group.contains { $0.isSeparatorItem }, "CLAUDE_MENU_GROUP_SEPARATOR_MISSING")
+                XCTAssertEqual(group.last(where: { $0.action != nil })?.title, "Other model…", "OTHER_MODEL_MUST_END_MODEL_GROUP")
+                let rows = group.filter { !$0.isSeparatorItem && !$0.isSectionHeader && $0.action != nil && $0.title != "Other model…" }
+                XCTAssertEqual(Set(rows.map(\.title)).count, rows.count, "CLAUDE_MODEL_TITLES_COLLIDE: \(rows.map(\.title))")
+                var delivered: [String: [NSMenuItem]] = [:]
+                var orderedIDs: [String] = []
+                // Read identity through each real menu action instead of adding
+                // test-only ID metadata or depending on a proposed API.
+                for row in rows {
+                    let before = input.modelWrites.count
+                    let handler = try XCTUnwrap(row.target as? NSObject)
+                    _ = handler.perform(try XCTUnwrap(row.action), with: row)
+                    XCTAssertEqual(input.modelWrites.count, before + 1, "MODEL_GROUP_INSTRUMENT_INVALID: action did not deliver exactly once")
+                    guard input.modelWrites.count == before + 1 else { continue }
+                    let id = input.modelWrites[before]
+                    delivered[id, default: []].append(row)
+                    orderedIDs.append(id)
+                }
+                XCTAssertEqual(Set(delivered.keys), Set(aliases + ids))
+                XCTAssertTrue(delivered.values.allSatisfy { $0.count == 1 }, "EACH_EXACT_MODEL_ID_MUST_APPEAR_ONCE")
+                XCTAssertEqual(Array(orderedIDs.prefix(5)), ["default", "fable", "opus", "sonnet", "haiku"])
+                let alias = try XCTUnwrap(delivered["sonnet"]?.first)
+                let pinned = try XCTUnwrap(delivered["claude-sonnet-4-5"]?.first)
+                XCTAssertEqual(alias.title, "Sonnet (latest: 4.5)")
+                XCTAssertTrue(pinned.title.contains("Sonnet 4.5") && pinned.title.contains("pinned"))
+                XCTAssertEqual(alias.state, .on, "STORED_ALIAS_MUST_KEEP_ITS_OWN_CHECKBOX")
+                XCTAssertEqual(pinned.state, .off, "ALIAS_TARGET_IS_A_DISTINCT_PINNED_SELECTION")
+                XCTAssertEqual(rows.filter { $0.state == .on }.count, 1)
+                XCTAssertTrue(try XCTUnwrap(delivered["claude-sonnet-4-5-20250929"]?.first).title.contains("2025-09-29"))
+                XCTAssertTrue(try XCTUnwrap(delivered["claude-sonnet-4-5-20251001"]?.first).title.contains("2025-10-01"))
+                XCTAssertEqual(delivered["fixture-unknown-model"]?.first?.title, "fixture-unknown-model")
+                XCTAssertLessThan(try XCTUnwrap(orderedIDs.firstIndex(of: "claude-sonnet-4-10")),
+                                  try XCTUnwrap(orderedIDs.firstIndex(of: "claude-sonnet-4-9")), "VERSIONS_REQUIRE_NUMERIC_SORT")
+                XCTAssertLessThan(try XCTUnwrap(orderedIDs.firstIndex(of: "claude-sonnet-4-5-20251001")),
+                                  try XCTUnwrap(orderedIDs.firstIndex(of: "claude-sonnet-4-5-20250929")))
+                // Rebuilding clears Coordinator.handlers. Retain both actual
+                // targets/actions before the first rebuild so the second old
+                // row remains an intentional, valid action receiver.
+                let selections = [(pinned, "claude-sonnet-4-5", try XCTUnwrap(pinned.target as? NSObject), try XCTUnwrap(pinned.action)),
+                                  (alias, "sonnet", try XCTUnwrap(alias.target as? NSObject), try XCTUnwrap(alias.action))]
+                for (row, value, handler, action) in selections {
+                    _ = handler.perform(action, with: row)
+                    XCTAssertEqual(input.model, value, "MENU_ACTION_MUST_PRESERVE_EXACT_STORED_ID")
+                    let current = try wholeModelGroup(coordinator(host).makePrimaryMenu())
+                        .filter { $0.state == .on && !$0.isSectionHeader }
+                    XCTAssertEqual(current.map(\.title), [row.title], "CHECKBOX_IDENTITY_MUST_FOLLOW_THE_STORED_ALIAS_OR_PIN")
+                }
+            }
+        }
     }
 
 }
