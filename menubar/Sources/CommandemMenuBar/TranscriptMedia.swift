@@ -452,8 +452,11 @@ enum TranscriptMedia {
     }
 
     /// The box a SwiftUI row holds for a picture: its shape once loaded, the
-    /// reserved box while it loads, nothing when it could not load. Stub.
-    static func rowBox(loading: Bool, picture: NSImage?) -> NSSize? { nil }
+    /// reserved box while it loads, nothing when it could not load.
+    static func rowBox(loading: Bool, picture: NSImage?) -> NSSize? {
+        if let picture { return box(for: picture.size) }
+        return loading ? box(for: nil) : nil
+    }
 
     /// The box a picture of `size` is drawn in: aspect kept, never larger than
     /// `maximumBox`, never upscaled.
