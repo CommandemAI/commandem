@@ -32,6 +32,10 @@ final class ChatLaneLifecycle {
         self.publish = publish
     }
 
+    /// Read-only evidence for the relaunch dialog.
+    var isAwaitingApproval: Bool { awaitingApproval }
+    var hasCompletedTurn: Bool { completedTurn }
+
     func observedBusy(_ value: Bool) {
         guard busy != value else { return }
         let ended = busy && !value

@@ -406,14 +406,50 @@ final class RelaunchProductionJoinTests: XCTestCase {
         }
     }
 
-    func testUnknownNativeTreeUsesRealEntryCensusAndCancelablePresenter() async throws {
+    /// No recorded idle baseline and no observed turn: nothing proves work and nothing can be lost, so the
+    /// real entry census proceeds without a prompt. Positive evidence (a new child after a baseline) still
+    /// prompts; see testNewGrandchildAfterRecordedIdleBaselinePromptsThroughRealPresenter.
+    /// A live chat that never had a turn gets its baseline at first live, so a quiet one is not listed
+    /// and one with an extra background child is listed as background work.
+    func testFirstLiveBaselineRecordsBeforeAnyTurnAndQuietChatIsNotListed() async throws {
         try await withFixture { fixture, chat in
+            let id = try XCTUnwrap(ChatRegistry.shared.relaunchGuardChats().first?.id)
+            XCTAssertNil(RelaunchChatInventory.idleBaseline(chatID: id))
+            chat.testScheduleInitialRelaunchBaseline()
+            let recorded = try await wait { RelaunchChatInventory.idleBaseline(chatID: id) != nil }
+            XCTAssertTrue(recorded, "SEMANTIC_RED: first-live baseline is not recorded before any turn")
+            AppUpdateWatch.relaunch()
+            let admitted = try await wait { fixture.launches == 1 }
+            XCTAssertTrue(admitted)
+            XCTAssertNil(AppUpdateWatch.activeRelaunchConfirmationForTesting)
+        }
+    }
+
+    func testExtraBackgroundChildAfterFirstLiveBaselineIsListedAsBackground() async throws {
+        try await withFixture { fixture, chat in
+            let id = try XCTUnwrap(ChatRegistry.shared.relaunchGuardChats().first?.id)
+            chat.testScheduleInitialRelaunchBaseline()
+            let recorded = try await wait { RelaunchChatInventory.idleBaseline(chatID: id) != nil }
+            XCTAssertTrue(recorded, "SEMANTIC_RED: first-live baseline is not recorded before any turn")
+            try fixture.input.fileHandleForWriting.write(contentsOf: Data("ADD\n".utf8))
+            try await witness(fixture, worker: true)
             XCTAssertFalse(chat.busy)
             AppUpdateWatch.relaunch()
             let alert = try await ownedAlert(fixture)
-            XCTAssertTrue(alert.informativeText.contains("Running work could not be determined."))
+            XCTAssertTrue(alert.accessoryView.flatMap { ($0 as? NSScrollView)?.documentView as? NSTextView }?
+                .string.contains("background process running") == true)
             XCTAssertEqual(fixture.launches, 0)
             try await cancel(alert, fixture: fixture)
+        }
+    }
+
+    func testUnknownNativeTreeWithNoTurnHistoryProceedsWithoutPrompt() async throws {
+        try await withFixture { fixture, chat in
+            XCTAssertFalse(chat.busy)
+            AppUpdateWatch.relaunch()
+            let admitted = try await wait { fixture.launches == 1 }
+            XCTAssertTrue(admitted)
+            XCTAssertNil(AppUpdateWatch.activeRelaunchConfirmationForTesting)
         }
     }
     func testRecordedIdleWrapperNativePrimaryAndResidentHelperDoNotPrompt() async throws {
@@ -458,7 +494,7 @@ final class RelaunchProductionJoinTests: XCTestCase {
                 "SEMANTIC_RED: only the independently delivered new grandchild is work")
             AppUpdateWatch.relaunch()
             let alert = try await ownedAlert(fixture)
-            XCTAssertFalse(alert.informativeText.contains("Running work could not be determined."))
+            XCTAssertFalse(alert.informativeText.contains("could not tell whether these are busy."))
             XCTAssertTrue(fixture.process.isRunning)
             XCTAssertEqual(fixture.launches, 0)
             try await cancel(alert, fixture: fixture)

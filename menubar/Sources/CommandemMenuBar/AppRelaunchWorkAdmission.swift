@@ -91,16 +91,18 @@ import AppKit
             return
         }
         for chat in current { effects.log(RelaunchWorkGuard.logLine(chat: chat, descendants: counts)) }
-        let uncertain = Set(RelaunchWorkGuard.uncertain(chats: current, descendants: counts).map(\.id))
-        let needsDecision = Set(RelaunchWorkGuard.risks(chats: current, descendants: counts).map(\.id)).union(uncertain)
+        let groups = RelaunchWorkGuard.grouped(chats: current, descendants: counts)
+        let needsDecision = Set((groups.busy + groups.unknown).map(\.chat.id))
         guard needsDecision.contains(where: { !approved.contains($0) }) else {
             retire()
             proceed()
             return
         }
-        let stopping = current.filter { !$0.willDetach && ($0.live || $0.busy || needsDecision.contains($0.id)) }.map { chat in
-            var row = chat
-            row.workUncertain = uncertain.contains(chat.id)
+        // Busy and unchecked chats are listed; idle ones are summarized and restart where they left off.
+        let stopping = (groups.busy + groups.unknown + groups.idle).map { entry -> RelaunchGuardChat in
+            var row = entry.chat
+            row.disposition = entry.disposition
+            if case .unknown = entry.disposition { row.workUncertain = true }
             return row
         }
         effects.confirm(stopping) { accepted in
