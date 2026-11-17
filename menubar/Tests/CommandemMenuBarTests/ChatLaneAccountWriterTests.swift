@@ -56,6 +56,8 @@ final class ChatLaneAccountWriterTests: XCTestCase {
                              chatStarted: false, ephemeral: false, fileTab: false),
             OpenChatTabMount(project: "Harbor", preferenceKey: "Harbor\u{1}tab:2", agent: "antigravity",
                              chatStarted: false, ephemeral: false, fileTab: false),
+            OpenChatTabMount(project: "Harbor", preferenceKey: "Harbor\u{1}tab:3", agent: "local",
+                             chatStarted: false, ephemeral: false, fileTab: false),
         ]
         XCTAssertTrue(OpenChatTabPresence.write(tabs, directory: dir, pid: getpid(), birth: "owned fixture",
                                                 token: "fixture", now: Date(timeIntervalSince1970: 1_800_000_000)))
@@ -63,7 +65,11 @@ final class ChatLaneAccountWriterTests: XCTestCase {
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: raw) as? [String: Any])
         let rows = try XCTUnwrap(obj["tabs"] as? [[String: Any]])
         XCTAssertEqual(rows.first { $0["agent"] as? String == "codex" }?["account"] as? String, "work")
-        XCTAssertNil(rows.first { $0["agent"] as? String == "antigravity" }?["account"],
+        let antigravity = try XCTUnwrap(rows.first { $0["agent"] as? String == "antigravity" })
+        XCTAssertEqual(antigravity["account"] as? String, "default",
+                       "Antigravity now reports the default account the tab would start on")
+        let local = try XCTUnwrap(rows.first { $0["agent"] as? String == "local" })
+        XCTAssertNil(local["account"],
                      "a provider without accounts reports none")
     }
 }

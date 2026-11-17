@@ -125,7 +125,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults), synchronizeManifestPreferences: false)
         model.commandemPath = cli.path
         let snapshot = try JSONSerialization.data(withJSONObject: ["event":"snapshot", "stale":false, "projects":[["name":project,"working_dir":root.path]]])
-        CommandemStream(model: model).handle(line: snapshot)
+        CommandemStream(model: model, diagnosticsSink: { _ in }).handle(line: snapshot)
         let f = Fixture(root: root, directory: root.appendingPathComponent("relaunch"), defaults: defaults,
             model: model, cli: cli, project: project, keys: keys)
         defer { restore() }

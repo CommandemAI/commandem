@@ -328,7 +328,7 @@ struct MonitorView: View {
                 .strokeBorder(quickFilterRaw == filter.rawValue ? color.opacity(0.45) : Color.clear))
         }
         .buttonStyle(.plain)
-        .help("Show \(label.lowercased()) signals" + (filter == .failed || filter == .running || filter == .queued ? ". Runs: every run the queue still keeps (no time window)." : ""))
+        .help("Show \(label.lowercased()) signals" + (filter == .failed || filter == .running || filter == .queued ? ". Run signals: every run the queue still keeps (no time window)." : ""))
     }
 
     @ViewBuilder private var sourceLine: some View {
@@ -402,7 +402,7 @@ struct MonitorView: View {
                     .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
                 scopeButton("All systems", .all, "square.stack.3d.up", count: allSignals.count)
                 scopeButton("Needs action", .action, "exclamationmark.circle", count: count(in: .action))
-                scopeButton("Runs", .runs, "bolt.horizontal.circle", count: count(in: .runs))
+                scopeButton("Run signals", .runs, "bolt.horizontal.circle", count: count(in: .runs))
                 scopeButton("Providers", .providers, "gauge.with.dots.needle.67percent", count: count(in: .providers))
                 scopeButton("Privacy", .privacy, "lock.shield", count: count(in: .privacy))
                 scopeButton("Outposts", .fleet, "network", count: count(in: .fleet))
@@ -680,7 +680,7 @@ struct MonitorView: View {
                                 .help("Choose an explicit destination Profile and stage a new queued run. Nothing starts until the runner.")
                             }
                         }
-                        Text("Mutations preview the exact target, use existing guarded commands, and report success or failure before Monitor refreshes.")
+                        Text("Mutations preview the exact target, use existing guarded commands, and report success or failure before All signals refreshes.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -761,10 +761,10 @@ struct MonitorView: View {
             paneHost?.handoff(.sheet(.profiles))
         case .board(let project):
             ChatRegistry.shared.viewState(for: project).tab = .board
-            model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
+            model.navigate(to: project, reason: "opened \(signalKind) signal from All signals")
             close()
         case .project(let project):
-            model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
+            model.navigate(to: project, reason: "opened \(signalKind) signal from All signals")
             close()
         case .unavailable:
             actionOutcome = MonitorActionOutcome(

@@ -544,7 +544,7 @@ enum CommandemMonitor {
         if !errors.isEmpty {
             let parts = errors.map { "\(title($0.0)): \($0.1)" }
             let n = errors.count
-            return SourceHealth(banner: "Monitor is partial — " + parts.joined(separator: " · "),
+            return SourceHealth(banner: "All signals are incomplete: " + parts.joined(separator: " · "),
                                 label: "\(n) source error\(n == 1 ? "" : "s")")
         }
         guard !staleSources.isEmpty else { return nil }

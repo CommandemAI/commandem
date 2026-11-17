@@ -25,11 +25,8 @@ final class ScreenNameGuardTests: XCTestCase {
     /// (migration table or fixture), or pending (retires in a named slice).
     static let allowed: [(file: String, literal: String, reason: String)] = [
         ("ProjectTabBar.swift", "Monitor", "historical: retiredTitles saved-order migration keys; stays until the migration is rewritten in B5"),
-        ("ProjectNavStrip.swift", "Monitor", "pending: project bar section title, becomes Bridge in B5"),
-        ("MonitorDialog.swift", "Runs", "pending: Monitor scope button, becomes Run signals in B3"),
-        ("UsageTokens.swift", "Runs", "pending: Usage tile label, gains its window in B3"),
+        ("ProjectNavStrip.swift", "Monitor", "wire: section title doubles as the persisted section-memory key (title.lowercased()) and the saved toolbar group order key; a label-only split is a separate migration"),
         ("FleetArea.swift", "Swarms", "wire: FleetAreaTab raw value (selection identifier); display goes through .title"),
-        ("Snapshot.swift", "Teams of persona tabs", "historical: roadmap fixture Mission title"),
     ]
 
     /// Labels B1 replaced. Substring match on a literal; never allowlisted.
