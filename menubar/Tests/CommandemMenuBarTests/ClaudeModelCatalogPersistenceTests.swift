@@ -100,4 +100,112 @@ import XCTest
         state.restoreForTesting(before)
         XCTAssertEqual(state.snapshotForTesting(), before)
     }
+
+    private func assertLiveCatalogueOutranksFutureDisk(usingSecondInstance: Bool) async throws {
+        let root = try directory(), state = ClaudeModelCatalog.shared
+        let before = state.snapshotForTesting()
+        defer { state.restoreForTesting(before) }
+        state.resetForTesting(directory: root)
+        var disk = saved()
+        disk.fetchedAt = Date().addingTimeInterval(86_400)
+        try ClaudeModelCatalogDisk.save(disk, directory: root)
+        let url = ClaudeModelCatalogDisk.fileURL(directory: root, account: "default")
+        let originalDisk = try Data(contentsOf: url)
+        let live = Data(#"{"agent":"claude","catalog":[{"id":"owned-live-model"}],"alias_targets":{"fable":{"id":"owned-live-fable","name":"Owned live Fable"}}}"#.utf8)
+        XCTAssertTrue(state.accept(live), "LIVE_PRECEDENCE_INSTRUMENT_INVALID: existing live API refused fixture")
+        XCTAssertTrue(ClaudeModelCatalog.choices.contains("owned-live-model"))
+        let revision = state.revision
+        // A second instance shares the process cache. Instance-only provenance
+        // would let its disk load overwrite another instance's live result.
+        let reader = usingSecondInstance ? ClaudeModelCatalog(storageDirectory: root) : state
+        await reader.loadPersisted()
+        XCTAssertTrue(ClaudeModelCatalog.choices.contains("owned-live-model"), "FUTURE_DISK_OVERWROTE_PROCESS_LIVE_RESULT")
+        XCTAssertFalse(ClaudeModelCatalog.choices.contains("owned-persisted-model"))
+        XCTAssertEqual(ChatModelPrefs.label("fable"), "Owned live Fable")
+        XCTAssertEqual(state.revision, revision, "ignored disk data cannot invalidate the live composer")
+        XCTAssertEqual(try Data(contentsOf: url), originalDisk, "clock-sensitive rejection must preserve disk evidence")
+    }
+
+    func testFutureDatedDiskCannotReplaceAcceptedLiveResult() async throws {
+        try await assertLiveCatalogueOutranksFutureDisk(usingSecondInstance: false)
+    }
+
+    func testNewInstanceCannotReplaceAnotherInstancesLiveResultWithFutureDisk() async throws {
+        try await assertLiveCatalogueOutranksFutureDisk(usingSecondInstance: true)
+    }
+
+    private func assertLiveCatalogueOutranksValidLaterDisk(usingSecondInstance: Bool) async throws {
+        let root = try directory(), state = ClaudeModelCatalog.shared
+        let before = state.snapshotForTesting()
+        defer { state.restoreForTesting(before) }
+        state.resetForTesting(directory: root)
+        XCTAssertTrue(state.accept(Data(#"{"agent":"claude","catalog":[{"id":"owned-live-model"}]}"#.utf8)))
+        let liveClockUpperBound = Date()
+        // Date can tie across adjacent instructions. One deliberate barrier
+        // makes the later, already-past disk record discriminate provenance.
+        try await Task.sleep(nanoseconds: 2_000_000)
+        var disk = saved()
+        disk.fetchedAt = Date()
+        XCTAssertGreaterThan(disk.fetchedAt, liveClockUpperBound, "LIVE_PRECEDENCE_INSTRUMENT_INVALID: disk must be later than the live acceptance")
+        try ClaudeModelCatalogDisk.save(disk, directory: root)
+        XCTAssertLessThanOrEqual(disk.fetchedAt, Date(), "LIVE_PRECEDENCE_INSTRUMENT_INVALID: this control requires a non-future disk timestamp")
+        let url = ClaudeModelCatalogDisk.fileURL(directory: root, account: "default")
+        let originalDisk = try Data(contentsOf: url)
+        let reader = usingSecondInstance ? ClaudeModelCatalog(storageDirectory: root) : state
+        await reader.loadPersisted()
+        XCTAssertTrue(ClaudeModelCatalog.choices.contains("owned-live-model"), "PROCESS_LIVE_PROVENANCE_MUST_OUTRANK_VALID_LATER_DISK")
+        XCTAssertFalse(ClaudeModelCatalog.choices.contains("owned-persisted-model"))
+        XCTAssertEqual(try Data(contentsOf: url), originalDisk)
+    }
+
+    func testValidLaterDiskCannotReplaceAcceptedLiveResult() async throws {
+        try await assertLiveCatalogueOutranksValidLaterDisk(usingSecondInstance: false)
+    }
+
+    func testNewInstanceCannotReplaceProcessLiveResultEvenWithValidLaterDisk() async throws {
+        try await assertLiveCatalogueOutranksValidLaterDisk(usingSecondInstance: true)
+    }
+
+    func testColdFutureDatedDiskIsNotTreatedAsTrustedCatalogue() async throws {
+        let root = try directory(), state = ClaudeModelCatalog.shared
+        let before = state.snapshotForTesting()
+        defer { state.restoreForTesting(before) }
+        state.resetForTesting(directory: root)
+        var disk = saved()
+        disk.fetchedAt = Date().addingTimeInterval(86_400)
+        try ClaudeModelCatalogDisk.save(disk, directory: root)
+        let url = ClaudeModelCatalogDisk.fileURL(directory: root, account: "default")
+        let originalDisk = try Data(contentsOf: url)
+        await state.loadPersisted()
+        XCTAssertFalse(ClaudeModelCatalog.choices.contains("owned-persisted-model"), "FUTURE_DISK_IS_UNTRUSTED_WITHOUT_A_LIVE_RESULT_TOO")
+        XCTAssertEqual(ChatModelPrefs.label("fable"), "Fable (latest)")
+        XCTAssertEqual(try Data(contentsOf: url), originalDisk)
+    }
+
+    func testSuccessfulRefreshReplacesIgnoredFutureDiskWithoutTimestampOnlyRevision() async throws {
+        let root = try directory(), state = ClaudeModelCatalog.shared
+        let before = state.snapshotForTesting()
+        defer { state.restoreForTesting(before) }
+        state.resetForTesting(directory: root)
+        var disk = saved()
+        disk.fetchedAt = Date().addingTimeInterval(86_400)
+        try ClaudeModelCatalogDisk.save(disk, directory: root)
+        await state.loadPersisted()
+        XCTAssertFalse(ClaudeModelCatalog.choices.contains("owned-persisted-model"))
+        let declaration = #"{"schema_version":1,"catalog":[{"id":"claude","label":"Claude","models":{"static":[],"discover_cmd":["model","--agent","claude","--json"],"effort_levels":[]}}]}"#
+        let discovery = #"{"agent":"claude","catalog":[{"id":"owned-refreshed-model"}]}"#
+        let runner: ClaudeModelCatalog.Runner = { _, args in
+            .init(ok: true, output: args.first == "clis" ? declaration : discovery, stderr: "", exitCode: 0)
+        }
+        await state.refresh(commandemPath: "/owned/never-executed", force: true, runner: runner)
+        let url = ClaudeModelCatalogDisk.fileURL(directory: root, account: "default")
+        let saved = try JSONDecoder().decode(ClaudeModelCatalogueSnapshot.self, from: Data(contentsOf: url))
+        XCTAssertEqual(saved.discovered, ["owned-refreshed-model"])
+        XCTAssertLessThanOrEqual(saved.fetchedAt, Date())
+        XCTAssertTrue(ClaudeModelCatalog.choices.contains("owned-refreshed-model"))
+        let revision = state.revision
+        await state.refresh(commandemPath: "/owned/never-executed", force: true, runner: runner)
+        XCTAssertEqual(state.revision, revision, "same presented rows cannot publish a timestamp-only change")
+    }
+
 }

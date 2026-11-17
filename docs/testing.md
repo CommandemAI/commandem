@@ -3,6 +3,27 @@
 > Historical sections moved from root CLAUDE.md (original line ranges: 4542,4870).
 > Current native cohort requirements are below; historical evidence is preserved.
 
+## Go state isolation
+
+Run repository Go tests through `scripts/git-hooks/go-test-capped.sh`, or the
+Make test targets that use it. The entry pins the selected Go tool's cache
+paths before creating a private `HOME` and `COMMANDEM_HOME`, clears inherited
+support-directory aliases, and runs the child with umask `022`. It preserves
+the requested test arguments and failure exit code. An individual fixture still
+needs its own temporary state when it shares a package process with other tests.
+Set `COMMANDEM_GO_JOBS` to change the package cap; build `-p` flags in the
+explicit test arguments are refused so they cannot override it silently.
+The check conservatively refuses cap-shaped tokens before `-args` / `--args`;
+write a regex such as `-run=-p` as one argument when that literal is needed.
+
+In a test binary, support path resolution refuses the startup home's default
+support and log directories before inspecting or migrating them. This also
+protects raw writers that bypass `store.WriteAtomic`. Use a temporary `HOME`
+or an explicit private `COMMANDEM_HOME` / `COMMANDEM_SUPPORT_DIR`; returning an
+empty path would merely turn an unsafe absolute write into a relative one.
+Go and Swift both give `COMMANDEM_SUPPORT_DIR` priority over `COMMANDEM_HOME`,
+with the corresponding legacy `POLARIS_*` alias after each canonical name.
+
 ## Current native qualification entry
 
 Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact
@@ -30,6 +51,34 @@ requires an actual awake display after acquiring assertions and before native
 execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
 assertions alone are not readiness. Fake-tool Go controls inject display
 readings into the real policy and do not manipulate the owner's display.
+
+## Sidebar stream lifecycle test catalogue
+
+`SidebarStreamLifecycleReceivingTests` launches a fresh owned XCTest worker with
+a fake CLI, private home/support/provider directories and finite fixture safety.
+Foundation's native child process groups are preserved. The actual parent
+checks native PID, birth and owner before permitting a TERM handler; final
+cleanup signals only those registered identities and verifies their exit.
+No provider, owner credential or real support directory is used.
+
+| Receiver | Required observation |
+| --- | --- |
+| `test01HealthyTermActuallyClosesReadersAndRequester` | Actual TERM receipt, exit 0, both real EOFs and reader/original-requester return. |
+| `test02WrongGuardianBirthRefusesBeforeTermResistance` | Wrong-birth refusal before arming; no signal-resistant behavior admitted. |
+| `test03OffMainByteReceiptPrecedesMainActorProcessing` | Received bytes and parsed lines advance during an actual main-actor hold; processing resumes afterward. Bounds use the same-process measured hold interval. |
+| `test04WatchdogTermIgnoringPeerRequiresActualJoin` | Actual TERM survival followed by termination and joined readers/requester, rather than a cancelled waiter called complete. |
+| `test05ExitedLeaderWithHeldStdoutRequiresActualJoin` | Actual leader exit and retained inherited writer; reader retirement is distinct from stdout EOF. |
+| `test06ExitedLeaderWithContinuouslyWritingStdoutRequiresBoundedReaderRetirement` | Actual leader exit with continuing received bytes cannot defer retirement forever. A writer/observer gap is instrument-invalid, not a false GREEN. |
+
+The pre-treatment receiving record was **34 nominal methods passed**, then
+**two adverse lifecycle receivers RED** (TERM resistance and silently retained
+stdout). The continuously writing-holder control was added afterward; its
+result must be recorded separately. These are scoped fixture results, not a
+full-suite pass or attribution of the earlier owner incident. Keep actual exit,
+reader return, EOF, discarded bytes and parent cleanup as separate receipts.
+Post-treatment qualification must include the same controls and discrimination;
+MainActor-dependent joins and the inherited uncapped partial-line buffer remain
+limits, documented in [known limitations](known-limitations.md#sidebar-stream-recovery).
 
 ## How the app is tested end-to-end (`test/e2e`)
 

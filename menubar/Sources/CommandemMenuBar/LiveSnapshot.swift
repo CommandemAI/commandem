@@ -679,7 +679,7 @@ enum LiveSnapshot {
         guard homeURL.lastPathComponent == "home",
               homeURL.resolvingSymlinksInPath().path == home,
               env["COMMANDEM_HOME"] == root.appendingPathComponent("go-state").path,
-              env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("swift-support").path,
+              env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("go-state").path,
               env["COMMANDEM_LIVE_SNAPSHOT"] == root.appendingPathComponent("captures").path,
               HarnessPrefsIsolation.applicationBundle.bundleURL.path == root.appendingPathComponent("ChatTabsFixture.app").path,
               CommandemExec.commandemBinaryPath(home: home, environment: env) == cli,

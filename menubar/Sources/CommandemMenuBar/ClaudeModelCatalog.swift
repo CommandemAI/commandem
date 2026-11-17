@@ -36,6 +36,9 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
     private final class Cache: @unchecked Sendable {
         let lock = NSLock()
         var entries: [String: Snapshot] = [:]
+        // Entries are shared across catalogue instances, so their live origin
+        // must be shared too. Wall-clock timestamps cannot establish origin.
+        var liveAccounts: Set<String> = []
     }
     private nonisolated static let cache = Cache()
     init(storageDirectory: URL? = nil, persistenceEnabled: Bool = false) {
@@ -46,9 +49,21 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
         cache.lock.lock(); defer { cache.lock.unlock() }
         return cache.entries[account] ?? Snapshot(account: account)
     }
-    private func install(_ value: Snapshot) {
+    private enum Source: Equatable { case declaration, live, disk }
+    private func install(_ value: Snapshot, source: Source = .declaration) {
         Self.cache.lock.lock()
         let old = Self.cache.entries[value.account] ?? Snapshot(account: value.account)
+        if source == .disk {
+            // Recheck after the asynchronous read, under the same lock as the
+            // entry. A live result may have arrived while disk was loading.
+            guard !Self.cache.liveAccounts.contains(value.account),
+                  value.fetchedAt <= Date(),
+                  !old.available || value.fetchedAt > old.fetchedAt else {
+                Self.cache.lock.unlock()
+                return
+            }
+        }
+        if source == .live { Self.cache.liveAccounts.insert(value.account) }
         Self.cache.entries[value.account] = value
         Self.cache.lock.unlock()
         func presented(_ entry: Snapshot) -> ([String], [String: String]) {
@@ -134,7 +149,7 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
     @discardableResult func accept(_ data: Data) -> Bool {
         guard let (models, labels) = Self.discovery(data, account: "default") else { return false }
         var value = Self.cached("default"); value.discovered = models; value.labels = labels
-        value.available = true; value.fetchedAt = Date(); install(value); return true
+        value.available = true; value.fetchedAt = Date(); install(value, source: .live); return true
     }
     typealias Runner = @MainActor (String, [String]) async -> CommandemExec.Result
     func loadPersisted(account: String = "default") async {
@@ -147,7 +162,7 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
                 try ClaudeModelCatalogDisk.load(directory: directory, account: account)
             }.value
             guard generation == ticket else { return }
-            if let stored, !Self.cached(account).available || stored.fetchedAt > Self.cached(account).fetchedAt { install(stored) }
+            if let stored { install(stored, source: .disk) }
         } catch { guard generation == ticket else { return }; failures[account] = "Model catalogue cache unavailable: \(error.localizedDescription)" }
     }
     func refresh(commandemPath: String?, account: String = "default", force: Bool = false, runner: Runner? = nil) async {
@@ -186,12 +201,13 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
         } catch { saveFailure = "Could not save model catalogue: \(error.localizedDescription)" }
         guard generation == ticket else { return }
         failures[account] = saveFailure
-        lastRefresh[account] = Date(); refreshing.remove(account); install(value)
+        lastRefresh[account] = Date(); refreshing.remove(account); install(value, source: .live)
     }
 
     /// Exact test restoration includes cache contents, refresh timing and store routing.
     struct FixtureState: Equatable {
         fileprivate var entries: [String: Snapshot]
+        fileprivate var liveAccounts: Set<String>
         fileprivate var refresh: [String: Date]
         fileprivate var loaded: Set<String>
         fileprivate var failures: [String: String]
@@ -201,18 +217,22 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
         fileprivate var refreshing: Set<String>
     }
     func snapshotForTesting() -> FixtureState {
-        Self.cache.lock.lock(); let entries = Self.cache.entries; Self.cache.lock.unlock()
-        return .init(entries: entries, refresh: lastRefresh, loaded: loaded, failures: failures,
+        Self.cache.lock.lock()
+        let entries = Self.cache.entries, liveAccounts = Self.cache.liveAccounts
+        Self.cache.lock.unlock()
+        return .init(entries: entries, liveAccounts: liveAccounts, refresh: lastRefresh, loaded: loaded, failures: failures,
                      revision: revision, directory: storageDirectory, persistenceEnabled: persistenceEnabled, refreshing: refreshing)
     }
     func resetForTesting(directory: URL?) {
-        Self.cache.lock.lock(); Self.cache.entries = [:]; Self.cache.lock.unlock()
+        Self.cache.lock.lock(); Self.cache.entries = [:]; Self.cache.liveAccounts = []; Self.cache.lock.unlock()
         generation &+= 1; refreshing = []
         lastRefresh = [:]; loaded = []; failures = [:]; storageDirectory = directory
         persistenceEnabled = directory != nil; revision &+= 1
     }
     func restoreForTesting(_ value: FixtureState) {
-        Self.cache.lock.lock(); Self.cache.entries = value.entries; Self.cache.lock.unlock()
+        Self.cache.lock.lock()
+        Self.cache.entries = value.entries; Self.cache.liveAccounts = value.liveAccounts
+        Self.cache.lock.unlock()
         lastRefresh = value.refresh; loaded = value.loaded; failures = value.failures
         generation &+= 1; refreshing = value.refreshing
         storageDirectory = value.directory; persistenceEnabled = value.persistenceEnabled; revision = value.revision

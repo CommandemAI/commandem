@@ -31,6 +31,9 @@ public sealed record StreamSnapshotEvent
     [JsonPropertyName("offline")]
     public bool? Offline { get; init; }
 
+    [JsonPropertyName("source_availability")]
+    public SourceAvailability? SourceAvailability { get; init; }
+
     [JsonPropertyName("fleet_attention")]
     public List<FleetAttentionItem>? FleetAttention { get; init; }
 
@@ -444,6 +447,18 @@ public sealed record AttentionRules
 
     [JsonPropertyName("require_recent_commit")]
     public string? RequireRecentCommit { get; init; }
+}
+
+public sealed record SourceAvailability
+{
+    [JsonPropertyName("source")]
+    public string Source { get; init; } = "";
+
+    [JsonPropertyName("state")]
+    public string State { get; init; } = "";
+
+    [JsonPropertyName("reason")]
+    public string Reason { get; init; } = "";
 }
 
 public sealed record SmartGroupMembership

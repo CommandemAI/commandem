@@ -123,7 +123,7 @@ enum ChatColourLevel: String, CaseIterable, Equatable {
 struct TranscriptPalette {
     enum Token: String, CaseIterable {
         case ink, meta, you, link
-        case agentClaude, agentCodex, agentGemini, agentOther
+        case agentClaude, agentCodex, agentGemini, agentAntigravity, agentCopilot, agentOther
         case good, bad, warn, info, diffAdd, diffDel
         case synKeyword, synString, synNumber, synType, synComment
         case toolLook, toolChange, toolAct
@@ -133,6 +133,7 @@ struct TranscriptPalette {
     }
 
     let dark: Bool
+    let providerSeeds: ProviderSeedContext
     /// The background tokens are solved against: the worse of the plausible
     /// pane backgrounds (the review solved dark against #323232 and light
     /// against Paper), or the active theme's own base surface.
@@ -162,6 +163,8 @@ struct TranscriptPalette {
         case .claude: return .agentClaude
         case .codex: return .agentCodex
         case .gemini: return .agentGemini
+        case .antigravity: return .agentAntigravity
+        case .copilot: return .agentCopilot
         case .other: return .agentOther
         }
     }
@@ -180,10 +183,12 @@ struct TranscriptPalette {
         var accent: NSColor
         var status: StatusPaletteStyle = .standard
         var theme: LoadedTheme? = nil
+        var providerSeeds: ProviderSeedContext = .production
     }
 
     init(_ inputs: Inputs) {
         dark = inputs.dark
+        providerSeeds = inputs.providerSeeds
         let themeBase = inputs.theme?.surfaces.map { Self.hex($0.base) }
         let bg = themeBase ?? (inputs.dark ? Self.darkBackground : Self.lightBackground)
         background = bg
@@ -202,10 +207,13 @@ struct TranscriptPalette {
         t[.meta] = fit(TranscriptContrast.blend(ink, over: bg, alpha: isDarkBg ? 0.55 : 0.62))
         t[.you] = fit(inputs.accent)
         t[.link] = t[.you]
-        t[.agentClaude] = fit(pick(DesignTokens.Provider.Claude.darkHex, DesignTokens.Provider.Claude.lightHex))
-        t[.agentCodex] = fit(pick(DesignTokens.Provider.Codex.darkHex, DesignTokens.Provider.Codex.lightHex))
-        t[.agentGemini] = fit(pick(DesignTokens.Provider.Gemini.darkHex, DesignTokens.Provider.Gemini.lightHex))
-        t[.agentOther] = fit(pick(DesignTokens.Provider.Other.darkHex, DesignTokens.Provider.Other.lightHex))
+        let providerTokens: [(Token, ProviderIdentityPalette.Identity)] = [
+            (.agentClaude, .claude), (.agentCodex, .codex), (.agentGemini, .gemini),
+            (.agentAntigravity, .antigravity), (.agentCopilot, .copilot), (.agentOther, .other),
+        ]
+        for (token, identity) in providerTokens {
+            t[token] = ProviderIdentityPalette.solidSeed(identity, dark: d, context: inputs.providerSeeds).map { fit($0) } ?? t[.meta]
+        }
         t[.heading] = t[.you]
         t[.codeInk] = fit(TranscriptContrast.blend(inputs.accent, over: ink, alpha: 0.35))
 
@@ -275,7 +283,7 @@ struct TranscriptPalette {
                 // A content hash, not just the name: re-importing a same-named theme with
                 // different surfaces, status, syntax or ANSI colours must not serve stale tokens.
                 theme.map { "\($0.name):\(String(describing: $0).hashValue)" } ?? "-",
-                hexOf(inputs.accent), inputs.status.rawValue].joined(separator: "|")
+                hexOf(inputs.accent), inputs.status.rawValue, inputs.providerSeeds.rawValue].joined(separator: "|")
     }
 
     // MARK: Live palette
@@ -294,9 +302,9 @@ struct TranscriptPalette {
 
     /// The live palette for an appearance. Cached by its key, so building a
     /// Style on every body evaluation costs a dictionary lookup.
-    static func current(dark: Bool, accentName: String = "system") -> TranscriptPalette {
+    static func current(dark: Bool, accentName: String = "system", providerSeeds: ProviderSeedContext = .production) -> TranscriptPalette {
         let inputs = Inputs(dark: dark, accent: accent(named: accentName, dark: dark),
-                            status: StatusPalette.style, theme: ThemeStore.current)
+                            status: StatusPalette.style, theme: ThemeStore.current, providerSeeds: providerSeeds)
         let key = makeKey(inputs)
         lock.lock(); defer { lock.unlock() }
         if let hit = cache[key] { return hit }

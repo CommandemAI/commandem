@@ -89,7 +89,7 @@ struct PrivateDemoConfiguration {
     let root: URL
     let cli: URL
     var workspaces: URL { root.appendingPathComponent("workspaces", isDirectory: true) }
-    var support: URL { root.appendingPathComponent("swift-support", isDirectory: true) }
+    var support: URL { root.appendingPathComponent("commandem", isDirectory: true) }
 
     struct Refusal: LocalizedError {
         let reason: String
@@ -137,7 +137,9 @@ struct PrivateDemoConfiguration {
         guard Set(keys?.map { $0 } ?? []) == ["schema_version", "purpose"],
               marker.schema_version == 1, marker.purpose == "p2-private-demo",
               text.range(of: pattern, options: .regularExpression) != nil else { try refuse("private marker is invalid or duplicated") }
-        for (key, child) in [("COMMANDEM_HOME", "commandem"), ("COMMANDEM_SUPPORT_DIR", "swift-support"),
+        // Go's runner uses the narrow support override for its brake. Admit
+        // one state root for both bindings so UI and CLI cannot split it.
+        for (key, child) in [("COMMANDEM_HOME", "commandem"), ("COMMANDEM_SUPPORT_DIR", "commandem"),
                              ("CODEX_HOME", "codex"), ("CLAUDE_CONFIG_DIR", "claude")] {
             let url = root.appendingPathComponent(child, isDirectory: true)
             guard env[key] == url.path else { try refuse("private directory environment does not match the root") }

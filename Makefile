@@ -12,7 +12,24 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+
+# Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
+# embeds a universal commandem into a copy of the built app, signs it with the
+# hardened runtime and writes a versioned zip plus SHA-256; it never contacts
+# Apple. `notarize` is the ONLY target that can upload, and refuses without
+# COMMANDEM_NOTARIZE_APPROVED=1. Pass PACKAGE_ARGS=--dry-run to print commands.
+package:
+	scripts/package-app.sh $(PACKAGE_ARGS)
+
+notarize:
+	scripts/package-app.sh --notarize $(PACKAGE_ARGS)
+
+# Sparkle appcast for the archives in menubar/.build/appcast (copy each notarised zip there; run after
+# notarize). Signs with the Keychain EdDSA key; uploads nothing.
+# `make appcast APPCAST_ARGS=--dry-run` prints the command and runs none.
+appcast:
+	scripts/make-appcast.sh $(APPCAST_ARGS)
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -215,19 +232,19 @@ verify-architectures:
 	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
 
 test:
-	go test ./...
+	scripts/git-hooks/go-test-capped.sh ./...
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
 # commit and needs CGO). Run this before touching concurrency-sensitive
 # code (the chat proxy, the stores, the runner) so a data-race regression
 # is caught locally, not in production.
 test-race:
-	CGO_ENABLED=1 go test -race ./...
+	CGO_ENABLED=1 scripts/git-hooks/go-test-capped.sh -race ./...
 # End-to-end: build the REAL binary and drive actual `commandem <verb>`
 # commands in an isolated HOME, asserting on stdout/exit code (test/e2e).
 # Runs as part of `make test` too (it's under ./...); this target is the
 # focused, verbose way to run just the blackbox checks before a release.
 e2e:
-	go test -v -count=1 ./test/e2e/
+	scripts/git-hooks/go-test-capped.sh -v -count=1 ./test/e2e/
 menubar-test:
 	$(MAKE) swift-test-batch
 # Complete native qualification is swift-test-batch: ordinary tests and the
@@ -244,7 +261,7 @@ swift-test-full:
 swift-test-full-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
 	$(MAKE) menubar-relaunch-test
-	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
+	COMMANDEM_E2E_SWIFT=1 scripts/git-hooks/go-test-capped.sh -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 snapshot-test:
 	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) snapshot-test-awake
 snapshot-test-awake:
@@ -270,7 +287,7 @@ swift-test-rerun-failed:
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
 test-go-recorded:
-	go test -timeout 30m ./...
+	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
 	-scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
@@ -641,7 +658,7 @@ lint: vet
 		echo "commandem: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
 	fi
 coverage:
-	go test -coverprofile=/tmp/commandem-coverage.out ./...
+	scripts/git-hooks/go-test-capped.sh -coverprofile=/tmp/commandem-coverage.out ./...
 	go tool cover -html=/tmp/commandem-coverage.out -o /tmp/commandem-coverage.html
 	@echo "commandem: coverage report at /tmp/commandem-coverage.html"
 
@@ -681,7 +698,7 @@ ci-local: build lint test vulncheck golangci
 # requires each named check to turn red. Gated behind COMMANDEM_HARNESS_MUTANTS
 # because 14 builds are too heavy for the default `go test`.
 harness-mutants:
-	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- go test ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
+	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- scripts/git-hooks/go-test-capped.sh ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
 # Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
 # CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build

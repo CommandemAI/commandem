@@ -149,24 +149,46 @@ struct ComposerProviderPill: View {
         items.append(.init(title: "Model", isHeader: true))
         let choices = ChatProviderModels.models(for: agent, selected: model,
                                                  preferencesRaw: preferencesRaw, account: account)
-        for value in choices {
+        func modelItem(_ value: String, title: String) -> DeferredMenu.Item {
             let openedAgent = agent
             let openedAccount = account
-            var item = DeferredMenu.Item(
-                title: modelLabel(value),
-                checked: value == model) {
-                    guard agent == openedAgent, (accountSelection?.wrappedValue ?? account) == openedAccount else { return }
-                    model = value
-                }
+            var item = DeferredMenu.Item(title: title, checked: value == model) {
+                guard agent == openedAgent, (accountSelection?.wrappedValue ?? account) == openedAccount else { return }
+                model = value
+            }
             if agent == "local", value != "default" {
                 item.symbolName = LocalModelBadge.symbolName
                 item.symbolAccessibilityLabel = LocalModelBadge.accessibilityLabel
                 item.toolTip = LocalModelBadge.tooltip
             }
-            items.append(item)
+            return item
+        }
+        if agent == "claude" {
+            var labels: [String: String] = [:]
+            for alias in ClaudeModelMenu.latestAliases {
+                labels[alias] = ClaudeModelCatalog.label(alias, account: account)
+            }
+            for row in ClaudeModelMenu.rows(choices: choices, selected: model, aliasLabels: labels) {
+                switch row {
+                case let .heading(title): items.append(.init(title: title, isHeader: true))
+                case .separator: items.append(.separator)
+                case let .model(id, title, _): items.append(modelItem(id, title: title))
+                }
+            }
+        } else {
+            items.append(contentsOf: choices.map { modelItem($0, title: modelLabel($0)) })
         }
         if agent == "claude", let status = claudeCatalog.status(account: account) {
             items.append(.init(title: status, disabled: true))
+        }
+        if agent == "claude", supportsCustomModel {
+            let modelItems = items.drop(while: { !($0.isHeader && $0.title == "Model") })
+            let usedTitles = Set(modelItems.filter { $0.action != nil && !$0.disabled }.map(\.title))
+            var entryTitle = "Other model…"
+            // Literal provider IDs stay unchanged; qualify only the command.
+            // Each suffix is distinct, so a finite set of rows cannot trap it.
+            while usedTitles.contains(entryTitle) { entryTitle += " (enter ID)" }
+            items.append(.init(title: entryTitle) { beginEditingCustomModel() })
         }
         if let effort {
             let admitted = ChatProviderModels.efforts(for: agent, model: model, account: account)
@@ -197,7 +219,7 @@ struct ComposerProviderPill: View {
             TestPrefsOverride.defaults.set(!ChatAppearancePrefs.showThinking,
                                            forKey: ChatAppearancePrefs.showThinkingKey)
         }, toolTip: "Show or hide available thinking updates in all chats. This does not turn model reasoning on or off."))
-        if supportsCustomModel {
+        if supportsCustomModel, agent != "claude" {
             items.append(.init(title: "Other model…") {
                 beginEditingCustomModel()
             })
@@ -208,9 +230,9 @@ struct ComposerProviderPill: View {
                 _ = localRefreshAction.refresh(commandemPath: commandemPath)
             })
         } else if agent == "antigravity" {
-            items.append(.init(title: antigravityCatalog.statusText, disabled: true))
-            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing || commandemPath == nil) {
-                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) }
+            items.append(.init(title: antigravityCatalog.statusText(for: account), disabled: true))
+            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing(for: account) || commandemPath == nil) {
+                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) }
             })
         }
         if canHandoff, let onHandoff {
@@ -292,7 +314,7 @@ struct ComposerProviderPill: View {
 
     private func modelLabel(_ value: String) -> String {
         ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw,
-                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[value] : nil, account: account)
+                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels(for: account)[value] : nil, account: account)
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {
