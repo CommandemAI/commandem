@@ -265,10 +265,10 @@ final class NoteThinkLookVariantTests: XCTestCase {
         for level in ChatColourLevel.selectable {
             let (text, pal) = built(level)
             let fail = ink(text, startingWith: "exit 1"), pass = ink(text, startingWith: "exit 0")
-            XCTAssertEqual(fail, pal.noteInk(.bad, on: pal.background), "\(level): failure uses the bad colour")
+            XCTAssertEqual(fail, pal.noteInk(.bad, on: pal.background), "\(level): failure uses the bad color")
             XCTAssertNotEqual(fail, pass)
             if level == .calm { XCTAssertEqual(pass, pal.noteInk(.meta, on: pal.background), "Calm keeps passes quiet") }
-            else { XCTAssertEqual(pass, pal.noteInk(.good, on: pal.background), "\(level): passes use the ok colour") }
+            else { XCTAssertEqual(pass, pal.noteInk(.good, on: pal.background), "\(level): passes use the ok color") }
         }
         // Seen red: with every note ink sabotaged to grey the failure is NOT the bad colour.
         TranscriptPalette.sabotageNoteInkForTesting = true

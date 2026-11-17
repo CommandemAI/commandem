@@ -1,7 +1,7 @@
 # Commandem
 
 Commandem is a personal command center for coding work across many projects. It
-sits above the agents (Claude, Codex, Gemini CLI, Antigravity, local models):
+sits above the agents (Claude, Codex, Gemini, Antigravity, local models):
 it shows what needs you across every registered project, dispatches work to
 agents under one set of rules, and keeps the evidence of what they did.
 
@@ -107,7 +107,7 @@ Asking the owner
   activity feed. The app follows Plan, then Bridge, then Review.
 - Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review,
   Plan, run, Role. Do not reintroduce Team, Swarm, Runs or Monitor as labels.
-- "Gemini CLI" and "Antigravity" are separate agents; name them exactly.
+- The Google command-line agent is shown as "Gemini"; "Antigravity" is a separate agent. Do not label either with the other's name.
 - Brand is "Commandem"; the binary, verbs and code stay lowercase.
 
 ## Engineering rules that bite

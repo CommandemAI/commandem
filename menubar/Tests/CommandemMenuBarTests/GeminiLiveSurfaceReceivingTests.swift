@@ -21,7 +21,7 @@ final class GeminiLiveSurfaceReceivingTests: XCTestCase {
     }
     private let width: CGFloat = 560
     private let height: CGFloat = 160
-    private func render<V: View>(_ leaf: V, dark: Bool, level: ChatColourLevel, agent: String = "Gemini CLI") throws -> Received {
+    private func render<V: View>(_ leaf: V, dark: Bool, level: ChatColourLevel, agent: String = "Gemini") throws -> Received {
         let palette = TranscriptPalette.current(dark: dark)
         let background = palette.background
         var look = Snapshot.chatLook(for: .console, colour: level); look.colour = level
