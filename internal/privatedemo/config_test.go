@@ -16,8 +16,8 @@ func fixture(t *testing.T) (Config, map[string]string) {
 	if err := os.Chmod(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	c := Config{Root: root, Home: filepath.Join(root, "commandem"), Support: filepath.Join(root, "swift-support"), Codex: filepath.Join(root, "codex"), Claude: filepath.Join(root, "claude"), Workspaces: filepath.Join(root, "workspaces")}
-	for _, d := range []string{c.Home, c.Support, c.Codex, c.Claude, c.Workspaces} {
+	c := Config{Root: root, Home: filepath.Join(root, "commandem"), Support: filepath.Join(root, "commandem"), Codex: filepath.Join(root, "codex"), Claude: filepath.Join(root, "claude"), Workspaces: filepath.Join(root, "workspaces")}
+	for _, d := range []string{c.Home, c.Codex, c.Claude, c.Workspaces} {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			t.Fatal(err)
 		}

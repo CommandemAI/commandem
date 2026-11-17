@@ -27,6 +27,15 @@ func TestAccountSaltProcessHelper(t *testing.T) {
 
 func TestAccountSaltFirstUseIsCrossProcessCreateOnce(t *testing.T) {
 	home := t.TempDir()
+	// A child overriding the broad root must not inherit this distinct narrow
+	// root. Its existing first-use assertions must still observe home below.
+	parentSupport := t.TempDir()
+	parentSalt := []byte(strings.Repeat("p", 32))
+	parentSaltPath := filepath.Join(parentSupport, "interaction_event_salt")
+	if err := os.WriteFile(parentSaltPath, parentSalt, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", parentSupport)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +47,7 @@ func TestAccountSaltFirstUseIsCrossProcessCreateOnce(t *testing.T) {
 	children := make([]child, 12)
 	for i := range children {
 		children[i].cmd = exec.Command(exe, "-test.run=^TestAccountSaltProcessHelper$")
-		children[i].cmd.Env = append(os.Environ(), "COMMANDEM_HOME="+home, "COMMANDEM_ACCOUNT_SALT_HELPER=1")
+		children[i].cmd.Env = append(os.Environ(), "COMMANDEM_HOME="+home, "COMMANDEM_SUPPORT_DIR="+home, "COMMANDEM_ACCOUNT_SALT_HELPER=1")
 		children[i].cmd.Stdout = &children[i].out
 		children[i].cmd.Stderr = &children[i].out
 		if err := children[i].cmd.Start(); err != nil {
@@ -66,6 +75,9 @@ func TestAccountSaltFirstUseIsCrossProcessCreateOnce(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("salt mode=%v", info.Mode().Perm())
+	}
+	if got, err := os.ReadFile(parentSaltPath); err != nil || string(got) != string(parentSalt) {
+		t.Fatalf("parent narrow-root salt changed: %v", err)
 	}
 }
 
