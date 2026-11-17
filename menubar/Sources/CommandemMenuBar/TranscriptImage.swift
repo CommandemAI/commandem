@@ -497,8 +497,10 @@ class TranscriptTextView: NSTextView {
         if let url = LinkOpen.linkURL(at: point, in: self)?.url ?? pictureURL,
            var linkItems = LinkOpen.menuItems(for: url, route: linkOpenRoute, resolve: linkTargetResolver) {
             // Quick Look, for a picture or poster inside the allowed roots only.
+            // Text only here: the file checks run when the item is chosen, off the main thread.
             if let picture = pictureURL,
-               let confined = TranscriptQuickLook.confined(picture, roots: linkOpenRoute?.projectRoots() ?? []) {
+               TranscriptQuickLook.isLexicallyInside(picture, roots: linkOpenRoute?.projectRoots() ?? []) {
+                let confined = picture
                 let item = NSMenuItem(title: "Quick Look", action: #selector(quickLookPicture(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = confined
@@ -555,7 +557,7 @@ class TranscriptTextView: NSTextView {
     @objc func quickLookPicture(_ sender: NSMenuItem) {
         let url = (sender.representedObject as? TranscriptMenuOwnership)?.retainedRepresentedObject as? URL
             ?? sender.representedObject as? URL
-        if let url { TranscriptQuickLook.show(url, owner: self) }
+        if let url { TranscriptQuickLook.showConfined(url, roots: linkOpenRoute?.projectRoots() ?? [], owner: self) }
     }
 
     /// Menu key / Shift-F10 on a link the selection sits in opens the same menu.
@@ -564,8 +566,8 @@ class TranscriptTextView: NSTextView {
         if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
            let storage = textStorage,
            let file = TranscriptImage.url(selected: selectedRange(), in: storage),
-           let confined = TranscriptQuickLook.confined(file, roots: linkOpenRoute?.projectRoots() ?? []) {
-            TranscriptQuickLook.show(confined, owner: self)
+           TranscriptQuickLook.isLexicallyInside(file, roots: linkOpenRoute?.projectRoots() ?? []) {
+            TranscriptQuickLook.showConfined(file, roots: linkOpenRoute?.projectRoots() ?? [], owner: self)
             return
         }
         if LinkOpen.isMenuKey(event), let link = LinkOpen.keyboardLink(in: self),

@@ -113,6 +113,7 @@ final class TranscriptQuickLookTests: XCTestCase {
             view.linkOpenRoute = LinkOpen.Route(openFile: { _, _ in }, projectRoots: { [self.dir.path] })
             view.setSelectedRange(NSRange(location: ("caption line\n" as NSString).length, length: 1))
             view.keyDown(with: try space(view, window))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4)) // the file checks run off the main thread
         }
         XCTAssertEqual(shown.map(\.lastPathComponent), ["shot.png"], "Space previews only the confined picture")
     }
@@ -136,6 +137,7 @@ final class TranscriptQuickLookTests: XCTestCase {
             if let item, let target = item.target, let action = item.action {
                 _ = target.perform(action, with: item)
             }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         }
         XCTAssertEqual(shown.map(\.lastPathComponent), ["shot.png"], "only the confined file reaches the panel")
     }

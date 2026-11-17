@@ -93,4 +93,35 @@ final class TranscriptMediaScopeTests: XCTestCase {
         XCTAssertEqual(TranscriptMedia.epoch(forRoot: other), otherBefore)
         XCTAssertGreaterThan(TranscriptMedia.epoch(forRoot: root.path), 0)
     }
+
+    // MARK: Quick Look menu on the main thread
+
+    func testBuildingTheMenuTouchesNoDiskAndAnEscapingSymlinkStillShowsNothing() throws {
+        let inside = root.appendingPathComponent("shot.png")
+        try Data([1]).write(to: inside)
+        let secret = base.appendingPathComponent("outside/secret.png")
+        try Data([1]).write(to: secret)
+        let link = root.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: secret)
+        final class Touches: @unchecked Sendable { var main = 0 }
+        let touches = Touches()
+        TranscriptQuickLook.fileSystemProbe = { _ in if Thread.isMainThread { touches.main += 1 } }
+        defer { TranscriptQuickLook.fileSystemProbe = nil }
+        var shown: [URL] = []
+        TranscriptQuickLook.present = { shown.append($0) }
+
+        for file in [inside, link] {
+            let (view, window, point) = try mountPicture(file)
+            view.linkOpenRoute = LinkOpen.Route(openFile: { _, _ in }, projectRoots: { [self.root.path] })
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            let menu = try XCTUnwrap(view.menu(for: event))
+            XCTAssertEqual(touches.main, 0, "the menu is built from text alone")
+            if let item = menu.items.first(where: { $0.title == "Quick Look" }), let target = item.target, let action = item.action {
+                _ = target.perform(action, with: item)
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertEqual(shown.map(\.lastPathComponent), ["shot.png"], "the symlink that escapes is refused at the action")
+    }
 }

@@ -12,6 +12,24 @@ enum TranscriptQuickLook {
     /// Test instrument: called whenever the file system is touched.
     nonisolated(unsafe) static var fileSystemProbe: (@Sendable (String) -> Void)?
 
+    /// The text-only half of confinement: `url` lies under a root as written.
+    /// Touches no file, so a menu can be built from it on the main thread.
+    static func isLexicallyInside(_ url: URL, roots: [String]) -> Bool {
+        let written = url.standardizedFileURL.path
+        return roots.contains { FileLinkOpen.relativePath(written, under: $0) != nil }
+    }
+
+    /// The full check (symlinks, regular file, one name) off the main thread,
+    /// then the panel. Nothing is shown for a file that fails it.
+    @MainActor
+    static func showConfined(_ url: URL, roots: [String], owner: AnyObject?) {
+        guard isLexicallyInside(url, roots: roots) else { return }
+        Task.detached(priority: .userInitiated) { [weak owner] in
+            guard let confined = confined(url, roots: roots) else { return }
+            await MainActor.run { show(confined, owner: owner) }
+        }
+    }
+
     static func confined(_ url: URL, roots: [String]) -> URL? {
         fileSystemProbe?(url.path)
         guard !roots.isEmpty else { return nil }
