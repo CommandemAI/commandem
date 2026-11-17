@@ -1157,8 +1157,11 @@ struct ChatPaneView: View {
 
     private var noticeSetupIsEligible: Bool {
         let expected = agentSetupContext
-        return !chat.hasMessages && !chat.loading && !chat.busy
-            && dismissedAgentSetup != expected.invitation
+        return ChatSetupCardEligibility.isEligible(
+            project: project, agent: chatAgent,
+            preferenceKey: chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey,
+            hasMessages: chat.hasMessages, loading: chat.loading, busy: chat.busy,
+            dismissed: dismissedAgentSetup == expected.invitation)
     }
 
     /// Length-delimited in-memory identity, never raw notice text or a hash.
