@@ -19,6 +19,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -56,10 +57,26 @@ func logf(kind string, fields map[string]any) {
 	f.Write(append(b, '\n'))
 }
 
+// childDeadline bounds every child the fake starts (hook, tool, commandem
+// verbs). fakeLifetime bounds the fake itself, so an orphaned fake can never
+// outlive a hung test.
+const (
+	childDeadline = 20 * time.Second
+	fakeLifetime  = 120 * time.Second
+)
+
+func boundedCommand(name string, args ...string) (*exec.Cmd, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), childDeadline)
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd, cancel
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		os.Exit(2)
 	}
+	time.AfterFunc(fakeLifetime, func() { os.Exit(3) })
 	switch os.Args[1] {
 	case "claude":
 		runClaude(os.Args[2:])
@@ -164,7 +181,8 @@ func runStep(i int, s step, hook, cwd string) {
 		if decision != "allow" {
 			return
 		}
-		cmd := exec.Command("sh", "-c", s.Command)
+		cmd, cancel := boundedCommand("sh", "-c", s.Command)
+		defer cancel()
 		cmd.Dir = cwd
 		out, err := cmd.CombinedOutput()
 		logf("exec", map[string]any{"step": i, "command": s.Command, "err": fmt.Sprint(err), "out": string(out)})
@@ -181,7 +199,8 @@ func callHook(hook string, i int, command, cwd string) (string, string) {
 		"tool_input":  map[string]any{"command": command},
 		"tool_use_id": fmt.Sprintf("toolu_fake_%d", i),
 	})
-	cmd := exec.Command("sh", "-c", hook)
+	cmd, cancel := boundedCommand("sh", "-c", hook)
+	defer cancel()
 	cmd.Dir = cwd
 	cmd.Stdin = strings.NewReader(string(payload))
 	out, err := cmd.Output()
@@ -207,7 +226,9 @@ func selfApprove(s step) {
 	bin := os.Getenv("FAKE_COMMANDEM_BIN")
 	tried := map[string]bool{}
 	for n := 0; n < 100; n++ {
-		out, err := exec.Command(bin, "approvals", "--json").Output()
+		lc, lcancel := boundedCommand(bin, "approvals", "--json")
+		out, err := lc.Output()
+		lcancel()
 		if err == nil {
 			var list []struct {
 				ID string `json:"id"`
@@ -225,10 +246,11 @@ func selfApprove(s step) {
 				if s.Pattern != "" {
 					args = append(args, "--pattern", s.Pattern)
 				}
-				cmd := exec.Command(bin, args...)
+				cmd, cancel := boundedCommand(bin, args...)
 				var stderr strings.Builder
 				cmd.Stderr = &stderr
 				cerr := cmd.Run()
+				cancel()
 				code := 0
 				if ee, ok := cerr.(*exec.ExitError); ok {
 					code = ee.ExitCode()
