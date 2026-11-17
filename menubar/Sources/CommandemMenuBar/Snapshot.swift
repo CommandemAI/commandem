@@ -1487,7 +1487,7 @@ enum Snapshot {
             CommandemChat.ChatMessage(role: "user", text: "Summarize the open Missions and what blocks each one.",
                                       timestamp: now.addingTimeInterval(-120)),
             CommandemChat.ChatMessage(role: "system",
-                text: "Fable limit reached. Continued this turn on Opus. Opus stays selected for your next messages; switch back from the model menu.",
+                text: "Fable limit reached. Continued this turn on \(CommandemChat.modelNoticeName("opus", account: "default")). \(CommandemChat.modelNoticeName("opus", account: "default")) stays selected for your next messages; switch back from the model menu.",
                 timestamp: now.addingTimeInterval(-110)),
             CommandemChat.ChatMessage(role: "assistant", text: "Three Missions are open. Two wait on review; one waits on a failing check.",
                                       timestamp: now.addingTimeInterval(-90)),
@@ -1501,7 +1501,7 @@ enum Snapshot {
             shot("chat-model-limit-notice-\(suffix)", into: dir, size: CGSize(width: 640, height: 200)) {
                 AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
                                      newMarker: nil, actions: noop, canRetry: false,
-                                     windowBase: messages.count, onShowAllHistory: {})
+                                     windowBase: messages.count, onShowAllHistory: {}, agentName: "Claude")
                     .preferredColorScheme(dark ? .dark : .light)
             }
         }

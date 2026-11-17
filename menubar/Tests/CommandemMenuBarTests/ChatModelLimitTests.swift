@@ -239,7 +239,9 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertEqual(sent.map { ($0["images"] as? [String]) ?? [] }, [["/tmp/synthetic-attachment.png"], ["/tmp/synthetic-attachment.png"]],
                        "attachments ride the resend")
         XCTAssertEqual(userBubbles(chat, "summarize the Missions"), 1, "one bubble, not two")
-        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.hasPrefix("Fable limit reached. Continued this turn on Opus.") })
+        let label = CommandemChat.modelNoticeName("opus", account: "default")
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.hasPrefix("Fable limit reached. Continued this turn on \(label).") },
+                      "the notice names the model by the same catalogue label the banner button uses")
         XCTAssertFalse(chat.messages.contains { $0.role == "assistant" && $0.text.contains("reached your Fable limit") })
         XCTAssertNil(chat.modelLimit)
         XCTAssertNil(chat.quotaHold)
