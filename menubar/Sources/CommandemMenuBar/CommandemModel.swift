@@ -357,6 +357,7 @@ final class CommandemModel {
     // re-filter all projects AND .contains(where:) per row (was O(N^2)).
     private(set) var attentionNames: Set<String> = []
     private(set) var activeNames: Set<String> = []
+    private(set) var sidebarTreeProjection = SidebarTree.Projection([])
     // Home removes a dismissed card on click instead of waiting up to one
     // stream interval for the durable CLI acknowledgement. A quiet snapshot
     // confirms and clears this transient layer; a command failure rolls it
@@ -384,6 +385,8 @@ final class CommandemModel {
         // case and CommandemChat.flushRender.
         if attentionNames != att { attentionNames = att }
         if activeNames != act { activeNames = act }
+        let sidebar = SidebarTree.Projection(projects)
+        if sidebarTreeProjection != sidebar { sidebarTreeProjection = sidebar }
     }
 
     private func reconcileOptimisticAttentionDismissals() {
@@ -457,6 +460,81 @@ final class CommandemModel {
         }
     }
     private(set) var streamDisconnectedAt: Date? = Date()
+    // Feed availability is distinct from a successfully spawned transport.
+    // B6 owned receivers showed cached/unknown snapshots replacing known
+    // sections, while ordinary EOF already retained them. Never infer source
+    // availability from project errors: fresh genuine errors stay actionable.
+    enum ProjectFeedIssue: Equatable {
+        case cached, unknownFreshness, stopRequested, binaryMissing, spawnFailed
+        case snapshotDecodeFailed, statusUnavailable, streamSilence, exitPending
+        case exited(Int32), signalled(Int32)
+        case sourceIncomplete(SourceAvailabilityReason), sourceAvailabilityUnreadable
+
+        var caption: String {
+            switch self {
+            case .sourceIncomplete(let reason): return "\(SourceAvailabilitySource.polaris.displayName) source incomplete (\(reason.caption))"
+            case .sourceAvailabilityUnreadable: return "\(SourceAvailabilitySource.polaris.displayName) availability unreadable"
+            case .cached: return "cached source"
+            case .unknownFreshness: return "freshness unavailable"
+            case .stopRequested: return "stream stop requested"
+            case .binaryMissing: return "binary unavailable"
+            case .spawnFailed: return "stream launch failed"
+            case .snapshotDecodeFailed: return "snapshot unreadable"
+            case .statusUnavailable: return "status refresh failed"
+            case .streamSilence: return "stream silent"
+            case .exitPending: return "stream exit unconfirmed"
+            case .exited(let code): return "exit \(code)"
+            case .signalled(let signal): return "signal \(signal)"
+            }
+        }
+    }
+    private(set) var hasProjectFeedSnapshot = false
+    private(set) var projectFeedUnavailableSince: Date?
+    private(set) var projectFeedIssue: ProjectFeedIssue?
+    private(set) var projectSourceAvailability: ProjectSourceAvailability = .notReported
+
+    func markProjectFeedUnavailable(_ issue: ProjectFeedIssue, now: Date = Date()) {
+        // Retries, hello and another failure must not advance the first outage.
+        if projectFeedUnavailableSince == nil { projectFeedUnavailableSince = now }
+        if projectFeedIssue != issue { projectFeedIssue = issue }
+    }
+
+    @discardableResult
+    func acceptProjectSnapshot(_ incoming: [CommandemProject], stale: Bool?,
+                               sourceTime: Date? = nil, now: Date = Date(),
+                               availability: ProjectSourceAvailability = .notReported) -> Bool {
+        switch availability {
+        case .incomplete(let reason):
+            if projectSourceAvailability != availability { projectSourceAvailability = availability }
+            markProjectFeedUnavailable(.sourceIncomplete(reason), now: now)
+            return false
+        case .invalid:
+            if projectSourceAvailability != availability { projectSourceAvailability = availability }
+            markProjectFeedUnavailable(.sourceAvailabilityUnreadable, now: now)
+            return false
+        case .notReported: break
+        }
+        let hadSnapshot = hasProjectFeedSnapshot || !projects.isEmpty
+        let sameProjects = incoming == projects
+        let mayReplace = stale == false || !hadSnapshot
+        let changed = mayReplace && !sameProjects
+        if changed { projects = incoming }
+        if mayReplace, !hasProjectFeedSnapshot { hasProjectFeedSnapshot = true }
+        if stale == false {
+            if projectSourceAvailability != .notReported { projectSourceAvailability = .notReported }
+            let recovered = projectFeedUnavailableSince != nil
+            if projectFeedUnavailableSince != nil { projectFeedUnavailableSince = nil }
+            if projectFeedIssue != nil { projectFeedIssue = nil }
+            if changed || recovered { lastUpdated = now }
+        } else {
+            markProjectFeedUnavailable(stale == true ? .cached : .unknownFreshness, now: now)
+            // A rejected different cache does not describe the retained rows.
+            // Identical cached rows can still carry a more precise source time.
+            if mayReplace || sameProjects, lastUpdated != sourceTime { lastUpdated = sourceTime }
+        }
+        return changed
+    }
+
     var lastError: String? = nil
     var commandemPath: String? = nil
     var lastUpdated: Date? = nil
@@ -985,10 +1063,11 @@ final class CommandemModel {
         let path = commandemPath
         Task { [weak self] in
             let r = await CommandemExec.capture(commandemPath: path, ["status", "--json"])
-            guard let self, r.ok, let data = r.output.data(using: .utf8),
+            guard let self else { return }
+            guard r.ok, let data = r.output.data(using: .utf8),
                   let env = try? JSONDecoder().decode(StatusProjectsEnvelope.self, from: data)
-            else { return }
-            if self.projects != env.projects { self.projects = env.projects }
+            else { self.markProjectFeedUnavailable(.statusUnavailable); return }
+            self.acceptProjectSnapshot(env.projects, stale: false, availability: env.sourceAvailability)
         }
     }
 
@@ -1338,13 +1417,21 @@ struct CommandemProject: Codable, Identifiable, Hashable {
 // project so one drifted entry can't blank the whole refresh.
 struct StatusProjectsEnvelope: Decodable {
     let projects: [CommandemProject]
-    private enum K: String, CodingKey { case sources }
+    let sourceAvailability: ProjectSourceAvailability
+    private enum K: String, CodingKey { case sources; case sourceAvailability = "source_availability" }
     private enum SK: String, CodingKey { case polaris }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         let s = try c.nestedContainer(keyedBy: SK.self, forKey: .sources)
-        var arr = try s.nestedUnkeyedContainer(forKey: .polaris)
-        projects = try decodeLossyArray(CommandemProject.self, from: &arr).items
+        sourceAvailability = ProjectSourceAvailability.decode(from: c, forKey: .sourceAvailability)
+        if s.contains(.polaris) {
+            var arr = try s.nestedUnkeyedContainer(forKey: .polaris)
+            projects = try decodeLossyArray(CommandemProject.self, from: &arr).items
+        } else {
+            // The real zero-project legacy producer emits sources:{}, while
+            // a present malformed polaris array must still fail decoding.
+            projects = []
+        }
     }
 }
 
@@ -1424,10 +1511,14 @@ struct AgentStatus: Codable, Hashable {
     // 15b runtime: queued|planning|awaiting-approval|executing|done|killed
     let phase: String?
     let runID: String?  // set for runtime AgentRuns -> `approve --run`
+    // Already emitted by Go: runtime terminal statuses use EndedAt; legacy
+    // tasks use State.UpdatedAt. Missing/zero stamps are not fresh failures.
+    var updatedAt: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case task, phase
         case runID = "run_id"
+        case updatedAt = "updated_at"
     }
 }
 

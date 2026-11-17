@@ -219,7 +219,8 @@ extension TranscriptDoc {
         // Avatar: a cached, appearance-following bitmap (one attachment; no
         // per-render drawing). Sender resolution is cached with the fragment.
         let side = OperatorNoteAvatar.cardSide
-        let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side)
+        let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side,
+            level: style.colour, providerSeeds: style.providerSeeds)
         if let avatarImage {
             let avatar = NoteAvatarAttachment(image: avatarImage, side: side, baseline: -(side * 0.31))
             let avatarRun = NSMutableAttributedString(attachment: avatar)
@@ -305,6 +306,8 @@ extension TranscriptDoc {
 /// One value-driven view: no polled or token-rate reads. The relative stamp is
 /// computed when the row body evaluates, like the row's own timestamp footer.
 struct OperatorNoteCardView: View {
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var palette
     let card: OperatorNoteCard
     let sender: OperatorNoteSender
     let timestamp: Date
@@ -320,7 +323,8 @@ struct OperatorNoteCardView: View {
         let shown = folded ? ChatMessageRow.foldedPreview(card.message) : card.message
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Image(nsImage: OperatorNoteAvatar.dynamicImage(for: sender, px: OperatorNoteAvatar.cardSide))
+                Image(nsImage: OperatorNoteAvatar.dynamicImage(for: sender, px: OperatorNoteAvatar.cardSide,
+                    level: look.colour, providerSeeds: palette?.providerSeeds ?? .production))
                     .resizable().frame(width: OperatorNoteAvatar.cardSide, height: OperatorNoteAvatar.cardSide)
                     .accessibilityHidden(true)
                 if let tab = sender.tab, let onOpenTab {

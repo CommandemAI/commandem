@@ -98,16 +98,10 @@ enum ChatTransportAdoption {
 
     /// Resolves the Go CLI's path synchronously, for use at app launch
     /// (CommandemApp.init, before the model/stream has resolved its own
-    /// copy asynchronously). Mirrors RenderWatch's private resolver of the
-    /// same name/purpose rather than depending on it, since that one is
-    /// deliberately kept free of the model layer too.
+    /// copy asynchronously). Keep packaged, developer and demo resolution
+    /// consistent with the stream without depending on the model layer.
     static func resolveCommandemPathForLaunch() -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for candidate in ["\(home)/go/bin/commandem", "/usr/local/bin/commandem", "/opt/homebrew/bin/commandem"]
-        where FileManager.default.isExecutableFile(atPath: candidate) {
-            return candidate
-        }
-        return nil
+        CommandemExec.commandemBinaryPath()
     }
 
     // MARK: - The real launch-time reservation step

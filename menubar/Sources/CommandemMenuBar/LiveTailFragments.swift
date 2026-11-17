@@ -25,6 +25,7 @@ import SwiftUI
 struct TranscriptFragmentHost: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptRowActions) private var rowActions
     /// The chat's project directory: local Markdown media renders only from inside it (TranscriptMedia).
@@ -64,7 +65,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
 
     private var style: TranscriptDoc.Style {
         let base = TranscriptDoc.Style.chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
-              agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName)
+              agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
+              providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
             .withMediaRoot(mediaRoot, epochMatters: false)
         // Only a row that holds a media reference depends on the epoch; every

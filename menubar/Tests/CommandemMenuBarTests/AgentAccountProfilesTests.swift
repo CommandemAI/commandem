@@ -206,7 +206,7 @@ final class AgentAccountProfilesTests: XCTestCase {
         XCTAssertNotEqual(
             AgentAccountPrefs.sessionPreferenceKey(project, agent: "claude", account: "second"),
             AgentAccountPrefs.sessionPreferenceKey(project, agent: "gemini", account: "second"))
-        XCTAssertFalse(AgentAccountProfiles.supports("antigravity"))
+        XCTAssertTrue(AgentAccountProfiles.supports("antigravity"))
     }
 
     func testSelectingDefaultRetiresLegacyCodexGlobal() {
