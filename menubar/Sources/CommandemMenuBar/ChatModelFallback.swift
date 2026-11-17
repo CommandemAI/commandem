@@ -12,6 +12,13 @@ enum ChatModelFallback {
         ("fable", 4), ("opus", 3), ("sonnet", 2), ("haiku", 1),
     ]
 
+    /// The family word a model id or window name carries ("fable", "opus",
+    /// "sonnet", "haiku"), or nil.
+    static func familyWord(of model: String) -> String? {
+        let lower = model.lowercased()
+        return families.first(where: { lower.contains($0.word) })?.word
+    }
+
     static func rank(of model: String) -> Int? {
         let lower = model.lowercased()
         return families.first(where: { lower.contains($0.word) })?.rank

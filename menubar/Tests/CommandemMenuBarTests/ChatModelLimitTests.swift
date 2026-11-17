@@ -84,6 +84,33 @@ final class ChatInvalidModelSelectionClassifierTests: XCTestCase {
     }
 }
 
+final class QuotaHoldScopeTests: XCTestCase {
+    private func hold(family: String?, agent: String = "claude", account: String = "default") -> CommandemChat.QuotaHold {
+        .init(kind: .limit, reason: "", resetsAt: nil, hits: 1, startedAt: Date(), sendAtReset: false,
+              agent: agent, account: account, family: family)
+    }
+
+    func testAModelHoldCoversOnlyItsFamily() {
+        let fable = hold(family: "fable")
+        XCTAssertTrue(fable.covers(agent: "claude", account: "default", model: "fable"))
+        XCTAssertTrue(fable.covers(agent: "claude", account: "default", model: "claude-fable-5"))
+        XCTAssertFalse(fable.covers(agent: "claude", account: "default", model: "opus"))
+        XCTAssertTrue(fable.covers(agent: "claude", account: "default", model: "default"), "an unknown target is never released on a guess")
+    }
+
+    func testAnAccountWideHoldCoversEveryModelOfItsAgentAndAccountOnly() {
+        let wide = hold(family: nil)
+        XCTAssertTrue(wide.covers(agent: "claude", account: "default", model: "opus"))
+        XCTAssertFalse(wide.covers(agent: "codex", account: "default", model: "default"), "another agent is not held")
+        XCTAssertFalse(wide.covers(agent: "claude", account: "work", model: "opus"), "another account is not held")
+    }
+
+    func testAHoldWithoutProvenanceStillCoversEverything() {
+        let legacy = hold(family: nil, agent: "")
+        XCTAssertTrue(legacy.covers(agent: "codex", account: "work", model: "gpt"))
+    }
+}
+
 final class ChatModelFallbackLadderTests: XCTestCase {
     private let catalogue = ["default", "opus", "fable", "sonnet", "haiku"]
 
@@ -164,6 +191,9 @@ final class ChatModelLimitChatTests: XCTestCase {
         model=default; prev=""
         for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
         printf '%s\n' "$model" >> "$root/spawns.log"
+        agent=claude; prev=""
+        for a in "$@"; do [ "$prev" = "--agent" ] && agent="$a"; prev="$a"; done
+        printf '%s\n' "$agent" >> "$root/agents.log"
         printf '%s\n' '{"event":"hello","provider":"claude","resumed":"","capabilities":[]}'
         printf '%s\n' '{"event":"session","session_id":"synthetic-limit-session"}'
         printf '%s\n' '{"event":"ready"}'
@@ -174,6 +204,11 @@ final class ChatModelLimitChatTests: XCTestCase {
           mode=$(cat "$root/mode"); limited=$(cat "$root/limited")
           text=""
           case "$mode" in
+            ratelimit)
+              case "$limited" in *" $model "*)
+                printf '%s\n' "{\"event\":\"ratelimit\",\"rate_status\":\"rejected\",\"rate_type\":\"$(cat "$root/ratetype")\"}"
+                continue ;;
+              esac ;;
             account) text="You've hit your session limit · resets 1am (America/New_York)" ;;
             models) case "$limited" in *" $model "*)
                 name=$(printf '%s' "$model" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
@@ -244,10 +279,11 @@ final class ChatModelLimitChatTests: XCTestCase {
 
     private func start(mode: String, limited: [String], shape: String = "error",
                        model: String = "fable", autoFallback: Bool = true,
-                       agent: String = "claude") async throws -> CommandemChat {
+                       agent: String = "claude", rateType: String = "seven_day_fable") async throws -> CommandemChat {
         try mode.write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
         try (" " + limited.joined(separator: " ") + " ").write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
         try shape.write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
+        try rateType.write(to: root.appendingPathComponent("ratetype"), atomically: true, encoding: .utf8)
         defaults.set(autoFallback, forKey: ChatLifecyclePrefs.modelLimitFallbackKey)
         let chat = CommandemChat()
         chats.append(chat)
@@ -461,6 +497,68 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertTrue(chat.retryAfterModelLimit(on: "gemini-3-8-flash-high"))
         try await waitFor("resent on the chosen model") { self.lines("spawns.log").last == "gemini-3-8-flash-high" && self.frames().count == 2 }
         XCTAssertEqual(userBubbles(chat, "hello"), 1)
+    }
+
+    /// Quantem tab 5 (owner, 2026-11-17): a hold recorded from a Fable refusal
+    /// kept blocking sends after the tab moved to Opus.
+    private func holdThenSwitch(rateType: String, to model: String) async throws -> CommandemChat {
+        // Fable refuses; Opus answers unless the window is account-wide.
+        let chat = try await start(mode: "ratelimit", limited: rateType == "five_hour" ? ["fable", "opus"] : ["fable"],
+                                   rateType: rateType)
+        chat.sendOwnerMessage("first")
+        try await waitFor("hold entered") { chat.quotaHold != nil }
+        chat.sendOwnerMessage("second") // held behind the limit
+        XCTAssertEqual(chat.heldCount, 1)
+        // The pane restarts the chat on the newly selected model (stop, then start).
+        chat.stop()
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: model, agent: "claude", account: "default", privacyMode: .standard)
+        return chat
+    }
+
+    func testAFableHoldDoesNotBlockTheTabOnceItSwitchesToOpus() async throws {
+        let chat = try await holdThenSwitch(rateType: "seven_day_fable", to: "opus")
+        try await waitFor("held message delivered on opus") {
+            self.lines("frames-by-model.log").contains { $0.hasPrefix("opus ") && $0.contains("second") }
+        }
+        XCTAssertNil(chat.quotaHold, "the refused model is not the one in use")
+        XCTAssertEqual(chat.heldCount, 0)
+    }
+
+    func testAnAccountWideHoldStillBlocksEveryModel() async throws {
+        let chat = try await holdThenSwitch(rateType: "five_hour", to: "opus")
+        try await waitFor("restarted on opus") { self.lines("spawns.log").last == "opus" }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertNotNil(chat.quotaHold, "an account-wide window holds every model")
+        XCTAssertFalse(self.lines("frames-by-model.log").contains { $0.hasPrefix("opus ") && $0.contains("second") })
+    }
+
+    /// A hold saved for Fable must not come back on a tab that is now on Opus.
+    func testARestoredFableHoldIsNotRecreatedOnAnOpusTab() async throws {
+        let soon = Date().addingTimeInterval(3600).timeIntervalSinceReferenceDate
+        let json = """
+        {"held":[{"text":"carried over","images":[]}],"holdResetsAt":\(soon),"holdSendAtReset":true,
+         "holdCredits":false,"holdReason":"Provider usage limit reached.",
+         "holdAgent":"claude","holdAccount":"default","holdFamily":"fable"}
+        """
+        let snapshot = try JSONDecoder().decode(ChatUnsentPrefs.Snapshot.self, from: Data(json.utf8))
+        ChatUnsentPrefs.save(snapshot, for: ChatRegistry.chatStorageKey(for: "synthetic-limit-project", agent: "claude"))
+        let chat = try await start(mode: "models", limited: [], model: "opus")
+        try await waitFor("restored message delivered") {
+            self.lines("frames-by-model.log").contains { $0.hasPrefix("opus ") && $0.contains("carried over") }
+        }
+        XCTAssertNil(chat.quotaHold, "the refused model is not the one in use")
+    }
+
+    /// Switching agent always restarts the session, even under a hold.
+    func testSwitchingAgentUnderAHoldStillRestartsTheSession() async throws {
+        let chat = try await start(mode: "ratelimit", limited: ["fable"], rateType: "five_hour")
+        chat.sendOwnerMessage("first")
+        try await waitFor("hold entered") { chat.quotaHold != nil }
+        chat.stop()
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: "default", agent: "codex", account: "default", privacyMode: .standard)
+        try await waitFor("restarted on the other agent") { self.lines("agents.log").last == "codex" }
     }
 
     func testFallbackPreferenceDefaultsOnAndIsWrittenOnlyWhenToggled() {

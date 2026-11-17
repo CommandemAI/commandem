@@ -614,6 +614,10 @@ enum ChatUnsentPrefs {
         var holdSendAtReset: Bool? = nil
         var holdCredits: Bool? = nil
         var holdReason: String? = nil
+        // What the hold refused (additive; nil on a hold saved before this).
+        var holdAgent: String? = nil
+        var holdAccount: String? = nil
+        var holdFamily: String? = nil
         var isEmpty: Bool { pendingResend == nil && held.isEmpty }
     }
 

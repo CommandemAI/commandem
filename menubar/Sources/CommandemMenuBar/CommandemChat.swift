@@ -1084,6 +1084,25 @@ final class CommandemChat {
         // cut it off, which has no such decision to make -- see
         // scheduleHoldRelease.
         var midTurn: Bool = false
+        // What was refused. A per-model refusal (a rate window or limit text
+        // that names Fable, Opus, ...) holds only that model family; an
+        // account-wide one has no family and holds every model. Switching to a
+        // target the hold does not cover releases it (see `covers`).
+        var agent = ""
+        var account = "default"
+        var model = ""
+        var family: String? = nil
+
+        /// Whether this hold still blocks a send to `agent`/`account`/`model`.
+        /// Unknown provenance (an older persisted hold) and an unknown target
+        /// model ("default") are treated as covered: never release on a guess.
+        func covers(agent target: String, account targetAccount: String, model targetModel: String) -> Bool {
+            if !agent.isEmpty, agent != target { return false }
+            if !agent.isEmpty, account != (targetAccount.isEmpty ? "default" : targetAccount) { return false }
+            guard let family else { return true }
+            guard let targetFamily = ChatModelFallback.familyWord(of: targetModel) else { return true }
+            return targetFamily == family
+        }
     }
     var quotaHold: QuotaHold? = nil {
         // The persisted held queue carries its hold (ChatUnsentPrefs
@@ -2658,7 +2677,16 @@ final class CommandemChat {
             if sameTarget { return }
             cancelLimitResume()
         }
-        if quotaHold != nil, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle { return }
+        if let hold = quotaHold, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle {
+            if hold.covers(agent: agent, account: account, model: model) {
+                // Never a silent refusal: say why nothing started.
+                notice = "Waiting for the usage limit to reset; the chat resumes by itself. "
+                    + "Switch model or agent to continue now."
+                return
+            }
+            // The hold does not cover this target: the switch goes ahead.
+            cancelLimitResume()
+        }
         guard process == nil else {
             // A start that arrives while a proxy is already live is a no-op;
             // tracing it shows duplicate-start races by name.
@@ -2748,6 +2776,7 @@ final class CommandemChat {
                                   agent: agent, account: account,
                                   workbench: workbench, noSeed: noSeed,
                                   privacyMode: privacyMode)
+        releaseQuotaHoldIfTargetNotCovered()
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -5187,6 +5216,9 @@ final class CommandemChat {
             snap.holdSendAtReset = h.sendAtReset
             snap.holdCredits = h.kind == .credits
             snap.holdReason = h.reason
+            snap.holdAgent = h.agent
+            snap.holdAccount = h.account
+            snap.holdFamily = h.family
         }
         ChatUnsentPrefs.save(snap, for: key)
     }
@@ -5216,11 +5248,21 @@ final class CommandemChat {
         // held branch (queued bubble + heldSends, which re-persists with the
         // hold), and the release timer is re-armed. This outranks the chip
         // preference: the hold banner already offers Send now and dismiss.
-        if quotaHold == nil, let at = snap.holdResetsAt, at > now {
+        // A persisted per-model hold whose family no longer matches this tab's
+        // model is dropped here: the refused model is not the one in use.
+        let persistedHold = QuotaHold(kind: .limit, reason: "", resetsAt: nil, hits: 1, startedAt: now,
+                                      sendAtReset: false, agent: snap.holdAgent ?? "",
+                                      account: snap.holdAccount ?? "default", family: snap.holdFamily)
+        let holdStillCovers = lastStartArgs.map {
+            persistedHold.covers(agent: $0.agent, account: $0.account, model: $0.model)
+        } ?? true
+        if quotaHold == nil, holdStillCovers, let at = snap.holdResetsAt, at > now {
             quotaHold = QuotaHold(kind: snap.holdCredits == true ? .credits : .limit,
                                   reason: snap.holdReason ?? "Provider limit (held across relaunch)",
                                   resetsAt: at, hits: 1, startedAt: now,
-                                  sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset)
+                                  sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset,
+                                  agent: snap.holdAgent ?? "", account: snap.holdAccount ?? "default",
+                                  family: snap.holdFamily)
             for item in items {
                 send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef,
                      automaticReason: item.automaticReason ?? .restoredMessage)
@@ -5626,10 +5668,20 @@ final class CommandemChat {
             // only -- it never rewrites the persisted preference, so a normal
             // 5-hour hold right after still waits by default.
             let isFarReset = reset.map { $0.timeIntervalSince(now) > Self.farResetThreshold } ?? false
-            quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
-                                  startedAt: now,
-                                  sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
-                                  midTurn: midTurn)
+            var created = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
+                                    startedAt: now,
+                                    sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
+                                    midTurn: midTurn)
+            if let args = lastStartArgs {
+                created.agent = args.agent
+                created.account = args.account.isEmpty ? "default" : args.account
+                created.model = args.model
+            }
+            // Per-model scope: the rate window's own name, else limit text that
+            // names a model. Neither means the whole account is held.
+            created.family = ChatModelFallback.familyWord(of: rateLimit?.type ?? "")
+                ?? ChatCapacityError.modelLimit(raw).flatMap { ChatModelFallback.familyWord(of: $0.model) }
+            quotaHold = created
             freezeQueuedIntoHold()
             if isFarReset, let reset {
                 farResetNotice = "This limit resets in \(ChatQuotaHoldBanner.relative(reset, now: now)) -- "
@@ -6005,6 +6057,26 @@ final class CommandemChat {
                 ? "The limit has reset. \(n) held message\(n == 1 ? "" : "s") -- Send delivers \(n == 1 ? "it" : "them")."
                 : "The limit has reset."
         }
+    }
+
+    /// A hold records what was refused. When the chat now points at a model,
+    /// account or provider the hold does not cover (the owner switched from
+    /// Fable to Opus), drop it and let the held messages go to the new target
+    /// once the session is ready.
+    func releaseQuotaHoldIfTargetNotCovered() {
+        guard let hold = quotaHold, let args = lastStartArgs,
+              !hold.covers(agent: args.agent, account: args.account, model: args.model) else { return }
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        quotaHold = nil
+        notice = "Continuing on a model the limit does not cover."
+        pendingHeldDispatchAutomaticReason = nil
+        pendingHeldDispatch = !heldSends.isEmpty
+    }
+
+    /// For the pane: would this chat's next send still be held if it moved to
+    /// the given target? False means the pane should restart on the target now.
+    func quotaHoldStillCovers(agent: String, account: String, model: String) -> Bool {
+        quotaHold?.covers(agent: agent, account: account, model: model) ?? false
     }
 
     func armSendAtReset(_ on: Bool) {
