@@ -41,6 +41,9 @@ enum RelaunchUnknownReason: String, Sendable, Equatable {
 enum RelaunchDisposition: Sendable, Equatable {
     case busy(RelaunchBusyReason)
     case idle
+    /// Idle by the lane's own word, but no child census exists for it (no recorded baseline).
+    /// Never asks the owner; summarized as a footnote when the dialog is shown anyway.
+    case idleUnchecked
     case unknown(RelaunchUnknownReason)
 }
 
@@ -83,7 +86,7 @@ enum RelaunchWorkGuard {
             let row = RelaunchGroups.Row(chat: chat, disposition: disposition)
             switch disposition {
             case .busy: groups.busy.append(row)
-            case .idle: groups.idle.append(row)
+            case .idle, .idleUnchecked: groups.idle.append(row)
             case .unknown: groups.unknown.append(row)
             }
         }
@@ -101,8 +104,10 @@ enum RelaunchWorkGuard {
         }
         // No child census. The lane's own idle statement outranks a missing count; a chat that never
         // started a turn has nothing to lose. Only an attached host that cannot be checked stays unknown.
-        if chat.turnEverObserved { return .idle }
-        return chat.attached ? .unknown(.separateHost) : .idle
+        // Every live chat records a baseline at first live, so a missing one means a chat that was live
+        // before that existed (or whose capture failed): out of the prompt, but counted in a footnote.
+        if chat.turnEverObserved { return .idleUnchecked }
+        return chat.attached ? .unknown(.separateHost) : .idleUnchecked
     }
 
     private static func count(chat: RelaunchGuardChat, descendants: [Int32: Int]) -> Int? {
@@ -135,12 +140,13 @@ struct RelaunchConfirmationContent: Equatable {
     static func make(chats: [RelaunchGuardChat]) -> RelaunchConfirmationContent {
         var busy: [(RelaunchGuardChat, RelaunchBusyReason)] = []
         var unknown: [(RelaunchGuardChat, RelaunchUnknownReason)] = []
-        var idle = 0
+        var idle = 0, unchecked = 0
         for chat in chats {
             switch chat.disposition ?? .busy(.running) {
             case .busy(let reason): busy.append((chat, reason))
             case .unknown(let reason): unknown.append((chat, reason))
             case .idle: idle += 1
+            case .idleUnchecked: idle += 1; unchecked += 1
             }
         }
         func rows<T>(_ list: [(RelaunchGuardChat, T)], _ reason: (T) -> String) -> [String] {
@@ -158,6 +164,10 @@ struct RelaunchConfirmationContent: Equatable {
         if idle > 0 {
             if !lines.isEmpty { lines.append("") }
             lines.append(idle == 1 ? "1 idle chat will restart idle." : "\(idle) idle chats will restart idle.")
+            if unchecked > 0 {
+                lines.append(unchecked == 1 ? "1 idle chat was not checked for background work."
+                                            : "\(unchecked) idle chats were not checked for background work.")
+            }
         }
         if !unknown.isEmpty {
             if !lines.isEmpty { lines.append("") }
