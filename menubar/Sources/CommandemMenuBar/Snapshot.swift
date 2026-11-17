@@ -2291,6 +2291,10 @@ enum Snapshot {
             renderWordmarkSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-resume" {
+            renderRelaunchResumeSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
             renderUserQuestionCallouts(into: dir)
             return
