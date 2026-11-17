@@ -10,6 +10,8 @@ import PackageDescription
 //   tree-sitter-json 0.24.8  MIT
 //   tree-sitter-toml 0.7.0   MIT
 //   tree-sitter-markdown 0.5.4  MIT
+//   tree-sitter-go 0.25.0, tree-sitter-python 0.25.0  MIT
+//   tree-sitter-swift 0.7.4-with-generated-files  MIT
 let package = Package(
     name: "LanguageSupport",
     platforms: [.macOS(.v13)],
@@ -20,7 +22,10 @@ let package = Package(
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter.git", exact: "0.25.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", exact: "0.24.8"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", exact: "0.7.0"),
-        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4")
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-go", exact: "0.25.0"),
+        .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.4-with-generated-files"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-python", exact: "0.25.0")
     ],
     targets: [
         .target(
@@ -29,7 +34,10 @@ let package = Package(
                 .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter"),
                 .product(name: "TreeSitterJSON", package: "tree-sitter-json"),
                 .product(name: "TreeSitterTOML", package: "tree-sitter-toml"),
-                .product(name: "TreeSitterMarkdown", package: "tree-sitter-markdown")
+                .product(name: "TreeSitterMarkdown", package: "tree-sitter-markdown"),
+                .product(name: "TreeSitterGo", package: "tree-sitter-go"),
+                .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
+                .product(name: "TreeSitterPython", package: "tree-sitter-python")
             ]
         ),
         // Release-mode timing tool: `swift run -c release --package-path

@@ -11,7 +11,10 @@ enum LanguageQueries {
         case .json: return json
         case .toml: return toml
         case .markdown: return markdown + "\n" + markdownInjections
-        case .markdownInline, .html, .javascript, .jsx, .typescript, .tsx, .python, .ruby, .jsdoc, .plainText:
+        case .go: return CaptureAliases.normalize(goHighlights)
+        case .swift: return CaptureAliases.normalize(swiftHighlights)
+        case .python: return CaptureAliases.normalize(pythonHighlights)
+        case .markdownInline, .javascript, .typescript, .tsx, .yaml, .html, .rust, .bash, .css, .jsx, .ruby, .jsdoc, .plainText:
             return nil
         }
     }
