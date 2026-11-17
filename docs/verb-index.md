@@ -555,6 +555,10 @@ commandem context-inspect <run-or-session-id> [turn]
                               #   delivered, considered, and available sources,
                               #   retrieval ranks, revisions, and unknowns.
 commandem links [<pat>]         # run each project's links_check_command hook
+commandem instructions [<pat>] [--json]   # tracked instruction/memory files, trust, last change ({"instructions":[...]})
+commandem instructions check [<pat>] [--apply] [--json]   # outside edits with evidence-only attribution; dry run unless --apply ({"instruction_changes":[...]})
+commandem instructions trust <pat> <file> [--apply]       # mark a clone's instruction file as yours (refused in an agent run)
+commandem instructions accept <event-id> [--apply] [--json]  # preview, or with --apply clear, an instruction-change attention item (refused in an agent run; {"accepted":{...},"applied":bool})
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),
                               #   --uninstall. Broken links enter attention

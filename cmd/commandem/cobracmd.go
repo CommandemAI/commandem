@@ -212,7 +212,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -1580,6 +1580,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) in the health signals; hidden by default.")
 				fs.Bool("include-unregistered", false, "Include health.json entries for names that are not registered projects (removed lanes, renamed or archived projects); hidden by default, never deleted.")
 			}, cmdObserve),
+		withProjectCompletion(leafCobra("instructions [check|trust|accept] [pattern] [file|event-id]",
+			"Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("apply", false, "Record the changes (check), mark the file as yours (trust) or clear the alert (accept).")
+			}, cmdInstructions)),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
 			func(fs *pflag.FlagSet) {

@@ -77,7 +77,7 @@ struct ActivityFeedView: View {
     /// Every kind the feed can render. Not private: the chip row is built from
     /// it, and a test pins that a hidden kind always has a chip to come back
     /// through -- a preference you cannot reach is a trap.
-    static let kindOrder = ["commit", "run", "check", "deploy"]
+    static let kindOrder = ["commit", "run", "check", "deploy", "instruction_change"]
 
     // Curate to the signal. A feed spanning many repos is mostly routine check
     // polling (a check that merely started, or is still passing) -- noise. What
@@ -246,7 +246,9 @@ struct ActivityFeedView: View {
         .sheet(item: $detailEvent) { ev in
             ActivityDetailView(event: ev,
                                workingDir: workingDir(for: ev.project),
-                               onClose: { detailEvent = nil })
+                               onClose: { detailEvent = nil },
+                               commandemPath: model.commandemPath,
+                               onChanged: { Task { await reload() } })
         }
     }
 
@@ -456,6 +458,7 @@ enum ActivityKind {
         case "commit": return "arrow.triangle.branch"
         case "run": return "cpu"
         case "deploy": return "shippingbox.fill"
+        case "instruction_change": return "doc.text.magnifyingglass"
         default: return "checkmark.seal.fill" // check
         }
     }
@@ -464,11 +467,13 @@ enum ActivityKind {
         case "commit": return Color(hex: "6E56CF")  // violet -- the git thread
         case "run": return Color(hex: "3B6EF5")      // brand blue -- agent work
         case "deploy": return Color(hex: "F5820B")   // amber -- shipping
+        case "instruction_change": return Color.secondary // calm: an edit of yours is just noted
         default: return StatusPalette.good           // check (overridden by ok)
         }
     }
     static func label(for kind: String) -> String {
-        kind.isEmpty ? "" : kind.prefix(1).uppercased() + kind.dropFirst()
+        if kind == "instruction_change" { return "Instructions" }
+        return kind.isEmpty ? "" : kind.prefix(1).uppercased() + kind.dropFirst()
     }
 }
 
@@ -547,6 +552,9 @@ struct ActivityEventRow: View, Equatable {
     // warning, not a routine commit.
     private var kindColor: Color {
         if event.classifiedSignificance == .attention { return StatusPalette.bad }
+        // An instruction edit that needs a look is amber, never red: calm by
+        // design (the owner's own edits and chat edits carry no emphasis).
+        if event.kind == "instruction_change", event.needsReview == true { return Color(hex: "F5820B") }
         if let ok = event.ok { return ok ? StatusPalette.good : StatusPalette.bad }
         return ActivityKind.color(for: event.kind)
     }
@@ -583,7 +591,8 @@ struct ActivityEventRow: View, Equatable {
                             Text(event.project).font(.callout.weight(.semibold))
                                 .lineLimit(1)
                             KindPill(kind: event.kind, color: accent, ok: event.ok,
-                                     needsAttention: event.classifiedSignificance == .attention)
+                                     needsAttention: event.classifiedSignificance == .attention,
+                                     reviewLabel: event.kind == "instruction_change" && event.needsReview == true ? "Review" : nil)
                             Spacer(minLength: 4)
                             Text(ActivityEventRow.relAge(event.ts)).font(.caption2)
                                 .foregroundStyle(.secondary).monospacedDigit()
@@ -759,9 +768,13 @@ struct KindPill: View {
     // 2026-10-20: a red "RUN OK" badge next to a red attention stripe read
     // as contradictory -- the badge must never say OK in an attention color.
     var needsAttention: Bool = false
+    // A calm replacement label for an event that wants a look but is not an
+    // alarm (an instruction-file change written by an agent run).
+    var reviewLabel: String? = nil
 
     var body: some View {
         let text: String = {
+            if let reviewLabel { return reviewLabel }
             if needsAttention { return "Needs you" }
             if let ok { return ok ? "\(ActivityKind.label(for: kind)) OK" : "\(ActivityKind.label(for: kind)) FAIL" }
             return ActivityKind.label(for: kind)

@@ -10,11 +10,13 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/activity"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/debrief"
 	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/instructions"
 	"github.com/CommandemAI/commandem/internal/launch"
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
@@ -59,6 +61,8 @@ type wireVocab struct {
 	LaunchHistory             []string `json:"launch_history_states"`
 	OutcomeCheck              []string `json:"agentdef_outcome_check_states"`
 	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
+	ActivityKinds             []string `json:"activity_kinds"`
+	InstructionWriters        []string `json:"instruction_change_writers"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -104,6 +108,12 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "run_failure_kinds", runreview.FailureKinds(), v.RunFailureKinds)
 	assertSetEqual(t, "receipt_branch_states", agents.ReceiptBranchStates(), v.ReceiptBranchStates)
 	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
+
+	assertSetEqual(t, "activity_kinds", activity.ValidKinds, v.ActivityKinds)
+	assertSetEqual(t, "instruction_change_writers", []string{
+		string(instructions.WriterOwnerCommit), string(instructions.WriterThirdPartyCommit), string(instructions.WriterAgentRun),
+		string(instructions.WriterDependencyInstall), string(instructions.WriterChat), string(instructions.WriterOwnerPresumed),
+		string(instructions.WriterUnknown)}, v.InstructionWriters)
 
 	assertSetEqual(t, "buckets",
 		[]string{rules.BucketAttention, rules.BucketActive, rules.BucketQuiet},
