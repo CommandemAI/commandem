@@ -14,6 +14,10 @@ final class LiveChatRelaunchRecovery {
     private var attempted = false
     private var cancelled = false
     private var recoveryTask: Task<Void, Never>?
+    private var startQueue = RelaunchStartQueue(items: [], selected: [])
+
+    /// The owner opened a tab that is still waiting to reconnect: it starts next.
+    func promote(namespace: String) { startQueue.promote(namespace: namespace) }
 
     init(journal: LiveChatRelaunchJournal, trace: ((String) -> Void)? = nil) {
         self.journal = journal; self.trace = trace
@@ -133,6 +137,9 @@ final class LiveChatRelaunchRecovery {
                       Data(chat.registryProject.utf8) == Data(tab.project.utf8),
                       Data(chat.registryAgent.utf8) == Data(tab.agent.utf8) else {
                     skip(tab, reason: "settings_privacy_or_account_changed")
+                    showReattachFailure(chat: registry.existingChat(project: tab.project, key: tab.namespace, agent: tab.agent),
+                                        config: ChatTabStartupConfiguration.read(descriptor),
+                                        reason: "settings_privacy_or_account_changed")
                     journal.discard(project: tab.project, namespace: tab.namespace); continue
                 }
                 if chat.isRunning {
@@ -150,7 +157,8 @@ final class LiveChatRelaunchRecovery {
                         .contains { Data($0.utf8) == Data(tab.namespace.utf8) }))
             }
             let decisions = LiveChatRelaunchPlan.select(observed: previous, current: current,
-                restartMode: ChatAutoContinuePrefs.restartMode, killed: KillSentinel.active)
+                restartMode: RelaunchResumePrefs.enabled(TestPrefsOverride.defaults) ? "all" : "off",
+                killed: KillSentinel.active)
             let selected = Set(decisions.map { decision in
                 switch decision {
                 case .resume(let value): return value.observation.identity
@@ -159,6 +167,8 @@ final class LiveChatRelaunchRecovery {
             })
             for tab in previous where configurations[tab.identity] != nil && !selected.contains(tab.identity) {
                 skip(tab, reason: "policy_or_ambiguous_identity_refused_record_retired")
+                showReattachFailure(chat: configurations[tab.identity]?.0, config: configurations[tab.identity]?.1,
+                                    reason: "policy_or_ambiguous_identity_refused_record_retired")
                 journal.discard(project: tab.project, namespace: tab.namespace)
             }
             var targets: [Target] = []
@@ -185,16 +195,41 @@ final class LiveChatRelaunchRecovery {
                     targets.append(Target(chat: chat, configuration: config, resume: resume, generation: chat.generation))
                 }
             }
-            // At most two starts await provider readiness. Completion of a
-            // ready start releases its slot; live chats are not terminated.
+            // Visible tab first, then most recent use; a tab the owner opens while waiting jumps ahead.
+            // RelaunchStartPolicy.maxConcurrentReadiness starts await provider readiness at once.
+            for target in targets { target.chat.markRelaunchReconnecting() }
+            let byNamespace = Dictionary(targets.map { ($0.configuration.key, $0) }, uniquingKeysWith: { first, _ in first })
+            startQueue = RelaunchStartQueue(
+                items: targets.map { RelaunchStartItem(namespace: $0.configuration.key,
+                    lastUsed: ChatLastRead.get($0.configuration.key) ?? ChatLastRead.get($0.configuration.project)) },
+                selected: ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name))))
             await withTaskGroup(of: Void.self) { group in
-                for (index, target) in targets.enumerated() {
-                    if index >= 2 { await group.next() }
+                var running = 0
+                while true {
+                    if RelaunchStartPolicy.slots(running: running) == 0 { await group.next(); running -= 1; continue }
+                    guard let item = startQueue.next(), let target = byNamespace[item.namespace] else { break }
+                    running += 1
                     group.addTask { await self.run(target, model: model) }
                 }
                 await group.waitForAll()
             }
         }
+    }
+
+    /// A tab that could not reattach shows a plain line and a Reopen button instead of sitting empty.
+    private func showReattachFailure(chat: CommandemChat?, config: ChatTabStartupConfiguration?, reason: String) {
+        guard let chat, let line = RelaunchReattachFailure.line(forSkipReason: reason), !chat.isRunning else { return }
+        let reopen: (() -> Void)? = config.map { config in
+            { [weak chat] in
+                guard let chat, !chat.isRunning else { return }
+                chat.relaunchResume = nil; chat.interruptedNotice = false
+                chat.start(commandemPath: config.path, project: config.project, mode: config.mode, resume: config.resume,
+                           model: config.model, effort: config.effort, agent: config.agent, account: config.account,
+                           workbench: config.workbench, privacyMode: config.privacy, expectedGeneration: chat.generation,
+                           allowResumeContinuation: false, requireExactResume: false)
+            }
+        }
+        chat.showRelaunchReattachFailure(line.text, reopen: reopen)
     }
 
     private func skip(_ tab: LiveChatRelaunchPlan.Observed, reason: String) {
@@ -220,9 +255,13 @@ final class LiveChatRelaunchRecovery {
         let chat = target.chat, config = target.configuration
         guard isCurrent(target, model: model), chat.generation == target.generation,
               chat.canStartMountedNamedAnnounce else {
-            skip(target.resume.observation, reason: "prestart_state_changed"); return
+            skip(target.resume.observation, reason: "prestart_state_changed")
+            showReattachFailure(chat: chat, config: config, reason: "prestart_state_changed"); return
         }
+        // Spawn to provider-ready, logged so the next diagnosis can name slow sessions by size.
+        let spawnedAt = ContinuousClock.now
         config.start(chat, exactResume: target.resume.exactSessionID, expectedGeneration: target.generation)
+        defer { chat.clearRelaunchReconnecting() } // any outcome that set no banner of its own
         defer {
             // Window/quit preservation and explicit Stop own their disposition
             // after cancellation. A late attempt completion must not undo it.
@@ -236,7 +275,8 @@ final class LiveChatRelaunchRecovery {
         let startedGeneration = target.generation &+ 1
         for _ in 0..<150 {
             guard isCurrent(target, model: model), chat.generation == startedGeneration else {
-                skip(target.resume.observation, reason: "started_state_changed"); return
+                skip(target.resume.observation, reason: "started_state_changed")
+                showReattachFailure(chat: chat, config: config, reason: "started_state_changed"); return
             }
             guard chat.isRunning else {
                 chat.showRelaunchInterruption("Automatic recovery could not confirm the exact previous conversation. Reconnect manually; the recovery attempt will not be repeated.")
@@ -244,33 +284,46 @@ final class LiveChatRelaunchRecovery {
                 return
             }
             if chat.canAcceptNamedAnnounce {
+                let elapsed = ContinuousClock.now - spawnedAt
+                let readyMs = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+                chat.clearRelaunchReconnecting()
                 guard chat.exactResumedSessionReady(target.resume.exactSessionID) else {
                     skip(target.resume.observation, reason: "exact_session_not_confirmed")
                     chat.showRelaunchInterruption("The previous live session was not confirmed. No continuation was sent."); return
                 }
-                let mode = ChatAutoContinuePrefs.restartMode
-                let continuationAllowed = mode == "all" || (mode == "current" && ChatStartupHistory.visibleNamespaces(
-                    projects: Set(model.projects.map(\.name))).contains { Data($0.utf8) == Data(config.key.utf8) })
-                let wantsContinuation = target.resume.continueInterruptedTurn && continuationAllowed
-                    && ChatAutoContinuePrefs.isArmed(for: config.project)
+                // Recorded at relaunch admission (midTurn), not guessed now. The policy owns every "never".
+                let interrupted = target.resume.observation.midTurn && target.resume.observation.awaitingDecision != true
+                let enabled = RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
+                let decision = interrupted
+                    ? RelaunchResumePolicy.decide(chat.relaunchResumeFacts(interrupted: true, enabled: enabled)) : .none(.notInterrupted)
                 // Claude hello follows only a bounded refusal peek. It permits
                 // reattachment, not an automatic input before native init.
-                if wantsContinuation, config.agent == "claude", chat.sessionID == nil {
+                if decision == .autoSend, config.agent == "claude", chat.sessionID == nil {
                     skip(target.resume.observation, reason: "native_session_unconfirmed_no_message")
                     chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.")
                     return
                 }
-                let claimed = wantsContinuation ? await journal.claimContinuation(target.resume.observation) : false
+                let claimed = decision == .none(.notInterrupted) ? false
+                    : (decision == .autoSend || decision == .offerContinue
+                        ? await journal.claimContinuation(target.resume.observation) : false)
                 guard isCurrent(target, model: model), chat.generation == startedGeneration else {
-                    skip(target.resume.observation, reason: "started_state_changed"); return
+                    skip(target.resume.observation, reason: "started_state_changed")
+                    showReattachFailure(chat: chat, config: config, reason: "started_state_changed"); return
                 }
-                let continued = claimed && chat.sendRelaunchContinuation(
-                    session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
-                if wantsContinuation && !continued {
+                var continued = false
+                if claimed, decision == .autoSend {
+                    continued = chat.scheduleRelaunchContinuation(
+                        session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
+                    if !continued {
+                        chat.notice = "Session reattached. An automatic continuation could not be started safely; no message was sent."
+                    }
+                } else if claimed, decision == .offerContinue {
+                    chat.offerRelaunchContinue()
+                } else if decision == .autoSend || decision == .offerContinue {
                     chat.notice = "Session reattached. An automatic continuation was already attempted or could not be recorded safely; no message was sent."
                 }
                 chat.controlKey = config.controlKey(checkScopeID: chat.checkScopeID)
-                note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : "exact_session_reattached")")
+                note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : (claimed && decision == .offerContinue ? "mid_turn_continue_offered" : "exact_session_reattached"))\(RelaunchLogFields.readySuffix(milliseconds: readyMs))")
                 return
             }
             do { try await Task.sleep(for: .milliseconds(200)) } catch {
