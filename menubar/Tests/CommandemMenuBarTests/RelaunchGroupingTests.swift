@@ -93,14 +93,14 @@ final class RelaunchGroupingTests: XCTestCase {
         let c = RelaunchConfirmationContent.make(chats: [row("a", .busy(.approval)), row("i1", .idle), row("i2", .idle), row("i3", .idle)])
         XCTAssertEqual(c.title, "A busy chat will stop")
         XCTAssertEqual(c.relaunchButton, "Relaunch, stopping 1 busy chat")
-        XCTAssertTrue(c.document.contains("3 idle chats will restart idle."))
+        XCTAssertTrue(c.document.contains("3 idle chats will reopen when the app restarts."))
         XCTAssertFalse(c.document.contains("Idle ("), "idle chats are one line, not rows")
     }
 
     func testBusyPlusUnknownAndUnknownOnly() {
         let both = RelaunchConfirmationContent.make(chats: [row("a", .busy(.running)), row("b", .busy(.running)),
                                                             row("u", .unknown(.separateHost), label: "Pathem \u{00B7} Gemini")])
-        XCTAssertEqual(both.relaunchButton, "Relaunch, stopping 2 busy and 1 unchecked chats")
+        XCTAssertEqual(both.relaunchButton, "Relaunch, stopping 2 busy chats and 1 unchecked chat")
         XCTAssertTrue(both.document.contains("Could not check (1)\n\u{2022} Pathem, Gemini: runs on a separate host"))
         XCTAssertTrue(both.body.contains("Commandem could not tell whether these are busy."))
         let only = RelaunchConfirmationContent.make(chats: [row("u", .unknown(.separateHost))])
@@ -137,11 +137,37 @@ final class RelaunchGroupingTests: XCTestCase {
     func testFootnoteCountsUncheckedIdleChatsOnlyWhenTheDialogShows() {
         let busy = row("b", .busy(.running))
         let c = RelaunchConfirmationContent.make(chats: [busy, row("i", .idle), row("u1", .idleUnchecked), row("u2", .idleUnchecked)])
-        XCTAssertTrue(c.document.contains("3 idle chats will restart idle."))
+        XCTAssertTrue(c.document.contains("3 idle chats will reopen when the app restarts."))
         XCTAssertTrue(c.document.contains("2 idle chats were not checked for background work."))
         let none = RelaunchConfirmationContent.make(chats: [busy, row("i", .idle)])
         XCTAssertFalse(none.document.contains("not checked"))
         let one = RelaunchConfirmationContent.make(chats: [busy, row("u", .idleUnchecked)])
         XCTAssertTrue(one.document.contains("1 idle chat was not checked for background work."))
+    }
+
+    func testEveryCountIsPluralizedCorrectlyAtOneAndTwo() {
+        func chats(busy: Int, unknown: Int, idle: Int) -> [RelaunchGuardChat] {
+            (0..<busy).map { row("b\($0)", .busy(.running)) } + (0..<unknown).map { row("u\($0)", .unknown(.separateHost)) }
+                + (0..<idle).map { row("i\($0)", .idle) }
+        }
+        for (busy, word) in [(1, "chat"), (2, "chats")] {
+            XCTAssertEqual(RelaunchConfirmationContent.make(chats: chats(busy: busy, unknown: 0, idle: 0)).relaunchButton,
+                           "Relaunch, stopping \(busy) busy \(word)")
+        }
+        for (unknown, word) in [(1, "chat"), (2, "chats")] {
+            XCTAssertEqual(RelaunchConfirmationContent.make(chats: chats(busy: 0, unknown: unknown, idle: 0)).relaunchButton,
+                           "Relaunch, stopping \(unknown) unchecked \(word)")
+        }
+        for (busy, bw) in [(1, "chat"), (2, "chats")] {
+            for (unknown, uw) in [(1, "chat"), (2, "chats")] {
+                XCTAssertEqual(RelaunchConfirmationContent.make(chats: chats(busy: busy, unknown: unknown, idle: 0)).relaunchButton,
+                               "Relaunch, stopping \(busy) busy \(bw) and \(unknown) unchecked \(uw)")
+            }
+        }
+        let one = RelaunchConfirmationContent.make(chats: chats(busy: 1, unknown: 0, idle: 1))
+        XCTAssertTrue(one.document.contains("1 idle chat will reopen when the app restarts."))
+        let two = RelaunchConfirmationContent.make(chats: chats(busy: 1, unknown: 0, idle: 2))
+        XCTAssertTrue(two.document.contains("2 idle chats will reopen when the app restarts."))
+        XCTAssertFalse((one.document + two.document).contains("restart idle"))
     }
 }
