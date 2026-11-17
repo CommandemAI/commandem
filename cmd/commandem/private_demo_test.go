@@ -21,8 +21,8 @@ func privateFixture(t *testing.T) (privatedemo.Config, map[string]string) {
 		t.Fatal(err)
 	}
 	os.Chmod(root, 0o700)
-	c := privatedemo.Config{Root: root, Home: filepath.Join(root, "commandem"), Support: filepath.Join(root, "swift-support"), Codex: filepath.Join(root, "codex"), Claude: filepath.Join(root, "claude"), Workspaces: filepath.Join(root, "workspaces")}
-	for _, d := range []string{c.Home, c.Support, c.Codex, c.Claude, c.Workspaces, filepath.Join(c.Home, "projects"), filepath.Join(c.Home, "groups")} {
+	c := privatedemo.Config{Root: root, Home: filepath.Join(root, "commandem"), Support: filepath.Join(root, "commandem"), Codex: filepath.Join(root, "codex"), Claude: filepath.Join(root, "claude"), Workspaces: filepath.Join(root, "workspaces")}
+	for _, d := range []string{c.Home, c.Codex, c.Claude, c.Workspaces, filepath.Join(c.Home, "projects"), filepath.Join(c.Home, "groups")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}

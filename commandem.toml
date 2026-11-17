@@ -28593,4 +28593,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Second full Go failed10849pass74unchangedskips1journalmethod: prior panic hid adjacent harness receiver retaining startupHOME. Three-line test-only HOME isolation retains ErrTestOrigin/mkdirFatal/positive harness control; ENTIRE journal package now149methodsPASS0skip/fail. One fresh final-tree fullGo and native boundary still required."
     at = "2026-11-17T13:01:15Z"
+
+  [[mission.comment]]
+    text = "Full Go on2dc8b699a passed10952methods with exact74baseline skips. Independent precedence-risk review added actual demo brake/runner-path, unified/split app-harness and git-child override REDs. Narrow harness bindings/closed env forwarding now pass102Go methods(1existingplatformskip) and58Swift methods(0skip/fail); private LiveSnapshot/Guided branches source-reviewed only. Final roadmap union/nativeboundary/admission pending."
+    at = "2026-11-17T13:26:17Z"
 # <<< commandem roadmap <<<
