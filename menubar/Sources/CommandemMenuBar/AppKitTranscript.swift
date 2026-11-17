@@ -786,6 +786,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
             }
             // Unhandled parsed actions need the same bounded refusal as any other unknown link.
             // The shared policy always consumes them, so AppKit never attempts an external open.
+            let route = (textView as? TranscriptTextView)?.linkOpenRoute
+            if let taken = TranscriptLinkRouter.relativeLink(url, openPath: actions?.openFile,
+                                                             flash: actions?.flash ?? route?.flash,
+                                                             projectRoots: route?.ownProjectRoots) { return taken }
             return TranscriptLinkRouter.activate(url, openPath: actions?.openFile,
                 flash: actions?.flash ?? (textView as? TranscriptTextView)?.linkOpenRoute?.flash)
         }
