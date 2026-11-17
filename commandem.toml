@@ -28589,4 +28589,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "First full Go failed:10836pass74unchangedskips13fail. Four test-fixture causes convicted: journal setup crosses new resolver refusal, privacy settings and quota telemetry seeded in lower-priority roots, copied native-hook fixture missing wrapper dependencies. Test-only ports preserve all assertions and the 13 failing methods now pass focused validation. Fresh full Go and native boundary remain required; no admission yet."
     at = "2026-11-17T12:47:44Z"
+
+  [[mission.comment]]
+    text = "Second full Go failed10849pass74unchangedskips1journalmethod: prior panic hid adjacent harness receiver retaining startupHOME. Three-line test-only HOME isolation retains ErrTestOrigin/mkdirFatal/positive harness control; ENTIRE journal package now149methodsPASS0skip/fail. One fresh final-tree fullGo and native boundary still required."
+    at = "2026-11-17T13:01:15Z"
 # <<< commandem roadmap <<<
