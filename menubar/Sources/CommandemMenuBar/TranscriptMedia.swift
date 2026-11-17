@@ -106,13 +106,32 @@ enum TranscriptMedia {
 
     /// Answers that arrive within one window make ONE epoch change, so a chat
     /// with many pictures rebuilds once, not once per picture.
+    nonisolated(unsafe) private static var lastBump: TimeInterval = 0
+    nonisolated(unsafe) private static var firstBump: TimeInterval = 0
+    /// A burst of answers that keeps arriving (the bounded queue spreads a
+    /// long burst over several windows) still publishes once, but never later
+    /// than this after the first answer.
+    static let epochCoalesceCap: TimeInterval = 0.5
+
     private static func bumpEpoch() {
+        let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
+        lastBump = now
         if epochScheduled { lock.unlock(); return }
         epochScheduled = true
+        firstBump = now
         lock.unlock()
+        fireEpochWhenQuiet()
+    }
+
+    private static func fireEpochWhenQuiet() {
         DispatchQueue.main.asyncAfter(deadline: .now() + epochCoalesceWindow) {
-            lock.lock(); epochValue += 1; epochScheduled = false; let v = epochValue; lock.unlock()
+            let now = ProcessInfo.processInfo.systemUptime
+            lock.lock()
+            let quiet = now - lastBump >= epochCoalesceWindow
+            let capped = now - firstBump >= epochCoalesceCap
+            if !quiet && !capped { lock.unlock(); fireEpochWhenQuiet(); return }
+            epochValue += 1; epochScheduled = false; let v = epochValue; lock.unlock()
             Epoch.shared.value = v
         }
     }
@@ -222,8 +241,18 @@ enum TranscriptMedia {
         return source
     }
 
+    /// The background confinement checks and header reads share this queue, so
+    /// a project with hundreds of references never starts hundreds of threads.
+    private static let resolutionQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "commandem.transcript-media.resolution"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = maximumConcurrentResolutions
+        return queue
+    }()
+
     private static func refresh(_ memoKey: String, src: String, root: String) {
-        DispatchQueue.global(qos: .utility).async {
+        resolutionQueue.addOperation {
             let source = resolveUncached(src, root: root)
             lock.lock()
             let changed = resolved[memoKey]?.source != source
@@ -314,6 +343,12 @@ enum TranscriptMedia {
     /// A timed-out file is tried again after this long (a network volume
     /// that was asleep), not remembered as failed for the session.
     static let retryTimedOutAfter: TimeInterval = 30
+    /// At most this many confinement checks and header reads run in the
+    /// background at once (a project with hundreds of references must not start
+    /// hundreds of threads on a slow volume).
+    static let maximumConcurrentResolutions = 4
+    /// A header read that has not answered by now reserves the default box.
+    nonisolated(unsafe) static var headerReadTimeLimit: TimeInterval = 1.0
     /// An image file larger than this is not decoded.
     static let maximumImageBytes = 64 << 20
     /// Width x height. A thumbnail of a large PNG still decodes every pixel,
@@ -906,11 +941,27 @@ enum TranscriptMedia {
         if let hit = headerSizes[file.key] { lock.unlock(); return hit }
         let read = loader.imagePixels
         lock.unlock()
-        guard let size = read(file.url) else { return nil }
+        guard let size = timeLimitedHeaderRead(read, file.url) else { return nil }
         lock.lock()
         headerSizes[file.key] = size
         lock.unlock()
         return size
+    }
+
+    /// The header read on its own thread, waited on for at most
+    /// `headerReadTimeLimit`. A read that hangs (a stalled volume) is
+    /// abandoned: the worker returns at once and the file keeps the reserved
+    /// default box. Nothing is cached for it.
+    private static func timeLimitedHeaderRead(_ read: @escaping (URL) -> NSSize?, _ url: URL) -> NSSize? {
+        final class Box: @unchecked Sendable { var value: NSSize? }
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            box.value = read(url)
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + headerReadTimeLimit) == .success else { return nil }
+        return box.value
     }
 
     /// A file link line: the name is the link, the size follows in meta.
