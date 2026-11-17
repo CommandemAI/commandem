@@ -76,7 +76,7 @@ struct ChatTabStartupConfiguration {
             account: account, resume: CommandemChat.resumeID(agent: tab.agent, pick: state.chatPick,
                 project: tab.project, preferenceKey: sessionKey), workbench: state.chatWorkbench,
             privacy: privacy,
-            autonomy: TestPrefsOverride.defaults.string(forKey: "commandem.chatAutonomy") ?? "guarded",
+            autonomy: ChatAutonomyPrefs.effective(agent: tab.agent, defaults: TestPrefsOverride.defaults),
             elevated: TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowElevated"),
             override: TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowOverride"),
             reload: state.chatReloadNonce, pick: pick)
