@@ -67,6 +67,12 @@ type Event struct {
 	// silently dropping the duplicate rows. Empty/omitted for an event with
 	// no folded duplicates.
 	AlsoIn []string `json:"also_in,omitempty"`
+	// NeedsReview marks an instruction_change the owner should look at and
+	// Accept (an agent run, install or third-party clone wrote it). TrustFile
+	// names the file an untrusted-clone notice offers to mark as the owner's.
+	// Both additive and omitempty; only instruction_change events set them.
+	NeedsReview bool   `json:"needs_review,omitempty"`
+	TrustFile   string `json:"trust_file,omitempty"`
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits TS when zero, unlike
