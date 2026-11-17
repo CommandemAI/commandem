@@ -10,6 +10,25 @@ struct FleetUsageEnvelope: Decodable, Equatable {
     var lanes_at_limit_status: String? = nil
     // Additive JOIN qualification; absent on older binaries means unknown.
     var lanes_at_limit_coverage: String? = nil
+    // Additive: named accounts of one provider signed in as the same account.
+    var same_account: [FleetSameAccount]? = nil
+}
+
+/// Two or more named accounts of one provider whose sign-ins resolve to the same
+/// account (Go compares a hash of a non-secret identifier; the app never sees a
+/// token or the identifier). `owner_step` is the one action that fixes it.
+struct FleetSameAccount: Decodable, Equatable {
+    let provider: String
+    let accounts: [String]
+    let fingerprint: String
+    let owner_step: String
+
+    /// The warning text for one account, or nil when it is not in this group.
+    func notice(for account: String) -> String? {
+        guard accounts.contains(where: { $0.caseInsensitiveCompare(account) == .orderedSame }) else { return nil }
+        let others = accounts.filter { $0.caseInsensitiveCompare(account) != .orderedSame }
+        return "Signed in as the same account as \(others.joined(separator: ", ")). They share one quota, so a second account adds no headroom. \(owner_step)"
+    }
 }
 struct FleetUsageRow: Decodable, Equatable {
     let provider: String
