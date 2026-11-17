@@ -216,6 +216,7 @@ final class DemotionModeIntegrationTests: XCTestCase {
             #!/bin/sh
             export HOME=\(quote(root.path))
             export COMMANDEM_HOME=\(quote(root.appendingPathComponent("state").path))
+            export COMMANDEM_SUPPORT_DIR=\(quote(root.appendingPathComponent("state").path))
             export CODEX_HOME=\(quote(root.appendingPathComponent("codex").path))
             export COMMANDEM_CODEX_BIN=\(quote(vendor.path))
             exec \(quote(cli)) "$@"
