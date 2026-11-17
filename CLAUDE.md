@@ -21,7 +21,7 @@ make install-native            # Go binary for this Mac -> ~/go/bin/commandem
 make install                   # universal Go binary (distribution)
 ./menubar/build.sh release install   # app -> /Applications/Commandem.app
 go build ./... && go vet ./...
-go test -p 4 ./...             # includes test/e2e (builds the real binary)
+make test                     # capped Go suite with private HOME/support, includes e2e
 make swift-test-batch          # ordinary + mandatory snapshot cohorts; merge batches only
 make ci-local                  # the whole server gate, locally
 make snapshots                 # off-screen render of each view
@@ -75,9 +75,10 @@ Finishing work
 - Update the roadmap in the same session (`commandem roadmap <project>`).
 - Paid or real-provider runs need the owner's approval, written criteria
   first, and a small sample before any full run.
-- Tests must never write the real support directory or the real app
-  preferences. Use a temp `HOME` / `COMMANDEM_SUPPORT_DIR` / a throwaway
-  defaults suite.
+- Tests must never read or write the real support directory or the real app
+  preferences. Go test entry points use a private `HOME` and `COMMANDEM_HOME`;
+  individual fixtures may use `COMMANDEM_SUPPORT_DIR` (also honored by Swift).
+  App preference tests use a throwaway defaults suite.
 
 Asking the owner
 - Decide what you can. When a choice is the owner's, offer tappable options
