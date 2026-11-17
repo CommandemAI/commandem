@@ -28621,4 +28621,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner 2026-11-17: an edit made during an interactive chat the owner is directing counts as the owner's edit and stays quiet (Log entry only). Design spec: /tmp/instruction-alert/SPEC.md (tracked files per engine via known account homes, additive fingerprint store with redacted snapshots, stat-only polling at most once a minute within a 25 ms budget, writer attribution order git commit > unattended agent run > dependency install > fresh clone > chat > owner/unknown, attention only for agent runs, dependency installs and fresh clones, secrets redacted and diffs capped)."
     at = "2026-11-17T12:57:55Z"
+
+[[mission]]
+  id = "m-295a9c19"
+  title = "Batch 29 fixes found 2026-11-17: usage hold, relaunch, previews"
+  status = "next"
+  note = "Trigger: owner reports 2026-11-17 (stuck Quantem tab, unresponsive agent switch in every tab, blank 'Set up Claude' tabs after relaunch, RECOVERED CONTEXT chip, snapshot runs reverting real prefs, light renders dark). Evidence: drafts/setup-after-relaunch/DIAGNOSIS.md, drafts/batch29-review/REPORT.md; theme leak convicted by empty-dir vs Midnight control; prefs guard restored the real domain because pgrep inside heavy.sh cannot see the app. Changes in flight on claude-1..9 lanes: quota hold scoped to agent+account+model and never silent; setup notice only for truly empty tabs; chip seed strip; snapshot harness private support dir and report-only prefs guard; review fixes (per-agent autonomy tier, plan-card outcome wording, project-scoped relative links, Local picker honesty, fallback editor scope line). Confidence: diagnoses graded in the drafts; each fix RED first."
+  issue = 0
+
+[[mission]]
+  id = "m-b017f46b"
+  title = "Rename @names automatically when a tab switches agent"
+  status = "next"
+  note = "Owner decision 2026-11-17: a @name containing a provider word is renamed on agent switch (e.g. @quantem-codex-4 -> @quantem-claude-2), old name keeps routing, one notice to the tab and same-project lanes only. Trigger: Quantem tab 5 ran Claude under a codex name. Builder: claude-1 lane, with the rename-notices unit."
+  issue = 0
+
+[[mission]]
+  id = "m-5bbca894"
+  title = "Security before/after attack suite"
+  status = "now"
+  note = "Owner approved 2026-11-17 (zero model spend). agent/claude-7 aa9210f79, 250fc0b63; fixes for side's audit on agent/claude-8-security-suite. On main every attack fails its secure assertion with knownOpen emptied; controls pass. Each security fix by @commandem-side must remove its knownOpen entry and turn the case green. Prereg: drafts/security-experiments/PREREG-DRAFT-1.md."
+  issue = 0
 # <<< commandem roadmap <<<
