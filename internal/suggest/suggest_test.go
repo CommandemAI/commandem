@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
@@ -603,5 +605,35 @@ func TestOptionBlockChipsDirected(t *testing.T) {
 	// a single option is not a choice
 	if OptionBlockChips("```options\nOnly one\n```", 3) != nil {
 		t.Fatal("single-option block should be nil")
+	}
+}
+
+// A generated RECOVERED CONTEXT seed and an automatic operator note are
+// harness text the developer never typed; neither may become a chip.
+func TestCleanPromptDropsGeneratedSeedAndAutomaticNotes(t *testing.T) {
+	seed := reseed.Compose("the retry budget is 3", "", "")
+	if got := cleanPrompt(seed + "add a retry"); got != "add a retry" {
+		t.Fatalf("seed + real prompt = %q, want the real prompt only", got)
+	}
+	if got := cleanPrompt(strings.TrimRight(seed, "\n")); got != "" {
+		t.Fatalf("seed-only turn = %q, want empty", got)
+	}
+	if got := cleanPrompt(seed[:len(seed)/2]); got != "" {
+		t.Fatalf("truncated seed header = %q, want empty", got)
+	}
+	note := continuation.AutomaticEnvelope(continuation.AutomaticOperatorNote, "Please review the attached note")
+	if got := cleanPrompt(note); got != "" {
+		t.Fatalf("automatic operator note = %q, want empty", got)
+	}
+	withSeed := continuation.ComposeAutomaticInput(note, seed)
+	if got := cleanPrompt(withSeed); got != "" {
+		t.Fatalf("automatic note with seed = %q, want empty", got)
+	}
+	if got := cleanContext(seed + "add a retry"); got != "add a retry" {
+		t.Fatalf("cleanContext = %q, want the real turn only", got)
+	}
+	// A user-typed lookalike mid-sentence is untouched.
+	if got := cleanPrompt("explain what a recovered context block is for"); got == "" {
+		t.Fatal("an ordinary prompt must survive")
 	}
 }
