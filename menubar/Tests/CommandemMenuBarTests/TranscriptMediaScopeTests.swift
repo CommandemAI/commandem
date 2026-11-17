@@ -108,7 +108,10 @@ final class TranscriptMediaScopeTests: XCTestCase {
         TranscriptQuickLook.fileSystemProbe = { _ in if Thread.isMainThread { touches.main += 1 } }
         defer { TranscriptQuickLook.fileSystemProbe = nil }
         var shown: [URL] = []
+        var told: [String] = []
         TranscriptQuickLook.present = { shown.append($0) }
+        TranscriptQuickLook.refusal = { told.append($0) }
+        defer { TranscriptQuickLook.refusal = nil }
 
         for file in [inside, link] {
             let (view, window, point) = try mountPicture(file)
@@ -123,5 +126,6 @@ final class TranscriptMediaScopeTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         XCTAssertEqual(shown.map(\.lastPathComponent), ["shot.png"], "the symlink that escapes is refused at the action")
+        XCTAssertEqual(told, [TranscriptQuickLook.refusalMessage], "and the owner is told why, once; the good file says nothing")
     }
 }

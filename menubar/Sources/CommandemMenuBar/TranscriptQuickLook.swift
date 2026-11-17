@@ -21,11 +21,30 @@ enum TranscriptQuickLook {
 
     /// The full check (symlinks, regular file, one name) off the main thread,
     /// then the panel. Nothing is shown for a file that fails it.
+    /// What the owner is told when the full check refuses a file.
+    static let refusalMessage = "Quick Look can't preview this file: it is not a plain file inside the project."
+    /// Test seam: receives the reason instead of a sheet.
+    nonisolated(unsafe) static var refusal: ((String) -> Void)?
+
+    /// One plain line, as a sheet on the view's window (or the seam in tests).
+    @MainActor
+    private static func refuse(owner: AnyObject?) {
+        if let refusal { refusal(refusalMessage); return }
+        guard let window = (owner as? NSView)?.window else { NSSound.beep(); return }
+        let alert = NSAlert()
+        alert.messageText = refusalMessage
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window)
+    }
+
     @MainActor
     static func showConfined(_ url: URL, roots: [String], owner: AnyObject?) {
         guard isLexicallyInside(url, roots: roots) else { return }
         Task.detached(priority: .userInitiated) { [weak owner] in
-            guard let confined = confined(url, roots: roots) else { return }
+            guard let confined = confined(url, roots: roots) else {
+                await MainActor.run { refuse(owner: owner) }
+                return
+            }
             await MainActor.run { show(confined, owner: owner) }
         }
     }
