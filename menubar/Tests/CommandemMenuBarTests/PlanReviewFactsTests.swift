@@ -108,6 +108,20 @@ final class PlanReviewFactsTests: XCTestCase {
         }
     }
 
+    // plan_execution_record.go:81 prints "execute failed: <err>" for a run that
+    // executed and failed, and for one that never started (worktree creation,
+    // recording the worktree). Only the first may say the run ran.
+    func testRanAndFailedIsDistinctFromCouldNotStart() {
+        let ran = PlanRefusal.explain("commandem: execute failed: exit status 1")
+        XCTAssertTrue(ran.sentence.hasPrefix("The run started but failed"), ran.sentence)
+        XCTAssertTrue(ran.known)
+        let noTree = PlanRefusal.explain("commandem: execute failed: isolated worktree: git worktree add: exit 128")
+        XCTAssertTrue(noTree.sentence.contains("isolated branch could not be created"), noTree.sentence)
+        let unrecorded = PlanRefusal.explain("commandem: execute failed: record worktree before execution: disk full")
+        XCTAssertTrue(unrecorded.sentence.hasPrefix("Could not start"), unrecorded.sentence)
+        XCTAssertFalse(unrecorded.sentence.contains("started but failed"))
+    }
+
     func testWorktreeSuccessLineIsNeverShownAsAFailure() {
         let ok = PlanRefusal.explain("commandem: executing in isolated worktree /tmp/wt (branch agent/x)")
         XCTAssertFalse(ok.known)

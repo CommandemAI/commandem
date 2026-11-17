@@ -38,8 +38,21 @@ final class AgentPlanCardTests: XCTestCase {
     }
 
     // Return in the pane's "Ask the agent to..." field must never approve a
-    // run that writes files.
-    func testApproveIsNotTheDefaultAction() {
-        XCTAssertNil(AgentPlanCard.approveShortcut)
+    // run that writes files. Read the real source: no keyboard shortcut at all
+    // may be attached to the card's buttons.
+    func testApproveButtonHasNoKeyboardShortcut() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar/AgentPlanCard.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(src.contains(".keyboardShortcut("), "a shortcut on the approve button lets Return approve a write run")
+        XCTAssertFalse(src.contains("defaultAction"))
+    }
+
+    // Approve runs in the foreground (verbs.go approve), so an accepted
+    // approval means the run already finished, never "started".
+    func testApprovedLineDoesNotSayTheRunStarted() {
+        let line = AgentPlanCard.approvedText
+        XCTAssertFalse(line.lowercased().contains("started"), line)
+        XCTAssertTrue(line.contains("finished"), line)
     }
 }

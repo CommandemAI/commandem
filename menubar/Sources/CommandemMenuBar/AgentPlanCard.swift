@@ -75,9 +75,6 @@ struct AgentPlanCard: View, Equatable {
     /// Widest the card grows; wider panes leave the rest empty.
     static let maxWidth: CGFloat = 640
     static let titleCap = 140
-    /// Approving starts a run with write permission, so it is never the
-    /// default (Return) action of the window.
-    static let approveShortcut: KeyboardShortcut? = nil
     /// Lines of plan shown while collapsed.
     static let previewLines = 12
     /// Most plan text laid out when expanded (the Go side already caps what
@@ -132,10 +129,12 @@ struct AgentPlanCard: View, Equatable {
     /// A decided card collapses to one line and offers no actions, so an
     /// approved or discarded plan cannot be acted on twice.
     var decidedLine: String? {
-        if approval?.completed == true { return "Approved. The run started; review it when it finishes." }
+        if approval?.completed == true { return Self.approvedText }
         if discardOutcome == Self.discardedText { return "Discarded. Nothing executed; the request and plan are kept." }
         return nil
     }
+    // Approve runs in the foreground, so an accepted approval means the run finished.
+    static let approvedText = "Approved and finished. Review the result on the isolated branch."
     static let discardedText = "Discarded. Nothing executed; the request and plan are kept."
 
     var body: some View {
@@ -230,7 +229,6 @@ struct AgentPlanCard: View, Equatable {
                 // Primary action: prominent style, but not the Return key.
                 Button("Approve & Execute", action: onApprove)
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(Self.approveShortcut)
                     .disabled(!approval.canApprove || approval.busy || !hasPlan)
             }
             if let onEdit, let plan, hasPlan {
