@@ -11,6 +11,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/instructions"
+	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/project"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -282,4 +283,42 @@ func instructionRuns() []instructions.RunEvidence {
 			Start: r.StartedAt, End: r.EndedAt, Unattended: r.Unattended})
 	}
 	return out
+}
+
+// instructionPoller is the process-wide, gap-throttled pass shared by every
+// stream connection (spec: stat-only polling, at most once a minute).
+var instructionPoller = &instructions.Poller{Gap: instructions.DefaultPollGap, Run: runInstructionPass}
+
+// kickInstructionPoll is called once per stream tick. It never blocks the tick:
+// the pass runs in its own goroutine and the poller drops a tick that arrives
+// inside the gap or while a pass is still running.
+func kickInstructionPoll() {
+	if os.Getenv("COMMANDEM_NO_INSTRUCTION_POLL") == "1" {
+		return
+	}
+	go instructionPoller.Tick(time.Now())
+}
+
+// runInstructionPass records outside edits to instruction files for every
+// registered project. A pass slower than the 25 ms budget logs a timing line
+// and does not shorten the gap.
+func runInstructionPass() {
+	paths := instructions.DefaultPaths()
+	if paths.Store == "" {
+		return
+	}
+	start := time.Now()
+	targets, code := instructionTargets("")
+	if code != 0 {
+		return
+	}
+	env := instructions.Env{Paths: paths, Now: start, Origin: instructions.OriginPoll, Runs: instructionRuns(), Apply: true}
+	res, err := instructions.Check(env, targets)
+	if err != nil {
+		log.Debugf("instructions: pass failed: %v", err)
+		return
+	}
+	if d := time.Since(start); d > 25*time.Millisecond {
+		log.Debugf("instructions: pass took %v (%d statted, %d hashed, %d events)", d, res.Statted, res.Hashed, len(res.Events))
+	}
 }
