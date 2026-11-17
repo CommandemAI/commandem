@@ -311,6 +311,8 @@ struct SettingsWindowView: View {
     private var detachUnattendedOnQuit = true
     @AppStorage(ChatLifecyclePrefs.sendAtResetKey)
     private var sendAtReset = true
+    @AppStorage(ChatLifecyclePrefs.modelLimitFallbackKey)
+    private var modelLimitFallback = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "off"
@@ -576,6 +578,14 @@ struct SettingsWindowView: View {
                 Text(sendAtReset
                     ? "Messages sent during a limit are held and delivered automatically when the window resets -- across as many 5-hour windows as it takes. The hold banner can still change this for one episode."
                     : "Messages sent during a limit stay queued until you press Send after the reset.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Switch model automatically when one model's limit is reached", isOn: $modelLimitFallback)
+                    .accessibilityHint("When a single model such as Fable is out of allowance, resend the turn once on the next model down.")
+                Text(modelLimitFallback
+                    ? "When one model hits its own limit, the same message is resent once on the next model down (Fable, Opus, Sonnet, Haiku) and the chat says so. Account-wide usage limits still hold your messages instead."
+                    : "When one model hits its own limit, the chat shows a banner and you choose the model to retry on.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1251,6 +1261,7 @@ struct SettingsWindowView: View {
         // Graceful pause/resume across quit/relaunch (mission m-1066c30f).
         ChatLifecyclePrefs.pauseOnQuitKey, ChatLifecyclePrefs.resumeUnsentKey,
         ChatLifecyclePrefs.detachUnattendedKey, ChatLifecyclePrefs.sendAtResetKey,
+        ChatLifecyclePrefs.modelLimitFallbackKey,
     ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
