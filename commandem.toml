@@ -28501,6 +28501,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-18: make beta-package builds, packages and verifies a Developer ID signed, hardened-runtime app with the embedded universal CLI (16 checks pass; spctl rejects as Unnotarized, expected). Landed e4ace5a43 and d514a1be3. Waiting on owner approval for notarization submit, the Sparkle EdDSA key and the public downloads repo."
     at = "2026-11-18T16:49:40Z"
 
+  [[mission.comment]]
+    text = "2026-11-18: first real notarization ACCEPTED (submission 924b41b7), stapled, stapler validate OK, spctl 'accepted, source=Notarized Developer ID'. Built from 92e774747 with the new Commandem Sparkle key (keychain account commandem) and a placeholder feed URL, so this artifact is a path proof, not a release. Remaining: owner approval for the public downloads repo, then a build with the real feed URL."
+    at = "2026-11-18T17:40:46Z"
+
 [[mission]]
   id = "m-5ea429a1"
   title = "Reuse unchanged named-announce records between watcher ticks"
