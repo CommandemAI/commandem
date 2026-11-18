@@ -48,6 +48,7 @@ func TestPermGateTerminalRetiresPresentedConfirm(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			state := t.TempDir()
 			t.Setenv("COMMANDEM_HOME", state)
+			t.Setenv("COMMANDEM_CHAT_PREFERENCE_KEY", "synthetic-project:tab:2")
 			const id = "synthetic-terminal-retirement"
 			var mu sync.Mutex
 			var events []ChatEvent
@@ -118,7 +119,7 @@ func TestPermGateTerminalRetiresPresentedConfirm(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("delivery: no real confirm")
 			}
-			if entry, ok, err := approvals.Get(id); err != nil || !ok || entry.Socket != g.sock {
+			if entry, ok, err := approvals.Get(id); err != nil || !ok || entry.Socket != g.sock || entry.PreferenceKey != "synthetic-project:tab:2" {
 				t.Fatalf("delivery: real pending registry missing: ok=%v err=%v", ok, err)
 			}
 			if mode == "resolved_deny_control" {
