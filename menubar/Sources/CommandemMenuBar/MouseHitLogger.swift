@@ -76,8 +76,10 @@ enum MouseHitLogger {
         }
         RunLoop.main.add(timer, forMode: .default)
         heartbeat = timer
+        MenuTrackingObserver.install()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
             MainActor.assumeIsolated {
+                HoverCardPolicy.hideAll()
                 guard let window = event.window else { return }
                 let hit = window.contentView?.superview?.hitTest(event.locationInWindow)
                 let chain = describe(hit)
