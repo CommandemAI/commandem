@@ -27725,6 +27725,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
   estimate = "S"
 
+  [[mission.comment]]
+    text = "2026-11-18: make beta-tree builds a fresh single-commit export by the noreply identity (7,047 files, 72 MB, 1,205 withheld) via release_public.py + release/public-tree.allow; go build/vet, redact --check, allow-list closure and Swift build pass in the export; 16/16 tests, seen red with rules misordered. Not run: go test in the export, native app tests. Private-by-default list awaits the owner."
+    at = "2026-11-18T17:11:24Z"
+
 [[mission]]
   id = "m-420178af"
   title = "Beta: correct README and docs claims about capture and unattended defaults"
