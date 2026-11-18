@@ -408,7 +408,7 @@ struct SidebarProfileFooter: View {
             model.pendingWindowCommand = "inbox"
         case .relaunch:
             // The one relaunch entry point; any confirmation lives there.
-            AppUpdateWatch.relaunch()
+            AppUpdateWatch.relaunch(requester: .button)
         case .setPrivacy(let raw):
             guard let mode = PrivacyMode(rawValue: raw) else { return }
             let agent = ChatAgentPrefs.globalAgent

@@ -24,6 +24,11 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
         var samples = 0
         var mutateOnSample: CommandemChat?
         var unknownCounts = false
+        var launchResult = false
+        var preflightFailure: RelaunchFailure?
+        var failures: [(RelaunchFailure, Bool)] = []
+        var retries: [@MainActor () -> Void] = []
+        var restarts = 0
         var realParent: NSWindow?
         var presentationVisible: Bool? = false
         var forwarded = 0
@@ -56,14 +61,16 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
                 if let parent = self.realParent {
                     AppUpdateWatch.presentRelaunchConfirmation(chats: rows, parent: parent, completion: done)
                 }
-            }, launch: { self.launches += 1; return false }, log: { self.logs.append($0) },
+            }, launch: { self.launches += 1; return self.launchResult }, log: { self.logs.append($0) },
             refuse: { self.refusals.append($0) }, pendingTimeout: timeout,
             isPresented: { self.presentationVisible ?? AppUpdateWatch.isRelaunchConfirmationPresented }, bringForward: {
                 self.forwarded += 1
                 if self.realParent != nil {
                     self.nativeForwardResults.append(AppUpdateWatch.bringRelaunchConfirmationForward())
                 }
-            })
+            }, preflight: { self.preflightFailure },
+            failed: { failure, stopped, retry in self.failures.append((failure, stopped)); self.retries.append(retry) },
+            restartChats: { self.restarts += 1 })
         }
         func answer(_ accepted: Bool) {
             let callbacks = answers; answers.removeAll()
@@ -209,6 +216,84 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
             XCTAssertEqual(fixture.refusals, [])
             _ = chat // admitted: the relaunch itself then stops the idle proxy, as for any admitted relaunch
         }
+    }
+
+    /// A refused relaunch must leave every chat running: the helper's preconditions are checked before anything
+    /// is stopped, one plain notice names the reason, and Retry runs the relaunch again.
+    func testPreflightRefusalLeavesEveryChatRunningAndShowsOneNotice() async throws {
+        try await withFixture { fixture in
+            let chat = try fixture.chat(busy: false, live: true)
+            fixture.preflightFailure = RelaunchFailure(code: "installed_bundle_unreadable", reason: "fixture reason")
+            AppUpdateWatch.relaunch(requester: .button)
+            let noticed = await wait { fixture.failures.count == 1 }
+            XCTAssertTrue(noticed, "one plain notice with the reason")
+            XCTAssertEqual(fixture.failures.first?.0.reason, "fixture reason")
+            XCTAssertEqual(fixture.failures.first?.1, false, "no chat was stopped")
+            XCTAssertEqual(fixture.launches, 0, "the helper is never launched")
+            XCTAssertTrue(chat.isRunning, "SEMANTIC_RED: a refused relaunch must not stop any chat")
+            XCTAssertFalse(RelaunchProgress.shared.inProgress)
+            // Retry runs the relaunch again, now that nothing blocks it.
+            fixture.preflightFailure = nil
+            fixture.retries.first?()
+            let launched = await wait { fixture.launches == 1 }
+            XCTAssertTrue(launched)
+        }
+    }
+
+    func testRequesterAndRefusalReasonAreLogged() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.preflightFailure = RelaunchFailure(code: "not_an_app_bundle", reason: "fixture reason")
+            AppUpdateWatch.relaunch(requester: .autoUpdate)
+            _ = await wait { fixture.failures.count == 1 }
+            XCTAssertTrue(fixture.logs.contains { $0.contains("requested by auto-update") }, "\(fixture.logs)")
+            XCTAssertTrue(fixture.logs.contains { $0.contains("not_an_app_bundle") }, "\(fixture.logs)")
+        }
+    }
+
+    func testHelperFailureAfterChatsStoppedIsLoggedWithReasonAndShownWithRetry() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.launchResult = false
+            AppUpdateWatch.relaunch(requester: .button)
+            let noticed = await wait { fixture.failures.count == 1 }
+            XCTAssertTrue(noticed)
+            XCTAssertEqual(fixture.failures.first?.1, true, "chats were stopped, and the notice says so")
+            XCTAssertEqual(fixture.restarts, 1, "the chats this attempt stopped are reopened once")
+            XCTAssertTrue(fixture.logs.contains { $0.contains("refused or failed") && $0.contains("helper_launch_failed") }, "\(fixture.logs)")
+        }
+    }
+
+    func testPreflightWordsAndCodes() {
+        let date = Date()
+        XCTAssertNil(RelaunchPreflight.evaluate(bundlePath: "/Applications/Commandem.app", installedBuildDate: date, helperPreparable: true))
+        XCTAssertEqual(RelaunchPreflight.evaluate(bundlePath: "/x/.build/debug", installedBuildDate: date, helperPreparable: true)?.code, "not_an_app_bundle")
+        XCTAssertEqual(RelaunchPreflight.evaluate(bundlePath: "/Applications/Commandem.app", installedBuildDate: nil, helperPreparable: true)?.code, "installed_bundle_unreadable")
+        XCTAssertEqual(RelaunchPreflight.evaluate(bundlePath: "/Applications/Commandem.app", installedBuildDate: date, helperPreparable: false)?.code, "helper_unavailable")
+        for failure in ["/x/.build/debug"].compactMap({ RelaunchPreflight.evaluate(bundlePath: $0, installedBuildDate: date, helperPreparable: true) }) {
+            XCTAssertFalse(failure.reason.contains("\u{2014}"))
+            XCTAssertFalse(failure.reason.contains("_"), "plain words, no code names")
+        }
+    }
+
+    // MARK: Test isolation of the relaunch log
+
+    func testUnderTestsWithoutAnOverrideTheLogIsAPrivateTempFileNotTheRealSupportDir() {
+        let real = URL(fileURLWithPath: "/Users/owner/Library/Application Support/commandem", isDirectory: true)
+        let url = AppUpdateWatch.noteLogURL(environment: [:], underTests: true, realSupport: real)
+        XCTAssertFalse(url.path.hasPrefix(real.path), "tests must never resolve the real support dir: \(url.path)")
+        XCTAssertEqual(url.lastPathComponent, "update_watch.log")
+        XCTAssertTrue(url.path.hasPrefix(FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path)
+                      || url.path.hasPrefix(FileManager.default.temporaryDirectory.path), url.path)
+    }
+
+    func testAnExplicitSupportOverrideAndANormalLaunchAreHonored() {
+        let chosen = URL(fileURLWithPath: "/tmp/chosen-support", isDirectory: true)
+        XCTAssertEqual(AppUpdateWatch.noteLogURL(environment: ["COMMANDEM_SUPPORT_DIR": "/tmp/chosen-support"],
+                                                 underTests: true, realSupport: chosen).path, "/tmp/chosen-support/update_watch.log")
+        let real = URL(fileURLWithPath: "/Users/owner/Library/Application Support/commandem", isDirectory: true)
+        XCTAssertEqual(AppUpdateWatch.noteLogURL(environment: [:], underTests: false, realSupport: real).path,
+                       real.appendingPathComponent("update_watch.log").path)
     }
 
     private func withOwnedParent(_ body: (NSWindow) async throws -> Void) async throws {

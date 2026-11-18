@@ -1041,7 +1041,7 @@ struct NotificationCenterView: View {
 
     private func relaunch(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "relaunch")
-        AppUpdateWatch.relaunch()
+        AppUpdateWatch.relaunch(requester: .button)
     }
 
     private func dismissSystem(_ it: NotifItem) {
