@@ -55,34 +55,130 @@ enum ApprovalAttention {
     }
 }
 
-/// A request that waited for an answer, expired, and never ran. Content-free:
-/// the timeout line names no command, so neither does this.
-struct ExpiredApproval: Identifiable, Equatable {
+/// A request that waited for an answer, expired, and never ran. The preview is
+/// the Go gate's redacted 80-character first line, absent for incognito.
+struct ExpiredApproval: Identifiable, Equatable, Codable {
     let id: String
     let project: String
     let waited: String
     let at: Date
+    /// The chat tab's identity (navigation hint only). Optional: older rows lack it.
+    var preferenceKey: String? = nil
+    var preview: String? = nil
 
-    var summary: String { "Waited \(waited) for your answer; not run" }
+    var summary: String {
+        let base = "Waited \(waited) for your answer; not run"
+        guard let preview, !preview.isEmpty else { return base }
+        return base + ": " + preview
+    }
 }
 
-/// Recent expired approvals for the Inbox. In memory, bounded, newest first.
+extension ApprovalAttention {
+    /// The preview an expired row may keep: only for a standard-privacy chat,
+    /// re-bounded here so a stored row never exceeds the notification limit.
+    static func expiredPreview(_ toolInput: String?, privacy: PrivacyMode) -> String? {
+        guard privacy == .standard, let toolInput else { return nil }
+        return boundedPreview(toolInput)
+    }
+}
+
+/// Resolves a preference_key to a local tab id, only inside one project's own
+/// pane. A key from another project, or for a closed tab, resolves to nil and
+/// the caller falls back to the project's chat.
+enum ChatTabRouting {
+    static func localTabID(preferenceKey: String?, namespaces: [(id: Int, namespace: String)]) -> Int? {
+        guard let key = preferenceKey, !key.isEmpty else { return nil }
+        return namespaces.first { Data($0.namespace.utf8) == Data(key.utf8) }?.id
+    }
+
+    /// Selects the exact chat tab of `project` when `preferenceKey` still names
+    /// one of its open chat tabs; always lands on the project's chat otherwise.
+    @MainActor
+    static func open(project: String, preferenceKey: String?, model: CommandemModel?) {
+        guard let model else { return }
+        NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: project), model: model)
+        guard model.projects.contains(where: { $0.name == project }) else { return }
+        let pane = ChatRegistry.shared.viewState(for: project).prefKey
+        let state = ChatTabStore.state(for: pane)
+        let spaces = state.ids.filter { id in !(state.fileTabs ?? []).contains { $0.id == id } }.map {
+            (id: $0, namespace: ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane))
+        }
+        if let id = localTabID(preferenceKey: preferenceKey, namespaces: spaces) {
+            ChatTabStore.select(id, in: pane)
+        }
+    }
+}
+
+/// Recent expired approvals for the Inbox. Newest first, bounded by count and
+/// bytes, persisted atomically in the support directory so a relaunch keeps
+/// them. Written only when a row is recorded or dismissed, never per message.
 @MainActor
 final class ExpiredApprovalLedger: ObservableObject {
-    static let shared = ExpiredApprovalLedger()
+    static let shared = ExpiredApprovalLedger(
+        fileURL: CommandemSupportDir.resolved.appendingPathComponent("expired-approvals.json"))
     static let capacity = 20
+    static let maxBytes = 16 * 1024
+    static let schema = 1
     @Published private(set) var items: [ExpiredApproval] = []
+    /// nil keeps the ledger in memory only (snapshots, tests that do not persist).
+    var fileURL: URL?
 
-    /// Records one expired request. The id dedupes a repeated delivery of the same line.
+    private struct Disk: Codable { var v: Int; var items: [ExpiredApproval] }
+
+    init(fileURL: URL? = nil) {
+        self.fileURL = fileURL
+        load()
+    }
+
+    /// Records one expired request. The confirm id dedupes a repeated delivery.
     @discardableResult
-    func record(project: String, waited: String, at: Date = Date(), id: String? = nil) -> Bool {
+    func record(project: String, waited: String, at: Date = Date(), id: String? = nil,
+                preferenceKey: String? = nil, preview: String? = nil) -> Bool {
         let key = id ?? "\(project)|\(waited)|\(Int(at.timeIntervalSince1970))"
         guard !items.contains(where: { $0.id == key }) else { return false }
-        items.insert(ExpiredApproval(id: key, project: project, waited: waited, at: at), at: 0)
-        if items.count > Self.capacity { items.removeLast(items.count - Self.capacity) }
+        items.insert(ExpiredApproval(id: key, project: project, waited: waited, at: at,
+                                     preferenceKey: preferenceKey, preview: preview), at: 0)
+        trim()
+        save()
         return true
     }
 
-    func dismiss(_ id: String) { items.removeAll { $0.id == id } }
-    func removeAll() { items = [] }
+    func dismiss(_ id: String) { items.removeAll { $0.id == id }; save() }
+    func removeAll() { items = []; save() }
+
+    private func encoded() -> Data? {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .secondsSince1970
+        return try? enc.encode(Disk(v: Self.schema, items: items))
+    }
+
+    /// Oldest drop first until both the count and the byte cap hold.
+    private func trim() {
+        if items.count > Self.capacity { items.removeLast(items.count - Self.capacity) }
+        while items.count > 1, (encoded()?.count ?? 0) > Self.maxBytes { items.removeLast() }
+    }
+
+    private func load() {
+        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .secondsSince1970
+        guard let disk = try? dec.decode(Disk.self, from: data) else {
+            // Corrupt: quarantine, read as empty, never overwrite in place.
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("corrupt"))
+            try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt"))
+            return
+        }
+        // A newer schema is left alone: items load, but this writer must not rewrite it.
+        if disk.v > Self.schema { fileURL = nil }
+        items = disk.items
+        trim()
+    }
+
+    private func save() {
+        guard let url = fileURL, let data = encoded() else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
 }
