@@ -51,8 +51,12 @@ func testLocalFilter(t *testing.T, name string) {
 	if err != nil {
 		// The no-child policy cannot run this owner's required clean driver.
 		// Keep the original fidelity assertions for a successful in-process path.
-		cause := fmt.Sprintf("git update-index requires the clean filter %q to start another process;", name)
-		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, cause)
+		causes := []string{fmt.Sprintf("git update-index requires the clean filter %q to start another process;", name)}
+		if name == "lfs" {
+			// The LFS helper can first be needed while staging or refreshing.
+			causes = append(causes, `git add requires the clean filter "lfs" to start another process;`)
+		}
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, causes...)
 		return
 	}
 	if got := g(t, f.repo, "rev-parse", res.Tip+":secret.sec"); got != baseSecret {
