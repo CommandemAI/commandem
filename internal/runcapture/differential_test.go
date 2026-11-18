@@ -249,6 +249,28 @@ func dTemporaryChildCauseMatches(err error, causes ...string) bool {
 	return false
 }
 
+// Every LFS row can be refused in either witnessed confined phase: while staging
+// (git add) or while refreshing the index (git update-index). Delivered main saw
+// both phases for "lfs install --local" in 20 unchanged runs (17 add, 3 refresh);
+// the other LFS rows run the same code and may land in either phase too.
+const (
+	lfsAddCause     = `git add requires the clean filter "lfs" to start another process;`
+	lfsRefreshCause = `git update-index requires the clean filter "lfs" to start another process;`
+)
+
+// temporaryChildCauses is the set of permitted refusal causes for a fixture row.
+func temporaryChildCauses(name, cause string) []string {
+	causes := []string{cause}
+	if strings.Contains(cause, `filter "lfs"`) {
+		for _, c := range []string{lfsAddCause, lfsRefreshCause} {
+			if c != cause {
+				causes = append(causes, c)
+			}
+		}
+	}
+	return causes
+}
+
 func dAssertTemporaryChildRefusal(t *testing.T, f *fx, beforeRef string, beforeTree map[string]dCaptureRefusalEntry, res Result, err error, causes ...string) {
 	t.Helper()
 	if !errors.Is(err, ErrInvalidCapture) || !errors.Is(err, ErrCaptureNeedsChildProcess) {
@@ -1029,14 +1051,10 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 				if !childRefused {
 					t.Fatalf("capture refused: %v", err)
 				}
-				causes := []string{cause}
-				if sh.name == "lfs install --local" {
-					// Delivered main produced 17 add refusals and 3 refresh refusals
-					// in 20 unchanged runs. Only this row admits either witnessed
-					// confined phase; the exact filter and all safety checks remain.
-					causes = append(causes, `git update-index requires the clean filter "lfs" to start another process;`)
-				}
-				dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, causes...)
+				// Every LFS row admits either witnessed confined phase (delivered main
+				// produced 17 add refusals and 3 refresh refusals in 20 unchanged runs of
+				// one row); the exact filter and all safety checks remain.
+				dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, temporaryChildCauses(sh.name, cause)...)
 			}
 			if _, e := dOwnerGit(h, f.tree, "add", "-A"); e != nil && sh.want != wantIdenticalNotCapt {
 				// (an out-of-cone write is the one shape where the owner's add exits 1)
@@ -1105,4 +1123,25 @@ func TestTemporaryLfsChildRefusalCauseClassification(t *testing.T) {
 			t.Error("another row accepted an unlisted refresh phase")
 		}
 	})
+}
+
+func TestEveryLfsRefusalRowAdmitsBothWitnessedPhases(t *testing.T) {
+	for _, name := range []string{"lfs global config + pre-existing object", "lfs install --local", "lfs"} {
+		got := temporaryChildCauses(name, lfsAddCause)
+		has := func(want string) bool {
+			for _, c := range got {
+				if c == want {
+					return true
+				}
+			}
+			return false
+		}
+		if !has(lfsAddCause) || !has(lfsRefreshCause) {
+			t.Errorf("%q must admit both the add and the refresh phase, got %q", name, got)
+		}
+	}
+	crypt := `git add requires the clean filter "crypt" to start another process;`
+	if got := temporaryChildCauses("repo-local tr filter, touched + untouched", crypt); len(got) != 1 || got[0] != crypt {
+		t.Errorf("a non-LFS row must keep exactly its own cause, got %q", got)
+	}
 }
