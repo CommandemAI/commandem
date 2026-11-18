@@ -35,9 +35,17 @@ func keychainPaths(home string) (keychain, password string) {
 	return
 }
 
+// securityObserver, when set by a test, sees every security invocation (the
+// HOME it runs under and its arguments) before it runs. Production leaves it
+// nil.
+var securityObserver func(home string, args []string)
+
 // runSecurity runs the macOS security tool against the managed home only: HOME
 // is the account's home, so the tool can never reach the owner's keychain.
 func runSecurity(home string, args ...string) error {
+	if securityObserver != nil {
+		securityObserver(home, args)
+	}
 	cmd := exec.Command(securityTool, args...)
 	cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
 	if out, err := cmd.CombinedOutput(); err != nil {
