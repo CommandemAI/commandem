@@ -2315,6 +2315,10 @@ enum LiveSnapshot {
             let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
             let originalToolbarStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
 
+            // Owner preference for demos and captures: Midnight (throwaway
+            // harness defaults domain; the real preferences are never touched).
+            HarnessPrefs.store.set("midnight", forKey: ThemePrefs.presetKey)
+            HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
             await settle(2.6) // window up + first stream snapshot loaded
 
             // Wait (bounded) for the stream's first snapshot. Every fixed settle
@@ -3077,6 +3081,61 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "approvals"
             await settle(1.0)
             capture("live-09b-needsyou-approvals")
+
+            // Inbox with a LIVE approval card plus EXPIRED rows (4d9cd7713,
+            // 24ce7cedc): the empty-state capture above proves nothing about
+            // either. Fixture rows only; the ledger stays in memory so the
+            // fixture support dir is not written.
+            let priorApprovals = model.pendingApprovals
+            let priorLedgerFile = ExpiredApprovalLedger.shared.fileURL
+            let priorLedgerRows = ExpiredApprovalLedger.shared.items
+            ExpiredApprovalLedger.shared.fileURL = nil
+            ExpiredApprovalLedger.shared.removeAll()
+            ExpiredApprovalLedger.shared.record(project: "Fixture web", waited: "10 min",
+                at: Date().addingTimeInterval(-1800), id: "live-exp-1",
+                preferenceKey: "fixture-pane/1", preview: "npm run lint --fix")
+            ExpiredApprovalLedger.shared.record(project: "Fixture api", waited: "25 min",
+                at: Date().addingTimeInterval(-5400), id: "live-exp-2")
+            model.pendingApprovals = [
+                ApprovalItem(id: "live-ap-1", project: "Fixture api", tool: "Bash",
+                             preview: "go test ./internal/...", pattern: "go test *", kind: "gate")]
+            await settle(1.0)
+            capture("live-09b2-inbox-live-card-and-expired-rows")
+            model.pendingApprovals = priorApprovals
+            ExpiredApprovalLedger.shared.removeAll()
+            for row in priorLedgerRows.reversed() {
+                ExpiredApprovalLedger.shared.record(project: row.project, waited: row.waited, at: row.at,
+                    id: row.id, preferenceKey: row.preferenceKey, preview: row.preview)
+            }
+            ExpiredApprovalLedger.shared.fileURL = priorLedgerFile
+
+            // Hover cards vs menus (fe4897304): with a sidebar card and a tab
+            // card showing in the assembled app, a menu beginning must hide
+            // both, and the card level must sit below menu windows.
+            MenuTrackingObserver.install(logging: false)
+            HoverCardPolicy.clearSuppression()
+            if let main = mainWindow() {
+                let anchor = NSPoint(x: main.frame.minX + 140, y: main.frame.maxY - 160)
+                ChatTabHoverCardController.shared.show(
+                    ChatTabHoverSnapshot(project: "Fixture", agentLabel: "Claude", modelLabel: "Fixture model",
+                                         effortLabel: "medium", stateLabel: "idle"),
+                    owner: UUID(), near: anchor)
+                await settle(0.5)
+                capture("live-09b3-tab-hover-card-shown")
+                let level = ChatTabHoverCardController.shared.debugPanel?.level.rawValue ?? Int.max
+                let shown = ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false
+                NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification,
+                                                object: NSMenu(title: "live-fixture"))
+                let hidden = !(ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false)
+                log("hover-vs-menu: shown=\(shown) level=\(level) menuLevel=\(NSWindow.Level.popUpMenu.rawValue) hiddenAtMenuBegin=\(hidden)")
+                if !(shown && level < NSWindow.Level.popUpMenu.rawValue && hidden) {
+                    log("FAIL hover card must show below menu level and hide when a menu begins")
+                    exit(1)
+                }
+                NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification,
+                                                object: NSMenu(title: "live-fixture"))
+                HoverCardPolicy.clearSuppression()
+            }
 
             // Discover / Review & Merge / Git rollup / Directives / Activity /
             // Matrix are main-window SUPER-PANES (WorkPane), no longer sheets:
