@@ -37,7 +37,7 @@ Status & observation:
   digest                 Weekly work summary across registered projects (workbenches hidden by default).
   gate                   Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.
   gitguard               Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.
-  history                Tail polaris's check transition log (history.jsonl).
+  history                Tail Commandem's check transition log (history.jsonl).
   inbox                  Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).
   journal                Read content-free journal facts. Writes are not enabled pending privacy audit release. Not tamper proof; ordinary startup migration may occur.
   limits                 Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.
@@ -49,7 +49,7 @@ Status & observation:
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
   privacy                Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.
-  projects               List all projects in polaris's registry.
+  projects               List all projects in Commandem's registry.
   replay                 Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.
   repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
@@ -142,11 +142,11 @@ Agent runtime:
 
 Registry & hygiene:
   acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
-  add                    Add a project to polaris's central registry from its commandem.toml.
+  add                    Add a project to Commandem's central registry from its commandem.toml.
   adopt                  Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
-  brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
+  brief                  Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
   doctor                 Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
@@ -155,7 +155,7 @@ Registry & hygiene:
   init                   Scaffold a commandem.toml manifest in the current dir.
   instructions           Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).
   manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
-  migrate                Import beacon's project registry into polaris's.
+  migrate                Import beacon's project registry into Commandem's.
   new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
@@ -164,7 +164,7 @@ Registry & hygiene:
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
-  remove                 Un-track a project from polaris's registry (in-repo commandem.toml kept).
+  remove                 Un-track a project from Commandem's registry (in-repo commandem.toml kept).
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).
   roadmap                Show or edit a project's roadmap: its Campaigns and the Missions that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
@@ -173,7 +173,7 @@ Registry & hygiene:
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.
   theme                  Full-palette theme engine: import a VS Code theme .json; the app applies it.
-  vscode                 Scaffold .vscode/tasks.json with polaris/claude tasks.
+  vscode                 Scaffold .vscode/tasks.json with Commandem and claude tasks.
   workbench              Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).
   workspace              Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 

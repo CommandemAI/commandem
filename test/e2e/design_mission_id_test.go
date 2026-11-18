@@ -26,6 +26,9 @@ func TestNumberedDesignDocsCarryStableMissionID(t *testing.T) {
 			Design string `toml:"design"`
 		} `toml:"mission"`
 	}
+	if _, err := os.Stat(filepath.Join(root, "commandem.toml")); os.IsNotExist(err) {
+		t.Skip("requires the owner's private roadmap manifest, withheld from the public export")
+	}
 	if _, err := toml.DecodeFile(filepath.Join(root, "commandem.toml"), &manifest); err != nil {
 		t.Fatal(err)
 	}

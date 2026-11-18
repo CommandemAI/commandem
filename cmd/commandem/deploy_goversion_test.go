@@ -29,6 +29,9 @@ func TestDeployDockerfilesMatchGoMod(t *testing.T) {
 	want := [2]int{atoi(t, m[1]), atoi(t, m[2])}
 	files, _ := filepath.Glob(filepath.Join(root, "deploy", "*", "Dockerfile"))
 	if len(files) == 0 {
+		if _, err := os.Stat(filepath.Join(root, "deploy")); os.IsNotExist(err) {
+			t.Skip("requires deploy/, the private registry deployment config withheld from the public export")
+		}
 		t.Fatal("no deploy Dockerfiles found; the glob is stale")
 	}
 	from := regexp.MustCompile(`(?m)^FROM golang:(\d+)\.(\d+)`)

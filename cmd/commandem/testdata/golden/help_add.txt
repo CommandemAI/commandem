@@ -1,4 +1,4 @@
-Add a project to polaris's central registry from its commandem.toml.
+Add a project to Commandem's central registry from its commandem.toml.
 
 Usage:
   commandem add <path> [flags]

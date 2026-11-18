@@ -19,6 +19,7 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 		}
 		manifest = filepath.Join(repo, "commandem.toml")
 	}
+	requirePrivateManifest(t, manifest)
 	rows, err := ReadLifecycle(manifest, "fixture")
 	if err != nil {
 		t.Fatal(err)

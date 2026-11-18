@@ -103,6 +103,11 @@ allow docs/ax-mode-investigation.md  # linked from README
 allow docs/design-experiment-tracker.md  # linked from experiments.md
 allow docs/antigravity-model-catalog.md  # linked from antigravity assessment
 allow docs/architecture/DECISIONS.md # CLAUDE.md points here; OWNER DECIDES
+allow docs/agent-team-personas.md    # read by internal/agentdef tests
+allow docs/owners-eye-persona.toml   # read by internal/ownereye and agentdef/templates tests
+allow docs/collaboration-adapter-authoring.md  # read by internal/collabsync contract tests
+allow docs/design-mobile-transcript-grouping.md  # read by internal/providerparity tests
+allow docs/verifier-escape-rate.md   # generated table pinned by internal/verifier tests
 allow docs/img/**                    # screenshots README uses
 allow docs/demo.gif
 

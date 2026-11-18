@@ -38,7 +38,7 @@
     },
     {
       "name": "add",
-      "short": "Add a project to polaris's central registry from its commandem.toml.",
+      "short": "Add a project to Commandem's central registry from its commandem.toml.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -164,7 +164,7 @@
     },
     {
       "name": "brief",
-      "short": "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+      "short": "Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -444,7 +444,7 @@
     },
     {
       "name": "history",
-      "short": "Tail polaris's check transition log (history.jsonl).",
+      "short": "Tail Commandem's check transition log (history.jsonl).",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -577,7 +577,7 @@
     },
     {
       "name": "migrate",
-      "short": "Import beacon's project registry into polaris's.",
+      "short": "Import beacon's project registry into Commandem's.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -745,7 +745,7 @@
     },
     {
       "name": "projects",
-      "short": "List all projects in polaris's registry.",
+      "short": "List all projects in Commandem's registry.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -829,7 +829,7 @@
     },
     {
       "name": "remove",
-      "short": "Un-track a project from polaris's registry (in-repo commandem.toml kept).",
+      "short": "Un-track a project from Commandem's registry (in-repo commandem.toml kept).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -1172,7 +1172,7 @@
     },
     {
       "name": "vscode",
-      "short": "Scaffold .vscode/tasks.json with polaris/claude tasks.",
+      "short": "Scaffold .vscode/tasks.json with Commandem and claude tasks.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": true
