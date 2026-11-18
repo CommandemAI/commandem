@@ -28767,4 +28767,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "The inline card offered project and global scopes that the restricted-command save path refuses. Hide those choices on floor and elevated cards. Focused card tests passed. Broader fallback and rendered verification remain open."
   issue = 0
+
+[[mission]]
+  id = "m-d16b9f45"
+  title = "Keep ordinary Full commands independent of saved approvals"
+  status = "now"
+  note = "The legacy approval gate read saved grants before reaching the ordinary automatic decision. The reported sed, grep and git commands failed with a broken grant store when the new ordinary branch was disabled, then passed with no cards. Explicit Deny, Ask and restricted commands retain their checks. Live app validation is pending."
+  issue = 0
 # <<< commandem roadmap <<<

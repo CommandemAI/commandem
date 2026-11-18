@@ -2084,6 +2084,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			g.workingDir = opts.WorkingDir
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
+			g.fullOrdinaryAuto = opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
