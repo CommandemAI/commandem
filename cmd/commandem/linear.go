@@ -178,7 +178,7 @@ func resolveLinearTeamID() string {
 
 // linearIssueTitle builds the canonical issue title for dedup.
 func linearIssueTitle(projectName string) string {
-	return fmt.Sprintf("Polaris: %s needs attention", projectName)
+	return fmt.Sprintf("Commandem: %s needs attention", projectName)
 }
 
 // linearIssueDescription builds the issue body with reason + suggestion.

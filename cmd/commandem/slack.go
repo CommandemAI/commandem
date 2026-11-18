@@ -83,7 +83,7 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 	}
 
 	if test {
-		if err := slackPost(url, "Polaris: test notification"); err != nil {
+		if err := slackPost(url, "Commandem: test notification"); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: test message failed: %v\n", err)
 			return 1
 		}
@@ -121,7 +121,7 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 		reason := notifyReason(projects, name)
 		lines = append(lines, fmt.Sprintf("  %s: %s", name, reason))
 	}
-	msg := fmt.Sprintf("Polaris: %d project(s) need attention:\n%s",
+	msg := fmt.Sprintf("Commandem: %d project(s) need attention:\n%s",
 		len(attn), strings.Join(lines, "\n"))
 	if err := slackPost(url, msg); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slack post failed: %v\n", err)
@@ -205,7 +205,7 @@ func resolveSlackWebhookRef(ref string) (string, error) {
 // slackFormatMessage builds the Slack message text for an attention
 // enter event.
 func slackFormatMessage(projectName, reason string) string {
-	return fmt.Sprintf("Polaris: %s needs attention (%s)", projectName, reason)
+	return fmt.Sprintf("Commandem: %s needs attention (%s)", projectName, reason)
 }
 
 // slackPost sends a text message to a Slack Incoming Webhook URL.
