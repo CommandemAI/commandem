@@ -28746,4 +28746,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Hotfix 29.2: chat menus, buttons and stuck turns stay responsive"
   status = "now"
   issue = 0
+
+[[mission]]
+  id = "m-1bfcbe54"
+  title = "Diagnose and clear stale Claude waiting state after a provider result"
+  status = "now"
+  note = "Two separately received inputs followed by one provider result reproduced an unset waiting flag even though the result reached the client. Let successful results publish waiting independently of the pending count, and trace the input and result boundaries without content. The focused fixture passed after the change. The field spinner remains a separate recovery path."
+  issue = 0
 # <<< commandem roadmap <<<

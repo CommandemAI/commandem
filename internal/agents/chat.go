@@ -2460,7 +2460,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		var finalTerminal *ChatEvent
 		lastTerminalNotified := false
 		finalOwnerEmit := func(e ChatEvent) {
-			if e.Event == "error" || e.Event == "result" {
+			terminal := e.Event == "error" || e.Event == "result"
+			if terminal {
+				traceClaudeTurn(opts, "terminal_mapped", "", e.Event, pending.Load())
 				if e.ownerTerminal {
 					lastTerminalNotified = false
 				}
@@ -2470,13 +2472,23 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				copy := e
 				finalTerminal = &copy
 			}
-			if (e.Event == "result" || e.Event == "error") && pending.Load() == 0 && sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
-				_ = agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation)
+			// A provider result ends its observed turn even if it absorbed
+			// multiple writes. Keep pending for reconnect bookkeeping only.
+			if (e.Event == "result" || terminal && pending.Load() == 0) &&
+				sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
+				if err := agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation); err == nil {
+					traceClaudeTurn(opts, "waiting_input_written", "", e.Event, pending.Load())
+				} else {
+					traceClaudeTurn(opts, "waiting_input_write_failed", "", e.Event, pending.Load())
+				}
 			}
 			if e.Event == "session" {
 				opts.claudePersona.noteSession(e.Session)
 			}
 			approvalAwareEmit(e)
+			if terminal {
+				traceClaudeTurn(opts, "terminal_emit_returned", "", e.Event, pending.Load())
+			}
 		}
 		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
 		// Freeze the accepted-work state at this disconnect. Input accepted
@@ -2998,7 +3010,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// mid-turn. Write-through (roadmap phase 29): the turn is sent to
 		// claude immediately (sendTurns writes it, claude auto-queues it);
 		// tell the UI it was DELIVERED mid-turn, not held back.
-		if depth := pending.Add(1); depth > 1 && opts.PrivacyAuthorization == nil {
+		depth := pending.Add(1)
+		traceClaudeTurn(opts, "input_accepted", t.ID, "", depth)
+		if depth > 1 && opts.PrivacyAuthorization == nil {
 			emit(ChatEvent{
 				Event:         "accepted_mid_turn",
 				Ts:            time.Now().UTC().Format(time.RFC3339),
