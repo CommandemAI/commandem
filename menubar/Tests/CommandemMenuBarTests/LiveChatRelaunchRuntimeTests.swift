@@ -39,7 +39,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         } while ProcessInfo.processInfo.systemUptime < end
         return condition()
     }
-    private func fixture(agent: String = "codex", sessionEvent: Bool = true, _ body: @MainActor (Fixture) async throws -> Void) async throws {
+    private func fixture(agent: String = "codex", sessionEvent: Bool = true, tabs: Int = 3, _ body: @MainActor (Fixture) async throws -> Void) async throws {
         guard ProcessInfo.processInfo.environment["COMMANDEM_LIVE_RELAUNCH_TEST"] == "1" else {
             throw XCTSkip("Dedicated private relaunch process fixture only")
         }
@@ -65,8 +65,8 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         defaults.set(false, forKey: "commandem.dualPaneDefault")
         ChatAutoContinuePrefs.setDefaultOn(false)
         let project = "owned-relaunch-" + UUID().uuidString
-        ChatTabStore.addTab(to: project); ChatTabStore.addTab(to: project)
-        let keys = (0...2).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
+        for _ in 1..<max(1, tabs) { ChatTabStore.addTab(to: project) }
+        let keys = (0..<max(1, tabs)).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
         for (i, key) in keys.enumerated() {
             ChatAgentPrefs.setAgent(agent, for: key)
             ChatLiveSessionPrefs.set("owned-relaunch-\(i)", for: project, agent: agent, preferenceKey: key)
@@ -87,7 +87,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         flag = '--session' if verb == 'sessions' else '--resume'
         if flag not in args: sys.exit(91)
         sid = args[args.index(flag)+1]
-        if sid not in ['owned-relaunch-0','owned-relaunch-1','owned-relaunch-2']: sys.exit(92)
+        if sid not in ['owned-relaunch-%d' % i for i in range(OWNED_TABS)]: sys.exit(92)
         if verb == 'sessions':
             if os.path.exists(root+'/refuse-history'): sys.exit(94)
             rows = [{'event':'message','role':'user','text':'Owned task','historical':True,'source_id':sid+'-user','record_revision':'owned-1'},
@@ -116,6 +116,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 while os.path.exists(root+'/hold-result') and time.monotonic()<end: time.sleep(0.01)
                 print(json.dumps({'event':'result'}),flush=True)
         """#
+        receiver = receiver.replacingOccurrences(of: "OWNED_TABS", with: String(keys.count))
         receiver = receiver.replacingOccurrences(of: "'provider':'codex'", with: "'provider':'" + agent + "'")
         if agent == "claude" { receiver = receiver.replacingOccurrences(of: "response_item", with: "claude_jsonl") }
         if !sessionEvent {
@@ -335,17 +336,21 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             }
         }
     }
-    func testAtMostTwoStartsWaitForReadinessWithoutHoldingMainActor() async throws {
-        try await fixture { f in
+    // The cap is RelaunchStartPolicy.maxConcurrentReadiness: relaunch-order
+    // raised it from two to four (a relaunch of ~20 tabs serialized into
+    // 60-370 s tails behind slow resumes), so the fixture opens cap + 1 tabs.
+    func testAtMostCapStartsWaitForReadinessWithoutHoldingMainActor() async throws {
+        let cap = RelaunchStartPolicy.maxConcurrentReadiness
+        try await fixture(tabs: cap + 1) { f in
             let gate = f.root.appendingPathComponent("hold-ready")
             XCTAssertTrue(FileManager.default.createFile(atPath: gate.path, contents: Data()))
-            f.seed((0...2).map { f.observed($0) })
+            f.seed((0...cap).map { f.observed($0) })
             let recovery = f.recovery()
             let began = ProcessInfo.processInfo.systemUptime
             recovery.resume(model: f.model)
             let callSeconds = ProcessInfo.processInfo.systemUptime - began
-            let firstPair = await wait { f.calls().count == 2 }
-            XCTAssertTrue(firstPair)
+            let firstBatch = await wait { f.calls().count == cap }
+            XCTAssertTrue(firstBatch)
             let pulse = ProcessInfo.processInfo.systemUptime
             await Task.yield()
             let pulseSeconds = ProcessInfo.processInfo.systemUptime - pulse
@@ -353,10 +358,10 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertLessThan(callSeconds, 0.25)
             XCTAssertLessThan(pulseSeconds, 0.25)
             try await Task.sleep(for: .milliseconds(100))
-            XCTAssertEqual(f.calls().count, 2, "third start must wait until one of the first two is ready")
+            XCTAssertEqual(f.calls().count, cap, "start \(cap + 1) must wait until one of the first \(cap) is ready")
             try FileManager.default.removeItem(at: gate)
             await recovery.waitForCompletion()
-            XCTAssertEqual(f.calls().count, 3)
+            XCTAssertEqual(f.calls().count, cap + 1)
             XCTAssertTrue(f.calls("turns").isEmpty)
         }
     }
