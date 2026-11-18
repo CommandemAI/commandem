@@ -637,3 +637,24 @@ func TestCleanPromptDropsGeneratedSeedAndAutomaticNotes(t *testing.T) {
 		t.Fatal("an ordinary prompt must survive")
 	}
 }
+
+// Claude-sourced turns are flattened (newlines become spaces, 200-char cut)
+// before cleanPrompt, so the automatic-note lead is no longer followed by a
+// blank line. It must still never become a chip.
+func TestCleanPromptDropsFlattenedAutomaticNotes(t *testing.T) {
+	for _, in := range []string{
+		"\u27f3 commandem automatic v1: operator_note [operator note from tab 2] Please review the attached notes and reply with a summary of",
+		"commandem automatic v1: operator_note [operator note from tab 2] Please review the attached notes",
+		"  \u27f3 Commandem Automatic V1: provider_retry Retry the last request",
+	} {
+		if got := cleanPrompt(in); got != "" {
+			t.Fatalf("cleanPrompt(%q) = %q, want empty", in, got)
+		}
+		if got := cleanContext(in); got != "" {
+			t.Fatalf("cleanContext(%q) = %q, want empty", in, got)
+		}
+	}
+	if got := cleanPrompt("explain what a commandem automatic note is"); got == "" {
+		t.Fatal("an ordinary prompt mentioning the words must survive")
+	}
+}
