@@ -27,40 +27,60 @@ extension Snapshot {
         ]
         for (name, chats) in variants {
             for dark in [false, true] {
-                let alert = AppUpdateWatch.relaunchConfirmationAlert(chats: chats)
-                let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                alert.window.appearance = appearance
-                alert.layout()
-                guard let content = alert.window.contentView else { continue }
-                content.appearance = appearance
-                // An unshown alert has no backing material: draw the sheet color on the content layer itself and
-                // hide any effect view (which renders opaque white off-screen), so dark text colors are legible.
-                let sheet = dark ? NSColor(srgbRed: 0.18, green: 0.18, blue: 0.19, alpha: 1)
-                                 : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)
-                content.wantsLayer = true
-                content.layer?.backgroundColor = sheet.cgColor
-                func hideEffects(_ view: NSView) {
-                    for sub in view.subviews { if sub is NSVisualEffectView { sub.isHidden = true } else { hideEffects(sub) } }
-                }
-                hideEffects(content)
-                content.layoutSubtreeIfNeeded()
-                let size = content.bounds.size
-                guard let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { continue }
-                content.cacheDisplay(in: content.bounds, to: rep)
-                let image = NSImage(size: size)
-                image.lockFocus()
-                // An unshown alert window has no backing material, so fill the sheet color explicitly.
-                (dark ? NSColor(srgbRed: 0.18, green: 0.18, blue: 0.19, alpha: 1)
-                      : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)).setFill()
-                NSRect(origin: .zero, size: size).fill()
-                rep.draw(in: NSRect(origin: .zero, size: size))
-                image.unlockFocus()
-                guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-                      let png = bitmap.representation(using: .png, properties: [:]) else { continue }
-                try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(
-                    "relaunch-dialog-\(name)-\(dark ? "dark" : "light").png"))
+                captureAlert(AppUpdateWatch.relaunchConfirmationAlert(chats: chats),
+                             file: "relaunch-dialog-\(name)-\(dark ? "dark" : "light").png", dark: dark, into: dir)
             }
         }
+    }
+
+    /// The relaunch failure notice, with and without stopped chats (COMMANDEM_SNAPSHOT_ONLY=relaunch-failure).
+    @MainActor static func renderRelaunchFailureSamples(into dir: String) {
+        let cases: [(String, RelaunchFailure, Bool)] = [
+            ("before-stop", RelaunchPreflight.evaluate(bundlePath: "/x/.build/debug", installedBuildDate: Date(), helperPreparable: true)!, false),
+            ("unreadable", RelaunchPreflight.evaluate(bundlePath: "/Applications/Commandem.app", installedBuildDate: nil, helperPreparable: true)!, false),
+            ("after-stop", RelaunchFailure(code: "helper_launch_failed", reason: "The relaunch helper could not be started, so Commandem stayed open."), true),
+        ]
+        for (name, failure, stopped) in cases {
+            for dark in [false, true] {
+                captureAlert(AppUpdateWatch.relaunchFailureAlert(failure, chatsStopped: stopped),
+                             file: "relaunch-failure-\(name)-\(dark ? "dark" : "light").png", dark: dark, into: dir)
+            }
+        }
+    }
+
+    /// Draws an alert that is never shown: its sheet color goes on the content layer and effect views are hidden
+    /// (an unshown alert has no backing material and renders opaque white otherwise).
+    @MainActor private static func captureAlert(_ alert: NSAlert, file: String, dark: Bool, into dir: String) {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        alert.window.appearance = appearance
+        alert.layout()
+        guard let content = alert.window.contentView else { return }
+        content.appearance = appearance
+        // An unshown alert has no backing material: draw the sheet color on the content layer itself and
+        // hide any effect view (which renders opaque white off-screen), so dark text colors are legible.
+        let sheet = dark ? NSColor(srgbRed: 0.18, green: 0.18, blue: 0.19, alpha: 1)
+                         : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)
+        content.wantsLayer = true
+        content.layer?.backgroundColor = sheet.cgColor
+        func hideEffects(_ view: NSView) {
+            for sub in view.subviews { if sub is NSVisualEffectView { sub.isHidden = true } else { hideEffects(sub) } }
+        }
+        hideEffects(content)
+        content.layoutSubtreeIfNeeded()
+        let size = content.bounds.size
+        guard let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        // An unshown alert window has no backing material, so fill the sheet color explicitly.
+        (dark ? NSColor(srgbRed: 0.18, green: 0.18, blue: 0.19, alpha: 1)
+              : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)).setFill()
+        NSRect(origin: .zero, size: size).fill()
+        rep.draw(in: NSRect(origin: .zero, size: size))
+        image.unlockFocus()
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
     }
 }
 #endif

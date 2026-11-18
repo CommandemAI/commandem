@@ -1563,7 +1563,7 @@ struct MenuContent: View {
         if model.updateAvailable {
             Divider()
             Button {
-                AppUpdateWatch.relaunch()
+                AppUpdateWatch.relaunch(requester: .button)
             } label: {
                 Label(RelaunchProgress.shared.inProgress
                           ? RelaunchProgress.buttonTitle(inProgress: true,
