@@ -28709,6 +28709,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: owner 2026-11-17 'so much lag loading and resuming chats'. Evidence (drafts/chat-open-lag/DIAGNOSIS.md, CONFIRMED): history loads are fast (median ~98 ms); relaunch bursts of 18-21 tabs took 58-371 s because LiveChatRelaunchRecovery runs at most 2 readiness waits, and the same large Claude sessions (15-76 MB) finish last; the blank setup card shows during the wait. Change: selected tab first then recency order, concurrency 4, 'Reconnecting... Ns' state, spawn-to-ready timing in the relaunch log. Builder: claude-4 lane. Later: resume-from-summary for large sessions once timings name them."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-18: slow reconnect (mids-221, 423 s at the 17:23Z relaunch; others <6.3 s) NOT convicted: no log lines until the owner's click, then ready within 1 s; plausible stalled readiness ticks. Shipped instrument c5413982f: wait ends on elapsed time (30 s), CHAT-RELAUNCH-SLOW logs stage at 10 s; red by mutation (3/4 failed)."
+    at = "2026-11-18T20:49:32Z"
+
 [[mission]]
   id = "m-a22689c7"
   title = "Fix order-dependent Swift tests (composer menu and others)"
@@ -28770,6 +28774,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Hotfix 29.2: chat menus, buttons and stuck turns stay responsive"
   status = "now"
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: live snapshots were running against an empty registry (fixed ead958ad9: seeded 3 fixture projects, Midnight). Verified in the assembled app: hover card level 3 vs menu 101, hides at menu begin; Inbox live card + expired rows render. Not verified: 68 captures INCOMPLETE without Screen Recording grant; no capture for Settings autonomy, setup, scope picker, picture retry; possible Home/sidebar toggle overlap at 1080 wide."
+    at = "2026-11-18T20:49:33Z"
 
 [[mission]]
   id = "m-1bfcbe54"
