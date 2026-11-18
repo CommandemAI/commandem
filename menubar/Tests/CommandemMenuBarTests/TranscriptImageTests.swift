@@ -85,7 +85,9 @@ final class TranscriptImageTests: XCTestCase {
         layout.ensureLayout(for: container)
         let rect = layout.boundingRect(forGlyphRange: NSRange(location: 0, length: 1), in: container)
         XCTAssertGreaterThan(rect.width, 200)
-        XCTAssertGreaterThanOrEqual(rect.height, 200)
+        // The build reads no header (TranscriptMedia.toolPicture): an unseen
+        // picture holds the reserved 16:9 box, 320 x 180, until its decode lands.
+        XCTAssertGreaterThanOrEqual(rect.height, 180)
         XCTAssertLessThanOrEqual(rect.width, 320)
         XCTAssertNil(text.attribute(.link, at: 0, effectiveRange: nil))
         // What a double-click on the image leaves selected -> the original.
@@ -130,7 +132,17 @@ final class TranscriptImageTests: XCTestCase {
                                          mediaType: "image/png", sizeBytes: 1)
         let fallback = NSMutableAttributedString()
         TranscriptImage.append([missing], to: fallback)
-        XCTAssertTrue(fallback.string.contains("[image] Image unavailable"))
+        // The build touches no file: a picture not seen before holds its reserved
+        // box, and the text appears once the background load has refused it.
+        XCTAssertFalse(fallback.string.contains("[image] Image unavailable"), "not decided during the build")
+        let key = TranscriptImage.Key(path: missing.path, size: missing.sizeBytes)
+        let deadline = Date().addingTimeInterval(10)
+        while TranscriptMedia.knownFacts(key)?.failed != true, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        let settled = NSMutableAttributedString()
+        TranscriptImage.append([missing], to: settled)
+        XCTAssertTrue(settled.string.contains("[image] Image unavailable"), "after the load refused it")
         let ref = try fixture()
         let output = NSMutableAttributedString()
         TranscriptImage.append(Array(repeating: ref, count: 10), to: output)
