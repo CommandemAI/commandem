@@ -43,7 +43,7 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
   already has.
 - **`--- … ---` (optional, equivalent) — YAML frontmatter**, the same
   facets. Added by owner decision D1 (2026-10-13,
-  [design-agent-builder.md](design-agent-builder.md) section 1.1): recipes
+  design-agent-builder.md section 1.1): recipes
   and plugins accept the Claude skill / agent convention's `---` delimiter
   alongside the original Hugo-style `+++`, decoding into the exact same
   fields -- so a recipe authored for a different marketplace's skill/agent

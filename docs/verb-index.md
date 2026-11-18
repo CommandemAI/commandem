@@ -1900,7 +1900,7 @@ section above or in `commandem <verb> -h`.
   Automatic updates require the same owning npm prefix and exact prior/target
   versions. Other managers remain notify-only automatically. Per-agent shared
   launch locks and one exclusive updater fence participating Commandem paths;
-  external launches remain a disclosed census race. See [CLI updates](docs/cli-updates.md)
+  external launches remain a disclosed census race. See [CLI updates](cli-updates.md)
   for receipts, account/rollback limits and unfinished-update recovery. The
   separate `clis --catalog --json` path emits a versioned
   `catalog` object containing passive built-in model declarations and discovery

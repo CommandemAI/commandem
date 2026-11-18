@@ -138,7 +138,7 @@ cross-links work in both layouts, including direct `file://` preview.
 into the storefront. Docs has task primers and local search; scripted
 findability checks are available through `make docs-a11y`. Human task finding
 and live screen-reader acceptance remain open under
-[Mission 637](design-637-website-documentation-guides.md).
+Mission 637.
 
 Before deployment, `make site-verify` also compares `dist/` with an isolated
 build from tracked website inputs and a freshly compiled CLI's builtin recipe
