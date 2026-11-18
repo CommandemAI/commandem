@@ -556,6 +556,7 @@ soak-preflight:
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
+	./scripts/soak-seed-registry.sh "$(SOAKDIR)"
 	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
 	COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
