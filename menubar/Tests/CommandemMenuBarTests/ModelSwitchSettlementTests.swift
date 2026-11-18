@@ -63,9 +63,9 @@ final class ModelSwitchSettlementTests: XCTestCase {
         // agents does -- this must be covered too, not only the agent case.
         let previous: Settled = (project: "Commandem", agent: "claude", model: "opus", effort: "high")
         let (settled, genuine) = ChatPaneView.modelSwitchSettlement(
-            previous: previous, project: "Project5", agent: "claude", model: "sonnet", effort: "low")
+            previous: previous, project: "Samplehome", agent: "claude", model: "sonnet", effort: "low")
         XCTAssertFalse(genuine)
-        XCTAssertEqual(settled.project, "Project5")
+        XCTAssertEqual(settled.project, "Samplehome")
     }
 
     func testGenuineModelChangeOnASettledAgentIsAnnounced() {

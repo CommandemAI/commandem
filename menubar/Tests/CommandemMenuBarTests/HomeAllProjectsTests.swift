@@ -23,7 +23,7 @@ final class HomeAllProjectsTests: XCTestCase {
        "reason":"quiet mid-task: you spoke last and the agent went silent (idle 5h)","reason_kind":"agent_silent","age":"5h","ref":"s-9"},
       {"id":"stalled:Program-api:claude:s-4","source":"stalled","kind":"stalled","project":"Program-api","urgency":85,
        "reason":"stopped mid-job: the agent finished a step and nothing moved (idle 1h 22m)","reason_kind":"stopped_mid_job","age":"1h 22m","ref":"s-4"},
-      {"id":"plan:Project3:run-7","source":"inbox","kind":"plan","project":"Project3","urgency":70,
+      {"id":"plan:Exampleapp:run-7","source":"inbox","kind":"plan","project":"Exampleapp","urgency":70,
        "reason":"plan waiting for your approval: refresh the patch parser (40m)","reason_kind":"waiting_on_you","age":"40m","ref":"run-7"},
       {"id":"review:Quill-web:41","source":"inbox","kind":"review","project":"Quill-web","urgency":60,
        "reason":"PR waiting for your review: tighten the form validation (3h)","reason_kind":"waiting_on_you","age":"3h","ref":"41","url":"https://example.test/pr/41"},
@@ -41,7 +41,7 @@ final class HomeAllProjectsTests: XCTestCase {
             wire: try wire(),
             approvals: [NeedsYouApprovalInput(id: "ap-1", project: "Pathem", tool: "Bash"),
                         NeedsYouApprovalInput(id: "ap-2", project: "Atlas", tool: "Edit")],
-            attention: [NeedsYouAttentionInput(name: "Projecty", reason: "investigate failing check: container"),
+            attention: [NeedsYouAttentionInput(name: "Sampleform", reason: "investigate failing check: container"),
                         NeedsYouAttentionInput(name: "Project6", reason: "investigate failing check: lint")],
             tiered: tiered)
     }
@@ -55,8 +55,8 @@ final class HomeAllProjectsTests: XCTestCase {
      "items":[
       {"id":"approval:Pathem:ap-1","source":"inbox","kind":"approval","tier":"decide","project":"Pathem","urgency":100,
        "reason":"waiting on your approval: git push (12m)","reason_kind":"waiting_on_you","age":"12m","detail":"git push origin main","ref":"ap-1"},
-      {"id":"check:Project3","source":"snapshot","kind":"check","tier":"check","project":"Project3","urgency":50,
-       "reason":"2 checks failing","reason_kind":"waiting_on_you","action":"commandem check Project3"}]}
+      {"id":"check:Exampleapp","source":"snapshot","kind":"check","tier":"check","project":"Exampleapp","urgency":50,
+       "reason":"2 checks failing","reason_kind":"waiting_on_you","action":"commandem check Exampleapp"}]}
     """#
 
     func testRealShapeFailedSourceIsNeverNothingNeedsYou() throws {
@@ -104,7 +104,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // approvals (first) and unlisted checks (last), and never reorders.
         let items = try merged(tiered: false)
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Project6", "Program-api", "Project3", "Quill-web", "Relay-api", "Projecty"])
+                       ["Atlas", "Pathem", "Project6", "Program-api", "Exampleapp", "Quill-web", "Relay-api", "Sampleform"])
     }
 
     func testFallbackStalledRowsAreSentencesNotShellCommands() throws {
@@ -159,7 +159,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // (70) and a failed run (50); the tiering corrects that, and keeps the
         // binary's own order inside a tier.
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Project3", "Relay-api", "Project6", "Program-api", "Quill-web", "Projecty"])
+                       ["Atlas", "Pathem", "Exampleapp", "Relay-api", "Project6", "Program-api", "Quill-web", "Sampleform"])
         XCTAssertEqual(items.map(\.kind),
                        [.approval, .approval, .plan, .failedRun, .stalled, .stalled, .review, .check])
         XCTAssertEqual(items.map { $0.kind.rank }, items.map { $0.kind.rank }.sorted(),
@@ -207,11 +207,11 @@ final class HomeAllProjectsTests: XCTestCase {
             NeedsYouRoute.route(for: items.first { $0.project == project }!)
         }
         XCTAssertEqual(route("Pathem"), .windowCommand("approvals"))
-        XCTAssertEqual(route("Project3"), .windowCommand("inbox"))
+        XCTAssertEqual(route("Exampleapp"), .windowCommand("inbox"))
         XCTAssertEqual(route("Relay-api"), .debrief(runID: "run-3"))
         XCTAssertEqual(route("Project6"), .projectTab("Project6", .chat), "owner unknown: never resume")
         XCTAssertEqual(route("Quill-web"), .url("https://example.test/pr/41"))
-        XCTAssertEqual(route("Projecty"), .project("Projecty"))
+        XCTAssertEqual(route("Sampleform"), .project("Sampleform"))
     }
 
     func testOnlyChecksAndStallsCanBeSnoozedOrDismissed() throws {
