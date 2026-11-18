@@ -44,6 +44,7 @@ allow docs/receipt-study/**                            # frozen instrument and s
 allow docs/receipt-research-status.md
 allow docs/receipt-research-matrix.csv
 allow docs/design-526-receipt-comprehension-experiment.md
+allow docs/design-receipt-provenance-events.md          # linked from receipt-research-status.md
 # ==== END research publication section ====
 
 # ---- Never ship: private by construction (these sit before any allow) ----
