@@ -527,6 +527,7 @@ final class SidebarHoverCardController {
     func show(key: String, owner: UUID, model: SidebarHoverCardModel, variant: SidebarHoverCardVariant,
               near screenPoint: NSPoint) {
         hideWorkItem?.cancel(); hideWorkItem = nil
+        if HoverCardPolicy.suppressed { return }
         if currentKey == key, currentOwner == owner, panel?.isVisible == true {
             return
         }
@@ -572,6 +573,17 @@ final class SidebarHoverCardController {
         DispatchQueue.main.asyncAfter(deadline: .now() + SidebarCardHoverIntent.exitGrace, execute: work)
     }
 
+    /// Immediate, unconditional dismissal (mouse down, menu tracking begins).
+    func hideAllNow() {
+        hideWorkItem?.cancel(); hideWorkItem = nil
+        presentationGeneration &+= 1
+        fadingPresentation = nil
+        currentKey = nil
+        currentOwner = nil
+        panel?.alphaValue = 0
+        panel?.orderOut(nil)
+    }
+
     func hideNow(for key: String, owner: UUID) {
         guard currentKey == key, currentOwner == owner, let panel else { return }
         hideWorkItem?.cancel(); hideWorkItem = nil
@@ -602,7 +614,7 @@ final class SidebarHoverCardController {
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false // SidebarHoverCardView draws its own shadow
-        p.level = .popUpMenu
+        p.level = HoverCardPolicy.level
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
