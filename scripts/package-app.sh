@@ -24,7 +24,9 @@
 # writes them, so developer builds have no updater. There is no default feed.
 # CFBundleVersion (Sparkle's comparison key) is set here to a monotonically
 # increasing build number: --build-number N, COMMANDEM_BUILD_NUMBER, else
-# `git rev-list --count HEAD`. Sparkle.framework and every nested helper are
+# `git rev-list --count HEAD`. The marketing version defaults to
+# release/version.env (see scripts/release-version.sh), else --version.
+# Sparkle.framework and every nested helper are
 # signed inside-out (XPC services, Autoupdate, Updater.app, framework) with
 # the hardened runtime and timestamp before the bundle is signed.
 #
@@ -82,6 +84,10 @@ HELPER_REL="Contents/Helpers/commandem"
 version_of() {
   if [ -n "${VERSION}" ]; then printf '%s\n' "${VERSION}"; return; fi
   local v
+  # The release constant (release/version.env) wins over the plist, which
+  # build.sh stamps from the nearest tag (1.1.0) and so cannot name a beta.
+  v="$("${ROOT}/scripts/release-version.sh" --version 2>/dev/null || true)"
+  if [ -n "${v}" ]; then printf '%s\n' "${v}"; return; fi
   v="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null || true)"
   [ -n "${v}" ] || die "cannot read CFBundleShortVersionString from $1/Contents/Info.plist; pass --version."
   printf '%s\n' "${v}"
@@ -194,7 +200,7 @@ echo "package-app: updater feed ${FEED_URL}; public key (not secret) ${SPARKLE_K
 # 1. universal commandem binary (arm64 + x86_64)
 if [ -z "${BINARY}" ]; then
   BUILD_TMP="${OUT}/gobuild"
-  GOVER="$(git -C "${ROOT}" describe --tags --always --dirty 2>/dev/null || echo dev)"
+  GOVER="${V}+$(git -C "${ROOT}" describe --tags --always --dirty 2>/dev/null || echo dev)"
   run mkdir -p "${BUILD_TMP}"
   run env CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -C "${ROOT}" -ldflags "-X main.version=${GOVER}" -o "${BUILD_TMP}/commandem-arm64" ./cmd/commandem
   run env CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -C "${ROOT}" -ldflags "-X main.version=${GOVER}" -o "${BUILD_TMP}/commandem-amd64" ./cmd/commandem
@@ -222,6 +228,9 @@ PLIST_PATH="${STAGED_APP}/Contents/Info.plist"
 run plutil -replace SUFeedURL -string "${FEED_URL}" "${PLIST_PATH}"
 run plutil -replace SUPublicEDKey -string "${SPARKLE_KEY}" "${PLIST_PATH}"
 run plutil -replace CFBundleVersion -string "${B}" "${PLIST_PATH}"
+# The marketing version shown to people (and in the appcast) is the release
+# constant, not the nearest-tag stamp build.sh left in the plist.
+run plutil -replace CFBundleShortVersionString -string "${V}" "${PLIST_PATH}"
 
 # 3. sign nested code first, then the bundle (inside-out; no --deep)
 run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"

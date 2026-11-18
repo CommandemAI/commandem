@@ -50,6 +50,9 @@ class PackageAppTests(unittest.TestCase):
                 "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
                 "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"),
                 "COMMANDEM_PACKAGE_LIPO": str(tmp / "lipo.sh"),
+                # No release constant by default: the fixture plist's 9.8.7 is
+                # the version. test_release_constant_names_the_beta overrides.
+                "COMMANDEM_VERSION_ENV": str(tmp / "absent-version.env"),
             }
             if not no_sparkle_env:
                 env.update(SPARKLE_ENV)
@@ -210,6 +213,17 @@ class PackageAppTests(unittest.TestCase):
                     self.assertNotEqual(p.returncode, 0)
                     self.assertIn("shallow", p.stderr)
                     self.assertNotIn("codesign --force", p.stdout)
+
+    def test_release_constant_names_the_beta(self):
+        with tempfile.TemporaryDirectory(prefix="cm-verenv-") as folder:
+            envfile = Path(folder) / "version.env"
+            envfile.write_text("MARKETING_VERSION=1.2.0-beta.1\n")
+            p = self.run_script("--dry-run", "--build-number", "7000",
+                                env_extra={"COMMANDEM_VERSION_ENV": str(envfile)})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 1.2.0-beta.1 build 7000;", p.stdout)
+        self.assertIn("Commandem-1.2.0-beta.1-b7000-macos-arm64.zip", p.stdout)
+        self.assertIn("plutil -replace CFBundleShortVersionString -string 1.2.0-beta.1", p.stdout)
 
     def test_default_package_number_ignores_a_prior_staged_release(self):
         p = self.run_script("--dry-run", staged_build=4241, inferred_build=4243,
