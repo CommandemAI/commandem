@@ -28691,4 +28691,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Found at batch 29 assembly 2026-11-17: ComposerStripV2ReachabilityTests.testProviderMenuRetainsProfileModelAndModeWhileOwningEffort fails at line 94 only after the 418 preceding suites in one process; it fails identically on main 180458192 (pre-existing, not batch 29). The same partial cohort on main showed 21 more order-dependent failures (e.g. ChatPaletteTests code colors) that the full batch does not. Evidence: ~/Library/Caches/batch29/composer-main-baseline.log, batch29-notes.txt. Change: bisect the polluting suite(s), find shared state left behind (defaults, singletons, theme/appearance), isolate it; add an order-shuffle check to catch future pollution."
   issue = 0
+
+[[mission]]
+  id = "m-209d3c1e"
+  title = "Fixture project list for live snapshots"
+  status = "next"
+  note = "Found at batch 29 assembly 2026-11-17: after snapshot isolation (private support dir per render), make live-snapshots sees no registered projects and silently skips ~30 states (chat document and tabs, persona picker, project switcher, roadmap, Plan strip); main captured 113 states only because it read the owner's real project list. Change: seed a fixture registry and projects in the private support dir; make skipped states fail the run instead of passing silently."
+  issue = 0
+
+[[mission]]
+  id = "m-79babd01"
+  title = "Debrief sheet never appears in live snapshots"
+  status = "later"
+  note = "Found at batch 29 assembly 2026-11-17: live-10b-debrief records source none, 0% opaque, 'debrief sheet: sawNestedSheet=false after 10.2s'; fails the same way on main (pre-existing). Investigate the nested sheet presentation in the live harness."
+  issue = 0
 # <<< commandem roadmap <<<
