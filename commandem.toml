@@ -28481,6 +28481,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Trigger: owner 2026-11-16 'Yes, add Sparkle; host the feed and downloads on my own site'. Evidence: packaged app had no update channel (Relaunch to update only sees a rebuilt bundle). Mechanism/change: Sparkle 2.10.1 pinned exact; UpdaterController starts only when Info.plist has SUFeedURL and SUPublicEDKey (package-app.sh writes them from COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY, refuses without); build.sh embeds the framework but writes no keys; package signs Sparkle helpers, framework, then app with hardened runtime; CFBundleVersion set to git rev-list --count; make appcast wraps generate_appcast (Keychain key, dry-run tested only). Effect: 14 Python dry-run tests and 7 Swift config-gate tests pass. Confidence: config gate and signing order proven by tests; a real signed/notarised update round trip, Sparkle relaunch vs chat pause, and hardened launch with the framework are untested. Owner steps: generate_keys, set the two env vars, notarise, make appcast, upload (docs/dev-workflow.md Updates)."
     at = "2026-11-16T12:08:23Z"
 
+  [[mission.comment]]
+    text = "2026-11-18: make beta-package builds, packages and verifies a Developer ID signed, hardened-runtime app with the embedded universal CLI (16 checks pass; spctl rejects as Unnotarized, expected). Landed e4ace5a43 and d514a1be3. Waiting on owner approval for notarization submit, the Sparkle EdDSA key and the public downloads repo."
+    at = "2026-11-18T16:49:40Z"
+
 [[mission]]
   id = "m-5ea429a1"
   title = "Reuse unchanged named-announce records between watcher ticks"
