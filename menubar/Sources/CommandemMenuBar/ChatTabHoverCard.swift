@@ -168,6 +168,7 @@ final class ChatTabHoverCardController {
     var debugPanel: NSPanel? { panel }
 
     func show(_ snapshot: ChatTabHoverSnapshot, owner: UUID, near point: NSPoint) {
+        if HoverCardPolicy.suppressed { return }
         self.owner = owner
         debugSnapshot = snapshot
         let panel = self.panel ?? makePanel()
@@ -205,7 +206,7 @@ final class ChatTabHoverCardController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .popUpMenu
+        panel.level = HoverCardPolicy.level
         panel.hidesOnDeactivate = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
