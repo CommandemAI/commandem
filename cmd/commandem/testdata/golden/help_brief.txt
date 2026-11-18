@@ -1,4 +1,4 @@
-Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
+Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
 
 Usage:
   commandem brief [flags]
