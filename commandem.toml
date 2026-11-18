@@ -28684,4 +28684,32 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: owner 2026-11-17 'so much lag loading and resuming chats'. Evidence (drafts/chat-open-lag/DIAGNOSIS.md, CONFIRMED): history loads are fast (median ~98 ms); relaunch bursts of 18-21 tabs took 58-371 s because LiveChatRelaunchRecovery runs at most 2 readiness waits, and the same large Claude sessions (15-76 MB) finish last; the blank setup card shows during the wait. Change: selected tab first then recency order, concurrency 4, 'Reconnecting... Ns' state, spawn-to-ready timing in the relaunch log. Builder: claude-4 lane. Later: resume-from-summary for large sessions once timings name them."
   issue = 0
+
+[[mission]]
+  id = "m-a22689c7"
+  title = "Fix order-dependent Swift tests (composer menu and others)"
+  status = "next"
+  note = "Found at batch 29 assembly 2026-11-17: ComposerStripV2ReachabilityTests.testProviderMenuRetainsProfileModelAndModeWhileOwningEffort fails at line 94 only after the 418 preceding suites in one process; it fails identically on main 180458192 (pre-existing, not batch 29). The same partial cohort on main showed 21 more order-dependent failures (e.g. ChatPaletteTests code colors) that the full batch does not. Evidence: ~/Library/Caches/batch29/composer-main-baseline.log, batch29-notes.txt. Change: bisect the polluting suite(s), find shared state left behind (defaults, singletons, theme/appearance), isolate it; add an order-shuffle check to catch future pollution."
+  issue = 0
+
+[[mission]]
+  id = "m-209d3c1e"
+  title = "Fixture project list for live snapshots"
+  status = "next"
+  note = "Found at batch 29 assembly 2026-11-17: after snapshot isolation (private support dir per render), make live-snapshots sees no registered projects and silently skips ~30 states (chat document and tabs, persona picker, project switcher, roadmap, Plan strip); main captured 113 states only because it read the owner's real project list. Change: seed a fixture registry and projects in the private support dir; make skipped states fail the run instead of passing silently."
+  issue = 0
+
+[[mission]]
+  id = "m-79babd01"
+  title = "Debrief sheet never appears in live snapshots"
+  status = "later"
+  note = "Found at batch 29 assembly 2026-11-17: live-10b-debrief records source none, 0% opaque, 'debrief sheet: sawNestedSheet=false after 10.2s'; fails the same way on main (pre-existing). Investigate the nested sheet presentation in the live harness."
+  issue = 0
+
+[[mission]]
+  id = "m-b0094406"
+  title = "Antigravity named accounts: no 'Keychain Not Found' dialog"
+  status = "now"
+  note = "Trigger: owner hit macOS 'A keychain cannot be found to store antigravity' (with a dangerous Reset To Defaults button) on 2026-11-16 and 2026-11-17. Mechanism (CONFIRMED in code): internal/agentaccount/accounts.go:215 runs Antigravity named accounts with HOME overridden to a managed dir, so macOS finds no keychain under that HOME. Change: per-account keychain or agy config-dir env instead of HOME, keeping sign-ins separate. Builder: claude-3 lane."
+  issue = 0
 # <<< commandem roadmap <<<
