@@ -139,6 +139,8 @@ private struct LaunchWindowOpener: View {
                     if ApprovalNotificationRoute.contains(
                         Data(result.output.utf8), reference: id, project: project) {
                         model.pendingWindowCommand = "approvals"
+                        // Then the exact chat: its card is pinned above the composer.
+                        NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: project), model: model)
                     } else {
                         model.flash("That approval is no longer pending.")
                     }
