@@ -27,7 +27,7 @@ cd "$tree" || exit 2
 export GOWORK=off
 go build ./... || fail "go build"
 go vet ./... || fail "go vet"
-make test || fail "make test (Go suite)"
+scripts/git-hooks/go-test-capped.sh -timeout 40m ./... || fail "Go suite"
 if [ "$skip_swift" -eq 0 ]; then
     export COMMANDEM_SWIFT_JOBS=4
     if [ -n "${HEAVY:-}" ]; then
