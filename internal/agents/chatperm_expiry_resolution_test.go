@@ -175,6 +175,9 @@ func TestPermGateTerminalRetiresPresentedConfirm(t *testing.T) {
 				}
 				if event.Event == "message" && event.Text == "Waited 20ms for your answer. The request did not run. Ask again to start a new request." {
 					timeoutMessages++
+					if event.ConfirmID != id || event.ToolInput != "printf synthetic" {
+						t.Errorf("timeout metadata: id=%q preview=%q", event.ConfirmID, event.ToolInput)
+					}
 				}
 			}
 			if confirms != 1 || (mode == "expired_deny" && timeoutMessages != 1) ||
