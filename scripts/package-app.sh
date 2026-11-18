@@ -9,6 +9,7 @@
 #
 #   scripts/package-app.sh [--dry-run] [--app PATH] [--out DIR] [--version V]
 #                          [--build-number N] [--binary PATH] [--entitlements FILE]
+#                          [--allow-adhoc]
 #   scripts/package-app.sh --notarize [--dry-run] [--out DIR] [--version V]
 #
 # Packaging never contacts Apple. Notarisation (the only place `notarytool`
@@ -29,12 +30,16 @@
 #
 # Identity: from menubar/signing-identity.sh (commandem_codesign_identity;
 # honours COMMANDEM_CODESIGN_IDENTITY). Never hardcoded here. A Developer ID
-# Application identity is required for notarisation; ad-hoc ("-") is refused.
+# Application identity is required for notarisation; ad-hoc ("-") is refused
+# unless --allow-adhoc (local verification only): that signs ad-hoc with the
+# hardened runtime and no timestamp, warns loudly, and the result can never be
+# notarised or distributed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DRY=0
 NOTARIZE=0
+ALLOW_ADHOC=0
 APP="${ROOT}/menubar/.build/Commandem.app"
 OUT="${ROOT}/menubar/.build/package"
 VERSION=""
@@ -49,6 +54,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
     --notarize) NOTARIZE=1 ;;
+    --allow-adhoc) ALLOW_ADHOC=1 ;;
     --app) APP="${2:?--app needs a path}"; shift ;;
     --out) OUT="${2:?--out needs a path}"; shift ;;
     --version) VERSION="${2:?--version needs a value}"; shift ;;
@@ -158,8 +164,11 @@ python3 -I "${ROOT}/scripts/check_no_codeedit_languages.py" app "${APP}" >&2 \
 # shellcheck disable=SC1090
 source "${IDENTITY_LIB}"
 IDENTITY="$(commandem_codesign_identity || true)"
+TS_FLAG="--timestamp"
 if [ -z "${IDENTITY}" ] || [ "${IDENTITY}" = "-" ]; then
-  die "no Developer ID signing identity: set COMMANDEM_CODESIGN_IDENTITY or install a Developer ID Application certificate. Refusing to package an ad-hoc build."
+  [ "${ALLOW_ADHOC}" = 1 ] || die "no Developer ID signing identity: set COMMANDEM_CODESIGN_IDENTITY or install a Developer ID Application certificate. Refusing to package an ad-hoc build (--allow-adhoc is for local verification only)."
+  IDENTITY="-"; TS_FLAG="--timestamp=none"
+  echo "package-app: WARNING: AD-HOC signing (--allow-adhoc). This package can NOT be notarised or distributed." >&2
 fi
 
 # Updates are not optional for a distributed package: a build with no update
@@ -215,7 +224,7 @@ run plutil -replace SUPublicEDKey -string "${SPARKLE_KEY}" "${PLIST_PATH}"
 run plutil -replace CFBundleVersion -string "${B}" "${PLIST_PATH}"
 
 # 3. sign nested code first, then the bundle (inside-out; no --deep)
-run codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
+run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
 # Sparkle 2 for a non-sandboxed app (its "Sign Sparkle" guidance): re-sign with
 # OUR identity, innermost first, hardened runtime + timestamp, no entitlements
 # and no --deep. Same Team ID as the app is what lets library validation load
@@ -228,13 +237,13 @@ for ver in "${SPARKLE_FW}"/Versions/*; do
   vname="$(basename "${ver}")"
   for xpc in "${ver}"/XPCServices/*.xpc; do
     [ -e "${xpc}" ] || continue
-    run codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/XPCServices/$(basename "${xpc}")"
+    run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/XPCServices/$(basename "${xpc}")"
   done
-  [ ! -e "${ver}/Autoupdate" ] || run codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Autoupdate"
-  [ ! -e "${ver}/Updater.app" ] || run codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Updater.app"
+  [ ! -e "${ver}/Autoupdate" ] || run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Autoupdate"
+  [ ! -e "${ver}/Updater.app" ] || run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Updater.app"
 done
-run codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${STAGED_FW}"
-run codesign --force --options runtime --timestamp --entitlements "${ENTITLEMENTS}" --sign "${IDENTITY}" "${STAGED_APP}"
+run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}"
+run codesign --force --options runtime ${TS_FLAG} --entitlements "${ENTITLEMENTS}" --sign "${IDENTITY}" "${STAGED_APP}"
 
 # 4. verify (spctl is expected to reject until the app is notarised)
 run codesign --verify --deep --strict --verbose=2 "${STAGED_APP}"

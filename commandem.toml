@@ -27704,7 +27704,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-e7e48159"
   title = "Beta: finish the rename in strings, one screenshot pass, a first-run guide"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 6 and REPORT-2.md: old names persist in app strings and CLI descriptions (27 Monitor literals at the time of the audit). Change: finish the rename, take one screenshot pass after the visible batch, write a 10-minute first-run guide."
   issue = 0
   estimate = "M"
@@ -27712,7 +27712,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-984bd42f"
   title = "Beta: hand testers a curated tree, not the working repo"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 7. The working repo history is not publishable (non-noreply author addresses, private notes). Change: testers get a tarball or a private fork of the curated export. Nothing becomes public; any visibility change needs the owner first."
   issue = 0
   estimate = "S"
@@ -27720,7 +27720,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-420178af"
   title = "Beta: correct README and docs claims about capture and unattended defaults"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
@@ -28473,13 +28473,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1c0a0a8d"
   title = "Release package: embed CLI, hardened runtime, notarise (m-867a0072)"
-  status = "next"
+  status = "now"
   note = "Trigger: packaged release. Evidence: app bundle has no commandem binary; flags=0x0; --timestamp=none. Done on agent/claude-5-release-package: scripts/package-app.sh, make package/notarize, entitlements, dry-run test with 4 mutants, README claims corrected, docs. Open: Swift lookup of Contents/Helpers/commandem (spec in /tmp/sonnet-wave1/claude-5-FACTS.md), update channel, real signed build and owner-approved notarisation."
   issue = 0
 
   [[mission.comment]]
     text = "Trigger: owner 2026-11-16 'Yes, add Sparkle; host the feed and downloads on my own site'. Evidence: packaged app had no update channel (Relaunch to update only sees a rebuilt bundle). Mechanism/change: Sparkle 2.10.1 pinned exact; UpdaterController starts only when Info.plist has SUFeedURL and SUPublicEDKey (package-app.sh writes them from COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY, refuses without); build.sh embeds the framework but writes no keys; package signs Sparkle helpers, framework, then app with hardened runtime; CFBundleVersion set to git rev-list --count; make appcast wraps generate_appcast (Keychain key, dry-run tested only). Effect: 14 Python dry-run tests and 7 Swift config-gate tests pass. Confidence: config gate and signing order proven by tests; a real signed/notarised update round trip, Sparkle relaunch vs chat pause, and hardened launch with the framework are untested. Owner steps: generate_keys, set the two env vars, notarise, make appcast, upload (docs/dev-workflow.md Updates)."
     at = "2026-11-16T12:08:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-18: make beta-package builds, packages and verifies a Developer ID signed, hardened-runtime app with the embedded universal CLI (16 checks pass; spctl rejects as Unnotarized, expected). Landed e4ace5a43 and d514a1be3. Waiting on owner approval for notarization submit, the Sparkle EdDSA key and the public downloads repo."
+    at = "2026-11-18T16:49:40Z"
 
 [[mission]]
   id = "m-5ea429a1"
@@ -28752,5 +28756,37 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Diagnose and clear stale Claude waiting state after a provider result"
   status = "now"
   note = "Two separately received inputs followed by one provider result reproduced an unset waiting flag even though the result reached the client. Let successful results publish waiting independently of the pending count, and trace the input and result boundaries without content. The focused fixture passed after the change. The field spinner remains a separate recovery path."
+  issue = 0
+
+[[mission]]
+  id = "m-19ae613d"
+  title = "Stop quoted regex data from creating approval candidates"
+  status = "now"
+  note = "The reported grep alternation failed a focused regression test by producing bogus command segments. Ported quote-aware candidate splitting with executable separators preserved. The same test and candidate neighbors passed. Full-mode policy behavior and manifest recovery are separate."
+  issue = 0
+
+[[mission]]
+  id = "m-5e5fb744"
+  title = "Hide unsupported durable scopes from restricted approval cards"
+  status = "now"
+  note = "The inline card offered project and global scopes that the restricted-command save path refuses. Hide those choices on floor and elevated cards. Focused card tests passed. Broader fallback and rendered verification remain open."
+  issue = 0
+
+[[mission]]
+  id = "m-d16b9f45"
+  title = "Keep ordinary Full commands independent of saved approvals"
+  status = "now"
+  note = "The legacy approval gate read saved grants before reaching the ordinary automatic decision. The reported sed, grep and git commands failed with a broken grant store when the new ordinary branch was disabled, then passed with no cards. Explicit Deny, Ask and restricted commands retain their checks. Live app validation is pending."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Armed Full hard-floor fixture failed to show a card with an unreadable saved-grant store. Skip that lookup for an unlifted floor that cannot reuse a saved grant. Both offered scopes now return Allow after explicit approval in the fixture. Explicit policy, unattended checks and the override requirement remain in place."
+    at = "2026-11-18T16:36:28Z"
+
+[[mission]]
+  id = "m-c2bdd85b"
+  title = "Explain missed and expired chat approvals"
+  status = "now"
+  note = "Timeouts in background chats revealed missing visibility. The pending registry already feeds the app Inbox. Warn when registry publication fails and send one expiration line with the wait duration and a prompt to start a fresh request. The terminal retirement fixture passes. Expired-history Inbox projection remains open."
   issue = 0
 # <<< commandem roadmap <<<
