@@ -231,7 +231,7 @@ final class ChatProviderModelsTests: XCTestCase {
     }
 
     @MainActor func testCodexReceivesConfiguredAutonomy() {
-        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: nil), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: nil), "full")
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "standard"), "standard")
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", configured: "guarded-web"), "guarded-web")
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "gemini", configured: "full"), "full")

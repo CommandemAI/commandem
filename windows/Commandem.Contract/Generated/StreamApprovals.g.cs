@@ -37,6 +37,9 @@ public sealed record ApprovalEntry
     [JsonPropertyName("project")]
     public string Project { get; init; } = "";
 
+    [JsonPropertyName("preference_key")]
+    public string? PreferenceKey { get; init; }
+
     [JsonPropertyName("tool")]
     public string Tool { get; init; } = "";
 

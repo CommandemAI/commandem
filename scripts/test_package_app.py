@@ -291,6 +291,17 @@ class PackageAppTests(unittest.TestCase):
             self.assertIn("no Developer ID signing identity", p.stderr)
             self.assertNotIn("codesign --force", p.stdout)
 
+    def test_allow_adhoc_warns_loudly_and_drops_the_timestamp(self):
+        p = self.run_script("--dry-run", "--allow-adhoc", identity=IDENT_NONE)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("AD-HOC", p.stderr)
+        signs = [c for c in self.commands(p) if "codesign --force" in c]
+        self.assertEqual(len(signs), 7)
+        for c in signs:
+            self.assertIn("--options runtime", c)
+            self.assertIn("--timestamp=none", c)
+            self.assertIn("--sign -", c)
+
 
 APPCAST = Path(os.environ.get("COMMANDEM_APPCAST_SCRIPT", ROOT / "scripts/make-appcast.sh"))
 
@@ -340,6 +351,16 @@ class MakeAppcastTests(unittest.TestCase):
         items += '<item><enclosure url="https://example.invalid/' + universal + '"/></item>'
         result = self.run_generated_feed(items, [arm, universal])
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_signs_with_the_commandem_key_account_not_the_shared_default(self):
+        # The owner's keychain also holds Pathem's key under Sparkle's default
+        # account; signing Commandem updates with it would tie the two apps'
+        # update trust together. The command must name the Commandem account.
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--account commandem", p.stdout)
+        q = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED, "COMMANDEM_SPARKLE_ACCOUNT": "other"})
+        self.assertIn("--account other", q.stdout)
 
     def test_dry_run_prints_command_without_private_key_arguments(self):
         p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})

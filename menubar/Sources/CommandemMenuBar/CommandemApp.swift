@@ -139,6 +139,12 @@ private struct LaunchWindowOpener: View {
                     if ApprovalNotificationRoute.contains(
                         Data(result.output.utf8), reference: id, project: project) {
                         model.pendingWindowCommand = "approvals"
+                        // Then the exact chat: its card is pinned above the composer.
+                        ChatTabRouting.open(
+                            project: project,
+                            preferenceKey: ApprovalNotificationRoute.preferenceKey(
+                                Data(result.output.utf8), reference: id, project: project),
+                            model: model)
                     } else {
                         model.flash("That approval is no longer pending.")
                     }
@@ -1328,6 +1334,14 @@ enum WindowDiagnosticRoute {
 }
 
 enum ApprovalNotificationRoute {
+    /// The chat tab a pending approval names, from the rechecked approvals JSON.
+    static func preferenceKey(_ data: Data, reference: String, project: String) -> String? {
+        guard let approvals = try? JSONDecoder().decode([ApprovalItem].self, from: data) else { return nil }
+        return approvals.first {
+            $0.id == reference && (project.isEmpty || $0.project == project)
+        }?.preference_key
+    }
+
     static func contains(_ data: Data, reference: String, project: String) -> Bool {
         guard !reference.isEmpty,
               let approvals = try? JSONDecoder().decode([ApprovalItem].self, from: data) else {
