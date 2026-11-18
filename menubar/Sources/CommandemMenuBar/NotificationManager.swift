@@ -175,7 +175,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.evidenceCategory, actions: [],
-                                   intentIdentifiers: [], options: [.customDismissAction])
+                                   intentIdentifiers: [], options: [.customDismissAction]),
+            // Approvals hide the command while the screen is locked and the owner
+            // has previews off; the system shows this line instead of the body.
+            UNNotificationCategory(identifier: ApprovalAttention.category, actions: [],
+                                   intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
+                                   options: [.customDismissAction])
         ])
         bootstrapAuthorization(using: AuthorizationAccess(
             readStatus: { completion in
@@ -427,7 +433,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // Passive: delivered to Notification Center without lighting the screen,
         // banner or sound. Needs no entitlement (unlike timeSensitive/critical).
         content.interruptionLevel = passive ? .passive : .active
-        content.categoryIdentifier = evidenceCategory
+        content.categoryIdentifier = kind == .approval ? ApprovalAttention.category : evidenceCategory
         var info: [String: String] = ["commandem_kind": kind.rawValue,
                                       "commandem_attempt": String(attempt)]
         if let destination { info["destination"] = destination }
