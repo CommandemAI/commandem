@@ -28712,4 +28712,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner hit macOS 'A keychain cannot be found to store antigravity' (with a dangerous Reset To Defaults button) on 2026-11-16 and 2026-11-17. Mechanism (CONFIRMED in code): internal/agentaccount/accounts.go:215 runs Antigravity named accounts with HOME overridden to a managed dir, so macOS finds no keychain under that HOME. Change: per-account keychain or agy config-dir env instead of HOME, keeping sign-ins separate. Builder: claude-3 lane."
   issue = 0
+
+[[mission]]
+  id = "m-1cc09fdd"
+  title = "Keychain-locked secrets for agent accounts"
+  status = "later"
+  note = "Owner decision 2026-11-17: Antigravity managed-account keychain password ships in a private 0600 file now; later, store it (and possibly Codex/Gemini sign-ins) in the login keychain with an ACL limited to the signed Commandem binary, read through the Security framework (not the security CLI, whose default ACL lets any same-user process read silently)."
+  issue = 0
 # <<< commandem roadmap <<<
