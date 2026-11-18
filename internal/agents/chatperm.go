@@ -38,8 +38,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/secrets"
 
 	"crypto/rand"
 	"encoding/hex"
@@ -711,7 +713,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
-		Pattern: allowPattern, Kind: auditKind,
+		Pattern: allowPattern, Kind: auditKind, PreferenceKey: approvalPreferenceKey(),
 	}
 	if g.incognito {
 		// The live card still shows the argument (it is held in memory by the
@@ -849,16 +851,44 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		if timeout == permTimeout {
 			waited = "5 minutes"
 		}
-		g.emit(ChatEvent{
+		line := ChatEvent{
 			Event: "message", Role: "system",
-			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: fmt.Sprintf("Waited %s for your answer. The request did not run. Ask again to start a new request.", waited),
-		})
+			Ts:        time.Now().UTC().Format(time.RFC3339),
+			ConfirmID: id,
+			Text:      fmt.Sprintf("Waited %s for your answer. The request did not run. Ask again to start a new request.", waited),
+		}
+		if p.ToolName == "Bash" && !g.incognito {
+			line.ToolInput = expiredApprovalPreview(preview)
+		}
+		g.emit(line)
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval " + explanation})
 	}
+}
+
+// approvalPreferenceKey is set by the app on launch. It is a navigation
+// hint only and never participates in offer ownership or decisions.
+func approvalPreferenceKey() string {
+	key := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
+	if len(key) > 512 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return key
+}
+
+// expiredApprovalPreview keeps only a short first line and redacts known
+// secrets before truncating. It is display metadata, never a retry payload.
+func expiredApprovalPreview(command string) string {
+	line, _, _ := strings.Cut(command, "\n")
+	line = strings.Join(strings.Fields(secrets.Apply(line)), " ")
+	const limit = 80
+	runes := []rune(line)
+	if len(runes) > limit {
+		return string(runes[:limit-1]) + "…"
+	}
+	return line
 }
 
 func (g *permGate) setSession(session string) {
