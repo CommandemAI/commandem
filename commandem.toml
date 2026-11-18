@@ -28805,4 +28805,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Timeouts in background chats revealed missing visibility. The pending registry already feeds the app Inbox. Warn when registry publication fails and send one expiration line with the wait duration and a prompt to start a fresh request. The terminal retirement fixture passes. Expired-history Inbox projection remains open."
   issue = 0
+
+  [[mission.comment]]
+    text = "Timeout events now carry the real approval ID and a redacted first-line command preview capped at 80 characters outside incognito. The focused terminal test passed with the original timeout copy and retirement. The app must persist the read-only row for relaunch recovery."
+    at = "2026-11-18T17:18:37Z"
 # <<< commandem roadmap <<<
