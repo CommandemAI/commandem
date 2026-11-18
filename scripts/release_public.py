@@ -27,6 +27,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -104,6 +105,80 @@ def identity_rules(path):
     return rules
 
 
+# ---- Curated public tree (Mission 1035) -------------------------------------
+# Opt-in via --allow. Without it the legacy whole-archive behavior is unchanged.
+ABS_PATH = re.compile(rb"/(?:Users|home)/([A-Za-z0-9][A-Za-z0-9._-]*)")
+MD_LINK = re.compile(rb"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+SECRET_SCAN_EXEMPT = {"internal/secrets/secrets_test.go",
+                      "test/e2e/hooksdist_test.go",
+                      "internal/codescan/corpus_test.go"}
+
+
+def glob_regex(pattern):
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def load_allow(path):
+    """Return (rules, placeholders); rules are (verb, pattern, regex, reason)."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise Refusal("allow_list_unreadable") from None
+    rules, placeholders = [], set()
+    for line in text.splitlines():
+        body, _, reason = line.partition("#")
+        parts = body.split()
+        if not parts:
+            continue
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder"}:
+            raise Refusal("allow_list_malformed")
+        if parts[0] == "placeholder":
+            placeholders.add(parts[1].encode())
+        else:
+            rules.append((parts[0], parts[1], glob_regex(parts[1]), reason.strip()))
+    if not any(r[0] == "allow" for r in rules):
+        raise Refusal("allow_list_empty")
+    return rules, placeholders
+
+
+def allowed(name, rules):
+    for verb, _, regex, _ in rules:
+        if regex.match(name):
+            return verb == "allow"
+    return False
+
+
+def tree_findings(entries, placeholders):
+    """Checks that only make sense on a curated tree: personal paths, dead links."""
+    findings = Counter()
+    present = {name for name, _, _ in entries}
+    for name, body, _ in entries:
+        if any(m.group(1) not in placeholders for m in ABS_PATH.finditer(body)):
+            findings["absolute_path"] += 1
+        if name.endswith(".md") and (name.count("/") == 0 or name.startswith("docs/")):
+            base = PurePosixPath(name).parent
+            for m in MD_LINK.finditer(body):
+                target = m.group(1).decode("utf-8", errors="replace")
+                if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith(("/", "<")):
+                    continue
+                resolved = os.path.normpath(str(base / target))
+                if any(p == resolved or p.startswith(resolved + "/") for p in present):
+                    continue
+                findings["dead_local_link"] += 1
+    return dict(findings)
+
+
 def secret_fixture(name):
     # Preserve, never broaden, the existing release-public.sh exclusions.
     return (fnmatch.fnmatchcase(name, "*_test.go") or
@@ -172,6 +247,52 @@ def inspect(entries, rules):
     return dict(findings), excluded
 
 
+def verify_staged(target, rules, swift):
+    """Verify the staged tree itself: allow-list closure, Go build/vet, secret gate."""
+    results = {}
+    tracked = [n for n in git(target, "ls-files", "-z").decode("utf-8").split("\0") if n]
+    results["outside_allow_list"] = sum(1 for n in tracked if not allowed(n, rules))
+    env = dict(os.environ, GOWORK="off")
+
+    def run(label, cmd, cwd, timeout, run_env=env):
+        try:
+            done = subprocess.run(cmd, cwd=cwd, env=run_env, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=timeout)
+            results[label] = done.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            results[label] = False
+
+    scratch = Path(tempfile.mkdtemp(prefix="commandem-export-bin-"))
+    binary = scratch / "commandem"
+    run("go_build", ["go", "build", "./..."], target, 1800)
+    run("go_vet", ["go", "vet", "./..."], target, 3600)
+    run("go_build_binary", ["go", "build", "-o", str(binary), "./cmd/commandem"], target, 1800)
+    # The export's own redact gate, same exemptions as the pre-commit hook.
+    if results["go_build_binary"]:
+        texts = [n for n in tracked if n not in SECRET_SCAN_EXEMPT and
+                 b"\0" not in (target / n).read_bytes()[:8192]]
+        bad = 0
+        for i in range(0, len(texts), 200):
+            done = subprocess.run([str(binary), "redact", "--check", *texts[i:i + 200]], cwd=target,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+            bad += done.returncode != 0
+        results["redact_gate"] = bad == 0
+    else:
+        results["redact_gate"] = False
+    shutil.rmtree(scratch, ignore_errors=True)
+    if swift != "skip":
+        lock = ["lockf", "-k", "/tmp/commandem-swift-build.lock"]
+        senv = dict(env, COMMANDEM_SWIFT_JOBS="4")
+        steps = [("swift_resolve", ["./swiftpm.sh", "package", "resolve"])]
+        if swift == "build":
+            steps.append(("swift_build", ["./swiftpm.sh", "build", "--product", "CommandemMenuBar"]))
+        for label, cmd in steps:
+            run(label, lock + cmd, target / "menubar", 7200, senv)
+            if not results[label]:
+                break
+    return results
+
+
 def stage(destination, entries):
     if os.path.lexists(destination):
         raise Refusal("destination_exists")
@@ -214,6 +335,13 @@ def stage(destination, entries):
 def main():
     parser = SafeArgumentParser(description=__doc__)
     parser.add_argument("--stage", type=Path, help="new private directory outside source; never publishes")
+    parser.add_argument("--allow", type=Path,
+                        help="allow-list manifest (release/public-tree.allow): export only matching paths, "
+                             "then also check personal paths and dead links")
+    parser.add_argument("--verify", action="store_true",
+                        help="with --stage and --allow: build, vet, secret-scan and swift-resolve the staged tree")
+    parser.add_argument("--swift", choices=("skip", "resolve", "build"), default="resolve",
+                        help="with --verify: Swift package check depth (default resolve)")
     parser.add_argument("--identity-rules", type=Path,
                         default=Path.home() / "Library/Application Support/commandem/scrub-replacements.txt",
                         help="external literal==>replacement rules; must be nonempty")
@@ -248,7 +376,19 @@ def main():
                 raise Refusal("archive_byte_limit")
             data = archive_path.read_bytes()
         entries = archive_entries(data)
+        allow_rules = None
+        if args.allow is not None:
+            allow_rules, placeholders = load_allow(args.allow)
+            total = len(entries)
+            entries = [e for e in entries if allowed(e[0], allow_rules)]
+            if not entries:
+                raise Refusal("empty_export")
+            report["allow_list_withheld_files"] = total - len(entries)
         findings, excluded = inspect(entries, rules)
+        if allow_rules is not None:
+            findings.update(tree_findings(entries, placeholders))
+        if args.verify and (args.stage is None or allow_rules is None):
+            raise Refusal("verify_needs_stage_and_allow")
         report.update({"source": source, "archive_sha256": hashlib.sha256(data).hexdigest(),
                        "exported_files": len(entries), "finding_counts": findings,
                        "secret_fixture_exclusions": excluded,
@@ -258,6 +398,14 @@ def main():
         if args.stage is not None:
             report["staged_commit"] = stage(args.stage, entries)
             report["staged"] = True
+            if args.verify:
+                checks = verify_staged(args.stage, allow_rules, args.swift)
+                report["verify"] = checks
+                if checks["outside_allow_list"] or not all(
+                        v for k, v in checks.items() if k != "outside_allow_list"):
+                    raise Refusal("staged_tree_verification_failed")
+                report["staged_bytes"] = sum(f.stat().st_size for f in args.stage.rglob("*")
+                                             if f.is_file() and ".git" not in f.relative_to(args.stage).parts)
         report["passed"] = True
         print(json.dumps(report, sort_keys=True))
         return 0

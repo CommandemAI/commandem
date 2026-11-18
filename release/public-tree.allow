@@ -1,0 +1,113 @@
+# Commandem public beta tree: allow-list manifest (Mission 1035).
+#
+# Read by scripts/release_public.py --allow. First matching rule wins; a path
+# that matches no rule is NOT exported (default deny). Syntax, one rule per line:
+#
+#   allow <glob>   # reason
+#   deny  <glob>   # reason
+#   placeholder <name>   # a /Users/<name> or /home/<name> that is fixture text
+#
+# Glob: `*` matches within one path segment, `**` matches across segments.
+# Every line marked "OWNER DECIDES" is a judgment call made with the more
+# private default; flip it here, nothing else changes.
+
+# ---- Never ship: private by construction (these sit before any allow) ----
+deny .git/**                         # history never travels; export starts fresh
+deny .build/**                       # tracked SwiftPM build scratch, not source
+deny **/.build/**                    # build scratch in any package
+deny commandem.toml                  # OWNER DECIDES: live roadmap history, Mission transcripts, absolute paths, real project names
+deny ROADMAP.md                      # OWNER DECIDES: stale direction doc, history of private missions
+deny RENAME.md                       # internal rename bookkeeping
+deny .commandem/**                   # orchestration gate definitions tied to private Missions
+deny .claude/**                      # per-owner agent settings with absolute paths
+deny .mcp.json                       # owner's local tool wiring
+deny scripts/capstone/**             # research harness tasks that name private repos
+deny docs/data-*                     # research data (.jsonl/.json); default private
+deny docs/benchmark-*                # benchmark and calibration run outputs
+deny docs/design-review/**           # OWNER DECIDES: private screen design reviews
+deny docs/experiments/**             # OWNER DECIDES: experiment write-ups (preregistrations, results)
+deny docs/architecture/**            # OWNER DECIDES: stage specs and red-team notes (DECISIONS.md re-allowed below)
+deny deploy/**                       # OWNER DECIDES: registry deployment config, hosting account notes
+deny functions/**                    # OWNER DECIDES: hosted registry function tied to the deployment
+
+# ---- Root files ----
+allow LICENSE                        # required to redistribute
+allow README.md                      # first stop for a tester
+allow CONTRIBUTING.md                # contributor entry point
+allow SECURITY.md                    # reporting policy
+allow CODE_OF_CONDUCT.md             # community policy
+allow CHANGELOG.md                   # user-visible history
+allow THIRD_PARTY_LICENSES.md        # license obligations travel with the source
+allow CONVENTIONS.md                 # project conventions
+allow SPEC.md                        # manifest spec
+allow CLAUDE.md                      # OWNER DECIDES: shared contributor guide, but carries owner direction notes and a generated directive block
+allow AGENTS.md                      # OWNER DECIDES: agent instructions for contributors
+allow GEMINI.md                      # OWNER DECIDES: agent instructions for contributors
+allow Makefile                       # build entry point
+allow go.mod
+allow go.sum
+allow .gitignore
+allow .gitattributes
+allow .golangci.yml
+allow .env.example                   # placeholder values only; real .env is refused elsewhere
+allow .pre-commit-config.yaml        # hooks contributors run
+allow .github/**                     # CI and issue templates
+
+# ---- Source ----
+allow cmd/**                         # Go verbs
+allow internal/**                    # Go logic
+allow contract/**                    # wire vocabulary and generated clients
+allow schema/**
+allow menubar/**                     # macOS app (vendored deps included; licenses in THIRD_PARTY_LICENSES.md)
+allow ios/**
+allow web/**                         # web client incl. committed dist (go:embed needs it)
+allow android/**
+allow windows/**
+allow extensions/**
+allow packaging/**
+allow examples/**
+allow testdata/**                    # fictional fixtures; the path scan and identity rules guard them
+allow test/**                        # e2e and fixtures that run without private data
+allow gallery/**                     # product handbook and website source (linked from README)
+allow scripts/**                     # build, test and release tooling (capstone denied above)
+
+# ---- Docs a tester or contributor needs (everything else in docs/ stays private) ----
+allow docs/verb-index.md
+allow docs/cli-reference.md
+allow docs/agent-runtime.md
+allow docs/fleet-outpost.md
+allow docs/status-and-stream.md
+allow docs/render-performance.md
+allow docs/testing.md
+allow docs/dev-workflow.md
+allow docs/contract-resilience.md
+allow docs/scope-and-positioning.md
+allow docs/dependencies-and-migrations.md
+allow docs/known-limitations.md
+allow docs/experiments.md            # lifecycle doc only; write-ups stay denied
+allow docs/recipe-gallery.md
+allow docs/measurement.md
+allow docs/context-audit.md
+allow docs/design-api-contract.md
+allow docs/design-web-client.md
+allow docs/design-independent-relaunch.md
+allow docs/windows-port-seams.md
+allow docs/architecture/DECISIONS.md # CLAUDE.md points here; OWNER DECIDES
+allow docs/img/**                    # screenshots README uses
+allow docs/demo.gif
+
+# ---- Fixture placeholder users: not real home directories ----
+placeholder x
+placeholder me
+placeholder dev
+placeholder example
+placeholder you
+placeholder demo
+placeholder owner
+placeholder fixture
+placeholder someoneelse
+placeholder Shared
+placeholder name
+placeholder user
+placeholder alice
+placeholder bob
