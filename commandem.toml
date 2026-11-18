@@ -28740,4 +28740,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner decision 2026-11-18 after batch 29.1 (4 small fixes) took ~6 h: gates ran twice (integrator + side), on shared locks, under post-reboot load, with flaky tests forcing reruns. Change: make small-batch-gate (changed packages + dependents, focused Swift tests, relaunch gate, release build + license; soak only for render-path changes), nightly full suite on main via a launchd agent with an attention item on failure, integrator does merge sanity only and side qualifies once; flaky-test fixes prioritized (separate lane). Builders: claude-4 (gate + nightly), claude-6 (flaky tests)."
   issue = 0
+
+[[mission]]
+  id = "m-1bfcbe54"
+  title = "Diagnose and clear stale Claude waiting state after a provider result"
+  status = "now"
+  note = "Two separately received inputs followed by one provider result reproduced an unset waiting flag even though the result reached the client. Let successful results publish waiting independently of the pending count, and trace the input and result boundaries without content. The focused fixture passed after the change. The field spinner remains a separate recovery path."
+  issue = 0
 # <<< commandem roadmap <<<
