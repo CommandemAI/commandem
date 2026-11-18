@@ -106,3 +106,41 @@ final class RelaunchStartOrderTests: XCTestCase {
         XCTAssertEqual(RelaunchLogFields.readySuffix(milliseconds: -5), " ready_ms=0")
     }
 }
+
+final class RelaunchReadinessWatchTests: XCTestCase {
+    func testStalledTicksStillTimeOutByElapsedTimeNotTickCount() {
+        var w = RelaunchReadinessWatch()
+        XCTAssertEqual(w.verdict(elapsed: .milliseconds(200)), .waiting)
+        // One tick that resumes 423 s later: the old 150-tick loop would have kept waiting.
+        XCTAssertEqual(w.verdict(elapsed: .seconds(423)), .timedOut)
+    }
+    func testSlowIsReportedOnceThenTimeout() {
+        var w = RelaunchReadinessWatch()
+        XCTAssertEqual(w.verdict(elapsed: .seconds(11)), .slow)
+        XCTAssertEqual(w.verdict(elapsed: .seconds(12)), .waiting)
+        XCTAssertEqual(w.verdict(elapsed: .seconds(30)), .timedOut)
+    }
+    func testSlowLineNamesStageAndStart() {
+        let l = RelaunchReadinessWatch.slowLine(project: "p", namespace: "p", startedAtISO: "2026-11-18T17:23:58Z", elapsedMs: 10100, stage: "awaiting_provider_ready", ticks: 12)
+        XCTAssertTrue(l.contains("stage=awaiting_provider_ready") && l.contains("started_at=2026-11-18T17:23:58Z") && l.contains("elapsed_ms=10100"))
+    }
+    /// The 2026-11-18 shape: ticks arrive at 0.2 s, then none for 420 s of clock time, then one.
+    func testStalledTickSourceLogsSlowOnceAndEndsOnElapsedTime() {
+        var w = RelaunchReadinessWatch()
+        var slow = 0, ended: Duration?
+        for at in [Duration.milliseconds(200), .seconds(423), .seconds(423)] {
+            switch w.verdict(elapsed: at) {
+            case .slow: slow += 1
+            case .timedOut: ended = ended ?? at
+            case .waiting: break
+            }
+            if ended != nil { break }
+        }
+        XCTAssertEqual(ended, .seconds(423), "must end on elapsed time at the first tick after the stall")
+        XCTAssertLessThanOrEqual(slow, 1)
+        // A stall that lands between slowAfter and deadline reports slow exactly once.
+        var v = RelaunchReadinessWatch()
+        XCTAssertEqual(v.verdict(elapsed: .seconds(15)), .slow)
+        XCTAssertEqual(v.verdict(elapsed: .seconds(16)), .waiting)
+    }
+}
