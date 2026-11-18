@@ -305,7 +305,7 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	var b strings.Builder
 	sinceStr := since.Format("Jan 2")
 	nowStr := now.Format("Jan 2, 2006")
-	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n", sinceStr, nowStr)
+	fmt.Fprintf(&b, "Commandem Digest: %s - %s\n", sinceStr, nowStr)
 	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n",
 		rep.ActiveCount, rep.TotalCommits, rep.TotalDeploys)
 	if cause := roadmap.SourceReadError(rep.RoadmapSourceErrors); cause != nil {
@@ -393,7 +393,7 @@ func sendNtfy(topic, body string) error {
 	if err != nil {
 		return fmt.Errorf("ntfy request: %w", err)
 	}
-	req.Header.Set("Title", "Polaris Digest")
+	req.Header.Set("Title", "Commandem Digest")
 	req.Header.Set("Priority", "default")
 
 	// Bound the request: the default client has no timeout and this
@@ -423,7 +423,7 @@ func digestSendEmail(body string, since, now time.Time) error {
 		return err
 	}
 
-	subject := fmt.Sprintf("Polaris Digest: %s - %s",
+	subject := fmt.Sprintf("Commandem Digest: %s - %s",
 		since.Format("Jan 2"), now.Format("Jan 2, 2006"))
 
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",

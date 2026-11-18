@@ -63,7 +63,7 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 func resolveProject(pattern string) (*project.Project, int) {
 	if !registrySrc.Available() {
 		fmt.Fprintln(os.Stderr,
-			"commandem: no project source available - populate polaris's "+
+			"commandem: no project source available - populate Commandem's "+
 				"registry (`commandem scan` or `commandem import`).")
 		return nil, 1
 	}

@@ -387,7 +387,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+		leafCobra("brief", "Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
@@ -430,12 +430,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the verb tree as JSON (name/short/group) instead of a man page.")
 				fs.Bool("markdown", false, "Emit the complete CLI reference as markdown instead of a man page.")
 			}, cmdMan),
-		leafCobra("projects", "List all projects in polaris's registry.",
+		leafCobra("projects", "List all projects in Commandem's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) as their own rows; hidden by default (shown as a per-base count instead).")
 			}, cmdProjects),
-		leaf("migrate", "Import beacon's project registry into polaris's.", cmdMigrate),
+		leaf("migrate", "Import beacon's project registry into Commandem's.", cmdMigrate),
 		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
@@ -453,7 +453,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the adoption plan as JSON.")
 				fs.String("model", "", "Model for roadmap seeding (default: cost-first free/on-device; 'auto' routes).")
 			}, cmdAdopt),
-		leafCobra("add <path>", "Add a project to polaris's central registry from its commandem.toml.",
+		leafCobra("add <path>", "Add a project to Commandem's central registry from its commandem.toml.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("yes", false, "Skip the manifest-command confirmation.")
 				fs.Bool("json", false, "Emit the registered project name and absolute working_dir as JSON.")
@@ -486,7 +486,7 @@ func subcommands() []*cobra.Command {
 				fs.String(portableImportReviewFlag, "", "With --apply-portable or --apply-cursor: exact fresh digest from the corresponding preview.")
 				fs.String("privacy", "", "With --apply-portable, --apply-cursor or --setup-archive: explicit local retention mode (standard|strict); Incognito refuses.")
 			}, cmdImport)),
-		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
+		withProjectCompletion(leaf("remove", "Un-track a project from Commandem's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
 		withProjectCompletion(leafCobra("workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
@@ -1331,7 +1331,7 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "2s", "Poll cadence (floor 1s).")
 				fs.Bool("once", false, "Record the baseline (what would be watched) and exit.")
 			}, cmdGitguard),
-		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with polaris/claude tasks.",
+		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with Commandem and claude tasks.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
@@ -1382,7 +1382,7 @@ func subcommands() []*cobra.Command {
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 				fs.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 			}, cmdDaemon),
-		leafCobra("history", "Tail polaris's check transition log (history.jsonl).",
+		leafCobra("history", "Tail Commandem's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
 				fs.StringP("limit", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")

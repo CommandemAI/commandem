@@ -10,8 +10,8 @@ import (
 func TestRenderVSCodeTasks(t *testing.T) {
 	out := renderVSCodeTasks("my-proj")
 	for _, label := range []string{
-		"Polaris: Ask", "Polaris: Chat", "Polaris: Analyze image",
-		"Polaris: Status", "Polaris: Open in claude", "Polaris: claude here",
+		"Commandem: Ask", "Commandem: Chat", "Commandem: Analyze image",
+		"Commandem: Status", "Commandem: Open in claude", "Commandem: claude here",
 	} {
 		if !strings.Contains(out, label) {
 			t.Errorf("rendered tasks.json missing %q", label)
@@ -37,7 +37,7 @@ func TestVSCodeWriteAndNoClobber(t *testing.T) {
 	if code, _ := execVerb(t, "vscode", "vstest"); code != 0 {
 		t.Fatalf("write returned exit %d", code)
 	}
-	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), "Polaris: Ask") {
+	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), "Commandem: Ask") {
 		t.Fatalf("fresh tasks.json not written: err=%v", err)
 	}
 
@@ -57,7 +57,7 @@ func TestVSCodeWriteAndNoClobber(t *testing.T) {
 	if code, _ := execVerb(t, "vscode", "--force", "vstest"); code != 0 {
 		t.Fatalf("--force returned exit %d", code)
 	}
-	if after, _ := os.ReadFile(path); !strings.Contains(string(after), "Polaris: Ask") {
+	if after, _ := os.ReadFile(path); !strings.Contains(string(after), "Commandem: Ask") {
 		t.Error("--force did not rewrite the tasks file")
 	}
 }
