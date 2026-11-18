@@ -4,7 +4,7 @@
   "idle": [
     {
       "name": "research-notes",
-      "working_dir": "/Users/scarcrux/Documents/research-notes",
+      "working_dir": "/Users/example/Documents/research-notes",
       "bucket": "idle",
       "summary": "no commands configured",
       "tags": "",

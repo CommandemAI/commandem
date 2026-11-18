@@ -2,7 +2,7 @@
   "attention": [
     {
       "name": "Commandem",
-      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "working_dir": "/Users/example/Code/Commandem",
       "bucket": "attention",
       "summary": "2 checks failing",
       "tags": "go, cli",
