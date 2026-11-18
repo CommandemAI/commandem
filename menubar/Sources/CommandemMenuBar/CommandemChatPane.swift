@@ -2878,6 +2878,12 @@ struct ConfirmCard: View {
         if scope.isEmpty { once() } else { remember?(scope) }
     }
 
+    /// The proxy refuses durable saves for restricted commands. Keep
+    /// the existing one-time and conversation choices visible.
+    static func offersStandingScopes(floor: Bool, elevated: Bool) -> Bool {
+        !floor && !elevated
+    }
+
     private var accent: Color { pc.elevated ? .red : .orange }
     private var title: String {
         pc.elevated
@@ -2906,8 +2912,10 @@ struct ConfirmCard: View {
             Picker("Permission duration", selection: $permissionScope) {
                 Text("Once").tag("")
                 Text("Conversation").tag("session")
-                Text("Project").tag("project")
-                Text("All projects").tag("global")
+                if Self.offersStandingScopes(floor: pc.floor, elevated: pc.elevated) {
+                    Text("Project").tag("project")
+                    Text("All projects").tag("global")
+                }
             }
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .accessibilityLabel("Permission duration and scope")
