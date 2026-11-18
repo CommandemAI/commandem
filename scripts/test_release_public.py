@@ -274,6 +274,25 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
         self.assertEqual(code, 1)
 
+    def test_identity_match_is_red_unless_exact_path_is_listed(self):
+        # The owner authorized a named byline on specific published files
+        # (2026-11-18). Only an exact-path `identity-ok` line exempts a file;
+        # the same name anywhere else is still a finding, and globs are refused.
+        (self.repo / "src/paper.txt").write_text("by " + MARKER + "\n")
+        (self.repo / "src/notes.txt").write_text("also " + MARKER + "\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"identity": 2}))
+        self.allow.write_text(ALLOW + "identity-ok src/paper.txt  # authorized byline\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"identity": 1}))
+        self.allow.write_text(ALLOW + "identity-ok src/paper.txt\nidentity-ok src/notes.txt\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(code, 0, report)
+        self.allow.write_text(ALLOW + "identity-ok src/*.txt\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
+
     def test_secret_in_test_file_is_red_unless_fingerprint_listed(self):
         import sys
         sys.path.insert(0, str(ROOT / "scripts"))

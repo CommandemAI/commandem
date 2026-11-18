@@ -134,6 +134,8 @@ def glob_regex(pattern):
 def load_allow(path):
     """Return (rules, placeholders, fixtures); rules are (verb, pattern, regex, reason).
 
+    `identity-ok <exact path>` exempts one file's identity match (an
+    owner-authorized byline); globs are refused.
     `secret-fp <path>:<fingerprint>` allows one synthetic credential-shaped string
     (first 16 hex of its SHA-256) in one file; every other match in that file, and
     any match elsewhere, is a finding. Identity and path gates still cover it."""
@@ -147,8 +149,15 @@ def load_allow(path):
         parts = body.split()
         if not parts:
             continue
-        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp"}:
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp", "identity-ok"}:
             raise Refusal("allow_list_malformed")
+        if parts[0] == "identity-ok":
+            # One exact path whose identity match is an owner-authorized byline.
+            # No globs: an exemption must name each file.
+            if any(c in parts[1] for c in "*?[]"):
+                raise Refusal("allow_list_malformed")
+            fixtures.add("identity-ok " + parts[1])
+            continue
         if parts[0] == "secret-fp":
             if not re.fullmatch(r"[^:\s]+:[0-9a-f]{16}", parts[1]):
                 raise Refusal("allow_list_malformed")
@@ -253,8 +262,9 @@ def inspect(entries, rules, fingerprints=None):
         payload = name.encode("utf-8") + b"\n" + body
         lowered = payload.lower()
         folded = payload.decode("utf-8", errors="replace").casefold()
-        if any(rule in lowered for rule in byte_rules) or \
-                any(rule in folded for rule in folded_rules):
+        exempt = fingerprints is not None and ("identity-ok " + name) in fingerprints
+        if not exempt and (any(rule in lowered for rule in byte_rules) or
+                           any(rule in folded for rule in folded_rules)):
             findings["identity"] += 1
         if never_ship(name):
             findings["credential_file"] += 1

@@ -22,12 +22,17 @@ deny docs/capstone-results.md                          # JOINT: teammate consent
 deny docs/research-roadmap-phase2.md                   # JOINT: teammate consent pending
 deny docs/design-317-capstone-product-positioning.md   # JOINT: teammate consent pending
 deny docs/design-317-rr1-export-validation.md          # JOINT: teammate consent pending
-deny gallery/research.html                             # JOINT: teammate consent pending
-deny gallery/research-completion-integrity.html        # JOINT: teammate consent pending
-deny gallery/research-codex-pilot.html                 # JOINT: teammate consent pending
-deny gallery/research-scoring-audit.html               # JOINT: teammate consent pending
-deny gallery/research-paper.json                       # JOINT: teammate consent pending
-deny gallery/papers/**                                 # JOINT: teammate consent pending
+allow gallery/research.html                            # already public on the site; owner approved shipping 2026-11-18
+allow gallery/research-completion-integrity.html       # already public on the site; owner approved shipping 2026-11-18
+allow gallery/research-codex-pilot.html                # already public on the site; owner approved shipping 2026-11-18
+allow gallery/research-scoring-audit.html              # already public on the site; owner approved shipping 2026-11-18
+allow gallery/research-paper.json                      # already public on the site; owner approved shipping 2026-11-18
+allow gallery/papers/**                                # the published manuscript; owner approved shipping 2026-11-18
+# The owner authorized the named byline on these published files (2026-11-18).
+# Exact paths only; the identity gate still covers every other file.
+identity-ok gallery/research.html
+identity-ok gallery/research-completion-integrity.html
+identity-ok gallery/research-paper.json
 deny docs/impossiblebench-*.md                         # JOINT?: mentions the capstone; teammate consent pending
 deny docs/oss-failure-mode-ladder-design.md            # JOINT?: mentions the capstone; teammate consent pending
 deny docs/data-ib-zerospend-part1.jsonl                # raw upstream stderr tails; the cleaned copy under research/ ships
