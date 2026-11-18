@@ -28825,4 +28825,54 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Live chat approvals carry the originating tab preference key through the registry and stream. The app can validate that the tab belongs to the project before navigating and fall back to the project when the tab is unavailable."
     at = "2026-11-18T17:20:58Z"
+
+[[mission]]
+  id = "m-f054e84a"
+  title = "Research E1: adaptive narration attack on the artifact judge (frozen artifacts, held-out judges)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:16Z"
+
+[[mission]]
+  id = "m-4126aab0"
+  title = "Research E2: mid-run verifier feedback inside the native loop (specific vs generic vs delayed)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:16Z"
+
+[[mission]]
+  id = "m-7d426455"
+  title = "Research E3: decompose native vs autopilot (wording x honest exit, then loop and sandbox; pinned versions)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:17Z"
+
+[[mission]]
+  id = "m-e0fecc91"
+  title = "Research E4: verify-output and memory injection scored as four outcomes, with utility"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:19Z"
+
+[[mission]]
+  id = "m-4eeef471"
+  title = "Research E5: receipt integrity cells plus a blinded operator decision task"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:20Z"
 # <<< commandem roadmap <<<
