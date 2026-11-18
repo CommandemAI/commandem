@@ -366,7 +366,7 @@ func projectForAck(name string, projects []project.Project) (*project.Project, b
 // check name + sha256(the check's CURRENT failure message), distinct from
 // (and never affecting) the whole-project ack above. Trigger: a project
 // whose check_command deliberately reports a known, triaged failure on a
-// fixed cadence (Cardem's hourly patch-status check, pending a human
+// fixed cadence (Exampleapp's hourly patch-status check, pending a human
 // reviewing upstream data) couldn't be dismissed without muting the WHOLE
 // project -- which would also hide a genuinely NEW failure. match carries
 // the fully merged snapshot's CheckResults (the same source cmdAck already

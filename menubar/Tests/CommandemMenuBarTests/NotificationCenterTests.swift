@@ -195,7 +195,7 @@ final class NotificationCenterTests: XCTestCase {
         let items = NotificationCenterView.merge(
             inbox: [Self.inboxItem(kind: "plan", urgency: 70, project: "p1", ref: "r1"),
                     Self.inboxItem(kind: "review", urgency: 60, project: "p2", ref: "42")],
-            approvals: [Self.approval("a1", project: "berkeleybot")],
+            approvals: [Self.approval("a1", project: "examplebot")],
             attention: [Self.attn("landscape", urgency: 40, suggest: "monitor down")],
             fleet: [Self.fleet(run: "box:9", phase: "failed")],
             denials: [Self.denial("git push origin main")],

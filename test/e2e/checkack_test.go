@@ -14,7 +14,7 @@ import (
 // `commandem ack <pattern> --check <name>`: a PER-CHECK acknowledge keyed by
 // project + check name + sha256(the check's current failure message),
 // distinct from the whole-project ack. Trigger (CLAUDE.md roadmap Mission
-// "Per-check acknowledge for known failing health checks"): Cardem's hourly
+// "Per-check acknowledge for known failing health checks"): Exampleapp's hourly
 // patch-status check deliberately reports ok:false until a human reviews
 // upstream data, and project-level ack can't dismiss just that one check
 // without hiding a genuinely NEW failure on the same check (rules.Hash folds
@@ -71,7 +71,7 @@ type checkAckResult struct {
 func TestPerCheckAck(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	name := "cardem"
+	name := "exampleapp"
 	dir := filepath.Join(c.home, "Code", name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

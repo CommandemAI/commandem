@@ -165,7 +165,7 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 		"Investigate why the causal graph loses edges\n" +
 		"Add a regression test for the drift edge case\n"} // dup -> dropped
 	recent := []sessiongraph.ConvTurn{{Role: "user", Text: "the drift metric looks off"}}
-	got, err := Generate(context.Background(), q, recent, "causalfingnn", "", 3)
+	got, err := Generate(context.Background(), q, recent, "samplemodel", "", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 		}
 	}
 	// The prompt should carry the project name and recent turn as context.
-	if !strings.Contains(q.prompt, "causalfingnn") || !strings.Contains(q.prompt, "drift metric") {
+	if !strings.Contains(q.prompt, "samplemodel") || !strings.Contains(q.prompt, "drift metric") {
 		t.Errorf("generate prompt missing context: %q", q.prompt)
 	}
 }
@@ -196,7 +196,7 @@ func TestSmartRepliesAllowsShortDropsLong(t *testing.T) {
 		"Ship it\n" + // dup -> dropped
 		"Actually, let me reconsider the whole approach here because there are several edge cases that might matter for the rebalance and we should probably enumerate them before committing to anything at all\n"} // too long -> dropped
 	got, err := SmartReplies(context.Background(), q,
-		"I've refactored the rebalance loop. Want me to add tests?", "causalfingnn", 5)
+		"I've refactored the rebalance loop. Want me to add tests?", "samplemodel", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestSmartRepliesAllowsShortDropsLong(t *testing.T) {
 	}
 	// The prompt should carry the assistant message + project + a developer-voice
 	// instruction so the model doesn't reply in the assistant's own words.
-	if !strings.Contains(q.prompt, "rebalance loop") || !strings.Contains(q.prompt, "causalfingnn") {
+	if !strings.Contains(q.prompt, "rebalance loop") || !strings.Contains(q.prompt, "samplemodel") {
 		t.Errorf("reply prompt missing context: %q", q.prompt)
 	}
 	if !strings.Contains(strings.ToLower(q.prompt), "developer") {
