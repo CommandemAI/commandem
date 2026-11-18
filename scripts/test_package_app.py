@@ -352,6 +352,16 @@ class MakeAppcastTests(unittest.TestCase):
         result = self.run_generated_feed(items, [arm, universal])
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_signs_with_the_commandem_key_account_not_the_shared_default(self):
+        # The owner's keychain also holds Pathem's key under Sparkle's default
+        # account; signing Commandem updates with it would tie the two apps'
+        # update trust together. The command must name the Commandem account.
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--account commandem", p.stdout)
+        q = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED, "COMMANDEM_SPARKLE_ACCOUNT": "other"})
+        self.assertIn("--account other", q.stdout)
+
     def test_dry_run_prints_command_without_private_key_arguments(self):
         p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
         self.assertEqual(p.returncode, 0, p.stderr)
