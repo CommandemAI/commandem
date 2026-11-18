@@ -27,6 +27,7 @@ deny docs/benchmark-*                # benchmark and calibration run outputs
 deny docs/design-review/**           # OWNER DECIDES: private screen design reviews
 deny docs/experiments/**             # OWNER DECIDES: experiment write-ups (preregistrations, results)
 deny docs/architecture/**            # OWNER DECIDES: stage specs and red-team notes (DECISIONS.md re-allowed below)
+deny gallery/research*               # OWNER DECIDES: research pages carry the owner's full-name byline
 deny deploy/**                       # OWNER DECIDES: registry deployment config, hosting account notes
 deny functions/**                    # OWNER DECIDES: hosted registry function tied to the deployment
 
@@ -92,6 +93,16 @@ allow docs/design-api-contract.md
 allow docs/design-web-client.md
 allow docs/design-independent-relaunch.md
 allow docs/windows-port-seams.md
+allow docs/cli-updates.md            # linked from verb-index
+allow docs/journal.md                # linked from verb-index
+allow docs/recipe-format.md          # linked from recipe-gallery
+allow docs/guardrail-parity.md       # linked from known-limitations
+allow docs/antigravity-adapter-assessment.md  # linked from known-limitations
+allow docs/windows-prefs-rename-diagnosis.md  # linked from windows-port-seams
+allow docs/ax-mode-investigation.md  # linked from README
+allow docs/design-experiment-tracker.md  # linked from experiments.md
+allow docs/antigravity-model-catalog.md  # linked from antigravity assessment
+allow docs/design-agent-builder.md   # linked from recipe-format
 allow docs/architecture/DECISIONS.md # CLAUDE.md points here; OWNER DECIDES
 allow docs/img/**                    # screenshots README uses
 allow docs/demo.gif
@@ -108,6 +119,10 @@ placeholder fixture
 placeholder someoneelse
 placeholder Shared
 placeholder name
+placeholder owner-private   # deliberately fake canary in WebsiteMediaPrivacyCanaryTests
 placeholder user
 placeholder alice
 placeholder bob
+
+# ---- Synthetic-credential fixtures: exempt from the secret-pattern gate only ----
+secret-fixture internal/privacy/testdata/owner_context_corpus.json  # labeled eval corpus of random fake AKIA-shaped keys

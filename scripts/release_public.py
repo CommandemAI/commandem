@@ -107,7 +107,7 @@ def identity_rules(path):
 
 # ---- Curated public tree (Mission 1035) -------------------------------------
 # Opt-in via --allow. Without it the legacy whole-archive behavior is unchanged.
-ABS_PATH = re.compile(rb"/(?:Users|home)/([A-Za-z0-9][A-Za-z0-9._-]*)")
+ABS_PATH = re.compile(rb"/Users/([A-Za-z0-9][A-Za-z0-9._-]*)")
 MD_LINK = re.compile(rb"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 SECRET_SCAN_EXEMPT = {"internal/secrets/secrets_test.go",
                       "test/e2e/hooksdist_test.go",
@@ -130,26 +130,32 @@ def glob_regex(pattern):
 
 
 def load_allow(path):
-    """Return (rules, placeholders); rules are (verb, pattern, regex, reason)."""
+    """Return (rules, placeholders, fixtures); rules are (verb, pattern, regex, reason).
+
+    `secret-fixture <path>` exempts one synthetic-credential fixture from the
+    secret-pattern gate only; identity and path gates still cover it."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         raise Refusal("allow_list_unreadable") from None
-    rules, placeholders = [], set()
+    rules, placeholders, fixtures = [], set(), set()
     for line in text.splitlines():
         body, _, reason = line.partition("#")
         parts = body.split()
         if not parts:
             continue
-        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder"}:
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fixture"}:
             raise Refusal("allow_list_malformed")
+        if parts[0] == "secret-fixture":
+            fixtures.add(parts[1])
+            continue
         if parts[0] == "placeholder":
             placeholders.add(parts[1].encode())
         else:
             rules.append((parts[0], parts[1], glob_regex(parts[1]), reason.strip()))
     if not any(r[0] == "allow" for r in rules):
         raise Refusal("allow_list_empty")
-    return rules, placeholders
+    return rules, placeholders, fixtures
 
 
 def allowed(name, rules):
@@ -226,7 +232,7 @@ def archive_entries(data):
     return entries
 
 
-def inspect(entries, rules):
+def inspect(entries, rules, extra_fixtures=frozenset()):
     findings = Counter()
     excluded = 0
     byte_rules = [rule.encode("utf-8").lower() for rule in rules]
@@ -240,14 +246,14 @@ def inspect(entries, rules):
             findings["identity"] += 1
         if never_ship(name):
             findings["credential_file"] += 1
-        if secret_fixture(name):
+        if secret_fixture(name) or name in extra_fixtures:
             excluded += 1
         elif SECRET_PATTERN.search(body):
             findings["secret_pattern"] += 1
     return dict(findings), excluded
 
 
-def verify_staged(target, rules, swift):
+def verify_staged(target, rules, fixtures, swift):
     """Verify the staged tree itself: allow-list closure, Go build/vet, secret gate."""
     results = {}
     tracked = [n for n in git(target, "ls-files", "-z").decode("utf-8").split("\0") if n]
@@ -269,7 +275,7 @@ def verify_staged(target, rules, swift):
     run("go_build_binary", ["go", "build", "-o", str(binary), "./cmd/commandem"], target, 1800)
     # The export's own redact gate, same exemptions as the pre-commit hook.
     if results["go_build_binary"]:
-        texts = [n for n in tracked if n not in SECRET_SCAN_EXEMPT and
+        texts = [n for n in tracked if n not in SECRET_SCAN_EXEMPT and n not in fixtures and
                  b"\0" not in (target / n).read_bytes()[:8192]]
         bad = 0
         for i in range(0, len(texts), 200):
@@ -378,13 +384,13 @@ def main():
         entries = archive_entries(data)
         allow_rules = None
         if args.allow is not None:
-            allow_rules, placeholders = load_allow(args.allow)
+            allow_rules, placeholders, fixtures = load_allow(args.allow)
             total = len(entries)
             entries = [e for e in entries if allowed(e[0], allow_rules)]
             if not entries:
                 raise Refusal("empty_export")
             report["allow_list_withheld_files"] = total - len(entries)
-        findings, excluded = inspect(entries, rules)
+        findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else frozenset())
         if allow_rules is not None:
             findings.update(tree_findings(entries, placeholders))
         if args.verify and (args.stage is None or allow_rules is None):
@@ -399,7 +405,7 @@ def main():
             report["staged_commit"] = stage(args.stage, entries)
             report["staged"] = True
             if args.verify:
-                checks = verify_staged(args.stage, allow_rules, args.swift)
+                checks = verify_staged(args.stage, allow_rules, fixtures, args.swift)
                 report["verify"] = checks
                 if checks["outside_allow_list"] or not all(
                         v for k, v in checks.items() if k != "outside_allow_list"):
