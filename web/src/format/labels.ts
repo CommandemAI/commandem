@@ -1,7 +1,7 @@
 // Plain-language labels for every raw wire value this client renders.
 // This module exists because of a measured, named bug class (docs/design-
 // web-client.md section 5.2 / the Mission note's evidence capture): the
-// prior page rendered literal CLI strings ("`commandem nudge Cardem` to
+// prior page rendered literal CLI strings ("`commandem nudge Exampleapp` to
 // continue it", "<agent: killed>") and unlabeled emoji buttons. Every
 // function here takes a raw server value and returns a label a non-CLI
 // user can read -- NONE of them ever pass a raw action string, shell

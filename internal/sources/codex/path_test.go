@@ -56,11 +56,11 @@ func TestCodexReadersAcceptSameWorkingDirectoryAlias(t *testing.T) {
 
 func TestSameWorkingDirAcceptsCaseAliasOnlyWhenFilesystemDoes(t *testing.T) {
 	root := t.TempDir()
-	canonical := filepath.Join(root, "Claimem")
+	canonical := filepath.Join(root, "Sampleform")
 	if err := os.Mkdir(canonical, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	caseAlias := filepath.Join(root, "claimem")
+	caseAlias := filepath.Join(root, "sampleform")
 	if _, err := os.Stat(caseAlias); err != nil {
 		t.Skip("filesystem is case-sensitive")
 	}

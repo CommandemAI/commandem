@@ -8483,7 +8483,7 @@ final class ChatRegistry: ObservableObject {
     /// its keys from this, never from the chat it captured: SwiftUI runs an
     /// `.onChange` action closure built on the PREVIOUS render, so that chat
     /// is the project being left (2026-09-26: ACCOUNT-RESOLVE logged
-    /// project=Housem key=Commandem, loading the old project's account).
+    /// project=Samplehome key=Commandem, loading the old project's account).
     static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
         storageKey(for: newProject,
                    secondary: basePaneKey(previousPaneKey).hasSuffix("\u{1}secondary"))

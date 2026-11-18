@@ -36,7 +36,7 @@ parity (covers Android and any browser)".
     per-task workbenches — exactly the "227-run queue dump" and "`244`
     idle rows" the Mission note calls out.
   - Row text is **literal CLI strings and backtick shell commands**
-    (`` `commandem nudge Cardem` to continue it ``, `<agent: killed>`,
+    (`` `commandem nudge Exampleapp` to continue it ``, `<agent: killed>`,
     `{claude: 68 sessions, 49s ago}`) and action controls are
     **unlabeled emoji buttons** (🔇 🕔 ↗) — see `phone.txt`.
   - The server, meanwhile, already serves chat (`/api/chat`, NDJSON
@@ -821,14 +821,14 @@ predates this document.
 ### 5.2 Plain-language labels, not CLI strings
 
 Every row, button, and status the current page renders as a raw CLI
-string (`` `commandem nudge Cardem` ``, `<agent: killed>`) or an
+string (`` `commandem nudge Exampleapp` ``, `<agent: killed>`) or an
 unlabeled emoji becomes a plain-language label with an accessible name,
 using the existing product vocabulary (`docs/design-531-commandem-
 product-language.md`) rather than inventing new terms:
 
 | Raw today | Web client label |
 |---|---|
-| `` `commandem nudge Cardem` to continue it `` | "Idle 8h since its last reply" + a labeled "Continue" button |
+| `` `commandem nudge Exampleapp` to continue it `` | "Idle 8h since its last reply" + a labeled "Continue" button |
 | `<agent: killed>` | "Run stopped" badge |
 | `🔇` / `🕔` / `↗` icon buttons | "Mute", "Snooze", "Open" — icon **plus** visible/ARIA text label, never icon-only |
 | Agent Queue / 227 runs dumped | "Fleet" screen, paged, each run's `task` field shown as its actual sentence, not a raw struct dump |

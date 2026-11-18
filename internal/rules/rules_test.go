@@ -1055,7 +1055,7 @@ func TestBucket_AnotherFailingCheckStillAttention(t *testing.T) {
 // known/triaged check doesn't clutter the one actionable thing left.
 func TestSuggest_AcknowledgedCheckExcludedFromFailedList(t *testing.T) {
 	p := project.Project{
-		Name: "cardem", IsPeriodic: true, CheckOK: boolp(false),
+		Name: "exampleapp", IsPeriodic: true, CheckOK: boolp(false),
 		CheckResults: []project.CheckResult{
 			{Name: "patch-status", OK: false, Msg: "pending review", Acknowledged: true},
 			{Name: "build", OK: false},

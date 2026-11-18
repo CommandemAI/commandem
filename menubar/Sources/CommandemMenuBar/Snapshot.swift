@@ -3729,11 +3729,11 @@ enum Snapshot {
             {"ref":"Commandem@m-11111111","project":"Commandem","mission":505,"title":"Demo prep: Overview and Plan","due":"2026-11-03","state":"overdue","days":-1},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":511,"title":"op155b qualified","due":"2026-11-04","state":"due_today","days":0},
             {"ref":"Pathem@m-33333333","project":"Pathem","mission":12,"title":"Thursday demo rehearsal","due":"2026-11-05","state":"upcoming","days":1},
-            {"ref":"McBotem@m-44444444","project":"McBotem","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
+            {"ref":"Samplebot@m-44444444","project":"Samplebot","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
           ],
           "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"unfinished"}],
           "candidates":[
-            {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
+            {"project":"Samplebot","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
           ],
           "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","agent":"codex","account":"work","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","session_id":"session-week-505","branch":"agent/codex-week-505","roadmap_refs":["Commandem#505"],"graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
@@ -4077,7 +4077,7 @@ enum Snapshot {
             {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"codex default 7d","evidence":"81.0% used; read-only Codex account quota RPC","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:34:50Z","provider":"codex","account":"default","references":[],"actions":["open"],"stale":false,"effective_severity":"warning"},
             {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build context provenance inspector","evidence":"queue phase executing","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:30:45Z","project":"Commandem","references":[],"actions":["open"],"stale":false,"effective_severity":"info"},
             {"id":"quota:old","source":"runs","kind":"quota","state":"failed","severity":"critical","summary":"Mission 558, first slice: tag each chat session spawn","evidence":"Profile default exhausted five_hour provider quota; reset 2099-08-14T17:00:00Z","observed_at":"2099-08-14T14:47:55Z","fresh_until":"2099-08-21T14:47:55Z","project":"Commandem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"},
-            {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"critical","summary":"Cardem: linter_configured","evidence":"3 unresolved findings","observed_at":"2099-09-01T10:00:00Z","fresh_until":"2099-09-08T10:00:00Z","project":"Cardem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"}
+            {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"critical","summary":"Exampleapp: linter_configured","evidence":"3 unresolved findings","observed_at":"2099-09-01T10:00:00Z","fresh_until":"2099-09-08T10:00:00Z","project":"Exampleapp","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"}
           ],
           "sources":{
             "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
@@ -7344,7 +7344,7 @@ enum Snapshot {
 
         shot("39-inbox", into: dir, size: CGSize(width: 580, height: 480)) {
             InboxView(model: m, preview: [
-                .init(kind: "approval", urgency: 100, project: "berkeleybot",
+                .init(kind: "approval", urgency: 100, project: "examplebot",
                       title: "Bash: rm -rf build/ && npm run docs", detail: nil,
                       ref: "a1", action: "approve-tool a1", url: nil, age: nil, node: nil),
                 .init(kind: "plan", urgency: 70, project: "pathem",
@@ -7374,8 +7374,8 @@ enum Snapshot {
                       title: "Update ready",
                       detail: "A newer build is installed. Relaunch to run it.",
                       age: "", ref: "", url: nil, node: nil, pattern: nil),
-                .init(id: "approval:berkeleybot:a1", kind: .approval, urgency: 100,
-                      project: "berkeleybot", title: "Bash: rm -rf build/ && npm run docs",
+                .init(id: "approval:examplebot:a1", kind: .approval, urgency: 100,
+                      project: "examplebot", title: "Bash: rm -rf build/ && npm run docs",
                       detail: "", age: "", ref: "a1", url: nil, node: nil, pattern: "npm"),
                 .init(id: "plan:pathem:r2", kind: .plan, urgency: 70, project: "pathem",
                       title: "Refactor the parser to a table-driven scanner",
@@ -8979,7 +8979,7 @@ enum Snapshot {
         // `swarm stop`, not only a natural finish.
         let swarmLiveRunningRecord: SwarmsModel.Record? = {
             let json = """
-            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
             """
             return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
         }()
@@ -10099,7 +10099,7 @@ extension Snapshot {
     }
 
     static let homeScaleNames: [String] = {
-        let prefixes = ["Atlas", "Beacon", "Cardem", "Claimem", "Dataflow", "Ember", "Harbor",
+        let prefixes = ["Atlas", "Beacon", "Exampleapp", "Sampleform", "Dataflow", "Ember", "Harbor",
                         "Huntem", "Ledger", "Mids", "Pathem", "Quill", "Relay", "Signal"]
         let suffixes = ["", "-api", "-web", "-docs"]
         return prefixes.flatMap { p in suffixes.map { p + $0 } }
@@ -10146,7 +10146,7 @@ extension Snapshot {
             NextItemWire(id: "approval:Pathem:ap-1", source: "inbox", kind: "approval", project: "Pathem",
                          urgency: 100, reason: "waiting on your approval: git push origin main (12m)",
                          age: "12m", ref: "ap-1"),
-            NextItemWire(id: "plan:Cardem:run-7", source: "inbox", kind: "plan", project: "Cardem",
+            NextItemWire(id: "plan:Exampleapp:run-7", source: "inbox", kind: "plan", project: "Exampleapp",
                          urgency: 70, reason: "plan waiting for your approval: refresh the patch parser (40m)",
                          age: "40m", ref: "run-7"),
             NextItemWire(id: "run:Relay-api:run-3", source: "inbox", kind: "run", project: "Relay-api",
@@ -10188,7 +10188,7 @@ extension Snapshot {
         // BAD DAY: an approval, a plan, a failed run, two stalled sessions, a
         // PR and two failing checks; two runs working; quota tight; drift.
         let badModel = homeScaleModel(
-            attention: [("Claimem", "investigate failing check: container"),
+            attention: [("Sampleform", "investigate failing check: container"),
                         ("Dataflow-api", "investigate failing check: go_test"),
                         ("Pathem", "a tool approval is waiting")],
             active: ["Atlas", "Ember"])
@@ -10235,7 +10235,7 @@ extension Snapshot {
 
         // FAILED SOURCES: the Needs you read failed (last good rows kept and
         // marked), and the queue, quota, git and machine reads failed too.
-        let failModel = homeScaleModel(attention: [("Claimem", "investigate failing check: container")],
+        let failModel = homeScaleModel(attention: [("Sampleform", "investigate failing check: container")],
                                        active: [])
         var fail = HomeFleetFixture()
         fail.runs = []; fail.approvals = []

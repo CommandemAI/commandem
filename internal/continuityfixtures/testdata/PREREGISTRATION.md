@@ -2,7 +2,7 @@
 
 Criteria frozen before execution on 2026-10-04. `manifest.json` contains synthetic
 cases and exact expectations; it is neither training data nor human relevance
-labels. All project/Profile/session identities are fictional. No Cardem corpus,
+labels. All project/Profile/session identities are fictional. No Exampleapp corpus,
 provider requests, embeddings, accounts, scorer activation or installed binary is
 used. The runner confines memory to a temporary support directory and disables
 embedding configuration explicitly.
@@ -32,7 +32,7 @@ blocks claims of contract readiness. A passing result establishes API behavior o
 these explicit synthetic inputs only. It does not establish learned retrieval
 quality, transcript parser completeness, model memory, real-user transfer, or
 GNN promotion. The approved parent design's collection, grouped validation,
-training and blind Cardem gates remain unchanged and pending.
+training and blind Exampleapp gates remain unchanged and pending.
 
 Run: `COMMANDEM_FIXTURE_RESULTS=/tmp/continuity-results.json go test
 ./internal/continuityfixtures -run TestFrozenContinuityManifest -count=1 -v`.

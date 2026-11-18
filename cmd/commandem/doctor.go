@@ -744,7 +744,7 @@ type hooksPathFinding struct {
 // that does not exist -- the case where git silently runs NO hooks AT ALL.
 //
 // WHY THIS CHECK EXISTS (2026-09-06). Three repos in this fleet -- Commandem,
-// Cardem and McBotem -- each carried a core.hooksPath left behind by a FOLDER
+// Exampleapp and Samplebot -- each carried a core.hooksPath left behind by a FOLDER
 // RENAME, still pointing at its pre-rename path. Git does not warn when the
 // hooks directory is missing; it simply runs nothing. So each repo had no
 // pre-commit gofmt/vet, NO SECRET-SCAN GATE, no pre-push test gate and no
