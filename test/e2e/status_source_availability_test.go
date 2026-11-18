@@ -27,11 +27,16 @@ func TestStatusJSONInterruptedAggregateReportsPolarisSource(t *testing.T) {
 		"COMMANDEM_SUPPORT_DIR=" + support, "POLARIS_SUPPORT_DIR=" + support, "PATH=" + tools + ":/usr/bin:/bin",
 		"COMMANDEM_NO_DOTENV=1", "COMMANDEM_NO_WEEK_BG=1", "COMMANDEM_GH_NO_CACHE=1", "COMMANDEM_WORKSPACE=", "COMMANDEM_TEMP_ATTENTION=1",
 		"COMMANDEM_SNAPSHOT_TIMEOUT=50ms", "SOURCE_AVAILABILITY_GIT_MARK=" + marker, "GIT_CONFIG_NOSYSTEM=1"}
+	// The interrupted call needs a deadline short enough to cut off the slow git; the
+	// recovered call must not share it, or a loaded machine (a healthy git that takes
+	// longer than 50ms) turns the healthy source into a fanout_deadline failure. Each
+	// call gets the deadline its own assertion needs, well inside the 5s process bound.
+	deadline := "50ms"
 	run := func(args ...string) (int, []byte, []byte) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binPath, args...)
-		cmd.Env = env
+		cmd.Env = append(append([]string{}, env...), "COMMANDEM_SNAPSHOT_TIMEOUT="+deadline)
 		cmd.WaitDelay = time.Second
 		var out, errOut bytes.Buffer
 		cmd.Stdout = &out
@@ -101,9 +106,10 @@ func TestStatusJSONInterruptedAggregateReportsPolarisSource(t *testing.T) {
 	}
 	// Real healthy opposite: the first interrupted result must not have warmed
 	// the cache, so this recovered source is actually fetched on the next call.
-	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf '# branch.head main\\n# branch.oid (initial)\\n'\n"), 0700); err != nil {
+	if err := os.WriteFile(git, []byte("#!/bin/sh\n/bin/sleep 0.3\nprintf '# branch.head main\\n# branch.oid (initial)\\n'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	deadline = "3s" // not wall-clock sensitive: the healthy fixture answers in ~0.3s even under load
 	code, out, errOut = run("status", "--json")
 	if code != 0 {
 		t.Fatalf("healthy status recovery failed: %s", errOut)
