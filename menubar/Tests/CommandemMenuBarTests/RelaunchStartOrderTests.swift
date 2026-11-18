@@ -83,6 +83,21 @@ final class RelaunchStartOrderTests: XCTestCase {
         XCTAssertFalse(RelaunchReconnectingText.line(elapsed: 12).contains("\u{2014}"))
     }
 
+    /// The pane uses ChatSetupCardEligibility.showsCard (a release-compiler
+    /// workaround); it must keep ChatBlankState's truth table, and must not
+    /// read eligibility (a preferences read) while reconnecting.
+    func testSetupCardDecisionMatchesBlankStateTruthTable() {
+        for reconnecting in [false, true] {
+            for eligible in [false, true] {
+                var asked = false
+                let shows = ChatSetupCardEligibility.showsCard(reconnecting: reconnecting) { asked = true; return eligible }
+                XCTAssertEqual(shows, ChatBlankState.resolve(reconnecting: reconnecting, setupEligible: eligible) == .setupCard,
+                               "reconnecting=\(reconnecting) eligible=\(eligible)")
+                XCTAssertEqual(asked, !reconnecting)
+            }
+        }
+    }
+
     // MARK: Instrument
 
     func testReadySuffixIsAnAdditiveFieldOrNothing() {

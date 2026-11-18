@@ -1182,15 +1182,25 @@ struct ChatPaneView: View {
     }
 
     private var noticeSetupIsEligible: Bool {
+        // A tab that is reconnecting after a relaunch shows "Reconnecting" instead
+        // of the setup card (ChatBlankState.resolve: reconnecting wins).
+        ChatSetupCardEligibility.showsCard(reconnecting: chat.relaunchReconnectingSince != nil,
+                                           eligible: setupCardEligibleIgnoringReconnect)
+    }
+
+    /// Release-compiler workaround: both the enum-compare form and a closure form
+    /// of this check crashed the Swift 6.4.2 release optimizer (SIL SimplifyCFG,
+    /// signal 5) in ChatPaneView. The check is a few comparisons plus one
+    /// preferences read, so it is left unoptimized; debug and release behave the same.
+    @_optimize(none)
+    private func setupCardEligibleIgnoringReconnect() -> Bool {
+        guard !chat.hasMessages, !chat.loading, !chat.busy else { return false }
         let expected = agentSetupContext
-        let eligible = ChatSetupCardEligibility.isEligible(
+        return ChatSetupCardEligibility.isEligible(
             project: project, agent: chatAgent,
             preferenceKey: chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey,
-            hasMessages: chat.hasMessages, loading: chat.loading, busy: chat.busy,
+            hasMessages: false, loading: false, busy: false,
             dismissed: dismissedAgentSetup == expected.invitation)
-        // A tab that is reconnecting after a relaunch shows "Reconnecting" instead of the setup card.
-        return ChatBlankState.resolve(reconnecting: chat.relaunchReconnectingSince != nil,
-                                      setupEligible: eligible) == .setupCard
     }
 
     /// Length-delimited in-memory identity, never raw notice text or a hash.
