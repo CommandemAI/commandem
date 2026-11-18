@@ -414,9 +414,10 @@ struct DeferredMenu: NSViewRepresentable {
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
                 return
             }
-            menu.popUp(positioning: nil,
-                       at: Self.popupLocation(for: sender, menu: menu, visibleFrame: screen.visibleFrame),
-                       in: sender)
+            let popPoint = Self.popupLocation(for: sender, menu: menu, visibleFrame: screen.visibleFrame)
+            ChatTrace.note("MENU-POP anchor=\(NSStringFromRect(buttonFrame)) point=\(NSStringFromPoint(popPoint)) "
+                + "screen=\(NSStringFromRect(screen.frame)) visible=\(NSStringFromRect(screen.visibleFrame))")
+            menu.popUp(positioning: nil, at: popPoint, in: sender)
         }
 
         /// Internal so native sizing, item state and lazy construction can be
