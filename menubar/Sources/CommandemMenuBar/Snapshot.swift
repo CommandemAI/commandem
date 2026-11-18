@@ -137,6 +137,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // Users of the old chat presets keep their look (see ChatLookMigration).
             ChatLookMigration.migrateIfNeeded(TestPrefsOverride.defaults)
             AppResponsivenessEvidence.didFinishLaunching()
+            MouseHitLogger.install()
             closeCommandemTerminalWindows()
             return
         }
