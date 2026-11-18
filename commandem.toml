@@ -28753,4 +28753,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Two separately received inputs followed by one provider result reproduced an unset waiting flag even though the result reached the client. Let successful results publish waiting independently of the pending count, and trace the input and result boundaries without content. The focused fixture passed after the change. The field spinner remains a separate recovery path."
   issue = 0
+
+[[mission]]
+  id = "m-19ae613d"
+  title = "Stop quoted regex data from creating approval candidates"
+  status = "now"
+  note = "The reported grep alternation failed a focused regression test by producing bogus command segments. Ported quote-aware candidate splitting with executable separators preserved. The same test and candidate neighbors passed. Full-mode policy behavior and manifest recovery are separate."
+  issue = 0
 # <<< commandem roadmap <<<
