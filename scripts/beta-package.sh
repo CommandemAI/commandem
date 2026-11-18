@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# One command from a checkout to a verified, UNNOTARIZED beta package.
+#
+#   scripts/beta-package.sh [--skip-build] [--app PATH] [--out DIR]
+#
+# 1. builds the app (menubar/build.sh release; never installs; runs under the
+#    shared Swift build lock with COMMANDEM_SWIFT_JOBS=4) unless --skip-build
+# 2. scripts/package-app.sh: embeds the CLI, hardened runtime, signs inside-out
+#    with the Developer ID identity if the keychain has one, else AD-HOC with a
+#    loud warning (--allow-adhoc)
+# 3. scripts/verify-package.sh on the staged app
+#
+# It never submits to Apple, uploads, publishes or touches /Applications.
+# Update channel: set COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY for
+# a real package. If unset, placeholders are used and the output goes to a
+# "local-check" directory so it cannot be mistaken for a releasable artifact.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SKIP_BUILD=0
+APP="${ROOT}/menubar/.build/Commandem.app"
+OUT="${ROOT}/menubar/.build/beta-package"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --skip-build) SKIP_BUILD=1 ;;
+    --app) APP="${2:?--app needs a path}"; SKIP_BUILD=1; shift ;;
+    --out) OUT="${2:?--out needs a path}"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "beta-package: unknown argument: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+
+if [ -z "${COMMANDEM_APPCAST_URL:-}" ] || [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ]; then
+  export COMMANDEM_APPCAST_URL="https://downloads.invalid/appcast.xml"
+  export COMMANDEM_SPARKLE_PUBLIC_KEY="LOCALCHECKONLYNOTAREALKEY="
+  OUT="${OUT}-local-check"
+  echo "beta-package: NOTE no update channel configured; using placeholders, output ${OUT} is NOT releasable." >&2
+fi
+
+if [ "${SKIP_BUILD}" = 0 ]; then
+  echo "beta-package: building the app (release, not installed)"
+  COMMANDEM_SWIFT_JOBS="${COMMANDEM_SWIFT_JOBS:-4}" lockf -k /tmp/commandem-swift-build.lock "${ROOT}/menubar/build.sh" release
+fi
+
+"${ROOT}/scripts/package-app.sh" --allow-adhoc --app "${APP}" --out "${OUT}"
+"${ROOT}/scripts/verify-package.sh" --allow-adhoc --app "${OUT}/stage/Commandem.app"
+echo "beta-package: UNNOTARIZED. Next steps need the owner's approval: make notarize, appcast, upload."
