@@ -3,7 +3,10 @@
 # Sparkle's `generate_appcast`.
 #
 #   scripts/make-appcast.sh [--dry-run] [--archives DIR] [--tool PATH]
-#                           [--download-url-prefix URL]
+#                           [--download-url-prefix URL] [--ed-key-file FILE]
+#
+# --ed-key-file is for the update-path negative control ONLY (a throwaway key
+# file made by scripts/update-path-test.sh); releases always use the Keychain.
 #
 # generate_appcast signs each archive with the EdDSA PRIVATE key that Sparkle's
 # generate_keys stored in the owner's login Keychain under the Commandem account
@@ -23,6 +26,7 @@ DRY=0
 ARCHIVES="${ROOT}/menubar/.build/appcast"
 TOOL="${COMMANDEM_GENERATE_APPCAST:-${ROOT}/menubar/.build/artifacts/sparkle/Sparkle/bin/generate_appcast}"
 PREFIX=""
+KEYFILE=""
 ACCOUNT="${COMMANDEM_SPARKLE_ACCOUNT:-commandem}"
 
 die() { echo "make-appcast: $*" >&2; exit 1; }
@@ -33,6 +37,7 @@ while [ $# -gt 0 ]; do
     --archives) ARCHIVES="${2:?--archives needs a directory}"; shift ;;
     --tool) TOOL="${2:?--tool needs a path}"; shift ;;
     --download-url-prefix) PREFIX="${2:?--download-url-prefix needs a URL}"; shift ;;
+    --ed-key-file) KEYFILE="${2:?--ed-key-file needs a path}"; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -44,7 +49,9 @@ if [ -z "${PREFIX}" ]; then
   [ -n "${FEED}" ] || die "set COMMANDEM_APPCAST_URL or pass --download-url-prefix (where the archives will be hosted)."
   PREFIX="${FEED%/*}/"
 fi
-case "${PREFIX}" in https://?*) ;; *) die "download URL prefix must be an https URL." ;; esac
+# https only, with one exception: a loopback prefix, used by
+# scripts/update-path-test.sh to serve a throwaway feed on this Mac.
+case "${PREFIX}" in https://?*|http://127.0.0.1:*) ;; *) die "download URL prefix must be an https URL." ;; esac
 case "${PREFIX}" in */) ;; *) PREFIX="${PREFIX}/" ;; esac
 
 [ -d "${ARCHIVES}" ] || [ "${DRY}" = 1 ] || die "archives directory not found: ${ARCHIVES}"
@@ -55,10 +62,10 @@ fi
 
 echo "make-appcast: signs with the EdDSA key in your login Keychain (never read or printed here); uploads nothing."
 printf '+'
-printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --account "${ACCOUNT}" "${ARCHIVES}"
+printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
 printf '\n'
 if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0; fi
-"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --account "${ACCOUNT}" "${ARCHIVES}"
+"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
 # generate_appcast infers hardware requirements from the app's architecture
 # slices (its --help: "detecting which architecture slices are available") and
 # writes <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
