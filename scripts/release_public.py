@@ -2,8 +2,10 @@
 """Validate one immutable export before private fresh-history staging.
 
 No publication or installation. Identity rules remain external; diagnostics
-never include matching text. Secret-pattern fixture exemptions are inherited
-from the previous gate and are a disclosed heuristic limitation.
+never include matching text. With --allow, the secret-pattern gate scans every
+exported file, test files included; only credential-shaped strings listed by
+path and SHA-256 fingerprint (`secret-fp` lines in the allow-list) pass. The
+legacy whole-archive mode keeps its path-based fixture exemptions.
 
 This script NEVER changes repository visibility and NEVER touches `origin`;
 its only effect is an optional `--stage` export to a new, external, private
@@ -109,9 +111,9 @@ def identity_rules(path):
 # Opt-in via --allow. Without it the legacy whole-archive behavior is unchanged.
 ABS_PATH = re.compile(rb"/Users/([A-Za-z0-9][A-Za-z0-9._-]*)")
 MD_LINK = re.compile(rb"\]\(([^)\s#]+)(?:#[^)]*)?\)")
-SECRET_SCAN_EXEMPT = {"internal/secrets/secrets_test.go",
-                      "test/e2e/hooksdist_test.go",
-                      "internal/codescan/corpus_test.go"}
+def secret_fingerprint(match):
+    """Content-free identity of one credential-shaped string (never printed)."""
+    return hashlib.sha256(match).hexdigest()[:16]
 
 
 def glob_regex(pattern):
@@ -132,8 +134,9 @@ def glob_regex(pattern):
 def load_allow(path):
     """Return (rules, placeholders, fixtures); rules are (verb, pattern, regex, reason).
 
-    `secret-fixture <path>` exempts one synthetic-credential fixture from the
-    secret-pattern gate only; identity and path gates still cover it."""
+    `secret-fp <path>:<fingerprint>` allows one synthetic credential-shaped string
+    (first 16 hex of its SHA-256) in one file; every other match in that file, and
+    any match elsewhere, is a finding. Identity and path gates still cover it."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
@@ -144,9 +147,11 @@ def load_allow(path):
         parts = body.split()
         if not parts:
             continue
-        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fixture"}:
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp"}:
             raise Refusal("allow_list_malformed")
-        if parts[0] == "secret-fixture":
+        if parts[0] == "secret-fp":
+            if not re.fullmatch(r"[^:\s]+:[0-9a-f]{16}", parts[1]):
+                raise Refusal("allow_list_malformed")
             fixtures.add(parts[1])
             continue
         if parts[0] == "placeholder":
@@ -237,7 +242,9 @@ def archive_entries(data):
     return entries
 
 
-def inspect(entries, rules, extra_fixtures=frozenset()):
+def inspect(entries, rules, fingerprints=None):
+    """fingerprints=None is the legacy path-exempt mode; a set (even empty) is the
+    curated mode, where every credential-shaped match must be listed by fingerprint."""
     findings = Counter()
     excluded = 0
     byte_rules = [rule.encode("utf-8").lower() for rule in rules]
@@ -251,9 +258,18 @@ def inspect(entries, rules, extra_fixtures=frozenset()):
             findings["identity"] += 1
         if never_ship(name):
             findings["credential_file"] += 1
-        if secret_fixture(name) or name in extra_fixtures:
+        if fingerprints is None:
+            if secret_fixture(name):
+                excluded += 1
+            elif SECRET_PATTERN.search(body):
+                findings["secret_pattern"] += 1
+            continue
+        found = [m.group(0) for m in SECRET_PATTERN.finditer(body)]
+        if not found:
+            continue
+        if all(f"{name}:{secret_fingerprint(m)}" in fingerprints for m in found):
             excluded += 1
-        elif SECRET_PATTERN.search(body):
+        else:
             findings["secret_pattern"] += 1
     return dict(findings), excluded
 
@@ -278,12 +294,12 @@ def verify_staged(target, rules, fixtures, swift):
     run("go_build", ["go", "build", "./..."], target, 1800)
     run("go_vet", ["go", "vet", "./..."], target, 3600)
     run("go_build_binary", ["go", "build", "-o", str(binary), "./cmd/commandem"], target, 1800)
-    # The export's own redact gate. Same disclosed fixture exemptions as the
-    # pattern gate (all _test.go, secrets/ctxeval trees): the pre-commit hook
-    # only ever sees changed files, so unexempted legacy test keys never ran it.
+    # The export's own redact gate over every text file except those that hold a
+    # fingerprint-listed synthetic credential (the pattern gate already proved
+    # every credential-shaped string in them is listed).
     if results["go_build_binary"]:
-        texts = [n for n in tracked if n not in SECRET_SCAN_EXEMPT and n not in fixtures and
-                 not secret_fixture(n) and
+        listed = {f.rsplit(":", 1)[0] for f in fixtures}
+        texts = [n for n in tracked if n not in listed and
                  b"\0" not in (target / n).read_bytes()[:8192]]
         bad = 0
         for i in range(0, len(texts), 200):
@@ -398,7 +414,7 @@ def main():
             if not entries:
                 raise Refusal("empty_export")
             report["allow_list_withheld_files"] = total - len(entries)
-        findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else frozenset())
+        findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else None)
         if allow_rules is not None:
             findings.update(tree_findings(entries, placeholders))
         if args.verify and (args.stage is None or allow_rules is None):
@@ -406,7 +422,7 @@ def main():
         report.update({"source": source, "archive_sha256": hashlib.sha256(data).hexdigest(),
                        "exported_files": len(entries), "finding_counts": findings,
                        "secret_fixture_exclusions": excluded,
-                       "limits": "Heuristic patterns with legacy fixture exemptions; not licensing, history, or publication approval."})
+                       "limits": "Heuristic patterns; synthetic credential fixtures are listed by fingerprint; not licensing, history, or publication approval."})
         if findings:
             raise Refusal("export_findings")
         if args.stage is not None:

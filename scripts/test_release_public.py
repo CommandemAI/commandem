@@ -274,6 +274,32 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
         self.assertEqual(code, 1)
 
+    def test_secret_in_test_file_is_red_unless_fingerprint_listed(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        secret = ("ghp_" + "q" * 36).encode()
+        (self.repo / "src/leak_test.go").write_bytes(b"package x\nconst k = \"" + secret + b"\"\n")
+        self.commit()
+        # Red: a _test.go file is no longer exempt in curated mode.
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"secret_pattern": 1}))
+        self.assertNotIn(secret.decode(), json.dumps(report))
+        # Green: the same string listed by path and fingerprint passes.
+        fp = release_public.secret_fingerprint(secret)
+        self.allow.write_text(ALLOW + f"secret-fp src/leak_test.go:{fp}\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["secret_fixture_exclusions"]), (0, 1))
+        # A second, unlisted secret in the same file is red again.
+        (self.repo / "src/leak_test.go").write_bytes(
+            b"package x\nconst k = \"" + secret + b"\"\nconst j = \"ghp_" + b"r" * 36 + b"\"\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"secret_pattern": 1}))
+        # The same listing under another path does not travel.
+        self.allow.write_text(ALLOW + f"secret-fp src/other_test.go:{fp}\n")
+        self.assertEqual(self.run_gate("--allow", self.allow)[0], 1)
+
     def test_malformed_and_verify_without_stage_fail_closed(self):
         bad = self.base / "bad.allow"
         bad.write_text("permit everything\n")
