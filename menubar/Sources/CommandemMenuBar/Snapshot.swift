@@ -2450,6 +2450,10 @@ enum Snapshot {
             renderAgentAutonomySamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-failure" {
+            renderRelaunchFailureSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-dialog" {
             renderRelaunchDialogSamples(into: dir)
             return

@@ -30,7 +30,7 @@ struct UpdateBanner: View {
         let _ = RenderWatch.tick("UpdateBanner")
         if model.updateAvailable {
             if compact {
-                Button { AppUpdateWatch.relaunch() } label: {
+                Button { AppUpdateWatch.relaunch(requester: .button) } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 16, weight: .medium))
                         .frame(width: 16, height: 16)
@@ -73,7 +73,7 @@ struct UpdateBanner: View {
                     }
                     .controlSize(bannerControlSize).fixedSize()
                     .help("See what changed in the installed update")
-                    Button { AppUpdateWatch.relaunch() } label: {
+                    Button { AppUpdateWatch.relaunch(requester: .button) } label: {
                         Text(RelaunchProgress.buttonTitle(
                             inProgress: RelaunchProgress.shared.inProgress,
                             waiting: RelaunchProgress.shared.waitingChats))

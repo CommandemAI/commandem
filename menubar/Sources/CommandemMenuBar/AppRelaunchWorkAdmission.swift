@@ -9,6 +9,10 @@ import AppKit
     var pendingTimeout: TimeInterval = 120
     var isPresented: () -> Bool = { AppUpdateWatch.isRelaunchConfirmationPresented }
     var bringForward: () -> Void = { _ = AppUpdateWatch.bringRelaunchConfirmationForward() }
+    /// Checked before any chat is stopped; nil = the helper can run. Tests default to "can run".
+    var preflight: () -> RelaunchFailure? = { nil }
+    /// One plain notice with the reason and a Retry. Tests record instead of presenting.
+    var failed: (RelaunchFailure, _ chatsStopped: Bool, _ retry: @escaping @MainActor () -> Void) -> Void = { _, _, _ in }
 }
 
 /// Every managed user/script relaunch enters here before any chat is stopped.
