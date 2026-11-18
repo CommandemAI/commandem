@@ -188,6 +188,8 @@ struct SelectionHistoryGate {
     private var recorded: String?
     private var attempted = false
     private var skipTraced = false
+    /// A chat that has ever observed a turn of its own never loads selection history.
+    private var sawObservedTurn = false
 
     mutating func evaluate(hasMessages: Bool, hasSavedHistory: Bool, observedTurn: Bool,
                            readRecorded: () -> String?) -> Outcome {
@@ -196,10 +198,11 @@ struct SelectionHistoryGate {
                 hasMessages: hasMessages, hasSavedHistory: hasSavedHistory, recordedSession: nil,
                 alreadyAttempted: attempted, observedTurn: observedTurn), shouldTrace: false)
         }
+        if observedTurn { sawObservedTurn = true }
         if !recordedRead { recorded = readRecorded(); recordedRead = true }
         let decision = ChatStartupHistory.selectionDecision(
             hasMessages: false, hasSavedHistory: false, recordedSession: recorded,
-            alreadyAttempted: attempted, observedTurn: observedTurn)
+            alreadyAttempted: attempted, observedTurn: sawObservedTurn)
         if case .load = decision.action {
             attempted = true
             return Outcome(decision: decision, shouldTrace: true)
