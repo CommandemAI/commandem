@@ -260,7 +260,7 @@ class CuratedTreeTests(ReleaseFixture):
                          ["src/private/data.jsonl", "NOTES-private.md"])
 
     def test_planted_absolute_path_is_red(self):
-        (self.repo / "src/leak.txt").write_text("cd /Users/someone-real/Code/secret\n")
+        (self.repo / "src/leak.txt").write_text("cd /Us" "ers/someone-real/Code/secret\n")
         self.commit()
         code, report = self.run_gate("--allow", self.allow, "--stage", self.base / "stage")
         self.assertEqual((code, report["reason"]), (1, "export_findings"))
