@@ -458,7 +458,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// Elevated commands reuse only eligible conversation grants. A saved
 		// hard-floor record is inactive at every scope; current live consent
 		// and disclosed policy lifts remain separate gate authorities.
-		if repairReason == "" {
+		// An unlifted floor cannot reuse a saved grant. In armed Full,
+		// continue to the owner card even if the saved-grant store is down.
+		if repairReason == "" && !(g.fullOrdinaryAuto && g.allowOverride && unliftedFloor) {
 			grantMatch, err := sharedGrantsAllow(g.project, g.conversation, actions)
 			if err != nil {
 				writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})

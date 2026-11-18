@@ -63,3 +63,54 @@ func TestFullOrdinaryCommandsDoNotDependOnSavedGrants(t *testing.T) {
 		t.Fatal("explicit Ask and hard-floor commands must stay on their existing decision path")
 	}
 }
+
+func TestFullArmedFloorCardDoesNotDependOnSavedGrants(t *testing.T) {
+	root, state := t.TempDir(), t.TempDir()
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	if err := os.Mkdir(filepath.Join(state, "permissions.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan ChatEvent, 8)
+	g, err := newPermGate(func(e ChatEvent) { events <- e }, "fixture", false, sharedApprovalPosture{interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.close()
+	g.workingDir = root
+	g.conversation = "fixture"
+	g.fullOrdinaryAuto = true
+	g.allowOverride = true
+	g.autoApproveDefault = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go g.serve(ctx)
+
+	// Only send a fixture hook request. No shell or network operation runs.
+	for _, scope := range []string{"", "session"} {
+		id := "floor-" + scope
+		payload, err := json.Marshal(map[string]any{
+			"tool_name": "Bash", "tool_input": map[string]string{"command": "ssh fixture.invalid"},
+			"tool_use_id": id,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := dialHook(t, g, string(payload))
+		card := waitConfirm(t, events)
+		if card.ConfirmID != id || !card.Floor {
+			t.Fatalf("expected the armed floor card, got %q floor=%v", card.ConfirmID, card.Floor)
+		}
+		pattern := ""
+		if scope != "" {
+			pattern = card.Pattern
+		}
+		g.decidePending(id, pendingAnswer{decision: "allow", scope: scope, pattern: pattern})
+		got := readDecision(t, c)
+		_ = c.Close()
+		if got.Decision != "allow" {
+			t.Fatalf("explicit approval with scope %q returned %s: %s", scope, got.Decision, got.Reason)
+		}
+	}
+}
