@@ -12,4 +12,13 @@ enum ChatSetupCardEligibility {
         let key = (preferenceKey?.isEmpty == false) ? preferenceKey : nil
         return ChatLiveSessionPrefs.id(for: project, agent: agent, preferenceKey: key) == nil
     }
+
+    /// The pane's setup-card decision: reconnecting after a relaunch wins, then
+    /// eligibility. Same truth table as `ChatBlankState.resolve(...) == .setupCard`
+    /// (pinned by a test), written as an early return because the enum-compare
+    /// form crashed the Swift 6.4.2 release optimizer (SimplifyCFG) in the pane.
+    static func showsCard(reconnecting: Bool, eligible: () -> Bool) -> Bool {
+        if reconnecting { return false }
+        return eligible()
+    }
 }
