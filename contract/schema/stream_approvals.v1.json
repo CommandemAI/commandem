@@ -44,6 +44,9 @@
           "pattern": {
             "type": "string"
           },
+          "preference_key": {
+            "type": "string"
+          },
           "preview": {
             "type": "string"
           },

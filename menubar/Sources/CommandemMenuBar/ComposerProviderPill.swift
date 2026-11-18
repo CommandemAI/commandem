@@ -153,7 +153,10 @@ struct ComposerProviderPill: View {
             let openedAgent = agent
             let openedAccount = account
             var item = DeferredMenu.Item(title: title, checked: value == model) {
-                guard agent == openedAgent, (accountSelection?.wrappedValue ?? account) == openedAccount else { return }
+                guard agent == openedAgent, (accountSelection?.wrappedValue ?? account) == openedAccount else {
+                    ChatTrace.note("MENU-DROPPED model choice \(value): agent or account changed since the menu opened")
+                    return
+                }
                 model = value
             }
             if agent == "local", value != "default" {

@@ -50,9 +50,11 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         XCTAssertNil(AgentAutonomyChoice.current(mode: "bypassPermissions", autonomy: "guarded-web"))
     }
 
-    func testUnsetPreferencesAreTheShippedDefaultAskRiskyOnly() {
+    func testUnsetPreferencesAreTheShippedDefaultFullAccess() {
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil }
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .fullAccess)
+        XCTAssertTrue(AgentAutonomyChoice.askRiskyOnly.apply(agent: "claude", to: defaults))
         XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .askRiskyOnly)
     }
 
@@ -93,10 +95,28 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         }
     }
 
-    func testUnsetAutonomyReadsAsGuardedLikeChatCore() {
-        XCTAssertEqual(ChatAutonomyPrefs.effective(defaults), "guarded")
-        defaults.set("full", forKey: ChatAutonomyPrefs.key)
+    func testUnsetAutonomyReadsAsFullLikeChatCore() {
         XCTAssertEqual(ChatAutonomyPrefs.effective(defaults), "full")
+        defaults.set("guarded", forKey: ChatAutonomyPrefs.key)
+        XCTAssertEqual(ChatAutonomyPrefs.effective(defaults), "guarded")
+    }
+
+    @MainActor func testExplicitStoredTierWinsOverTheFullDefault() {
+        for tier in ["standard", "guarded", "guarded-web"] {
+            defaults.set(tier, forKey: ChatAutonomyPrefs.key)
+            XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "claude", defaults: defaults), tier)
+            XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), tier)
+        }
+        defaults.removeObject(forKey: ChatAutonomyPrefs.key)
+        defaults.set("guarded", forKey: ChatAutonomyPrefs.key(for: "codex"))
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", defaults: defaults), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "full")
+    }
+
+    func testSetupPreselectsFullAccessForNewInstalls() {
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .fullAccess)
+        XCTAssertEqual(AgentAutonomyChoice.recommended, .fullAccess)
+        XCTAssertEqual(AgentAutonomyChoice.allCases.filter { $0.isRecommended }, [.fullAccess])
     }
 
     /// Sources that may name the shared tier key directly: the helper itself, the TOML mirror, the
@@ -135,7 +155,7 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
         XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "codex", defaults: defaults), "full")
         for other in ["claude", "gemini", "local"] {
-            XCTAssertEqual(ChatAutonomyPrefs.effective(agent: other, defaults: defaults), "guarded", other)
+            XCTAssertEqual(ChatAutonomyPrefs.effective(agent: other, defaults: defaults), "full", other)
         }
         // The shared tier remains the fallback for an agent with no tier of its own.
         defaults.set("guarded-web", forKey: ChatAutonomyPrefs.key)
@@ -146,6 +166,8 @@ final class AgentAutonomyChoiceTests: XCTestCase {
     func testCurrentChoiceReadsThePerAgentTier() {
         XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
         XCTAssertEqual(AgentAutonomyChoice.current(agent: "codex", defaults: defaults), .fullAccess)
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .fullAccess)
+        XCTAssertTrue(AgentAutonomyChoice.askRiskyOnly.apply(agent: "claude", to: defaults))
         XCTAssertEqual(AgentAutonomyChoice.current(agent: "claude", defaults: defaults), .askRiskyOnly)
     }
 
@@ -164,9 +186,9 @@ final class AgentAutonomyChoiceTests: XCTestCase {
     @MainActor func testLaunchEnvTierIsThePerAgentEffectiveTier() {
         XCTAssertTrue(AgentAutonomyChoice.fullAccess.apply(agent: "codex", to: defaults))
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", defaults: defaults), "full")
-        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "guarded")
-        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "gemini", defaults: defaults), "guarded")
-        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "", defaults: defaults), "guarded")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "full")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "gemini", defaults: defaults), "full")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "", defaults: defaults), "full")
         // A mirrored shared tier (settings.toml) applies to agents with no tier of their own, never to Codex.
         defaults.set("standard", forKey: ChatAutonomyPrefs.key)
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "claude", defaults: defaults), "standard")

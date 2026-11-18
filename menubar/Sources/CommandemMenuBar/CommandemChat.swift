@@ -374,8 +374,11 @@ final class CommandemChat {
             }
             if busy && !oldValue {
                 turnStartedAt = Date()
+                lastStreamEventAt = Date()
+                startStuckTurnWatchdog()
             } else if !busy {
                 turnStartedAt = nil
+                stuckWatchTask?.cancel(); stuckWatchTask = nil
                 // A quit-time bounded/drain wait (pauseForQuit) is watching
                 // for exactly this edge. finishPauseForQuit is idempotent
                 // (guards on busyClearedForQuit != nil), so a fire here that
@@ -386,6 +389,11 @@ final class CommandemChat {
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
     var turnStartedAt: Date? = nil
+    // Stuck-turn safety net (StuckTurnRecovery.swift): plain stamps, never observed by a view.
+    @ObservationIgnored var lastStreamEventAt = Date()
+    @ObservationIgnored var stuckWatchTask: Task<Void, Never>?
+    @ObservationIgnored var stuckProbeInFlight = false
+    @ObservationIgnored var stuckRecoveredTurn: Date?
     // In-memory notice publication stamps, read only by the notice adapter.
     // These eight bounded counters are not preferences and are never token state.
     private(set) var noticeOccurrenceRevisions = ChatNoticeOccurrenceRevisions()
@@ -2960,8 +2968,8 @@ final class CommandemChat {
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
         if let tier = Self.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults) {
-            // Default tier is "guarded" (paired with the bypassPermissions mode
-            // default): the "Guarded auto" shipped posture. Set the env
+            // Default tier is "full" (owner decision 2026-11-18, paired with the
+            // bypassPermissions mode default); an explicit stored tier wins. Set the env
             // ALWAYS (not only when non-standard) so the app's choice is
             // authoritative over the CLI's own default -- an explicit "standard"
             // must still read as standard even though the CLI default moved to
@@ -3545,7 +3553,7 @@ final class CommandemChat {
 
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
-    /// The tier a chat of `agent` launches with: that agent's own tier, else the shared one, else guarded.
+    /// The tier a chat of `agent` launches with: that agent's own tier, else the shared one, else full.
     /// Always passed to the child as COMMANDEM_CHAT_AUTONOMY, which Go honors before its TOML seed, so one
     /// agent's pick never reaches another through the mirrored shared value.
     static func launchAutonomy(agent: String, defaults: UserDefaults) -> String? {
@@ -3554,7 +3562,7 @@ final class CommandemChat {
 
     static func launchAutonomy(agent: String, configured: String?) -> String? {
         guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return nil }
-        return configured ?? "guarded"
+        return configured ?? "full"
     }
 
     static func resumeID(agent: String, pick: SessionPick, project: String,
@@ -6409,6 +6417,7 @@ final class CommandemChat {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data, recoveryRegistration capturedRecoveryRegistration: PrivacyRecoveryInboxStore.Registration? = nil) {
+        lastStreamEventAt = Date()
 #if DEBUG
         handshakeForTesting?(data)
 #endif
@@ -6870,6 +6879,14 @@ final class CommandemChat {
             let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
+            if role == "system" || role == "assistant", !historical,
+               let waited = ApprovalAttention.waitedDuration(inChatLine: text), !registryProject.isEmpty {
+                let privacy = PrivacyModePrefs.effective(project: registryProject, paneKey: registryPreferenceKey)
+                ExpiredApprovalLedger.shared.record(
+                    project: registryProject, waited: waited, id: ev.confirmID,
+                    preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey,
+                    preview: ApprovalAttention.expiredPreview(ev.toolInput, privacy: privacy))
+            }
             // Replayed messages carry their ORIGINAL transcript ts;
             // live ones the proxy's emit ts. Fall back to now.
             let ts = parseEventTS(ev.ts)
@@ -9213,5 +9230,60 @@ extension CommandemChat {
         }
         for entry in allChats() { append(entry.chat) }
         return result
+    }
+}
+
+// Stuck-turn recovery: a pane that shows "turn in progress" while the provider's own transcript says the turn
+// ended. Read-only against the provider's files; never resends anything and never touches the proxy.
+@MainActor extension CommandemChat {
+    func startStuckTurnWatchdog() {
+        stuckWatchTask?.cancel()
+        let turn = turnStartedAt
+        stuckWatchTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !Task.isCancelled, self.busy, self.turnStartedAt == turn else { return }
+                await self.checkStuckTurn(trigger: "silence")
+            }
+        }
+    }
+
+    /// Looks at the provider's transcript off the main thread and recovers if the turn already ended.
+    /// `trigger` "silence" waits 30 s without a stream event; "select" (tab selected) waits only 5 s.
+    func checkStuckTurn(trigger: String) async {
+        let silence = trigger == "select" ? StuckTurnPolicy.selectionSilenceSeconds : StuckTurnPolicy.silenceSeconds
+        guard StuckTurnPolicy.shouldProbe(busy: busy, lastEventAt: lastStreamEventAt, now: Date(),
+                                          probeInFlight: stuckProbeInFlight,
+                                          alreadyRecovered: stuckRecoveredTurn != nil && stuckRecoveredTurn == turnStartedAt,
+                                          silence: silence),
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+              let session = sessionID, !session.isEmpty,
+              let agent = lastStartArgs?.agent, agent == "claude" || agent == "codex" else { return }
+        stuckProbeInFlight = true
+        defer { stuckProbeInFlight = false }
+        let stamp = lastStreamEventAt
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let verdict = await Task.detached(priority: .utility) {
+            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home)
+        }.value
+        applyStuckTurnVerdict(verdict, session: session, stamp: stamp, trigger: trigger)
+    }
+
+    /// Treats the turn as done only if nothing arrived on the stream since the probe began.
+    @discardableResult
+    func applyStuckTurnVerdict(_ verdict: StuckTurnVerdict, session: String, stamp: Date,
+                               trigger: String, now: Date = Date()) -> Bool {
+        guard case .ended(let texts, _) = verdict, busy, lastStreamEventAt == stamp,
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil else { return false }
+        commitLive() // buffered live rows land before this path reads or mutates messages
+        var added = 0
+        for text in texts where !text.isEmpty {
+            let shown = messages.suffix(8).contains { $0.role == "assistant" && $0.text.contains(text) }
+            if !shown { messages.append(ChatMessage(role: "assistant", text: text)); added += 1 }
+        }
+        stuckRecoveredTurn = turnStartedAt
+        busy = false
+        ChatTrace.note("STUCK-TURN-RECOVERED session=\(session) gap=\(Int(now.timeIntervalSince(stamp)))s trigger=\(trigger) rows=\(added)")
+        return true
     }
 }

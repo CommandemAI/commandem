@@ -246,7 +246,7 @@ The separate `AgentCatalogContract` Swift package product exports only that
 wire graph; native decoder tests distinguish present-null arrays from missing
 required keys and reject malformed elements. Importing it does not inspect
 providers or regenerate files. There is no implicit all-payload Swift backend. See
-[the selected-slice evidence and limits](design-875-selected-swift-news.md).
+the selected-slice evidence and limits.
 
 Android now consumes the generated Kotlin files directly through its
 Gradle source set. The package is

@@ -4,7 +4,7 @@
   "projects": [
     {
       "name": "research-notes",
-      "working_dir": "/Users/scarcrux/Documents/research-notes",
+      "working_dir": "/Users/example/Documents/research-notes",
       "is_periodic": false,
       "check_ok": null,
       "check_results": null,

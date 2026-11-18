@@ -16,7 +16,7 @@ each unattended run passed, stopped, or needs attention.
 ![Overview: real window capture of Commandem on real project data](docs/img/command-center.png)
 
 Real window capture of Commandem on real project data.
-See [the family media refresh notes](docs/media-refresh-20261105.md).
+See the family media refresh notes.
 
 > Not another coding agent. The command center for planning, dispatching,
 > monitoring, and inspecting their work across all your projects. Frontier models,
@@ -42,9 +42,11 @@ commandem status                      # "what needs me right now?" across every 
 commandem open backend --agent codex  # route the best agent per project
 
 # Run it unattended with guardrails: in a throwaway git worktree (not your
-# working tree), refusing to accept "done" until tests pass, and seeded with how
-# you fixed this in your other repos (seeding is on by default). The guardrails
-# are best-effort, so review the diff:
+# working tree), not accepting "done" until the check you name passes, and
+# seeded with how you fixed this in your other repos (seeding is on by default).
+# --worktree and --verify are opt-in flags, not defaults. The tool deny list is
+# best-effort; the real boundary is --sandbox (macOS) or an engine's native
+# sandbox. The gate is only as good as the check, so review the diff:
 commandem autopilot api "fix the retry race" --worktree --verify "go test ./..."
 
 commandem recall "flaky retry"        # how did I solve this before? (any repo)
@@ -105,7 +107,7 @@ and attribution operated at scale and that conservative demotion fired. It does
 **not** estimate token or dollar savings: the window has no role counterfactual,
 and missing usage cannot be treated as zero. The aggregate, including the exact
 commands, is committed at
-[docs/data-token-tiering-week-2026-09-26.json](docs/data-token-tiering-week-2026-09-26.json).
+docs/data-token-tiering-week-2026-09-26.json.
 
 ```bash
 commandem roles --json
@@ -167,8 +169,8 @@ this table — more evidence accumulated in the interim, not a changed
 method.</sub>
 
 <sub>Updated 2026-10-15: added `skill:frontend-design` (Anthropic's own
-most-installed marketplace plugin, 1.29M installs — [full measurement
-writeup](docs/frontend-design-measurement-843-PREREGISTRATION.md)) on both
+most-installed marketplace plugin, 1.29M installs — full measurement
+writeup) on both
 models. This table stays a curated subset of the full accumulated log, not
 a literal dump of `measure --history --md` — it omits `NO-DATA` rows and
 research-only artifact variants (ladder-rung and domain-pairing probes,
@@ -551,7 +553,7 @@ commandem web --token-file F         mobile web dashboard (status-only; dispatch
 commandem ui                         interactive split-pane dashboard TUI
 commandem prefs [<key> [<value>]]    global preferences (e.g. default_mode)
 commandem version [--check]          version + update check
-commandem update [--restart-daemon]  self-update via go install @latest
+commandem update [--restart-daemon]  self-update via go install @latest (needs a published module; pre-release builds update from source)
 commandem daemon [--install]         check-runner loop (--notify --web to consolidate)
 commandem control --token-file F     HTTP control surface (loopback-only)
 commandem init [--name N]            scaffold a commandem.toml in the current dir
@@ -562,7 +564,7 @@ Full command set: `commandem --help` or any `commandem <verb> --help`.
 
 ## Agent safety model
 
-The agent runtime (`commandem runner`) executes queued tasks unattended. Safety is structural, not advisory:
+The agent runtime (`commandem runner`) executes queued tasks unattended. Its limits are enforced in code rather than by prompt, but they are not a security boundary on their own (see the model below):
 
 <a id="no-dead-ends"></a>
 
@@ -590,6 +592,10 @@ silently.
 
 - **Plan-only by default.** `commandem runner` generates plans; `--auto-execute` is an explicit opt-in.
 - **Bounded across projects.** The runner processes up to three distinct projects concurrently by default; `--workers N` is capped by `COMMANDEM_MAX_FANOUT` (default 6, hard maximum 16), and a project with an in-flight run stays queued rather than overlapping itself.
+**Recommended unattended configuration.** Claude, in a `--worktree`, with a `--verify` check (add `--sandbox` on macOS for OS confinement). None of the three is on by default: `autopilot` without `--worktree` edits your working tree, and without `--verify` it has no gate (a run's receipt then reads unverified). Other engines (codex, gemini, local, goose, antigravity) are **experimental** for unattended runs: they need `--verify`, run under their own native sandbox (goose has none), and the verify command itself runs agent-written code outside that sandbox.
+
+**Run capture.** On macOS, a worktree run's files are captured by a confined step with no network, then imported as checked data; if the capture cannot reproduce what your own `git add -A` would, it refuses with a reason and keeps the worktree. On Linux and Windows the capture is refused unless you set `COMMANDEM_UNCONFINED_CAPTURE=1`. Details and the open gaps are in [known limitations](docs/known-limitations.md#guardrails-and-sandboxing) (entry "Run capture").
+
 Agent safety model (accurate as of 2026-07-28): unattended agent runs
 carry a DEFAULT DENY floor over the egress + history-rewrite categories
 (git push/reset/rebase/remote/tag, ssh/scp/sftp/rsync/nc, package

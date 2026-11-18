@@ -6,7 +6,9 @@
 #                           [--download-url-prefix URL]
 #
 # generate_appcast signs each archive with the EdDSA PRIVATE key that Sparkle's
-# generate_keys stored in the owner's login Keychain (account "ed25519"). This
+# generate_keys stored in the owner's login Keychain under the Commandem account
+# (COMMANDEM_SPARKLE_ACCOUNT, default "commandem"; Sparkle's default "ed25519"
+# account holds a different app's key). This
 # script never reads, prints or passes that key: it does not use --ed-key-file
 # or -s, and it has no flag that could carry one. It writes appcast.xml into
 # the archives directory and uploads nothing. Publishing the archives and the
@@ -21,6 +23,7 @@ DRY=0
 ARCHIVES="${ROOT}/menubar/.build/appcast"
 TOOL="${COMMANDEM_GENERATE_APPCAST:-${ROOT}/menubar/.build/artifacts/sparkle/Sparkle/bin/generate_appcast}"
 PREFIX=""
+ACCOUNT="${COMMANDEM_SPARKLE_ACCOUNT:-commandem}"
 
 die() { echo "make-appcast: $*" >&2; exit 1; }
 
@@ -52,10 +55,10 @@ fi
 
 echo "make-appcast: signs with the EdDSA key in your login Keychain (never read or printed here); uploads nothing."
 printf '+'
-printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" "${ARCHIVES}"
+printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --account "${ACCOUNT}" "${ARCHIVES}"
 printf '\n'
 if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0; fi
-"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" "${ARCHIVES}"
+"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --account "${ACCOUNT}" "${ARCHIVES}"
 # generate_appcast infers hardware requirements from the app's architecture
 # slices (its --help: "detecting which architecture slices are available") and
 # writes <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>

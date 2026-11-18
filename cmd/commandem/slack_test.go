@@ -29,7 +29,7 @@ func TestSlackFormatMessage(t *testing.T) {
 // TestSlackFormatMessage_Structure verifies the exact format.
 func TestSlackFormatMessage_Structure(t *testing.T) {
 	msg := slackFormatMessage("polaris", "investigate failing checks")
-	want := "Polaris: polaris needs attention (investigate failing checks)"
+	want := "Commandem: polaris needs attention (investigate failing checks)"
 	if msg != want {
 		t.Errorf("got %q, want %q", msg, want)
 	}

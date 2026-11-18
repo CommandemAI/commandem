@@ -18,12 +18,12 @@ home and support roots remain `0700`. Test failures still fail the hook.
 
 | Change | Rebuild (post-commit hook does this) | App relaunch? |
 |---|---|---|
-| **Go / CLI** (`cmd/`, `internal/`, `go.mod`) | `make install` → universal `~/go/bin/polaris` | **No.** The menubar execs `~/go/bin/polaris` fresh on every action, so the next action runs the new code. |
-| **Swift / menubar** (`menubar/`) | `./menubar/build.sh release install` → new `Polaris.app` | **Yes.** SwiftUI has no hot-reload; quit + reopen to pick up the new bundle. |
+| **Go / CLI** (`cmd/`, `internal/`, `go.mod`) | `make install-native` (this Mac) or `make install` (universal) → `~/go/bin/commandem` | **No.** The menubar execs `~/go/bin/commandem` fresh on every action, so the next action runs the new code. |
+| **Swift / menubar** (`menubar/`) | `./menubar/build.sh release install` → `/Applications/Commandem.app` | **Yes.** SwiftUI has no hot-reload; a build never restarts the running app, so use "Relaunch to update" to pick up the new bundle. |
 
 The [`post-commit` hook](../scripts/git-hooks/post-commit) (installed once via
 `make hooks`) rebuilds whichever artifact a commit changed, so the running app
-never executes stale logic. `POLARIS_HOOK_DRYRUN=1` prints what it would build.
+never executes stale logic. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build.
 
 **Practical consequence:** the vast majority of work here is Go/CLI, which needs
 **no restart** — keep the app open and it picks up new logic live. Only a
@@ -60,8 +60,8 @@ never lost across a rebuild or a restart.
 
 **Running processes — depends on how they were launched:**
 
-- **A Go rebuild never kills a running process.** Replacing `~/go/bin/polaris`
-  leaves already-running `polaris`/`claude` processes on the old inode; they run
+- **A Go rebuild never kills a running process.** Replacing `~/go/bin/commandem`
+  leaves already-running `commandem`/`claude` processes on the old inode; they run
   to completion. New invocations get the new binary.
 - **An app relaunch tears down in-app panes.** Chat sessions and terminal PTYs
   are stopped on app quit (by design, `stopAll`). Durable state and *detached*
@@ -125,7 +125,7 @@ Personal command center for coordinating coding work and folder-scoped document 
 
 Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`commandem.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
 
-Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
+Sibling project: beacon (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
 
 See `docs/known-limitations.md` for a living catalog of structural gaps (best-effort guardrails, platform support, Anthropic account/billing surfaces this project cannot reach) -- read it before assuming a capability that sounds adjacent to a shipped one actually exists.
 
@@ -212,6 +212,16 @@ Steps (owner machine, primary checkout, main HEAD):
    rewrites the checksum. It is the only step that contacts Apple and it
    refuses without the approval variable. The first real notarisation needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+One-command rehearsal: `make beta-package` builds the app (under the Swift
+build lock, `COMMANDEM_SWIFT_JOBS=4`, never installed), packages it with the
+Developer ID identity if the keychain has one (else ad-hoc with a loud
+warning, never notarizable) and runs `scripts/verify-package.sh` (embedded CLI,
+hardened runtime on every code object, Team ID, timestamp, entitlement
+allowlist, feed keys, license guard, deep/strict verify, spctl recorded). With
+no feed variables it uses placeholders and writes to
+`menubar/.build/beta-package-local-check`, which is not releasable. The
+secure timestamp contacts Apple's timestamp server; nothing is notarized.
 
 Entitlements are the minimum the hardened runtime needs for features that work
 today: `device.audio-input` (dictation) and `automation.apple-events`

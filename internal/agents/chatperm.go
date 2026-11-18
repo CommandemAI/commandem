@@ -38,8 +38,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/secrets"
 
 	"crypto/rand"
 	"encoding/hex"
@@ -139,6 +141,7 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	fullOrdinaryAuto   bool          // Full may use the ordinary policy path without reading saved grants
 	approvalTimeout    time.Duration // test seam; zero uses permTimeout
 	// nonces authenticate socket decisions per pending id (audit H1).
 	nonces map[string]string
@@ -435,6 +438,18 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	_, unliftedFloor := sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	// The ordinary Full path does not need a saved grant. Respect every
+	// recognized explicit rule before taking it. An unavailable policy,
+	// a repair condition, or a restricted candidate stays on its existing path.
+	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil &&
+		repairReason == "" && !unliftedFloor && ordinaryFullCommandAllowed(currentPolicy, policyQuery) {
+		const reason = "Full: ordinary command allowed by loaded policy"
+		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+		g.audit(auditEntry{Project: project, Tool: p.ToolName, Preview: policyQuery,
+			Kind: "gate", Decision: "allow", Reason: reason})
+		writeDecision(conn, permDecision{Decision: "allow", Reason: reason})
+		return
+	}
 	inactiveGrantReason := ""
 	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
@@ -445,7 +460,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// Elevated commands reuse only eligible conversation grants. A saved
 		// hard-floor record is inactive at every scope; current live consent
 		// and disclosed policy lifts remain separate gate authorities.
-		if repairReason == "" {
+		// An unlifted floor cannot reuse a saved grant. In armed Full,
+		// continue to the owner card even if the saved-grant store is down.
+		if repairReason == "" && !(g.fullOrdinaryAuto && g.allowOverride && unliftedFloor) {
 			grantMatch, err := sharedGrantsAllow(g.project, g.conversation, actions)
 			if err != nil {
 				writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})
@@ -696,7 +713,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
-		Pattern: allowPattern, Kind: auditKind,
+		Pattern: allowPattern, Kind: auditKind, PreferenceKey: approvalPreferenceKey(),
 	}
 	if g.incognito {
 		// The live card still shows the argument (it is held in memory by the
@@ -705,7 +722,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		entry.Preview, entry.Diff, entry.Pattern = "", "", ""
 		entry.Incognito = true
 	}
-	_ = approvals.Write(entry)
+	if err := approvals.Write(entry); err != nil {
+		log.Warnf("chatperm: approval registry write failed; inline card remains available: %v", err)
+	}
 
 	g.emit(ChatEvent{
 		Event:         "confirm",
@@ -828,16 +847,48 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		if managed && !attached {
 			explanation += " with no attached app"
 		}
-		g.emit(ChatEvent{
+		waited := timeout.String()
+		if timeout == permTimeout {
+			waited = "5 minutes"
+		}
+		line := ChatEvent{
 			Event: "message", Role: "system",
-			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: fmt.Sprintf("permission prompt for %s %s - denied", p.ToolName, explanation),
-		})
+			Ts:        time.Now().UTC().Format(time.RFC3339),
+			ConfirmID: id,
+			Text:      fmt.Sprintf("Waited %s for your answer. The request did not run. Ask again to start a new request.", waited),
+		}
+		if p.ToolName == "Bash" && !g.incognito {
+			line.ToolInput = expiredApprovalPreview(preview)
+		}
+		g.emit(line)
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval " + explanation})
 	}
+}
+
+// approvalPreferenceKey is set by the app on launch. It is a navigation
+// hint only and never participates in offer ownership or decisions.
+func approvalPreferenceKey() string {
+	key := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
+	if len(key) > 512 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return key
+}
+
+// expiredApprovalPreview keeps only a short first line and redacts known
+// secrets before truncating. It is display metadata, never a retry payload.
+func expiredApprovalPreview(command string) string {
+	line, _, _ := strings.Cut(command, "\n")
+	line = strings.Join(strings.Fields(secrets.Apply(line)), " ")
+	const limit = 80
+	runes := []rune(line)
+	if len(runes) > limit {
+		return string(runes[:limit-1]) + "…"
+	}
+	return line
 }
 
 func (g *permGate) setSession(session string) {
@@ -1586,6 +1637,18 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 	}
 	eff.Deny = deny
 	return eff
+}
+
+func ordinaryFullCommandAllowed(eff policy.Effective, command string) bool {
+	if strings.TrimSpace(command) == "" || sharedCommandRestriction(command) != "" {
+		return false
+	}
+	for _, candidate := range codexDenyCandidates(command) {
+		if verdict, _ := eff.Test(candidate); verdict != "allow" {
+			return false
+		}
+	}
+	return true
 }
 
 // policyAskMatch reports a resolved explicit Ask for the same recognized
