@@ -9,6 +9,22 @@ import XCTest
 final class SidebarHoverCardControllerTests: XCTestCase {
     private let point = NSPoint(x: -20_000, y: -20_000)
 
+    /// HoverCardPolicy.suppressed is process-global. Earlier suites that really
+    /// track an NSMenu (ImportedArchiveSearchTests, DesktopRightClickReplaySpikeTests)
+    /// with MenuTrackingObserver installed leave it true until a mouse move, which
+    /// never comes headless; show() then returns early and every owner assertion
+    /// here read nil (2026-11-18 full run, 5 tests; all 5 pass in isolation).
+    /// These tests are about owner identity, so start from a clean policy and
+    /// leave one behind.
+    override func setUp() {
+        super.setUp()
+        HoverCardPolicy.clearSuppression()
+    }
+    override func tearDown() {
+        HoverCardPolicy.clearSuppression()
+        super.tearDown()
+    }
+
     private func settle(_ seconds: TimeInterval) {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
