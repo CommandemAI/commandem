@@ -176,3 +176,39 @@ enum ChatStartupHistory {
         }.value
     }
 }
+
+/// Per-chat memory for the selection history load, so repeated appears of the
+/// same tab do no preference read and write at most one trace line. In memory
+/// only; never persisted. The render-path rule: a tab that already shows rows
+/// costs nothing; otherwise the recorded session is read once and cached, a
+/// fired load traces once, and a skip traces once per tab.
+struct SelectionHistoryGate {
+    struct Outcome: Equatable { let decision: ChatStartupHistory.SelectionDecision; let shouldTrace: Bool }
+    private var recordedRead = false
+    private var recorded: String?
+    private var attempted = false
+    private var skipTraced = false
+
+    mutating func evaluate(hasMessages: Bool, hasSavedHistory: Bool, observedTurn: Bool,
+                           readRecorded: () -> String?) -> Outcome {
+        if hasMessages || hasSavedHistory {
+            return Outcome(decision: ChatStartupHistory.selectionDecision(
+                hasMessages: hasMessages, hasSavedHistory: hasSavedHistory, recordedSession: nil,
+                alreadyAttempted: attempted, observedTurn: observedTurn), shouldTrace: false)
+        }
+        if !recordedRead { recorded = readRecorded(); recordedRead = true }
+        let decision = ChatStartupHistory.selectionDecision(
+            hasMessages: false, hasSavedHistory: false, recordedSession: recorded,
+            alreadyAttempted: attempted, observedTurn: observedTurn)
+        if case .load = decision.action {
+            attempted = true
+            return Outcome(decision: decision, shouldTrace: true)
+        }
+        // A tab with no recorded session is not interesting; others trace one skip.
+        guard recorded != nil, !skipTraced, decision.reason != "already_attempted" else {
+            return Outcome(decision: decision, shouldTrace: false)
+        }
+        skipTraced = true
+        return Outcome(decision: decision, shouldTrace: true)
+    }
+}
