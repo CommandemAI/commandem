@@ -28719,4 +28719,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Owner decision 2026-11-17: Antigravity managed-account keychain password ships in a private 0600 file now; later, store it (and possibly Codex/Gemini sign-ins) in the login keychain with an ACL limited to the signed Commandem binary, read through the Security framework (not the security CLI, whose default ACL lets any same-user process read silently)."
   issue = 0
+
+[[mission]]
+  id = "m-c7119783"
+  title = "Next batch: relaunch refusal, Antigravity keychain, Dock reopen"
+  status = "now"
+  note = "Ready units after batch 29 (b4a22e55d): agent/claude-4-relaunch-refusal f2766e5cb (stop chats only after the relaunch helper accepts; failure notice + Retry; reopen chats after a failed helper; test log leak fixed), agent/claude-3-agy-keychain dda993ab0 (per-account keychain, file password; no more Keychain Not Found dialog), agent/claude-1-dock-reopen 82e082171 (Dock click always shows the main window: restore, move to Space, recenter, recreate). Each red-then-green; live checks owed at assembly."
+  issue = 0
 # <<< commandem roadmap <<<
