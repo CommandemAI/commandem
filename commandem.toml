@@ -28778,4 +28778,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Armed Full hard-floor fixture failed to show a card with an unreadable saved-grant store. Skip that lookup for an unlifted floor that cannot reuse a saved grant. Both offered scopes now return Allow after explicit approval in the fixture. Explicit policy, unattended checks and the override requirement remain in place."
     at = "2026-11-18T16:36:28Z"
+
+[[mission]]
+  id = "m-c2bdd85b"
+  title = "Explain missed and expired chat approvals"
+  status = "now"
+  note = "Timeouts in background chats revealed missing visibility. The pending registry already feeds the app Inbox. Warn when registry publication fails and send one expiration line with the wait duration and a prompt to start a fresh request. The terminal retirement fixture passes. Expired-history Inbox projection remains open."
+  issue = 0
 # <<< commandem roadmap <<<

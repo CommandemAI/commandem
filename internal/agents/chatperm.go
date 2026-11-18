@@ -720,7 +720,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		entry.Preview, entry.Diff, entry.Pattern = "", "", ""
 		entry.Incognito = true
 	}
-	_ = approvals.Write(entry)
+	if err := approvals.Write(entry); err != nil {
+		log.Warnf("chatperm: approval registry write failed; inline card remains available: %v", err)
+	}
 
 	g.emit(ChatEvent{
 		Event:         "confirm",
@@ -843,10 +845,14 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		if managed && !attached {
 			explanation += " with no attached app"
 		}
+		waited := timeout.String()
+		if timeout == permTimeout {
+			waited = "5 minutes"
+		}
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: fmt.Sprintf("permission prompt for %s %s - denied", p.ToolName, explanation),
+			Text: fmt.Sprintf("Waited %s for your answer. The request did not run. Ask again to start a new request.", waited),
 		})
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation})
