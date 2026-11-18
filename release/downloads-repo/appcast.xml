@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Skeleton only. No release has been published, so there are no items.
+  Do not edit by hand once builds exist: scripts/make-appcast.sh runs Sparkle's
+  generate_appcast over the signed zips and writes the real feed, with each
+  item's EdDSA signature and sparkle:version (the build number that orders
+  updates). Each item's description is the "Release notes for the update
+  prompt" paragraph in CHANGELOG.md.
+-->
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Commandem</title>
+    <link>https://example.invalid/commandem/appcast.xml</link>
+    <description>Commandem updates</description>
+    <language>en</language>
+  </channel>
+</rss>
