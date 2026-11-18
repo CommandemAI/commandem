@@ -453,6 +453,11 @@ snapshots:
 # LiveSnapshot.swift needs no permission regardless, but may leave some
 # states below the completeness floor until the grant exists.
 LIVEDIR ?= menubar/.live-snapshots
+# Throwaway support dir seeded with fixture projects (same seeding as the
+# soak). Without it the harness's private support dir has an empty registry,
+# the stream returns "projects": [] and every project-dependent state
+# (sidebar, chat tabs, hover cards, agent menus) is skipped.
+LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	cd menubar && source ./signing-identity.sh && \
@@ -463,11 +468,13 @@ live-snapshots:
 	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
+	rm -rf "$(LIVESUPPORT)" && mkdir -p "$(LIVESUPPORT)"
+	./scripts/soak-seed-registry.sh "$(LIVESUPPORT)"
 	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
 	livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
 	logfile="$$livedir_abs/live-snapshots.log"; \
 	: > "$$logfile"; \
-	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
+	COMMANDEM_SUPPORT_DIR="$(LIVESUPPORT)" COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
