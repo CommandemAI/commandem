@@ -14,7 +14,7 @@ func TestMonogram(t *testing.T) {
 		"labs-267":         "L2",
 		"stellar-research": "SR",
 		"beacon":           "B",
-		"My Oasys":         "MO",
+		"My Org":           "MO",
 		"a_b_c":            "AB", // caps at two initials
 		"":                 "",
 		"étude one":        "ÉO", // rune-safe, uppercased

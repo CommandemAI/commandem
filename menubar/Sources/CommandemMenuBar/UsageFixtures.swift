@@ -34,7 +34,7 @@ enum UsageFixtures {
         "daily":[\(daily.joined(separator: ","))],"daily_tz":"\(TimeZone.current.identifier)",
         "by_project":[
         {"project":"Commandem","tokens":71926149399,"cache_read_share":0.9801,"claude_est_cost_usd":12040.2,"events":300000,"transcripts":1500,"last_activity":"2026-11-05T09:00:00Z"},
-        {"project":"Cardem","tokens":6204113220,"cache_read_share":0.9412,"claude_est_cost_usd":1311.7,"events":60000,"transcripts":300,"last_activity":"2026-11-04T18:00:00Z"},
+        {"project":"Exampleapp","tokens":6204113220,"cache_read_share":0.9412,"claude_est_cost_usd":1311.7,"events":60000,"transcripts":300,"last_activity":"2026-11-04T18:00:00Z"},
         {"project":"Pathem","tokens":2990412008,"cache_read_share":0.9533,"claude_est_cost_usd":640.15,"events":30000,"transcripts":160,"last_activity":"2026-11-03T12:00:00Z"},
         {"project":"scarcrux-landscape-and-design","tokens":1104512000,"cache_read_share":0.9102,"claude_est_cost_usd":322.4,"events":9000,"transcripts":70,"last_activity":"2026-11-02T12:00:00Z"},
         {"project":"leakcheck","tokens":480000000,"cache_read_share":0.93,"claude_est_cost_usd":0,"events":2000,"transcripts":22,"last_activity":"2026-10-30T12:00:00Z"}],

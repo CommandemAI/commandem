@@ -414,14 +414,14 @@ func SessionPathAt(configDir, workingDir, id string) (string, bool) {
 // Ownership classifies where a resume candidate's transcript actually lives,
 // relative to the set of dirs a project is allowed to resume from.
 //
-// Why this exists (the 2026-10-13 Kinemeter incident): claude's own --resume
+// Why this exists (the 2026-10-13 Samplemeter incident): claude's own --resume
 // looks a session id up GLOBALLY across every ~/.claude/projects/<encoded>
 // dir, not scoped to the cwd it is launched in. SessionPathAt alone can only
 // answer "does it exist under THIS one dir" -- when that is false, the
 // caller has no way to tell "doesn't exist anywhere" (safe; claude rejects
 // it) apart from "exists under a DIFFERENT project" (dangerous; claude
 // happily loads the foreign conversation while running with this project's
-// cwd, which is exactly what resumed Kinemeter's pane into mids-capstone's
+// cwd, which is exactly what resumed Samplemeter's pane into mids-capstone's
 // session). CheckOwnership is the check that distinguishes the three.
 type Ownership int
 

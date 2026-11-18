@@ -5801,7 +5801,7 @@ enum SidebarIdleCap {
 //
 // See ProjectRow.nameColor's doc comment for the full reproduction: a
 // selected sidebar row's name/detail text went illegible (the "blank
-// Cardem row") specifically when AppKit renders the row's native List
+// Exampleapp row") specifically when AppKit renders the row's native List
 // selection as "unemphasized" (the table view isn't the key responder --
 // e.g. the Notifications/Settings overlay has focus instead). `.primary`/
 // `.secondary` are dynamic NSColor.labelColor/secondaryLabelColor values
@@ -5962,7 +5962,7 @@ struct ProjectRow: View, Equatable {
 
     // nameColor / detailColor: EXPLICIT, non-dynamic colors for the row's own
     // name/detail text, replacing a bare .primary/.secondary -- fixes the
-    // "blank Cardem row" (a selected row's name/detail going illegible
+    // "blank Exampleapp row" (a selected row's name/detail going illegible
     // under AppKit's unemphasized-selection style). Full reproduction +
     // root cause in SidebarRowTextColor's doc comment below.
     private var nameColor: Color {
@@ -6133,7 +6133,7 @@ struct ProjectRow: View, Equatable {
     // the row, but the coordinator caught a real regression in that
     // approach -- on the owner's OWN crowded rows (Commandem: a 1,060
     // board-unread badge + a 51-count workbench chip; similarly Pathem,
-    // Cardem) the reserved trailing width left no room for the icons to
+    // Exampleapp) the reserved trailing width left no room for the icons to
     // ever actually be visible, so the feature silently stopped working
     // exactly where the owner needed it. An `.overlay()` sidesteps the
     // width budget entirely: SwiftUI's layout contract never lets overlay

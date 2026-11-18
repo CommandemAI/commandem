@@ -21,7 +21,7 @@ import XCTest
 ///  - ROUND 1 (reserved width): kept the icons permanently in the HStack's
 ///    layout flow at opacity 0/1. Provably non-reflowing, but on the
 ///    owner's OWN crowded rows (a board-unread badge + a 2-digit workbench
-///    count together -- exactly "Commandem", "Pathem", "Cardem" in the
+///    count together -- exactly "Commandem", "Pathem", "Exampleapp" in the
 ///    report screenshot) the reserved trailing width left no room for the
 ///    icons to ever actually render, silently breaking the feature where
 ///    it mattered most. Caught in coordinator review, not shipped.

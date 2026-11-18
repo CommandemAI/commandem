@@ -2611,7 +2611,7 @@ struct RoadmapView: View {
     /// A process-global DocMemo entry must also carry the project identity.
     ///
     /// Each RoadmapView owns a local `dataGen` that starts at zero. Without a
-    /// project namespace, a newly mounted Claimem view can reach generation 2
+    /// project namespace, a newly mounted Sampleform view can reach generation 2
     /// and hit the document cached by an earlier Pathem view at generation 2.
     /// The arrays are then correct while the rendered campaigns belong to the
     /// other project. Length-prefix the name so arbitrary project/document

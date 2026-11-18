@@ -46,24 +46,24 @@ final class ChatSharedFixesTests: XCTestCase {
 
     func testEmptyStateIsOneLayoutWithTheSpecifiedCopy() {
         let fresh = TranscriptEmptyCopy.make(loading: false, isResume: false, agent: "Claude",
-                                             project: "Cardem", canResumeLatest: true)
-        XCTAssertEqual(fresh.title, "Claude \u{00B7} Cardem")
+                                             project: "Exampleapp", canResumeLatest: true)
+        XCTAssertEqual(fresh.title, "Claude \u{00B7} Exampleapp")
         XCTAssertEqual(fresh.hint, "Type below to start. / for commands, drop an image to attach.")
         XCTAssertTrue(fresh.showsResumeLatest)
         XCTAssertEqual(fresh.resumeTitle, "Resume latest session")
 
         let noSession = TranscriptEmptyCopy.make(loading: false, isResume: false, agent: "Claude",
-                                                 project: "Cardem", canResumeLatest: false)
+                                                 project: "Exampleapp", canResumeLatest: false)
         XCTAssertFalse(noSession.showsResumeLatest, "at most one button, and only when a session exists")
 
         let loading = TranscriptEmptyCopy.make(loading: true, isResume: true, agent: "Claude",
-                                               project: "Cardem", canResumeLatest: true)
+                                               project: "Exampleapp", canResumeLatest: true)
         XCTAssertEqual(loading.hint, "Loading conversation\u{2026}")
         XCTAssertEqual(loading.title, fresh.title, "loading shares the layout and the title")
         XCTAssertFalse(loading.showsResumeLatest)
 
         let resumed = TranscriptEmptyCopy.make(loading: false, isResume: true, agent: "Claude",
-                                               project: "Cardem", canResumeLatest: false)
+                                               project: "Exampleapp", canResumeLatest: false)
         XCTAssertEqual(resumed.hint, "This session has no saved messages. Send one to continue it.")
     }
 
