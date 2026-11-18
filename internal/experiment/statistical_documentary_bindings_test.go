@@ -13,6 +13,7 @@ func TestStatisticalDocumentaryBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	requirePrivateManifest(t, filepath.Join(root, "commandem.toml"))
 	rows, err := ReadLifecycle(filepath.Join(root, "commandem.toml"), "fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +97,7 @@ func TestStatisticalDocumentaryBindings(t *testing.T) {
 // This baseline control must pass before documentary additions and afterward.
 func TestStatisticalOriginalInputsAndUnknownMoneyStayUnchanged(t *testing.T) {
 	manifest := filepath.Join("..", "..", "commandem.toml")
+	requirePrivateManifest(t, manifest)
 	rows, err := ReadLifecycle(manifest, "fixture")
 	if err != nil {
 		t.Fatal(err)

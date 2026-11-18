@@ -18,6 +18,7 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	requirePrivateManifest(t, filepath.Join(root, "commandem.toml"))
 	rows, err := ReadLifecycle(filepath.Join(root, "commandem.toml"), "fixture")
 	if err != nil {
 		t.Fatal(err)

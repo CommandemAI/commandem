@@ -29,6 +29,9 @@ func TestEnvelopeMatchesTheValidatedBatteryWording(t *testing.T) {
 	re := regexp.MustCompile(`printf -- "(--- REFERENCE:.*?)" "\$1"`)
 	for _, name := range []string{"scripts/capstone/a2a_battery.sh", "scripts/a2a_codex_battery.sh"} {
 		data, err := os.ReadFile(filepath.Join(root, name))
+		if os.IsNotExist(err) && strings.HasPrefix(name, "scripts/capstone/") {
+			t.Skipf("requires %s, a research harness withheld from the public export", name)
+		}
 		if err != nil {
 			t.Fatalf("battery harness %s not found: %v", name, err)
 		}

@@ -9,7 +9,7 @@ reusable adversarial suite exist, but their authoring instructions were spread
 across the implementation and a long design record. This guide joins those
 contracts and links each claim to executable evidence. The October 9 refresh
 adds shipped Git/WebDAV descriptors and delivery seams that the original guide
-omitted; see the [criteria and verdict record](design-615-authoring-evidence-refresh.md).
+omitted; see the criteria and verdict record.
 It changes no delivery policy, credentials, catalog availability or installed runtime.
 
 ## What an adapter owns
@@ -68,14 +68,14 @@ descriptors remain authoritative; a declared operation is not live acceptance.
   preserve portable metadata, not uploads or notifications. See
   [descriptor and transport](../internal/collabsync/git_adapter.go),
   [reviewed delivery](../internal/collabsync/git_delivery.go) and
-  [bounded source acceptance](design-610-git-shipping.md).
+  bounded source acceptance.
 - **Managed WebDAV files:** managed Markdown in one existing canonical HTTPS
   collection, with per-request reference-based Basic credentials and private
   revision/delivery sidecars. Strong ETag preconditions are partial: they protect
   acknowledged baselines and in-flight remote races, but the review does not
   bind an observed expected ETag. These fixtures do not certify arbitrary
   delayed local reviews or concurrent local writers; retain the accepted
-  [claim limits](design-610-webdav-managed-files.md#claim-limits).
+  claim limits.
   Current-file/tombstone polling and bounded
   snapshot pagination provide partial cursors, not immutable Note ancestry or
   server synchronization tokens. Server ACLs/private resources, watchers,
@@ -84,8 +84,8 @@ descriptors remain authoritative; a declared operation is not live acceptance.
   Portable metadata is not binary attachment delivery or Nextcloud OCS/native
   Comments. See [descriptor and transport](../internal/collabsync/webdav_managed_files.go),
   [reviewed delivery](../internal/collabsync/webdav_delivery.go),
-  [adapter acceptance](design-610-webdav-managed-files.md) and
-  [product-delivery evidence](design-610-webdav-delivery.md).
+  adapter acceptance and
+  product-delivery evidence.
 - **Adversarial fake:** test-only, no network or real authorization. Its declared
   operations/features are controlled fixture inputs; they never justify enabling
   an external integration.
@@ -107,7 +107,7 @@ must not promote a reference or test-only record to a Supported product badge.
 Git and managed WebDAV have explicit reviewed delivery APIs/CLI paths; their
 static rows do not add a setup action, configured destination, health
 certification, Supported/Beta badge or installed-client parity. The bounded
-[catalog acceptance](design-615-network-reference-catalog.md) preserves the
+catalog acceptance preserves the
 existing schema, Local Markdown/fake rows and runtime projection. Original
 catalog/setup and live-release tasks remain open.
 
@@ -145,7 +145,7 @@ Obsidian evidence is file compatibility only. It does not certify the app,
 Properties rewriting, plugin APIs or Obsidian Sync. Attachment references are
 preserved, but attachment files and wiki-link rewriting are not provided.
 Cloud/file replication outside Commandem requires separate review. See the
-[native inspection design](design-collaboration-native-file-modes.md) and
+native inspection design and
 [exact namespace and evidence limits](../internal/collabsync/surface.go).
 
 | Boundary | Existing owner | Adapter obligation |
@@ -157,7 +157,7 @@ Cloud/file replication outside Commandem requires separate review. See the
 | Conflicts | Authority engine and revision graph | Keep conflicting Note branches reviewable; do not quietly pick the last writer |
 | Provider transport | `CapabilityOperationsAdapter` | Implement push/pull using reference-only credentials and the selected account |
 
-See the [design and planned catalog](design-608-notes-comments-adapter-platform.md)
+See the design and planned catalog
 for the product boundaries and provider waves. Planning Sync shares the
 [operations substrate](../internal/collabsync/capability_operations.go), but has
 its own payload contract. A Notes/Comments adapter must not interpret Planning
@@ -215,7 +215,7 @@ selected remote into temporary files, while preserving the ordinary checkout
 and creating no durable outbox/binding state. Account names the configured Git
 remote; Profile is a logical identity, not certified credential isolation.
 Existing noninteractive Git configuration owns transport authentication.
-The [Git workflow](design-610-git-shipping.md) names the exact selection,
+The Git workflow names the exact selection,
 privacy refusals and CLI flags. A generic plain Preview is not a replacement for
 that retained provider-owned request.
 
@@ -228,7 +228,7 @@ privacy or preview digest. A trusted resolver supplies credentials only for
 actual requests; the CLI reference names an environment variable containing a strict credential
 object, never values in requests/plans or committed examples. Selecting logical
 account/Profile does not prove server account ownership or private authorization.
-The [WebDAV workflow](design-610-webdav-delivery.md) documents retry deadlines,
+The WebDAV workflow documents retry deadlines,
 private sidecar scope and completed replay without credential resolution.
 
 Both saved Pull paths record/deduplicate bounded inbox observations; these calls
@@ -252,7 +252,7 @@ enabled collaboration daemon can poll/import that two-way binding. The project
 visibility label does not create filesystem collaborator ACLs. Closing a sheet
 cannot roll back an approved write already dispatched to the CLI.
 
-See the [exact desktop review design](design-collaboration-exact-markdown-review.md)
+See the exact desktop review design
 and the synthetic [request](../testdata/local-markdown-review-request-v1.json)
 and [actual Go preview](../testdata/local-markdown-review-preview-v1.json)
 fixtures. The latter is a read-only preview, not proof of live delivery or
