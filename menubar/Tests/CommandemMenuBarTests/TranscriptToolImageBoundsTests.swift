@@ -58,7 +58,7 @@ final class TranscriptToolImageBoundsTests: XCTestCase {
     override func setUpWithError() throws {
         base = try MediaFixture.project()
         prefsName = "commandem.tool-image-bounds." + UUID().uuidString
-        prefs = try XCTUnwrap(UserDefaults(suiteName: prefsName))
+        prefs = try XCTUnwrap(ScratchDefaults(suiteName: prefsName))
         oldLoader = TranscriptMedia.loader
         oldLimit = TranscriptMedia.loadTimeLimit
         TranscriptMedia.resetForTesting()
