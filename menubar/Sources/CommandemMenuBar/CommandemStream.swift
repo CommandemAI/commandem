@@ -780,12 +780,7 @@ func approvalNotificationCandidates(notified: Set<String>, incoming: [ApprovalIt
 }
 
 func approvalNotificationCopy(_ item: ApprovalItem) -> (title: String, body: String) {
-    if item.kind == "cap" {
-        return ("Touch ID needed · \(item.project)",
-                "CapBroker is waiting for a fingerprint on this Mac.")
-    }
-    return ("Approval needed · \(item.project)",
-            "\(item.tool) is waiting for your decision.")
+    ApprovalAttention.copy(for: item, privacy: PrivacyModePrefs.effective(project: item.project))
 }
 
 /// Fire a native macOS notification when a project enters the attention
