@@ -376,6 +376,18 @@ class MakeAppcastTests(unittest.TestCase):
         q = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED, "COMMANDEM_SPARKLE_ACCOUNT": "other"})
         self.assertIn("--account other", q.stdout)
 
+    def test_key_file_is_refused_for_a_real_https_feed(self):
+        # --ed-key-file exists only for the update-path negative control on a
+        # loopback feed. A real release must sign from the Keychain, so a key
+        # file with an https prefix is refused before anything runs.
+        p = self.run_appcast("--ed-key-file", "/tmp/throwaway-key", env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertNotEqual(p.returncode, 0, p.stdout)
+        self.assertIn("loopback", p.stderr)
+        self.assertNotIn("--ed-key-file", p.stdout)
+        q = self.run_appcast("--ed-key-file", "/tmp/throwaway-key", "--download-url-prefix", "http://127.0.0.1:8765/")
+        self.assertEqual(q.returncode, 0, q.stderr)
+        self.assertIn("--ed-key-file", q.stdout)
+
     def test_dry_run_prints_command_without_private_key_arguments(self):
         p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
         self.assertEqual(p.returncode, 0, p.stderr)
