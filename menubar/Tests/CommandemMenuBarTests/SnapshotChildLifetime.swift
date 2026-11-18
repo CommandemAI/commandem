@@ -36,7 +36,7 @@ enum SnapshotChildLifetime {
                     watchdogURL: URL? = nil, receivingTimeout: TimeInterval? = nil,
                     cleanupReceivingTimeout: TimeInterval = 10) throws -> Result {
         let receivingBudget = receivingTimeout ?? timeout + 20
-        guard (0.05...600).contains(timeout), receivingBudget > 0, receivingBudget <= timeout + 20,
+        guard (0.05...1800).contains(timeout), receivingBudget > 0, receivingBudget <= timeout + 20,
               cleanupReceivingTimeout > 0, cleanupReceivingTimeout <= 10 else { throw Failure.invalidConfiguration }
         let watchdog = watchdogURL ?? repository.appendingPathComponent("scripts/native-qualification/snapshot-child.py")
         guard FileManager.default.fileExists(atPath: watchdog.path) else { throw Failure.invalidConfiguration }
