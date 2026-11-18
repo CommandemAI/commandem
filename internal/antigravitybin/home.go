@@ -59,7 +59,7 @@ func EnsureHome(home string) error {
 		return errors.New("real home directory unavailable for the Antigravity overlay")
 	}
 	if filepath.Clean(realHome) == filepath.Clean(home) {
-		return nil
+		return nil // the default account: its own keychain is the owner's
 	}
 	for _, entry := range overlayEntries {
 		src := filepath.Join(realHome, entry)
@@ -91,5 +91,5 @@ func EnsureHome(home string) error {
 			return err
 		}
 	}
-	return nil
+	return ensureKeychain(home)
 }
