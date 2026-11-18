@@ -41,4 +41,52 @@ final class ChatStartupHistorySelectionTests: XCTestCase {
         for d in [decide(messages: true), decide(saved: true), decide(attempted: true), decide(session: nil),
                   decide(session: "@latest")] { XCTAssertEqual(d.action, .none) }
     }
+
+    // MARK: appearing the same tab many times (render-path rule)
+
+    func testRepeatedAppearsReadThePreferenceOnceAndTraceOnce() {
+        var gate = SelectionHistoryGate()
+        var reads = 0, traces = 0
+        for _ in 0..<25 {
+            let out = gate.evaluate(hasMessages: false, hasSavedHistory: false, observedTurn: true,
+                                    readRecorded: { reads += 1; return self.session })
+            if out.shouldTrace { traces += 1 }
+        }
+        XCTAssertLessThanOrEqual(reads, 1, "no preference read after the first appear")
+        XCTAssertEqual(traces, 1, "one skip trace per tab, not one per appear")
+    }
+
+    func testAFiredLoadTracesOnceAndNeverFiresTwice() {
+        var gate = SelectionHistoryGate()
+        var reads = 0, traces = 0, fired = 0
+        for _ in 0..<25 {
+            let out = gate.evaluate(hasMessages: false, hasSavedHistory: false, observedTurn: false,
+                                    readRecorded: { reads += 1; return self.session })
+            if out.shouldTrace { traces += 1 }
+            if case .load = out.decision.action { fired += 1 }
+        }
+        XCTAssertEqual(fired, 1)
+        XCTAssertEqual(traces, 1)
+        XCTAssertLessThanOrEqual(reads, 1)
+    }
+
+    func testATabThatAlreadyShowsRowsNeverReadsPreferencesOrTraces() {
+        var gate = SelectionHistoryGate()
+        var reads = 0, traces = 0
+        for _ in 0..<25 {
+            if gate.evaluate(hasMessages: true, hasSavedHistory: false, observedTurn: false,
+                             readRecorded: { reads += 1; return self.session }).shouldTrace { traces += 1 }
+        }
+        XCTAssertEqual(reads, 0)
+        XCTAssertEqual(traces, 0)
+    }
+
+    func testANewObservedTurnAfterASkipStillDoesNotLoadOrRetrace() {
+        var gate = SelectionHistoryGate()
+        var reads = 0
+        _ = gate.evaluate(hasMessages: false, hasSavedHistory: false, observedTurn: true, readRecorded: { reads += 1; return self.session })
+        let later = gate.evaluate(hasMessages: false, hasSavedHistory: false, observedTurn: false, readRecorded: { reads += 1; return self.session })
+        XCTAssertLessThanOrEqual(reads, 1)
+        XCTAssertFalse(later.shouldTrace)
+    }
 }
