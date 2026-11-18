@@ -1,16 +1,17 @@
 import Foundation
 
 /// The autonomy tier preference. Chat core (launch, startup configuration) treats an unset value as
-/// "guarded"; Settings must show that same posture rather than a different one.
+/// "full" (owner decision 2026-11-18: Full auto is the default); Settings must show that same posture.
+/// A stored value, including an explicit "guarded", always wins over the default.
 enum ChatAutonomyPrefs {
     static let key = "commandem.chatAutonomy"
-    static let defaultTier = "guarded"
+    static let defaultTier = "full"
     static func effective(_ defaults: UserDefaults) -> String {
         defaults.string(forKey: key) ?? defaultTier
     }
     /// Additive per-agent override of the shared tier: `commandem.chatAutonomy.<agent>`.
     static func key(for agent: String) -> String { key + "." + agent }
-    /// What a chat of `agent` launches with: its own tier, else the shared one, else guarded.
+    /// What a chat of `agent` launches with: its own tier, else the shared one, else full.
     static func effective(agent: String, defaults: UserDefaults) -> String {
         if !agent.isEmpty, let own = defaults.string(forKey: key(for: agent)) { return own }
         return effective(defaults)
@@ -41,7 +42,9 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    var isRecommended: Bool { self == .askRiskyOnly }
+    /// Owner decision 2026-11-18: Full auto is the default and the preselected setup choice.
+    static let recommended: AgentAutonomyChoice = .fullAccess
+    var isRecommended: Bool { self == Self.recommended }
 
     /// Plain-words behavior. Worded so it stays true whatever the Default mode does for plain reads.
     var detail: String {
@@ -49,7 +52,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         case .askRiskyOnly:
             return "Agents read, build, test and edit inside your projects without asking. They ask before outward actions such as pushing code, and the most destructive ones (history rewrites, publishing, cloud tools) stay blocked."
         case .fullAccess:
-            return "Agents do everything your policy allows without asking, including pushing and publishing. Use it only where you trust the work."
+            return "Agents run commands without approval cards, including pushing and publishing. Your Deny rules still hold, and a few hard-floor commands still ask first."
         case .askForEverything:
             return "Agents ask before they edit files or run commands, and before anything outward or destructive."
         }

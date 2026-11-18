@@ -2968,8 +2968,8 @@ final class CommandemChat {
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
         if let tier = Self.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults) {
-            // Default tier is "guarded" (paired with the bypassPermissions mode
-            // default): the "Guarded auto" shipped posture. Set the env
+            // Default tier is "full" (owner decision 2026-11-18, paired with the
+            // bypassPermissions mode default); an explicit stored tier wins. Set the env
             // ALWAYS (not only when non-standard) so the app's choice is
             // authoritative over the CLI's own default -- an explicit "standard"
             // must still read as standard even though the CLI default moved to
@@ -3553,7 +3553,7 @@ final class CommandemChat {
 
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
-    /// The tier a chat of `agent` launches with: that agent's own tier, else the shared one, else guarded.
+    /// The tier a chat of `agent` launches with: that agent's own tier, else the shared one, else full.
     /// Always passed to the child as COMMANDEM_CHAT_AUTONOMY, which Go honors before its TOML seed, so one
     /// agent's pick never reaches another through the mirrored shared value.
     static func launchAutonomy(agent: String, defaults: UserDefaults) -> String? {
@@ -3562,7 +3562,7 @@ final class CommandemChat {
 
     static func launchAutonomy(agent: String, configured: String?) -> String? {
         guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return nil }
-        return configured ?? "guarded"
+        return configured ?? "full"
     }
 
     static func resumeID(agent: String, pick: SessionPick, project: String,
