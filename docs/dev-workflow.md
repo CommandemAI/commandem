@@ -213,6 +213,16 @@ Steps (owner machine, primary checkout, main HEAD):
    refuses without the approval variable. The first real notarisation needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
 
+One-command rehearsal: `make beta-package` builds the app (under the Swift
+build lock, `COMMANDEM_SWIFT_JOBS=4`, never installed), packages it with the
+Developer ID identity if the keychain has one (else ad-hoc with a loud
+warning, never notarizable) and runs `scripts/verify-package.sh` (embedded CLI,
+hardened runtime on every code object, Team ID, timestamp, entitlement
+allowlist, feed keys, license guard, deep/strict verify, spctl recorded). With
+no feed variables it uses placeholders and writes to
+`menubar/.build/beta-package-local-check`, which is not releasable. The
+secure timestamp contacts Apple's timestamp server; nothing is notarized.
+
 Entitlements are the minimum the hardened runtime needs for features that work
 today: `device.audio-input` (dictation) and `automation.apple-events`
 (Terminal automation, notification fallback). No `cs.*` exceptions: the only
