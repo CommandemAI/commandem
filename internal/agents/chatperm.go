@@ -139,6 +139,7 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	fullOrdinaryAuto   bool          // Full may use the ordinary policy path without reading saved grants
 	approvalTimeout    time.Duration // test seam; zero uses permTimeout
 	// nonces authenticate socket decisions per pending id (audit H1).
 	nonces map[string]string
@@ -435,6 +436,18 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	_, unliftedFloor := sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	// The ordinary Full path does not need a saved grant. Respect every
+	// recognized explicit rule before taking it. An unavailable policy,
+	// a repair condition, or a restricted candidate stays on its existing path.
+	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil &&
+		repairReason == "" && !unliftedFloor && ordinaryFullCommandAllowed(currentPolicy, policyQuery) {
+		const reason = "Full: ordinary command allowed by loaded policy"
+		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+		g.audit(auditEntry{Project: project, Tool: p.ToolName, Preview: policyQuery,
+			Kind: "gate", Decision: "allow", Reason: reason})
+		writeDecision(conn, permDecision{Decision: "allow", Reason: reason})
+		return
+	}
 	inactiveGrantReason := ""
 	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
@@ -1586,6 +1599,18 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 	}
 	eff.Deny = deny
 	return eff
+}
+
+func ordinaryFullCommandAllowed(eff policy.Effective, command string) bool {
+	if strings.TrimSpace(command) == "" || sharedCommandRestriction(command) != "" {
+		return false
+	}
+	for _, candidate := range codexDenyCandidates(command) {
+		if verdict, _ := eff.Test(candidate); verdict != "allow" {
+			return false
+		}
+	}
+	return true
 }
 
 // policyAskMatch reports a resolved explicit Ask for the same recognized
