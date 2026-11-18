@@ -57,7 +57,25 @@ enum AppUpdateWatch {
 
     /// Append one line to <support>/update_watch.log (size-capped by rewrite).
     static func note(_ msg: String) {
-        writeNote(msg, to: CommandemSupportDir.resolved.appendingPathComponent("update_watch.log"))
+        writeNote(msg, to: noteLogURL())
+    }
+
+    /// The log's location. Under XCTest with no explicit support override it is a private temp file, never the
+    /// owner's real support directory (relaunch tests once appended 101 "refused or failed" lines to the real
+    /// log, which then read as a real relaunch failure).
+    static func noteLogURL(environment: [String: String] = ProcessInfo.processInfo.environment,
+                           underTests: Bool = NSClassFromString("XCTestCase") != nil,
+                           realSupport: URL = CommandemSupportDir.resolved) -> URL {
+        let overrides = ["COMMANDEM_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_SUPPORT_DIR", "POLARIS_HOME"]
+        let explicit = overrides.contains { !(environment[$0]?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) }
+        if underTests, !explicit {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("commandem-update-watch-test-\(getpid())", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir.appendingPathComponent("update_watch.log")
+        }
+        return (explicit ? CommandemSupportDir.resolve(environment: environment) : realSupport)
+            .appendingPathComponent("update_watch.log")
     }
 
     static func writeNote(_ msg: String, to url: URL) {
@@ -121,7 +139,8 @@ enum AppUpdateWatch {
                      log: { note($0); ChatTrace.note($0) },
                      refuse: { presentRelaunchRefusal(reason: $0) },
                      preflight: { RelaunchPreflight.production() },
-                     failed: { failure, stopped, retry in presentRelaunchFailure(failure, chatsStopped: stopped, retry: retry) })
+                     failed: { failure, stopped, retry in presentRelaunchFailure(failure, chatsStopped: stopped, retry: retry) },
+                     restartChats: { LiveChatRelaunchRecovery.active?.recoverAfterFailedRelaunch() })
     }
     /// Compare each exact chat/process owner's recorded idle cohort with a
     /// fresh native identity tree. Missing or changed evidence remains unknown.
@@ -264,7 +283,7 @@ enum AppUpdateWatch {
         alert.alertStyle = .warning
         alert.messageText = "Relaunch did not start"
         alert.informativeText = failure.reason + "\n" + (chatsStopped
-            ? "Some chats were stopped and stay stopped until you reopen them. Retry tries the relaunch again."
+            ? "Some chats were stopped. Commandem is reopening them. Retry tries the relaunch again."
             : "No chats were stopped.")
         alert.addButton(withTitle: "Retry").keyEquivalent = "\r"
         alert.addButton(withTitle: "Not now")
@@ -432,6 +451,8 @@ enum AppUpdateWatch {
                     let failure = RelaunchFailure(code: "helper_launch_failed",
                         reason: "The relaunch helper could not be started, so Commandem stayed open.")
                     effects.log("relaunch helper refused or failed (\(failure.code), requester=\(requester.rawValue)); application remains open; chats were stopped")
+                    // The chats this attempt stopped were journaled; reopen them through the same reattach path.
+                    effects.restartChats()
                     effects.failed(failure, true) { relaunch(requester: requester) }
                 }
             }
