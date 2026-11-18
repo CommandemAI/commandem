@@ -2,6 +2,94 @@
 
 All notable changes to Commandem are documented here. Versions follow semver tags.
 
+## [1.2.0-beta.1] - Unreleased (draft, 2026-11-18)
+
+The first public beta since 1.1.0. It is a large step: about 6,500 commits
+landed since 1.1.0, and this list names only what you can see or feel. It is a
+beta, so expect rough edges; the limits are listed at the end.
+
+### Chat
+
+- Chat is now the main way to work. Pick a project, pick an agent (Claude,
+  Codex, Gemini, Antigravity or a local model) and talk to it. Every agent
+  gets the same chat behavior, including option chips for choices.
+- The chat transcript is now one scrolling document, which fixes the freezes
+  that long conversations used to cause.
+- Resume where you left off: choose what "latest" means, rewind or fork from an
+  earlier message, mention files with `@`, and use `/` for commands.
+- Search across your Claude, Codex and Gemini conversations.
+- If a reply is cut off by a usage limit, Commandem can resume it once your
+  quota comes back, and tells you which chats are on an account at its limit.
+- Regenerate was removed from chat. Editing an earlier message still rewinds.
+- Chats can start on an isolated named account for each supported agent, with
+  sign-in inside the app.
+
+### Plan
+
+- Missions are the unit of work. A Mission shows its spec, tasks, the agent
+  work behind it, issues and evidence, so "done" always says how it is known.
+- Queued work can carry a check. A finished run says verified, failed or
+  unverified, and receipts record the check that ran and its outcome.
+- `commandem debrief <run-id>` joins a run's receipt, branch, check and Mission
+  in one read-only report.
+- Optional two-way sync between roadmap Missions and GitHub Issues.
+- A weekly review pane for what you committed to and what shipped.
+
+### Bridge and Inbox
+
+- The Bridge is one live screen for running work and health.
+- Inbox, Notifications and Approvals are now one Inbox, ordered by risk.
+- `commandem status` shows what needs you across every registered project, and
+  `commandem stalled` lists sessions that stopped making progress.
+- Cost and usage for each account, across your Fleet, without opening each tool.
+
+### Approvals and safety
+
+- Approval cards show the agent's plan and a preview of the change. Approvals
+  that expired stay visible and open the exact chat tab they came from.
+- Live Antigravity approvals now appear in chat.
+- An editable guardrail floor: every block is a decision you can override, and
+  every lift of a limit is disclosed when a run starts.
+- `autopilot --sandbox` and each agent's own sandbox are the real boundary for
+  unattended work. The command deny list is best effort only.
+- `commandem privacy show|scan|evaluate` checks project context and provider
+  data-use posture before anything leaves your machine; unknown providers read
+  as unknown, never as safe.
+- Secret and identity checks run before commits and before any export.
+
+### Platforms
+
+- macOS app (Apple silicon), packaged and notarized, with in-app updates
+  through Sparkle. Everything runs on your Mac and never needs root.
+- iOS app and a web client for approvals, chat and roadmap on the go.
+- Linux and Windows command-line builds exist but are not certified.
+
+### Removed or changed
+
+- The CLI verbs `testgap`, `changelog`, `eval` and `verify-visual` were removed.
+- Labels follow the new names: Fleet, Bridge, Outpost, Crew, Squadron and Log.
+
+### Known limits
+
+- This is a beta. Unattended runs are only as safe as the sandbox you choose.
+- A check that also passes on unchanged code proves little; write checks that
+  fail first.
+- Windows and Linux are not supported for run capture.
+- Some animation tests fail intermittently in full local runs.
+- Provider quirks remain: Claude accounts with weekly-only limits behave
+  differently, and some Gemini accounts are not eligible. See
+  `docs/known-limitations.md`.
+
+### Release notes for the update prompt
+
+Commandem 1.2.0 beta 1. Chat is now the main screen, with the same behavior for
+every agent. Missions show spec, tasks, work and evidence, and finished runs say
+whether a check verified them. One Inbox for approvals and notifications, and a
+Bridge for live work. This is a beta: report problems through the downloads
+page.
+
+---
+
 ## [Unreleased]
 
 _Everything below has shipped to the running build but is not yet tagged.
