@@ -27704,7 +27704,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-e7e48159"
   title = "Beta: finish the rename in strings, one screenshot pass, a first-run guide"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 6 and REPORT-2.md: old names persist in app strings and CLI descriptions (27 Monitor literals at the time of the audit). Change: finish the rename, take one screenshot pass after the visible batch, write a 10-minute first-run guide."
   issue = 0
   estimate = "M"
@@ -27712,7 +27712,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-984bd42f"
   title = "Beta: hand testers a curated tree, not the working repo"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 7. The working repo history is not publishable (non-noreply author addresses, private notes). Change: testers get a tarball or a private fork of the curated export. Nothing becomes public; any visibility change needs the owner first."
   issue = 0
   estimate = "S"
@@ -27720,7 +27720,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-420178af"
   title = "Beta: correct README and docs claims about capture and unattended defaults"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
@@ -28473,7 +28473,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1c0a0a8d"
   title = "Release package: embed CLI, hardened runtime, notarise (m-867a0072)"
-  status = "next"
+  status = "now"
   note = "Trigger: packaged release. Evidence: app bundle has no commandem binary; flags=0x0; --timestamp=none. Done on agent/claude-5-release-package: scripts/package-app.sh, make package/notarize, entitlements, dry-run test with 4 mutants, README claims corrected, docs. Open: Swift lookup of Contents/Helpers/commandem (spec in /tmp/sonnet-wave1/claude-5-FACTS.md), update channel, real signed build and owner-approved notarisation."
   issue = 0
 
