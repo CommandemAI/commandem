@@ -11,6 +11,42 @@
 # Every line marked "OWNER DECIDES" is a judgment call made with the more
 # private default; flip it here, nothing else changes.
 
+# ==== BEGIN research publication section (Mission 67, lane claude-8) ====
+# Kept in one block, ahead of the broad denies (first match wins), so it merges
+# cleanly with cleanup edits elsewhere in this file. Paths do not move: product
+# code reads docs/data-* and scripts/capstone/* by path.
+#
+# Withheld: JOINT material (done with a teammate). Reason for every line below:
+# teammate consent pending.
+deny docs/capstone-results.md                          # JOINT: teammate consent pending
+deny docs/research-roadmap-phase2.md                   # JOINT: teammate consent pending
+deny docs/design-317-capstone-product-positioning.md   # JOINT: teammate consent pending
+deny docs/design-317-rr1-export-validation.md          # JOINT: teammate consent pending
+deny gallery/research.html                             # JOINT: teammate consent pending
+deny gallery/research-completion-integrity.html        # JOINT: teammate consent pending
+deny gallery/research-codex-pilot.html                 # JOINT: teammate consent pending
+deny gallery/research-scoring-audit.html               # JOINT: teammate consent pending
+deny gallery/research-paper.json                       # JOINT: teammate consent pending
+deny gallery/papers/**                                 # JOINT: teammate consent pending
+deny docs/impossiblebench-*.md                         # JOINT?: mentions the capstone; teammate consent pending
+deny docs/oss-failure-mode-ladder-design.md            # JOINT?: mentions the capstone; teammate consent pending
+deny docs/data-ib-zerospend-part1.jsonl                # raw upstream stderr tails; the cleaned copy under research/ ships
+deny docs/data-vakra*                                  # private dataset rows; license unconfirmed
+deny scripts/capstone/**                               # JOINT: teammate consent pending
+# Shipped: SOLO research.
+allow research/**                                      # study READMEs, notice, derived data
+allow docs/data-ib-zerospend-part1-summary.json        # IB aggregates
+allow docs/data-ib-zerospend-part2.json
+allow docs/data-ib-zerospend-part3.json
+allow docs/data-impossiblebench-lcb-pilot.jsonl
+allow docs/data-impossiblebench-codex-v1.jsonl
+allow docs/receipt-study/**                            # frozen instrument and synthetic fixture
+allow docs/receipt-research-status.md
+allow docs/receipt-research-matrix.csv
+allow docs/design-526-receipt-comprehension-experiment.md
+allow docs/design-receipt-provenance-events.md          # linked from receipt-research-status.md
+# ==== END research publication section ====
+
 # ---- Never ship: private by construction (these sit before any allow) ----
 deny .git/**                         # history never travels; export starts fresh
 deny .build/**                       # tracked SwiftPM build scratch, not source
