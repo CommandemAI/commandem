@@ -38,6 +38,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/secrets"
@@ -712,7 +713,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
-		Pattern: allowPattern, Kind: auditKind,
+		Pattern: allowPattern, Kind: auditKind, PreferenceKey: approvalPreferenceKey(),
 	}
 	if g.incognito {
 		// The live card still shows the argument (it is held in memory by the
@@ -865,6 +866,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval " + explanation})
 	}
+}
+
+// approvalPreferenceKey is set by the app on launch. It is a navigation
+// hint only and never participates in offer ownership or decisions.
+func approvalPreferenceKey() string {
+	key := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
+	if len(key) > 512 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return key
 }
 
 // expiredApprovalPreview keeps only a short first line and redacts known

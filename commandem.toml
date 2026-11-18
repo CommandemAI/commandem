@@ -28809,4 +28809,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Timeout events now carry the real approval ID and a redacted first-line command preview capped at 80 characters outside incognito. The focused terminal test passed with the original timeout copy and retirement. The app must persist the read-only row for relaunch recovery."
     at = "2026-11-18T17:18:37Z"
+
+  [[mission.comment]]
+    text = "Live chat approvals carry the originating tab preference key through the registry and stream. The app can validate that the tab belongs to the project before navigating and fall back to the project when the tab is unavailable."
+    at = "2026-11-18T17:20:58Z"
 # <<< commandem roadmap <<<

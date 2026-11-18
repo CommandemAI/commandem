@@ -18,6 +18,7 @@ export interface CommandemStreamApprovalsEventV1 {
         nonce?: string;
         owner_pid: number;
         pattern?: string;
+        preference_key?: string;
         preview: string;
         proc_started?: string;
         project: string;
