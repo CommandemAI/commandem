@@ -2047,10 +2047,15 @@ final class CommandemChat {
     @ObservationIgnored private var startupHistoryBinding: (candidate: ChatStartupHistory.Candidate, executable: ChatHistoryExecutableIdentity.Snapshot)?
     var historyCommandemPath: String? { lastStartArgs?.commandemPath ?? startupHistoryBinding?.executable.path }
 
+    /// `afterStart` is the selection path: a tab whose proxy already started (or was
+    /// reattached at relaunch) but shows nothing may still take its first page, as
+    /// long as it holds no rows, saved history or in-flight turn. The later replay
+    /// reconciles through preloadedSID exactly as it does for a launch preload.
     func restoreStartupHistory(_ candidate: ChatStartupHistory.Candidate,
                                executable: ChatHistoryExecutableIdentity.Snapshot,
+                               afterStart: Bool = false,
                                stillCurrent: () -> Bool) async {
-        guard !everStarted, !isRunning, messages.isEmpty, savedHistory == nil,
+        guard afterStart ? !busy : (!everStarted && !isRunning), messages.isEmpty, savedHistory == nil,
               ChatStartupHistory.isCurrent(candidate), stillCurrent() else { return }
         let expectedGeneration = generation
         let began = ProcessInfo.processInfo.systemUptime
@@ -2062,7 +2067,8 @@ final class CommandemChat {
             ChatTrace.note("HISTORY-STARTUP-" + result + " " + context + " elapsed_ms=\(elapsed)")
         }
         let prepared = await ChatStartupHistory.read(candidate, executable: executable.path)
-        guard !Task.isCancelled, generation == expectedGeneration, !everStarted, !isRunning,
+        guard !Task.isCancelled, generation == expectedGeneration,
+              afterStart ? !busy : (!everStarted && !isRunning),
               messages.isEmpty, savedHistory == nil, stillCurrent(), ChatStartupHistory.isCurrent(candidate),
               ChatHistoryExecutableIdentity.inspect(executable.path) == executable else {
             result = "REFUSED reason=owner_changed"
