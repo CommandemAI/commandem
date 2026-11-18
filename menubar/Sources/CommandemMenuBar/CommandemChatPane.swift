@@ -1166,22 +1166,24 @@ struct ChatPaneView: View {
     /// connects a provider or resumes a turn.
     private func loadHistoryForSelectionIfNeeded() {
         let key = chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey
-        let recorded = ChatLiveSessionPrefs.id(for: project, agent: chatAgent, preferenceKey: key)
-        let decision = ChatStartupHistory.selectionDecision(
+        let project = project, agent = chatAgent
+        // In-memory gate: a tab that shows rows costs nothing, and the recorded session
+        // preference is read at most once per chat, never per appear.
+        let out = chat.selectionHistoryGate.evaluate(
             hasMessages: chat.hasMessages, hasSavedHistory: chat.savedHistory != nil,
-            recordedSession: recorded, alreadyAttempted: chat.selectionHistoryAttempted,
-            observedTurn: chat.busy || chat.turnStartedAt != nil)
-        // Only the interesting cases are traced: an empty tab that has a recorded session.
-        if !chat.hasMessages, recorded != nil {
-            ChatTrace.note("HISTORY-SELECTION-LOAD decision=\(decision.action == .none ? "skipped" : "fired") reason=\(decision.reason) provider=\(chatAgent) started=\(chat.everStarted) running=\(chat.isRunning)")
+            observedTurn: chat.busy || chat.turnStartedAt != nil,
+            readRecorded: { ChatLiveSessionPrefs.id(for: project, agent: agent, preferenceKey: key) })
+        if out.shouldTrace {
+            // Off the render path: the trace is a file append.
+            let line = "HISTORY-SELECTION-LOAD decision=\(out.decision.action == .none ? "skipped" : "fired") reason=\(out.decision.reason) provider=\(agent) started=\(chat.everStarted) running=\(chat.isRunning)"
+            Task.detached(priority: .utility) { ChatTrace.note(line) }
         }
-        guard case .load = decision.action, let path = model.commandemPath else { return }
-        chat.selectionHistoryAttempted = true
+        guard case .load = out.decision.action, let path = model.commandemPath else { return }
         let chat = chat, namespace = chatNamespace
         Task { @MainActor in
             guard let executable = ChatHistoryExecutableIdentity.inspect(path),
                   let candidate = ChatStartupHistory.candidate(forNamespace: namespace) else {
-                ChatTrace.note("HISTORY-SELECTION-LOAD decision=skipped reason=candidate_unavailable")
+                Task.detached(priority: .utility) { ChatTrace.note("HISTORY-SELECTION-LOAD decision=skipped reason=candidate_unavailable") }
                 return
             }
             await chat.restoreStartupHistory(candidate, executable: executable, afterStart: true) { !Task.isCancelled }

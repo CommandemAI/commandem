@@ -2043,7 +2043,7 @@ final class CommandemChat {
 #endif
     // Local saved display only: never a live session/permission authority.
     /// One passive history attempt per chat when its tab is selected after launch.
-    @ObservationIgnored var selectionHistoryAttempted = false
+    @ObservationIgnored var selectionHistoryGate = SelectionHistoryGate()
     @ObservationIgnored private var startupHistoryBinding: (candidate: ChatStartupHistory.Candidate, executable: ChatHistoryExecutableIdentity.Snapshot)?
     var historyCommandemPath: String? { lastStartArgs?.commandemPath ?? startupHistoryBinding?.executable.path }
 
