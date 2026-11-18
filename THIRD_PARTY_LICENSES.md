@@ -17,10 +17,12 @@ prior checks and their limits.
 | `github.com/SherClockHolmes/webpush-go` | MIT |
 | `github.com/charmbracelet/bubbletea` | MIT |
 | `github.com/charmbracelet/lipgloss` | MIT |
+| `github.com/evanw/esbuild` (builds the web client) | MIT |
 | `github.com/fsnotify/fsnotify` | BSD-3-Clause |
 | `github.com/skip2/go-qrcode` | MIT |
 | `github.com/spf13/cobra` | **Apache-2.0** |
 | `github.com/spf13/pflag` | BSD-3-Clause |
+| `go.yaml.in/yaml/v3` | MIT and Apache-2.0 (the module's LICENSE and NOTICE cover both) |
 | `golang.org/x/crypto` | BSD-3-Clause |
 | `golang.org/x/sync` | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
@@ -32,7 +34,7 @@ Reachable from `go list -deps ./cmd/commandem` (the actual compiled
 closure, not merely `go.sum`-pinned). All MIT unless noted:
 
 `github.com/aymanbagabas/go-osc52/v2`, `github.com/charmbracelet/colorprofile`,
-`github.com/charmbracelet/x/ansi`, `github.com/lucasb-eyer/go-colorful`,
+`github.com/charmbracelet/x/{ansi,cellbuf,term}`, `github.com/lucasb-eyer/go-colorful`,
 `github.com/mattn/{go-isatty,go-runewidth}`, `github.com/muesli/{ansi,cancelreader,termenv}`,
 `github.com/rivo/uniseg`, `github.com/xo/terminfo`, `github.com/golang-jwt/jwt/v5`
 (pulled in by webpush-go's VAPID signing) — **MIT**.
@@ -46,7 +48,8 @@ confirmed via `GOOS=windows go list -deps`): `github.com/erikgeiser/coninput`
 
 ## Apache-2.0 attribution (Go)
 
-`spf13/cobra` and `inconshreveable/mousetrap` are Apache-2.0. Per §4 of that
+`spf13/cobra`, `inconshreveable/mousetrap` and the Apache-2.0 portions of
+`go.yaml.in/yaml/v3` are Apache-2.0. Per §4 of that
 license their copyright notices are retained in their respective module
 source (`go.sum`-pinned); Commandem adds no NOTICE file of its own because
 it includes no Apache-2.0 source directly.
@@ -79,8 +82,16 @@ verified against its own `LICENSE`/`LICENSE.md` file in the fetched checkout:
 | `Rearrange` (ChimeHQ/Rearrange) | BSD-3-Clause |
 | `TextFormation` (ChimeHQ/TextFormation) | BSD-3-Clause |
 | `TextStory` (ChimeHQ/TextStory) | BSD-3-Clause |
+| `Sparkle` (sparkle-project/Sparkle) 2.10.1 (app updater) | MIT, Copyright (c) 2006-2017 Andy Matuschak and the other holders in its `LICENSE`; it bundles third-party components with their own notices (below) |
 | `swift-argument-parser` (apple/swift-argument-parser) | Apache-2.0 |
 | `swift-collections` (apple/swift-collections) | Apache-2.0 |
+
+Sparkle's `LICENSE` carries notices for components bundled in the framework,
+which travel with any app that embeds it: bsdiff/bspatch (Colin Percival,
+BSD-2-Clause style), sais-lite (Yuta Mori, MIT style), a portable Ed25519
+implementation (Orson Peters, zlib style), and `SUSignatureVerifier.m` (Mark
+Hamlin, BSD-style). The packaged app must ship Sparkle's `LICENSE` text with
+the framework; the pinned checkout is in `menubar/Package.resolved`.
 
 The editor's language layer is `menubar/LanguageSupport` (module
 `CommandemLanguages`), Commandem's own code under Commandem's license. The
