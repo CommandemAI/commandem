@@ -32,6 +32,19 @@ def scan_text(path: str) -> list[str]:
     return [f"{path}: mentions {t}" for t in TOKENS if t.encode() in data]
 
 
+def has_content(path: str) -> bool:
+    """True if the directory holds any file outside SKIP_DIRS.
+
+    A leftover directory that is empty apart from build/SwiftPM scratch (an
+    untracked stub from an earlier checkout) ships nothing and is not a finding.
+    """
+    for _, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        if filenames:
+            return True
+    return False
+
+
 def source_findings(root: str) -> list[str]:
     out: list[str] = []
     menubar = os.path.join(root, "menubar")
@@ -47,7 +60,7 @@ def source_findings(root: str) -> list[str]:
                     out += scan_text(os.path.join(dirpath, name))
             for d in dirnames:
                 for t in TOKENS:
-                    if t in d:
+                    if t in d and has_content(os.path.join(dirpath, d)):
                         out.append(f"{os.path.join(dirpath, d)}: directory name contains {t}")
     return out
 
