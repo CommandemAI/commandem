@@ -173,7 +173,7 @@ func TestPermGateTerminalRetiresPresentedConfirm(t *testing.T) {
 				if event.ConfirmID == id && event.Event == "confirm_resolved" {
 					retired++
 				}
-				if event.Event == "message" && strings.Contains(event.Text, "timed out - denied") {
+				if event.Event == "message" && event.Text == "Waited 20ms for your answer. The request did not run. Ask again to start a new request." {
 					timeoutMessages++
 				}
 			}
