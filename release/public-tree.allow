@@ -108,16 +108,6 @@ allow docs/owners-eye-persona.toml   # read by internal/ownereye and agentdef/te
 allow docs/collaboration-adapter-authoring.md  # read by internal/collabsync contract tests
 allow docs/design-mobile-transcript-grouping.md  # read by internal/providerparity tests
 allow docs/verifier-escape-rate.md   # generated table pinned by internal/verifier tests
-allow docs/design-agent-builder.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/owners-eye.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-608-notes-comments-adapter-platform.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-610-git-shipping.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-610-webdav-delivery.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-610-webdav-managed-files.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-615-authoring-evidence-refresh.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-615-network-reference-catalog.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-collaboration-exact-markdown-review.md  # linked from an allowed doc a test reads (OWNER DECIDES)
-allow docs/design-collaboration-native-file-modes.md  # linked from an allowed doc a test reads (OWNER DECIDES)
 allow docs/img/**                    # screenshots README uses
 allow docs/demo.gif
 
