@@ -31,9 +31,16 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# The public half of the Commandem update key (keychain account "commandem",
+# generated 2026-11-18) is committed; it is public by design. The private half
+# stays in the owner's login Keychain and is never read here.
+KEYFILE="${ROOT}/release/sparkle-public-ed-key"
+if [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ] && [ -s "${KEYFILE}" ]; then
+  export COMMANDEM_SPARKLE_PUBLIC_KEY="$(tr -d '[:space:]' < "${KEYFILE}")"
+fi
 if [ -z "${COMMANDEM_APPCAST_URL:-}" ] || [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ]; then
-  export COMMANDEM_APPCAST_URL="https://downloads.invalid/appcast.xml"
-  export COMMANDEM_SPARKLE_PUBLIC_KEY="LOCALCHECKONLYNOTAREALKEY="
+  export COMMANDEM_APPCAST_URL="${COMMANDEM_APPCAST_URL:-https://downloads.invalid/appcast.xml}"
+  export COMMANDEM_SPARKLE_PUBLIC_KEY="${COMMANDEM_SPARKLE_PUBLIC_KEY:-LOCALCHECKONLYNOTAREALKEY=}"
   OUT="${OUT}-local-check"
   echo "beta-package: NOTE no update channel configured; using placeholders, output ${OUT} is NOT releasable." >&2
 fi
