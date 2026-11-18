@@ -3,7 +3,6 @@ package antigravitybin
 import (
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -118,24 +117,31 @@ func TestEnsureHomeKeychainIsIdempotentAndItsPasswordStaysOutsideTheHome(t *test
 	}
 }
 
-func TestProvisioningNeverTouchesTheOwnersRealKeychain(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("macOS keychain behavior")
-	}
-	u, err := user.Current()
-	if err != nil {
-		t.Skip("no current user")
-	}
-	before, _ := securityAt(t, u.HomeDir, "default-keychain")
-	beforeList, _ := securityAt(t, u.HomeDir, "list-keychains")
+// The tests never open or query the owner's keychain, not even read-only: the
+// guarantee is asserted through the seam every security call passes through.
+func TestProvisioningOnlyEverRunsSecurityUnderTheManagedHome(t *testing.T) {
 	root := keychainFixture(t)
 	home := managedHome(t, root, "work")
+	var calls []string
+	securityObserver = func(h string, args []string) {
+		calls = append(calls, h+" "+strings.Join(args[:1], ""))
+		if h != home {
+			t.Errorf("security ran under %q, not the managed home %q (args %v)", h, home, args)
+		}
+		for _, a := range args {
+			if strings.HasPrefix(a, "/") && !strings.HasPrefix(a, home) {
+				t.Errorf("security was pointed outside the managed home: %q", a)
+			}
+		}
+	}
+	t.Cleanup(func() { securityObserver = nil })
 	if err := EnsureHome(home); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := securityAt(t, u.HomeDir, "default-keychain")
-	afterList, _ := securityAt(t, u.HomeDir, "list-keychains")
-	if before != after || beforeList != afterList {
-		t.Fatalf("the real keychain configuration changed:\n%s\n%s\nvs\n%s\n%s", before, beforeList, after, afterList)
+	if err := EnsureHome(home); err != nil { // a second launch: unlock path
+		t.Fatal(err)
+	}
+	if len(calls) == 0 {
+		t.Fatal("control: the seam saw no security calls, so the assertions above prove nothing")
 	}
 }
