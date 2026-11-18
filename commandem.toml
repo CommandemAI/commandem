@@ -28705,4 +28705,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Found at batch 29 assembly 2026-11-17: live-10b-debrief records source none, 0% opaque, 'debrief sheet: sawNestedSheet=false after 10.2s'; fails the same way on main (pre-existing). Investigate the nested sheet presentation in the live harness."
   issue = 0
+
+[[mission]]
+  id = "m-b0094406"
+  title = "Antigravity named accounts: no 'Keychain Not Found' dialog"
+  status = "now"
+  note = "Trigger: owner hit macOS 'A keychain cannot be found to store antigravity' (with a dangerous Reset To Defaults button) on 2026-11-16 and 2026-11-17. Mechanism (CONFIRMED in code): internal/agentaccount/accounts.go:215 runs Antigravity named accounts with HOME overridden to a managed dir, so macOS finds no keychain under that HOME. Change: per-account keychain or agy config-dir env instead of HOME, keeping sign-ins separate. Builder: claude-3 lane."
+  issue = 0
 # <<< commandem roadmap <<<
