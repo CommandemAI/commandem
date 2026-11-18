@@ -28726,4 +28726,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Ready units after batch 29 (b4a22e55d): agent/claude-4-relaunch-refusal f2766e5cb (stop chats only after the relaunch helper accepts; failure notice + Retry; reopen chats after a failed helper; test log leak fixed), agent/claude-3-agy-keychain dda993ab0 (per-account keychain, file password; no more Keychain Not Found dialog), agent/claude-1-dock-reopen 82e082171 (Dock click always shows the main window: restore, move to Space, recenter, recreate). Each red-then-green; live checks owed at assembly."
   issue = 0
+
+[[mission]]
+  id = "m-a6938c40"
+  title = "Intermittent hang in TranscriptMediaCacheTests"
+  status = "next"
+  note = "Batch 29.1 assembly 2026-11-18: the full Swift cohort stalled inside TranscriptMediaCacheTests.testCacheEvictsTheLeastRecentlyUsedWithinItsByteBudget (no output for 2 h); the class passed 3/3 alone and passed in batch 29 run 3. Media cache code shipped in batch 29. Find the wait that can block (cache eviction/decoder queue) and bound it; add a timeout to the test so a hang fails fast."
+  issue = 0
 # <<< commandem roadmap <<<
