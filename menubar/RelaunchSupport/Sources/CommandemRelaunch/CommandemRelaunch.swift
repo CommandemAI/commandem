@@ -100,6 +100,12 @@ public enum CommandemRelaunch {
         return true
     }
 
+    /// True when the helper could be built for this bundle (a valid .app path and parent). Checked before any
+    /// chat is stopped, so a relaunch that cannot start leaves everything running.
+    public static func helperIsPreparable(bundleURL: URL = Bundle.main.bundleURL) -> Bool {
+        helperArguments(parentPID: ProcessInfo.processInfo.processIdentifier, bundleURL: bundleURL, timeout: 60) != nil
+    }
+
     // Pure construction seam, internal to this package. The production opener
     // is fixed; tests supply a disposable executable instead of launching apps.
     static func helperArguments(parentPID: Int32, bundleURL: URL, timeout: Int,
