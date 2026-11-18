@@ -53,7 +53,7 @@ struct ApprovalsInboxView: View {
                         }
                         ForEach(expired.items) { row in
                             ExpiredApprovalRow(row: row) {
-                                NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: row.project), model: model)
+                                ChatTabRouting.open(project: row.project, preferenceKey: row.preferenceKey, model: model)
                             } dismiss: { expired.dismiss(row.id) }
                         }
                     }
@@ -122,7 +122,7 @@ struct ExpiredApprovalRow: View {
                 Text(row.project)
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(.secondary)
-                Text(row.summary).font(.body)
+                Text(row.summary).font(.body).lineLimit(3)
             }
             Spacer()
             Button("Open chat", action: open).buttonStyle(.link)
@@ -191,7 +191,7 @@ private struct ApprovalCard: View {
                     .fixedSize()
                 }
                 Button("Open chat") {
-                    NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: item.project), model: model)
+                    ChatTabRouting.open(project: item.project, preferenceKey: item.preference_key, model: model)
                 }
                 .buttonStyle(.link)
                 .accessibilityIdentifier("approval.openChat.\(item.id)")

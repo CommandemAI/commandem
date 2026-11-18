@@ -1450,6 +1450,8 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
     // show the pattern the gate would write, never derive its own.
     var pattern: String? = nil
     var kind: String? = nil
+    /// The chat tab that raised it (navigation hint only; nil from an older core).
+    var preference_key: String? = nil
 }
 
 /// The `action` object of a stream project (internal/contract.SuggestionAction).

@@ -47,8 +47,10 @@ extension Snapshot {
                          preview: "npm run lint --fix", diff: nil, pattern: "npm run lint *", kind: "gate"),
         ]
         let ledger = ExpiredApprovalLedger.shared
+        ledger.fileURL = nil  // never persist or clear the real file from a render
         ledger.removeAll()
-        ledger.record(project: "api", waited: "5 minutes", id: "snap-expired-1")
+        ledger.record(project: "api", waited: "5 minutes", id: "snap-expired-1",
+                      preview: "git push --force origin release/2026.11")
         ledger.record(project: "release", waited: "5 minutes", id: "snap-expired-2")
         defer { ledger.removeAll() }
         for dark in [false, true] {

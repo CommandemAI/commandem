@@ -6881,7 +6881,11 @@ final class CommandemChat {
             guard !text.isEmpty else { break }
             if role == "system" || role == "assistant", !historical,
                let waited = ApprovalAttention.waitedDuration(inChatLine: text), !registryProject.isEmpty {
-                ExpiredApprovalLedger.shared.record(project: registryProject, waited: waited)
+                let privacy = PrivacyModePrefs.effective(project: registryProject, paneKey: registryPreferenceKey)
+                ExpiredApprovalLedger.shared.record(
+                    project: registryProject, waited: waited, id: ev.confirmID,
+                    preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey,
+                    preview: ApprovalAttention.expiredPreview(ev.toolInput, privacy: privacy))
             }
             // Replayed messages carry their ORIGINAL transcript ts;
             // live ones the proxy's emit ts. Fall back to now.
