@@ -28774,4 +28774,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "The legacy approval gate read saved grants before reaching the ordinary automatic decision. The reported sed, grep and git commands failed with a broken grant store when the new ordinary branch was disabled, then passed with no cards. Explicit Deny, Ask and restricted commands retain their checks. Live app validation is pending."
   issue = 0
+
+  [[mission.comment]]
+    text = "Armed Full hard-floor fixture failed to show a card with an unreadable saved-grant store. Skip that lookup for an unlifted floor that cannot reuse a saved grant. Both offered scopes now return Allow after explicit approval in the fixture. Explicit policy, unattended checks and the override requirement remain in place."
+    at = "2026-11-18T16:36:28Z"
 # <<< commandem roadmap <<<
