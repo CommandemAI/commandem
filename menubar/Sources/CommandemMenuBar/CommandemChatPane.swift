@@ -2015,6 +2015,9 @@ struct ChatPaneView: View {
             // transcript before the lower-level explicit-start gate refuses.
             guard !SeededDemoWorkspace.active else { return }
             loadHistoryForSelectionIfNeeded()
+            // Selecting a pane that still shows a turn in progress: if the provider's transcript already ended it,
+            // recover now (read-only; nothing is resent).
+            if chat.busy { Task { await chat.checkStuckTurn(trigger: "select") } }
             // Reattach, don't restart: the chat is owned by
             // ChatRegistry and survives tab AND project switches. If
             // it's already the same conversation running, leave it
