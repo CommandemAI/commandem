@@ -16,8 +16,8 @@ Current beta: **1.2.0-beta.1**. It is a beta: expect rough edges.
    Releases page. Apple silicon only.
 2. Check it, if you like: `shasum -a 256 -c <file>.zip.sha256` in the same folder.
 3. Unzip it and drag `Commandem.app` to `/Applications`.
-4. Open it. The `commandem` command-line tool is inside the app; the app offers
-   to install it on your PATH.
+4. Open it. A copy of the `commandem` command-line tool is inside the app
+   bundle (`Contents/Helpers/commandem`); put it on your PATH if you want it.
 5. Follow the first-run guide: register a project, then try a chat or a queued
    job with a check.
 
@@ -50,7 +50,7 @@ are for people.
 ## Report a problem
 
 Open an issue in this repository, or write to the person who invited you.
-Include: the version and build number (Commandem menu, About), your macOS
+Include: the version and build number (the app's About or settings view), your macOS
 version, what you did, what you expected, and what happened. Do not paste API
 keys, tokens, or private code. If the problem is security-related, read
 `SECURITY.md` first.
