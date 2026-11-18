@@ -28,6 +28,7 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
         var preflightFailure: RelaunchFailure?
         var failures: [(RelaunchFailure, Bool)] = []
         var retries: [@MainActor () -> Void] = []
+        var restarts = 0
         var realParent: NSWindow?
         var presentationVisible: Bool? = false
         var forwarded = 0
@@ -68,7 +69,8 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
                     self.nativeForwardResults.append(AppUpdateWatch.bringRelaunchConfirmationForward())
                 }
             }, preflight: { self.preflightFailure },
-            failed: { failure, stopped, retry in self.failures.append((failure, stopped)); self.retries.append(retry) })
+            failed: { failure, stopped, retry in self.failures.append((failure, stopped)); self.retries.append(retry) },
+            restartChats: { self.restarts += 1 })
         }
         func answer(_ accepted: Bool) {
             let callbacks = answers; answers.removeAll()
@@ -257,6 +259,7 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
             let noticed = await wait { fixture.failures.count == 1 }
             XCTAssertTrue(noticed)
             XCTAssertEqual(fixture.failures.first?.1, true, "chats were stopped, and the notice says so")
+            XCTAssertEqual(fixture.restarts, 1, "the chats this attempt stopped are reopened once")
             XCTAssertTrue(fixture.logs.contains { $0.contains("refused or failed") && $0.contains("helper_launch_failed") }, "\(fixture.logs)")
         }
     }
@@ -271,6 +274,26 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
             XCTAssertFalse(failure.reason.contains("\u{2014}"))
             XCTAssertFalse(failure.reason.contains("_"), "plain words, no code names")
         }
+    }
+
+    // MARK: Test isolation of the relaunch log
+
+    func testUnderTestsWithoutAnOverrideTheLogIsAPrivateTempFileNotTheRealSupportDir() {
+        let real = URL(fileURLWithPath: "/Users/owner/Library/Application Support/commandem", isDirectory: true)
+        let url = AppUpdateWatch.noteLogURL(environment: [:], underTests: true, realSupport: real)
+        XCTAssertFalse(url.path.hasPrefix(real.path), "tests must never resolve the real support dir: \(url.path)")
+        XCTAssertEqual(url.lastPathComponent, "update_watch.log")
+        XCTAssertTrue(url.path.hasPrefix(FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path)
+                      || url.path.hasPrefix(FileManager.default.temporaryDirectory.path), url.path)
+    }
+
+    func testAnExplicitSupportOverrideAndANormalLaunchAreHonored() {
+        let chosen = URL(fileURLWithPath: "/tmp/chosen-support", isDirectory: true)
+        XCTAssertEqual(AppUpdateWatch.noteLogURL(environment: ["COMMANDEM_SUPPORT_DIR": "/tmp/chosen-support"],
+                                                 underTests: true, realSupport: chosen).path, "/tmp/chosen-support/update_watch.log")
+        let real = URL(fileURLWithPath: "/Users/owner/Library/Application Support/commandem", isDirectory: true)
+        XCTAssertEqual(AppUpdateWatch.noteLogURL(environment: [:], underTests: false, realSupport: real).path,
+                       real.appendingPathComponent("update_watch.log").path)
     }
 
     private func withOwnedParent(_ body: (NSWindow) async throws -> Void) async throws {

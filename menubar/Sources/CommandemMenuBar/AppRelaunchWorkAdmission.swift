@@ -13,6 +13,8 @@ import AppKit
     var preflight: () -> RelaunchFailure? = { nil }
     /// One plain notice with the reason and a Retry. Tests record instead of presenting.
     var failed: (RelaunchFailure, _ chatsStopped: Bool, _ retry: @escaping @MainActor () -> Void) -> Void = { _, _, _ in }
+    /// Reopen the chats a relaunch stopped when its helper then failed. Tests record instead of restarting.
+    var restartChats: () -> Void = {}
 }
 
 /// Every managed user/script relaunch enters here before any chat is stopped.
