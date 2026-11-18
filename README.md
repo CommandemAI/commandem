@@ -16,7 +16,7 @@ each unattended run passed, stopped, or needs attention.
 ![Overview: real window capture of Commandem on real project data](docs/img/command-center.png)
 
 Real window capture of Commandem on real project data.
-See [the family media refresh notes](docs/media-refresh-20261105.md).
+See the family media refresh notes.
 
 > Not another coding agent. The command center for planning, dispatching,
 > monitoring, and inspecting their work across all your projects. Frontier models,
@@ -105,7 +105,7 @@ and attribution operated at scale and that conservative demotion fired. It does
 **not** estimate token or dollar savings: the window has no role counterfactual,
 and missing usage cannot be treated as zero. The aggregate, including the exact
 commands, is committed at
-[docs/data-token-tiering-week-2026-09-26.json](docs/data-token-tiering-week-2026-09-26.json).
+docs/data-token-tiering-week-2026-09-26.json.
 
 ```bash
 commandem roles --json
@@ -167,8 +167,8 @@ this table — more evidence accumulated in the interim, not a changed
 method.</sub>
 
 <sub>Updated 2026-10-15: added `skill:frontend-design` (Anthropic's own
-most-installed marketplace plugin, 1.29M installs — [full measurement
-writeup](docs/frontend-design-measurement-843-PREREGISTRATION.md)) on both
+most-installed marketplace plugin, 1.29M installs — full measurement
+writeup) on both
 models. This table stays a curated subset of the full accumulated log, not
 a literal dump of `measure --history --md` — it omits `NO-DATA` rows and
 research-only artifact variants (ladder-rung and domain-pairing probes,
