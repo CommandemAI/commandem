@@ -65,4 +65,101 @@ final class ApprovalAttentionTests: XCTestCase {
         XCTAssertEqual(ApprovalAttention.chatRoute(project: "Demo"), .projectTab("Demo", .chat))
         XCTAssertEqual(ApprovalAttention.chatRoute(project: ""), .none)
     }
+
+    // MARK: persistence
+
+    private func tempFile() -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-expired-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir.appendingPathComponent("expired-approvals.json")
+    }
+
+    @MainActor func testExpiredRowsSurviveRelaunchWithPreviewAndTabKey() throws {
+        let url = tempFile()
+        let first = ExpiredApprovalLedger(fileURL: url)
+        first.record(project: "Demo", waited: "5 minutes", id: "c1",
+                     preferenceKey: "Demo\u{1}tab:2", preview: "rm -rf build")
+        let second = ExpiredApprovalLedger(fileURL: url)
+        let row = try XCTUnwrap(second.items.first)
+        XCTAssertEqual(row.id, "c1")
+        XCTAssertEqual(row.preferenceKey, "Demo\u{1}tab:2")
+        XCTAssertEqual(row.summary, "Waited 5 minutes for your answer; not run: rm -rf build")
+        second.dismiss("c1")
+        XCTAssertTrue(ExpiredApprovalLedger(fileURL: url).items.isEmpty)
+    }
+
+    @MainActor func testStoreIsBoundedByCountAndBytesOldestFirst() throws {
+        let url = tempFile()
+        let ledger = ExpiredApprovalLedger(fileURL: url)
+        for i in 0..<60 { ledger.record(project: "P", waited: "5 minutes", id: "k\(i)", preview: "cmd \(i)") }
+        XCTAssertEqual(ledger.items.count, ExpiredApprovalLedger.capacity)
+        XCTAssertEqual(ledger.items.first?.id, "k59")
+        XCTAssertEqual(ledger.items.last?.id, "k40")
+        let big = ExpiredApprovalLedger(fileURL: tempFile())
+        let wide = String(repeating: "x", count: 4000)
+        for i in 0..<10 { big.record(project: wide, waited: "5 minutes", id: "b\(i)") }
+        let size = try XCTUnwrap(try? Data(contentsOf: big.fileURL!).count)
+        XCTAssertLessThanOrEqual(size, ExpiredApprovalLedger.maxBytes)
+        XCTAssertEqual(big.items.first?.id, "b9")
+        XCTAssertEqual(ExpiredApprovalLedger(fileURL: url).items.count, ExpiredApprovalLedger.capacity)
+    }
+
+    @MainActor func testDedupByConfirmIDHoldsAcrossRelaunch() {
+        let url = tempFile()
+        let a = ExpiredApprovalLedger(fileURL: url)
+        XCTAssertTrue(a.record(project: "Demo", waited: "5 minutes", id: "c9", preview: "ls"))
+        let b = ExpiredApprovalLedger(fileURL: url)
+        XCTAssertFalse(b.record(project: "Demo", waited: "5 minutes", id: "c9", preview: "ls"))
+        XCTAssertEqual(b.items.count, 1)
+    }
+
+    @MainActor func testCorruptFileIsQuarantinedNotOverwritten() throws {
+        let url = tempFile()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+        let ledger = ExpiredApprovalLedger(fileURL: url)
+        XCTAssertTrue(ledger.items.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.appendingPathExtension("corrupt").path))
+    }
+
+    func testIncognitoAndStrictRowsCarryNoPreview() {
+        XCTAssertEqual(ApprovalAttention.expiredPreview("git status", privacy: .standard), "git status")
+        XCTAssertNil(ApprovalAttention.expiredPreview("git status", privacy: .incognito))
+        XCTAssertNil(ApprovalAttention.expiredPreview("git status", privacy: .strict))
+        XCTAssertNil(ApprovalAttention.expiredPreview(nil, privacy: .standard))
+        XCTAssertEqual(ApprovalAttention.expiredPreview(String(repeating: "a", count: 200), privacy: .standard)?.count, 80)
+    }
+
+    // MARK: routing
+
+    func testRoutingPicksTheExactTabAndFallsBackWhenGone() {
+        let tabs: [(id: Int, namespace: String)] = [(0, "Demo"), (1, "Demo\u{1}tab:1"), (3, "Demo\u{1}tab:3")]
+        XCTAssertEqual(ChatTabRouting.localTabID(preferenceKey: "Demo\u{1}tab:3", namespaces: tabs), 3)
+        XCTAssertEqual(ChatTabRouting.localTabID(preferenceKey: "Demo", namespaces: tabs), 0)
+        XCTAssertNil(ChatTabRouting.localTabID(preferenceKey: "Demo\u{1}tab:2", namespaces: tabs))
+        XCTAssertNil(ChatTabRouting.localTabID(preferenceKey: "", namespaces: tabs))
+        XCTAssertNil(ChatTabRouting.localTabID(preferenceKey: nil, namespaces: tabs))
+    }
+
+    @MainActor func testAnotherProjectsKeyIsIgnoredAndOpenSelectsOnlyInsideTheProject() {
+        let suite = ScratchDefaults(suiteName: "commandem-expired-route-\(UUID().uuidString)")
+        TestPrefsOverride.active = suite
+        ChatTabStore.resetForTesting()
+        defer { TestPrefsOverride.active = nil }
+        let mine = "route-fixture-mine-" + UUID().uuidString
+        let other = "route-fixture-other-" + UUID().uuidString
+        ChatTabStore.addTab(to: mine)
+        ChatTabStore.addTab(to: other)
+        func spaces(_ pane: String) -> [(id: Int, namespace: String)] {
+            ChatTabStore.state(for: pane).ids.map {
+                (id: $0, namespace: ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane))
+            }
+        }
+        let theirs = ChatRegistry.chatTabKey(paneKey: other, tab: 1)
+        XCTAssertNil(ChatTabRouting.localTabID(preferenceKey: theirs, namespaces: spaces(mine)))
+        let mineKey = ChatRegistry.chatTabKey(paneKey: mine, tab: 1)
+        XCTAssertEqual(ChatTabRouting.localTabID(preferenceKey: mineKey, namespaces: spaces(mine)), 1)
+    }
 }
+
