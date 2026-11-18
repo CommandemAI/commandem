@@ -499,7 +499,7 @@ hand.
 
 ## Structure replies so they can be scanned
 
-The owner reads replies in a themed chat that colours headings, bold lead-ins,
+The owner reads replies in a themed chat that colors headings, bold lead-ins,
 lists, code and status words. A reply written as one plain paragraph gets none
 of that. When a reply has more than one point:
 
