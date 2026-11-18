@@ -1120,7 +1120,7 @@ struct CommandemApp: App {
                 NSApp.setActivationPolicy(.regular)
                 NSApp.unhide(nil)
             }
-        }, raise: { $0.makeKeyAndOrderFront(nil) }, open: {
+        }, raise: { DockReopen.bringForward($0) }, open: {
             openWindow(id: windowID)
         }, activate: { NSApp.activate(ignoringOtherApps: true) })
     }
