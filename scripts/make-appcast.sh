@@ -53,6 +53,11 @@ fi
 # scripts/update-path-test.sh to serve a throwaway feed on this Mac.
 case "${PREFIX}" in https://?*|http://127.0.0.1:*) ;; *) die "download URL prefix must be an https URL." ;; esac
 case "${PREFIX}" in */) ;; *) PREFIX="${PREFIX}/" ;; esac
+# A key file may only sign the loopback negative-control feed; a real https
+# release must sign from the Keychain, never from a file on disk.
+if [ -n "${KEYFILE}" ]; then
+  case "${PREFIX}" in http://127.0.0.1:*) ;; *) die "--ed-key-file is only allowed with a loopback (http://127.0.0.1:) prefix; real releases sign from the Keychain." ;; esac
+fi
 
 [ -d "${ARCHIVES}" ] || [ "${DRY}" = 1 ] || die "archives directory not found: ${ARCHIVES}"
 if [ "${DRY}" = 0 ]; then
