@@ -285,7 +285,25 @@ final class LiveChatRelaunchRecovery {
             }
         }
         let startedGeneration = target.generation &+ 1
-        for _ in 0..<150 {
+        var watch = RelaunchReadinessWatch()
+        let startedAtISO = ISO8601DateFormatter().string(from: Date())
+        var ticks = 0
+        while true {
+            ticks += 1
+            let waited = ContinuousClock.now - spawnedAt
+            let waitedMs = Int(waited.components.seconds * 1000 + waited.components.attoseconds / 1_000_000_000_000_000)
+            switch watch.verdict(elapsed: waited) {
+            case .slow:
+                // The stage is the first unmet readiness condition, so the next slow chat names itself.
+                let stage = !chat.isRunning ? "process_not_running" : (chat.connected ? "awaiting_ready_event" : "awaiting_hello")
+                note(RelaunchReadinessWatch.slowLine(project: config.project, namespace: config.key,
+                    startedAtISO: startedAtISO, elapsedMs: waitedMs, stage: stage, ticks: ticks))
+            case .timedOut where !chat.canAcceptNamedAnnounce:
+                skip(target.resume.observation, reason: "readiness_timeout")
+                chat.showRelaunchInterruption("The exact previous conversation did not become ready. Reconnect manually; the recovery attempt will not be repeated.")
+                return
+            default: break
+            }
             guard isCurrent(target, model: model), chat.generation == startedGeneration else {
                 skip(target.resume.observation, reason: "started_state_changed")
                 showReattachFailure(chat: chat, config: config, reason: "started_state_changed"); return
@@ -342,8 +360,6 @@ final class LiveChatRelaunchRecovery {
                 skip(target.resume.observation, reason: "readiness_wait_cancelled"); return
             }
         }
-        skip(target.resume.observation, reason: "readiness_timeout")
-        chat.showRelaunchInterruption("The exact previous conversation did not become ready. Reconnect manually; the recovery attempt will not be repeated.")
     }
     func waitForCompletion() async { await recoveryTask?.value }
 }
