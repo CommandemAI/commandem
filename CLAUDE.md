@@ -202,6 +202,18 @@ Never commit API keys, tokens, or credentials. Keep them in gitignored env files
 
 Don't report a task done without verifying it. Run the project's tests / build LOCALLY before claiming done. If tests fail, say so with the output; if a step was skipped, say that. For a UI change, verify with a scripted check or screenshot -- don't ask the user to click through it.
 
+## Use American spelling
+
+Write American English in everything you produce: code comments, identifiers you create, user-facing text, docs, commit messages and replies (color, behavior, center, license, organize, favorite, gray, canceled). Do not rename existing identifiers, file names or stored keys just to change their spelling; those are frozen.
+
+Why: mixed British and American spelling crept into a product written for American users when agents copied the spelling of their instructions.
+
+## Format longer replies with headings
+
+When a reply runs more than about 12 lines or covers more than one topic, use markdown ## or ### headings for its sections, one blank line around each; never a plain line ending in a colon as a section title; short replies stay plain. No headings inside code blocks.
+
+Why: headings let the owner scan a long reply, and plain colon lines could not be told apart from ordinary sentences, so the format has to come from the agent.
+
 ## Repository visibility: never publish without approval
 
 Never make a repository public, or change any repo from private to
@@ -485,12 +497,27 @@ for hours. Meanwhile a lane on a different account sat idle with the context
 needed to finish. The owner had to point that out and reassign the work by
 hand.
 
+## Structure replies so they can be scanned
+
+The owner reads replies in a themed chat that colours headings, bold lead-ins,
+lists, code and status words. A reply written as one plain paragraph gets none
+of that. When a reply has more than one point:
+
+- Start with one plain sentence giving the outcome.
+- Use a short `##` heading per topic when there are two or more topics.
+- Use a bullet per item, each opening with a short **bold** lead-in.
+- Put commit ids, file paths, commands and identifiers in `backticks`.
+- Use a small table for results across several items.
+
+Do not pad: structure is for scanning, not length. A one-line answer stays one
+line.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-06; mem-dd64e25388dc] fix(ui): remove duplicate window controls from site captures Owner observed duplicated menu dots on commandem.app. Six image headers added traffic lights above captures ...
-- [2026-11-06; mem-c31b0c633c9e] fix(media): preserve the selected Textem Overview capture Final source-map review caught the Commandem Overview duplicated into the project Overview slot during crop ...
-- [2026-11-06; mem-f5a985be7c29] fix(media): qualify current captures for website publication Transparent window corners made the edge gate compare opaque content against black. Composite corners onto ...
+- [2026-11-18; mem-60c2ac4fc738] docs(roadmap): retain main roadmap updates in batch 29 Merge the roadmap-only advancement of main into the qualified batch. This keeps both roadmap histories and ...
+- [2026-11-18; mem-29c12199df66] test(capture): accept either confined LFS refusal phase Batch 29 full Go saw the known LFS phase variance from the differential test. The same helper refusal can occur ...
+- [2026-11-18; mem-7221f56bd96c] fix(soak): seed a fixture registry into the soak's support directory Trigger: batch 29 make soak at 150e5dbb2 stopped before measuring anything: "commandem-soak ...
 
 <!-- commandem:managed:end -->
