@@ -191,7 +191,7 @@ func TestRenderDigestText(t *testing.T) {
 	}
 
 	text := renderDigestText(rep, since, now)
-	if !strings.Contains(text, "Polaris Digest:") {
+	if !strings.Contains(text, "Commandem Digest:") {
 		t.Error("output should contain header")
 	}
 	if !strings.Contains(text, "polaris (5 commits") {
