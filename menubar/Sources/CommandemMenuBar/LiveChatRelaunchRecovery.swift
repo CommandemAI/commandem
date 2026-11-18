@@ -99,7 +99,19 @@ final class LiveChatRelaunchRecovery {
         let resume: LiveChatRelaunchPlan.Resume
         let generation: Int
     }
+    private weak var lastModel: CommandemModel?
+
+    /// The helper failed after a relaunch stopped this launch's chats: allow one more recovery pass over the
+    /// records retained for them, through the same exact-session reattach path as a relaunch.
+    func recoverAfterFailedRelaunch() {
+        guard let model = lastModel, !LiveSoak.enabled, !SeededDemoWorkspace.active else { return }
+        frozen = false; cancelled = false; attempted = false
+        note("CHAT-RELAUNCH reason=helper_failed_reopening_stopped_chats")
+        resume(model: model)
+    }
+
     func resume(model: CommandemModel) {
+        lastModel = model
         guard !attempted, !cancelled, !frozen, !LiveSoak.enabled, !SeededDemoWorkspace.active,
               let path = model.commandemPath, !model.projects.isEmpty else { return }
         attempted = true
