@@ -17,19 +17,34 @@ enum ChatStartupHistory {
     }
     /// What to do when a tab with a recorded session is selected after launch.
     enum SelectionAction: Equatable { case none, load(session: String) }
+    struct SelectionDecision: Equatable { let action: SelectionAction; let reason: String }
 
-    /// Pure rule for the "blank tab after relaunch" gap: launch restores only the
-    /// selected tab plus a few background pages, and a tab selected later whose
-    /// start did not complete (quota hold, missing path) stays empty. A tab that
-    /// has a recorded session, no messages, was never started and has not tried
-    /// yet should load its first history page, passively and asynchronously.
-    static func selectionAction(hasMessages: Bool, everStarted: Bool, isRunning: Bool,
-                                hasSavedHistory: Bool, recordedSession: String?,
-                                alreadyAttempted: Bool) -> SelectionAction {
-        guard !hasMessages, !everStarted, !isRunning, !hasSavedHistory, !alreadyAttempted,
-              let session = recordedSession, !session.isEmpty, session != "@latest",
-              session.utf8.count <= 4096, !session.contains("\0") else { return .none }
-        return .load(session: session)
+    /// Pure rule for the "blank tab after relaunch" gap. Launch restores only the
+    /// selected tab plus a few background pages, and a tab selected later can be
+    /// blank whether or not its proxy has started: never started, started on
+    /// selection, or reattached at relaunch with "no observed turn yet" (a turn
+    /// aborted by the relaunch). What matters is that it shows nothing, has a
+    /// recorded session, and has observed no turn of its own. Then it loads its
+    /// first history page, passively, asynchronously and once. The reason string
+    /// names why it fired or was skipped, for the HISTORY-SELECTION-LOAD trace.
+    static func selectionDecision(hasMessages: Bool, hasSavedHistory: Bool, recordedSession: String?,
+                                  alreadyAttempted: Bool, observedTurn: Bool) -> SelectionDecision {
+        func skip(_ why: String) -> SelectionDecision { .init(action: .none, reason: why) }
+        if hasMessages { return skip("has_messages") }
+        if hasSavedHistory { return skip("has_saved_history") }
+        if observedTurn { return skip("observed_turn") }
+        if alreadyAttempted { return skip("already_attempted") }
+        guard let session = recordedSession, !session.isEmpty else { return skip("no_recorded_session") }
+        if session == "@latest" { return skip("pointer_not_session") }
+        if session.utf8.count > 4096 || session.contains("\0") { return skip("invalid_session") }
+        return .init(action: .load(session: session), reason: "empty_with_recorded_session")
+    }
+
+    static func selectionAction(hasMessages: Bool, hasSavedHistory: Bool, recordedSession: String?,
+                                alreadyAttempted: Bool, observedTurn: Bool) -> SelectionAction {
+        selectionDecision(hasMessages: hasMessages, hasSavedHistory: hasSavedHistory,
+                          recordedSession: recordedSession, alreadyAttempted: alreadyAttempted,
+                          observedTurn: observedTurn).action
     }
 
     /// The load candidate for a tab chosen by namespace, or nil when it does not

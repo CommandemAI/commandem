@@ -1166,18 +1166,25 @@ struct ChatPaneView: View {
     /// connects a provider or resumes a turn.
     private func loadHistoryForSelectionIfNeeded() {
         let key = chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey
-        let action = ChatStartupHistory.selectionAction(
-            hasMessages: chat.hasMessages, everStarted: chat.everStarted, isRunning: chat.isRunning,
-            hasSavedHistory: chat.savedHistory != nil,
-            recordedSession: ChatLiveSessionPrefs.id(for: project, agent: chatAgent, preferenceKey: key),
-            alreadyAttempted: chat.selectionHistoryAttempted)
-        guard case .load = action, let path = model.commandemPath else { return }
+        let recorded = ChatLiveSessionPrefs.id(for: project, agent: chatAgent, preferenceKey: key)
+        let decision = ChatStartupHistory.selectionDecision(
+            hasMessages: chat.hasMessages, hasSavedHistory: chat.savedHistory != nil,
+            recordedSession: recorded, alreadyAttempted: chat.selectionHistoryAttempted,
+            observedTurn: chat.busy || chat.turnStartedAt != nil)
+        // Only the interesting cases are traced: an empty tab that has a recorded session.
+        if !chat.hasMessages, recorded != nil {
+            ChatTrace.note("HISTORY-SELECTION-LOAD decision=\(decision.action == .none ? "skipped" : "fired") reason=\(decision.reason) provider=\(chatAgent) started=\(chat.everStarted) running=\(chat.isRunning)")
+        }
+        guard case .load = decision.action, let path = model.commandemPath else { return }
         chat.selectionHistoryAttempted = true
         let chat = chat, namespace = chatNamespace
         Task { @MainActor in
             guard let executable = ChatHistoryExecutableIdentity.inspect(path),
-                  let candidate = ChatStartupHistory.candidate(forNamespace: namespace) else { return }
-            await chat.restoreStartupHistory(candidate, executable: executable) { !Task.isCancelled }
+                  let candidate = ChatStartupHistory.candidate(forNamespace: namespace) else {
+                ChatTrace.note("HISTORY-SELECTION-LOAD decision=skipped reason=candidate_unavailable")
+                return
+            }
+            await chat.restoreStartupHistory(candidate, executable: executable, afterStart: true) { !Task.isCancelled }
         }
     }
 
@@ -1995,6 +2002,11 @@ struct ChatPaneView: View {
         // drag-drop the reliable drop route.
         .onPasteCommand(of: [UTType.image, UTType.fileURL]) { _ in
             _ = addClipboardImages()
+        }
+        .onAppear {
+            // A tab selected after launch that stayed blank (the .task below runs only
+            // when chatKey changes, so a re-selection would otherwise do nothing).
+            loadHistoryForSelectionIfNeeded()
         }
         .task(id: chatKey) {
             // Demo providers are disabled. Do not retire a loaded fictional
