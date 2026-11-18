@@ -670,3 +670,32 @@ preflight of the touched test classes and one clean full pass on the final
 tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
 `COMMANDEM_FULL_SWIFT_TEST=1` forces the complete mandatory batch. The hook prints
 `swift-test-focused: mode=compile-only|focused|full` on every run.
+
+### Update-path test (local, before anything is published)
+
+`make update-path-test` (`scripts/update-path-test.sh`; `UPDATE_PATH_ARGS="--app PATH"`
+to point at a built app, default `menubar/.build/Commandem.app`) proves the
+chain with no network beyond 127.0.0.1: it packages the app twice (ad hoc,
+build numbers 1000001 and 1000002, the committed public key), runs
+`scripts/make-appcast.sh` for B (signed by the Keychain `commandem` key; a
+Keychain dialog may appear), serves it on a random loopback port, installs A in
+a work directory, and lets it auto-update (Sparkle downloads, verifies the
+EdDSA signature, installs when A quits). PASS means the installed build number
+became 1000002. The negative control re-signs the same archive with a
+throwaway key FILE (never the Keychain) and edits only the appcast signature;
+PASS means the build stayed at 1000001 after the archive was fetched.
+
+- Isolation: test bundle id `com.scarcrux.commandem.updatetest` (its own
+  defaults domain, deleted at exit), private `HOME` and `COMMANDEM_SUPPORT_DIR`,
+  never `/Applications`, never the owner's running app. Sparkle relaunches B
+  through LaunchServices (no private env), so the script kills it at once.
+- Feed: the app accepts only an https `SUFeedURL` in Info.plist and a
+  self-signed https cert cannot be trusted without editing the login
+  keychain's trust settings. The plist keeps an https placeholder; the test
+  domain's `SUFeedURL` default (which Sparkle prefers) points at
+  `http://127.0.0.1:PORT` (ATS exempts IP literals). Not covered: https
+  transport, the real host, notarization/Gatekeeper on the downloaded archive,
+  and clicking the menu item (the test uses automatic mode, which is the same
+  updater and verification path).
+- Evidence 2026-11-18: positive PASS (1000001 to 1000002), negative PASS with
+  the bad archive downloaded and not installed.
