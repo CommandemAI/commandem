@@ -1896,6 +1896,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner 2026-11-09 prioritized open-source readiness. Source-only inventory recovered the85-audit finding ledger and23 retained open/negative dispositions; this is not full qualification. Corrected README's stale private-helper requirement and universal denial-recovery wording to the actual repo-owned package and supported recorded paths, preserving the old section anchor. THIRD_PARTY_LICENSES intro now discloses its own existing unresolved CodeEditLanguages entry instead of claiming blanket permissive compatibility; no upstream/legal or redistribution decision was made. Existing completed release tasks remain historical. Fresh combined-tree/privacy/export qualification and the license disposition stay OPEN; no public action, history rewrite, install or visibility change authorized."
     at = "2026-11-10T02:22:01Z"
 
+  [[mission.comment]]
+    text = "2026-11-18 privacy sweep (orchestration/beta-privacy-sweep.md): 6 blockers. Personal email in 4 commits incl. root 813e2207c (rewrite would touch all 8571 commits); surname in 74 commits and 9 tree files; release_public.py identity gate FAILS on HEAD (10 files), so the earlier 'clear identity-gate findings' done mark was wrong; commandem.toml 4.6 MB private prose; research jsonl and capstone scripts tracked; key rotation is the owner's. Recommended path: fresh-history export via release_public.py --stage."
+    at = "2026-11-18T16:59:13Z"
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"
@@ -27709,6 +27713,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
   estimate = "M"
 
+  [[mission.comment]]
+    text = "2026-11-18: landed 33180a3d1 (README unattended defaults and capture claims corrected) and f92892cce (rename finished in CLI help and output titles, British spellings fixed, docs/first-run-guide.md drafted, checked against flags only). Remaining: screenshot pass (1034)."
+    at = "2026-11-18T16:59:11Z"
+
 [[mission]]
   id = "m-984bd42f"
   title = "Beta: hand testers a curated tree, not the working repo"
@@ -27724,6 +27732,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
+
+  [[mission.comment]]
+    text = "2026-11-18: landed 33180a3d1 (README unattended defaults and capture claims corrected) and f92892cce (rename finished in CLI help and output titles, British spellings fixed, docs/first-run-guide.md drafted, checked against flags only). Remaining: screenshot pass (1034)."
+    at = "2026-11-18T16:59:12Z"
 
 [[mission]]
   id = "m-7c8e78df"
