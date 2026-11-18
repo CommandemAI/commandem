@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The notice strip for a relaunch: the automatic resume with its Undo, the Stop that follows it, the one-tap
 /// Continue when the setting is off, and the plain line with Reopen for a tab that could not reattach.
-/// Words only, no color-only state; the countdown is text.
+/// Words only, no color-only state; the countdown is text, ticked only inside RelaunchBannerClockText.
 struct ChatRelaunchResumeBanner: View {
     let state: RelaunchResumeBanner
     var onUndo: () -> Void = {}
@@ -37,9 +37,9 @@ struct ChatRelaunchResumeBanner: View {
     @ViewBuilder private var message: some View {
         switch state {
         case .pending(let deadline):
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let left = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
-                Text("The app restarted during your last reply. Continuing where it left off in \(left) s.")
+            RelaunchBannerClockText(anchor: deadline) { now in
+                let left = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+                return "The app restarted during your last reply. Continuing where it left off in \(left) s."
             }
         case .sent:
             Text("Continued after the app restarted. Stop if you do not want it to go on.")
@@ -48,8 +48,8 @@ struct ChatRelaunchResumeBanner: View {
         case .reattachFailed(let line):
             Text(line)
         case .reconnecting(let since):
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(RelaunchReconnectingText.line(elapsed: context.date.timeIntervalSince(since)))
+            RelaunchBannerClockText(anchor: since) { now in
+                RelaunchReconnectingText.line(elapsed: now.timeIntervalSince(since))
             }
         }
     }
