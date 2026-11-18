@@ -22,7 +22,7 @@ final class ChatHeaderUnreportedTokensTests: XCTestCase {
             agent: "gemini", claudeUsage: nil, codexQuota: nil, rateLimit: nil,
             promptTokens: 4200, outputTokens: 310, tokenUsageReported: true,
             contextLabel: "x", hasContext: false)
-        XCTAssertEqual(text, "Gemini CLI: 4200 in \u{00B7} 310 out")
+        XCTAssertEqual(text, "Gemini: 4200 in \u{00B7} 310 out")
     }
 
     func testOverflowLineMatchesTheHoverLine() {
