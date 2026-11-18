@@ -18,6 +18,7 @@ struct ApprovalsInboxView: View {
     // behavior for Snapshot.swift's existing isolated case.
     var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var expired = ExpiredApprovalLedger.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,7 +32,7 @@ struct ApprovalsInboxView: View {
                 Divider()
             }
 
-            if model.pendingApprovals.isEmpty {
+            if model.pendingApprovals.isEmpty && expired.items.isEmpty {
                 VStack(spacing: Space.sm) {
                     Image(systemName: "checkmark.circle")
                         .font(.largeTitle)
@@ -49,6 +50,11 @@ struct ApprovalsInboxView: View {
                     VStack(spacing: Space.sm) {
                         ForEach(model.pendingApprovals) { item in
                             ApprovalCard(model: model, item: item)
+                        }
+                        ForEach(expired.items) { row in
+                            ExpiredApprovalRow(row: row) {
+                                NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: row.project), model: model)
+                            } dismiss: { expired.dismiss(row.id) }
                         }
                     }
                     .padding()
@@ -98,6 +104,37 @@ struct ApprovalsInboxView: View {
         }
         model.pendingApprovals.removeAll()
         model.flash("\(allow ? "Allowed" : "Denied") \(items.count)")
+    }
+}
+
+/// A read-only row for a request that waited, expired and never ran. It offers
+/// no Allow: the request is dead, so answering it could not run anything.
+struct ExpiredApprovalRow: View {
+    let row: ExpiredApproval
+    var open: () -> Void = {}
+    var dismiss: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "clock.badge.xmark")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.project)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text(row.summary).font(.body)
+            }
+            Spacer()
+            Button("Open chat", action: open).buttonStyle(.link)
+            Button { dismiss() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).stroke(Color.secondary.opacity(0.3)))
+        .accessibilityIdentifier("approval.expired.\(row.id)")
     }
 }
 
@@ -153,6 +190,11 @@ private struct ApprovalCard: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                 }
+                Button("Open chat") {
+                    NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: item.project), model: model)
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("approval.openChat.\(item.id)")
                 Button("Deny", role: .destructive) { decide(allow: false) }
                     .keyboardShortcut(.cancelAction)
                     .tint(StatusPalette.bad)

@@ -37,4 +37,27 @@ extension Snapshot {
         }
     }
 }
+
+extension Snapshot {
+    /// COMMANDEM_SNAPSHOT_ONLY=approvals-expired: one live card above two read-only expired rows.
+    @MainActor static func renderApprovalsExpiredSamples(into dir: String) {
+        let m = CommandemModel()
+        m.pendingApprovals = [
+            ApprovalItem(id: "a2", project: "web", tool: "Bash",
+                         preview: "npm run lint --fix", diff: nil, pattern: "npm run lint *", kind: "gate"),
+        ]
+        let ledger = ExpiredApprovalLedger.shared
+        ledger.removeAll()
+        ledger.record(project: "api", waited: "5 minutes", id: "snap-expired-1")
+        ledger.record(project: "release", waited: "5 minutes", id: "snap-expired-2")
+        defer { ledger.removeAll() }
+        for dark in [false, true] {
+            shot("approvals-expired-\(dark ? "dark" : "light")", into: dir, size: CGSize(width: 480, height: 380)) {
+                ApprovalsInboxView(model: m)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+}
 #endif

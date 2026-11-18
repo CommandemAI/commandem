@@ -6879,6 +6879,10 @@ final class CommandemChat {
             let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
+            if role == "system" || role == "assistant", !historical,
+               let waited = ApprovalAttention.waitedDuration(inChatLine: text), !registryProject.isEmpty {
+                ExpiredApprovalLedger.shared.record(project: registryProject, waited: waited)
+            }
             // Replayed messages carry their ORIGINAL transcript ts;
             // live ones the proxy's emit ts. Fall back to now.
             let ts = parseEventTS(ev.ts)
