@@ -85,19 +85,22 @@ import XCTest
         XCTAssertFalse(value.helpText.contains("Local (no model)"))
     }
 
-    func testConfiguredOnlyOppositeControlsKeepNoModelCaption() throws {
+    // Owner decision (local-model-label unit, batch 29): a CONFIGURED model
+    // shows its name even on a cold catalog; "Local (no model)" is reserved
+    // for a tab with no model configured. Both sides are asserted per state.
+    func testConfiguredModelShowsItsNameOnColdCatalogAndNoModelOnlyWhenUnconfigured() throws {
         let isolation = try ChatTabMenuTestIsolation(); defer { isolation.restore() }
         let previous = ChatProviderModels.localCatalog
         defer { ChatProviderModels.installLocalCatalogFixture(previous) }
-        let servers: [String?] = [nil, "http://localhost:11434"]
-        for server in servers {
-            ChatProviderModels.installLocalCatalogFixture(.init(server: server, state: "unreachable", models: [], evidence: []))
-            let value = try item(configured: "qwen3:8b")
-            try assertNative(value, title: "Local (no model)")
-            XCTAssertNil(value.modelLabel, "A configured model is not proof a turn ran")
+        let catalogs: [(server: String?, state: String)] = [
+            (nil, "unreachable"), ("http://localhost:11434", "unreachable"), ("http://localhost:11434", "no_models")]
+        for catalog in catalogs {
+            ChatProviderModels.installLocalCatalogFixture(.init(server: catalog.server, state: catalog.state, models: [], evidence: []))
+            try assertNative(try item(configured: "qwen3:8b"), title: "qwen3:8b")
+            let unconfigured = try item(configured: "default")
+            try assertNative(unconfigured, title: "Local (no model)")
+            XCTAssertNil(unconfigured.modelLabel, "No configured and no reported model means no model caption")
         }
-        ChatProviderModels.installLocalCatalogFixture(.init(server: "http://localhost:11434", state: "no_models", models: [], evidence: []))
-        try assertNative(try item(configured: "qwen3:8b"), title: "Local (no model)")
     }
 
     func testColdNamespaceEvidenceFeedsSuggestionsAndNotesWhileCustomNameWins() throws {
@@ -116,7 +119,8 @@ import XCTest
         XCTAssertEqual(MentionDirectory.shared.tabEntries(project: project).map(\.caption), ["qwen3:8b", "granite3.3:8b", "Local (no model)"])
         try assertNative(try item(chat: first), title: "qwen3:8b")
         try assertNative(try item(chat: second), title: "granite3.3:8b")
-        try assertNative(try item(configured: "qwen3:8b"), title: "Local (no model)")
+        try assertNative(try item(configured: "qwen3:8b"), title: "qwen3:8b")
+        try assertNative(try item(configured: "default"), title: "Local (no model)")
         let caption = ChatTabCaptionPrefs.presentationCaption(project: project, namespace: namespaces[1], agent: "local")
         let sender = OperatorNoteSender(handle: "@local-two", provider: "local", tab: .init(project: project, preferenceKey: namespaces[1], caption: caption))
         XCTAssertTrue(sender.title.contains("granite3.3:8b"))
