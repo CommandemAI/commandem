@@ -51,6 +51,22 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         return UserDefaults.standard.bool(forKey: "commandem.quitOnWindowClose")
     }
 
+    /// A Dock click on the running app. SwiftUI's default does nothing useful
+    /// when the main window is hidden, minimized, on another Space or off-screen
+    /// (and the window group claims every external event), so the click is
+    /// routed to the same summon path as the global hotkey: it restores or
+    /// recreates the main window and brings it to the front. Returning false
+    /// stops the default from also opening a second window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let env = ProcessInfo.processInfo
+        let harness = env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
+            || env.commandemEnv("SOAK") != nil
+        guard DockReopen.takesOverReopen(isSnapshotHarness: harness,
+                                         launchOpenerReady: CommandemApp.didOpenAtLaunch) else { return true }
+        NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        return false
+    }
+
     func applicationWillFinishLaunching(_ note: Notification) {
 #if DEBUG
         if WindowReuseNativeProbe.requested {
