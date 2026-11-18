@@ -28760,4 +28760,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "The reported grep alternation failed a focused regression test by producing bogus command segments. Ported quote-aware candidate splitting with executable separators preserved. The same test and candidate neighbors passed. Full-mode policy behavior and manifest recovery are separate."
   issue = 0
+
+[[mission]]
+  id = "m-5e5fb744"
+  title = "Hide unsupported durable scopes from restricted approval cards"
+  status = "now"
+  note = "The inline card offered project and global scopes that the restricted-command save path refuses. Hide those choices on floor and elevated cards. Focused card tests passed. Broader fallback and rendered verification remain open."
+  issue = 0
 # <<< commandem roadmap <<<
