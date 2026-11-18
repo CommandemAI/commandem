@@ -52,7 +52,7 @@ execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
 assertions alone are not readiness. Fake-tool Go controls inject display
 readings into the real policy and do not manipulate the owner's display.
 
-## Sidebar stream lifecycle test catalogue
+## Sidebar stream lifecycle test catalog
 
 `SidebarStreamLifecycleReceivingTests` launches a fresh owned XCTest worker with
 a fake CLI, private home/support/provider directories and finite fixture safety.
@@ -66,7 +66,7 @@ No provider, owner credential or real support directory is used.
 | `test01HealthyTermActuallyClosesReadersAndRequester` | Actual TERM receipt, exit 0, both real EOFs and reader/original-requester return. |
 | `test02WrongGuardianBirthRefusesBeforeTermResistance` | Wrong-birth refusal before arming; no signal-resistant behavior admitted. |
 | `test03OffMainByteReceiptPrecedesMainActorProcessing` | Received bytes and parsed lines advance during an actual main-actor hold; processing resumes afterward. Bounds use the same-process measured hold interval. |
-| `test04WatchdogTermIgnoringPeerRequiresActualJoin` | Actual TERM survival followed by termination and joined readers/requester, rather than a cancelled waiter called complete. |
+| `test04WatchdogTermIgnoringPeerRequiresActualJoin` | Actual TERM survival followed by termination and joined readers/requester, rather than a canceled waiter called complete. |
 | `test05ExitedLeaderWithHeldStdoutRequiresActualJoin` | Actual leader exit and retained inherited writer; reader retirement is distinct from stdout EOF. |
 | `test06ExitedLeaderWithContinuouslyWritingStdoutRequiresBoundedReaderRetirement` | Actual leader exit with continuing received bytes cannot defer retirement forever. A writer/observer gap is instrument-invalid, not a false GREEN. |
 
