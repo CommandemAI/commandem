@@ -365,7 +365,7 @@ enum TranscriptMedia {
         var label: String {
             switch self {
             case .undecodable: return "No preview"
-            case .timedOut: return "Preview timed out"
+            case .timedOut: return "Preview timed out: the file did not answer"
             case .tooLarge: return "Too large to preview"
             }
         }
@@ -384,6 +384,12 @@ enum TranscriptMedia {
     /// How long one file may take. Past it the load is cancelled, its box
     /// says so, and the lane moves on to the next file. Variable for tests.
     nonisolated(unsafe) static var loadTimeLimit: TimeInterval = 4
+    /// Waits between a load that timed out and its next try. A file that did
+    /// not answer in time is tried again after each delay, while its box says
+    /// Loading; only after the last try does it settle as timed out.
+    static let loadingLabel = "Loading"
+    static let defaultRetryBackoff: [TimeInterval] = [1.5, 4, 10]
+    nonisolated(unsafe) static var retryBackoff: [TimeInterval] = defaultRetryBackoff
     /// A timed-out file is tried again after this long (a network volume
     /// that was asleep), not remembered as failed for the session.
     static let retryTimedOutAfter: TimeInterval = 30
@@ -478,6 +484,9 @@ enum TranscriptMedia {
         let box: NSSize
         /// True once the real picture (or the failure tile) is installed.
         private(set) var settled = false
+        /// The one line the box shows: Loading while it waits, the reason when
+        /// it failed.
+        private(set) var statusText: String?
 
         init(file: LocalFile, look: TranscriptImage.Frame, box: NSSize) {
             kind = file.kind
@@ -491,9 +500,10 @@ enum TranscriptMedia {
 
         func install(_ picture: NSImage?, facts: Facts?) {
             let overlay: TranscriptImage.Overlay
-            if let failure = facts?.failure { overlay = .unavailable(failure.label) }
-            else if kind == .video { overlay = .play(duration: facts?.duration.map(TranscriptMedia.clock)) }
-            else { overlay = .none }
+            if let failure = facts?.failure { overlay = .unavailable(failure.label); statusText = failure.label }
+            else if kind == .video { overlay = .play(duration: facts?.duration.map(TranscriptMedia.clock)); statusText = nil }
+            else if picture == nil { overlay = .unavailable(TranscriptMedia.loadingLabel); statusText = TranscriptMedia.loadingLabel }
+            else { overlay = .none; statusText = nil }
             image = TranscriptImage.framed(picture, box: box, frame: look, overlay: overlay)
             settled = picture != nil || facts?.failed == true
         }
@@ -508,7 +518,8 @@ enum TranscriptMedia {
         init(kind: Kind, look: TranscriptImage.Frame) {
             self.kind = kind
             super.init(data: nil, ofType: nil)
-            image = TranscriptImage.framed(nil, box: TranscriptMedia.reservedBox, frame: look)
+            image = TranscriptImage.framed(nil, box: TranscriptMedia.reservedBox, frame: look,
+                                           overlay: kind == .image ? .unavailable(TranscriptMedia.loadingLabel) : .none)
             bounds = NSRect(origin: .zero, size: TranscriptMedia.reservedBox)
         }
         required init?(coder: NSCoder) { nil }
@@ -728,13 +739,24 @@ enum TranscriptMedia {
 
     /// One load at a time per lane, off the main thread: a transcript full of
     /// videos must not start a decoder per poster at once.
-    private static func start(_ file: LocalFile) {
+    private static func start(_ file: LocalFile, attempt: Int = 0) {
         lock.lock()
         loadsStarted += 1
         let previous = lanes[file.kind]
+        let backoff = retryBackoff
         lanes[file.kind] = Task.detached(priority: .utility) {
             await previous?.value
-            let result = settle(file, await boundedLoad(file))
+            let outcome = await boundedLoad(file)
+            // A timeout is not final while tries remain: the waiters keep their
+            // Loading box and the file is asked again after the delay, outside
+            // the lane so nothing else waits for it. (A file the stall guard
+            // refused was never tried at all.)
+            if case .failed(.timedOut) = outcome, attempt < backoff.count {
+                let delay = backoff[attempt]
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { start(file, attempt: attempt + 1) }
+                return
+            }
+            let result = settle(file, outcome)
             await MainActor.run {
                 lock.lock()
                 let waiters = waiting.removeValue(forKey: file.key) ?? []
@@ -868,6 +890,7 @@ enum TranscriptMedia {
         lock.lock()
         resolved.removeAll(); refreshing.removeAll(); facts.removeAll(); factsOrder.removeAll(); timedOutAt.removeAll()
         abandoned.removeAll(); headerSizes.removeAll(); boxes.removeAll()
+        retryBackoff = []
         holdMemo.removeAll(); holdMemoOrder.removeAll(); rootEpochs.removeAll()
         lock.unlock()
     }
