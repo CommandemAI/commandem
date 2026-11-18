@@ -278,9 +278,12 @@ def verify_staged(target, rules, fixtures, swift):
     run("go_build", ["go", "build", "./..."], target, 1800)
     run("go_vet", ["go", "vet", "./..."], target, 3600)
     run("go_build_binary", ["go", "build", "-o", str(binary), "./cmd/commandem"], target, 1800)
-    # The export's own redact gate, same exemptions as the pre-commit hook.
+    # The export's own redact gate. Same disclosed fixture exemptions as the
+    # pattern gate (all _test.go, secrets/ctxeval trees): the pre-commit hook
+    # only ever sees changed files, so unexempted legacy test keys never ran it.
     if results["go_build_binary"]:
         texts = [n for n in tracked if n not in SECRET_SCAN_EXEMPT and n not in fixtures and
+                 not secret_fixture(n) and
                  b"\0" not in (target / n).read_bytes()[:8192]]
         bad = 0
         for i in range(0, len(texts), 200):
