@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MARKER = "FICTIONAL_IDENTITY_BLOCK_MARKER"
 
 
-class ReleaseExportTests(unittest.TestCase):
+class ReleaseFixture(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(prefix="release-export-test-")
         self.addCleanup(self.folder.cleanup)
@@ -53,6 +53,8 @@ class ReleaseExportTests(unittest.TestCase):
         self.assertNotIn(MARKER, result.stdout)
         return result.returncode, json.loads(result.stdout)
 
+
+class ReleaseExportTests(ReleaseFixture):
     def test_known_good_and_private_byte_exact_fresh_stage(self):
         (self.repo / ".gitignore").write_text("retained.bin\n")
         (self.repo / ".gitattributes").write_text("*.txt text eol=lf\n")
@@ -208,6 +210,76 @@ class ReleaseExportTests(unittest.TestCase):
         self.assertEqual(results[0][1]["archive_sha256"], results[1][1]["archive_sha256"])
         code, report = self.run_gate("--unrecognized", MARKER)
         self.assertEqual((code, report["reason"]), (2, "invalid_arguments"))
+
+
+ALLOW = """deny src/private/**
+allow README.md
+allow src/**
+placeholder example
+"""
+
+
+class CuratedTreeTests(ReleaseFixture):
+    """--allow: curated export. Each red control is paired with a green one."""
+
+    def setUp(self):
+        super().setUp()
+        self.allow = self.base / "public-tree.allow"
+        self.allow.write_text(ALLOW)
+        (self.repo / "src").mkdir()
+        (self.repo / "src/app.txt").write_text("public\nsee /Users/example/Code/x\n")
+        (self.repo / "NOTES-private.md").write_text("orchestration notes\n")
+        self.commit()
+
+    def test_real_tree_exports_only_allowed_paths_green(self):
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        shipped = set(subprocess.run(["git", "-C", str(dest), "ls-files"],
+                                     capture_output=True, text=True).stdout.split())
+        self.assertEqual(shipped, {"README.md", "src/app.txt"})
+        self.assertEqual(report["allow_list_withheld_files"], 1 + 1 + 1)  # notes, scripts x2
+
+    def test_planted_private_file_is_withheld_and_closure_check_fails_if_present(self):
+        (self.repo / "src/private").mkdir()
+        (self.repo / "src/private/data.jsonl").write_text("private research\n")
+        self.commit()
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        self.assertFalse((dest / "src/private/data.jsonl").exists())
+        # The closure check itself must be able to fail: a private file that
+        # reached a staged tree is reported by the same function verify uses.
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        rules, _, _ = release_public.load_allow(self.allow)
+        self.assertEqual(release_public.outside_allow(["README.md", "src/app.txt"], rules), [])
+        self.assertEqual(release_public.outside_allow(["README.md", "src/private/data.jsonl",
+                                                       "NOTES-private.md"], rules),
+                         ["src/private/data.jsonl", "NOTES-private.md"])
+
+    def test_planted_absolute_path_is_red(self):
+        (self.repo / "src/leak.txt").write_text("cd /Users/someone-real/Code/secret\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow, "--stage", self.base / "stage")
+        self.assertEqual((code, report["reason"]), (1, "export_findings"))
+        self.assertEqual(report["finding_counts"], {"absolute_path": 1})
+        self.assertFalse((self.base / "stage").exists())
+
+    def test_dead_local_link_is_red(self):
+        (self.repo / "README.md").write_text("[gone](docs/private.md)\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
+        self.assertEqual(code, 1)
+
+    def test_malformed_and_verify_without_stage_fail_closed(self):
+        bad = self.base / "bad.allow"
+        bad.write_text("permit everything\n")
+        self.assertEqual(self.run_gate("--allow", bad)[1]["reason"], "allow_list_malformed")
+        self.assertEqual(self.run_gate("--allow", self.allow, "--verify")[1]["reason"],
+                         "verify_needs_stage_and_allow")
 
 
 if __name__ == "__main__":

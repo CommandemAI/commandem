@@ -165,6 +165,11 @@ def allowed(name, rules):
     return False
 
 
+def outside_allow(tracked, rules):
+    """Tracked paths of a staged tree that the allow-list would not export."""
+    return [n for n in tracked if not allowed(n, rules)]
+
+
 def tree_findings(entries, placeholders):
     """Checks that only make sense on a curated tree: personal paths, dead links."""
     findings = Counter()
@@ -257,7 +262,7 @@ def verify_staged(target, rules, fixtures, swift):
     """Verify the staged tree itself: allow-list closure, Go build/vet, secret gate."""
     results = {}
     tracked = [n for n in git(target, "ls-files", "-z").decode("utf-8").split("\0") if n]
-    results["outside_allow_list"] = sum(1 for n in tracked if not allowed(n, rules))
+    results["outside_allow_list"] = len(outside_allow(tracked, rules))
     env = dict(os.environ, GOWORK="off")
 
     def run(label, cmd, cwd, timeout, run_env=env):
