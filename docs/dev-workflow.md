@@ -135,7 +135,7 @@ Commandem is a Go binary. No interpreter, no venv.
 
 To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
 
-For contributors, build from source (the source repo is private):
+For contributors, build from source (clone the public repo, github.com/CommandemAI/commandem):
 
 ```bash
 # Local development, version-stamped from `git describe` (preferred):
@@ -154,14 +154,13 @@ Version + update surface (no auto-update — notify only):
 ```bash
 commandem version             # resolved version + go/os/arch
 commandem version --check     # query GitHub tags; report if newer (no apply)
-commandem update              # explicit: go install ...@latest
-commandem update --restart-daemon   # also launchctl kickstart the daemon
+commandem update              # prints how to update: the Mac app updater or GitHub Releases
+commandem update --restart-daemon   # accepted for old scripts; nothing to restart
 ```
 
 `version --check` / the tag lookup go through the authenticated `gh`
-CLI first (the repo is private; an unauthenticated GitHub API request
-404s), falling back to an unauthenticated API GET for a public repo or
-when `gh` is absent.
+CLI first (it reuses your sign-in and avoids the unauthenticated rate
+limit), falling back to an unauthenticated API GET when `gh` is absent.
 
 The language choice (Go, not Python) is deliberate: commandem is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 

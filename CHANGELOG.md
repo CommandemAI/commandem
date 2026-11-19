@@ -169,7 +169,7 @@ The itemized sections below are the earlier curated pass, grouped by area. They 
 
 ### Docs & website
 - A task-oriented Docs section on the website with offline search and a freshness gate, a source-backed "complete feature reference," and a rebuilt storefront unifying recipes + plugins + skills under one marketplace (with a 2-color mascot brand pass).
-- Refreshed native-app screenshots against current chrome; copy corrected to match the still-private repo ("Coming soon," not a live GitHub link).
+- Refreshed native-app screenshots against current chrome; copy corrected to say "Coming soon" rather than link a repository that was not public yet.
 
 ### Removed
 - Four commodity CLI verbs pruned from the surface (`refactor(cli): prune 4 commodity verbs`, 2026-07-24): `testgap`, `changelog`, `eval`, `verify-visual` -- each judged a convenience "plain claude already does this" case diluting the layer-above-the-agents identity. See the release proposal doc for the semver read on this removal.

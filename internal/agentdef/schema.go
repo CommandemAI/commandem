@@ -20,13 +20,9 @@ const (
 	// YAML's "# yaml-language-server: $schema=" modeline, TOML's "#:schema"
 	// directive -- see EncodeWithSchemaRef and section 1.1).
 	//
-	// HONEST LIMIT, recorded per CLAUDE.md's "follow reality" rule: as of
-	// 2026-10-13 this repository is PRIVATE (see the OSS release prep
-	// project memory), so this raw.githubusercontent.com URL 404s for
-	// anyone without read access to it until the OSS release makes the repo
-	// public. It is still the correct, stable URL to publish the schema
-	// under once that happens; an editor that can't reach it degrades to no
-	// completion, never an error (Taplo and yaml-language-server both treat
+	// HONEST LIMIT: this URL is the schema's frozen $id, so it cannot change
+	// even if the repository that serves it moves. An editor that can't
+	// reach it degrades to no completion, never an error (Taplo and yaml-language-server both treat
 	// an unreachable schema URL as "skip validation", not "reject the
 	// file" -- confirmed against their directive docs 2026-10-13).
 	SchemaURL = "https://raw.githubusercontent.com/Scarcrux/commandem/main/schema/commandem.agent.v1.json"
