@@ -52,7 +52,8 @@ enum YourDayMenus {
         YourDayHook.register("chooseMenuItem") { params, _ in
             let title = params["title"] as? String ?? ""
             guard let menu = trackedMenu, let (owner, idx) = find(title, in: menu) else {
-                return .fail("no tracked menu or no enabled item '\(title)'")
+                let titles = trackedMenu.map { allTitles($0) } ?? []
+                return .fail("no tracked menu or no enabled item '\(title)'; titles: \(titles)")
             }
             ChatTrace.note("YOUR-DAY chooseMenuItem title=\(title)")
             menu.cancelTracking()
@@ -72,7 +73,7 @@ enum YourDayMenus {
             guard let root = mainWindow?.contentView else { return .fail("no window") }
             let pill = buttons(root).first { ($0.accessibilityLabel() ?? "").hasPrefix("Agent, model") }?
                 .accessibilityLabel() ?? ""
-            return Outcome(ok: true, data: ["toast": model.toast ?? "", "pill": pill,
+            return Outcome(ok: true, data: ["toast": model.toast ?? "", "pill": pill, "showThinking": ChatAppearancePrefs.showThinking,
                                             "tabs": tabChips(root).map { $0.item.displayTitle }])
         }
     }
@@ -128,6 +129,10 @@ enum YourDayMenus {
         }
         walk(root, depth: 0)
         return out.sorted { $0.accessibilityFrame().maxY > $1.accessibilityFrame().maxY }
+    }
+
+    private static func allTitles(_ menu: NSMenu) -> [String] {
+        menu.items.flatMap { [$0.title] + ($0.submenu.map(allTitles) ?? []) }.filter { !$0.isEmpty }
     }
 
     private static func find(_ title: String, in menu: NSMenu) -> (NSMenu, Int)? {
