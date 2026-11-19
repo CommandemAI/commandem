@@ -73,6 +73,11 @@ type BeatInput struct {
 	Paths     []string
 	Tokens    *int64
 	CostUSD   *float64
+	// PID, when set, replaces the recorded pid: a lane that restarted beats from
+	// its new process. PIDStarted is that process's start time.
+	PID        int
+	PIDStarted string
+	SessionID  *string
 	// BuildLabel is the heavy.sh label of the build being waited on or run.
 	BuildLabel *string
 }
@@ -257,6 +262,12 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if in.FailFirst != nil && *in.FailFirst != m.FailFirstClaimed {
 		m.FailFirstClaimed = *in.FailFirst
 		changed = true
+	}
+	if in.PID > 0 && (in.PID != m.PID || (in.PIDStarted != "" && in.PIDStarted != m.PIDStarted)) {
+		m.PID, m.PIDStarted, changed = in.PID, in.PIDStarted, true
+	}
+	if in.SessionID != nil && *in.SessionID != m.SessionID {
+		m.SessionID, changed = *in.SessionID, true
 	}
 	var c1, c2 bool
 	m.Claims, c1 = mergeList(m.Claims, claims)
