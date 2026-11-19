@@ -5,6 +5,8 @@ import XCTest
 /// Gemini turn that had already finished is never sent again. The treatment is Gemini's own saved session
 /// (test/fakeagents/gemini writes the user record at turn start and the model record only at turn end), so
 /// the app's restart probe reads exactly what the real CLI would leave behind.
+// Plan mode keeps Gemini on its headless stream-json path (default mode with approvals uses ACP, which the
+// fake does not speak), and the restart probe does not depend on the mode.
 final class GeminiRestartTests: YourDayTestCase {
     private func fakeTurns(_ app: YourDayApp) -> [[String: Any]] {
         ((try? String(contentsOf: app.fakeAgentLog)) ?? "").split(separator: "\n").compactMap {
@@ -36,10 +38,12 @@ final class GeminiRestartTests: YourDayTestCase {
         defer { endFakes(turns) }
         do {
             try app.launch()
+            // The pane reopens on the project's chosen agent, so a restart brings the Gemini lane back.
+            XCTAssertTrue(try app.perform(.raw("setDefault", ["key": "commandem.chatAgent.soak-alpha", "value": "gemini"])).ok)
             try app.perform(.selectProject("soak-alpha"))
             let offset = app.logOffset
             XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini",
-                                                       text: "fake:slow-reply keep working")).ok)
+                                                       text: "fake:slow-reply keep working", mode: "plan")).ok)
             let first = try waitForTurns(app, count: 1, timeout: 30)
             let session = try XCTUnwrap(first[0]["session"] as? String)
             evidence.append("first turn running, session \(session) (treatment delivered)")
@@ -66,7 +70,7 @@ final class GeminiRestartTests: YourDayTestCase {
         do {
             try app.launch()
             try app.perform(.selectProject("soak-alpha"))
-            XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini", text: "all done please")).ok)
+            XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini", text: "all done please", mode: "plan")).ok)
             _ = try app.waitForState(timeout: 45) { st in
                 ((st["chats"] as? [[String: Any]]) ?? []).contains {
                     ($0["project"] as? String) == "soak-alpha"
