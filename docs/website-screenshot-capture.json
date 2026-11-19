@@ -258,6 +258,24 @@
       ],
       "note": "Homepage feature crop. Fictional Harbor example data, Midnight theme, no cost figures."
     },
+    "crop-chat-approval.png": {
+      "source_case": "homepage-crop-chat-approval",
+      "source_file": "native-pixel crop of the 1280x800 cw-chat-approval capture (Harbor example data, seeded pending approval card)",
+      "capture_entrypoint": "ClickWindowCapture harness composite at 1x, cropped without scaling",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "06c657f64d4e1e2d23f19b03a01e9beebb3b1d975967cbed47ab75cfe6190423",
+      "pixels": [
+        958,
+        462
+      ],
+      "note": "Homepage feature crop: transcript plus the Allow/Deny card. Fictional Harbor example data, Midnight theme, no cost figures."
+    },
     "crop-plan-board.png": {
       "source_case": "homepage-crop-plan-board",
       "source_file": "native-pixel crop of the 1280x800 cw-plan capture (Harbor example data)",

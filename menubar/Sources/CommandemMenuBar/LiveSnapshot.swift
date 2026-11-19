@@ -1941,6 +1941,19 @@ enum LiveSnapshot {
         model.pendingWindowCommand = "clickwindowCapture:single"
         await settle(1.5)
         capture("cw-chat")
+        // Chat with a real pending approval card (the same ConfirmCard the app
+        // shows when a gated tool waits on Allow or Deny).
+        chat.messages = Array(chat.messages.prefix(4)) + [
+            .init(role: "user", text: "Good. Cut the release build for Harbor Desk.",
+                  timestamp: now.addingTimeInterval(-60)),
+            .init(role: "assistant", text: "Checks pass. I need to run the release target, so I am asking first.",
+                  timestamp: now.addingTimeInterval(-20)),
+        ]
+        chat.pendingConfirm = CommandemChat.PendingConfirm(
+            id: "confirm-h1", tool: "Bash", preview: "make release", pattern: "make release")
+        await settle(3.0)
+        capture("cw-chat-approval")
+        chat.pendingConfirm = nil
         model.pendingWindowCommand = WorkPane.bridge.command
         await settle(3.0)
         capture("cw-bridge")
