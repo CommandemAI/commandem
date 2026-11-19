@@ -73,6 +73,8 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case plan
     case fleetTerminal
     case credentials
+    /// Bridge and Review: the live hosts of BridgeDoc and ReviewDoc (design-review 10).
+    case bridge, review
 
     var id: String { rawValue }
 
@@ -83,10 +85,12 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .usage: return "Usage"
         case .activity: return "Log"
         case .agents: return "Agent runs"
+        case .bridge: return ProductWorkspace.bridge.title
+        case .review: return ProductWorkspace.review.title
         case .reviews: return "Peer review"
         case .automations: return ProductWorkspace.automations.title
         case .experiments: return ProductWorkspace.experiments.title
-        case .runner: return "Runner control"
+        case .runner: return "Runner settings"
         case .discover: return "Discover"
         case .branchReview: return "Review & Merge"
         case .gitRollup: return ProductPaneName.gitAcrossProjects
@@ -109,6 +113,8 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .usage: return "chart.bar"
         case .activity: return "clock.arrow.circlepath"
         case .agents: return "brain"
+        case .bridge: return ProductWorkspace.bridge.systemImage
+        case .review: return ProductWorkspace.review.systemImage
         case .reviews: return "checkmark.seal"
         case .automations: return ProductWorkspace.automations.systemImage
         case .experiments: return ProductWorkspace.experiments.systemImage
@@ -135,7 +141,11 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .monitor: return "monitor"
         case .usage: return "usageDetails"
         case .activity: return "activity"
+        // The command string is frozen; forCommand routes it to the Bridge now
+        // (R04/R11/R18). The Agent runs pane stays until the fallback is deleted.
         case .agents: return "agents"
+        case .bridge: return "bridge"
+        case .review: return "review"
         case .reviews: return "reviews"
         case .automations: return "automations"
         case .experiments: return "experiments"
@@ -162,7 +172,9 @@ enum WorkPane: String, CaseIterable, Identifiable {
     static var presentable: [WorkPane] { allCases.filter { $0 != ._placeholderNeverPresented } }
 
     static func forCommand(_ command: String) -> WorkPane? {
-        presentable.first { $0.command == command }
+        // Saved shortcuts and menus that say "agents" mean the screen that replaced it.
+        if command == "agents" { return .bridge }
+        return presentable.first { $0.command == command }
     }
 
     /// What a project selection does while a pane is up: leave it, like Home.

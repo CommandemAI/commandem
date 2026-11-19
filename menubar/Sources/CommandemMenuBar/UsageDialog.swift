@@ -165,7 +165,7 @@ struct UsageView: View {
         HomeCard("Live quota windows", systemImage: "gauge.medium") {
             HStack(spacing: Space.sm) {
                 Picker("Provider", selection: $provider) {
-                    ForEach(ChatAgentPrefs.all, id: \.self) { agent in
+                    ForEach(ChatAgentPrefs.all.filter { !ACPPresetAgents.isPreset($0) }, id: \.self) { agent in
                         Text(ChatAgentPrefs.label(agent)).tag(agent)
                     }
                 }
@@ -195,7 +195,8 @@ struct UsageView: View {
                 CodexUsagePane(commandemPath: model.commandemPath, account: account,
                                previewReport: codexPreview, embedded: true)
             } else if provider != "claude" {
-                ProviderUsageUnavailable(provider: provider, account: account, embedded: true)
+                ProviderUsageUnavailable(provider: provider, account: account, embedded: true,
+                                         activity: ProviderUsageUnavailable.activity(rows: AccountUsageStore.shared.rows, provider: provider, account: account))
             } else if seg == 1 {
                 ClaudeUsagePane().frame(height: 420)
             } else {
@@ -322,6 +323,17 @@ struct ProviderUsageUnavailable: View {
     var account: String = "default"
     /// Inside the Usage pane's quota card: a compact line, not a centred page.
     var embedded: Bool = false
+    /// What the provider's own local log says this account did (Antigravity only), from the fleet row.
+    var activity: String? = nil
+
+    /// The activity half of an Antigravity fleet row's source text, or nil when there is no such row.
+    static func activity(rows: [FleetUsageRow]?, provider: String, account: String) -> String? {
+        guard provider == "antigravity",
+              let row = ProfileUsageText.subscriptionRows(rows ?? [], provider: provider, account: account).first else { return nil }
+        let marker = "; quota percentage and reset are not reported"
+        let text = row.source.components(separatedBy: marker).first ?? row.source
+        return text.isEmpty ? nil : text
+    }
 
     static func description(for provider: String) -> String {
         switch provider {
@@ -330,7 +342,7 @@ struct ProviderUsageUnavailable: View {
         case "gemini":
             return "Gemini does not expose a subscription-quota feed through Commandem's current CLI integration. Latest-turn tokens remain visible inside each chat."
         case "antigravity":
-            return "Antigravity does not currently expose a subscription-quota feed to Commandem. Latest-turn tokens remain visible inside each chat."
+            return "Antigravity does not currently expose a subscription-quota feed to Commandem, so there is no percentage or reset to show. Latest-turn tokens remain visible inside each chat."
         default:
             return "This provider does not expose subscription usage to Commandem."
         }
@@ -348,6 +360,9 @@ struct ProviderUsageUnavailable: View {
                         .font(.callout.weight(.semibold))
                     Text(Self.description(for: provider))
                         .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                    if let activity {
+                        Text(activity).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                    }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -367,6 +382,9 @@ struct ProviderUsageUnavailable: View {
                 Text(Self.description(for: provider))
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if let activity {
+                    Text(activity).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
             }
             .padding()
             .accessibilityElement(children: .combine)

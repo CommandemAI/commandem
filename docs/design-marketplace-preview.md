@@ -9,7 +9,7 @@ you install".
 
 ## Causal chain
 
-- **Trigger.** Owner, on the live storefront (https://commandem.app/storefront):
+- **Trigger.** Owner, on the live storefront (https://commandem.ai/storefront):
   "the marketplace looks like garbage. no one wants to download anything they
   can't preview easily."
 - **Evidence.** A coordinator review of a 1300px live render of the deployed

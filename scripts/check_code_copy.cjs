@@ -42,7 +42,7 @@ const pages = ['docs', 'contribute', 'guide-first-project', 'guide-accounts',
     });
   });
   if (server) await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = live ? 'https://commandem.app' : 'http://127.0.0.1:' + server.address().port;
+  const base = live ? 'https://commandem.ai' : 'http://127.0.0.1:' + server.address().port;
   const environment = {...process.env};
   for (const key of ['GEMINI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) delete environment[key];
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [

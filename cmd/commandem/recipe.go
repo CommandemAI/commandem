@@ -64,8 +64,10 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 		return recipeSearch(cmd, rest)
 	case "install":
 		return recipeInstall(cmd, rest)
+	case "link":
+		return cmdInstallLink(cmd, "recipe", rest)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown recipe subcommand %q (ls|show|versions|run|add|rm|export|import|search|install|publish).\n", sub)
+		fmt.Fprintf(os.Stderr, "commandem: unknown recipe subcommand %q (ls|show|versions|run|add|rm|export|import|search|install|link|publish).\n", sub)
 		return 2
 	}
 }

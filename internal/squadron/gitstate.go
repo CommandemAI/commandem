@@ -40,6 +40,7 @@ func ObserveGit(dir string) (GitState, bool) {
 	if primary, err := workbench.PrimaryDir(dir); err == nil {
 		trunk, _ = workbench.TrunkBranch(primary)
 	}
+	trunk = resolveTrunk(dir, trunk)
 	touched := map[string]bool{}
 	if trunk != "" && trunk != branch {
 		if counts, err := gitOut(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch); err == nil {
@@ -47,7 +48,15 @@ func ObserveGit(dir string) (GitState, bool) {
 				g.Ahead, _ = strconv.Atoi(f[1])
 			}
 		}
-		if names, err := gitOut(dir, "diff", "--name-only", trunk+"...HEAD"); err == nil {
+		// Only what this lane's own commits changed. Diffing against a base
+		// charges the lane with every file it received by merging trunk, so
+		// walk the non-merge commits not reachable from trunk (or its remote
+		// copy, which a lane may have merged before trunk caught up).
+		args := []string{"log", "--no-merges", "--name-only", "--format=", "HEAD", "--not", trunk}
+		if remoteTrunk := "origin/" + trunk; gitRefExists(dir, remoteTrunk) {
+			args = append(args, remoteTrunk)
+		}
+		if names, err := gitOut(dir, args...); err == nil {
 			for _, n := range strings.Split(names, "\n") {
 				if n = strings.TrimSpace(n); n != "" {
 					touched[n] = true
@@ -89,4 +98,24 @@ func ObserveGit(dir string) (GitState, bool) {
 		g.Commit = c
 	}
 	return g, true
+}
+
+func gitRefExists(dir, ref string) bool {
+	_, err := gitOut(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	return err == nil
+}
+
+// resolveTrunk names a real trunk branch. The primary checkout can be on a
+// detached HEAD (reported as "HEAD") or on a lane branch, which would make the
+// lane compare against itself; fall back to main, then master.
+func resolveTrunk(dir, trunk string) string {
+	if trunk != "" && trunk != "HEAD" && gitRefExists(dir, trunk) {
+		return trunk
+	}
+	for _, c := range []string{"main", "master"} {
+		if gitRefExists(dir, c) {
+			return c
+		}
+	}
+	return ""
 }

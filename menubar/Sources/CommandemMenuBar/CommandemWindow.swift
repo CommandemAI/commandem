@@ -828,11 +828,55 @@ struct CommandemWindowView: View {
     }
 
     private var tagGroupedProjects: [(tag: String, projects: [CommandemProject])] {
-        groupProjectsByTag(visible(model.projects))
+        let g = groupProjectsByTag(visible(model.projects))
+        return SidebarGroupOrder.ordered(g, name: { $0.tag },
+            stored: SidebarGroupOrder.parse(windowPreferences.sidebarTagOrderRaw),
+            fallback: SidebarGroupOrder.Mode.tags.fallbackName)
     }
 
     private var groupGroupedProjects: [(group: String, projects: [CommandemProject])] {
-        groupProjectsByGroup(visible(model.projects), groupFor: { model.effectiveGroup($0) })
+        let g = groupProjectsByGroup(visible(model.projects), groupFor: { model.effectiveGroup($0) })
+        return SidebarGroupOrder.ordered(g, name: { $0.group },
+            stored: SidebarGroupOrder.parse(windowPreferences.sidebarGroupOrderRaw),
+            fallback: SidebarGroupOrder.Mode.groups.fallbackName)
+    }
+
+    /// Header for a reorderable group/tag section; writes the order pref only
+    /// when the owner moves, drops or resets.
+    private func sidebarSectionHeader(_ mode: SidebarGroupOrder.Mode, _ title: String,
+                                      displayed: [String]) -> SidebarGroupHeader {
+        let fb = mode.fallbackName
+        let movable = title != fb
+        let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
+        let movableNames = displayed.filter { $0 != fb }
+        let idx = movableNames.firstIndex(of: title)
+        // Every group that exists, search and filters ignored, so a move
+        // keeps hidden groups in their slots (read only when acted on).
+        func existing() -> [String] {
+            mode == .groups
+                ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
+                : groupProjectsByTag(model.projects).map(\.tag)
+        }
+        func write(_ order: [String]?) {
+            guard let order else { return }
+            let raw = SidebarGroupOrder.serialize(order)
+            if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
+            else { windowPreferences.sidebarTagOrderRaw = raw }
+        }
+        return SidebarGroupHeader(
+            title: title, mode: mode, movable: movable,
+            canMoveUp: (idx ?? 0) > 0,
+            canMoveDown: idx.map { $0 < movableNames.count - 1 } ?? false,
+            hasStoredOrder: !stored.isEmpty,
+            onMove: { write(SidebarGroupOrder.moving(title, by: $0, displayed: displayed, fallback: fb,
+                                                     existing: existing(), stored: SidebarGroupOrder.parse(stored))) },
+            onDrop: { dragged in
+                let o = SidebarGroupOrder.reordering(dragged, before: title, displayed: displayed, fallback: fb,
+                                                       existing: existing(), stored: SidebarGroupOrder.parse(stored))
+                write(o)
+                return o != nil
+            },
+            onReset: { write([]) })
     }
 
     private func visible(_ ps: [CommandemProject]) -> [CommandemProject] {
@@ -1109,8 +1153,9 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Credentials") { openWorkPane(.credentials) },
             PaletteCommand(title: "Fleet terminal (⌥⌘T)") { openWorkPane(.fleetTerminal) },
             PaletteCommand(title: "Plan") { openWorkPane(.plan) },
-            PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
-            PaletteCommand(title: "Runner control") { openWorkPane(.runner) },
+            PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) },
+            PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) },
+            PaletteCommand(title: "Runner settings") { openWorkPane(.runner) },
             PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
@@ -1120,7 +1165,6 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Announce to active chats") {
                 openHome(inlet: "announce")
             },
-            PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) },
             PaletteCommand(title: "Run signals") { openMonitor(.runs) },
             PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) },
             PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) },
@@ -2781,6 +2825,8 @@ struct CommandemWindowView: View {
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
+        case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost))
+        case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
         case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))
@@ -3380,14 +3426,10 @@ struct CommandemWindowView: View {
                 .disabled(selection == nil)
                 Button { openWorkPane(.activity) } label: { Label("Log", systemImage: "clock.arrow.circlepath") }
                 Divider()
-                Button { openWorkPane(.agents) } label: { Label("Agents", systemImage: "brain") }
-                Button { openWorkPane(.runner) } label: { Label("Runner", systemImage: "play.circle") }
+                Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title, systemImage: ProductWorkspace.bridge.systemImage) }
+                Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title, systemImage: ProductWorkspace.review.systemImage) }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
-                Button { openWorkPane(.branchReview) } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
-                Button { openMonitor(.runs) } label: { Label("Run signals", systemImage: "gauge.with.dots.needle.67percent") }
-                Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
-                    .accessibilityIdentifier("commandcenter.toolbar.receipts")
                 Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { openWorkPane(.brief) } label: { Label(ProductPaneName.standingDirectives, systemImage: "doc.text.magnifyingglass") }
                 Divider()
@@ -3514,6 +3556,8 @@ struct CommandemWindowView: View {
                 isActive: { destination in
                     switch destination {
                     case .plan: workPane == .plan
+                    case .bridge: workPane == .bridge
+                    case .review: workPane == .review
                     case .monitor: workPane == .monitor
                     case .week: weekActive
                     }
@@ -3678,7 +3722,7 @@ struct CommandemWindowView: View {
                 sidebarNeedsProject("Changes")
             }
         case .agents:
-            SidebarAgentRunsPanel(model: model) { openWorkPane(.agents) }
+            SidebarAgentRunsPanel(model: model) { openWorkPane(.bridge) }
         }
     }
 
@@ -3704,19 +3748,25 @@ struct CommandemWindowView: View {
                     }
                 }
             } else if sidebarGroup == "tags" {
-                ForEach(tagGroupedProjects, id: \.tag) { group in
-                    Section(group.tag) {
+                let tagGroups = tagGroupedProjects
+                ForEach(tagGroups, id: \.tag) { group in
+                    Section {
                         ForEach(group.projects) { p in
                             projectRow(p)
                         }
+                    } header: {
+                        sidebarSectionHeader(.tags, group.tag, displayed: tagGroups.map(\.tag))
                     }
                 }
             } else if sidebarGroup == "groups" {
-                ForEach(groupGroupedProjects, id: \.group) { grp in
-                    Section(grp.group) {
+                let groupGroups = groupGroupedProjects
+                ForEach(groupGroups, id: \.group) { grp in
+                    Section {
                         ForEach(grp.projects) { p in
                             projectRow(p)
                         }
+                    } header: {
+                        sidebarSectionHeader(.groups, grp.group, displayed: groupGroups.map(\.group))
                     }
                 }
             } else {

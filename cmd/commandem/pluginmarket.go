@@ -141,6 +141,8 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 		return pluginsSearch(cmd, rest)
 	case "show":
 		return pluginsShow(cmd, rest)
+	case "link":
+		return cmdInstallLink(cmd, "plugin", rest)
 	case "install", "update":
 		return pluginsInstall(cmd, rest)
 	case "remove", "rm", "uninstall":
@@ -152,7 +154,7 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 	case "verify":
 		return pluginsVerify()
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (list|search|show|install|remove|publish|init|verify|hook).\n", sub)
+		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (list|search|show|link|install|remove|publish|init|verify|hook).\n", sub)
 		return 2
 	}
 }

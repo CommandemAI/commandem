@@ -13,6 +13,9 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	check, _ := cmd.Flags().GetBool("check")
 	only, _ := cmd.Flags().GetString("only")
+	if len(args) == 1 && args[0] == "cli" {
+		return cmdSetupCLI(cmd)
+	}
 	if len(args) > 0 && args[0] == "agents" {
 		if len(args) != 1 || only != "" || check {
 			fmt.Fprintln(os.Stderr, "commandem: usage: setup agents [--agent ID] [--json] [--install [--plan | --yes] [--sha256 HEX]]")
@@ -21,9 +24,9 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		agent, _ := cmd.Flags().GetString("agent")
 		return cmdSetupAgents(cmd, strings.ToLower(strings.TrimSpace(agent)))
 	}
-	for _, name := range []string{"agent", "install", "yes", "sha256", "plan"} {
+	for _, name := range []string{"agent", "install", "yes", "sha256", "plan", "uninstall", "status", "dir", "source"} {
 		if cmd.Flags().Changed(name) {
-			fmt.Fprintf(os.Stderr, "commandem: --%s applies only to `setup agents`.\n", name)
+			fmt.Fprintf(os.Stderr, "commandem: --%s applies only to `setup agents` or `setup cli`.\n", name)
 			return 2
 		}
 	}

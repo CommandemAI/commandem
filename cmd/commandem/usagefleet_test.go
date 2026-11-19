@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
 func TestFleetCodexQuotaFixture(t *testing.T) {
@@ -487,4 +488,34 @@ func TestFleetReceiptGapDoesNotReportCompleteAPISpend(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false)
+}
+
+func TestFleetAntigravityRowsAreOnePerAccountWithObservedActivity(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	in := fleetUsageInputs{Now: now, AntigravityAccounts: []fleetAntigravityAccount{
+		{Name: "default", Summary: tokens.AntigravitySummary{Evidence: "observed", Steps: 12, Conversations: 2, InputTokens: 4000, CacheReadTokens: 9000, OutputTokens: 700}},
+		{Name: "work", Summary: tokens.AntigravitySummary{Evidence: "unavailable", Gap: "no Antigravity transcripts found for this account"}},
+	}}
+	got := map[string]fleetUsageRow{}
+	for _, r := range foldFleetUsage(in) {
+		if r.Provider == "antigravity" {
+			got[r.Account] = r
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("want one antigravity row per account, got %+v", got)
+	}
+	d := got["default"]
+	for _, want := range []string{"12 model steps", "4,000 input", "9,000 cached", "700 output", "quota percentage and reset are not reported"} {
+		if !strings.Contains(d.Source, want) {
+			t.Errorf("default row source missing %q: %s", want, d.Source)
+		}
+	}
+	if d.UsedPct != nil || d.LimitState != fleetLimitUnknown {
+		t.Errorf("activity must never become a quota percentage: %+v", d)
+	}
+	w := got["work"]
+	if w.UsedPct != nil || !strings.Contains(w.Source, "no Antigravity transcripts found") || strings.Contains(w.Source, "0 model steps") {
+		t.Errorf("an unreadable account is unknown, never zero: %+v", w)
+	}
 }

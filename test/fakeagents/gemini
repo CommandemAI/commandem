@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fake `gemini` (-o stream-json ... [--resume ID] -p PROMPT). One process per
 turn. Writes a chat file where gemini does ($HOME/.gemini/tmp/<project>/chats/session-<id>.jsonl)."""
+import glob
 import json
 import os
 import sys
@@ -17,9 +18,14 @@ def chat_file(sid):
     os.makedirs(base, exist_ok=True)
     with open(os.path.join(base, ".project_root"), "w") as f:
         f.write(os.getcwd())
-    path = os.path.join(base, "chats", "session-%s.jsonl" % sid)
-    if not os.path.exists(path):
-        append_jsonl(path, {"sessionId": sid})
+    chats = os.path.join(base, "chats")
+    os.makedirs(chats, exist_ok=True)
+    # The real CLI names the file session-<time>-<first 8 of the id>.jsonl; its first line carries sessionId.
+    found = glob.glob(os.path.join(chats, "session-*-%s.jsonl" % sid[:8]))
+    if found:
+        return found[0]
+    path = os.path.join(chats, "session-%s-%s.jsonl" % (time.strftime("%Y-%m-%dT%H-%M", time.gmtime()), sid[:8]))
+    append_jsonl(path, {"sessionId": sid})
     return path
 
 
@@ -108,7 +114,8 @@ def main():
             emit({"type": "tool_result", "tool_id": "t%d" % n, "output": "fake ok", "status": "success"})
     body = reply_text(AGENT, prompt)
     emit({"type": "message", "role": "assistant", "content": body})
-    append_jsonl(path, {"id": new_id(), "type": "gemini", "timestamp": now_iso(), "content": [{"text": body}]})
+    if records_end(script):
+        append_jsonl(path, {"id": new_id(), "type": "gemini", "timestamp": now_iso(), "content": [{"text": body}]})
     if hangs(script):
         hang()
     if script != "never-result":

@@ -52,6 +52,8 @@ struct ComposerProviderPill: View {
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
+    @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @ObservedObject private var codexCatalogRevision = ProviderModelCatalogRevision.shared
     @State private var editingModel = false
@@ -232,10 +234,10 @@ struct ComposerProviderPill: View {
                                 disabled: !localRefreshAction.canRefresh(commandemPath: commandemPath)) {
                 _ = localRefreshAction.refresh(commandemPath: commandemPath)
             })
-        } else if agent == "antigravity" {
-            items.append(.init(title: antigravityCatalog.statusText(for: account), disabled: true))
-            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing(for: account) || commandemPath == nil) {
-                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) }
+        } else if let catalog = ChatProviderModels.discoveredCatalog(for: agent) {
+            items.append(.init(title: catalog.statusText(for: account), disabled: true))
+            items.append(.init(title: "Refresh models", disabled: catalog.isRefreshing(for: account) || commandemPath == nil) {
+                Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath, force: true) }
             })
         }
         if canHandoff, let onHandoff {
@@ -317,7 +319,7 @@ struct ComposerProviderPill: View {
 
     private func modelLabel(_ value: String) -> String {
         ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw,
-                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels(for: account)[value] : nil, account: account)
+                                 discoveredLabel: ChatProviderModels.discoveredCatalog(for: agent)?.labels(for: account)[value], account: account)
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {

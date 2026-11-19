@@ -1265,6 +1265,13 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://install?kind=...&slug=... -- opens Discover's review pane.
+        // Never installs; the owner's click on the pane does.
+        if InstallLinkRouter.isInstallURL(url) {
+            InstallLinkRouter.route(url, model: model)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
         // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
@@ -2381,16 +2388,15 @@ struct CommandemCommands: Commands {
         }
         CommandMenu("Agents") {
             Group {
-                Button("Agent Runs…") { run("agents") }
-                Button("Queue Runner…") { run("runner") }
-                Button("Agent Runs in " + ProductWorkspace.monitor.title + "…") { run("monitor:runs") }
+                Button(ProductWorkspace.bridge.title + "…") { run("bridge") }
+                Button(ProductWorkspace.review.title + "…") { run("review") }
+                Button("Runner Settings…") { run("runner") }
                 Button("Receipts…") { run("receipts") }
                 Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
             Divider()
             Button("Approvals") { run("approvals") }
             Button("Peer Reviews…") { run("reviews") }
-            Button("Branch Review…") { run("reviewMerge") }
         }
         CommandMenu("Configure") {
             Button(ConfigurationDestination.profiles.title + "…") {
@@ -2436,6 +2442,8 @@ struct CommandemCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts…") { run("shortcuts") }
             Button("Commandem Help…") { run("help") }
+            Divider()
+            CLIInstallMenuItems()
         }
     }
 
