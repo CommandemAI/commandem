@@ -440,8 +440,8 @@ evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:180 (main 8d5
 [[experiment]]
 name = "benchmark-v2-section1-160-cloud-confirm"
 lifecycle_only = true
-status = "approved"
-status_source = "owner, coordinator chat 2026-10-15; approval recorded only, execution state unknown"
+status = "abandoned"
+status_source = "owner decision 2026-11-19: cut. No preregistration is bound (prereg_path empty) and the local Section-1 sample was a NO-GO on a floor effect. Supersedes the 2026-10-15 approval, which was never executed; not to run."
 mission_id = "m-f3c6fdad"
 prereg_path = ""
 results_paths = []
@@ -453,7 +453,7 @@ billing_route = ""
 cap_usd = 2.0
 spend_source = ""
 spend_evidence = []
-headline = "Owner-approved Benchmark v2 cloud confirmation (<= $2); no run, result, exact model, billing route or actual spend is established by this approval record. Completed local Section-1 NO-GO remains separate."
+headline = "CUT 2026-11-19 (owner): not to run. Reasons: no preregistration, and the local Section-1 sample was a NO-GO on a floor effect. History: owner-approved Benchmark v2 cloud confirmation (<= $2); no run, result, exact model, billing route or actual spend is established by this approval record. Completed local Section-1 NO-GO remains separate."
 evidence = ["owner, coordinator chat 2026-10-15", "docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md:19-25 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c) documents the earlier LOCAL-only approval; it is not bound as a cloud preregistration.", "No provider/run record was supplied for this newly approved phase. Protocol, results, exact model, billing route and actual spend remain unknown."]
 
 [experiment.owner_approval]
@@ -9098,7 +9098,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-448a62f5"
   design = "docs/design-526-receipt-comprehension-experiment.md"
   title = "Test whether evidence receipts improve operator comprehension"
-  status = "next"
+  status = "later"
   note = "Trigger: receipts expose execution metadata but have not been tested as a decision aid, while an agent summary may invite false trust and a denser evidence UI may slow triage. Evidence: current receipts have no claim-level evidence boundary and the Gate Composer result taxonomy is new. Change: preregister a three-arm, nine-scenario randomized comprehension study comparing agent summary, current receipt, and evidence receipt. Effect threshold: at least 15 percentage points better correct triage than the current receipt, lower false trust, no more than 20 percent median time penalty, and no repeated safety-critical misunderstanding; null or negative results are retained and drive redesign."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
@@ -9136,6 +9136,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Built the receipt-comprehension INSTRUMENT (tasks 1-2 done + task-5 analysis half) in internal/receiptstudy. Trigger: 527 needs machinery a human researcher runs; an AI agent cannot recruit/consent/run people, so only the buildable half was attempted. Evidence+mechanism: the phase-525 evidence receipt (arm C) maps field-for-field onto the REAL gatecontract.GateResult + agents.Receipt, so all three arms render the SAME frozen evidence over real types (no mocked receipt). Change: (1) nine sanitized scenarios frozen with per-scenario + manifest sha256 (drift caught by VerifyFreeze) and closed-rubric ground truth DERIVED from the artifact/verifier (DeriveOutcome, test-pinned to each declared outcome), plus preregistered exclusion rules; (2) three arm renderers + a deterministic Latin-square assignment generator whose balance (equal arm/scenario/position counts, full set once, no repeat) is PROVEN by ValidateSchedule; (3) analysis pipeline: deidentification, deterministic scoring, cluster-bootstrap CIs resampling PARTICIPANTS, a within-participant permutation check, the four readiness thresholds, and a reproducible report generator. Effect: full go test ./... green; pipeline validated on SYNTHETIC fixtures only (strong-effect and null arms), stamped DataSource=synthetic with a loud banner, never real data. Confidence: high on the mechanism (unit-tested); the 'one command' report is the repo's env-gated regenerator idiom (no new verb, to avoid churning cobracmd.go/CLAUDE.md while concurrent agents work). BLOCKED, not attempted and NOT faked: task 3 (three-person pilot) and task 4 (18 participants) require real humans; task 5's finding-publication half is blocked on that real data. No participant responses were fabricated."
     at = "2026-09-30T02:16:07Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 HELD until redesigned (owner decision after the 2026-11-19 audit); moved from next to later. No participant is to be recruited or run. Audit findings: (1) arm C prints the answer key; (2) there is no wrong-label scenario, so the study cannot show a receipt misleading a reader; (3) the decision rule rests on a point estimate at about 35 to 45% power; (4) Arm B predates the current receipt, so it no longer tests what ships; (5) it needs an independent OSF anchor before any participant (see the anchored tier in the standing directives). The existing frozen design, hashes and instrument stay as recorded; redesign must be refrozen and re-registered rather than edited in place."
+    at = "2026-11-19T18:00:00Z"
 
 [[mission]]
   id = "m-947cd496"
