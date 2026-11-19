@@ -447,27 +447,27 @@ func TestPermissivePolicyParityProducerLimits(t *testing.T) {
 		parityUntouched(t, files)
 		t.Log("PARITY_COVERAGE_LIMIT: unwatched Codex Full has no watched approval gate; native action was not exercised")
 	})
-	for _, name := range []string{"full", "unattended"} {
-		t.Run("muse_"+name+"_refuses_before_child", func(t *testing.T) {
-			restrictedBPrivateEnvironment(t)
-			run := runMuseFixture(t, museRunSpec{scenario: "reply", opts: func(o *ChatOpts) {
-				if name == "full" {
-					o.Mode = "bypassPermissions"
-					o.Autonomy = AutonomyFull
-				} else {
-					o.Unattended = true
-				}
-				parityPolicy(t, o.WorkingDir, paritySources[0])
-			}})
-			if run.err == nil || len(run.records) != 0 {
-				t.Fatalf("MUSE_UNSUPPORTED_POSTURE_REACHED_CHILD: err=%v records=%d", run.err, len(run.records))
-			}
-			if name == "full" && !strings.Contains(run.err.Error(), "supports --mode default or plan only") || name == "unattended" && !strings.Contains(run.err.Error(), "no unattended binding") {
-				t.Fatalf("PARITY_INVALID: wrong Muse refusal: %v", run.err)
-			}
-			t.Logf("PARITY_COVERAGE_LIMIT: Muse %s refused before fake process", name)
-		})
-	}
+	t.Run("muse_full_reaches_watched_peer", func(t *testing.T) {
+		restrictedBPrivateEnvironment(t)
+		run := runMuseFixture(t, museRunSpec{scenario: "reply", opts: func(o *ChatOpts) {
+			o.Mode = "bypassPermissions"
+			o.Autonomy = AutonomyFull
+			parityPolicy(t, o.WorkingDir, paritySources[0])
+		}})
+		if run.err != nil || run.methods()["turn/start"] != 1 || run.count("result") != 1 {
+			t.Fatalf("watched Muse Full did not finish a turn: err=%v methods=%v", run.err, run.methods())
+		}
+	})
+	t.Run("muse_unattended_refuses_before_child", func(t *testing.T) {
+		restrictedBPrivateEnvironment(t)
+		run := runMuseFixture(t, museRunSpec{scenario: "reply", opts: func(o *ChatOpts) {
+			o.Unattended = true
+			parityPolicy(t, o.WorkingDir, paritySources[0])
+		}})
+		if run.err == nil || !strings.Contains(run.err.Error(), "no unattended binding") || len(run.records) != 0 {
+			t.Fatalf("unattended Muse must refuse before spawning: err=%v records=%d", run.err, len(run.records))
+		}
+	})
 }
 
 // Additive observation of an actual Local declared-unattended request: no

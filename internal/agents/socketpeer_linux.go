@@ -4,12 +4,13 @@ package agents
 
 import (
 	"net"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
 func socketPeerPID(conn net.Conn) int {
-	uc, ok := conn.(*net.UnixConn)
+	uc, ok := conn.(syscall.Conn)
 	if !ok {
 		return 0
 	}

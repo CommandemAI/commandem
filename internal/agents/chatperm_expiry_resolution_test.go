@@ -28,17 +28,17 @@ func (l *expiryResolutionListener) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &expiryResolutionConn{Conn: c, done: l.handlerClosed}, nil
+	return &expiryResolutionConn{UnixConn: c.(*net.UnixConn), done: l.handlerClosed}, nil
 }
 
 type expiryResolutionConn struct {
-	net.Conn
+	*net.UnixConn
 	done chan struct{}
 	once sync.Once
 }
 
 func (c *expiryResolutionConn) Close() error {
-	err := c.Conn.Close()
+	err := c.UnixConn.Close()
 	c.once.Do(func() { close(c.done) })
 	return err
 }
