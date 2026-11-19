@@ -28912,6 +28912,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
     at = "2026-11-19T03:21:16Z"
 
+  [[mission.comment]]
+    text = "2026-11-18 owner added Muse (Meta Muse Code) to scope: same long-lived-session work as ACP (museengine.go per-turn serve, explicit-id resume only, no history), plus a fake Muse agent in the your-day suite."
+    at = "2026-11-19T03:28:56Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
