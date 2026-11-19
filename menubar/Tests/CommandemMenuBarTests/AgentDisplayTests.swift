@@ -139,4 +139,20 @@ final class AgentDisplayTests: XCTestCase {
         XCTAssertEqual(ACPPresetAgents.registeredNames(#"{"agents":[]}"#), [])
         XCTAssertNil(ACPPresetAgents.registeredNames("nope"))
     }
+
+    // MARK: ACP agents launch with the chosen autonomy tier (Mission 1138)
+
+    @MainActor func testACPAgentsLaunchWithTheSelectedAutonomyTier() {
+        for agent in ACPPresetAgents.ids + ["acp:mycli"] {
+            XCTAssertEqual(CommandemChat.launchAutonomy(agent: agent, configured: "full"), "full", agent)
+            XCTAssertEqual(CommandemChat.launchAutonomy(agent: agent, configured: "standard"), "standard", agent)
+            XCTAssertEqual(CommandemChat.launchAutonomy(agent: agent, configured: "guarded"), "guarded", agent)
+            XCTAssertTrue(ChatAutonomyPrefs.isTierAgent(agent), "the picker must offer Full for \(agent)")
+            XCTAssertEqual(AgentAutonomyChoice.fullAccess.mapping(for: agent),
+                           .init(mode: "bypassPermissions", autonomy: "full"), agent)
+        }
+        // Agents that never honored a tier still get none.
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", configured: "full"))
+        XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", configured: "full"))
+    }
 }

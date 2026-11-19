@@ -287,3 +287,36 @@ func (ch *acpFlowChat) turnApproving(text string) (reply, session string, cards 
 	})
 	return sb.String(), session, cards
 }
+
+// An app-shaped launch carries the tier as COMMANDEM_CHAT_AUTONOMY (no
+// --autonomy flag). "full" must reach Go's Full branch for an ACP agent (zero
+// cards for an ordinary command); "standard" must still raise the card. This
+// is the contract CommandemChat.launchAutonomy now keeps for acp: agents.
+func TestACPAppShapedLaunchReachesTheChosenTier(t *testing.T) {
+	fakes, _ := filepath.Abs(filepath.Join("..", "fakeagents"))
+	c := newCLI(t)
+	c.gitRepo("acp-tier")
+	bin := t.TempDir()
+	if err := os.Symlink(filepath.Join(fakes, "copilot"), filepath.Join(bin, "copilot")); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "FAKE_AGENT_LOG=" + filepath.Join(c.home, "fake.log")}
+	if _, stderr, code := c.runEnv(base, "acp", "add", "copilot", "--preset", "copilot", "--sandbox", "none"); code != 0 {
+		t.Fatalf("acp add: %d %s", code, stderr)
+	}
+	// Full: the app passes the bypass mode and the env tier.
+	full := acpFlowStart(t, c, "acp-tier", "acp:copilot", append(base, "COMMANDEM_CHAT_AUTONOMY=full"),
+		"--mode", "bypassPermissions", "--approve")
+	full.ready()
+	reply, _, cards := full.turn("fake:tool ls -la")
+	if cards != 0 || !strings.Contains(reply, "decision=allow") {
+		t.Fatalf("Full via env: cards=%d reply=%q", cards, reply)
+	}
+	// Standard keeps the card.
+	std := acpFlowStart(t, c, "acp-tier", "acp:copilot", append(base, "COMMANDEM_CHAT_AUTONOMY=standard"),
+		"--mode", "default", "--approve")
+	std.ready()
+	std.send("fake:tool ls -la")
+	std.until("approval card", func(e acpFlowEvent) bool { return e.Event == "confirm" })
+	_, _ = std.in.Write([]byte("{\"interrupt\":true}\n"))
+}
