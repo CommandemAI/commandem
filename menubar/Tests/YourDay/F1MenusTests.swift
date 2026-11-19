@@ -15,7 +15,16 @@ final class F1MenusTests: YourDayTestCase {
 
     func testMenusOpenAndChoicesTakeEffect() throws {
         let app = try YourDayApp(name: "f1-menus")
-        defer { app.quit() }
+        var recorded = false
+        defer {
+            // An XCTAssert failure (continueAfterFailure = false) aborts the test without reaching
+            // the catch below; record it so the runner and the red control see a failed flow.
+            if !recorded {
+                YourDayReport.record(flow: "F1-menus", pass: false, evidence: evidence,
+                                     failure: "an assertion failed; see swift-test.log")
+            }
+            app.quit()
+        }
         do {
             try app.launch()
             try app.perform(.selectProject("soak-alpha"))
@@ -49,8 +58,10 @@ final class F1MenusTests: YourDayTestCase {
             evidence.append("chat tab: Move Right reordered tab ids \(tabsBefore) -> \(afterTab["tabIds"] ?? [])")
 
             app.capture(name: "f1-menus-done")
+            recorded = true
             YourDayReport.record(flow: "F1-menus", pass: true, evidence: evidence)
         } catch {
+            recorded = true
             YourDayReport.record(flow: "F1-menus", pass: false, evidence: evidence, failure: "\(error)")
             throw error
         }
