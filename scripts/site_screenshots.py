@@ -30,6 +30,9 @@ from urllib.parse import unquote, urlsplit
 # token totals; no page linked it). 32-feed (real repo names) and
 # 44-experiments-current (real study ids and spend) are retired the same way.
 SCREENSHOTS = (
+    "cw-overview.png", "cw-overview.webp", "cw-plan.png", "cw-plan.webp",
+    "cw-chat.png", "cw-chat.webp", "cw-bridge.png", "cw-bridge.webp",
+    "cw-review.png", "cw-review.webp",
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
     "01-command-center-current.png", "01-command-center-current.webp",
     "01-overview.png", "01-overview.webp",
