@@ -478,17 +478,19 @@ existing `swift-full` tested-tree memo is recorded only after BOTH cohorts pass.
 `menubar-test` stays a complete-batch alias for existing callers.
 
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
-SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
-if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
+SAME gates the local hooks run, on `macos-latest` -- `go build`, `go vet`,
+`gofmt -l` (fails if any file is unformatted) and the tests through
+`scripts/git-hooks/go-test-capped.sh` (private HOME, as `make test`) -- plus an
+`ubuntu-latest` job that only builds and runs `GOOS=linux go vet ./...`, and `govulncheck ./...`
 and a conservative `golangci-lint` (config in `.golangci.yml`, a curated
 low-noise set that passes on the current tree).
 
 **Trigger posture: PR + manual only, NOT per-push to main (owner decision
 2026-09-05, "make CI more local for now").** On a solo, trunk-based repo that
 pushes to `main` many times a day, a per-push run emailed a failure on every
-commit -- and several tests are macOS-only, so they red on `ubuntu-latest`
-regardless (a real Linux-portability gap in the test suite, not the change
-under test). That is pure noise. So `on:` is `pull_request` + `workflow_dispatch`
+commit. That is pure noise. (The suite exercises macOS-only behavior such as
+the sandbox-exec run capture, so the test job runs on macOS; many tests fail
+on Linux by design, so Linux only builds and vets.) So `on:` is `pull_request` + `workflow_dispatch`
 only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
 (`go test ./...`) hooks are the enforcement for main; server CI stays the
 trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
