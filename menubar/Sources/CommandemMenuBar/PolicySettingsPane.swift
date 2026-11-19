@@ -138,6 +138,13 @@ let policyCatalog: [PolicyCategory] = [
                        .init(pattern: "claude", title: "claude", desc: "Spawn a nested claude — would run OUTSIDE this run's tool denylist (floor-laundering).", hardFloor: true),
                        .init(pattern: "codex", title: "codex", desc: "Spawn a nested codex agent — runs outside this run's wall.", hardFloor: true),
                        .init(pattern: "gemini", title: "gemini", desc: "Spawn a nested gemini agent — runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "agy", title: "agy (Antigravity)", desc: "Spawn a nested agy agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "grok", title: "grok", desc: "Spawn a nested grok agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "goose", title: "goose", desc: "Spawn a nested goose agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "opencode", title: "opencode", desc: "Spawn a nested opencode agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "cursor-agent", title: "cursor-agent", desc: "Spawn a nested cursor-agent agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "copilot", title: "copilot", desc: "Spawn a nested copilot agent. It runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "aider", title: "aider", desc: "Spawn a nested aider agent. It runs outside this run's wall.", hardFloor: true),
                    ]),
 ]
 

@@ -63,6 +63,8 @@ var spawnSeams = map[string]seamStatus{
 		reason: "fixed claude auth status --json argv only, with the credential-free status environment for the observed profile; no project payload or model prompt; output is reduced to a hash of method, plan, billing kind and org plus the plan string"},
 	"cmd/commandem/model.go": {
 		reason: "login status and model listing; no project context"},
+	"cmd/commandem/model_gemini.go": {
+		reason: "Gemini model discovery: initialize and session/new against an empty scratch directory, never a prompt, so no project context or user payload; confined by the macOS sandbox and a Google-only egress proxy, and refused when the sandbox is unavailable"},
 	"internal/setupstate/probe.go": {
 		reason: "bounded profile health only: fixed claude auth status --json or codex login status argv, no project payload or prompt; pure status environments, Gemini configuration read without a provider spawn"},
 }
