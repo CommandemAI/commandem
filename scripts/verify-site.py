@@ -237,9 +237,8 @@ def main():
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
         "local-first orchestration layer for coding agents",
-        "Local-first · provider-neutral · evidence-backed",
-        "Command + proof", "Plan", "Monitor", "Experiments", "Replay",
-        "Profiles + privacy",
+        "One command center for", "Chat", "Plan", "Review",
+        "Works with the agents you already use", "Runs on your Mac",
     ]
     for phrase in required_copy:
         if phrase not in homepage:

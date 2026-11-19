@@ -160,6 +160,8 @@ def feed(root: Path):
 def sitemap(root: Path):
     tree = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
     for route in clean_routes(root):
+        if route == "/gallery":
+            continue  # a redirect to /storefront, not a page to index
         url = ET.SubElement(tree, "url")
         ET.SubElement(url, "loc").text = ORIGIN + route
     return xml_text(tree)

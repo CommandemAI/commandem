@@ -161,12 +161,12 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "10696dfd4a6d7c6fdd99a2dfce7f5bbe43a965b1a607d5df4101c42589185300",
+      "png_sha256": "0c20990170094d4ee37811436a5c86bd87a3c13aa5d249c0225a771af4013a08",
       "pixels": [
-        1701,
-        836
+        1280,
+        800
       ],
-      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen, 1x display capture (1280x800)."
     },
     "cw-chat.png": {
       "source_case": "clickwindow-chat",
@@ -179,12 +179,12 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "deaf9bc0a726d4b00c9b17ae5ebfadd42d634bd156f546ee82245be03b361238",
+      "png_sha256": "bb18492677cc17c5f045c99139e3f8093317f4dc7c4395534ae4110f91a1af7b",
       "pixels": [
-        1701,
-        836
+        1280,
+        800
       ],
-      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen, 1x display capture (1280x800)."
     },
     "cw-overview.png": {
       "source_case": "clickwindow-overview",
@@ -197,12 +197,12 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "a98c81d6f653cb0f1974710736d4c9c002daf4c6a4a89cb437137e3520620cb1",
+      "png_sha256": "107bdb5ef08d59302b78b8a3e3dfa16bf826a34eccab222c77af842b4cc8ae23",
       "pixels": [
-        1701,
-        836
+        1280,
+        800
       ],
-      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen, 1x display capture (1280x800)."
     },
     "cw-plan.png": {
       "source_case": "clickwindow-plan",
@@ -233,12 +233,66 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "f51d7f3380d5fad4ead2742afc81c86e62cfb85d1b4532164981ec50a93b1118",
+      "png_sha256": "683b85bf33084c49ece67f16576e8cfbb56869380a7172dcdeed2106a4e88ec9",
       "pixels": [
-        1701,
-        836
+        1280,
+        800
       ],
-      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen, 1x display capture (1280x800)."
+    },
+    "crop-chat.png": {
+      "source_case": "homepage-crop-chat",
+      "source_file": "native-pixel crop of the 1280x800 cw-chat capture (Harbor example data)",
+      "capture_entrypoint": "ClickWindowCapture harness composite at 1x, cropped without scaling",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "6a9786857f670e9a061748e7cf6e77f2fb6590b45eb9844cf53809e3dc969fec",
+      "pixels": [
+        960,
+        622
+      ],
+      "note": "Homepage feature crop. Fictional Harbor example data, Midnight theme, no cost figures."
+    },
+    "crop-plan-board.png": {
+      "source_case": "homepage-crop-plan-board",
+      "source_file": "native-pixel crop of the 1280x800 cw-plan capture (Harbor example data)",
+      "capture_entrypoint": "ClickWindowCapture harness composite at 1x, cropped without scaling",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "e1075f78ec3f58e84c0c503bdc2a5fbff52a1aaacd6e8f54cbe86c6c13192f17",
+      "pixels": [
+        937,
+        328
+      ],
+      "note": "Homepage feature crop. Fictional Harbor example data, Midnight theme, no cost figures."
+    },
+    "crop-review.png": {
+      "source_case": "homepage-crop-review",
+      "source_file": "native-pixel crop of the 1280x800 cw-review capture (Harbor example data)",
+      "capture_entrypoint": "ClickWindowCapture harness composite at 1x, cropped without scaling",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "53b996118454731d7484fb9790071a6969594e7396543281ae1b9b0167170a29",
+      "pixels": [
+        580,
+        184
+      ],
+      "note": "Homepage feature crop. Fictional Harbor example data, Midnight theme, no cost figures."
     }
   }
 }

@@ -25,19 +25,30 @@
  * and must match the no-JS <img> in index.html.
  */
 window.COMMANDEM_CLICKWINDOW = {
-  stage: { width: 1701, height: 836 },
-  caption: "Example data in every screenshot, with cost figures hidden. This is a set of screenshots, not a live app.",
+  stage: { width: 1280, height: 800 },
+  caption: "Example data. Screenshots, not a live app.",
   screens: [
+    { id: "chat", label: "Chat",
+      alt: "Chat: the Commandem window on a project chat with example messages and a check result.",
+      src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1280, height: 800,
+      hotspots: [
+        { target: "chat", label: "Chat", x: 34.84, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "overview", label: "Overview", x: 38.13, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "plan", label: "Plan", x: 41.25, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 }
+      ] },
     { id: "overview", label: "Overview",
       alt: "Overview: the Commandem window on a project Overview with Missions and checks, using example data.",
-      src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1701, height: 836,
+      src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1280, height: 800,
       hotspots: [
-        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
+        { target: "chat", label: "Chat", x: 34.84, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "overview", label: "Overview", x: 38.13, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "plan", label: "Plan", x: 41.25, y: 5.37, w: 2.81, h: 3.75 },
+        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 }
       ] },
     { id: "plan", label: "Plan",
       alt: "Plan: the Commandem window on the roadmap board, with example Missions grouped by Now, Next, Later and Done.",
@@ -50,34 +61,23 @@ window.COMMANDEM_CLICKWINDOW = {
         { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
         { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
       ] },
-    { id: "chat", label: "Chat",
-      alt: "Chat: the Commandem window on a project chat with example messages and a check result.",
-      src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1701, height: 836,
-      hotspots: [
-        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
-      ] },
     { id: "bridge", label: "Bridge",
       alt: "Bridge: the Commandem window showing example running work, a waiting approval and a squadron.",
-      src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1701, height: 836,
+      src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1280, height: 800,
       hotspots: [
-        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "overview", label: "Harbor Desk", x: 0.65, y: 16.39, w: 17.40, h: 4.78 }
+        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "overview", label: "Harbor Desk", x: 0.86, y: 17.13, w: 23.13, h: 5.00 }
       ] },
     { id: "review", label: "Review",
       alt: "Review: the Commandem window showing two example runs to decide, with Diff, Merge, Reject and Debrief actions.",
-      src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1701, height: 836,
+      src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1280, height: 800,
       hotspots: [
-        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "overview", label: "Harbor Desk", x: 0.65, y: 16.39, w: 17.40, h: 4.78 }
+        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 },
+        { target: "overview", label: "Harbor Desk", x: 0.86, y: 17.13, w: 23.13, h: 5.00 }
       ] }
   ]
 };
