@@ -1900,6 +1900,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-18 privacy sweep (orchestration/beta-privacy-sweep.md): 6 blockers. Personal email in 4 commits incl. root 813e2207c (rewrite would touch all 8571 commits); surname in 74 commits and 9 tree files; release_public.py identity gate FAILS on HEAD (10 files), so the earlier 'clear identity-gate findings' done mark was wrong; commandem.toml 4.6 MB private prose; research jsonl and capstone scripts tracked; key rotation is the owner's. Recommended path: fresh-history export via release_public.py --stage."
     at = "2026-11-18T16:59:13Z"
 
+  [[mission.comment]]
+    text = "2026-11-18 owner: teammate (a tester) agrees to publishing the joint MIDS capstone research in the public monorepo. JOINT material (scripts/capstone, capstone results, phase-2 roadmap, IB and SWE-bench write-ups) moves to clean-then-ship; VAKRA data and real-repo gate material stay private (license and private-repo content). Also: the GOOGLE_AI_STUDIO_API_KEY rotation task (added 2026-07-25, no recorded reason) has no leak evidence: privacy sweep found only the variable name, no value in history."
+    at = "2026-11-19T03:37:41Z"
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"
