@@ -289,3 +289,30 @@ func TestGatherProjectVerifiedRunNotMislabeled(t *testing.T) {
 		t.Errorf("verified receipt: significance=%q, want %q", row.Significance, SignificanceFeature)
 	}
 }
+
+// A small live receipts file with older runs in an archive segment (the shape
+// left by the 2026-11-12 rollover) must still show the archived runs, and a
+// corrupt archive must be skipped without being modified.
+func TestGatherProjectIncludesArchivedReceipts(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", state)
+	line := func(ts string) string {
+		return `{"project":"target","kind":"autopilot","reason":"done","finished_at":"` + ts + `"}` + "\n"
+	}
+	write := func(name, s string) {
+		if err := os.WriteFile(filepath.Join(state, name), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("receipts.jsonl", line("2026-11-12T10:00:00Z"))
+	write("receipts.jsonl.archive-20261112T121901.974854000-1", line("2026-11-01T10:00:00Z")+line("2026-11-02T10:00:00Z"))
+	write("receipts.jsonl.archive-20261101T000000.000000000-2", "garbage\n{nope\n")
+	rows, err := GatherProject(t.Context(), registry.ProjectConfig{Name: "target", WorkingDir: t.TempDir()}, 20)
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("want live plus 2 archived rows: count=%d error=%v", len(rows), err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(state, "receipts.jsonl.archive-20261101T000000.000000000-2")); string(b) != "garbage\n{nope\n" {
+		t.Fatal("corrupt archive modified")
+	}
+}

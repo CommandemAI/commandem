@@ -449,3 +449,18 @@ profile, per-view eval counts, remount tallies) held up, while everything
 timing-derived did not.
 
 
+
+## Debug-build signing and the Screen Recording grant
+
+`make live-snapshots` (and the your-day harness) sign the debug binary through
+`scripts/sign-debug.sh`, which uses the Developer ID Application identity when
+the keychain has one (selection order in `menubar/signing-identity.sh`), prints
+the authority it got, and exits non-zero if a Developer ID was available but not
+used. `scripts/sign-debug-test.sh` checks that, including a control that forces
+ad-hoc and must be refused. `package-app.sh` and the installed app are
+unchanged.
+
+One-time owner step: after the first signed debug run, grant Screen Recording to
+`CommandemMenuBar` (identifier `com.scarcrux.commandem.menubar.debug`) in
+System Settings > Privacy & Security > Screen & System Audio Recording. The
+grant then persists across rebuilds. Never Accessibility.
