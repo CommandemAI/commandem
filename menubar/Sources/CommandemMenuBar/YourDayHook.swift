@@ -218,3 +218,15 @@ enum YourDayHook {
     }
 }
 #endif
+
+#if !DEBUG
+/// Release builds compile the your-day harness out. This inert stub keeps the
+/// few production call sites (CommandemWindow's yourDay: command guard,
+/// LiveSnapshot's start hook) compiling; `enabled` is always false, so none of
+/// them can run.
+enum YourDayHook {
+    nonisolated static let enabled: Bool = false
+    static func noteApprovalCard(project: String, tool: String, preview: String, floor: Bool) {}
+    @MainActor static func start(model: CommandemModel) {}
+}
+#endif

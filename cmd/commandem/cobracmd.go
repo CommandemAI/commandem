@@ -122,6 +122,7 @@ func newRootCmd() *cobra.Command {
 			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
 			fs.Bool("path", false, "Print the plugins directory path and exit.")
 			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
+			fs.Bool("featured", false, "With list/search: only the featured plugins.")
 			fs.String("submitter", "", "With publish: your name/handle for provenance.")
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
 			fs.Bool("app-confirmed", false, "With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it.")
@@ -1718,6 +1719,7 @@ func subcommands() []*cobra.Command {
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
+				fs.Bool("execution", false, "Also run each controlled check once against the real checkout (runs the real command) and report missing inputs.")
 			}, cmdGate),
 		leafCobra("metrics",
 			"Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
