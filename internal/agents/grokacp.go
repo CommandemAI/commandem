@@ -5,12 +5,11 @@ package agents
 // adapter (prior comments on the Mission, plus
 // orchestration/evidence/new-agents-grok-meta-20261028/ASSESSMENT.md) into
 // LookupTurnAgent so `chat --agent grok --approve` and `open --agent grok`
-// can reach it. It is deliberately the narrowest reachable surface: default
-// permission mode only, a watching human required for every turn, no fork/
-// effort or active steering -- grokACPAdmission below refuses those options
-// before a process is even spawned. A real native live-permission round trip
-// (allow one tool call, deny another, confirm the filesystem effect both
-// ways against the REAL grok binary with a signed-in account) has NOT been
+// can reach it. Default and Full both require a watching client. The latter
+// permits classified local commands through the ACP gate. Fork, effort, and
+// active steering are refused before a process is spawned. A real native
+// live-permission round trip (allow one tool call, deny another, confirm the
+// filesystem effect both ways against a signed-in Grok session) has NOT been
 // run; every claim here is bounded by the fake-ACP-peer fixture
 // (grokacp_test.go) and a credential-free `initialize`-only probe, not a
 // live session. Treat "Grok Build" as experimental until that separately
@@ -43,7 +42,8 @@ func grokACPAdmission(opts ChatOpts) error {
 	if opts.Incognito || (opts.PrivacyMode != "" && opts.PrivacyMode != "standard") {
 		return fmt.Errorf("Grok Build private retention is not qualified; this adapter supports standard privacy only")
 	}
-	if (opts.Mode != "" && opts.Mode != "default") || opts.Autonomy != AutonomyStandard || opts.AllowElevated || opts.AllowOverride {
+	standard := (opts.Mode == "" || opts.Mode == "default") && opts.Autonomy == AutonomyStandard
+	if (!standard && !codexFullAuto(opts)) || opts.AllowElevated || opts.AllowOverride {
 		return fmt.Errorf("Grok Build permission overrides are not qualified")
 	}
 	if opts.Effort != "" {
