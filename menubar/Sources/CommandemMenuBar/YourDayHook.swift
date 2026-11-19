@@ -168,12 +168,13 @@ enum YourDayHook {
         // only the final launch step is the harness's, which exits so
         // YourDayApp can start the next process.
         register("relaunchPlanned") { _, _ in
-            AppUpdateWatch.relaunchForUpdate { NSApp.terminate(nil) }
+            AppUpdateWatch.relaunchForUpdate { ChatTrace.note("RELAUNCH-STEP terminate-called"); NSApp.terminate(nil) }
             // With a turn running the app asks the owner to confirm the stop; the harness answers as the owner
             // would (the second button, "Relaunch"), through the alert's own button.
             @MainActor func accept(_ tries: Int) {
                 #if DEBUG
                 if let alert = AppUpdateWatch.activeRelaunchConfirmationForTesting, alert.buttons.count > 1 {
+                    ChatTrace.note("RELAUNCH-STEP confirmation-accepted")
                     alert.buttons[1].performClick(nil)
                     return
                 }
