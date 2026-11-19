@@ -10,7 +10,7 @@ import (
 // socketPeerPID returns the pid of the process on the other end of a Unix
 // socket (Darwin LOCAL_PEERPID), or 0 when it cannot be determined.
 func socketPeerPID(conn net.Conn) int {
-	uc, ok := conn.(*net.UnixConn)
+	uc, ok := conn.(syscall.Conn)
 	if !ok {
 		return 0
 	}
