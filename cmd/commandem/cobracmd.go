@@ -116,10 +116,10 @@ func newRootCmd() *cobra.Command {
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 	// Plugin management.
-	root.AddCommand(leafCobra("plugins [search|show|install|remove|publish|init|verify] ...",
+	root.AddCommand(leafCobra("plugins [search|show|official|install|remove|publish|init|verify] ...",
 		"List installed plugins, or browse/install/publish community plugins via a registry.",
 		func(fs *pflag.FlagSet) {
-			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
+			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show/official).")
 			fs.Bool("path", false, "Print the plugins directory path and exit.")
 			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
 			fs.Bool("featured", false, "With list/search: only the featured plugins.")

@@ -2308,7 +2308,7 @@ Pair a phone with the web surface: print a QR + one-time code that mints a per-d
 | `--url` | The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375). |
 | `--web` | Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it. |
 
-### `commandem plugins [search|show|install|remove|publish|init|verify] ...`
+### `commandem plugins [search|show|official|install|remove|publish|init|verify] ...`
 
 List installed plugins, or browse/install/publish community plugins via a registry.
 
@@ -2318,7 +2318,7 @@ List installed plugins, or browse/install/publish community plugins via a regist
 | `--app-confirmed` | With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it. |
 | `--expect-sha` | With install: pin the reviewed sha256 (refuse a different build). |
 | `--featured` | With list/search: only the featured plugins. |
-| `--json` | Emit machine-readable JSON (list/search/show). |
+| `--json` | Emit machine-readable JSON (list/search/show/official). |
 | `--path` | Print the plugins directory path and exit. |
 | `--registry` | Registry base URL (or COMMANDEM_RECIPE_REGISTRY). |
 | `--submitter` | With publish: your name/handle for provenance. |
