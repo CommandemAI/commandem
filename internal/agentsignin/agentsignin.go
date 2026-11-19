@@ -17,7 +17,10 @@
 // vendor's own interactive login and/or reports a real non-secret status.
 package agentsignin
 
-import "strings"
+import (
+	"os/exec"
+	"strings"
+)
 
 type Level string
 
@@ -68,15 +71,23 @@ var claims = map[string]Claim{
 		AccountCheck: Degraded, AccountCheckDetail: "EXPERIMENTAL: `muse usage --json` runs no model turn. Signed out it exits 1 with \"not logged in\" (verified); signed in, exit 0 with a JSON object is read as signed in, body discarded (output shape unverified). Anything else is unknown.",
 	},
 	"copilot": {
-		SignIn: Unavailable, SignInDetail: "Not installed on this machine; unverified firsthand. GitHub Copilot CLI documents its own `gh auth login`-style flow, but commandem wires no sign-in for it yet.",
-		AccountCheck: Unavailable, AccountCheckDetail: "Not installed on this machine; unverified firsthand. Commandem wires no status check for it.",
+		SignIn: Supported, SignInDetail: "`copilot login` (OAuth in the browser, or a device code over SSH); wired via model --agent copilot --sign-in. Verified against the installed copilot 1.0.109 --help; the login itself has not been completed by Commandem.",
+		AccountCheck: Unavailable, AccountCheckDetail: "Copilot CLI has no status or whoami command (verified against 1.0.109 --help), so Commandem shows \"sign-in not verified\" rather than guess; the credential store is never read.",
+	},
+	"opencode": {
+		SignIn: Supported, SignInDetail: "`opencode auth login` (pick a provider, then its own flow); wired via model --agent opencode --sign-in. From OpenCode's documentation; no OpenCode binary was available to verify against.",
+		AccountCheck: Unavailable, AccountCheckDetail: "`opencode auth list` shows stored credentials but its output is not verified here, so Commandem shows \"sign-in not verified\"; the credential file is never read.",
+	},
+	"cursor": {
+		SignIn: Supported, SignInDetail: "`cursor-agent login` (browser sign-in); wired via model --agent cursor --sign-in. From Cursor's documentation; no cursor-agent binary was available to verify against.",
+		AccountCheck: Unavailable, AccountCheckDetail: "cursor-agent documents a `status` command but its output is not verified here, so Commandem shows \"sign-in not verified\".",
 	},
 	"aider": {
-		SignIn: Unavailable, SignInDetail: "Not installed on this machine; unverified firsthand. Aider documents provider API keys via env vars/flags/config file rather than a single vendor OAuth login, so there is no one \"sign-in\" command to wire.",
-		AccountCheck: Unavailable, AccountCheckDetail: "Not installed on this machine; unverified firsthand. No single account identity exists to check (it depends on whichever provider key is configured).",
+		SignIn: Unavailable, SignInDetail: "Aider documents provider API keys via env vars/flags/config file rather than a single vendor OAuth login, so there is no one \"sign-in\" command to wire.",
+		AccountCheck: Unavailable, AccountCheckDetail: "No single account identity exists to check (it depends on whichever provider key is configured).",
 	},
 	"goose": {
-		SignIn: Unavailable, SignInDetail: "Installed (1.51.0) and verified via --help: `goose configure` is an interactive MULTI-PROVIDER key/endpoint wizard (any backend, including a free local ollama server with no credential at all), not a single vendor login. Commandem wires no flow for it: there is no one identity a --sign-in button would establish.",
+		SignIn: Degraded, SignInDetail: "`goose configure` (verified against goose 1.51.0 --help) is an interactive MULTI-PROVIDER key/endpoint wizard, not a single vendor login: any backend, including a free local ollama server with no credential at all. Commandem only opens it in Terminal (model --agent goose --sign-in); there is no one identity it establishes.",
 		AccountCheck: Unavailable, AccountCheckDetail: "`goose info --check` exists (\"Test provider connection and show status\") but actually calls the CONFIGURED provider, which can be a paid backend -- running it to build a status check would risk real spend, so it is deliberately not wired.",
 	},
 	"local": {
@@ -112,4 +123,30 @@ func For(agent string) (Claim, bool) {
 	}
 	c, ok := claims[key]
 	return c, ok
+}
+
+// binaries maps an audited agent to the executable name its sign-in and chat
+// need on PATH (cursor's routing id differs from its binary).
+var binaries = map[string]string{
+	"copilot":  "copilot",
+	"opencode": "opencode",
+	"cursor":   "cursor-agent",
+	"goose":    "goose",
+	"aider":    "aider",
+}
+
+// lookPath is a seam for tests; production resolves on the real PATH.
+var lookPath = exec.LookPath
+
+// Installed reports whether the agent's executable resolves on PATH right now
+// and where. It is a live check, never a written note: a claim detail must not
+// say "not installed" because that goes stale the day the owner installs it.
+// ok is false for an agent this package has no binary name for.
+func Installed(agent string) (path string, installed, ok bool) {
+	bin, ok := binaries[strings.ToLower(strings.TrimSpace(agent))]
+	if !ok {
+		return "", false, false
+	}
+	p, err := lookPath(bin)
+	return p, err == nil, true
 }
