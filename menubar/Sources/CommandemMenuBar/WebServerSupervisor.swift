@@ -98,10 +98,53 @@ enum WebBoundURL {
     }
 
     /// The hostname-only fallback URL (no tailscale probe), used when
-    /// `pair --show-url` is unavailable.
-    static func fallback(port: Int = defaultPort) -> String {
-        derive(tailscaleDNSName: nil,
-               hostname: ProcessInfo.processInfo.hostName, port: port)
+    /// `pair --show-url` is unavailable. NEVER blocks: ProcessInfo.hostName
+    /// is a blocking DNS/mDNS lookup (convicted: a 494 s launch freeze, main
+    /// thread in -[NSHost blockingResolveUntil:]). The name is resolved once
+    /// off the main thread; until it lands this returns a localhost URL.
+    static func fallback(port: Int = defaultPort,
+                         cache: LocalHostNameCache = .shared) -> String {
+        // Unresolved: plain localhost (derive would append ".local" to it).
+        guard let name = cache.currentName() else { return "http://localhost:\(port)" }
+        return derive(tailscaleDNSName: nil, hostname: name, port: port)
+    }
+}
+
+/// Resolve-once, off-main cache for the machine's host name. `currentName()`
+/// is a lock-protected read that starts the background resolve on first use
+/// and returns nil until it finishes.
+final class LocalHostNameCache: @unchecked Sendable {
+    static let shared = LocalHostNameCache(provider: LocalHostNameCache.systemName)
+
+    private let provider: @Sendable () -> String
+    private let lock = NSLock()
+    private var name: String?
+    private var started = false
+
+    init(provider: @escaping @Sendable () -> String) { self.provider = provider }
+
+    /// gethostname(2) reads the kernel's value; it does no DNS.
+    static let systemName: @Sendable () -> String = {
+        var buf = [CChar](repeating: 0, count: 256)
+        guard gethostname(&buf, buf.count - 1) == 0 else { return "" }
+        return String(cString: buf)
+    }
+
+    func currentName() -> String? {
+        lock.lock()
+        let cached = name
+        let shouldStart = !started
+        started = true
+        lock.unlock()
+        if shouldStart {
+            DispatchQueue.global(qos: .utility).async { [self] in
+                let resolved = provider().trimmingCharacters(in: .whitespaces)
+                lock.lock()
+                name = resolved.isEmpty ? nil : resolved
+                lock.unlock()
+            }
+        }
+        return cached
     }
 }
 
