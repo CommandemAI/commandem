@@ -598,6 +598,8 @@ func interruptPeerWrite(ctx context.Context, stdin io.WriteCloser) func() {
 	})
 }
 
+const ownedPeerStopGrace = 750 * time.Millisecond
+
 // An interrupted prompt may still send updates while it stops. Discard
 // those updates and keep the peer only on the matching terminal response.
 func acpStopAcknowledged(ctx context.Context, incoming <-chan acpRPC, id []byte, deadline time.Time) bool {
@@ -754,7 +756,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			stopWrite()
 			cancel := map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]string{"sessionId": sid}}
 			pipe, deadlineOK := peer.stdin.(interface{ SetWriteDeadline(time.Time) error })
-			deadline := time.Now().Add(750 * time.Millisecond)
+			deadline := time.Now().Add(ownedPeerStopGrace)
 			if owner == nil || deadlineOK && pipe.SetWriteDeadline(deadline) == nil {
 				if err := enc.Encode(cancel); err != nil {
 					return sid, ctx.Err()

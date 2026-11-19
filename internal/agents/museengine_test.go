@@ -25,6 +25,7 @@ type museRun struct {
 
 type museRunSpec struct {
 	chatInput string
+	ownedStop bool
 	scenario  string
 	opts      func(*ChatOpts)
 	resume    string
@@ -151,6 +152,29 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 			}
 			events = append(events, event)
 		}
+	} else if spec.ownedStop {
+		owner := &musePeerOwner{ctx: ctx}
+		defer owner.close()
+		opts.musePeerOwner = owner
+		turn, stop := context.WithCancel(ctx)
+		defer stop()
+		sid, runErr = runMuseApprovalTurn(turn, opts, "", "first turn", func(e ChatEvent) {
+			if e.Event == "delta" {
+				stop()
+			}
+		})
+		if !errors.Is(runErr, context.Canceled) {
+			t.Fatalf("first turn did not end as cancelled: %v", runErr)
+		}
+		if (owner.peer != nil) != (spec.scenario == "stop-ack") {
+			t.Fatalf("peer retained=%t for %s", owner.peer != nil, spec.scenario)
+		}
+		if owner.peer != nil {
+			sid, runErr = runMuseApprovalTurn(ctx, opts, sid, "second turn", func(e ChatEvent) {
+				events = append(events, e)
+			})
+		}
+		owner.close()
 	} else {
 		sid, runErr = runMuseApprovalTurn(ctx, opts, spec.resume, "synthetic prompt", func(e ChatEvent) {
 			events = append(events, e)
@@ -223,6 +247,21 @@ func TestMuseEphemeralPeerDisclosesFreshSessionOnRelaunch(t *testing.T) {
 	if run.err != nil || run.sid == "" || run.sid == saved || methods["session/resume"] != 0 ||
 		methods["session/start"] != 1 || !strings.Contains(run.notices(), "Starting a new conversation") {
 		t.Fatalf("ephemeral resume = %q, methods=%v, notice=%q, err=%v", run.sid, methods, run.notices(), run.err)
+	}
+}
+
+func TestMuseStopRetainsOnlyTerminallyAcknowledgedPeer(t *testing.T) {
+	for _, scenario := range []string{"stop-ack", "stop-no-ack"} {
+		t.Run(scenario, func(t *testing.T) {
+			run := runMuseFixture(t, museRunSpec{scenario: scenario, ownedStop: true})
+			methods := run.methods()
+			if methods["initialize"] != 1 || methods["turn/interrupt"] != 1 {
+				t.Fatalf("unexpected Stop methods: %v", methods)
+			}
+			if scenario == "stop-ack" && (run.err != nil || run.count("result") != 1 || methods["turn/start"] != 2) {
+				t.Fatalf("second turn after Stop failed: %v, methods=%v", run.err, methods)
+			}
+		})
 	}
 }
 
