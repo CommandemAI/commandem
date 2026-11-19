@@ -1345,10 +1345,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports state-profile metadata only.",
+		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending).")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
@@ -2196,7 +2196,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("sign-in", false, "With --agent claude|codex|antigravity|grok: open native interactive sign-in in Terminal (grok is EXPERIMENTAL).")
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
-				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
+				fs.String("agent", "", "List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages.")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
