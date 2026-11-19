@@ -9,8 +9,9 @@ import (
 // Recognized commands are checked by name; dynamic/unsupported execution asks
 // once, including Full access. It never evaluates expansions or executes code.
 type antigravityShellAnalysis struct {
-	Commands  [][]string
-	Uncertain bool
+	Commands     [][]string
+	HomeCommands []string
+	Uncertain    bool
 }
 
 func antigravityAnalyzeShell(command string) antigravityShellAnalysis {
@@ -30,10 +31,14 @@ func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShe
 			out.Commands = append(out.Commands, redirects)
 			continue
 		}
-		if !antigravityPlainCommand(words[0]) {
+		homePath := antigravityHomeCommand(words[0])
+		if !homePath && !antigravityPlainCommand(words[0]) {
 			out.Uncertain = true
 		}
 		words[0] = filepath.Base(words[0])
+		if homePath {
+			out.HomeCommands = append(out.HomeCommands, strings.Join(words, " "))
+		}
 		switch words[0] {
 		case "sh", "bash", "zsh":
 			if depth >= 1 {
@@ -58,6 +63,7 @@ func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShe
 				inner.Commands = append(inner.Commands, append(words, redirects...))
 			}
 			out.Commands = append(out.Commands, inner.Commands...)
+			out.HomeCommands = append(out.HomeCommands, inner.HomeCommands...)
 			out.Uncertain = out.Uncertain || inner.Uncertain
 		case "eval", "source", ".", "xargs", "pushd", "popd", "if", "for", "while", "case", "function":
 			out.Uncertain = true
@@ -230,7 +236,7 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 			if c == quote {
 				quote = 0
 			} else {
-				if c == '$' || c == '`' {
+				if (c == '$' || c == '`') && !(len(words) == 0 && word.Len() == 0 && strings.HasPrefix(s[i:], "$HOME/")) {
 					uncertain = true
 				}
 				word.WriteByte(c)
@@ -305,6 +311,17 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 
 // These checks recognize a bounded lexical shape, not the behavior of an
 // executable, script, alias or function that happens to have this name.
+// antigravityHomeCommand recognizes tilde paths and quoted HOME paths.
+// Unquoted variable expansion still receives the tokenizer's uncertainty flag.
+func antigravityHomeCommand(word string) bool {
+	for _, prefix := range []string{"~/", "$HOME/"} {
+		if tail, ok := strings.CutPrefix(word, prefix); ok {
+			return antigravityPlainCommand(tail)
+		}
+	}
+	return false
+}
+
 func antigravityPlainCommand(word string) bool {
 	if word == "" {
 		return false
