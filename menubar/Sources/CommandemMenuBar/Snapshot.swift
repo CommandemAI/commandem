@@ -178,6 +178,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         if WindowReuseNativeProbe.requested { return .terminateNow }
 #endif
         let env = ProcessInfo.processInfo
+        ChatTrace.note("RELAUNCH-STEP should-terminate-entered")
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
             return .terminateNow

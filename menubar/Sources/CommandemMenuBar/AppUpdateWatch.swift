@@ -440,11 +440,14 @@ enum AppUpdateWatch {
         // CommandemChat.detachForRelaunchIfTransportCapable's doc comment for
         // why this is the one caller that opts in, and docs/design-chat-
         // survive-app-recovery.md's "Swift follow-up" item 7 for the trigger.
+        ChatTrace.note("RELAUNCH-STEP stopping-chats requester=\(requester.rawValue)")
         ChatRegistry.shared.stopAllForQuit(boundSeconds: relaunchWaitSeconds,
                                            forRelaunch: true,
-                                           onWaiting: { progress.waitingChats = $0 }) {
+                                           onWaiting: { progress.waitingChats = $0; ChatTrace.note("RELAUNCH-STEP waiting-for-chats n=\($0)") }) {
             progress.waitingChats = 0
+            ChatTrace.note("RELAUNCH-STEP chats-stopped")
             RunLoop.main.perform(inModes: [.common]) {
+                ChatTrace.note("RELAUNCH-STEP launch-called")
                 if !(launch ?? effects.launch)() {
                     progress.inProgress = false
                     relaunchAdmissionGranted = false
