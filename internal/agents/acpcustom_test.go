@@ -28,6 +28,7 @@ func TestCustomACPFixture(t *testing.T) {
 	enc := json.NewEncoder(os.Stdout)
 	dec := json.NewDecoder(os.Stdin)
 	var promptID json.RawMessage
+	prompts := 0
 	for {
 		var msg acpRPC
 		if dec.Decode(&msg) != nil {
@@ -46,17 +47,30 @@ func TestCustomACPFixture(t *testing.T) {
 		}
 		switch msg.Method {
 		case "initialize":
-			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
 			response(msg.ID, map[string]any{"sessionId": "custom-owned"})
 		case "session/load":
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == "1" {
+				os.Exit(7)
+			}
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			if expectResume != "" && p.SessionID != expectResume {
 				os.Exit(6)
 			}
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_REPLAY") == "1" {
+				update("different-session", map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]string{"type": "text", "text": "foreign"}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "user_message_chunk", "timestamp": "2026-11-17T12:00:00Z", "content": map[string]string{"type": "text", "text": "saved question"}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "answer", "content": map[string]string{"type": "text", "text": "saved "}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "answer", "content": map[string]string{"type": "text", "text": "answer"}})
+			}
 			response(msg.ID, map[string]any{})
 		case "session/prompt":
+			prompts++
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_ONE_PEER") == "1" && strings.Contains(string(msg.Params), "second turn") && prompts != 2 {
+				os.Exit(8)
+			}
 			promptID = append(json.RawMessage(nil), msg.ID...)
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
@@ -270,6 +284,78 @@ func TestCustomACPResumeByID(t *testing.T) {
 	second, err := runCustomACPTurn(ctx, profile, opts, first, "continue", func(ChatEvent) {})
 	if err != nil || second != first {
 		t.Fatalf("resumed turn: sid=%q err=%v (want %q)", second, err, first)
+	}
+}
+
+func TestCustomACPDisclosesFreshSessionWithoutLoadCapability(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), Unattended: true}
+	var notice bool
+	sid, err := runCustomACPTurn(ctx, profile, opts, "saved-old", "continue", func(event ChatEvent) {
+		if event.Event == "notice" && strings.Contains(event.Text, "cannot resume the saved session") {
+			notice = true
+		}
+	})
+	if sid != "custom-owned" || err != nil || !notice {
+		t.Fatalf("resume fallback = %q, %v, notice=%t; want a disclosed fresh session", sid, err, notice)
+	}
+}
+
+func TestCustomACPSecondTurnKeepsPeerWithoutLoadCapability(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+	t.Setenv("COMMANDEM_CUSTOM_ACP_ONE_PEER", "1")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir()}
+	var output strings.Builder
+	if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts,
+		strings.NewReader("{\"text\":\"first turn\"}\n{\"text\":\"second turn\"}\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	results := 0
+	for _, line := range strings.Split(output.String(), "\n") {
+		var event ChatEvent
+		if json.Unmarshal([]byte(line), &event) == nil && event.Event == "result" && event.Session == "custom-owned" {
+			results++
+		}
+	}
+	if results != 2 {
+		t.Fatalf("got %d completed turns on the same ACP peer, want 2", results)
+	}
+}
+
+func TestCustomACPReplaysSavedMessagesBeforeReady(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_REPLAY", "1")
+	t.Setenv("COMMANDEM_CUSTOM_ACP_EXPECT_RESUME", "custom-owned")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), ResumeID: "custom-owned"}
+	var output strings.Builder
+	if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts, strings.NewReader(""), &output); err != nil {
+		t.Fatal(err)
+	}
+	var history []ChatEvent
+	for _, line := range strings.Split(output.String(), "\n") {
+		var event ChatEvent
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		if event.Event == "ready" {
+			break
+		}
+		if event.Event == "message" && event.Historical {
+			history = append(history, event)
+		}
+	}
+	if len(history) != 2 || history[0].Role != "user" || history[0].Text != "saved question" ||
+		history[0].Ts != "2026-11-17T12:00:00Z" || history[1].Role != "assistant" ||
+		history[1].Text != "saved answer" || history[1].Ts != "" {
+		t.Fatalf("unexpected pre-ready history: %+v", history)
 	}
 }
 

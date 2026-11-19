@@ -72,6 +72,9 @@ type acpConfig struct {
 	// validateInitialize optionally admits a provider contract before creating a session.
 	// nil preserves the existing Gemini/custom ACP negotiation.
 	validateInitialize func(json.RawMessage) error
+	// requireLoadCapability enforces ACP capability negotiation for generic
+	// peers. Built-in adapters can retain separately qualified contracts.
+	requireLoadCapability bool
 }
 
 func (c acpConfig) requestError(method, message string) error {
@@ -343,50 +346,64 @@ func acpResultText(call acpToolCall) string {
 // uses for unattended runs. Grants/policy still resolve first exactly as in
 // the interactive path, so a standing allowance still auto-allows without a
 // human either way.
-func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
-	sid = resume
-	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
-		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+// acpPeerOwner belongs to the chat proxy. Turns are serialized by its owner
+// loop, which waits for the active turn before releasing the process.
+type acpPeerOwner struct {
+	ctx  context.Context
+	peer *acpPeer
+}
+
+func (o *acpPeerOwner) close() {
+	if o.peer != nil {
+		o.peer.close()
+		o.peer = nil
 	}
+}
+
+type acpPeer struct {
+	enc      *json.Encoder
+	stdin    io.WriteCloser
+	incoming <-chan acpRPC
+	readErr  <-chan error
+	stderr   *codexStderr
+	close    func()
+	sid      string
+	nextID   int
+}
+
+func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts) (*acpPeer, error) {
 	cmd, closeProxy, err := cfg.buildCommand(ctx, opts)
 	if err != nil {
-		return sid, err
+		return nil, err
 	}
-	defer closeProxy()
+	started := false
+	defer func() {
+		if !started {
+			closeProxy()
+		}
+	}()
 	reapProcessGroup(cmd)
-	var stderr codexStderr
-	cmd.Stderr = &stderr
+	stderr := &codexStderr{}
+	cmd.Stderr = stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return sid, err
+		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return sid, err
+		_ = stdin.Close()
+		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return sid, err
-	}
-	defer func() {
 		_ = stdin.Close()
-		_ = cmd.Cancel()
 		_ = stdout.Close()
-		_ = cmd.Wait()
-		if retErr != nil && len(stderr.data) > 0 {
-			text := string(stderr.snapshot())
-			if cfg.cleanStderr != nil {
-				text = cfg.cleanStderr(text)
-			}
-			if text = oneLineTrunc(text, 500); text != "" {
-				retErr = fmt.Errorf("%w (%s)", retErr, text)
-			}
-		}
-	}()
+		return nil, err
+	}
+	started = true
 
 	incoming := make(chan acpRPC, 16)
 	readErr := make(chan error, 1)
 	readCtx, stop := context.WithCancel(ctx)
-	defer stop()
 	go func() {
 		readFailure := error(io.EOF)
 		defer func() { readErr <- readFailure; close(incoming) }()
@@ -408,13 +425,27 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			readFailure = err
 		}
 	}()
+	return &acpPeer{
+		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr, stderr: stderr,
+		close: func() {
+			stop()
+			_ = stdin.Close()
+			_ = cmd.Cancel()
+			_ = stdout.Close()
+			_ = cmd.Wait()
+			closeProxy()
+		},
+	}, nil
+}
 
-	enc := json.NewEncoder(stdin)
+// initializeACPSession is shared by prompt startup and pre-ready display
+// replay. The latter never sends a prompt or answers a tool request.
+func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opts ChatOpts, sid string, replay bool, emit func(ChatEvent)) (string, error) {
+	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
 	var backlog []acpRPC
-	nextID := 0
 	request := func(method string, params any) (json.RawMessage, error) {
-		nextID++
-		id := fmt.Sprintf("commandem-%d", nextID)
+		peer.nextID++
+		id := fmt.Sprintf("commandem-%d", peer.nextID)
 		encodedID, _ := json.Marshal(id)
 		if err := enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
 			return nil, err
@@ -462,7 +493,10 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		return sid, err
 	}
 	var initialized struct {
-		ProtocolVersion int `json:"protocolVersion"`
+		ProtocolVersion   int `json:"protocolVersion"`
+		AgentCapabilities struct {
+			LoadSession bool `json:"loadSession"`
+		} `json:"agentCapabilities"`
 	}
 	if json.Unmarshal(result, &initialized) != nil || initialized.ProtocolVersion != 1 {
 		return sid, fmt.Errorf("%s ACP negotiated an unsupported protocol version", cfg.display)
@@ -474,8 +508,13 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		}
 	}
 
+	backlog = nil // Only session/load updates can produce history.
 	sessionMethod := "session/new"
 	sessionParams := map[string]any{"cwd": opts.WorkingDir, "mcpServers": []any{}}
+	if sid != "" && cfg.requireLoadCapability && !initialized.AgentCapabilities.LoadSession {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " cannot resume the saved session. Starting a new conversation."})
+		sid = ""
+	}
 	if sid != "" {
 		sessionMethod = "session/load"
 		sessionParams["sessionId"] = sid
@@ -498,15 +537,135 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		}
 		sid = opened.SessionID
 	}
-	// session/load streams provider history before its response. Commandem
-	// already replayed the same bounded history before ready, so discard
-	// those initialization notifications rather than duplicating the
-	// transcript.
-	backlog = nil
+	peer.sid = sid
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if replay && sessionMethod == "session/load" {
+		emitACPReplay(backlog, sid, emit)
+	}
+	return sid, nil
+}
 
-	nextID++
-	promptID := fmt.Sprintf("commandem-%d", nextID)
+func emitACPReplay(notifications []acpRPC, sid string, emit func(ChatEvent)) {
+	var prior ChatEvent
+	var priorID string
+	flush := func() {
+		if prior.Text != "" {
+			if event, visible := historicalDisplayEvent(prior); visible {
+				emit(event)
+			}
+		}
+	}
+	for _, message := range notifications {
+		if message.Method != "session/update" || len(message.ID) != 0 {
+			continue
+		}
+		var params struct {
+			SessionID string `json:"sessionId"`
+			Update    struct {
+				Kind      string `json:"sessionUpdate"`
+				MessageID string `json:"messageId"`
+				Timestamp string `json:"timestamp"`
+				Content   struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"update"`
+		}
+		if json.Unmarshal(message.Params, &params) != nil || params.SessionID != sid ||
+			params.Update.Content.Type != "text" || params.Update.Content.Text == "" {
+			continue
+		}
+		row := params.Update
+		var role string
+		switch row.Kind {
+		case "user_message_chunk":
+			role = "user"
+		case "agent_message_chunk":
+			role = "assistant"
+		default:
+			continue
+		}
+		stamp := ""
+		if _, err := time.Parse(time.RFC3339Nano, row.Timestamp); err == nil {
+			stamp = row.Timestamp
+		}
+		if row.MessageID != "" && row.MessageID == priorID && role == prior.Role {
+			prior.Text += row.Content.Text
+			if prior.Ts == "" {
+				prior.Ts = stamp
+			}
+			continue
+		}
+		flush()
+		priorID = row.MessageID
+		prior = ChatEvent{Event: "message", Role: role, Ts: stamp, Text: row.Content.Text, Historical: true}
+	}
+	flush()
+}
+
+func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
+	sid = resume
+	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
+		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+	}
+	owner := opts.acpPeerOwner
+	peer := (*acpPeer)(nil)
+	processCtx := ctx
+	if owner != nil {
+		peer, processCtx = owner.peer, owner.ctx
+	}
+	if peer == nil {
+		var err error
+		peer, err = openACPPeer(processCtx, cfg, opts)
+		if err != nil {
+			return sid, err
+		}
+		if owner != nil {
+			owner.peer = peer
+		}
+	}
+	defer func() {
+		if owner == nil {
+			peer.close()
+		} else if retErr != nil {
+			owner.close()
+		}
+		if retErr != nil {
+			text := string(peer.stderr.snapshot())
+			if cfg.cleanStderr != nil {
+				text = cfg.cleanStderr(text)
+			}
+			if text = oneLineTrunc(text, 500); text != "" {
+				retErr = fmt.Errorf("%w (%s)", retErr, text)
+			}
+		}
+	}()
+
+	// exec.CommandContext only watches the chat lifetime for an owned peer.
+	// Interrupt a blocked turn write without waiting for the chat to close.
+	if owner != nil {
+		stopWrite := context.AfterFunc(ctx, func() {
+			if pipe, ok := peer.stdin.(interface{ SetWriteDeadline(time.Time) error }); ok &&
+				pipe.SetWriteDeadline(time.Now()) == nil {
+				return
+			}
+			_ = peer.stdin.Close()
+		})
+		defer stopWrite()
+	}
+	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
+	if peer.sid == "" {
+		var err error
+		sid, err = initializeACPSession(ctx, peer, cfg, opts, sid, false, emit)
+		if err != nil {
+			return sid, err
+		}
+	} else if resume != peer.sid {
+		return sid, fmt.Errorf("%s ACP peer belongs to a different session", cfg.display)
+	}
+
+	peer.nextID++
+	promptID := fmt.Sprintf("commandem-%d", peer.nextID)
 	promptJSONID, _ := json.Marshal(promptID)
 	if opts.PrivacyAuthorization != nil {
 		if err := privacyPreflight(opts, cfg.provider, prompt, true, privacyRecoveryTurnScope(opts)); err != nil {
@@ -570,90 +729,90 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	heard := false
 	for {
 		var msg acpRPC
-		if len(backlog) > 0 {
-			msg = backlog[0]
-			backlog = backlog[1:]
-		} else {
-			select {
-			case <-ctx.Done():
+		select {
+		case <-ctx.Done():
+			if pipe, ok := peer.stdin.(interface{ SetWriteDeadline(time.Time) error }); owner == nil ||
+				ok && pipe.SetWriteDeadline(time.Now().Add(100*time.Millisecond)) == nil {
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]string{"sessionId": sid}})
 				for len(pending) > 0 {
-					_ = resolve(0, "", true, "resolved", "cancelled", "session_end", "")
-				}
-				return sid, ctx.Err()
-			case d := <-opts.approvalDecisions:
-				if len(pending) == 0 || pending[0].card.ConfirmID != d.ConfirmID {
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " approval reply did not match the pending request; ignored."})
-					continue
-				}
-				p := pending[0]
-				optionID := acpOption(p.options, "reject_once", "reject_always")
-				cancelled := optionID == ""
-				approved := false
-				if d.Decision == "allow" {
-					allowID := acpOption(p.options, "allow_once")
-					if allowID == "" && d.Scope != "" {
-						allowID = acpOption(p.options, "allow_always")
+					if err := resolve(0, "", true, "resolved", "cancelled", "session_end", ""); err != nil {
+						break
 					}
-					if allowID == "" {
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " offered no supported allow option; request denied."})
-					} else if d.Scope == "" {
+				}
+			}
+			return sid, ctx.Err()
+		case d := <-opts.approvalDecisions:
+			if len(pending) == 0 || pending[0].card.ConfirmID != d.ConfirmID {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " approval reply did not match the pending request; ignored."})
+				continue
+			}
+			p := pending[0]
+			optionID := acpOption(p.options, "reject_once", "reject_always")
+			cancelled := optionID == ""
+			approved := false
+			if d.Decision == "allow" {
+				allowID := acpOption(p.options, "allow_once")
+				if allowID == "" && d.Scope != "" {
+					allowID = acpOption(p.options, "allow_always")
+				}
+				if allowID == "" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " offered no supported allow option; request denied."})
+				} else if d.Scope == "" {
+					optionID, cancelled = allowID, false
+					approved = true
+				} else if len(p.actions) == 0 {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This " + cfg.display + " request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
+				} else if grantsRestricted(p.actions) && d.Scope != "session" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant: use `commandem policy add unsafe_allow ...`. Request denied; retry with Allow once."})
+				} else if sharedDenied(opts.WorkingDir, p.actions) {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
+				} else {
+					actions := generalizeCommandActions(p.actions, d.Pattern)
+					if err := policy.AddGrant(opts.Project, opts.approvalConversation, cfg.provider, d.Scope, actions); err != nil {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
+					} else {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + d.Scope + "): " + sharedPattern(actions)})
 						optionID, cancelled = allowID, false
 						approved = true
-					} else if len(p.actions) == 0 {
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This " + cfg.display + " request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
-					} else if grantsRestricted(p.actions) && d.Scope != "session" {
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant: use `commandem policy add unsafe_allow ...`. Request denied; retry with Allow once."})
-					} else if sharedDenied(opts.WorkingDir, p.actions) {
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
-					} else {
-						actions := generalizeCommandActions(p.actions, d.Pattern)
-						if err := policy.AddGrant(opts.Project, opts.approvalConversation, cfg.provider, d.Scope, actions); err != nil {
-							emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
-						} else {
-							emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + d.Scope + "): " + sharedPattern(actions)})
-							optionID, cancelled = allowID, false
-							approved = true
-						}
 					}
-				} else if d.Decision != "deny" {
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported " + cfg.display + " approval decision was denied."})
 				}
-				outcome := "deny"
-				if approved {
-					outcome = "allow"
+			} else if d.Decision != "deny" {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported " + cfg.display + " approval decision was denied."})
+			}
+			outcome := "deny"
+			if approved {
+				outcome = "allow"
+			}
+			if err := resolve(0, optionID, cancelled, "resolved", outcome, d.Source, d.Scope); err != nil {
+				return sid, err
+			}
+			if !approved {
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission denied", ToolError: true, FailureKind: classifyToolFailure("Permission denied", nil)})
+			}
+			continue
+		case <-ticker.C:
+			if !heard && cfg.firstResponseTimeout != nil {
+				if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
+					return sid, geminiNoResponseError(wait, opts.WorkingDir, "")
 				}
-				if err := resolve(0, optionID, cancelled, "resolved", outcome, d.Source, d.Scope); err != nil {
+			}
+			if len(pending) > 0 && time.Now().After(pending[0].expires) {
+				p := pending[0]
+				optionID := acpOption(p.options, "reject_once", "reject_always")
+				if err := resolve(0, optionID, optionID == "", "expired", "timeout", "timeout", ""); err != nil {
 					return sid, err
 				}
-				if !approved {
-					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission denied", ToolError: true, FailureKind: classifyToolFailure("Permission denied", nil)})
-				}
-				continue
-			case <-ticker.C:
-				if !heard && cfg.firstResponseTimeout != nil {
-					if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
-						return sid, geminiNoResponseError(wait, opts.WorkingDir, "")
-					}
-				}
-				if len(pending) > 0 && time.Now().After(pending[0].expires) {
-					p := pending[0]
-					optionID := acpOption(p.options, "reject_once", "reject_always")
-					if err := resolve(0, optionID, optionID == "", "expired", "timeout", "timeout", ""); err != nil {
-						return sid, err
-					}
-					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission timed out", ToolError: true, FailureKind: classifyToolFailure("Permission timed out", nil)})
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " approval timed out and was denied."})
-				}
-				continue
-			case m, ok := <-incoming:
-				if !ok {
-					return sid, fmt.Errorf("%s ACP disconnected before turn completion: %w", cfg.display, <-readErr)
-				}
-				msg = m
-				if acpModelProgress(m) {
-					heard = true
-				}
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission timed out", ToolError: true, FailureKind: classifyToolFailure("Permission timed out", nil)})
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " approval timed out and was denied."})
+			}
+			continue
+		case m, ok := <-incoming:
+			if !ok {
+				return sid, fmt.Errorf("%s ACP disconnected before turn completion: %w", cfg.display, <-readErr)
+			}
+			msg = m
+			if acpModelProgress(m) {
+				heard = true
 			}
 		}
 
