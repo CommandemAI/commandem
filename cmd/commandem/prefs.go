@@ -114,6 +114,12 @@ var knownPrefs = []struct {
 		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, else 2; COMMANDEM_BUILD_SLOTS wins)",
 	},
 	{
+		Key:  "squadron_stale_minutes",
+		Desc: "minutes without a heartbeat before a squadron member shows as stale (1-1440; unset means 10; a stale member is never dropped)",
+	},
+	{Key: "squadron_claim_overlap_proceed", Desc: "when a squadron claim duplicates another member's, proceed without the stderr warning (default off: warn, record the overlap and proceed)", Valid: []string{"true", "false"}},
+	{Key: "squadron_stop_without_asking", Desc: "`squadron stop <id> --all` stops every member without its one confirmation (default off)", Valid: []string{"true", "false"}},
+	{
 		Key:  "workbench_pool_size",
 		Desc: "workbenches per provider for `commandem workbench take` (1-16; unset means 4)",
 	},
@@ -522,6 +528,18 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	if key == "require_mission" {
 		return strconv.FormatBool(prefs.RequireMission)
 	}
+	if key == "squadron_claim_overlap_proceed" {
+		return strconv.FormatBool(prefs.SquadronClaimOverlapProceed)
+	}
+	if key == "squadron_stop_without_asking" {
+		return strconv.FormatBool(prefs.SquadronStopWithoutAsking)
+	}
+	if key == "squadron_stale_minutes" {
+		if prefs.SquadronStaleMinutes > 0 {
+			return strconv.Itoa(prefs.SquadronStaleMinutes)
+		}
+		return ""
+	}
 	if key == "cli_auto_update_agents" {
 		return prefs.CLIAutoUpdateAgents
 	}
@@ -810,6 +828,16 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 	switch key {
 	case "require_mission":
 		prefs.RequireMission = value == "true"
+	case "squadron_claim_overlap_proceed":
+		prefs.SquadronClaimOverlapProceed = value == "true"
+	case "squadron_stop_without_asking":
+		prefs.SquadronStopWithoutAsking = value == "true"
+	case "squadron_stale_minutes":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 1440 {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to 1440)", value, key)
+		}
+		prefs.SquadronStaleMinutes = n
 	case "cli_auto_update":
 		prefs.CLIAutoUpdate = value == "true"
 	case "cli_auto_update_agents":
@@ -961,6 +989,18 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "require_mission" {
 		prefs.RequireMission = false
+		return nil
+	}
+	if key == "squadron_claim_overlap_proceed" {
+		prefs.SquadronClaimOverlapProceed = false
+		return nil
+	}
+	if key == "squadron_stop_without_asking" {
+		prefs.SquadronStopWithoutAsking = false
+		return nil
+	}
+	if key == "squadron_stale_minutes" {
+		prefs.SquadronStaleMinutes = 0
 		return nil
 	}
 	if key == "cli_auto_update_agents" {
@@ -1167,8 +1207,10 @@ func settingsTemplate() string {
 // commented example is valid TOML if uncommented.
 func prefsTemplateExample(key string) string {
 	switch key {
-	case "cli_auto_update", "require_mission":
+	case "cli_auto_update", "require_mission", "squadron_claim_overlap_proceed", "squadron_stop_without_asking":
 		return "false"
+	case "squadron_stale_minutes":
+		return "10"
 	case "auto_resume_after_limit":
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":
