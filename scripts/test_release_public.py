@@ -353,7 +353,7 @@ class CuratedTreeTests(ReleaseFixture):
     def test_identifier_patterns_are_red_and_placeholders_green(self):
         # Apple Team IDs and AWS account IDs are matched by shape, not by a list.
         planted = {
-            "apple_team_id": "DEVELOPMENT_TEAM = QWERTY1234;\n",
+            "apple_team_id": "DEVELOPMENT_" "TEAM = QWERTY1234;\n",
             "aws_account_id": "role: arn:aws:iam::" + "210987654321" + ":role/x\n",
         }
         for label, text in planted.items():
@@ -362,7 +362,7 @@ class CuratedTreeTests(ReleaseFixture):
             code, report = self.run_gate("--allow", self.allow)
             self.assertEqual((code, report["finding_counts"]), (1, {label: 1}), label)
         (self.repo / "src/id.txt").write_text(
-            "DEVELOPMENT_TEAM = A1B2C3D4E5;\nDEVELOPMENT_TEAM = \"\";\n"
+            "DEVELOPMENT_" "TEAM = A1B2C3D4E5;\nDEVELOPMENT_" "TEAM = \"\";\n"
             "arn:aws:iam::123456789012:role/x\n")
         self.commit()
         self.assertEqual(self.run_gate("--allow", self.allow)[0], 0)

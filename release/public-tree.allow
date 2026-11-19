@@ -19,7 +19,7 @@
 # Joint research material (done with a teammate). Teammate consent recorded
 # 2026-11-19 (owner report); these ship. scripts/capstone/** stays denied below
 # for a different reason (the harness tasks name private repositories).
-allow docs/capstone-results.md                         # JOINT: teammate consent recorded 2026-11-19 (owner report)
+deny docs/capstone-results.md                          # consent recorded, but it links to six unexported docs and a figure; owner decides whether to ship those too
 allow docs/research-roadmap-phase2.md                  # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow docs/design-317-capstone-product-positioning.md  # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow docs/design-317-rr1-export-validation.md         # JOINT: teammate consent recorded 2026-11-19 (owner report)
