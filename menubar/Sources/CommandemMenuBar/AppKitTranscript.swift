@@ -661,7 +661,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
             }
             // Hover-revealed timestamp: only when the always-on stamp is OFF, so
             // it complements (never duplicates) the header stamp (polish #2).
-            let stamp = ChatAppearancePrefs.showTimestamp ? nil : ChatMessageRow.chatTimestamp(m.timestamp)
+            let stamp = ChatAppearancePrefs.showTimestamp || m.timestamp == CommandemChat.ChatMessage.noTimestamp
+                ? nil : ChatMessageRow.chatTimestamp(m.timestamp)
             return HoverBarSpec(id: id, items: items, stamp: stamp)
         }
 
