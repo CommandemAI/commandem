@@ -33,7 +33,7 @@
 
   var stage = el("div", "cw-stage", { id: "cw-stage" });
   if (cfg.stage) stage.style.aspectRatio = cfg.stage.width + " / " + cfg.stage.height;
-  var picker = el("div", "cw-picker", { role: "group", "aria-label": "Choose a screen" });
+  var picker = el("div", "cw-picker", { role: "group", "aria-label": "Choose a screen to show" });
   var status = el("p", "cw-sr", { role: "status", "aria-live": "polite" });
   var panes = {}, hot = {}, pick = [];
 
@@ -63,12 +63,11 @@
 
   var current = "";
   var narrow = window.matchMedia ? window.matchMedia("(max-width: 780px)") : { matches: false };
-  /* Only the controls actually on screen carry state: the picker on narrow
-   * screens, the active capture's hotspots otherwise. */
+  /* The tab chips above the window always carry state. The active capture's
+   * hotspots carry it too on wide screens, where they are shown. */
   function sync() {
     pick.forEach(function (b) {
-      if (narrow.matches) b.setAttribute("aria-pressed", b.getAttribute("data-target") === current ? "true" : "false");
-      else b.removeAttribute("aria-pressed");
+      b.setAttribute("aria-pressed", b.getAttribute("data-target") === current ? "true" : "false");
     });
     Object.keys(hot).forEach(function (k) {
       hot[k].forEach(function (b) {
@@ -84,6 +83,8 @@
     if (!s) return;
     var hadFocus = stage.contains(document.activeElement);
     for (var k in panes) panes[k].hidden = k !== id;
+    /* A screen captured at a different size keeps its own shape. */
+    stage.style.aspectRatio = s.width + " / " + s.height;
     current = id;
     sync();
     if (hadFocus && keepFocus) {
