@@ -119,19 +119,34 @@ final class ScreenNameGuardTests: XCTestCase {
 
     struct Entry: Equatable { let title: String; let destination: String; let surface: String }
 
+    /// A title is a literal or a `ProductWorkspace.<case>.title` property; the property
+    /// resolves to the label the owner reads, so Bridge and Review are covered too.
+    static func resolveTitle(literal: String?, property: String?) -> String? {
+        if let literal, !literal.isEmpty { return literal }
+        guard let property else { return nil }
+        let parts = property.split(separator: ".").map(String.init)
+        guard parts.count == 3, let w = ProductWorkspace(rawValue: parts[1]) else { return nil }
+        return w.title
+    }
+
     static func entries(in window: String) -> [Entry] {
         let s = stripComments(window)
         var out: [Entry] = []
-        let patterns: [(String, String, Int, Int)] = [
-            (#"PaletteCommand\(title: "([^"]+)"\) \{ (open[A-Za-z]+\([^)]*\)) \}"#, "palette", 1, 2),
-            (#"Button \{ (open[A-Za-z]+\([^)]*\)) \} label: \{ Label\("([^"]+)""#, "toolbar", 2, 1),
+        let title = #"(?:"([^"]+)"|(ProductWorkspace\.[A-Za-z]+\.title))"#
+        // (pattern, surface, title literal group, title property group, destination group)
+        let patterns: [(String, String, Int, Int, Int)] = [
+            (#"PaletteCommand\(title: "# + title + #"\) \{ (open[A-Za-z]+\([^)]*\)) \}"#, "palette", 1, 2, 3),
+            (#"Button \{ (open[A-Za-z]+\([^)]*\)) \} label: \{ Label\("# + title, "toolbar", 2, 3, 1),
         ]
-        for (p, surface, ti, di) in patterns {
+        for (p, surface, lit, prop, di) in patterns {
             guard let re = try? NSRegularExpression(pattern: p) else { continue }
             let ns = s as NSString
+            func group(_ m: NSTextCheckingResult, _ i: Int) -> String? {
+                m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i))
+            }
             for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
-                out.append(Entry(title: ns.substring(with: m.range(at: ti)),
-                                 destination: ns.substring(with: m.range(at: di)), surface: surface))
+                guard let t = resolveTitle(literal: group(m, lit), property: group(m, prop)) else { continue }
+                out.append(Entry(title: t, destination: ns.substring(with: m.range(at: di)), surface: surface))
             }
         }
         return out
@@ -205,6 +220,11 @@ final class ScreenNameGuardTests: XCTestCase {
         let window = try XCTUnwrap(files.first { $0.lastPathComponent == "CommandemWindow.swift" })
         let entries = Self.entries(in: try String(contentsOf: window, encoding: .utf8))
         XCTAssertGreaterThan(entries.count, 20, "must find the palette and toolbar entries")
+        for e in entries {
+            XCTAssertFalse(Self.retiredExact.contains(e.title), "\(e.surface) entry uses retired label \(e.title)")
+        }
+        XCTAssertTrue(entries.contains { $0.title == "Bridge" && $0.destination == "openWorkPane(.bridge)" })
+        XCTAssertTrue(entries.contains { $0.title == "Review" && $0.destination == "openWorkPane(.review)" })
         let v = Self.entryViolations(entries)
         XCTAssertEqual(v.sameTitle, [], "one title must open one destination")
         let pending = Set(Self.pendingDuplicateDestinations.map(\.destination))
@@ -212,6 +232,22 @@ final class ScreenNameGuardTests: XCTestCase {
                        "one destination must carry one title (or be a named pending entry)")
         XCTAssertEqual(pending.subtracting(Set(v.twoTitles)).sorted(), [],
                        "stale pending entry: the duplicate is gone, delete it from the list")
+    }
+
+    /// The control that must stay red: a new entry with a banned label, written as a
+    /// literal or through a property, is seen by the scanner and flagged.
+    func testScannerCoversPropertyTitlesAndFlagsBannedLabels() {
+        let src = ##"""
+        PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) },
+        PaletteCommand(title: "Monitor") { openWorkPane(.bridge) },
+        Button { openWorkPane(.review) } label: { Label("Runs", systemImage: "x") }
+        """##
+        let entries = Self.entries(in: src)
+        XCTAssertEqual(entries.map(\.title), ["Bridge", "Monitor", "Runs"])
+        XCTAssertEqual(entries.filter { Self.retiredExact.contains($0.title) }.map(\.title), ["Monitor", "Runs"])
+        XCTAssertEqual(Self.entryViolations(entries).twoTitles, ["openWorkPane(.bridge)"],
+                       "Bridge carrying two titles is flagged")
+        XCTAssertEqual(Self.hits(in: src, file: "NewView.swift").map(\.literal), ["Monitor", "Runs"])
     }
 
     func testEntryScannerSeesTwoDestinationsForOneTitle() {
