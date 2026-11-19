@@ -52,6 +52,8 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 	switch agent {
 	case "antigravity":
 		return cmdModelAntigravity(jsonOut, account.RuntimeHome("antigravity"))
+	case "gemini":
+		return cmdModelGemini(jsonOut, account.RuntimeHome("gemini"))
 	case "codex":
 		cat, err := codexsrc.ModelsAt(account.Home)
 		if err != nil {
@@ -209,7 +211,7 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, claude, antigravity, grok, local. (gemini takes a free-form model name in the chat composer.)\n")
+		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, claude, gemini, antigravity, grok, local.\n")
 		return 1
 	}
 }
