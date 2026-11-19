@@ -45,9 +45,6 @@ final class ScreenNameGuardTests: XCTestCase {
     /// (title, destination) pairs for destinations that still carry two
     /// titles. Each retires with the slice named.
     static let pendingDuplicateDestinations: [(destination: String, reason: String)] = [
-        ("openWorkPane(.agents)", "palette 'Agent runs' vs toolbar 'Agents': both become Bridge in B3"),
-        ("openWorkPane(.runner)", "palette 'Runner control' vs toolbar 'Runner': Runner settings sheet in B3/X1"),
-        ("openWorkPane(.branchReview)", "palette 'Review & merge agent branches' vs toolbar 'Review & merge': both become Review in B4"),
         ("openMonitor(.projects)", "palette 'Engineering health (Monitor)' vs toolbar 'Health': Project hygiene in B3"),
     ]
 

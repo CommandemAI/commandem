@@ -2372,16 +2372,15 @@ struct CommandemCommands: Commands {
         }
         CommandMenu("Agents") {
             Group {
-                Button("Agent Runs…") { run("agents") }
-                Button("Queue Runner…") { run("runner") }
-                Button("Agent Runs in " + ProductWorkspace.monitor.title + "…") { run("monitor:runs") }
+                Button(ProductWorkspace.bridge.title + "…") { run("bridge") }
+                Button(ProductWorkspace.review.title + "…") { run("review") }
+                Button("Runner Settings…") { run("runner") }
                 Button("Receipts…") { run("receipts") }
                 Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
             Divider()
             Button("Approvals") { run("approvals") }
             Button("Peer Reviews…") { run("reviews") }
-            Button("Branch Review…") { run("reviewMerge") }
         }
         CommandMenu("Configure") {
             Button(ConfigurationDestination.profiles.title + "…") {
