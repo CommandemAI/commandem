@@ -28901,4 +28901,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Red fixture emitted the session with zero messages. After the change the proxy emits both timestamped historical messages from the named home, and ignores the different transcript in the default home. Focused agents, Antigravity source and agentaccount tests passed."
     at = "2026-11-19T01:16:16Z"
+
+[[mission]]
+  id = "m-b4569265"
+  title = "ACP agents fully developed: multi-turn, resume, history, usage, gate parity; OpenCode, Copilot CLI, Cursor CLI presets"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:16Z"
+
+[[mission]]
+  id = "m-f94f6db8"
+  title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:18Z"
 # <<< commandem roadmap <<<
