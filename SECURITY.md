@@ -6,10 +6,9 @@ Please report security issues **privately**, not via a public issue.
 
 - If the repository's **Security** tab offers **Report a vulnerability**, use
   that private reporting route.
-- If that route is unavailable, request a private contact route without posting
-  vulnerability details, credentials or private diagnostics. Do not assume an
-  unpublished email address is monitored. This pre-release policy does not
-  certify that GitHub reporting has been enabled or promise a response SLA.
+- Otherwise email **security@commandem.ai** without posting vulnerability
+  details, credentials or private diagnostics in any public place. This
+  pre-release policy does not promise a response SLA.
 
 Include reproduction steps and the affected version (`commandem version`)
 only through the established private route. Fixes land on `main` and are noted in
