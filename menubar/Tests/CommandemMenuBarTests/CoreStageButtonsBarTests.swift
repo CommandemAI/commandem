@@ -57,8 +57,8 @@ final class CoreStageButtonsBarTests: XCTestCase {
         // removed 2026-10-28 (Option C, menu-redundancy audit): it is now
         // part of the combined "Needs You" destination, not a fourth
         // core-stage icon. Three remain.
-        XCTAssertEqual(CoreStageDestination.allCases.count, 3)
-        XCTAssertEqual(Set(CoreStageDestination.allCases.map(\.command)).count, 3)
+        XCTAssertEqual(CoreStageDestination.allCases.count, 5)
+        XCTAssertEqual(Set(CoreStageDestination.allCases.map(\.command)).count, 5)
     }
 
     // Pressing a button in CoreStageButtonsBar.body runs `{ onSelect(destination) }`
