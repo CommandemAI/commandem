@@ -304,9 +304,9 @@ git push origin --tags
 
 After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
 
-## Passive Claude model catalogue cache
+## Passive Claude model catalog cache
 
-The macOS app keeps its last usable Claude model catalogue in the resolved
+The macOS app keeps its last usable Claude model catalog in the resolved
 Commandem support directory as `claude-models-<account-key>.json`. The key is the
 account name encoded with Base64 and `/` replaced by `_`; it separates accounts,
 not secrets. The JSON has `schema_version = 1`, provider and account identity,
