@@ -138,51 +138,6 @@
       },
       "target": "reference-preferences.html#item-138"
     },
-    "control:LimitSettings:Picker:After the fallback chain": {
-      "evidence": {
-        "kind": "control",
-        "key": "After the fallback chain",
-        "type": "Picker",
-        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
-      },
-      "target": "reference-preferences.html#item-139"
-    },
-    "control:LimitSettings:Picker:When provider quota is exhausted": {
-      "evidence": {
-        "kind": "control",
-        "key": "When provider quota is exhausted",
-        "type": "Picker",
-        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
-      },
-      "target": "reference-preferences.html#item-140"
-    },
-    "control:LimitSettings:TextField:Fallback chain (one account:, model:, or agent: link per line)": {
-      "evidence": {
-        "kind": "control",
-        "key": "Fallback chain (one account:, model:, or agent: link per line)",
-        "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
-      },
-      "target": "reference-preferences.html#item-141"
-    },
-    "control:LimitSettings:TextField:Maximum wait": {
-      "evidence": {
-        "kind": "control",
-        "key": "Maximum wait",
-        "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
-      },
-      "target": "reference-preferences.html#item-142"
-    },
-    "control:LimitSettings:TextField:Window overrides (one five_hour=wait entry per line)": {
-      "evidence": {
-        "kind": "control",
-        "key": "Window overrides (one five_hour=wait entry per line)",
-        "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
-      },
-      "target": "reference-preferences.html#item-143"
-    },
     "control:LimitSettings:Toggle:Notify when a limit rule activates": {
       "evidence": {
         "kind": "control",
@@ -822,15 +777,6 @@
       },
       "target": "reference-preferences.html#item-26"
     },
-    "control:SettingsWindow:Picker:Guarded auto after restart": {
-      "evidence": {
-        "kind": "control",
-        "key": "Guarded auto after restart",
-        "type": "Picker",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
-      },
-      "target": "reference-preferences.html#item-27"
-    },
     "control:SettingsWindow:Picker:Guarded auto behavior": {
       "evidence": {
         "kind": "control",
@@ -984,15 +930,6 @@
       },
       "target": "reference-preferences.html#item-44"
     },
-    "control:SettingsAppearanceTextPersistence:TextField:Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})": {
-      "evidence": {
-        "kind": "control",
-        "key": "Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
-        "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
-      },
-      "target": "reference-preferences.html#item-45"
-    },
     "control:SettingsWindow:TextField:Search settings": {
       "evidence": {
         "kind": "control",
@@ -1046,15 +983,6 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-50"
-    },
-    "control:SettingsWindow:Toggle:Auto-detach unattended runs started from the app": {
-      "evidence": {
-        "kind": "control",
-        "key": "Auto-detach unattended runs started from the app",
-        "type": "Toggle",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
-      },
-      "target": "reference-preferences.html#item-51"
     },
     "control:SettingsWindow:Toggle:Condense steps into one line": {
       "evidence": {
@@ -1289,14 +1217,6 @@
       },
       "target": "reference-navigation.html#palette-activity-chart"
     },
-    "palette:Activity log": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Activity log",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-activity-log"
-    },
     "palette:Add project\u2026": {
       "evidence": {
         "kind": "palette",
@@ -1304,14 +1224,6 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-add-project"
-    },
-    "palette:Agent runs": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Agent runs",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-agent-runs"
     },
     "palette:All Settings": {
       "evidence": {
@@ -1360,14 +1272,6 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-configure-security"
-    },
-    "palette:Git across projects": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Git across projects",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-git-across-projects"
     },
     "palette:Guide (help / concepts)": {
       "evidence": {
@@ -1425,14 +1329,6 @@
       },
       "target": "reference-navigation.html#palette-provider-usage"
     },
-    "palette:Review & merge agent branches": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Review & merge agent branches",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-review-merge-agent-branches"
-    },
     "palette:Review inbox": {
       "evidence": {
         "kind": "palette",
@@ -1449,14 +1345,6 @@
       },
       "target": "reference-navigation.html#palette-run-receipts"
     },
-    "palette:Runner control": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Runner control",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-runner-control"
-    },
     "palette:Save current view\u2026": {
       "evidence": {
         "kind": "palette",
@@ -1472,14 +1360,6 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-saved-views"
-    },
-    "palette:Standing directives (brief)": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Standing directives (brief)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-standing-directives-brief"
     },
     "palette:Toggle current / condensed sidebar": {
       "evidence": {
@@ -1727,8 +1607,8 @@
       "evidence": {
         "kind": "preference",
         "key": "chatAutonomy",
-        "storage": "\"commandem.chatAutonomy\"",
-        "initializer": "\"standard\"",
+        "storage": "ChatAutonomyPrefs.key",
+        "initializer": "ChatAutonomyPrefs.defaultTier",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-81"
@@ -1882,16 +1762,6 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-96"
-    },
-    "preference:SettingsWindow:fullAutoRestartMode": {
-      "evidence": {
-        "kind": "preference",
-        "key": "fullAutoRestartMode",
-        "storage": "ChatAutoContinuePrefs.restartModeKey",
-        "initializer": "\"all\"",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
-      },
-      "target": "reference-preferences.html#item-97"
     },
     "preference:SettingsWindow:hiddenRaw": {
       "evidence": {
@@ -3185,6 +3055,357 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#fleet-terminal"
+    },
+    "control:SettingsAppearanceTextPersistence:TextField:Sidebar row text": {
+      "evidence": {
+        "kind": "control",
+        "key": "Sidebar row text",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
+      },
+      "target": "reference-preferences.html#item-45"
+    },
+    "control:SettingsWindow:Toggle:Keep the runner going after I quit": {
+      "evidence": {
+        "kind": "control",
+        "key": "Keep the runner going after I quit",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-51"
+    },
+    "control:LimitRuleEditor:Picker:After the fallback chain": {
+      "evidence": {
+        "kind": "control",
+        "key": "After the fallback chain",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-139"
+    },
+    "control:LimitRuleEditor:Picker:When provider quota is exhausted": {
+      "evidence": {
+        "kind": "control",
+        "key": "When provider quota is exhausted",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-140"
+    },
+    "control:LimitRuleEditor:Picker:Maximum wait": {
+      "evidence": {
+        "kind": "control",
+        "key": "Maximum wait",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-142"
+    },
+    "palette:Log": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Log",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-log"
+    },
+    "palette:Run signals": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Run signals",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-run-signals"
+    },
+    "palette:Runner settings": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Runner settings",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-runner-settings"
+    },
+    "control:LimitRuleEditor:Button:Account": {
+      "evidence": {
+        "kind": "control",
+        "key": "Account",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-217"
+    },
+    "control:LimitRuleEditor:Button:Agent": {
+      "evidence": {
+        "kind": "control",
+        "key": "Agent",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-218"
+    },
+    "control:LimitRuleEditor:Button:Model": {
+      "evidence": {
+        "kind": "control",
+        "key": "Model",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-219"
+    },
+    "control:LimitRuleEditor:Picker:Account": {
+      "evidence": {
+        "kind": "control",
+        "key": "Account",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-220"
+    },
+    "control:LimitRuleEditor:Picker:Action": {
+      "evidence": {
+        "kind": "control",
+        "key": "Action",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-221"
+    },
+    "control:LimitRuleEditor:Picker:Agent": {
+      "evidence": {
+        "kind": "control",
+        "key": "Agent",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-222"
+    },
+    "control:LimitRuleEditor:Picker:Kind": {
+      "evidence": {
+        "kind": "control",
+        "key": "Kind",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-223"
+    },
+    "control:LimitRuleEditor:Picker:Model": {
+      "evidence": {
+        "kind": "control",
+        "key": "Model",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-224"
+    },
+    "control:LimitRuleEditor:Picker:Window": {
+      "evidence": {
+        "kind": "control",
+        "key": "Window",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-225"
+    },
+    "control:LimitRuleEditor:TextField:Custom maximum wait": {
+      "evidence": {
+        "kind": "control",
+        "key": "Custom maximum wait",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-226"
+    },
+    "control:LimitRuleEditor:TextField:Link": {
+      "evidence": {
+        "kind": "control",
+        "key": "Link",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/LimitRuleEditor.swift"
+      },
+      "target": "reference-preferences.html#item-227"
+    },
+    "control:SettingsWindow:Picker:Color in chat": {
+      "evidence": {
+        "kind": "control",
+        "key": "Color in chat",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-228"
+    },
+    "control:SettingsWindow:Picker:How much agents may do on their own": {
+      "evidence": {
+        "kind": "control",
+        "key": "How much agents may do on their own",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-229"
+    },
+    "control:SettingsWindow:Picker:Line spacing": {
+      "evidence": {
+        "kind": "control",
+        "key": "Line spacing",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-230"
+    },
+    "control:SettingsWindow:Picker:Transcript density": {
+      "evidence": {
+        "kind": "control",
+        "key": "Transcript density",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-231"
+    },
+    "control:SettingsWindow:Toggle:Resume interrupted chats after relaunch": {
+      "evidence": {
+        "kind": "control",
+        "key": "Resume interrupted chats after relaunch",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-232"
+    },
+    "control:SettingsWindow:Toggle:Switch model automatically when one model's limit is reached": {
+      "evidence": {
+        "kind": "control",
+        "key": "Switch model automatically when one model's limit is reached",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-233"
+    },
+    "control:SettingsWindow:Toggle:Wrap code in the conversation": {
+      "evidence": {
+        "kind": "control",
+        "key": "Wrap code in the conversation",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-234"
+    },
+    "conversation-style:console": {
+      "evidence": {
+        "kind": "conversation-style",
+        "key": "console",
+        "source": "menubar/Sources/CommandemMenuBar/ChatStylePreset.swift"
+      },
+      "target": "reference-settings.html#conversation-style"
+    },
+    "conversation-style:conversation": {
+      "evidence": {
+        "kind": "conversation-style",
+        "key": "conversation",
+        "source": "menubar/Sources/CommandemMenuBar/ChatStylePreset.swift"
+      },
+      "target": "reference-settings.html#conversation-style"
+    },
+    "conversation-style:page": {
+      "evidence": {
+        "kind": "conversation-style",
+        "key": "page",
+        "source": "menubar/Sources/CommandemMenuBar/ChatStylePreset.swift"
+      },
+      "target": "reference-settings.html#conversation-style"
+    },
+    "preference:SettingsWindow:modelLimitFallback": {
+      "evidence": {
+        "kind": "preference",
+        "key": "modelLimitFallback",
+        "storage": "ChatLifecyclePrefs.modelLimitFallbackKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-235"
+    },
+    "preference:SettingsWindow:resumeInterruptedAfterRelaunch": {
+      "evidence": {
+        "kind": "preference",
+        "key": "resumeInterruptedAfterRelaunch",
+        "storage": "RelaunchResumePrefs.key",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-236"
+    },
+    "preference:SettingsWindow:storedDefaultChatMode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "storedDefaultChatMode",
+        "storage": "ChatModePrefs.defaultKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-237"
+    },
+    "preference:SettingsWindow:transcriptColourRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "transcriptColourRaw",
+        "storage": "TranscriptLookPrefs.colourKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-238"
+    },
+    "preference:SettingsWindow:transcriptDensityRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "transcriptDensityRaw",
+        "storage": "TranscriptLookPrefs.densityKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-239"
+    },
+    "preference:SettingsWindow:transcriptFamilyRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "transcriptFamilyRaw",
+        "storage": "TranscriptLookPrefs.familyKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-240"
+    },
+    "preference:SettingsWindow:transcriptLineSpacingRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "transcriptLineSpacingRaw",
+        "storage": "TranscriptLookPrefs.lineSpacingKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-241"
+    },
+    "preference:SettingsWindow:transcriptWrapCode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "transcriptWrapCode",
+        "storage": "TranscriptLookPrefs.wrapCodeKey",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-242"
+    },
+    "workspace:bridge": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "bridge",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#bridge"
+    },
+    "workspace:review": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "review",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#review"
     }
   }
 }
