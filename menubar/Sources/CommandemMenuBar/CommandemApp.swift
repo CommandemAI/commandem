@@ -48,7 +48,12 @@ enum InstanceGuard {
         // The your-day suite runs the app beside the owner's and in a PRIVATE support dir (the lock lives there,
         // so it cannot collide), and its restart flow needs the app to act as the primary: only the primary
         // reconciles a crashed predecessor's chat processes, which is exactly what F3 exercises.
-        guard YourDayHook.enabled
+        #if DEBUG
+        let yourDay = YourDayHook.enabled
+        #else
+        let yourDay = false
+        #endif
+        guard yourDay
                 || (ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil
                     && ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil
                     && ProcessInfo.processInfo.commandemEnv("SOAK") == nil) else { return }
