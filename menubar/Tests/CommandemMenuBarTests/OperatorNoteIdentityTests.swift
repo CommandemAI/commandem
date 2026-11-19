@@ -51,11 +51,13 @@ final class OperatorNoteIdentityTests: XCTestCase {
     }
 
     func testOwnerStyleMarkerStaysPlainAndAutomaticReasonStaysVisible() {
-        // An "[operator] ..." note carries no sender: it is NOT claimed as the
-        // owner's (see NamedAnnounceTransportTests), so it never becomes a card.
+        // An "[operator] ..." note carries no sender: it is NOT claimed as the owner's (see
+        // NamedAnnounceTransportTests). The strict parse refuses it; with automatic provenance it is a
+        // system notice from Commandem (SystemNoticeCardTests), and without provenance it stays plain.
         XCTAssertNil(OperatorNoteCard.parse("[operator] hold"))
+        XCTAssertNil(OperatorNoteCard.card(for: CommandemChat.ChatMessage(role: "user", text: "[operator] hold")))
         let m = CommandemChat.ChatMessage(role: "user", text: marker + "[operator] hold", automaticReason: .operatorNote)
-        XCTAssertNil(OperatorNoteCard.card(for: m))
+        XCTAssertEqual(OperatorNoteCard.card(for: m)?.isSystem, true)
     }
 
     // MARK: composed wire
@@ -256,7 +258,8 @@ final class OperatorNoteIdentityTests: XCTestCase {
 
     func testUnsignedOperatorNoteIsNotAnOwnerCard() {
         let m = CommandemChat.ChatMessage(role: "user", text: marker + "[operator] hello", automaticReason: .operatorNote)
-        XCTAssertNil(OperatorNoteCard.card(for: m))
+        XCTAssertEqual(OperatorNoteCard.card(for: m)?.fromOwner, false)
+        XCTAssertEqual(OperatorNoteCard.card(for: m)?.isSystem, true)
         XCTAssertEqual(ChatAutomaticReason.operatorNote.caption, "Automatic \u{00B7} operator note")
     }
 
@@ -303,5 +306,51 @@ final class OperatorNoteIdentityTests: XCTestCase {
         let out = TranscriptDoc.operatorNoteFragment(card, m: m, style: .init(bodySize: 13, designName: "System"),
                                                      grouped: false, expanded: false)
         XCTAssertTrue(out.string.contains("Fixture (you)"), out.string)
+    }
+}
+
+// A bare `[operator]` header on automatic provenance is a system notice from Commandem (2026-11-19).
+final class SystemNoticeCardTests: XCTestCase {
+    private let marker = ChatAutomaticReason.operatorNote.wirePrefix
+    private let notice = "[operator] @a is now @b; @a still reaches it.\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
+
+    func testProvenanceMarkedBareHeaderBecomesCommandemSystemCard() throws {
+        let m = CommandemChat.ChatMessage(role: "user", text: marker + notice, automaticReason: .operatorNote)
+        let card = try XCTUnwrap(OperatorNoteCard.card(for: m))
+        XCTAssertTrue(card.isSystem)
+        XCTAssertEqual(card.senderLabel, "Commandem")
+        XCTAssertEqual(card.message, "@a is now @b; @a still reaches it.")
+        XCTAssertFalse(card.message.contains("[operator]"), "the raw marker is not shown")
+        XCTAssertEqual(card.laneInstructions, OperatorNoteCard.laneRulesPath)
+        XCTAssertEqual(OperatorNoteSender.resolve(card: card, directory: .init(lookupAddress: { _ in nil })).title, "Commandem")
+    }
+
+    func testHistoricalWirePrefixAlsoBecomesSystemCard() {
+        var m = CommandemChat.ChatMessage(role: "user", text: marker + notice)
+        m.historical = true
+        XCTAssertEqual(OperatorNoteCard.card(for: m)?.isSystem, true)
+    }
+
+    func testOwnerTextContainingOperatorMarkerStaysPlain() {
+        let m = CommandemChat.ChatMessage(role: "user", text: notice)
+        XCTAssertNil(OperatorNoteCard.card(for: m), "no provenance, no card")
+        XCTAssertNil(OperatorNoteCard.parse(notice), "strict parse still refuses a bare header")
+    }
+
+    func testSystemCardRendersLaneRulesAsFileLinkAndNoRawMarker() throws {
+        let m = CommandemChat.ChatMessage(role: "user", text: marker + notice, automaticReason: .operatorNote)
+        for look in [NoteLookVariant.today, .shipped, .card] {
+            var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+            style.noteLook = look
+            let out = TranscriptDoc.fragment(m, style: style)
+            XCTAssertFalse(out.string.contains("[operator]"), "\(look)")
+            XCTAssertTrue(out.string.contains("Commandem"), "\(look)")
+            var linked = false
+            out.enumerateAttribute(.link, in: NSRange(location: 0, length: out.length)) { v, r, _ in
+                if let u = v as? URL, u.isFileURL, u.path.hasSuffix("orchestration/lane-rules.md"),
+                   (out.string as NSString).substring(with: r).contains("lane-rules.md") { linked = true }
+            }
+            XCTAssertTrue(linked, "lane-rules path is a file link (\(look))")
+        }
     }
 }

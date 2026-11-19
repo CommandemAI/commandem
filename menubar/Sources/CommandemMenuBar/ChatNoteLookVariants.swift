@@ -334,6 +334,7 @@ extension TranscriptDoc {
         // Off keeps provider notes on the same normal-ink/card route as an
         // untinted sender. Owner identity and semantic status chips stay separate.
         let hue: TranscriptPalette.Token = sender.isOwner ? .you
+            : sender.isSystem ? .meta
             : (style.colour == .off ? .agentOther : pal.agent(named: sender.provider ?? ""))
         let agentLabel: String? = sender.provider.map { provider in
             let kind = AgentIconKind.resolve(provider)
@@ -342,7 +343,7 @@ extension TranscriptDoc {
         let timeText = OperatorNoteCard.relativeStamp(m.timestamp, now: now)
 
         // Dispatch: status notes are one banner line until opened.
-        let isBanner = (variant == .dispatch || shippedNote) && kind == .status && !expanded && !pending
+        let isBanner = (variant == .dispatch || shippedNote) && kind == .status && !expanded && !pending && !sender.isSystem
         let asCard = variant == .card || variant == .dispatch || shippedNote
         let context: TranscriptPalette.NoteContext = asCard ? .card : (documentLook ? .pane : .soft)
         let providerGradient = sender.isOwner ? nil : ProviderIdentityPalette.decoration(sender.provider ?? "",
@@ -472,7 +473,7 @@ extension TranscriptDoc {
             // Held by the proxy until the agent's turn ends (the transcript's own word for it).
             chip("queued", token: .warn, over: headerContext)
         } else if asCard {
-            chip(kind.rawValue, token: pal.noteKindToken(kind, hue: hue), over: headerContext)
+            chip(sender.isSystem ? "system" : kind.rawValue, token: pal.noteKindToken(kind, hue: hue), over: headerContext)
         } else {
             chip("via note", token: hue, over: headerContext)
             if kind != .note { chip(kind.rawValue, token: pal.noteKindToken(kind, hue: hue), over: headerContext) }
@@ -568,6 +569,11 @@ extension TranscriptDoc {
         } else {
             out.append(footer)
         }
+        if card.isSystem, let path = card.laneInstructions {
+            out.append(laneInstructionsLine(path, font: timeFont, ink: pal.noteInk(.meta, on: paneBase),
+                                            linkInk: pal.noteInk(.link, on: paneBase),
+                                            para: para(before: 2, spacing: 2, indent: textInset)))
+        }
         if expanded, let command = card.replyCommand, !pending {
             let mono = NSFont.monospacedSystemFont(ofSize: max(style.bodySize - 4, 10), weight: .regular)
             var detail = command
@@ -578,6 +584,23 @@ extension TranscriptDoc {
                 .font: mono, .foregroundColor: pal.noteInk(.meta, on: paneBase),
                 .paragraphStyle: para(before: 2, spacing: 2, indent: textInset)]))
         }
+        return out
+    }
+
+    /// The "Lane instructions: <path>" line of a system notice, with the path as a file link. The
+    /// link is made ONLY for the one fixed path Commandem itself writes (never for text a lane
+    /// authored), and travels the ordinary file-open route (a file URL, then the pane's file policy).
+    static func laneInstructionsLine(_ path: String, font: NSFont, ink: NSColor, linkInk: NSColor,
+                                     para: NSParagraphStyle) -> NSAttributedString {
+        let out = NSMutableAttributedString(string: "Lane instructions: ",
+            attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: para])
+        var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: para]
+        if path == OperatorNoteCard.laneRulesPath {
+            attrs[.link] = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            attrs[.foregroundColor] = linkInk
+            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        out.append(NSAttributedString(string: path + "\n", attributes: attrs))
         return out
     }
 
