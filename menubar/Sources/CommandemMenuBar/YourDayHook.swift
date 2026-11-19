@@ -187,6 +187,9 @@ enum YourDayHook {
                 if let alert = AppUpdateWatch.activeRelaunchConfirmationForTesting, alert.buttons.count > 1 {
                     ChatTrace.note("RELAUNCH-STEP confirmation-accepted")
                     alert.buttons[1].performClick(nil)
+                    // The admission can ask again when the chat state changed while the owner decided, so keep
+                    // answering for a while instead of stopping at the first alert.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { accept(min(tries, 80) - 1) } }
                     return
                 }
                 #endif
