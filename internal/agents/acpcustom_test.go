@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,6 +76,9 @@ func TestCustomACPFixture(t *testing.T) {
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "hello from fixture"}})
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") != "" && prompts == 1 {
+				continue
+			}
 			send(map[string]any{
 				"jsonrpc": "2.0", "id": 9, "method": "session/request_permission",
 				"params": map[string]any{
@@ -86,6 +90,10 @@ func TestCustomACPFixture(t *testing.T) {
 					},
 				},
 			})
+		case "session/cancel":
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") == "ack" {
+				response(promptID, map[string]string{"stopReason": "cancelled"})
+			}
 		case "":
 			if string(msg.ID) != "9" || len(promptID) == 0 {
 				os.Exit(4)
@@ -105,7 +113,6 @@ func TestCustomACPFixture(t *testing.T) {
 			update("custom-owned", map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "turn complete"}})
 			response(promptID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 11, "outputTokens": 3}})
 			promptID = nil
-		case "session/cancel":
 		default:
 			os.Exit(5)
 		}
@@ -356,6 +363,40 @@ func TestCustomACPReplaysSavedMessagesBeforeReady(t *testing.T) {
 		history[0].Ts != "2026-11-17T12:00:00Z" || history[1].Role != "assistant" ||
 		history[1].Text != "saved answer" || history[1].Ts != "" {
 		t.Fatalf("unexpected pre-ready history: %+v", history)
+	}
+}
+
+func TestCustomACPStopKeepsOnlyAcknowledgedPeer(t *testing.T) {
+	for _, mode := range []string{"ack", "no-ack"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+			t.Setenv("COMMANDEM_CUSTOM_ACP_ONE_PEER", "1")
+			t.Setenv("COMMANDEM_CUSTOM_ACP_STOP", mode)
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			ctx, end := context.WithTimeout(t.Context(), 5*time.Second)
+			defer end()
+			owner := &acpPeerOwner{ctx: ctx}
+			defer owner.close()
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), acpPeerOwner: owner}
+			turn, stop := context.WithCancel(ctx)
+			defer stop()
+			sid, err := runCustomACPTurn(turn, profile, opts, "", "first turn", func(event ChatEvent) {
+				if event.Event == "delta" {
+					stop()
+				}
+			})
+			if !errors.Is(err, context.Canceled) || sid != "custom-owned" {
+				t.Fatalf("Stop = %q, %v", sid, err)
+			}
+			if (owner.peer != nil) != (mode == "ack") {
+				t.Fatalf("peer still owned = %t, acknowledgement mode = %s", owner.peer != nil, mode)
+			}
+			if mode == "ack" {
+				if got, err := runCustomACPTurn(ctx, profile, opts, sid, "second turn", func(ChatEvent) {}); err != nil || got != sid {
+					t.Fatalf("next turn = %q, %v; want %q in the same peer", got, err, sid)
+				}
+			}
+		})
 	}
 }
 

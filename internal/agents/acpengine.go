@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
@@ -603,6 +604,32 @@ func emitACPReplay(notifications []acpRPC, sid string, emit func(ChatEvent)) {
 	flush()
 }
 
+// An interrupted prompt may still send updates while it stops. Discard
+// those updates and keep the peer only on the matching terminal response.
+func acpStopAcknowledged(ctx context.Context, incoming <-chan acpRPC, id []byte, deadline time.Time) bool {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		case message, ok := <-incoming:
+			if !ok {
+				return false
+			}
+			if message.Method != "" || string(message.ID) != string(id) {
+				continue
+			}
+			var result struct {
+				StopReason string `json:"stopReason"`
+			}
+			return message.Error == nil && json.Unmarshal(message.Result, &result) == nil && result.StopReason == "cancelled"
+		}
+	}
+}
+
 func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
 	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
@@ -624,10 +651,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			owner.peer = peer
 		}
 	}
+	keepPeerAfterStop := false
 	defer func() {
 		if owner == nil {
 			peer.close()
-		} else if retErr != nil {
+		} else if retErr != nil && !keepPeerAfterStop {
 			owner.close()
 		}
 		if retErr != nil {
@@ -643,13 +671,21 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 
 	// exec.CommandContext only watches the chat lifetime for an owned peer.
 	// Interrupt a blocked turn write without waiting for the chat to close.
+	stopWrite := func() {}
 	if owner != nil {
-		stopWrite := context.AfterFunc(ctx, func() {
+		interrupted := make(chan struct{})
+		stopInterrupt := context.AfterFunc(ctx, func() {
+			defer close(interrupted)
 			if pipe, ok := peer.stdin.(interface{ SetWriteDeadline(time.Time) error }); ok &&
 				pipe.SetWriteDeadline(time.Now()) == nil {
 				return
 			}
 			_ = peer.stdin.Close()
+		})
+		stopWrite = sync.OnceFunc(func() {
+			if !stopInterrupt() {
+				<-interrupted
+			}
 		})
 		defer stopWrite()
 	}
@@ -731,13 +767,21 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		var msg acpRPC
 		select {
 		case <-ctx.Done():
-			if pipe, ok := peer.stdin.(interface{ SetWriteDeadline(time.Time) error }); owner == nil ||
-				ok && pipe.SetWriteDeadline(time.Now().Add(100*time.Millisecond)) == nil {
-				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]string{"sessionId": sid}})
+			stopWrite()
+			cancel := map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]string{"sessionId": sid}}
+			pipe, deadlineOK := peer.stdin.(interface{ SetWriteDeadline(time.Time) error })
+			deadline := time.Now().Add(750 * time.Millisecond)
+			if owner == nil || deadlineOK && pipe.SetWriteDeadline(deadline) == nil {
+				if err := enc.Encode(cancel); err != nil {
+					return sid, ctx.Err()
+				}
 				for len(pending) > 0 {
 					if err := resolve(0, "", true, "resolved", "cancelled", "session_end", ""); err != nil {
-						break
+						return sid, ctx.Err()
 					}
+				}
+				if owner != nil && acpStopAcknowledged(owner.ctx, incoming, promptJSONID, deadline) {
+					keepPeerAfterStop = pipe.SetWriteDeadline(time.Time{}) == nil
 				}
 			}
 			return sid, ctx.Err()
