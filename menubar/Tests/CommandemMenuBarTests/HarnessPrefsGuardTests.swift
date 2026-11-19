@@ -152,4 +152,12 @@ final class HarnessPrefsGuardTests: XCTestCase {
         XCTAssertEqual(HarnessPrefsIsolation.decide(environment: [:], processName: "CommandemMenuBar"), .proceed)
         XCTAssertEqual(HarnessPrefsIsolation.harnessName(forExecutable: "/a/CommandemMenuBar"), "CommandemMenuBar-harness")
     }
+    /// Owner report 2026-11-19: leaked harness apps filled the Dock. A harness
+    /// whose launching test process is gone must quit; one started by launchd
+    /// (parent 1 from the start) has no owner and must not.
+    func testHarnessQuitsOnlyWhenItsLaunchingProcessIsGone() {
+        XCTAssertFalse(HarnessPrefsIsolation.isOrphaned(initialParent: 4242, currentParent: 4242))
+        XCTAssertTrue(HarnessPrefsIsolation.isOrphaned(initialParent: 4242, currentParent: 1))
+        XCTAssertFalse(HarnessPrefsIsolation.isOrphaned(initialParent: 1, currentParent: 1))
+    }
 }

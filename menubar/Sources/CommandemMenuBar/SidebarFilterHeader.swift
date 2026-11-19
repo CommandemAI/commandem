@@ -186,12 +186,15 @@ struct SidebarFilterHeader<S: Hashable, Trailing: View>: View {
     }
 
     private var row: some View {
+        // The icons stay next to the filter at every sidebar width; the free
+        // space goes after the group, not between the filter and the icons
+        // (owner report 2026-11-18: a wider sidebar pushed the icons away).
         HStack(spacing: SidebarFilterMetrics.filterGap) {
             fittingFilter
-            Spacer(minLength: 0)
             HStack(spacing: SidebarFilterMetrics.iconGap) { trailing() }
                 .fixedSize()
                 .probed("trailing")
+            Spacer(minLength: 0)
         }
     }
 

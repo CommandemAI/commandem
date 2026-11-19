@@ -72,7 +72,7 @@ enum YourDayMenus {
         YourDayHook.register("showHoverCard") { _, _ in
             guard let window = mainWindow else { return .fail("no window") }
             ChatTabHoverCardController.shared.show(
-                ChatTabHoverSnapshot(project: "Fixture", agentLabel: "Claude", modelLabel: "Fixture model",
+                ChatTabHoverSnapshot(project: "Fixture", agentLabel: ChatAgentPrefs.label("claude"), modelLabel: "Fixture model",
                                      effortLabel: "medium", stateLabel: "idle"),
                 owner: UUID(), near: NSPoint(x: window.frame.minX + 140, y: window.frame.maxY - 160))
             return Outcome(ok: true, data: ["visible": ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false])
