@@ -135,6 +135,8 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 	switch sub {
 	case "hook":
 		return pluginsWatermarkHook(cmd, rest)
+	case "list", "ls":
+		return pluginsList(cmd)
 	case "search":
 		return pluginsSearch(cmd, rest)
 	case "show":
@@ -150,7 +152,7 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 	case "verify":
 		return pluginsVerify()
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (search|show|install|remove|publish|init|verify|hook).\n", sub)
+		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (list|search|show|install|remove|publish|init|verify|hook).\n", sub)
 		return 2
 	}
 }
@@ -159,6 +161,9 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 func pluginsList(cmd *cobra.Command) int {
 	names := listPlugins()
 	lock := loadPluginLock()
+	if onlyFeatured, _ := cmd.Flags().GetBool("featured"); onlyFeatured {
+		return pluginsListFeatured(cmd, names, lock)
+	}
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 		type row struct {
 			Name    string `json:"name"`
@@ -200,28 +205,50 @@ func pluginsSearch(cmd *cobra.Command, args []string) int {
 	if len(args) > 0 {
 		q = args[0]
 	}
+	onlyFeatured, _ := cmd.Flags().GetBool("featured")
 	endpoint := base + "/v1/plugins"
 	if q != "" {
 		endpoint += "?q=" + url.QueryEscape(q)
 	}
 	var res struct {
-		Plugins []pluginCatalogRow `json:"plugins"`
-		Count   int                `json:"count"`
+		Plugins  []pluginCatalogRow `json:"plugins"`
+		Count    int                `json:"count"`
+		Featured []string           `json:"featured"`
 	}
+	offline := ""
 	if err := registryRequest("GET", endpoint, "", nil, &res); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		if !isRegistryUnreachable(err) {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		// Unreachable: degrade to the builtin official + featured lists
+		// instead of an empty failure, and say so.
+		offline = err.Error()
+		fmt.Fprintf(os.Stderr, "commandem: %s; showing the built-in official plugins only\n", offline)
+		res.Plugins, res.Featured = nil, nil
 	}
+	featured := mergeFeatured(res.Featured)
+	rows := composeCatalog(res.Plugins, q, featured, onlyFeatured)
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-		return emitJSON(map[string]any{"registry": base, "plugins": res.Plugins, "count": res.Count})
+		out := map[string]any{"registry": base, "plugins": rows, "count": len(rows), "featured": featured}
+		if offline != "" {
+			out["registry_error"] = offline
+		}
+		return emitJSON(out)
 	}
-	if res.Count == 0 {
+	if len(rows) == 0 {
 		fmt.Println("No published plugins match.")
 		return 0
 	}
-	for _, p := range res.Plugins {
-		caps := capsSummary(p.Manifest.Caps)
-		fmt.Printf("  %-22s v%-8s %4d↓  %s%s\n", p.Slug, p.Version, p.Downloads, p.Manifest.Description, caps)
+	for _, p := range rows {
+		tag := ""
+		if p.Featured {
+			tag = " [featured]"
+		}
+		if p.Official {
+			tag += " [official]"
+		}
+		fmt.Printf("  %-22s v%-8s %4d↓  %s%s%s\n", p.Slug, p.Version, p.Downloads, p.Manifest.Description, capsSummary(p.Manifest.Caps), tag)
 	}
 	fmt.Println("\nInspect one: commandem plugins show <name>   Install: commandem plugins install <name>")
 	return 0
@@ -233,6 +260,12 @@ type pluginCatalogRow struct {
 	Manifest  recipehub.PluginManifest `json:"manifest"`
 	Submitter string                   `json:"submitter,omitempty"`
 	Downloads int                      `json:"downloads"`
+	// Additive fields (the existing shape is frozen): Featured marks the
+	// curated list, Official a first-party entry that ships with the binary,
+	// Installed whether an official bundle is already on disk.
+	Featured  bool `json:"featured,omitempty"`
+	Official  bool `json:"official,omitempty"`
+	Installed bool `json:"installed,omitempty"`
 }
 
 type pluginDetail struct {
@@ -255,6 +288,9 @@ func pluginsShow(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
+	}
+	if o, ok := officialByName(args[0]); ok {
+		return pluginsShowOfficial(cmd, o)
 	}
 	var d pluginDetail
 	if err := registryRequest("GET", base+"/v1/plugins/"+args[0], "", nil, &d); err != nil {
@@ -392,6 +428,11 @@ func capabilityExpansion(old, new recipehub.PluginCapabilities) []string {
 }
 
 func pluginsInstall(cmd *cobra.Command, args []string) int {
+	if len(args) >= 1 {
+		if o, ok := officialByName(args[0]); ok {
+			return pluginsInstallOfficial(cmd, o, args)
+		}
+	}
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: plugins install <name>")
 		return 2
@@ -687,5 +728,53 @@ func pluginsVerify() int {
 		fmt.Printf("\n%d plugin(s) failed verification.\n", bad)
 		return 1
 	}
+	return 0
+}
+
+// pluginsListFeatured lists the builtin featured plugins with their install
+// state. Installed script plugins that are featured keep the frozen list rows.
+func pluginsListFeatured(cmd *cobra.Command, names []string, lock pluginLock) int {
+	featured := mergeFeatured(nil)
+	rows := composeCatalog(nil, "", featured, true)
+	isFeat := map[string]bool{}
+	for _, s := range featured {
+		isFeat[s] = true
+	}
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		type row struct {
+			Name    string `json:"name"`
+			Managed bool   `json:"managed"`
+			Version string `json:"version,omitempty"`
+			SHA256  string `json:"sha256,omitempty"`
+		}
+		inst := []row{}
+		for _, n := range names {
+			if e, ok := lock.Plugins[n]; ok && isFeat[n] {
+				inst = append(inst, row{Name: n, Managed: true, Version: e.Version, SHA256: e.SHA256})
+			}
+		}
+		return emitJSON(map[string]any{"dir": pluginDir(), "plugins": inst, "count": len(inst), "featured": rows})
+	}
+	fmt.Println("commandem: featured plugins")
+	fmt.Println()
+	for _, r := range rows {
+		state := "not installed"
+		if r.Installed {
+			state = "installed"
+		}
+		fmt.Printf("  %-22s v%-8s %-14s %s\n", r.Slug, r.Version, state, r.Manifest.Description)
+	}
+	fmt.Println("\nInstall: commandem plugins install <name>")
+	return 0
+}
+
+func pluginsShowOfficial(cmd *cobra.Command, o officialPlugin) int {
+	row := officialRow(o, true)
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		return emitJSON(map[string]any{"plugin": row, "commit": o.Commit, "archive_sha256": o.ArchiveSHA, "archive_url": o.ArchiveURL})
+	}
+	fmt.Printf("Official plugin %q v%s (by commandem)\n%s\n\nUpstream commit: %s\nArchive: %s\nArchive SHA-256 (pinned): %s\n",
+		o.Slug, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA)
+	fmt.Println("Installing fetches and verifies the bundle only. Turning it on is a separate, owner-confirmed step per project (Off, Check or Clean).")
 	return 0
 }
