@@ -99,3 +99,22 @@ func TestSetupLastUseAccountSourceAttribution(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupReceiptReaderIncludesArchives(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "receipts.jsonl")
+	row := func(acct, at string) string {
+		return `{"agent":"codex","account":"` + acct + `","account_source":"flag","reason":"done","finished_at":"` + at + `"}` + "\n"
+	}
+	os.WriteFile(path, []byte(row("live", "2026-11-12T10:00:00Z")), 0600)
+	os.WriteFile(path+".archive-20261112T121901.000000000-1", []byte(row("old1", "2026-11-01T10:00:00Z")+row("old2", "2026-11-02T10:00:00Z")), 0600)
+	bad := []byte("garbage\n")
+	os.WriteFile(path+".archive-20261101T000000.000000000-2", bad, 0600)
+	got := ReadReceiptEvidence(path)
+	if len(got) != 3 || got[0].Account != "old1" || got[2].Account != "live" {
+		t.Fatalf("archives not joined oldest-first: %+v", got)
+	}
+	if after, _ := os.ReadFile(path + ".archive-20261101T000000.000000000-2"); string(after) != string(bad) {
+		t.Fatal("corrupt archive modified")
+	}
+}
