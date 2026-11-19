@@ -24,12 +24,15 @@ type Liveness struct {
 	// Other is any other sign of life: a process with its cwd in the member's
 	// workbench, a held build slot, or a busy chat lane.
 	Other bool
+	// Restarted is true when the recorded pid is gone but the member's session
+	// identity has a live process: the lane carried on after a relaunch.
+	Restarted bool
 }
 
 // Alive reports whether anything shows the member is still running.
 func (l Liveness) Alive() bool {
 	if l.PID > 0 {
-		return l.PIDAlive || l.Other
+		return l.PIDAlive || l.Other || l.Restarted
 	}
 	return l.Other
 }
@@ -47,7 +50,7 @@ func ComputeStaleness(m Member, now time.Time, threshold time.Duration, l Livene
 	if !m.Live() {
 		return ""
 	}
-	if l.PID > 0 && !l.PIDAlive && !l.Other {
+	if l.PID > 0 && !l.PIDAlive && !l.Other && !l.Restarted {
 		return StalenessDead
 	}
 	age := now.Sub(m.HeartbeatAt)
@@ -93,6 +96,10 @@ type Grade struct {
 type Deps struct {
 	StaleMinutes int
 	PIDAlive     func(pid int, started string) bool
+	// SessionAlive finds a live process for the member's stable session
+	// identity (SessionID or ChatAddress) and returns its pid. Called only when
+	// the recorded pid is gone and the member recorded an identity.
+	SessionAlive func(m Member) (pid int, ok bool)
 	DirBusy      func(dir string) bool
 	Git          func(dir string) (GitState, bool)
 	SlotWait     func(m Member) (position, of int, ok bool)
@@ -103,10 +110,14 @@ type Deps struct {
 // stored in the file.
 type MemberView struct {
 	Member
-	ReportedStatus Status    `json:"reported_status"`
-	Status         Status    `json:"status"` // effective: a dead pid reads stopped
-	Staleness      Staleness `json:"staleness,omitempty"`
-	SilentSeconds  int       `json:"silent_seconds"`
+	ReportedStatus Status `json:"reported_status"`
+	// Restarted is set when the recorded pid ended but the same session is
+	// running in a new process (NewPID); the member is not stopped.
+	Restarted     bool      `json:"restarted,omitempty"`
+	NewPID        int       `json:"new_pid,omitempty"`
+	Status        Status    `json:"status"` // effective: a dead pid reads stopped
+	Staleness     Staleness `json:"staleness,omitempty"`
+	SilentSeconds int       `json:"silent_seconds"`
 	// Why is the self-describing line a surface shows ("silent 22m, last: ...").
 	Why string `json:"why,omitempty"`
 
@@ -248,6 +259,11 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	} else if m.PID > 0 {
 		l.PIDAlive = true // not observable: do not call a lane dead on no evidence
 	}
+	if m.PID > 0 && !l.PIDAlive && d.SessionAlive != nil && (m.SessionID != "" || m.ChatAddress != "") {
+		if np, ok := d.SessionAlive(m); ok {
+			l.Restarted, mv.Restarted, mv.NewPID = true, true, np
+		}
+	}
 	if m.WorkbenchDir != "" && d.DirBusy != nil {
 		l.Other = d.DirBusy(m.WorkbenchDir)
 	}
@@ -256,6 +272,12 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 		mv.Status = StatusStopped
 	}
 	mv.Why = why(m, mv.Staleness, now)
+	if mv.Restarted {
+		mv.Why = fmt.Sprintf("restarted: process %d replaced %d, same session", mv.NewPID, m.PID)
+		if mv.Staleness == StalenessStale {
+			mv.Why += ", silent " + humanAge(now.Sub(m.HeartbeatAt))
+		}
+	}
 
 	if d.SlotWait != nil && m.Status == StatusWaitingBuildSlot {
 		if pos, of, ok := d.SlotWait(m); ok {
