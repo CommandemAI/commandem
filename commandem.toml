@@ -28913,6 +28913,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-19T03:21:16Z"
 
   [[mission.comment]]
+    text = "2026-11-18 owner added Muse (Meta Muse Code) to scope: same long-lived-session work as ACP (museengine.go per-turn serve, explicit-id resume only, no history), plus a fake Muse agent in the your-day suite."
+    at = "2026-11-19T03:28:56Z"
+
+  [[mission.comment]]
     text = "Custom ACP chat now owns one peer across completed turns. On relaunch it checks loadSession, replays bounded same-session text before ready, and preserves a supplied RFC3339 timestamp. A peer without load support gets a disclosed fresh session. Fake-peer lifecycle, ACP/Gemini/Grok focused regressions passed. Stop still tears down the cancelled peer; further turn cancellation coverage and vendor validation remain open."
     at = "2026-11-19T03:31:51Z"
 
