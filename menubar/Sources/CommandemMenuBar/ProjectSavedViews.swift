@@ -382,6 +382,27 @@ final class ProjectSavedViewsStore: ObservableObject {
         }
         try persist(next)
     }
+    /// Saved Views and their per-project defaults are keyed by project NAME,
+    /// so a rename must carry them or the views orphan under the old name.
+    /// Both panes of a view are rewritten; a pre-existing default on the new
+    /// name is kept. Returns true when anything changed.
+    @discardableResult
+    func renameProject(from old: String, to new: String) throws -> Bool {
+        guard old != new, !old.isEmpty, !new.isEmpty else { return false }
+        var next = document
+        var changed = false
+        for i in next.views.indices {
+            if next.views[i].primary.project == old { next.views[i].primary.project = new; changed = true }
+            if next.views[i].secondary?.project == old { next.views[i].secondary?.project = new; changed = true }
+        }
+        if let id = next.defaults.removeValue(forKey: old) {
+            if next.defaults[new] == nil { next.defaults[new] = id }
+            changed = true
+        }
+        guard changed else { return false }
+        try persist(next)
+        return true
+    }
     func setDefault(_ view: ProjectSavedView?, for project: String) throws {
         var next = document
         if let view {
