@@ -25,6 +25,10 @@ func TestAuditReceiptArchivePreservesHistory(t *testing.T) {
 			t.Fatalf("receipt %d = %q", i, r.RunID)
 		}
 	}
+	recent, err := RecentReceiptsStrict(2)
+	if err != nil || len(recent) != 2 || recent[0].RunID != "999" || recent[1].RunID != "1000" {
+		t.Fatalf("recent receipts across rotation: %v, %v", recent, err)
+	}
 	info, err := os.Stat(receiptPath())
 	if err != nil {
 		t.Fatal(err)
