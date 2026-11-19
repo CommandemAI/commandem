@@ -102,6 +102,7 @@ commandem model --stress [<name>] [--json] # local model stress battery for the 
                               #   without that marker or no tools are sent). Harness verdict and model
                               #   score are reported apart, never combined. Notes: docs/local-harness-tests.md
 commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
+commandem setup cli --install|--uninstall|--status [--json] # link the app's embedded CLI onto PATH (user-writable dir, no root; never overwrites your own binary)
 commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
 commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus

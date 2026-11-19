@@ -29096,6 +29096,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4676307d"
+  title = "Install command-line tool: link the app's embedded CLI onto PATH (menu, Settings row, setup cli verb)"
+  status = "next"
+  note = "Trigger: packaged app embeds the CLI but nothing put it on PATH; docs said link or copy by hand. Change: internal/clinstall (pure target choice, symlink install/uninstall, never overwrite a user's binary, no root), setup cli verb, Help menu items, Settings row."
+  issue = 0
+
+[[mission]]
   id = "m-44f64b45"
   title = "Operations record actual spend per lane"
   status = "next"
