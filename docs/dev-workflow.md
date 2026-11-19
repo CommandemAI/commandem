@@ -133,7 +133,7 @@ See `docs/known-limitations.md` for a living catalog of structural gaps (best-ef
 
 Commandem is a Go binary. No interpreter, no venv.
 
-To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
+To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH` by itself. To run the CLI from a terminal, choose **Install Command-Line Tool…** in the app's Help menu (or run `commandem setup cli --install` from the embedded binary). It links a user-writable folder on your `PATH` (`/opt/homebrew/bin`, `/usr/local/bin`, else `~/.local/bin`) to the copy in the app, never needs administrator rights, and refuses to overwrite a `commandem` you put there yourself.
 
 For contributors, build from source (the source repo is private):
 
