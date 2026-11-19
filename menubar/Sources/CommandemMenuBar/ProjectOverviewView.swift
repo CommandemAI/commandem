@@ -140,7 +140,7 @@ struct ProjectOverviewContent: View, Equatable {
                                 .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Opens Agent runs")
+                        .accessibilityHint("Opens Bridge")
                     }
                 }
             })
