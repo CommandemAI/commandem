@@ -86,13 +86,19 @@ enum StuckTurnProbe {
     }
 
     /// Finds the provider's transcript for `sessionID` and classifies its tail. Off the main thread only.
-    static func verdict(agent: String, sessionID: String, home: URL) -> StuckTurnVerdict {
+    static func verdict(agent: String, sessionID: String, home: URL, account: String? = nil,
+                        support: URL = ThemeStore.supportDir,
+                        environment: [String: String] = ProcessInfo.processInfo.environment) -> StuckTurnVerdict {
         switch agent {
         case "claude":
             guard let url = StuckTurnLocator.claudeTranscript(sessionID: sessionID, home: home) else { return .unknown }
             return claude(lines: tail(of: url))
         case "codex":
-            guard let url = StuckTurnLocator.codexRollout(sessionID: sessionID, home: home) else { return .unknown }
+            // The lane's own account home (a named account keeps its rollouts there); an unavailable named root
+            // reads unknown and never falls back to another account's files.
+            guard case .root(let sessions) = CodexSessionsRoot.resolve(account: account, support: support, home: home,
+                                                                       environment: environment),
+                  let url = StuckTurnLocator.codexRollout(sessionID: sessionID, sessionsRoot: sessions) else { return .unknown }
             return codex(lines: tail(of: url))
         default: return .unknown
         }

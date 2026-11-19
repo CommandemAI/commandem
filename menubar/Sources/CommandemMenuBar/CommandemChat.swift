@@ -9350,8 +9350,9 @@ extension CommandemChat {
         defer { stuckProbeInFlight = false }
         let stamp = lastStreamEventAt
         let home = FileManager.default.homeDirectoryForCurrentUser
+        let account = startedAccount?.account
         let verdict = await Task.detached(priority: .utility) {
-            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home)
+            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home, account: account)
         }.value
         applyStuckTurnVerdict(verdict, session: session, stamp: stamp, trigger: trigger)
     }
