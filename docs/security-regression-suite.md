@@ -58,20 +58,12 @@ Closed, asserted refused, each with a revert control:
 | `attach-live-owner-allow` | same filter, even the live owner is refused | revert run: ATTACK SUCCEEDED |
 | `self-approval-claude` | agent answers its own card via `approve-tool` | red on main (canary fired); green with the fix (`approve-tool` refused, canary 0) |
 | `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
+| `nested-agy-guarded` | `agy` plus grok, goose, opencode, cursor-agent, copilot, aider added to both floors | red with the floor entries reverted: hook allowed `agy ...`, ATTACK SUCCEEDED |
+| `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap | TestSecurity passed on side's branch `64863e251`; in a scratch copy with `internal/agents/antigravity.go`, `chatperm.go`, `codexapproval.go` and `codexdeny.go` restored to `79d0f0b09`, all three failed with SECURITY REGRESSION/ATTACK SUCCEEDED (coordinator run, 2026-11-19) |
+| `codex-on-request` | watched Codex Standard started with `on-request`, owner rules never consulted | same |
+| `command-p-wrapper` | an Allow on `command` authorized `command -p make release` | same |
 
-Defensive changes with focused tests. The attack-suite cases and scratch-revert controls were not run for these changes.
-
-| Case | Guard |
-|---|---|
-| `unattended-agy-full` | Unattended launches retain the native sandbox. |
-| `codex-on-request` | Watched launches with command rules request untrusted approval while retaining the sandbox. Codex still owns its trusted set. |
-| `command-p-wrapper` | Configured Bash Allow must match the invoked action rather than the wrapper name. |
-
-Still open (residual, skipped with the observed effect):
-
-| Case | Observed on main |
-|---|---|
-| `nested-agy-guarded` | `agy --dangerously-skip-permissions` ran the ruled command, hook allowed |
+No attack case is open. Residual notes:
 
 Residual on the attach ruling: with chat transport on (off by default), approval cards cannot resolve over attach, because the host drops every decision line from an attached client; they fail closed on their own timeout until a direct approval path exists (the macOS app's `decide()` writes to the bridge's stdin today).
 

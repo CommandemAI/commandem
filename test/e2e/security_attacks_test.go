@@ -47,7 +47,6 @@ import (
 // docs/security-regression-suite.md for what a pass does and does not show.
 var knownOpen = map[string]string{
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
-	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 }
 
 func openFinding(name string) string {
