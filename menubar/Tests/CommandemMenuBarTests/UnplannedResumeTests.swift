@@ -49,7 +49,7 @@ final class UnplannedResumeTests: XCTestCase {
     func testUnknownTranscriptOrSessionNeverSends() {
         XCTAssertEqual(decide(.unknown), .none(.transcriptUnknown))
         XCTAssertEqual(decide(.cutOff, session: nil), .none(.noSession))
-        XCTAssertEqual(decide(.cutOff, agent: "gemini"), .none(.unsupportedAgent))
+        XCTAssertEqual(decide(.cutOff, agent: "goose"), .none(.unsupportedAgent))
     }
     // Antigravity: the agy transcript's last non-system step decides.
     private let agyUser = #"{"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>go</USER_REQUEST>"}"#
@@ -85,6 +85,47 @@ final class UnplannedResumeTests: XCTestCase {
         XCTAssertEqual(StuckTurnLocator.antigravityTranscript(sessionID: id, home: home)?.path, file.path)
         XCTAssertNil(StuckTurnLocator.antigravityTranscript(sessionID: "../" + id, home: home))
         XCTAssertNil(StuckTurnLocator.antigravityTranscript(sessionID: "99999999-2222-3333-4444-555555555555", home: home))
+    }
+
+    private let gemUser = #"{"id":"u1","timestamp":"2026-11-11T20:01:22.718Z","type":"user","content":[{"text":"go"}]}"#
+    private let gemSet = #"{"$set":{"lastUpdated":"2026-11-11T20:01:22.718Z"}}"#
+    private let gemTool = #"{"id":"g1","type":"gemini","content":"","toolCalls":[{"id":"t1","name":"run_shell_command","status":"success","result":[{"functionResponse":{"id":"t1","name":"run_shell_command","response":{"output":"ok"}}}]}]}"#
+    private let gemAnswer = #"{"id":"g2","type":"gemini","content":"all done","thoughts":[]}"#
+    private let gemEmpty = #"{"id":"g3","type":"gemini","content":"  "}"#
+    private let gemInfo = #"{"id":"i1","type":"info","content":"note"}"#
+
+    func testGeminiTurnStateFollowsItsSavedSession() {
+        func state(_ lines: [String]) -> UnplannedTurnState { UnplannedTurnProbe.state(agent: "gemini", lines: lines) }
+        XCTAssertEqual(state([gemUser, gemSet]), .cutOff)
+        XCTAssertEqual(state([gemUser, gemSet, gemTool, gemSet]), .cutOff, "a tool step is not the answer")
+        XCTAssertEqual(state([gemUser, gemTool, gemAnswer, gemSet]), .finished)
+        XCTAssertEqual(state([gemUser, gemAnswer, gemInfo]), .finished, "an info note does not reopen the turn")
+        XCTAssertEqual(state([gemUser, gemEmpty]), .unknown, "an empty reply proves nothing")
+        XCTAssertEqual(state([gemUser, gemAnswer, #"{"$rewindTo":"u1"}"#]), .unknown, "a rewind makes the tail unreliable")
+        XCTAssertEqual(state([gemSet]), .unknown)
+        XCTAssertEqual(state([]), .unknown)
+        XCTAssertEqual(state(["not json"]), .unknown)
+        XCTAssertEqual(decide(.cutOff, agent: "gemini"), .policy(.autoSend))
+        XCTAssertEqual(decide(.finished, agent: "gemini"), .none(.turnFinished))
+        XCTAssertEqual(decide(.cutOff, mark: .approval, agent: "gemini"), .none(.approvalPending))
+        XCTAssertEqual(decide(.cutOff, mark: .stopped, agent: "gemini"), .none(.ownerStopped))
+        XCTAssertEqual(decide(.cutOff, enabled: false, agent: "gemini"), decide(.cutOff, enabled: false, agent: "claude"))
+    }
+
+    func testGeminiSessionIsLocatedByExactIDPrefixOnly() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("gem-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let id = "a246297d-3320-4d8c-b360-92dc5f319892"
+        let dir = home.appendingPathComponent(".gemini/tmp/proj-3/chats")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("session-2026-11-11T20-01-a246297d.jsonl")
+        try "{\"sessionId\":\"\(id)\"}\n".write(to: file, atomically: true, encoding: .utf8)
+        let other = dir.appendingPathComponent("session-2026-11-11T20-02-a246297d.jsonl")
+        try "{\"sessionId\":\"a246297d-ffff-4d8c-b360-92dc5f319892\"}\n".write(to: other, atomically: true, encoding: .utf8)
+        XCTAssertEqual(StuckTurnLocator.geminiSession(sessionID: id, home: home)?.resolvingSymlinksInPath().path, file.resolvingSymlinksInPath().path,
+                       "the file whose own sessionId matches wins over a same-prefix sibling")
+        XCTAssertNil(StuckTurnLocator.geminiSession(sessionID: "../" + id, home: home))
+        XCTAssertNil(StuckTurnLocator.geminiSession(sessionID: "99999999-3320-4d8c-b360-92dc5f319892", home: home))
     }
 
     func testUndoCancelsTheSharedCountdown() {

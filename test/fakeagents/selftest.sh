@@ -20,6 +20,13 @@ case "${stuck}" in *'"type": "result"'*) fail "never-result control emitted a re
 
 "${here}/codex" exec --json -- "yo" | grep -q '"turn.completed"' || fail "codex"
 "${here}/gemini" -o stream-json -p "yo" | grep -q '"type": "result"' || fail "gemini"
+gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' 2>/dev/null | head -1)"
+test -n "${gem}" || fail "gemini wrote no session file"
+test "$(tail -n 2 "${gem}" | head -1 | grep -c '"type": "gemini"')" = 1 || fail "gemini session does not end on the model answer"
+rm -rf "${tmp}/.gemini"
+"${here}/gemini" -o stream-json -p "fake:never-result yo" >/dev/null
+gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
+test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
 grep -q '"event": "turn"' "${FAKE_AGENT_LOG}" || fail "no turn recorded in the fake log"
 echo "fakeagents selftest: PASS"
