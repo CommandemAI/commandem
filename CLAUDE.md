@@ -147,8 +147,8 @@ Asking the owner
   spec, tasks, work, issues and evidence; "done" always says how it is known.
 - Architecture order: Mission links on receipts first, then one verifier and
   a minimal journal, then one file per Mission, then grades and owner proof.
-  No SQLite, socket, or run-event stream before its stage. Decisions are in
-  `docs/architecture/DECISIONS.md`.
+  No SQLite, socket, or run-event stream before its stage. Decisions are kept in the
+  maintainer's private architecture log (not part of the public tree).
 - Grades: a passing check outranks the owner's acceptance, which outranks
   judges. "Verified" means the verifier saw the check fail on the unchanged
   base and pass on the work; approval of the check is an optional stronger
@@ -172,8 +172,6 @@ Asking the owner
 | Positioning, scope boundary, sanctioned extensions | `docs/scope-and-positioning.md` |
 | Dependencies and migration history | `docs/dependencies-and-migrations.md` |
 | Experiments: lifecycle, preregistration, tracker | `docs/experiments.md` |
-| Architecture decisions and stage specs | `docs/architecture/` |
-| Screen and Plan designs | `docs/design-review/` |
 | Known gaps and platform limits | `docs/known-limitations.md` |
 
 <!-- commandem:managed:start -->

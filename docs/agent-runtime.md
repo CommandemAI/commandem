@@ -1,6 +1,6 @@
 # How the agent runtime works
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 3071,3343). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3071,3343). Unedited.
 
 ## How the agent runtime works (phase 15b)
 
