@@ -1,0 +1,371 @@
+package squadron
+
+import (
+	"fmt"
+	"path"
+	"strings"
+	"time"
+)
+
+// ClaimWarning reports that a new claim or declared path collides with a live
+// member's. Claims always proceed (owner decision 3); the warning is surfaced
+// and a claim_overlap event is recorded.
+type ClaimWarning struct {
+	Kind         string // "unit" or "path"
+	Value        string
+	Holder       string
+	HolderStatus Status
+	HolderAge    time.Duration
+}
+
+// String is the stderr text, without the "commandem: warning: " prefix.
+func (w ClaimWarning) String() string {
+	what := "unit"
+	if w.Kind == "path" {
+		what = "path"
+	}
+	return fmt.Sprintf("%s %q is already claimed by %s (%s, %s)", what, w.Value, w.Holder, w.HolderStatus, humanAge(w.HolderAge))
+}
+
+func humanAge(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	}
+	if d < time.Hour {
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%dh", int(d.Hours()))
+}
+
+// JoinInput is what a lane reports when it joins or re-joins.
+type JoinInput struct {
+	ID          string
+	Role        string
+	Agent       string
+	Model       string
+	Account     string
+	Dir         string
+	Branch      string
+	Task        string
+	TaskRef     string
+	Claims      []string
+	Paths       []string
+	PID         int
+	PIDStarted  string
+	RunID       string
+	ChatAddress string
+	SessionID   string
+	InProcess   bool
+	BuildLabel  string
+	Status      Status // empty means running
+}
+
+// BeatInput carries the fields a beat may change. Nil pointers leave a field
+// alone.
+type BeatInput struct {
+	ID        string
+	Task      *string
+	TaskRef   *string
+	Status    Status
+	Blocked   *string
+	FailFirst *string
+	Claims    []string
+	Paths     []string
+	Tokens    *int64
+	CostUSD   *float64
+	// BuildLabel is the heavy.sh label of the build being waited on or run.
+	BuildLabel *string
+}
+
+func cleanList(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range in {
+		v = strings.TrimSpace(v)
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
+func mergeList(have, add []string) ([]string, bool) {
+	changed := false
+	seen := map[string]bool{}
+	for _, v := range have {
+		seen[v] = true
+	}
+	for _, v := range cleanList(add) {
+		if !seen[v] {
+			have = append(have, v)
+			seen[v] = true
+			changed = true
+		}
+	}
+	return have, changed
+}
+
+func (s *Squadron) plannedTitle(ref string) string {
+	for _, p := range s.PlannedTasks {
+		if p.Ref == ref || (p.TaskID != "" && p.TaskID == ref) {
+			return p.Title
+		}
+	}
+	return ""
+}
+
+// Join adds the member or updates it (idempotent on ID). It returns claim
+// warnings; the claim is recorded regardless.
+func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
+	if s.Closed() {
+		return nil, fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	in.ID = strings.TrimSpace(in.ID)
+	if in.ID == "" {
+		return nil, fmt.Errorf("a member name is required (--as NAME)")
+	}
+	if in.Status == "" {
+		in.Status = StatusRunning
+	}
+	if !in.Status.Valid() {
+		return nil, fmt.Errorf("unknown status %q", in.Status)
+	}
+	if in.Task == "" && in.TaskRef != "" {
+		in.Task = s.plannedTitle(in.TaskRef)
+	}
+	claims, paths := cleanList(in.Claims), cleanList(in.Paths)
+	warns := s.claimWarnings(in.ID, claims, paths, now)
+
+	m := s.Member(in.ID)
+	if m == nil {
+		if len(s.Members) >= MaxMembers {
+			return nil, fmt.Errorf("squadron %s already has %d members", s.ID, MaxMembers)
+		}
+		s.Members = append(s.Members, Member{ID: in.ID, JoinedAt: now.UTC()})
+		m = &s.Members[len(s.Members)-1]
+		s.AddEvent(now, EventJoined, in.ID, joinDetail(in))
+		if s.Coordinator == "" {
+			s.Coordinator = in.ID
+		}
+	} else if m.LeftAt != nil {
+		m.LeftAt, m.LeaveReason = nil, ""
+		s.AddEvent(now, EventJoined, in.ID, "rejoined")
+	}
+	setStr := func(dst *string, v string) {
+		if v != "" {
+			*dst = v
+		}
+	}
+	setStr(&m.Role, in.Role)
+	setStr(&m.Agent, in.Agent)
+	setStr(&m.Model, in.Model)
+	setStr(&m.Account, in.Account)
+	setStr(&m.WorkbenchDir, in.Dir)
+	setStr(&m.Branch, in.Branch)
+	setStr(&m.TaskRef, in.TaskRef)
+	setStr(&m.PIDStarted, in.PIDStarted)
+	setStr(&m.RunID, in.RunID)
+	setStr(&m.ChatAddress, in.ChatAddress)
+	setStr(&m.SessionID, in.SessionID)
+	setStr(&m.BuildLabel, in.BuildLabel)
+	if in.Task != "" && in.Task != m.Task {
+		if m.Task != "" {
+			s.AddEvent(now, EventTaskChanged, in.ID, in.Task)
+		}
+		m.Task = in.Task
+	}
+	if in.PID > 0 {
+		m.PID = in.PID
+	}
+	if in.InProcess {
+		m.InProcess = true
+	}
+	m.Claims, _ = mergeList(m.Claims, claims)
+	m.Paths, _ = mergeList(m.Paths, paths)
+	m.Status = in.Status
+	m.HeartbeatAt = now.UTC()
+	s.recordOverlaps(in.ID, warns, now)
+	return warns, nil
+}
+
+func joinDetail(in JoinInput) string {
+	var parts []string
+	if in.Role != "" {
+		parts = append(parts, in.Role)
+	}
+	if in.Task != "" {
+		parts = append(parts, in.Task)
+	}
+	return strings.Join(parts, ": ")
+}
+
+// Beat refreshes a member's heartbeat and any changed fields. changed is false
+// for a no-op beat inside NoOpBeatWindow of the last write, which the caller
+// must not persist.
+func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []ClaimWarning, err error) {
+	if s.Closed() {
+		return false, nil, fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	m := s.Member(in.ID)
+	if m == nil {
+		return false, nil, fmt.Errorf("%w: %q is not in %s; run `commandem squadron join` first", ErrNoMember, in.ID, s.ID)
+	}
+	if in.Status != "" && !in.Status.Valid() {
+		return false, nil, fmt.Errorf("unknown status %q", in.Status)
+	}
+	if m.LeftAt != nil {
+		return false, nil, fmt.Errorf("%w: %q already left %s; run `commandem squadron join` to return", ErrNoMember, in.ID, s.ID)
+	}
+	if in.Task == nil && in.TaskRef != nil {
+		if t := s.plannedTitle(*in.TaskRef); t != "" {
+			in.Task = &t
+		}
+	}
+	claims, paths := cleanList(in.Claims), cleanList(in.Paths)
+	warns = s.claimWarnings(in.ID, claims, paths, now)
+
+	if in.Task != nil && *in.Task != m.Task {
+		m.Task = *in.Task
+		s.AddEvent(now, EventTaskChanged, in.ID, m.Task)
+		changed = true
+	}
+	if in.TaskRef != nil && *in.TaskRef != m.TaskRef {
+		m.TaskRef = *in.TaskRef
+		changed = true
+	}
+	status := in.Status
+	if in.Blocked != nil {
+		status = StatusBlocked
+		if m.BlockedReason != *in.Blocked {
+			m.BlockedReason = *in.Blocked
+			changed = true
+		}
+	}
+	if status != "" && status != m.Status {
+		s.AddEvent(now, EventStatusChange, in.ID, string(status))
+		m.Status = status
+		changed = true
+		if status != StatusBlocked && in.Blocked == nil && m.BlockedReason != "" {
+			m.BlockedReason = ""
+		}
+	}
+	if in.BuildLabel != nil && *in.BuildLabel != m.BuildLabel {
+		m.BuildLabel, changed = *in.BuildLabel, true
+	}
+	if in.FailFirst != nil && *in.FailFirst != m.FailFirstClaimed {
+		m.FailFirstClaimed = *in.FailFirst
+		changed = true
+	}
+	var c1, c2 bool
+	m.Claims, c1 = mergeList(m.Claims, claims)
+	m.Paths, c2 = mergeList(m.Paths, paths)
+	changed = changed || c1 || c2
+	if in.Tokens != nil && *in.Tokens != m.Tokens {
+		m.Tokens, changed = *in.Tokens, true
+	}
+	if in.CostUSD != nil && *in.CostUSD != m.CostUSD {
+		m.CostUSD, changed = *in.CostUSD, true
+	}
+	if !changed && now.Sub(m.HeartbeatAt) < NoOpBeatWindow {
+		return false, nil, nil
+	}
+	m.HeartbeatAt = now.UTC()
+	s.recordOverlaps(in.ID, warns, now)
+	return true, warns, nil
+}
+
+// Leave marks a member as finished. done=true means it claims completion;
+// otherwise it left stopped with reason.
+func (s *Squadron) Leave(id string, done bool, reason string, now time.Time) error {
+	m := s.Member(id)
+	if m == nil {
+		return fmt.Errorf("%w: %q is not in %s", ErrNoMember, id, s.ID)
+	}
+	t := now.UTC()
+	m.LeftAt, m.HeartbeatAt, m.LeaveReason = &t, t, reason
+	if done {
+		m.Status = StatusDone
+		s.AddEvent(now, EventLeftDone, id, "")
+	} else {
+		m.Status = StatusStopped
+		s.AddEvent(now, EventLeftStopped, id, reason)
+	}
+	return nil
+}
+
+// Close ends the squadron. Members that never left stay as they were, so a
+// stale or stopped member is never hidden by closing.
+func (s *Squadron) Close(now time.Time) error {
+	if s.Closed() {
+		return fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	t := now.UTC()
+	s.ClosedAt = &t
+	s.AddEvent(now, EventClosed, "", "")
+	return nil
+}
+
+// claimWarnings checks the new claims and paths against every other member
+// that has not left, stale ones included (a stale lane may still hold work).
+func (s *Squadron) claimWarnings(self string, claims, paths []string, now time.Time) []ClaimWarning {
+	var out []ClaimWarning
+	for _, o := range s.Members {
+		if o.ID == self || !o.Live() {
+			continue
+		}
+		age := now.Sub(o.HeartbeatAt)
+		for _, c := range claims {
+			for _, oc := range o.Claims {
+				if strings.EqualFold(c, oc) {
+					out = append(out, ClaimWarning{"unit", c, o.ID, o.Status, age})
+				}
+			}
+		}
+		for _, p := range paths {
+			for _, op := range o.Paths {
+				if PathsOverlap(p, op) {
+					out = append(out, ClaimWarning{"path", p, o.ID, o.Status, age})
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (s *Squadron) recordOverlaps(member string, warns []ClaimWarning, now time.Time) {
+	for _, w := range warns {
+		s.AddEvent(now, EventClaimOverlap, member, w.String())
+	}
+}
+
+// PathsOverlap reports whether two repo paths are the same or one contains the
+// other (a directory claim covers the files under it).
+func PathsOverlap(a, b string) bool {
+	a, b = path.Clean(strings.TrimSuffix(a, "/")), path.Clean(strings.TrimSuffix(b, "/"))
+	if a == b {
+		return true
+	}
+	return strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+}
+
+// RecordStop records that a stop was asked of (or carried out on) a member.
+// killed=true means its process was ended directly: the member is marked
+// stopped and left. Otherwise only the request is recorded (a stop note to the
+// coordinator for an in-process lane), and the member keeps its status until
+// it complies and leaves.
+func (s *Squadron) RecordStop(id, detail string, killed bool, now time.Time) error {
+	m := s.Member(id)
+	if m == nil {
+		return fmt.Errorf("%w: %q is not in %s", ErrNoMember, id, s.ID)
+	}
+	t := now.UTC()
+	m.StopRequestedAt = &t
+	if killed {
+		m.LeftAt, m.Status, m.LeaveReason = &t, StatusStopped, truncate(detail, MaxReasonBytes)
+	}
+	s.AddEvent(now, EventStopped, id, detail)
+	return nil
+}
