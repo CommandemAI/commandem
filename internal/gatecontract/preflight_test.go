@@ -313,3 +313,41 @@ func TestValidateRejectsControlOnlyBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestPreflightExecutionSkipsFixtureOnlyChecks(t *testing.T) {
+	root := t.TempDir()
+	fixture := []byte("fixture\n")
+	sum := sha256.Sum256(fixture)
+	writeTestFile(t, filepath.Join(root, "fixtures", "case.txt"), fixture)
+	c := preflightContract(hex.EncodeToString(sum[:]))
+	c.Claims[0].Checks[0].Command = `cat "$COMMANDEM_GATE_FIXTURE" >/dev/null; [ "$COMMANDEM_GATE_CONTROL" = positive ]`
+	c, err := c.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := PreflightWithExecution(context.Background(), c, root, time.Now(), nil)
+	ex := r.Checks[0].Execution
+	if r.Status != PreflightPassed || ex == nil || ex.Skipped == "" || ex.MissingInput {
+		t.Fatalf("fixture-only check must be skipped with a note: %q %#v %#v", r.Status, ex, r.Diagnostics)
+	}
+}
+
+func TestDefaultPreflightNeverRunsExecution(t *testing.T) {
+	root := t.TempDir()
+	fixture := []byte("fixture\n")
+	sum := sha256.Sum256(fixture)
+	writeTestFile(t, filepath.Join(root, "fixtures", "case.txt"), fixture)
+	c := missingInputContract(t, hex.EncodeToString(sum[:]))
+	kinds := []string{}
+	runner := func(_ context.Context, _ string, _ GateCheck, _ string, kind string) CommandExecution {
+		kinds = append(kinds, kind)
+		if kind == "negative" {
+			return CommandExecution{ExitCode: 1}
+		}
+		return CommandExecution{}
+	}
+	r := Preflight(context.Background(), c, root, time.Now(), runner)
+	if r.Status != PreflightPassed || strings.Join(kinds, ",") != "negative,positive" || r.Checks[0].Execution != nil {
+		t.Fatalf("default preflight must deliver only the two controls: %v %q", kinds, r.Status)
+	}
+}

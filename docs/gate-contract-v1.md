@@ -55,11 +55,14 @@ Real execution (the verifier, `Evaluate`) also sets `COMMANDEM_GATE_CONTROL`,
 to `execution`, with an empty `COMMANDEM_GATE_FIXTURE`. A command that must
 behave differently under a control therefore branches on a non-empty
 `COMMANDEM_GATE_FIXTURE`; a `-n "$COMMANDEM_GATE_CONTROL"` test is rejected by
-validation (`ambiguous-control`). The `gate preflight` verb additionally runs
-each controlled check once against the real checkout with no fixture and
+validation (`ambiguous-control`). `gate preflight --execution` (opt-in; default preflight delivers only the
+negative and positive controls and never runs the real command) additionally
+runs each controlled check once against the real checkout with no fixture and
 records it as `execution` evidence; output reporting a missing path fails
-preflight (`execution-missing-input`). The RED or GREEN of that run is not
-judged. (Mission 1140: a `-n` test sent the real run into the fixture branch
+preflight (`execution-missing-input`). A check whose command reads
+`COMMANDEM_GATE_FIXTURE` without branching on an empty one is skipped with a
+note. The RED or GREEN of that run is not judged. The capstone runbook uses it.
+(Mission 1140: a `-n` test sent the real run into the fixture branch
 with an empty fixture, so both arms read an empty tree.)
 
 During preflight an executable check receives `COMMANDEM_GATE_CONTROL`
