@@ -232,24 +232,6 @@ Recording grant after a rebuild with no persistent signing identity, say)
 fails the `make` target instead of shipping an unverified claim that the
 assembled window was checked.
 
-### One-time Screen Recording grant for the debug app
-
-Local debug and live-harness binaries (`make live-snapshots`, `make your-day`)
-are signed by `menubar/sign-debug.sh` with the "Developer ID Application"
-identity when the keychain has it. The designated requirement is then
-identifier + Apple anchor + team id, the same after every rebuild, so one
-grant keeps working. The script only reads the keychain. With no persistent
-identity it signs ad-hoc, says so loudly, and exits 3 (the grant will not
-persist). The installed `/Applications/Commandem.app` keeps its own identifier
-(`com.scarcrux.commandem.menubar`) and is not touched by this script.
-
-Owner step, once: run `make live-snapshots` (or `make your-day`), then open
-System Settings > Privacy & Security > Screen & System Audio Recording and
-switch on the entry for the debug app (identifier
-`com.scarcrux.commandem.menubar.debug`, shown as CommandemMenuBar). Re-run.
-No Accessibility grant is needed or requested: the suites drive the app with
-in-process events.
-
 Doctrine: a change to WINDOW-LEVEL structure (the split, an overlay/super-pane,
 Settings tab filtering, themed chrome) gets driven + eyeballed here before
 shipping -- "the off-screen snapshot looks right" is NOT evidence the assembled
