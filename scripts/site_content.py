@@ -23,6 +23,7 @@ PUBLIC_REPO_URL = "https://github.com/CommandemAI/commandem"
 # False the home page shows the pre-launch block and links nowhere into the repo.
 PUBLIC_RELEASE_LIVE = False
 PUBLIC_SITE_TOKENS = {
+    "__REPO_URL__": PUBLIC_REPO_URL,
     "__DOWNLOAD_URL__": PUBLIC_REPO_URL + "/releases/latest",
     "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
     "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
