@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "name": "all_aliases_unset",
+      "environment": {},
+      "expected": "$DEFAULT"
+    },
+    {
+      "name": "canonical_support_only",
+      "environment": {"COMMANDEM_SUPPORT_DIR": "$ROOT/narrow"},
+      "expected": "$ROOT/narrow"
+    },
+    {
+      "name": "legacy_support_only",
+      "environment": {"POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow"},
+      "expected": "$ROOT/legacy-narrow"
+    },
+    {
+      "name": "canonical_home_only",
+      "environment": {"COMMANDEM_HOME": "$ROOT/broad"},
+      "expected": "$ROOT/broad"
+    },
+    {
+      "name": "legacy_home_only",
+      "environment": {"POLARIS_HOME": "$ROOT/legacy-broad"},
+      "expected": "$ROOT/legacy-broad"
+    },
+    {
+      "name": "canonical_support_over_canonical_home",
+      "environment": {"COMMANDEM_SUPPORT_DIR": "$ROOT/narrow", "COMMANDEM_HOME": "$ROOT/broad"},
+      "expected": "$ROOT/narrow"
+    },
+    {
+      "name": "legacy_support_over_canonical_home",
+      "environment": {"POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow", "COMMANDEM_HOME": "$ROOT/broad"},
+      "expected": "$ROOT/legacy-narrow"
+    },
+    {
+      "name": "all_four_aliases_canonical_support_wins",
+      "environment": {
+        "COMMANDEM_SUPPORT_DIR": "$ROOT/narrow",
+        "POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow",
+        "COMMANDEM_HOME": "$ROOT/broad",
+        "POLARIS_HOME": "$ROOT/legacy-broad"
+      },
+      "expected": "$ROOT/narrow"
+    },
+    {
+      "name": "canonical_home_over_legacy_home",
+      "environment": {"COMMANDEM_HOME": "$ROOT/broad", "POLARIS_HOME": "$ROOT/legacy-broad"},
+      "expected": "$ROOT/broad"
+    },
+    {
+      "name": "empty_canonical_support_uses_legacy_support",
+      "environment": {"COMMANDEM_SUPPORT_DIR": "", "POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow", "COMMANDEM_HOME": "$ROOT/broad"},
+      "expected": "$ROOT/legacy-narrow"
+    },
+    {
+      "name": "blank_canonical_support_uses_legacy_support",
+      "environment": {"COMMANDEM_SUPPORT_DIR": " \n\t", "POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow", "COMMANDEM_HOME": "$ROOT/broad"},
+      "expected": "$ROOT/legacy-narrow"
+    },
+    {
+      "name": "blank_support_aliases_use_canonical_home",
+      "environment": {"COMMANDEM_SUPPORT_DIR": "", "POLARIS_SUPPORT_DIR": " \t", "COMMANDEM_HOME": "$ROOT/broad", "POLARIS_HOME": "$ROOT/legacy-broad"},
+      "expected": "$ROOT/broad"
+    },
+    {
+      "name": "empty_canonical_home_uses_legacy_home",
+      "environment": {"COMMANDEM_HOME": "", "POLARIS_HOME": "$ROOT/legacy-broad"},
+      "expected": "$ROOT/legacy-broad"
+    },
+    {
+      "name": "blank_canonical_home_uses_legacy_home",
+      "environment": {"COMMANDEM_HOME": " \n\t", "POLARIS_HOME": "$ROOT/legacy-broad"},
+      "expected": "$ROOT/legacy-broad"
+    },
+    {
+      "name": "all_aliases_blank_use_default",
+      "environment": {"COMMANDEM_SUPPORT_DIR": " \t", "POLARIS_SUPPORT_DIR": "", "COMMANDEM_HOME": "\n", "POLARIS_HOME": " "},
+      "expected": "$DEFAULT"
+    },
+    {
+      "name": "canonical_support_whitespace_is_trimmed",
+      "environment": {"COMMANDEM_SUPPORT_DIR": " \t$ROOT/narrow\n", "POLARIS_SUPPORT_DIR": "$ROOT/legacy-narrow"},
+      "expected": "$ROOT/narrow"
+    }
+  ]
+}

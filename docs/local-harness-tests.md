@@ -10,7 +10,7 @@ design, specification and frozen preregistration are in
 ## Why
 
 Testing Commandem's agent harness against local models covers failure modes a
-frontier model rarely shows, at no cloud cost. Four behaviours to stress:
+frontier model rarely shows, at no cloud cost. Four behaviors to stress:
 
 1. Multi-turn tool loops (long chains of read, search, edit, shell).
 2. Parallel tool calls in one turn.
@@ -22,7 +22,7 @@ frontier model rarely shows, at no cloud cost. Four behaviours to stress:
 Tags are NOT verified by Commandem. They pulled under these names; confirm
 with `ollama list`.
 
-| Behaviour | Tag | Size (downloaded) | Use |
+| Behavior | Tag | Size (downloaded) | Use |
 |---|---|---|---|
 | Long tool loops, parallel calls | `qwen3.8:27b` | 17.7 GB | baseline for multi-step tool use |
 | Long context, fast turns | `nemotron-3.5-lightning:30b` | 25.4 GB | large tool outputs, compaction |
@@ -62,7 +62,7 @@ approval and privacy handling.
 
 - Tags verified by the pulls and real sizes recorded (done, table above).
 - The battery is written as a pre-registered local study: criteria first and a
-  control per behaviour (fake server arm, 14 mutant binaries). Run it with
+  control per behavior (fake server arm, 14 mutant binaries). Run it with
   `commandem model --stress` (dry run by default; `--execute` runs the fake
   arm; a model name adds the real arm, from a normal shell, never from inside
   an agent run).

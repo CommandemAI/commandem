@@ -159,6 +159,9 @@ type workbenchListItem struct {
 	// Reserved is the live take reservation ("reserved by pid N since T"),
 	// empty when the slot is not reserved. Additive.
 	Reserved string `json:"reserved,omitempty"`
+	// Ports is the slot's recorded port block (additive; set when the
+	// project's [workbench] section asks for ports).
+	Ports *workbenchPorts `json:"ports,omitempty"`
 }
 
 // liveReservations reads (never writes) the project's reservations and maps
@@ -200,6 +203,7 @@ func workbenchList(project, repo string, jsonOut bool) int {
 				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
 				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
 				Missing: b.Missing, Reserved: reserved[b.Agent],
+				Ports: workbenchPortsFor(project, b.Agent),
 			})
 		}
 		return emitJSON(map[string]any{"project": project, "workbenches": items})
@@ -215,6 +219,9 @@ func workbenchList(project, repo string, jsonOut bool) int {
 		}
 		fmt.Printf("%-14s %-16s %s\n", b.Agent, b.Branch, line)
 		fmt.Printf("%-14s %s\n", "", b.Dir)
+		if p := workbenchPortsFor(project, b.Agent); p != nil {
+			fmt.Printf("%-14s ports %d-%d\n", "", p.Start, p.Start+p.Count-1)
+		}
 	}
 	return 0
 }
@@ -284,6 +291,9 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 		return 1
 	}
 	name := workbench.ProjectFor(base.Name, agent)
+	envOut := workbenchEnvPrepare(base, agent, dir)
+	workbenchEnvSetup(base, agent, dir, envOut)
+	reportEnv(envOut)
 	fmt.Printf("commandem: workbench %q ready.\n", name)
 	fmt.Printf("  dir     %s\n", dir)
 	fmt.Printf("  branch  %s\n", branch)
@@ -463,10 +473,12 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 		if err := workbench.DecideRemove(*st, force); err != nil {
 			return err
 		}
+		workbenchEnvTeardown(base, agent, st)
 		if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
 			return err
 		}
 	}
+	_ = workbenchEnvStore().Forget(base.Name, agent)
 	if err := workbench.ConfirmRemoved(st.Dir); err != nil {
 		return err
 	}

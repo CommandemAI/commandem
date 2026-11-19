@@ -46,7 +46,7 @@ final class ComposerRecallModelTests: XCTestCase {
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
         defaults.set(false, forKey: "commandem.chatSmartReplies")
         ChatAutoContinuePrefs.setDefaultOn(false)
-        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set(false, forKey: RelaunchResumePrefs.key)
     }
 
     override func tearDownWithError() throws {

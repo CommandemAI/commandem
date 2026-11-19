@@ -28,10 +28,13 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptRowActions) private var rowActions
+    /// The chat's project directory: local Markdown media renders only from inside it (TranscriptMedia).
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch).
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     let messages: [CommandemChat.ChatMessage]
     let fontSizeName: String
     let fontDesignName: String
@@ -61,10 +64,16 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+        mediaEpoch.root = mediaRoot
+        let base = TranscriptDoc.Style.chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
+            .withMediaRoot(mediaRoot, epochMatters: false)
+        // Only a row that holds a media reference depends on the epoch; every
+        // other row keeps its key when a picture is answered.
+        guard messages.contains(where: { TranscriptMedia.mayHoldMedia($0.text, style: base) }) else { return base }
+        return base.withMediaRoot(mediaRoot)
     }
 
     @MainActor
@@ -85,6 +94,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         /// What a refused link says (the pane's flash).
         var onFlash: ((String) -> Void)?
         var onOpenPath: ((String) -> Void)?
+        var onProjectRoots: (() -> [String])?
         var onOpenTable: ((UUID, Int) -> Void)?
         var onCopyToComposer: ((String) -> Void)?
         var onOptionsSelectionChanged: (([String]) -> Void)?
@@ -100,7 +110,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
                   openRoadmapRef: onOpenRoadmapRef, openPath: onOpenPath,
                   noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
-                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash)
+                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
+                  projectRoots: onProjectRoots)
         }
 
         /// The SAME dispatch as the settled document (TranscriptLinkRouter.clicked): this host used to
@@ -379,6 +390,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         // check the project boundary, so it opens nothing.
         coordinator.onOpenFileRef = { ref in noteActions?.openFileRef?(ref) }
         coordinator.onOpenPath = noteActions?.openFile
+        coordinator.onProjectRoots = noteActions?.linkRoute?.ownProjectRoots
         coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
         coordinator.onFlash = noteActions?.flash
         coordinator.onCopyToComposer = noteActions?.copyToComposer

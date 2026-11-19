@@ -50,7 +50,7 @@ enum ProjectSectionMemory {
         return parsed
     }
 
-    static func sectionKey(_ s: ProjectNavStrip.Section) -> String { s.title.lowercased() }
+    static func sectionKey(_ s: ProjectNavStrip.Section) -> String { s.key.lowercased() }
 
     /// Whether the user has not hidden the pane an entry opens (hiding is by tab
     /// raw value, so hiding Roadmap hides Missions, Campaigns and News).

@@ -129,8 +129,8 @@ final class PairingCountdownPolicyTests: XCTestCase {
 
     func testStatusTextNamesTheDeviceOnSuccess() {
         XCTAssertEqual(
-            PairingCountdownPolicy.statusText(for: .paired(deviceName: "Jonathan's iPhone")),
-            "Paired Jonathan's iPhone.")
+            PairingCountdownPolicy.statusText(for: .paired(deviceName: "Test iPhone")),
+            "Paired Test iPhone.")
         XCTAssertEqual(
             PairingCountdownPolicy.statusText(for: .active(secondsRemaining: 65)),
             "Expires in 1:05")

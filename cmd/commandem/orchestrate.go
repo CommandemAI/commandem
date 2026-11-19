@@ -565,7 +565,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			RunID: func() string { return rec.RunID }, Project: cfg.Name, WorkingDir: w.Dir,
 			FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 		})
-		out := autopilot.Run(agents.WithRun(ctx, rec.RunID, rec.Privacy), autopilot.Config{
+		runCtx := withProjectChildCredentials(agents.WithRun(ctx, rec.RunID, rec.Privacy), cfg, true, nil)
+		out := autopilot.Run(runCtx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 		if rec != nil {
@@ -1105,6 +1106,8 @@ type fleetRunAdmission struct {
 // inherit shared options; nil keeps every established caller unchanged.
 type initialWorkerRoute struct {
 	role, agent, account, model, effort, verify string
+	maxTurns                                    int
+	maxBudget                                   float64
 	// frozen binds an editable Operation route; gate is its actual reviewed
 	// Mission outcome gate, never a fabricated executable verifier.
 	frozen *operation.AuthorizedRoute
@@ -1121,6 +1124,16 @@ type initialWorkerRoute struct {
 func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (acrossRunOpts, error) {
 	if route == nil {
 		return opts, nil
+	}
+	opts.enforcedLaneCaps = route.maxTurns > 0 || route.maxBudget > 0
+	if route.maxTurns > 0 && (opts.maxTurns <= 0 || route.maxTurns < opts.maxTurns) {
+		opts.maxTurns = route.maxTurns
+	}
+	if route.maxBudget > 0 {
+		if opts.maxBudget <= 0 || route.maxBudget < opts.maxBudget {
+			opts.maxBudget = route.maxBudget
+		}
+		opts.budgetExplicit = true
 	}
 	if route.frozen != nil {
 		opts.frozenRoute = route.frozen
@@ -1174,6 +1187,7 @@ type acrossRunOpts struct {
 	swarmID, swarmWorker string
 	role                 string
 	fanout               int
+	enforcedLaneCaps     bool
 	maxTurns             int
 	maxBudget            float64
 	budgetExplicit       bool
@@ -1464,7 +1478,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
 				turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
 			}
-			makeTurn := func(active roleRow) autopilot.TurnFunc {
+			makeUncappedTurn := func(active roleRow) autopilot.TurnFunc {
 				if o.frozenRoute == nil || o.frozenRoute.Mode != "frozen" {
 					return withHarnessVerifier(roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow), active.Agent, o.verifyCmd)
 				}
@@ -1488,6 +1502,37 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 						}
 					}
 					return "", "", 0, fmt.Errorf("frozen route active binding is not authorized; create a new owner-reviewed draft")
+				}
+			}
+			laneCalls := 0
+			makeTurn := func(active roleRow) autopilot.TurnFunc {
+				base := makeUncappedTurn(active)
+				if !o.enforcedLaneCaps {
+					return base
+				}
+				return func(ctx context.Context, task, resume string) (string, string, float64, error) {
+					if o.maxTurns > 0 && laneCalls >= o.maxTurns {
+						return "", "", 0, errOperationLaneTurns
+					}
+					if err := validateRunBudgetRoute(rec, active.Agent, nil); err != nil {
+						return "", "", 0, err
+					}
+					laneCalls++
+					text, sid, cost, err := base(ctx, task, resume)
+					if ledger := agents.RunBudgetFrom(ctx); ledger != nil {
+						if sid != "" {
+							rec.SessionID = sid
+						}
+						if putErr := runStore.PutRun(rec); putErr != nil {
+							return text, sid, cost, fmt.Errorf("persist operation lane spend: %w", putErr)
+						}
+						// An over-cap or unreported final turn is still a
+						// budget stop, even if it declared completion.
+						if _, budgetErr := ledger.Reserve(); budgetErr != nil {
+							return text, sid, cost, budgetErr
+						}
+					}
+					return text, sid, cost, err
 				}
 			}
 			logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) }
@@ -1599,13 +1644,20 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				RunID: func() string { return rec.RunID }, Project: p.Name, WorkingDir: w.Dir,
 				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 			})
-			out := autopilot.Run(agents.WithRun(ctx, rec.RunID, rec.Privacy), autopilot.Config{
+			runCtx := withProjectChildCredentials(withRunBudget(ctx, rec), &p, true, nil)
+			out := autopilot.Run(runCtx, autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 			if rec != nil {
 				rec.FailoverHistory = finalizeFailoverHistory(rec.FailoverHistory, failover.History)
 			}
 			applyLimitOutcome(rec, out.Err, limitRule)
+			if rec.MaxBudgetUSD > 0 && errors.Is(out.Err, agents.ErrRunBudget) {
+				out.Reason = "budget"
+			}
+			if errors.Is(out.Err, errOperationLaneTurns) {
+				out.Reason = "max-turns"
+			}
 			var readOnlyDivergence []string
 			if o.readOnly {
 				d, derr := readonlyrun.Inspect(w.Dir, snap)
@@ -1655,7 +1707,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			if rec != nil {
 				res.RunID = rec.RunID
 			}
-			if (out.Reason == "error" || out.Reason == "quota_exhausted") && out.Err != nil {
+			if (out.Reason == "error" || out.Reason == "quota_exhausted" || out.Reason == "budget") && out.Err != nil {
 				res.Err = out.Err.Error()
 			}
 			return res
@@ -1849,6 +1901,10 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		StartedAt:       now,
 		MissionRef:      o.missionRef,
 	}
+	if o.enforcedLaneCaps {
+		r.MaxBudgetUSD = o.explicitBudgetUSD()
+		r.MaxTurns = o.maxTurns
+	}
 	r.MissionID, r.MissionBasis = o.missionID, o.missionBasis
 	if o.gate != nil {
 		r.GateContract, r.GateContractID, r.GateContractRevision = o.gate, o.gate.ID, o.gate.Revision
@@ -1888,7 +1944,8 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	if res.QuotaResetAt != "" {
 		r.QuotaResetAt = res.QuotaResetAt
 	}
-	if res.Reason == "quota_exhausted" && r.LimitAction == string(limitpolicy.Queue) {
+	if res.Reason == "quota_exhausted" && r.LimitAction == string(limitpolicy.Queue) &&
+		(r.Kind != "op" || r.MaxTurns == 0 && r.MaxBudgetUSD == 0) {
 		r.Phase = agents.Queued
 		r.PID, r.ProcStarted = 0, ""
 		r.StartedAt, r.EndedAt = time.Time{}, time.Time{}
@@ -1955,3 +2012,5 @@ func (o acrossRunOpts) explicitBudgetUSD() float64 {
 	}
 	return 0
 }
+
+var errOperationLaneTurns = errors.New("operation lane turn cap reached")

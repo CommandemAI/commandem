@@ -16,14 +16,17 @@ struct MarkdownText: View {
     /// other surface (Files viewer, roadmap docs) exactly as before.
     @Environment(\.transcriptLook) private var look
     let text: String
-    // Base directory for resolving relative/local image paths (the doc's
-    // own folder in the Files viewer). nil in chat (only remote images).
+    // Base directory a relative image path is resolved against (the doc's own
+    // folder in the Files viewer). nil in chat: relative to the media root.
     var baseURL: URL? = nil
     // Zoom factor for the heading ramp. Body text inherits the ambient font
     // (which the chat pane already scales with its zoom pref), but headings
     // are an absolute size ramp -- without this, a 150% chat zoom left h3s
     // SMALLER than body text. 1 everywhere outside chat.
     var scale: CGFloat = 1
+    /// A heading is followed by its content with one line break, not a blank
+    /// line (compact cards). Off everywhere else.
+    var tightHeadings = false
     // Context-menu items attached DIRECTLY to each selectable Text. A
     // selectable Text is AppKit-hosted on macOS and CONSUMES right-clicks
     // (system selection menu when a selection exists, nothing otherwise), so
@@ -69,7 +72,9 @@ struct MarkdownText: View {
         // StackLayout resize loop) is structurally gone with the per-item
         // HStacks themselves.
         return VStack(alignment: .leading, spacing: Space.sm) {
-            ForEach(Array(Self.cachedSegments(text, scale: scale).enumerated()), id: \.offset) { _, seg in
+            let segments = Self.cachedSegments(text, scale: scale, tightHeadings: tightHeadings)
+            let overCap = TranscriptMedia.imageOverCap(in: segments)
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, seg in
                 switch seg {
                 case .text(let a):
                     withMenu(Text(a)
@@ -91,7 +96,7 @@ struct MarkdownText: View {
                     TableBlockView(table: tbl, inlineMarkdown: Self.inlineMarkdown)
 
                 case .image(let alt, let src):
-                    MarkdownImageView(alt: alt, src: src, baseURL: baseURL)
+                    MarkdownImageView(alt: alt, src: src, baseURL: baseURL, overCap: overCap.contains(index))
                 }
             }
         }
@@ -120,13 +125,15 @@ struct MarkdownText: View {
 
     /// mergeSegments folds consecutive textual blocks into single
     /// AttributedString runs. Pure; unit-pinned by MarkdownSegmentTests.
-    static func mergeSegments(_ blocks: [Block], scale: CGFloat) -> [Segment] {
+    static func mergeSegments(_ blocks: [Block], scale: CGFloat, tightHeadings: Bool = false) -> [Segment] {
         var out: [Segment] = []
         var run = AttributedString()
         var runEmpty = true
+        var afterHeading = false
 
-        func append(_ piece: AttributedString) {
-            if !runEmpty { run += AttributedString("\n\n") }
+        func append(_ piece: AttributedString, heading: Bool = false) {
+            if !runEmpty { run += AttributedString(tightHeadings && afterHeading && !heading ? "\n" : "\n\n") }
+            afterHeading = false
             run += piece
             runEmpty = false
         }
@@ -145,7 +152,8 @@ struct MarkdownText: View {
             case .heading(let level, let s):
                 var a = inlineMarkdown(s)
                 a.font = .system(size: headingSize(level, scale: scale), weight: .bold)
-                append(a)
+                append(a, heading: true)
+                afterHeading = true
             case .list(let items):
                 var a = AttributedString()
                 for (i, it) in items.enumerated() {
@@ -188,15 +196,15 @@ struct MarkdownText: View {
     private static let segmentCacheLock = NSLock()
     private static let segmentCacheLimit = 1000
 
-    static func cachedSegments(_ text: String, scale: CGFloat) -> [Segment] {
-        let key = "\(scale):\(fingerprint(text))"
+    static func cachedSegments(_ text: String, scale: CGFloat, tightHeadings: Bool = false) -> [Segment] {
+        let key = "\(scale):\(tightHeadings ? "t" : ""):\(fingerprint(text))"
         segmentCacheLock.lock()
         if let cached = segmentCache[key] {
             segmentCacheLock.unlock()
             return cached
         }
         segmentCacheLock.unlock()
-        let result = mergeSegments(cachedBlocks(text), scale: scale)
+        let result = mergeSegments(cachedBlocks(text), scale: scale, tightHeadings: tightHeadings)
         segmentCacheLock.lock()
         segmentCache[key] = result
         segmentCacheOrder.append(key)
@@ -989,8 +997,12 @@ struct MarkdownText: View {
         let indent = min(leading / 2, 4)
         let s = raw.trimmingCharacters(in: .whitespaces)
         // Bullet: -, *, + then a space.
-        if let f = s.first, "-*+".contains(f),
-           s.dropFirst().first == " " {
+        // Codex writes "\u{2022} " bullets (and "\u{25E6}" / "\u{2023}" for nested ones). A line
+        // holding a second bullet glyph ("\u{2022} a \u{2022} b") is prose, not two items.
+        let glyphBullets: Set<Character> = ["\u{2022}", "\u{25E6}", "\u{2023}"]
+        if let f = s.first, "-*+".contains(f) || glyphBullets.contains(f),
+           s.dropFirst().first == " ",
+           !(glyphBullets.contains(f) && s.dropFirst(2).contains(where: { glyphBullets.contains($0) })) {
             return ListItem(
                 marker: "•",
                 body: String(s.dropFirst(2)),
@@ -1134,49 +1146,61 @@ private extension Array {
     }
 }
 
-// MarkdownImageView renders a markdown image: remote http(s) URLs via
-// AsyncImage, local/relative paths resolved against the doc's baseURL.
-// Falls back to the alt text (or src) if it can't load.
+// MarkdownImageView renders a Markdown image in a SwiftUI row (the chat's
+// live tail, a document preview). The owner rule is the settled transcript's
+// (TranscriptMedia): a remote URL is a link labelled with the alt text and is
+// NEVER fetched; a local file is shown only from inside the surface's media
+// root, as the shared bounded thumbnail; everything else keeps the text.
+// `body` touches no file: the path checks and the decode run in `.task`, off
+// the main thread. (Before 2026-11-13 this view fetched any http(s) URL with
+// AsyncImage as soon as the line appeared, and read any absolute path with
+// NSImage(contentsOfFile:) from `body`.)
 struct MarkdownImageView: View {
     let alt: String
     let src: String
     let baseURL: URL?
+    /// Past the per-document picture cap: the label only, no decode.
+    var overCap = false
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
+    @State private var picture: NSImage?
+    @State private var loading = true
 
     var body: some View {
-        Group {
-            if let url = remoteURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img): img.resizable().scaledToFit()
-                    case .empty: ProgressView().controlSize(.small)
-                    default: fallback
+        if overCap { fallback } else { presented }
+    }
+
+    @ViewBuilder private var presented: some View {
+        switch TranscriptMedia.rowPresentation(alt: alt, src: src, root: mediaRoot) {
+        case .link(let label, let url):
+            LinkOpenWebLink(url: url) { Text(label) }
+                .buttonStyle(.link)
+                .help(LinkOpen.shown(url))
+        case .text:
+            fallback
+        case .local:
+            Group {
+                if let box = TranscriptMedia.rowBox(loading: loading, picture: picture) {
+                    Group {
+                        if let picture {
+                            Image(nsImage: picture).resizable().scaledToFit()
+                                .accessibilityLabel(alt.isEmpty ? "image" : alt)
+                        } else {
+                            // The picture's box is held while it loads, so the text below does not jump.
+                            Color.secondary.opacity(0.08)
+                        }
                     }
+                    .frame(width: box.width, height: box.height, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
+                } else {
+                    fallback
                 }
-            } else if let nsImage = localImage {
-                Image(nsImage: nsImage).resizable().scaledToFit()
-            } else {
-                fallback
+            }
+            .task(id: src + "\u{1}" + (mediaRoot ?? "")) {
+                loading = true
+                picture = await TranscriptMedia.rowPicture(src: src, base: baseURL, root: mediaRoot)
+                loading = false
             }
         }
-        .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
-        .accessibilityLabel(alt.isEmpty ? "image" : alt)
-    }
-
-    private var remoteURL: URL? {
-        guard src.hasPrefix("http://") || src.hasPrefix("https://") else { return nil }
-        return URL(string: src)
-    }
-
-    private var localImage: NSImage? {
-        let path: String
-        if src.hasPrefix("/") {
-            path = src
-        } else if let base = baseURL {
-            path = base.appendingPathComponent(src).path
-        } else {
-            return nil
-        }
-        return NSImage(contentsOfFile: path)
     }
 
     private var fallback: some View {

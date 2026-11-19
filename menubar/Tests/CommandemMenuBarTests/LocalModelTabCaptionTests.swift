@@ -40,7 +40,7 @@ import XCTest
     func testMissingServerOrModelSaysWhatIsMissing() throws {
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(try catalog(server: nil))
-        var item = try XCTUnwrap(items(["qwen3:8b"]).first)
+        var item = try XCTUnwrap(items(["default"]).first)
         XCTAssertEqual(item.displayTitle, "Local (no model)")
         XCTAssertTrue(item.helpText.contains("No local server"))
         ChatProviderModels.installLocalCatalogFixture(try catalog(models: []))
@@ -52,7 +52,7 @@ import XCTest
     func testCachedUnreachableServerDoesNotImplyAUsableModel() throws {
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(.init(server: "http://localhost:11434", state: "unreachable", models: [], evidence: []))
-        let item = try XCTUnwrap(items(["qwen3:8b"]).first)
+        let item = try XCTUnwrap(items(["default"]).first)
         XCTAssertEqual(item.displayTitle, "Local (no model)")
         XCTAssertTrue(item.helpText.contains("server is unreachable"))
         XCTAssertEqual(AgentPickerMenu.subtitle(for: "local", installed: nil), AgentDisplay.summary(for: "local"))

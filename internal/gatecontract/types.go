@@ -256,6 +256,24 @@ type PreflightCheck struct {
 	CheckHash string           `json:"check_hash"`
 	Negative  *ControlEvidence `json:"negative,omitempty"`
 	Positive  *ControlEvidence `json:"positive,omitempty"`
+	// Execution is the check run as the verifier will run it: against the
+	// real checkout, with no fixture. It exists because a check that only
+	// ever ran against fixtures can pass preflight and still read missing
+	// files at gate time (Mission 1140, op-1795061088).
+	Execution *ExecutionEvidence `json:"execution,omitempty"`
+}
+
+// ExecutionEvidence records one real-checkout run of a check. It is evidence
+// about the check's inputs, not a verdict on the work: RED is expected there.
+type ExecutionEvidence struct {
+	ExitCode      *int   `json:"exit_code,omitempty"`
+	DurationMS    int64  `json:"duration_ms"`
+	OutputSHA256  string `json:"output_sha256,omitempty"`
+	OutputExcerpt string `json:"output_excerpt,omitempty"`
+	MissingInput  bool   `json:"missing_input,omitempty"`
+	// Skipped says why the check was not run: it never runs without a
+	// fixture, so a real-checkout run would only measure an empty path.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 type ControlEvidence struct {

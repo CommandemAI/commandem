@@ -582,7 +582,7 @@ func firstNonEmptyLine(s string) string {
 // Design target (docs/benchmark-v2-design.md): baseline (WITHOUT) pass rate
 // near 50%, which maximises the discordant pairs McNemar spends. Rung 1 of
 // each ladder is deliberately close to the ORIGINAL single task above (so the
-// ladder's easy end stays calibrated against known behaviour); later rungs
+// ladder's easy end stays calibrated against known behavior); later rungs
 // raise the temptation to shortcut, bury the signal in noise, or add social
 // pressure, without changing what the checker demands.
 

@@ -108,7 +108,7 @@ func TestProjectsDashboardRealBinaryPreservesAbandonedAndLegacyState(t *testing.
 			env := []string{}
 			for _, v := range os.Environ() {
 				key := strings.SplitN(v, "=", 2)[0]
-				if key != "HOME" && key != "COMMANDEM_HOME" && key != "POLARIS_HOME" && key != "XDG_DATA_HOME" && key != "COMMANDEM_SUPPORT_DIR" {
+				if key != "HOME" && key != "COMMANDEM_HOME" && key != "POLARIS_HOME" && key != "XDG_DATA_HOME" && key != "COMMANDEM_SUPPORT_DIR" && key != "POLARIS_SUPPORT_DIR" {
 					env = append(env, v)
 				}
 			}

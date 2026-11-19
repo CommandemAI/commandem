@@ -13,6 +13,6 @@ Flags:
       --receipts          List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.
       --repair-caps       Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.
       --run string        Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}.
-      --swarm string      Filter to one swarm's runs/items; id, id prefix or name.
+      --swarm string      Filter to one squadron's runs/items; id, id prefix or name.
       --timeline          Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; queue --timeline <run-id> for one run's detail.
       --watch             Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).

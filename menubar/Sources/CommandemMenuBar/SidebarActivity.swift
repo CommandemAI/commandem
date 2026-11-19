@@ -14,7 +14,7 @@ enum SidebarActivityDestination: String, CaseIterable, Identifiable {
         case .files: return "Files"
         case .search: return "Search"
         case .changes: return "Changes"
-        case .agents: return "Agents"
+        case .agents: return ProductWorkspace.bridge.title
         }
     }
 
@@ -237,7 +237,7 @@ struct SidebarAgentRunsPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "brain").foregroundStyle(Color.accentColor)
-                Text("Agent runs").font(.headline)
+                Text(ProductWorkspace.bridge.title).font(.headline)
                 Spacer()
                 if loading || working { ProgressView().controlSize(.small) }
                 Button { Task { await refresh() } } label: {

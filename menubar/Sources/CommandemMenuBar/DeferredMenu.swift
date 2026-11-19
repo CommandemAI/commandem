@@ -176,6 +176,11 @@ struct DeferredMenu: NSViewRepresentable {
     func makeNSView(context: Context) -> NSButton {
         let b = SecondaryMenuButton(title: "", target: context.coordinator,
                                     action: #selector(Coordinator.pop(_:)))
+        // NSControl.target is weak. The button holds its coordinator strongly so
+        // a Dock-style SwiftUI identity churn can never leave a live button
+        // whose click goes to a released coordinator (the click would draw no
+        // menu at all).
+        b.retainedCoordinator = context.coordinator
         b.secondaryAction = { [weak coordinator = context.coordinator, weak b] event in
             guard let b else { return }
             coordinator?.popContext(b, event: event)
@@ -254,6 +259,13 @@ struct DeferredMenu: NSViewRepresentable {
         // ellipsis per visible row). `b.title` reads were the same class in
         // miniature. The applied values now live on the coordinator; the
         // no-change path touches no AppKit property at all.
+        // Re-bind the click target if it ever drifted (cheap pointer compare).
+        if b.target !== context.coordinator {
+            ChatTrace.note("MENU-REBIND target drifted accessibility=\(accessibilityLabel)")
+            b.target = context.coordinator
+            b.action = #selector(Coordinator.pop(_:))
+            (b as? SecondaryMenuButton)?.retainedCoordinator = context.coordinator
+        }
         context.coordinator.items = items
         context.coordinator.contextItems = contextItems
         context.coordinator.onOpen = onOpen
@@ -366,8 +378,11 @@ struct DeferredMenu: NSViewRepresentable {
                 } else if let sub = item.submenu {
                     mi.submenu = build(sub)
                 } else if let action = item.action, !item.disabled {
-                    let h = MenuHandler(action)
-                    handlers.append(h) // retain for the menu's lifetime
+                    let h = MenuHandler(action, title: item.title) { [weak self] in self?.noteFired() }
+                    handlers.append(h)
+                    // NSMenuItem.target is weak, and the coordinator clears this
+                    // array whenever it rebuilds. The item itself owns the handler.
+                    mi.representedObject = h
                     mi.target = h
                     mi.action = #selector(MenuHandler.fire)
                 } else {
@@ -378,9 +393,16 @@ struct DeferredMenu: NSViewRepresentable {
             return menu
         }
 
+        private var firedSinceOpen = false
+        func noteFired() { firedSinceOpen = true }
+
         @objc func pop(_ sender: NSButton) {
+            ChatTrace.note("MENU-POP start label=\(sender.accessibilityLabel() ?? "") window=\(sender.window != nil)")
             let menu = makePrimaryMenu()
+            if menu.items.isEmpty { ChatTrace.note("MENU-POP empty menu, nothing to draw") }
+            firedSinceOpen = false
             guard let window = sender.window else {
+                ChatTrace.note("MENU-POP no window, popping relative to the button")
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
                 return
             }
@@ -388,12 +410,14 @@ struct DeferredMenu: NSViewRepresentable {
             // A spanning window's screen need not be the screen of its button.
             let center = NSPoint(x: buttonFrame.midX, y: buttonFrame.midY)
             guard let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? window.screen else {
+                ChatTrace.note("MENU-POP no screen for the button, popping relative to the button")
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
                 return
             }
-            menu.popUp(positioning: nil,
-                       at: Self.popupLocation(for: sender, menu: menu, visibleFrame: screen.visibleFrame),
-                       in: sender)
+            let popPoint = Self.popupLocation(for: sender, menu: menu, visibleFrame: screen.visibleFrame)
+            ChatTrace.note("MENU-POP anchor=\(NSStringFromRect(buttonFrame)) point=\(NSStringFromPoint(popPoint)) "
+                + "screen=\(NSStringFromRect(screen.frame)) visible=\(NSStringFromRect(screen.visibleFrame))")
+            menu.popUp(positioning: nil, at: popPoint, in: sender)
         }
 
         /// Internal so native sizing, item state and lazy construction can be
@@ -413,6 +437,7 @@ struct DeferredMenu: NSViewRepresentable {
             contentRevision = revision
             // Closed selectors stay one button: no item construction on updates.
             guard let menu = visiblePrimaryMenu else { return }
+            ChatTrace.note("MENU-REFRESH replacing items of an open menu revision=\(revision)")
             handlers.removeAll()
             let replacement = build(items())
             menu.removeAllItems()
@@ -424,7 +449,10 @@ struct DeferredMenu: NSViewRepresentable {
         }
 
         func menuDidClose(_ menu: NSMenu) {
-            if visiblePrimaryMenu === menu { visiblePrimaryMenu = nil }
+            if visiblePrimaryMenu === menu {
+                visiblePrimaryMenu = nil
+                ChatTrace.note("MENU-CLOSED fired=\(firedSinceOpen)")
+            }
         }
 
         static func popupLocation(buttonFrame: NSRect, menuSize: NSSize,
@@ -486,16 +514,28 @@ struct DeferredMenu: NSViewRepresentable {
 
     @MainActor final class MenuHandler: NSObject {
         private let action: () -> Void
-        init(_ action: @escaping () -> Void) { self.action = action }
-        @objc func fire() { action() }
+        private let title: String
+        private let onFire: (() -> Void)?
+        init(_ action: @escaping () -> Void, title: String = "", onFire: (() -> Void)? = nil) {
+            self.action = action
+            self.title = title
+            self.onFire = onFire
+        }
+        @objc func fire() {
+            ChatTrace.note("MENU-ACTION \(title)")
+            onFire?()
+            action()
+        }
     }
 }
 
 /// NSButton normally treats a secondary click like an unhandled event. This
 /// small subclass gives DeferredMenu a separate lazy menu without assigning
 /// `NSView.menu` (which would collide with the primary pull-down semantics).
-private final class SecondaryMenuButton: NSButton {
+final class SecondaryMenuButton: NSButton {
     var secondaryAction: ((NSEvent) -> Void)?
+    /// Strong: NSControl.target is weak.
+    var retainedCoordinator: AnyObject?
 
     override func rightMouseDown(with event: NSEvent) {
         if let secondaryAction { secondaryAction(event) }

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://commandem.app/sitemap.xml
+Sitemap: https://commandem.ai/sitemap.xml

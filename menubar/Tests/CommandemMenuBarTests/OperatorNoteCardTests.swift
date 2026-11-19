@@ -132,7 +132,7 @@ final class OperatorNoteCardTests: XCTestCase {
         // Other automatic reasons keep their existing caption path.
         let quota = CommandemChat.ChatMessage(role: "user",
             text: ChatAutomaticReason.envelope("continue", reason: .quotaResume), automaticReason: .quotaResume)
-        XCTAssertTrue(TranscriptDoc.fragment(quota, style: style).string.contains("Automatic · usage-limit retry"))
+        XCTAssertTrue(TranscriptDoc.fragment(quota, style: style).string.contains("Probe · limit reset"))
     }
 
     func testLongNoteFoldsAndExpands() {

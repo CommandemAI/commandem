@@ -28,6 +28,14 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
     private func descendants(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(descendants) }
     private func withComposer(width: CGFloat, _ check: ([NSButton], Value) throws -> Void) throws {
         _ = NSApplication.shared
+        // ClaudeModelCatalog.shared (and its static label cache) is process-global:
+        // a catalogue install from an earlier suite, or a refresh started when this
+        // composer mounts, changes the "opus" label between the menu build and the
+        // expected-label call (2026-11-18 full run: row title mismatch at the opus
+        // assertion; passes alone). Same isolation the other model-menu suites use.
+        let catalogue = ClaudeModelCatalog.shared, savedCatalogue = catalogue.snapshotForTesting()
+        catalogue.resetForTesting(directory: nil)
+        defer { catalogue.restoreForTesting(savedCatalogue) }
         let suite = "composer-v2-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active

@@ -323,6 +323,20 @@ enum ThemeStore {
     }
 
     private static func load() -> LoadedTheme? {
+        let env = ProcessInfo.processInfo.environment
+        let overridden = ["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"]
+            .contains { !(env[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        let underTests = NSClassFromString("XCTestCase") != nil || env["XCTestConfigurationFilePath"] != nil
+        return load(from: supportDir, underTests: underTests, supportDirOverridden: overridden)
+    }
+
+    /// Reads the saved active theme. A test process must never read the real
+    /// support directory: the owner's saved theme (for example Midnight) pins
+    /// code colors and card surfaces, so appearance-flip and avatar tests fail
+    /// on a machine that happens to have one. Tests that want a theme point
+    /// COMMANDEM_SUPPORT_DIR (or COMMANDEM_HOME) at a temp directory.
+    static func load(from supportDir: URL, underTests: Bool, supportDirOverridden: Bool) -> LoadedTheme? {
+        if underTests && !supportDirOverridden { return nil }
         let themes = supportDir.appendingPathComponent("themes")
         guard let slug = try? String(contentsOf: themes.appendingPathComponent(".active"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines), !slug.isEmpty,

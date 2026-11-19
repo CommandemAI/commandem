@@ -21,7 +21,7 @@ final class LiveChatRelaunchClaudeZeroTurnTests: XCTestCase {
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }
         defaults.set(false, forKey: ChatAutoContinuePrefs.defaultOnKey)
-        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set(false, forKey: RelaunchResumePrefs.key)
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
         let chat = CommandemChat()
         chat.registryProject = "commandem-dragtest-proj"

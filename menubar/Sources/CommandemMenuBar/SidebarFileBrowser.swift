@@ -238,6 +238,8 @@ struct FilePaneView: View {
     var onOpenBuffer: ((OpenBuffers.Buffer) -> Void)? = nil
     var commandemPath: String?
     var onClose: () -> Void
+    /// Line to open at (1-based), for callers that have one. nil keeps the top.
+    var initialLine: Int? = nil
 
     @State private var editBuffer = ""
     @State private var editOriginal = ""
@@ -264,6 +266,9 @@ struct FilePaneView: View {
     // check`, failures that name THIS file are surfaced in the pane so the
     // did-my-edit-break-it loop closes without leaving the window.
     @State private var checkFindings: [CheckFinding] = []
+    // A tapped finding (or the optional initialLine) asks the editor to jump
+    // there; the editor consumes and clears it.
+    @State private var findingsJump: Int?
     @State private var gitDiff = ""
     @State private var showChanges = false
 
@@ -283,14 +288,19 @@ struct FilePaneView: View {
             if !checkFindings.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(checkFindings) { f in
-                        HStack(spacing: 5) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2).foregroundStyle(StatusPalette.warn)
-                            Text("line \(f.line)").font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
-                            Text(f.message).font(.caption2).lineLimit(1)
-                            Spacer()
+                        // Only an editor can jump; with none mounted a stored request would fire later.
+                        Button { if showingEditor { findingsJump = f.line } } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.caption2).foregroundStyle(StatusPalette.warn)
+                                Text("line \(f.line)").font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                Text(f.message).font(.caption2).lineLimit(1)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, Space.sm).padding(.vertical, 3)
@@ -441,13 +451,18 @@ struct FilePaneView: View {
                     .padding(.horizontal, Space.md).padding(.top, 6)
             }
             CommandemSourceEditor(text: $editBuffer,
-                                  fileURL: URL(fileURLWithPath: fullPath))
+                                  fileURL: URL(fileURLWithPath: fullPath),
+                                  jumpLine: $findingsJump)
+                .onAppear { if let l = initialLine { findingsJump = l } }
+                .onDisappear { findingsJump = nil }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if fileIsMarkdown(fileName), !showMarkdownSource {
             ScrollView {
                 MarkdownText(text: editBuffer,
                              baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
                     .linkOpenRouted()
+                    // Local images in the previewed document: only from inside this project.
+                    .environment(\.transcriptMediaRoot, (workingDir as NSString).expandingTildeInPath)
                     .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if !editBuffer.isEmpty || oversize {

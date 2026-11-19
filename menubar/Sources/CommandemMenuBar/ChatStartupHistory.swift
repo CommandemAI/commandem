@@ -15,6 +15,52 @@ enum ChatStartupHistory {
         let page: HistoryPageWire.Page
         let metadata: ChatHistoryPageMetadata
     }
+    /// What to do when a tab with a recorded session is selected after launch.
+    enum SelectionAction: Equatable { case none, load(session: String) }
+    struct SelectionDecision: Equatable { let action: SelectionAction; let reason: String }
+
+    /// Pure rule for the "blank tab after relaunch" gap. Launch restores only the
+    /// selected tab plus a few background pages, and a tab selected later can be
+    /// blank whether or not its proxy has started: never started, started on
+    /// selection, or reattached at relaunch with "no observed turn yet" (a turn
+    /// aborted by the relaunch). What matters is that it shows nothing, has a
+    /// recorded session, and has observed no turn of its own. Then it loads its
+    /// first history page, passively, asynchronously and once. The reason string
+    /// names why it fired or was skipped, for the HISTORY-SELECTION-LOAD trace.
+    static func selectionDecision(hasMessages: Bool, hasSavedHistory: Bool, recordedSession: String?,
+                                  alreadyAttempted: Bool, observedTurn: Bool) -> SelectionDecision {
+        func skip(_ why: String) -> SelectionDecision { .init(action: .none, reason: why) }
+        if hasMessages { return skip("has_messages") }
+        if hasSavedHistory { return skip("has_saved_history") }
+        if observedTurn { return skip("observed_turn") }
+        if alreadyAttempted { return skip("already_attempted") }
+        guard let session = recordedSession, !session.isEmpty else { return skip("no_recorded_session") }
+        if session == "@latest" { return skip("pointer_not_session") }
+        if session.utf8.count > 4096 || session.contains("\0") { return skip("invalid_session") }
+        return .init(action: .load(session: session), reason: "empty_with_recorded_session")
+    }
+
+    static func selectionAction(hasMessages: Bool, hasSavedHistory: Bool, recordedSession: String?,
+                                alreadyAttempted: Bool, observedTurn: Bool) -> SelectionAction {
+        selectionDecision(hasMessages: hasMessages, hasSavedHistory: hasSavedHistory,
+                          recordedSession: recordedSession, alreadyAttempted: alreadyAttempted,
+                          observedTurn: observedTurn).action
+    }
+
+    /// The load candidate for a tab chosen by namespace, or nil when it does not
+    /// qualify (same eligibility as launch restore: open tab, standard privacy,
+    /// codex or claude, ordinary check scope, a real pick).
+    @MainActor
+    static func candidate(forNamespace namespace: String) -> Candidate? {
+        let pane = ChatRegistry.basePaneKey(namespace)
+        let project = ChatRegistry.projectName(forPaneKey: pane)
+        for id in ChatTabStore.state(for: pane).ids
+        where ChatTabStore.resolvedNamespace(forLocalID: id, inPane: pane) == namespace {
+            return candidate(project: project, pane: pane, id: id)
+        }
+        return nil
+    }
+
     @MainActor
     private static func candidate(project: String, pane: String, id: Int) -> Candidate? {
         let state = ChatTabStore.state(for: pane)
@@ -128,5 +174,44 @@ enum ChatStartupHistory {
             return Prepared(page: page, metadata: ChatHistoryPageMetadata(page: page,
                 provider: value.provider, account: value.account, session: value.session))
         }.value
+    }
+}
+
+/// Per-chat memory for the selection history load, so repeated appears of the
+/// same tab do no preference read and write at most one trace line. In memory
+/// only; never persisted. The render-path rule: a tab that already shows rows
+/// costs nothing; otherwise the recorded session is read once and cached, a
+/// fired load traces once, and a skip traces once per tab.
+struct SelectionHistoryGate {
+    struct Outcome: Equatable { let decision: ChatStartupHistory.SelectionDecision; let shouldTrace: Bool }
+    private var recordedRead = false
+    private var recorded: String?
+    private var attempted = false
+    private var skipTraced = false
+    /// A chat that has ever observed a turn of its own never loads selection history.
+    private var sawObservedTurn = false
+
+    mutating func evaluate(hasMessages: Bool, hasSavedHistory: Bool, observedTurn: Bool,
+                           readRecorded: () -> String?) -> Outcome {
+        if hasMessages || hasSavedHistory {
+            return Outcome(decision: ChatStartupHistory.selectionDecision(
+                hasMessages: hasMessages, hasSavedHistory: hasSavedHistory, recordedSession: nil,
+                alreadyAttempted: attempted, observedTurn: observedTurn), shouldTrace: false)
+        }
+        if observedTurn { sawObservedTurn = true }
+        if !recordedRead { recorded = readRecorded(); recordedRead = true }
+        let decision = ChatStartupHistory.selectionDecision(
+            hasMessages: false, hasSavedHistory: false, recordedSession: recorded,
+            alreadyAttempted: attempted, observedTurn: sawObservedTurn)
+        if case .load = decision.action {
+            attempted = true
+            return Outcome(decision: decision, shouldTrace: true)
+        }
+        // A tab with no recorded session is not interesting; others trace one skip.
+        guard recorded != nil, !skipTraced, decision.reason != "already_attempted" else {
+            return Outcome(decision: decision, shouldTrace: false)
+        }
+        skipTraced = true
+        return Outcome(decision: decision, shouldTrace: true)
     }
 }

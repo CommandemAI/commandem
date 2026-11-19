@@ -821,7 +821,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, contract.ChatOptionsResponse{Providers: []webChatProviderOption{
 		option("claude", "Claude", withDefault(claudeModelNames), withDefault(claudeEffortNames), claudeEffortsByModel),
 		option("codex", "Codex", withDefault(codexCatalog.Models), []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, codexCatalog.Efforts),
-		option("gemini", "Gemini CLI", []string{"default"}, []string{"default"}, nil),
+		option("gemini", "Gemini", []string{"default"}, []string{"default"}, nil),
 		option("antigravity", "Antigravity", []string{"default"}, []string{"default", "low", "medium", "high"}, nil),
 		option("local", "Local", withDefault(localModels), []string{"default"}, nil),
 	}})

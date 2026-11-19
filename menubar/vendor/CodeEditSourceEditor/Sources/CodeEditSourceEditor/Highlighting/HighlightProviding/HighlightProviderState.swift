@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import CodeEditLanguages
+import CommandemLanguages
 import CodeEditTextView
 import OSLog
 

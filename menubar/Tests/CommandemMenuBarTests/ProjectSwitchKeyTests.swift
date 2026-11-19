@@ -4,12 +4,12 @@ import XCTest
 /// A project switch must key its lookups by the project being ENTERED.
 /// SwiftUI runs an `.onChange` action closure from the previous render, so
 /// the chat it captured is the project being left; 2026-09-26 the account
-/// resolved as `project=Project5 key=Commandem`.
+/// resolved as `project=Samplehome key=Commandem`.
 @MainActor
 final class ProjectSwitchKeyTests: XCTestCase {
     func testPrimaryPaneSwitchKeysByTheNewProject() {
         let left = ChatRegistry.storageKey(for: "Commandem")
-        XCTAssertEqual(ChatRegistry.paneKey(switchingTo: "Project5", fromPaneKey: left), "Project5")
+        XCTAssertEqual(ChatRegistry.paneKey(switchingTo: "Samplehome", fromPaneKey: left), "Samplehome")
     }
 
     func testSecondaryPaneKeepsItsRoleAcrossASwitch() {

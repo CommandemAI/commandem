@@ -281,7 +281,7 @@ final class NotificationCenterStore {
     }
 
     func hasClearableItems(model: CommandemModel) -> Bool {
-        !clearableItems(model: model).isEmpty
+        clearableItems(model: model).contains { $0.kind != .approval }
     }
 
     func count(model: CommandemModel) -> Int {
@@ -1041,7 +1041,7 @@ struct NotificationCenterView: View {
 
     private func relaunch(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "relaunch")
-        AppUpdateWatch.relaunch()
+        AppUpdateWatch.relaunch(requester: .button)
     }
 
     private func dismissSystem(_ it: NotifItem) {

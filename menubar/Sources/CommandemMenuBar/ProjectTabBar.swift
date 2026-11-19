@@ -117,6 +117,9 @@ struct ProjectTabBar: View {
         var entries: [ProjectNavStrip.Entry] = []
         /// Tooltip / accessibility help; nil means the title alone.
         var help: String? = nil
+        /// What the owner reads on the button. `title` is the stable key the
+        /// saved order and drag payloads use; a section's label is its own.
+        var label: String { section?.title ?? title }
 
         init(title: String, icon: String, tabs: [Tab], section: ProjectNavStrip.Section? = nil,
              entries: [ProjectNavStrip.Entry] = [], help: String? = nil) {
@@ -131,7 +134,7 @@ struct ProjectTabBar: View {
             let entries = s.entries
             var tabs: [Tab] = []
             for e in entries where !tabs.contains(e.projectTab) { tabs.append(e.projectTab) }
-            return Group(title: s.title, icon: icon, tabs: tabs, section: s, entries: entries,
+            return Group(title: s.key, icon: icon, tabs: tabs, section: s, entries: entries,
                          help: "\(s.title): this project. "
                              + entries.map(\.title).joined(separator: ", "))
         }

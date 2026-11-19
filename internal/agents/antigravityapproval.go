@@ -266,7 +266,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// A shared permission never lifts the floor. Check before any grant lookup.
 	shell := antigravityShellAnalysis{}
 	if p.ToolName == "Bash" {
-		shell = antigravityAnalyzeShell(cmd)
+		shell = antigravityAnalyzeShellDepth(cmd, 0, g.mode == "bypassPermissions")
 	}
 	_, isFloor := MatchFloorTool(p.ToolName, cmd)
 	for _, words := range shell.Commands {
@@ -304,7 +304,11 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	inactiveGrantReason := ""
 	if g.workingDir != "" {
-		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
+		policyActions := append(actions, policy.GrantAction{Kind: "command", Resource: cmd})
+		for _, candidate := range shell.HomeCommands {
+			policyActions = append(policyActions, policy.GrantAction{Kind: "command", Resource: candidate})
+		}
+		if sharedDenied(g.workingDir, policyActions) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			g.deny(conn, p.ToolName, "Explicit project/global deny rule")
 			return
@@ -338,6 +342,12 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// explicit saved-consent lookup; a later Ask alone does not revoke it.
 	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
 	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, cmd)
+	for _, candidate := range shell.HomeCommands {
+		if isPolicyAsk {
+			break
+		}
+		askNote, isPolicyAsk = policyAskMatch(currentPolicy, p.ToolName, candidate)
+	}
 	if isPolicyAsk && (!sharedGrantCanAsk(g.approvalPostureBound && g.approvalPosture.interactive, g.approvalPosture.unattended) || g.decisions == nil) {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		reason := fmt.Sprintf("commandem: policy Ask for %q requires owner approval.", askNote)

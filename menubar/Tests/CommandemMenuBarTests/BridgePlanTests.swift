@@ -33,7 +33,7 @@ final class BridgePlanTests: XCTestCase {
         let p = plan(BridgeFixtures.busy)
         XCTAssertEqual(ids(p), [.waiting, .running, .queued, .squadrons, .toReview, .quota, .sites, .hygiene])
         XCTAssertEqual(BridgePlan.section(.waiting, in: p)?.total, 3)
-        XCTAssertEqual(BridgePlan.section(.running, in: p)?.total, 2)
+        XCTAssertEqual(BridgePlan.section(.running, in: p)?.total, 1, "run-r1 folds into its squadron")
         XCTAssertEqual(BridgePlan.section(.queued, in: p)?.total, 3)
         XCTAssertNil(p.idleLine)
         XCTAssertTrue(p.showStopAll)
@@ -51,7 +51,7 @@ final class BridgePlanTests: XCTestCase {
         let p = plan(BridgeFixtures.trouble)
         let rows = BridgePlan.section(.trouble, in: p)?.rows ?? []
         let site = rows.first { $0.kind == .troubleSite }
-        XCTAssertTrue(site?.actions.contains { $0.verb == .fix } == true)
+        XCTAssertFalse(site?.actions.contains { $0.verb == .fix } == true, "Fix with an agent is hidden until slice 7 exists")
         let check = rows.first { $0.kind == .troubleCheck }
         XCTAssertEqual(check?.fixState, "staged")
         XCTAssertFalse(check?.actions.contains { $0.verb == .fix } == true, "a staged fix is not offered twice")
@@ -107,7 +107,7 @@ final class BridgePlanTests: XCTestCase {
         let p = plan(BridgeFixtures.trouble, .project("Pathem"))
         for section in p.sections { for row in section.rows { XCTAssertEqual(row.project, "Pathem", "\(section.section) leaked \(row.id)") } }
         XCTAssertNil(BridgePlan.section(.quota, in: p))
-        XCTAssertNil(BridgePlan.section(.squadrons, in: p))
+        XCTAssertTrue(BridgePlan.section(.squadrons, in: p)?.squadrons.isEmpty ?? true, "another project's squadron never leaks")
         XCTAssertEqual(BridgePlan.section(.toReview, in: p)?.line, "To review: open Review for Pathem.",
                        "all-project finished counts are not shown as this project's")
     }

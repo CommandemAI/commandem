@@ -23,8 +23,34 @@ actor ChatTabNameRegistrar {
     static let shared = ChatTabNameRegistrar()
     private let reader: ChatTabNameReader
     init(reader: ChatTabNameReader = .shared) { self.reader = reader }
+    private var lastAgent: [Data: String] = [:]
     func ensure(_ target: OpenChatTabName) async -> ChatTabNameLookup {
         await reader.ensureName(target)
+    }
+
+    /// True only when a tab seen before now reports a different agent; the
+    /// first sighting of a tab only records its agent.
+    func agentChanged(_ target: OpenChatTabName) -> Bool {
+        let key = Data((target.project + "\u{0}" + target.preferenceKey).utf8)
+        defer { lastAgent[key] = target.agent }
+        guard let previous = lastAgent[key] else { return false }
+        return previous != target.agent
+    }
+
+    /// Records the agent of every tab seen for the first time, without
+    /// reporting anything, so a switch inside the debounce window is not
+    /// mistaken for a first sighting.
+    func observe(_ targets: [OpenChatTabName]) {
+        for target in targets {
+            let key = Data((target.project + "\u{0}" + target.preferenceKey).utf8)
+            if lastAgent[key] == nil { lastAgent[key] = target.agent }
+        }
+    }
+
+    /// Reports an agent switch to Go once per change; never on first sight.
+    func switchIfChanged(_ target: OpenChatTabName) async {
+        guard agentChanged(target) else { return }
+        await reader.switchName(target)
     }
 }
 
@@ -111,6 +137,16 @@ struct OpenChatTabNameRegistration: View {
                     guard !Task.isCancelled else { return }
                     if let register { _ = await register(target) }
                     else { _ = await ChatTabNameRegistrar.shared.ensure(target) }
+                }
+                // An agent switch changes this task's identity, which cancels it,
+                // so a quick series of switches only reports the final agent.
+                if register == nil, productionAllowed {
+                    await ChatTabNameRegistrar.shared.observe(targets)
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    for target in targets {
+                        guard !Task.isCancelled else { return }
+                        await ChatTabNameRegistrar.shared.switchIfChanged(target)
+                    }
                 }
                 // Feed the composer's @ list: current names for these open tabs,
                 // read off the main thread through the cached directory.

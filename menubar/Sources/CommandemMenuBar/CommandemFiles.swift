@@ -758,6 +758,8 @@ struct FilesPaneView: View {
                                 MarkdownText(text: slice.shown,
                                              baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
                                     .linkOpenRouted(flash: { model.flash($0) })
+                                    // Local images in the previewed document: only from inside this project.
+                                    .environment(\.transcriptMediaRoot, (workingDir as NSString).expandingTildeInPath)
                                     .padding(Space.md)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

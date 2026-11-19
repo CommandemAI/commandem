@@ -68,6 +68,9 @@ func cmdSkills(cmd *cobra.Command, args []string) int {
 	if len(args) > 0 && args[0] == "install" {
 		return cmdSkillsInstall(cmd, args[1:])
 	}
+	if len(args) > 0 && args[0] == "link" {
+		return cmdInstallLink(cmd, "skill", args[1:])
+	}
 	if len(args) > 0 && args[0] == "publish" {
 		return skillPublish(cmd, args[1:])
 	}

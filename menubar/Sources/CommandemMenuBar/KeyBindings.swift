@@ -177,13 +177,17 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("peerReviews", "Peer review workspace", "reviews"),
         // Command id stays "roadmapBoard" so saved shortcuts keep working.
         .init("roadmapBoard", "Plan", "roadmapBoard"),
-        .init("agentRuns", "Agent runs", "agents"),
-        .init("runner", "Runner control", "runner"),
+        // Id "agentRuns" is frozen (saved shortcuts); it now opens the Bridge.
+        .init("agentRuns", ProductWorkspace.bridge.title, "bridge",
+              KeyBinding(key: "b", cmd: true, opt: true)),
+        // Id "branchReview" is frozen (saved shortcuts); it now opens Review.
+        .init("branchReview", ProductWorkspace.review.title, "review",
+              KeyBinding(key: "r", cmd: true, opt: true)),
+        .init("runner", "Runner settings", "runner"),
         .init("home", ProductWorkspace.commandCenter.title, "home"),
         .init("broadcast", "Broadcast across projects", "broadcast"),
         .init("announce", "Announce to active chats", "announce"),
-        .init("branchReview", "Review & merge agent branches", "reviewMerge"),
-        .init("runMonitor", "Agent runs (live monitor)", "runMonitor"),
+        .init("runMonitor", "Run signals", "runMonitor"),
         .init("gitRollup", ProductPaneName.gitAcrossProjects, "gitRollup"),
         .init("brief", ProductPaneName.standingDirectives, "brief"),
         .init("health", "Engineering health", "health"),
@@ -255,7 +259,7 @@ struct KBCommandAction: Identifiable, Equatable {
     /// both begin on the Roadmap tab. Ids are `section<Title>`.
     static let sections: [KBCommandAction] = ProjectTabBar.groups.compactMap { group in
         guard let section = group.section else { return nil }
-        return KBCommandAction("section\(section.title)", "Open \(section.title): this project",
+        return KBCommandAction("section\(section.key)", "Open \(section.title): this project",
                                "section:\(ProjectSectionMemory.sectionKey(section))")
     }
 
@@ -305,7 +309,7 @@ enum ToolbarShortcuts {
     /// saved layout (what the bar shows, in its order).
     static func helpSummary(hiddenRaw: String, orderRaw: String) -> String {
         TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
-            .prefix(maxGroupDigit).enumerated().map { "\($1.title) ⌘\($0 + 1)" }.joined(separator: ", ")
+            .prefix(maxGroupDigit).enumerated().map { "\($1.label) ⌘\($0 + 1)" }.joined(separator: ", ")
     }
 
     static var helpSummary: String {

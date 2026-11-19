@@ -98,6 +98,13 @@ enum ChatTabHoverSnapshotProvider {
             contextDetail: details.flatMap { $0.meter.contextWindow > 0 ? $0.contextText : nil },
             turnCount: turns, turnCountIsLowerBound: limited,
             pendingApprovals: approvals, weeklyQuota: weekly, requestedMode: requestedMode,
-            permanentNames: permanentNames)
+            permanentNames: permanentNames,
+            modelNote: agent == "local" ? localModelNote(configured: configuredModel, reported: reported) : nil)
+    }
+
+    private static func localModelNote(configured: String, reported: String) -> String? {
+        let identity = LocalModelTabCache.shared.identity(configured: configured, reported: reported)
+        guard identity.model != nil, !identity.confirmed else { return nil }
+        return "Model: " + LocalModelTabIdentity.unconfirmedNote
     }
 }

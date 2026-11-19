@@ -9,7 +9,7 @@ import Foundation
 import TextFormation
 import TextStory
 import CodeEditTextView
-import CodeEditLanguages
+import CommandemLanguages
 import SwiftTreeSitter
 
 struct TagFilter: Filter {
