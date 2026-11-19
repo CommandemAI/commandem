@@ -6,7 +6,7 @@ import XCTest
 /// mode the user stored for another agent or an older Grok selection.
 @MainActor
 final class GrokLaunchPostureTests: XCTestCase {
-    func testGrokAlwaysLaunchesDefaultModeWithApproval() {
+    func testGrokAsksEverythingUnlessFullIsExplicit() {
         for stored in ["bypassPermissions", "acceptEdits", "plan", "default", ""] {
             let args = CommandemChat.launchArguments(project: "p", mode: stored, resume: nil,
                                                      fork: false, model: "", effort: "default", agent: "grok")
@@ -18,10 +18,29 @@ final class GrokLaunchPostureTests: XCTestCase {
     func testGrokNeverCarriesAutonomyOrElevationFlags() {
         let args = CommandemChat.launchArguments(project: "p", mode: "bypassPermissions", resume: nil,
                                                  fork: false, model: "", effort: "high", agent: "grok")
+        // Bypass mode without the full tier is guarded bypass: unsupported, so it asks.
+        XCTAssertEqual(args, ["chat", "--agent", "grok", "--mode", "default", "--approve", "p"])
         for banned in ["--autonomy", "--allow-elevated", "--allow-override", "--effort"] {
             XCTAssertFalse(args.contains(banned), banned)
         }
-        XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", configured: "full"))
+    }
+
+    func testGrokAndMuseFullIsExplicitAndStillWatched() {
+        for agent in ["grok", "muse"] {
+            let full = CommandemChat.launchArguments(project: "p", mode: "bypassPermissions", resume: nil,
+                fork: false, model: "", effort: "high", agent: agent, autonomy: "full")
+            XCTAssertEqual(full, ["chat", "--agent", agent, "--mode", "bypassPermissions", "--autonomy", "full", "--approve", "p"], agent)
+            for guarded in ["guarded", "guarded-web", "standard"] {
+                let args = CommandemChat.launchArguments(project: "p", mode: "bypassPermissions", resume: nil,
+                    fork: false, model: "", effort: "default", agent: agent, autonomy: guarded)
+                XCTAssertEqual(args, ["chat", "--agent", agent, "--mode", "default", "--approve", "p"], "\(agent) \(guarded)")
+            }
+            // Ask-everything stays ask-everything even with the full tier stored.
+            let ask = CommandemChat.launchArguments(project: "p", mode: "default", resume: nil,
+                fork: false, model: "", effort: "default", agent: agent, autonomy: "full")
+            XCTAssertFalse(ask.contains("--autonomy"), agent)
+        }
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "grok", configured: "full"), "full")
     }
 
     func testOtherAgentsUnchanged() {
@@ -39,8 +58,10 @@ final class GrokLaunchPostureTests: XCTestCase {
         XCTAssertTrue(text.contains("approval"))
         XCTAssertFalse(text.contains("not a chat provider"))
         XCTAssertFalse(text.contains("terminal dispatch only"))
-        XCTAssertTrue(text.contains("no model catalog"))
+        XCTAssertFalse(text.contains("no model catalog"), "a model list is read from Grok now")
+        XCTAssertTrue(text.contains("model"))
         XCTAssertTrue(text.contains("account profiles"))
+        XCTAssertTrue(text.contains("not verified"))
     }
 
 }

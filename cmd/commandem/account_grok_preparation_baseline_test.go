@@ -67,7 +67,7 @@ func TestGrokPreparationNativeAccountOperationsRefuseBeforeResolution(t *testing
 		t.Fatal("INVALID Terminal seam observer cannot discriminate")
 	}
 	calls = 0
-	for _, verb := range []string{"login", "status", "logout", "privacy"} {
+	for _, verb := range []string{"logout", "privacy"} {
 		for _, name := range []string{"", agentaccount.DefaultName, "Synthetic"} {
 			args := []string{"account", "--agent", "grok", verb}
 			if name != "" {
@@ -96,8 +96,10 @@ func TestGrokPreparationCLIOnlyMetadata(t *testing.T) {
 		t.Fatalf("GROK_CLI_METADATA_ADD_SUPPORTED: code=%d output=%q", code, out)
 	}
 	lower := strings.ToLower(out)
-	if strings.Contains(lower, "login synthetic-cli") || !strings.Contains(lower, "state") || !(strings.Contains(lower, "pending") || strings.Contains(lower, "unqualified") || strings.Contains(lower, "not qualified")) {
-		t.Fatalf("GROK_CLI_ADD_DOES_NOT_PROMISE_LOGIN: output=%q", out)
+	// Named Grok accounts are native now (login opens `grok login` under the
+	// account's own GROK_HOME), but add must not claim the sign-in is verified.
+	if !strings.Contains(lower, "login synthetic-cli") || !strings.Contains(lower, "grok_home") || !strings.Contains(lower, "not verified") {
+		t.Fatalf("GROK_CLI_ADD_POINTS_AT_LOGIN_WITHOUT_CLAIMING_VERIFICATION: output=%q", out)
 	}
 	p, err := agentaccount.Resolve("grok", "synthetic-cli")
 	if err != nil {
@@ -201,11 +203,15 @@ func TestGrokPreparationPublicDispatchAndModelSignInActive(t *testing.T) {
 	if !strings.Contains(got, "GROK_HOME=/synthetic-owned-root") || !strings.HasSuffix(got, "'login'") {
 		t.Fatalf("GROK_NATIVE_SIGNIN_ARGV: %q", got)
 	}
-	// Native account management (login/status/logout/privacy) stays
-	// qualification-pending -- this flip is scoped to model-surface sign-in
-	// only, never `commandem account --agent grok ...`.
-	code, out := execVerb(t, "account", "--agent", "grok", "login")
-	cmdGrokPrepR1Pending(t, "GROK_ACCOUNT_LOGIN_STILL_PENDING", code, out)
+	// `account --agent grok login` is native now (Mission 1139); stub the
+	// Terminal seam so the test never opens a real Terminal.
+	original := openProviderSignIn
+	opened := 0
+	openProviderSignIn = func(string, string, actions.SignInOptions) int { opened++; return 0 }
+	t.Cleanup(func() { openProviderSignIn = original })
+	if code, out := execVerb(t, "account", "--agent", "grok", "login"); code != 0 || opened != 1 {
+		t.Fatalf("GROK_ACCOUNT_LOGIN_ACTIVE: code=%d opened=%d output=%q", code, opened, out)
+	}
 }
 
 func TestGrokPreparationRetryAccountDoesNotStage(t *testing.T) {

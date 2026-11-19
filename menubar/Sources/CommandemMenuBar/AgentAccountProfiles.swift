@@ -99,7 +99,7 @@ enum AgentAccountProfiles {
     }
     private struct Envelope: Decodable { let accounts: [Account] }
     /// Stable display order shared by Profile pickers and quick-access menus.
-    static let supportedProviders = ["claude", "codex", "antigravity", "gemini"]
+    static let supportedProviders = ["claude", "codex", "antigravity", "gemini", "grok"]
     private static let supported = Set(supportedProviders)
 
     @MainActor private static var cache: [String: [Account]] = [:]
@@ -143,6 +143,14 @@ enum AgentAccountProfiles {
     /// which must never be read as "the saved account no longer exists".
     @MainActor static func isLoaded(_ provider: String) -> Bool { cache[provider] != nil }
 
+    /// Grok's account list names only the profiles Commandem created; its own
+    /// native state (GROK_HOME or ~/.grok) is the "default" account every other
+    /// provider lists first, so the picker always offers it.
+    static func withInheritedDefault(_ provider: String, _ accounts: [Account]) -> [Account] {
+        guard provider == "grok", !accounts.contains(where: { $0.name == "default" }) else { return accounts }
+        return [.init(name: "default", managed: false)] + accounts
+    }
+
     @MainActor static func accounts(for provider: String) -> [Account] {
         cache[provider] ?? [.init(name: "default", managed: false)]
     }
@@ -161,9 +169,10 @@ enum AgentAccountProfiles {
             ["account", "--agent", provider, "--json", "list"])
         guard result.ok,
               let data = result.output.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(Envelope.self, from: data),
-              !decoded.accounts.isEmpty else { return false }
-        cache[provider] = decoded.accounts
+              let decoded = try? JSONDecoder().decode(Envelope.self, from: data) else { return false }
+        let accounts = withInheritedDefault(provider, decoded.accounts)
+        guard !accounts.isEmpty else { return false }
+        cache[provider] = accounts
         return true
     }
 

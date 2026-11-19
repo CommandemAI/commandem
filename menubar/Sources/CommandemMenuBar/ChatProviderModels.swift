@@ -450,6 +450,66 @@ enum ChatProviderModels {
         ProviderModelCatalogRevision.shared.restoreForTesting(state.revision)
     }
 
+    // MARK: Grok Build
+    // Read-only discovery through `commandem model --agent grok --json`. The
+    // list is whatever the installed Grok CLI reports; a missing, signed-out
+    // or unreadable CLI is the explicit "unknown" state with its reason, and
+    // no model is ever invented. Absent from the dictionary = never asked.
+    struct GrokCatalog: Equatable {
+        var models: [String]
+        var defaultModel: String?
+        var reason: String?
+        var isKnown: Bool { reason == nil }
+    }
+    @MainActor private static var grokCatalogs: [String: GrokCatalog] = [:]
+    @MainActor private static var grokRefreshInFlight: Set<String> = []
+    @MainActor private static var lastGrokRefresh: [String: Date] = [:]
+
+    static func decodeGrokWire(_ data: Data) -> GrokCatalog? {
+        struct Wire: Decodable { let agent: String; let state: String; let models: [String]
+                                 let `default`: String?; let reason: String? }
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data), wire.agent == "grok" else { return nil }
+        if wire.state == "ready", !wire.models.isEmpty {
+            return GrokCatalog(models: wire.models, defaultModel: wire.default, reason: nil)
+        }
+        return GrokCatalog(models: [], defaultModel: nil,
+                           reason: (wire.reason?.isEmpty == false ? wire.reason! : "Grok did not report a model list"))
+    }
+    @MainActor @discardableResult
+    static func acceptGrokCatalog(_ data: Data, account: String = "default") -> Bool {
+        guard let fresh = decodeGrokWire(data) else { return false }
+        let changed = grokCatalogs[account] != fresh
+        grokCatalogs[account] = fresh
+        if changed { ProviderModelCatalogRevision.shared.publish() }
+        return true
+    }
+    @MainActor static func grokModels(for account: String = "default") -> [String] {
+        grokCatalogs[account]?.models ?? []
+    }
+    /// One honest line for the picker: nil when the list is known.
+    @MainActor static func grokStatusText(for account: String = "default") -> String? {
+        guard let catalog = grokCatalogs[account] else { return "Grok's model list has not been read yet." }
+        guard let reason = catalog.reason else { return nil }
+        return "Model list unknown: \(reason). Grok's default model is used."
+    }
+    @MainActor static func refreshGrok(commandemPath: String?, account: String = "default",
+                                       force: Bool = false) async {
+        guard let commandemPath, !grokRefreshInFlight.contains(account) else { return }
+        if !force, grokCatalogs[account]?.isKnown == true, let last = lastGrokRefresh[account],
+           Date().timeIntervalSince(last) < 60 { return }
+        grokRefreshInFlight.insert(account)
+        defer { grokRefreshInFlight.remove(account) }
+        lastGrokRefresh[account] = Date()
+        var args = ["model", "--agent", "grok", "--json"]
+        if account != "default", !account.isEmpty { args += ["--account", account] }
+        let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+        guard result.ok else { return }
+        acceptGrokCatalog(Data(result.output.utf8), account: account)
+    }
+    @MainActor static func resetGrokForTesting() {
+        grokCatalogs = [:]; grokRefreshInFlight = []; lastGrokRefresh = [:]
+    }
+
     @MainActor static func codexModels(for account: String = "default") -> [String] {
         codexCatalogs[account] ?? []
     }
@@ -569,6 +629,7 @@ enum ChatProviderModels {
         case "local": await refreshLocal(commandemPath: commandemPath)
         case "antigravity": await refreshAntigravity(commandemPath: commandemPath, account: account, force: force)
         case "gemini": await refreshGemini(commandemPath: commandemPath, account: account, force: force)
+        case "grok": await refreshGrok(commandemPath: commandemPath, account: account, force: force)
         default: break
         }
     }
@@ -635,6 +696,7 @@ enum ChatProviderModels {
         case "local": return ["default"] + localModels
         case "antigravity": return ["default"] + antigravityCatalog.models(for: account)
         case "gemini": return ["default"] + geminiCatalog.models(for: account)
+        case "grok": return ["default"] + grokModels(for: account)
         default: return ["default"]
         }
     }
@@ -659,6 +721,7 @@ enum ChatProviderModels {
         if agent == "claude" { fallback = ChatModelPrefs.label(model, account: account) }
         else if agent == "antigravity" || agent == "gemini", model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
+        else if agent == "grok", model == "default" { fallback = "Grok's default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
         return AgentModelPreferences.label(model: model, agent: agent,
                                            fallback: fallback, raw: preferencesRaw)
@@ -759,7 +822,7 @@ struct ChatProviderPicker: View {
                                   bulkActionTitle: supportsBulkModel
                                       ? "Use \(ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw, account: account)) for all \(ChatAgentPrefs.label(agent)) chats" : nil,
                                   onBulkAction: supportsBulkModel ? { bulkApply(model) } : nil,
-                                  statusWhenOpened: { ChatProviderModels.discoveredCatalog(for: agent)?.statusText(for: account) ?? (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
+                                  statusWhenOpened: { ChatProviderModels.discoveredCatalog(for: agent)?.statusText(for: account) ?? (agent == "claude" ? claudeCatalog.status(account: account) : (agent == "grok" ? ChatProviderModels.grokStatusText(for: account) : nil)) },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
