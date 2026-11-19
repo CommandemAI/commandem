@@ -29191,6 +29191,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner incident 2026-11-19 on build 147f724db: clicks dead everywhere, app menus included, and Cmd+Q dead; typing still worked. Main thread was idle and the watchdog alive; hostconstraints swallowed went 135 to 37,600 then plateaued. Owner lead: it happened while searching for sushopapi chat sessions that hadn't resumed, so a resume/lookup loop is suspected. Instrument: commandem://diagnostics/input-state (080912277). Investigation: claude-6 lane. Not convicted."
   issue = 0
 
+  [[mission.comment]]
+    text = "Evidence from chat_events.log (old process): MOUSE-HIT logs every left click with sheet/modal/mode state. The last one before the incident was 2026-11-19T17:03:17Z (key=false, sidebar responder). The next was 17:31:06Z, when a popup menu opened and closed normally (MENU-TRACK begin/end). For about 28 minutes no click reached the app's event dispatch. No MENU-TRACK begin was left open, and no sheet or modal was recorded. The app then quit normally at 17:31:58 (relaunch-work stop). Mechanism candidates now favor mouse events not being delivered to the app (WindowServer level, another process holding the pointer), over an in-app loop. Discriminating question for the owner: did clicks work in other apps during the freeze? claude-6 code review (agent/claude-6-freeze-review) acquits the Codex resume path as a loop and ranks drag-reorder at about 15%."
+    at = "2026-11-19T21:01:01Z"
+
 [[mission]]
   id = "m-61e45a57"
   title = "Owner-authenticated approval channel"
