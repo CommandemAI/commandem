@@ -27,6 +27,8 @@ final class WindowPreferences {
     var sortRaw: String { didSet { store(sortRaw, key: "commandem.sortMode") } }
     var sidebarStatusRaw: String { didSet { store(sidebarStatusRaw, key: "commandem.sidebarStatus") } }
     var sidebarGroup: String { didSet { store(sidebarGroup, key: "commandem.sidebarGroup") } }
+    var sidebarGroupOrderRaw: String { didSet { store(sidebarGroupOrderRaw, key: SidebarGroupOrder.Mode.groups.key) } }
+    var sidebarTagOrderRaw: String { didSet { store(sidebarTagOrderRaw, key: SidebarGroupOrder.Mode.tags.key) } }
     var sidebarShowInfra: Bool { didSet { store(sidebarShowInfra, key: "commandem.sidebarShowInfra") } }
     var paneSplit: Double { didSet { store(paneSplit, key: "commandem.paneSplit") } }
     var paneSplitVertical: Bool { didSet { store(paneSplitVertical, key: "commandem.paneSplitVertical") } }
@@ -52,6 +54,8 @@ final class WindowPreferences {
         sortRaw = defaults.string(forKey: "commandem.sortMode") ?? "name"
         sidebarStatusRaw = defaults.string(forKey: "commandem.sidebarStatus") ?? "action"
         sidebarGroup = defaults.string(forKey: "commandem.sidebarGroup") ?? "status"
+        sidebarGroupOrderRaw = defaults.string(forKey: SidebarGroupOrder.Mode.groups.key) ?? ""
+        sidebarTagOrderRaw = defaults.string(forKey: SidebarGroupOrder.Mode.tags.key) ?? ""
         sidebarShowInfra = Self.bool(defaults, "commandem.sidebarShowInfra", fallback: false)
         paneSplit = defaults.object(forKey: "commandem.paneSplit") == nil ? 0.5 : defaults.double(forKey: "commandem.paneSplit")
         paneSplitVertical = Self.bool(defaults, "commandem.paneSplitVertical", fallback: false)
@@ -91,6 +95,8 @@ final class WindowPreferences {
         update(\.sortRaw, defaults.string(forKey: "commandem.sortMode") ?? "name")
         update(\.sidebarStatusRaw, defaults.string(forKey: "commandem.sidebarStatus") ?? "action")
         update(\.sidebarGroup, defaults.string(forKey: "commandem.sidebarGroup") ?? "status")
+        update(\.sidebarGroupOrderRaw, defaults.string(forKey: SidebarGroupOrder.Mode.groups.key) ?? "")
+        update(\.sidebarTagOrderRaw, defaults.string(forKey: SidebarGroupOrder.Mode.tags.key) ?? "")
         update(\.sidebarShowInfra, Self.bool(defaults, "commandem.sidebarShowInfra", fallback: false))
         update(\.paneSplit, defaults.object(forKey: "commandem.paneSplit") == nil ? 0.5 : defaults.double(forKey: "commandem.paneSplit"))
         update(\.paneSplitVertical, Self.bool(defaults, "commandem.paneSplitVertical", fallback: false))
