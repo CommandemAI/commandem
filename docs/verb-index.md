@@ -1863,7 +1863,10 @@ section above or in `commandem <verb> -h`.
   command. `plugins` list installed plugins AND the marketplace
   client (`search/show/install/remove/publish/init/verify` against the
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
-  docs/plugin-security.md).
+  docs/plugin-security.md). `plugins|recipe|skills|mcp link <slug> [project]`
+  prints the `commandem://install?kind=...&slug=...` link for one item (a
+  storefront or README link; opening it never installs, it opens Discover's
+  review screen; `--json` gives `{"link":...}`).
 - **Self-management:** `version`; `update` self-update; `man` generate a
   groff man page (commandem.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`

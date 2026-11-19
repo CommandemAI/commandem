@@ -48,7 +48,7 @@ func TestMCPAddAgentGeminiWritesProjectSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no .gemini/settings.json written: %v", err)
 	}
-	if !strings.Contains(string(b), `"playwright"`) || !strings.Contains(string(b), `"@playwright/mcp@latest"`) {
+	if !strings.Contains(string(b), `"playwright"`) || !strings.Contains(string(b), `"@playwright/mcp@0.0.86"`) {
 		t.Errorf(".gemini/settings.json missing the playwright server: %s", b)
 	}
 }
@@ -121,7 +121,7 @@ func TestMCPAddAgentCodexWritesGlobalConfigToml(t *testing.T) {
 	if !strings.Contains(s, `[mcp_servers.fetch]`) {
 		t.Errorf("missing [mcp_servers.fetch] table: %s", s)
 	}
-	if !strings.Contains(s, `command = "npx"`) {
+	if !strings.Contains(s, `command = "uvx"`) {
 		t.Errorf("missing command: %s", s)
 	}
 	// A disclosure note about codex's GLOBAL (not per-project) scope must

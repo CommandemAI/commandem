@@ -110,3 +110,15 @@ every docs page or the code, and absence from public material is not proof. Re-c
 - Do not claim: more agents, better mobile, heartbeat parity, or Squadron parity today. Probes and
   Squadrons are designed or in progress, and Paseo ships equivalents now.
 - Do not claim "Paseo cannot X" from absence in public docs; say "we found no public evidence".
+
+## Updates 2026-11-19
+
+Appended, not a rewrite; the sections above stay as captured on 2026-11-18.
+
+- **Superset: renamed and relicensed.** Superset was renamed Paradev and
+  relicensed from Elastic License 2.0 (ELv2) to MIT on 2026-11-04. Verified from
+  its repository commit. Any license or "source-available" contrast with Paseo
+  in this analysis is out of date.
+- **Conductor: reported acquisition, unconfirmed.** A third-party report says
+  Conductor was acquired by Meta and that its cloud shuts down on 2026-11-20.
+  This is not confirmed by a first-party source. Treat it as a report only.

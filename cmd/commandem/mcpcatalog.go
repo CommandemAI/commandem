@@ -84,6 +84,9 @@ func (e *mcpCatalogEntry) authRequirement() string {
 // mcpCatalog is the curated starter selection. Kept small + honest: each is a
 // real, documented MCP server. URLs for authenticated remotes may need the user's
 // own project/token; the marketplace surfaces TokenHint for those.
+// Pins below are bumped deliberately (look up the version, review the changelog,
+// update here), never by floating on @latest. TestMCPCatalogCommandsArePinned
+// enforces it.
 var mcpCatalog = []mcpCatalogEntry{
 	{
 		Name: "gemini-agent-platform", Title: "Gemini Enterprise Agent Platform",
@@ -123,14 +126,14 @@ var mcpCatalog = []mcpCatalogEntry{
 		Name: "filesystem", Title: "Filesystem",
 		Description: "Read/write files under a directory you grant (official reference server).",
 		Category:    "dev", Remote: false, Source: "official",
-		Command: []string{"npx", "-y", "@modelcontextprotocol/server-filesystem", "."},
+		Command: []string{"npx", "-y", "@modelcontextprotocol/server-filesystem@2.4.0", "."},
 		DocsURL: "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
 	},
 	{
 		Name: "fetch", Title: "Fetch (web)",
 		Description: "Fetch a URL and return its content as markdown (official reference server).",
 		Category:    "web", Remote: false, Source: "official",
-		Command: []string{"npx", "-y", "@modelcontextprotocol/server-fetch"},
+		Command: []string{"uvx", "mcp-server-fetch==2026.11.18"},
 		DocsURL: "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
 	},
 	{
@@ -145,14 +148,14 @@ var mcpCatalog = []mcpCatalogEntry{
 		Name: "playwright", Title: "Playwright (browser automation)",
 		Description: "Drive and inspect a real browser via Playwright's accessibility tree (clicks, forms, navigation, screenshots, network). Not a security boundary: browser_run_code_unsafe runs arbitrary JS in the server process, and navigating to an untrusted page feeds its content into agent context.",
 		Category:    "dev", Remote: false, Source: "official",
-		Command: []string{"npx", "@playwright/mcp@latest"},
+		Command: []string{"npx", "-y", "@playwright/mcp@0.0.86"},
 		DocsURL: "https://github.com/microsoft/playwright-mcp",
 	},
 	{
 		Name: "chrome-devtools", Title: "Chrome DevTools (perf + debugging)",
 		Description: "Control a live Chrome: performance traces/Core Web Vitals, network/console inspection, Lighthouse audits, screenshots. Sends opt-out usage telemetry to Google by default (set CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1 to disable).",
 		Category:    "dev", Remote: false, Source: "official",
-		Command: []string{"npx", "-y", "chrome-devtools-mcp@latest"},
+		Command: []string{"npx", "-y", "chrome-devtools-mcp@1.13.0"},
 		DocsURL: "https://github.com/ChromeDevTools/chrome-devtools-mcp",
 	},
 	{
@@ -204,7 +207,7 @@ var mcpCatalog = []mcpCatalogEntry{
 		Name: "slack", Title: "Slack",
 		Description: "Slack channels, messages, and users. Community-maintained successor to Anthropic's archived reference Slack server (the official one is retired). Channel history is user-authored free text read into agent context; posting is visible to the whole workspace.",
 		Category:    "web", Remote: false, Source: "community",
-		Command: []string{"npx", "-y", "@zencoderai/slack-mcp-server"},
+		Command: []string{"npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"},
 		EnvVars: []string{"SLACK_BOT_TOKEN", "SLACK_TEAM_ID"},
 		DocsURL: "https://github.com/zencoderai/slack-mcp-server",
 	},
