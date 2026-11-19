@@ -5634,6 +5634,7 @@ struct CommandemWindowView: View {
                 }
             }
         }
+        ProjectWorkspacesMenu(model: model, project: p.name)
         Button("Tags…") {
             tagEditText = (p.tags ?? []).joined(separator: ", ")
             tagEditProject = p.name
