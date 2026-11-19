@@ -139,7 +139,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	req.Header.Set("x-api-key", c.Key)
 	// The docs ask integrations to identify themselves so Anthropic can see
 	// usage patterns. Cheap, and it is the polite thing for a tool that polls.
-	req.Header.Set("User-Agent", "Commandem/1.0 (https://github.com/Scarcrux/commandem)")
+	req.Header.Set("User-Agent", "Commandem/1.0 (https://github.com/CommandemAI/commandem)")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err

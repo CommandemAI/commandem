@@ -2598,7 +2598,7 @@ Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + 
 
 ### `commandem update`
 
-Explicit self-update via go install @latest (never automatic).
+Show how to update: the Mac app updater or GitHub Releases (never automatic).
 
 | flag | meaning |
 |---|---|

@@ -44,7 +44,7 @@ import (
 const (
 	// pushSubscriberID is the VAPID `sub` claim: a stable URL identifying this
 	// application server to the push service (a mailto: or https: is required).
-	pushSubscriberID = "https://github.com/Scarcrux/commandem"
+	pushSubscriberID = "https://github.com/CommandemAI/commandem"
 	// pushCooldown suppresses re-notifying the same project within this window,
 	// so an attention<->active flapping job doesn't spam the lock screen.
 	pushCooldown = 15 * time.Minute
