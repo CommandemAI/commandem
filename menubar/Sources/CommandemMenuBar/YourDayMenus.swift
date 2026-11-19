@@ -63,9 +63,10 @@ enum YourDayMenus {
                 return .fail("no tracked menu or no enabled item '\(title)'; titles: \(titles)")
             }
             ChatTrace.note("YOUR-DAY chooseMenuItem title=\(title)")
+            // Fire the item BEFORE ending tracking, as a click does: menuDidClose handlers
+            // (the tab chip clears its pending move callbacks there) would otherwise run first.
+            owner.performActionForItem(at: idx)
             menu.cancelTracking()
-            // Tracking unwinds on the next turn; the item then fires as a click would.
-            DispatchQueue.main.async { owner.performActionForItem(at: idx) }
             return Outcome(ok: true, detail: title)
         }
         YourDayHook.register("showHoverCard") { _, _ in
