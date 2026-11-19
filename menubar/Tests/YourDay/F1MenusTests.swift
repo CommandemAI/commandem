@@ -19,7 +19,7 @@ final class F1MenusTests: YourDayTestCase {
         do {
             try app.launch()
             try app.perform(.selectProject("soak-alpha"))
-            try app.perform(.raw("addTab", ["project": "soak-alpha"])) // two tabs, so "Move right" is possible
+            try app.perform(.raw("addTab", ["project": "soak-alpha"])) // two tabs, so "Move Right" is possible
             Thread.sleep(forTimeInterval: 2.5) // let the strip lay out
 
             // 1. Agent pill: toggle "Show thinking updates" (a pill-menu item every agent has);
@@ -40,13 +40,13 @@ final class F1MenusTests: YourDayTestCase {
             let afterRow = try pollState(app) { ($0["toast"] as? String ?? "").hasPrefix("Dismissed ") }
             evidence.append("sidebar row: Dismiss took effect, toast \"\(afterRow["toast"] ?? "")\"")
 
-            // 3. Tab right-click: Move right reorders the strip.
+            // 3. Tab right-click: Move Right reorders the strip.
             let tabsBefore = try menuState(app)["tabs"] as? [String] ?? []
             XCTAssertGreaterThanOrEqual(tabsBefore.count, 2, "need two tabs: \(tabsBefore)")
             try openAndCheck(app, "chat tab", .openMenu("tab", index: 0))
-            XCTAssertTrue(try app.perform(.chooseMenuItem("Move right")).ok, "tab item 'Move right' not found")
+            XCTAssertTrue(try app.perform(.chooseMenuItem("Move Right")).ok, "tab item 'Move Right' not found")
             let afterTab = try pollState(app) { ($0["tabs"] as? [String] ?? []) != tabsBefore }
-            evidence.append("chat tab: Move right reordered \(tabsBefore) -> \(afterTab["tabs"] ?? [])")
+            evidence.append("chat tab: Move Right reordered \(tabsBefore) -> \(afterTab["tabs"] ?? [])")
 
             app.capture(name: "f1-menus-done")
             YourDayReport.record(flow: "F1-menus", pass: true, evidence: evidence)
@@ -59,7 +59,11 @@ final class F1MenusTests: YourDayTestCase {
     /// Shows a hover card, opens the menu, and asserts the +250ms MENU-TRACK line.
     private func openAndCheck(_ app: YourDayApp, _ name: String, _ action: YourDayAction) throws {
         let card = try app.perform(.raw("showHoverCard"))
-        XCTAssertEqual(card.data["visible"] as? Bool, true, "\(name): the hover card did not show first (setup)")
+        // Only the first surface must show the card: after a menu closes the fix suppresses
+        // cards until the mouse moves, so later surfaces may legitimately show none.
+        if name == "agent pill" {
+            XCTAssertEqual(card.data["visible"] as? Bool, true, "\(name): the hover card did not show first (setup)")
+        }
         let offset = app.logOffset
         let opened = try app.perform(action)
         XCTAssertTrue(opened.ok, "\(name): \(opened.detail)")
