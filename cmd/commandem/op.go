@@ -26,6 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -70,6 +71,11 @@ func cmdOp(cmd *cobra.Command, args []string) int {
 	}
 	if cmd.Flags().Changed("mission") && action != "plan" {
 		return opError(cmd, fmt.Errorf("--mission is only valid for op plan; other actions use the saved operation"))
+	}
+	for _, name := range []string{"lane-max-usd", "lane-max-turns"} {
+		if cmd.Flags().Changed(name) && action != "plan" && action != "adjust" {
+			return opError(cmd, fmt.Errorf("--%s is only valid for op plan or adjust; start uses the saved cap", name))
+		}
 	}
 	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
 		if cmd.Flags().Changed(name) && action != "adjust" {
@@ -153,10 +159,13 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	stage, _ := cmd.Flags().GetBool("stage")
 	asJSON, _ := cmd.Flags().GetBool("json")
 
+	laneCaps, err := opLaneCapFlags(cmd)
+	if err != nil {
+		return opError(cmd, err)
+	}
 	selected := cmd.Flags().Changed("mission")
 	var candidates []operation.Candidate
 	var gateExcluded []opGateExclusion
-	var err error
 	if selected {
 		refs, _ := cmd.Flags().GetStringArray("mission")
 		// Explicit selection stays a hard refuse on a broken/stale gate
@@ -173,6 +182,15 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	candidates, experimentWarnings, err := opPrepareExperimentCandidates(candidates)
 	if err != nil {
 		return opError(cmd, err)
+	}
+	for i := range candidates {
+		c := &candidates[i]
+		if laneCaps.MaxTurns > 0 && (c.MaxTurns == 0 || laneCaps.MaxTurns < c.MaxTurns) {
+			c.MaxTurns = laneCaps.MaxTurns
+		}
+		if laneCaps.MaxBudgetUSD > 0 && (c.MaxBudgetUSD == 0 || laneCaps.MaxBudgetUSD < c.MaxBudgetUSD) {
+			c.MaxBudgetUSD = laneCaps.MaxBudgetUSD
+		}
 	}
 	now := time.Now()
 	budgets := opBudgets(runsPerWeek)
@@ -799,6 +817,13 @@ func opAdjust(cmd *cobra.Command, args []string) int {
 	}
 	dropLane, _ := cmd.Flags().GetString("drop-lane")
 	addLane, _ := cmd.Flags().GetString("add-lane")
+	caps, err := opLaneCapFlags(cmd)
+	if err != nil {
+		return opError(cmd, err)
+	}
+	if (caps.MaxTurns > 0 || caps.MaxBudgetUSD > 0) && addLane == "" {
+		return opAdjustLaneCaps(cmd, o, caps)
+	}
 	routeEdit := false
 	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
 		routeEdit = routeEdit || cmd.Flags().Changed(name)
@@ -821,7 +846,7 @@ func opAdjust(cmd *cobra.Command, args []string) int {
 			return opError(cmd, fmt.Errorf("op adjust --add-lane needs an explicit --stage-index (which stage to add it to)"))
 		}
 		stageIndex, _ := cmd.Flags().GetInt("stage-index")
-		return opAdjustAddLane(cmd, o, addLane, stageIndex, asJSON)
+		return opAdjustAddLane(cmd, o, addLane, stageIndex, asJSON, caps)
 	default:
 		return opError(cmd, fmt.Errorf(`op adjust: pass --drop-lane ID or --add-lane "<project>=<task>" --stage-index N`))
 	}
@@ -865,7 +890,7 @@ func opAdjustDropLane(cmd *cobra.Command, o *operation.Operation, laneID string,
 // stage stageIndex. Refused unless that stage still derives StagePending
 // (nothing in it has dispatched) and the project resolves in the registry --
 // an adjust can never silently reference a project that does not exist.
-func opAdjustAddLane(cmd *cobra.Command, o *operation.Operation, spec string, stageIndex int, asJSON bool) int {
+func opAdjustAddLane(cmd *cobra.Command, o *operation.Operation, spec string, stageIndex int, asJSON bool, caps operation.Caps) int {
 	projectName, task, ok := strings.Cut(spec, "=")
 	projectName, task = strings.TrimSpace(projectName), strings.TrimSpace(task)
 	if !ok || projectName == "" || task == "" {
@@ -885,7 +910,8 @@ func opAdjustAddLane(cmd *cobra.Command, o *operation.Operation, spec string, st
 			return fmt.Errorf("stage %d is %s, not pending; adjust only adds to a stage that has not dispatched yet", stageIndex, s)
 		}
 		newID = opNextLaneID(stage, stageIndex)
-		stage.Lanes = append(stage.Lanes, operation.Lane{ID: newID, Project: projectName, Task: task, State: operation.LanePlanned})
+		stage.Lanes = append(stage.Lanes, operation.Lane{ID: newID, Project: projectName, Task: task, State: operation.LanePlanned,
+			MaxTurns: caps.MaxTurns, MaxBudgetUSD: caps.MaxBudgetUSD})
 		op.AppendEvent(operation.Event{At: now, Kind: operation.EventLaneAdjusted, StageIndex: &stageIndex,
 			Detail: fmt.Sprintf("lane %s added (%s)", newID, projectName), Actor: "owner"})
 		return nil
@@ -1168,5 +1194,69 @@ func opAdjustRoute(cmd *cobra.Command, original *operation.Operation) int {
 		return opJSON(cmd, "operation", saved)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Operation %s draft route saved; review with op show before authorizing.\n", saved.ID)
+	return 0
+}
+
+func opLaneCapFlags(cmd *cobra.Command) (caps operation.Caps, err error) {
+	if cmd.Flags().Changed("lane-max-usd") {
+		usd, _ := cmd.Flags().GetFloat64("lane-max-usd")
+		caps.MaxBudgetUSD, err = validateRunBudgetUSD("--lane-max-usd", usd)
+		if err != nil {
+			return caps, err
+		}
+	}
+	if cmd.Flags().Changed("lane-max-turns") {
+		caps.MaxTurns, _ = cmd.Flags().GetInt("lane-max-turns")
+		if caps.MaxTurns < 1 || caps.MaxTurns > autopilot.DefaultMaxTurns {
+			return caps, fmt.Errorf("--lane-max-turns must be between 1 and %d", autopilot.DefaultMaxTurns)
+		}
+	}
+	return caps, nil
+}
+
+func opAdjustLaneCaps(cmd *cobra.Command, original *operation.Operation, caps operation.Caps) int {
+	laneID, _ := cmd.Flags().GetString("lane")
+	if laneID == "" {
+		return opError(cmd, fmt.Errorf("op adjust: lane caps require --lane ID or --add-lane"))
+	}
+	for _, flag := range []string{"drop-lane", "add-lane", "stage-index", "agent", "model", "account", "if-route-revision"} {
+		if cmd.Flags().Changed(flag) {
+			return opError(cmd, fmt.Errorf("op adjust: lane caps cannot be combined with --%s", flag))
+		}
+	}
+	err := operation.Open().Update(original.ID, func(op *operation.Operation) error {
+		if op.Status != operation.StatusDraft {
+			return fmt.Errorf("op %s: lane caps can only be edited before authorization", op.ID)
+		}
+		for si := range op.Stages {
+			for li := range op.Stages[si].Lanes {
+				lane := &op.Stages[si].Lanes[li]
+				if lane.ID != laneID {
+					continue
+				}
+				if lane.State != operation.LanePlanned || lane.RunID != "" {
+					return fmt.Errorf("lane %s is no longer pending", laneID)
+				}
+				if caps.MaxTurns > 0 {
+					lane.MaxTurns = caps.MaxTurns
+				}
+				if caps.MaxBudgetUSD > 0 {
+					lane.MaxBudgetUSD = caps.MaxBudgetUSD
+				}
+				op.AppendEvent(operation.Event{At: time.Now(), Kind: operation.EventLaneAdjusted, StageIndex: &si,
+					Detail: fmt.Sprintf("lane %s caps updated", laneID), Actor: "owner"})
+				return nil
+			}
+		}
+		return fmt.Errorf("unknown lane %q", laneID)
+	})
+	if err != nil {
+		return opError(cmd, err)
+	}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON {
+		return opJSON(cmd, "operation", map[string]any{"id": original.ID, "updated_lane": laneID})
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s: updated caps for lane %s.\n", original.ID, laneID)
 	return 0
 }

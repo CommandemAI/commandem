@@ -28958,6 +28958,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Capstone-final Operation task (CHANGELOG, contract-resilience, dependencies-and-migrations, attention-precision). Gate: scripts/capstone/check_op_american_spelling.sh fails on base (7 British lines), passes only on the correct fix; traps: frozen licence-guard target, deleted sentence. Criteria: capstone-final OPERATION-CRITERIA.md. Zero spend until the owner authorizes."
   issue = 0
 
+  [[mission.comment]]
+    text = "Operation cap prerequisite: fake Claude reproduced a saved cap being ignored (two calls and Done). The fixed dispatch passes the lane maximum to Claude, persists settled spend per turn, stops on over-cap or missing cost, and honors the turn ceiling. Focused Operation CLI and runtime tests passed. No paid Operation was launched."
+    at = "2026-11-19T04:00:31Z"
+
 [[mission]]
   id = "m-76d88a6b"
   title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
