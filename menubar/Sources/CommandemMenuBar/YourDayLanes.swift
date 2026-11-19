@@ -7,6 +7,7 @@ extension YourDayHook {
     /// `YourDayMenus.register()` (F1).
     static func registerLanes() {
         YourDayMenus.register() // F1 menus
+        YourDayChatHook.register()
     }
 }
 #endif
