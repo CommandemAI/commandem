@@ -29053,6 +29053,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-094cbb9d"
+  title = "Allow and Deny from notifications; needs-you clears on decision"
+  status = "next"
+  note = "Trigger: competitor improvement 3. Notification Allow/Deny answer via the card's approve-tool path (source=notification); expired card is a no-op with an Already handled notice; Clear All no longer hides an undecided approval. iOS has no notification surface, so stops at macOS."
+  issue = 0
+
+[[mission]]
   id = "m-ca8a6a6b"
   title = "Workbench environment: [workbench] section with setup, teardown, copy of ignored files and port blocks per slot"
   status = "done"
