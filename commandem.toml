@@ -29012,13 +29012,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-65f0dd9c"
   title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
-  status = "next"
+  status = "now"
   issue = 0
 
   [[mission.comment]]
     text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
     at = "2026-11-19T04:06:23Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 lane claude-8 (branch agent/claude-8-probes, 0c55d6783): built, not landed. Trigger: owner asked for Probes. Evidence: the existing loops had separate settings, wording and no shared cap; a provider 529 ended a turn with no retry. Mechanism: one pure policy (Probes.swift) gates every kind (owner Stop, pending approval, finished turn, busy, quota hold, privacy review, kill switch, owner send, hourly cap). The idle kind IS the existing auto-continue loop, presented (the loop asks the policy and reports one probe line with Undo); transient-error retry is new (15/45/120 s backoff inside an undo window, max 3, then give up and raise Needs-you). Change: Probes settings section and per-chat badge, captions 'Probe . idle/retry/limit reset/restart' with descriptive VoiceOver text in the row views, chat_events.log line per event, vocab.json probe_kinds and probe_noun asserted in Go and Swift. Effect (proven): 21 ProbesTests, 69 related Swift tests and the Go vocab test green on the merged tree; both your-day flows pass on the real app; red check broke the cap, owner-send, plural and retry-limit and saw 6 tests fail; both your-day red controls seen failing; snapshot rendered and read. Open: scheduled check-ins are design only (Probes.swift header); VoiceOver in the NSTextView transcript document reads the visible caption, not the descriptive one; providerRetry is shared with the flagged-turn fallback retry, so that path now also reads 'Probe . retry'; under default settings the older loop re-nudges every idle window until its own halt rules stop it."
+    at = "2026-11-19T09:30:00Z"
 [[mission]]
   id = "m-7fae5526"
   title = "Marketplace beta: one default registry, featured plugins, official watermark remover"

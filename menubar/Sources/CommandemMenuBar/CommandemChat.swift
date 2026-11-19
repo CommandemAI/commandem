@@ -394,6 +394,16 @@ final class CommandemChat {
     @ObservationIgnored var stuckWatchTask: Task<Void, Never>?
     @ObservationIgnored var stuckProbeInFlight = false
     @ObservationIgnored var stuckRecoveredTurn: Date?
+    // Probes (ChatProbes.swift). `probeNotice` is the one line the chat shows; the rest are plain state.
+    var probeNotice: ProbeNotice?
+    var probeOverride: ProbePrefs.ChatOverride?
+    @ObservationIgnored var probeLedger = ProbeLedger()
+    @ObservationIgnored var probePending: (text: String, reason: ChatAutomaticReason, id: UUID)?
+    @ObservationIgnored var probeTask: Task<Void, Never>?
+    @ObservationIgnored var probeOwnerSends = 0
+    @ObservationIgnored var probeEpisodeOwnerSends = 0
+    @ObservationIgnored var probeErrorSettled = false
+    @ObservationIgnored var probeSendForTesting: ((String, ChatAutomaticReason) -> Void)?
     // In-memory notice publication stamps, read only by the notice adapter.
     // These eight bounded counters are not preferences and are never token state.
     private(set) var noticeOccurrenceRevisions = ChatNoticeOccurrenceRevisions()
@@ -3806,6 +3816,7 @@ final class CommandemChat {
             // `commandem stalled` cannot disagree about what a tail means.
             let state = self.currentSessionState()
             guard state == .idleAfterReply else { return }
+            guard self.probeAllowsIdleNudge() else { return }
             self.autoContinueRemaining -= 1
             self.clearSmartReplies()
             // A user-set custom continue text (per-project override, else the
@@ -3870,6 +3881,7 @@ final class CommandemChat {
                                     evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(custom, auto: true, automaticReason: .idleContinue)
+                self.probeNoteIdleSent()
             } else {
                 let kind = forcedKind ?? ContinuationPrompt.compose(
                     goal: goal, lastAssistant: tail).kind
@@ -3883,6 +3895,7 @@ final class CommandemChat {
                                     replyLen: replyLen, evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(text, auto: true, automaticReason: .idleContinue)
+                self.probeNoteIdleSent()
             }
         }
         idleNudgeItem = item
@@ -4504,7 +4517,7 @@ final class CommandemChat {
               automaticReason: ChatAutomaticReason? = nil,
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
-        if !auto { ownerSentSinceLaunch = true }
+        if !auto { ownerSentSinceLaunch = true; probeOwnerSent() }
         if let key = unsentStorageKey { ChatTurnGuardPrefs.clear(for: key, only: .stopped) } // a new turn supersedes a Stop
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
@@ -6202,6 +6215,10 @@ final class CommandemChat {
             notice = "The limit has reset. Reopen the chat to continue."
             return
         }
+        guard probeAllowsLimitResetContinue() else {
+            notice = "The limit has reset. Send Continue to pick up where the reply stopped."
+            return
+        }
         messages.append(ChatMessage(role: "system", text: "Limit reset -- resuming the reply that was cut off."))
         if process?.isRunning == true {
             send(CommandemChat.autoContinuePrompt, automaticReason: .quotaResume)
@@ -7085,6 +7102,7 @@ final class CommandemChat {
             modelFallbackUsedThisTurn = false
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
+            probeOnTurnCompleted()
             // Owner report (2026-10-28 screenshot): a prior turn-failure
             // banner ("Codex turn failed: ...") stayed visible with its
             // Agent-setup/Reconnect buttons through several LATER, visibly
@@ -7283,6 +7301,7 @@ final class CommandemChat {
             pendingConfirm = nil
             clearSteering()
             advanceQueue()  // turn-terminal too: proxy frees the next
+            probeOnTurnError(raw)
         case "queued":
             // Authoritative signal from the proxy; the queued bubble
             // state is driven locally (send-while-busy + advanceQueue,
@@ -9062,7 +9081,8 @@ extension CommandemChat {
     static let relaunchResumePrompt = "Continue where you left off; the app restarted during your last reply."
 
     func relaunchResumeFacts(interrupted: Bool, enabled: Bool, alreadyResumed: Bool = false) -> RelaunchResumeFacts {
-        .init(interrupted: interrupted, enabled: enabled,
+        .init(interrupted: interrupted,
+              enabled: ProbePrefs.enabled(.restartContinue, chatKey: unsentStorageKey, TestPrefsOverride.defaults, kindBase: enabled),
               quotaHold: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
               privacyReview: privacyIssue != nil || relaunchPrivacyForbidsRetention,
               pendingApproval: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
@@ -9086,6 +9106,7 @@ extension CommandemChat {
         relaunchResumeCountdown = countdown
         relaunchResume = .pending(deadline: countdown.deadline)
         interruptedNotice = true
+        probeLog("scheduled", .restartContinue, "in=\(Int(countdown.window))s planned=true")
         let ownerGeneration = generation
         Task { @MainActor [weak self] in
             let wait = countdown.deadline.timeIntervalSinceNow
@@ -9109,6 +9130,8 @@ extension CommandemChat {
                 relaunchResume = nil; interruptedNotice = false; return
             }
             relaunchResume = .sent
+            probeLog("sent", .restartContinue)
+            probeLedger.recordSent(now: now)
             send(Self.relaunchResumePrompt, auto: true, automaticReason: .reconnect)
             interruptedNotice = true // send() clears the notice; the Stop affordance stays for a moment
             Task { @MainActor [weak self] in
@@ -9126,9 +9149,11 @@ extension CommandemChat {
         relaunchResumeCountdown = countdown
         switch outcome {
         case .cancelled:
+            probeLog("undone", .restartContinue, "was=pending")
             relaunchResume = nil; interruptedNotice = false
             notice = "Automatic resume cancelled. Nothing was sent."
         case .offerStop:
+            probeLog("undone", .restartContinue, "was=sent")
             interrupt()
             relaunchResume = nil; interruptedNotice = false
         case .nothingToUndo: break
@@ -9290,7 +9315,8 @@ extension CommandemChat {
     /// `trigger` "silence" waits 30 s without a stream event; "select" (tab selected) waits only 5 s.
     func checkStuckTurn(trigger: String) async {
         let silence = trigger == "select" ? StuckTurnPolicy.selectionSilenceSeconds : StuckTurnPolicy.silenceSeconds
-        guard StuckTurnPolicy.shouldProbe(busy: busy, lastEventAt: lastStreamEventAt, now: Date(),
+        guard probeEnabled(.stuckTurn),
+              StuckTurnPolicy.shouldProbe(busy: busy, lastEventAt: lastStreamEventAt, now: Date(),
                                           probeInFlight: stuckProbeInFlight,
                                           alreadyRecovered: stuckRecoveredTurn != nil && stuckRecoveredTurn == turnStartedAt,
                                           silence: silence),
@@ -9321,6 +9347,7 @@ extension CommandemChat {
         }
         stuckRecoveredTurn = turnStartedAt
         busy = false
+        probeNoteStuckRecovered()
         ChatTrace.note("STUCK-TURN-RECOVERED session=\(session) gap=\(Int(now.timeIntervalSince(stamp)))s trigger=\(trigger) rows=\(added)")
         return true
     }

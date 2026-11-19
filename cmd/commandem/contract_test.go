@@ -22,6 +22,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/probes"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/squadron"
@@ -64,7 +65,13 @@ type wireVocab struct {
 	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
 	ActivityKinds             []string `json:"activity_kinds"`
 	InstructionWriters        []string `json:"instruction_change_writers"`
-	DefaultRegistryURL        string   `json:"default_registry_url"`
+	ProbeKinds                []string `json:"probe_kinds"`
+	ProbeNoun                 struct {
+		Feature  string `json:"feature"`
+		Singular string `json:"singular"`
+		Plural   string `json:"plural"`
+	} `json:"probe_noun"`
+	DefaultRegistryURL string `json:"default_registry_url"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -112,6 +119,13 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
 
 	assertSetEqual(t, "activity_kinds", activity.ValidKinds, v.ActivityKinds)
+	assertSetEqual(t, "probe_kinds", probes.Kinds(), v.ProbeKinds)
+	if v.ProbeNoun.Feature != probes.Feature || v.ProbeNoun.Singular != probes.Singular || v.ProbeNoun.Plural != probes.Plural {
+		t.Errorf("probe_noun drift: fixture %+v vs Go %q/%q/%q", v.ProbeNoun, probes.Feature, probes.Singular, probes.Plural)
+	}
+	if probes.Count(1) != "1 "+v.ProbeNoun.Singular || probes.Count(2) != "2 "+v.ProbeNoun.Plural {
+		t.Errorf("Count does not use the fixture forms: %q %q", probes.Count(1), probes.Count(2))
+	}
 	assertSetEqual(t, "instruction_change_writers", []string{
 		string(instructions.WriterOwnerCommit), string(instructions.WriterThirdPartyCommit), string(instructions.WriterAgentRun),
 		string(instructions.WriterDependencyInstall), string(instructions.WriterChat), string(instructions.WriterOwnerPresumed),

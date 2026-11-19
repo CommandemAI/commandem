@@ -687,7 +687,7 @@ struct ChatMessageRow: View, Equatable {
         .opacity(message.queued ? 0.55 : 1)
         .contextMenu { menuItems }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : agentName): \(presentation.body)")
+        .accessibilityLabel("\(isUser ? (presentation.accessibilityCaption ?? presentation.caption ?? "You") : agentName): \(presentation.body)")
         .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
         .tailSpaced(density: look.densityScale, underFragment: false)
     }
@@ -832,7 +832,7 @@ struct ChatMessageRow: View, Equatable {
             // read as "not the active conversation".
             .opacity(message.queued ? 0.55 : 1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
+            .accessibilityLabel("\(isUser ? (presentation.accessibilityCaption ?? presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
             // The footer rides the CHILD (not the pane-wide row), so with a
             // centred column it stays under its own bubble.
