@@ -181,3 +181,58 @@ func TestRenameRefusals(t *testing.T) {
 		t.Errorf("case-only rename refused: %v", err)
 	}
 }
+
+func TestRenameProjectCarriesMembership(t *testing.T) {
+	iso(t)
+	_ = Create(Workspace{Name: "demo", Projects: []string{"McBotem", "zeta"}})
+	_ = Create(Workspace{Name: "other", Projects: []string{"mcbotem", "AgenticBot"}})
+	_ = Create(Workspace{Name: "untouched", Projects: []string{"zeta"}})
+	_ = SetActive("demo")
+
+	changed, err := RenameProject("McBotem", "AgenticBot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changed) != 2 {
+		t.Fatalf("changed = %v, want demo and other", changed)
+	}
+	w, _ := Get("demo")
+	if len(w.Projects) != 2 || w.Projects[0] != "AgenticBot" || w.Projects[1] != "zeta" {
+		t.Errorf("demo members = %v", w.Projects)
+	}
+	o, _ := Get("other")
+	if len(o.Projects) != 1 || o.Projects[0] != "AgenticBot" {
+		t.Errorf("rename onto an existing member must not duplicate: %v", o.Projects)
+	}
+	// The active workspace still shows the renamed project.
+	got := FilterProjects(projs("AgenticBot", "zeta", "beta"), nil)
+	if len(got) != 2 || got[0].Name != "AgenticBot" {
+		t.Errorf("active workspace lost the renamed project: %v", names(got))
+	}
+	if c, err := RenameProject("nope", "x"); err != nil || len(c) != 0 {
+		t.Errorf("unreferenced rename should be a no-op: %v %v", c, err)
+	}
+}
+
+func TestStaleMembersReportsOrphanWithCandidate(t *testing.T) {
+	iso(t)
+	_ = Create(Workspace{Name: "demo", Projects: []string{"McBotem", "alpha", "gone"}})
+	ps := []project.Project{
+		{Name: "AgenticBot", WorkingDir: "/x/Code/McBotem"},
+		{Name: "alpha", WorkingDir: "/x/alpha"},
+	}
+	got := StaleMembers(ps)
+	if len(got) != 2 {
+		t.Fatalf("stale = %+v", got)
+	}
+	by := map[string]StaleMember{}
+	for _, s := range got {
+		by[s.Member] = s
+	}
+	if by["McBotem"].Candidate != "AgenticBot" {
+		t.Errorf("candidate = %+v", by["McBotem"])
+	}
+	if by["gone"].Candidate != "" {
+		t.Errorf("no candidate expected: %+v", by["gone"])
+	}
+}
