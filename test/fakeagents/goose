@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Fake Block `goose` 1.51.0 (`goose run --output-format stream-json
+[--resume] --name N [--provider P --model M] --text PROMPT`). One process per
+turn; `--version` prints a bare semver so the adapter's identity probe passes.
+Output: a non-JSON banner, then message lines (text as token deltas,
+toolRequest/toolResponse blocks), then {"type":"complete",...}. The session
+is the --name; its transcript lives at
+$HOME/.local/share/goose/sessions/<name>.jsonl, and --resume continues it.
+The app finds `goose` on PATH only: put this directory first on PATH."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+
+AGENT = "goose"
+
+
+def arg(argv, flag):
+    return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else ""
+
+
+def line(role, content):
+    emit({"type": "message", "message": {"id": "msg_" + new_id()[:8], "role": role, "created": int(time.time()),
+                                         "content": content, "metadata": {"userVisible": True, "agentVisible": True}}})
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv[:1] == ["--version"] or argv[:1] == ["version"]:
+        print("1.51.0")
+        return 0
+    if argv[:1] != ["run"]:
+        print("goose 1.51.0 (fake)")
+        return 0
+    name = arg(argv, "--name") or "fake-" + new_id()[:8]
+    resumed = "--resume" in argv
+    prompt = arg(argv, "--text")
+    script, prompt = pick_script(prompt)
+    tp = os.path.join(
+        os.path.expanduser("~"), ".local", "share", "goose", "sessions", name + ".jsonl")
+    os.makedirs(os.path.dirname(tp), exist_ok=True)
+    prior = [r["text"] for r in transcript_read(tp) if r["role"] == "user"]
+    if resumed and not os.path.exists(tp):
+        sys.stderr.write("Error: session %s not found\n" % name)
+        log(AGENT, "turn", session=name, resumed=True, script=script, error="no such session")
+        return 1
+    log(AGENT, "turn", session=name, resumed=resumed, script=script, prompt=prompt[:200])
+    print("    __( O)>  * %s session | fake goose" % ("resumed" if resumed else "new"))
+    print("   \\____)    %s" % name)
+    print("     L L     goose is ready")
+    sys.stdout.flush()
+    transcript_append(tp, "user", prompt)
+    if script == "slow-reply":
+        line("assistant", [{"type": "text", "text": "working on it... "}])
+        time.sleep(slow_seconds())
+    if script == "tool-calls":
+        for n, c in enumerate(tool_commands()):
+            tid = "call_%d" % n
+            line("assistant", [{"type": "toolRequest", "id": tid, "toolCall": {"status": "success", "value": {
+                "name": "developer__shell", "arguments": {"command": c}}}}])
+            line("user", [{"type": "toolResponse", "id": tid, "toolResult": {"status": "success", "value": {
+                "resultType": "complete", "content": [{"type": "text", "text": "fake ok"}], "isError": False}}}])
+    answer = context_reply(AGENT, prompt, prior)
+    half = len(answer) // 2
+    for part in (answer[:half], answer[half:]):
+        line("assistant", [{"type": "text", "text": part}])
+    transcript_append(tp, "assistant", answer)
+    if script != "never-result":
+        emit({"type": "complete", "total_tokens": 15, "input_tokens": 10, "output_tokens": 5})
+    else:
+        time.sleep(3600)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

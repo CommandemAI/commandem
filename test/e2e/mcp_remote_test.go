@@ -133,3 +133,36 @@ func TestMCPRemoteVerb(t *testing.T) {
 		t.Fatalf("after revoke: %d", got)
 	}
 }
+
+// TestInstallLinkVerbs drives the real binary: each kind prints its install
+// link, --json names a top-level key, and bad input exits non-zero with a
+// clean stdout.
+func TestInstallLinkVerbs(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	for _, tc := range [][2]string{
+		{"plugins", "plugin"}, {"recipe", "recipe"}, {"skills", "skill"}, {"mcp", "mcp"},
+	} {
+		slug := "demo-item"
+		if tc[0] == "mcp" {
+			slug = "playwright"
+		}
+		out, stderr, code := c.run(tc[0], "link", slug)
+		want := "commandem://install?kind=" + tc[1] + "&slug=" + slug
+		if code != 0 || strings.TrimSpace(out) != want {
+			t.Fatalf("%s link: code=%d out=%q stderr=%q want %q", tc[0], code, out, stderr, want)
+		}
+	}
+	out, _, code := c.run("plugins", "link", "demo", "Proj", "--json")
+	if code != 0 || !strings.Contains(out, `"link"`) || !strings.Contains(out, "project=Proj") {
+		t.Fatalf("json: code=%d %s", code, out)
+	}
+	for _, args := range [][]string{
+		{"plugins", "link", "../x"}, {"recipe", "link", "A/B"}, {"skills", "link"}, {"mcp", "link", "nope"},
+		{"plugins", "link", "ok", "a/b"},
+	} {
+		if out, stderr, code := c.run(args...); code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+			t.Fatalf("%v: want clean refusal, code=%d out=%q stderr=%q", args, code, out, stderr)
+		}
+	}
+}

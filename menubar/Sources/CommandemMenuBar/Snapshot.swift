@@ -6248,6 +6248,31 @@ enum Snapshot {
             }
         }
 
+        // The Will install pane every marketplace install passes through (also
+        // where a commandem://install link lands): what the item adds, then the
+        // only button that installs.
+        shot("26f-will-install-recipe", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .recipe(slug: "review-diff", description: "Review the staged diff for bugs before commit.",
+                                 prompt: "You are reviewing {{project}}.\nRead the staged diff below and list correctness bugs first.\n\n{{staged}}"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26g-will-install-mcp", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .mcp(slug: "slack", title: "Slack", description: "Slack channels, messages, and users.",
+                              remote: false, command: ["npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"], url: nil,
+                              envVars: ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"], needsToken: false, project: "commandem"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26h-will-install-plugin", into: dir, size: CGSize(width: 640, height: 560)) {
+            WillInstallPane(
+                preview: .plugin(slug: "api-error-audit", version: "1.2.0",
+                                 sha256: "9f2c4e1ab07d33c5e8a1b6d0f4472c9e5a3b81d6c0e7f2a49b5d8c13e6f0a7b2",
+                                 description: "Summarizes API error rates from your logs.",
+                                 capabilities: DiscoverView.capabilityLines(nil), official: false, mcpTool: nil),
+                onInstall: {}, onCancel: {})
+        }
+
         // The merge-conflict resolver Review & Merge opens instead of
         // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
         // diff preview. Fixture files + diff so it renders off-screen without

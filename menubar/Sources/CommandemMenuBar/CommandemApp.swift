@@ -1256,6 +1256,13 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://install?kind=...&slug=... -- opens Discover's review pane.
+        // Never installs; the owner's click on the pane does.
+        if InstallLinkRouter.isInstallURL(url) {
+            InstallLinkRouter.route(url, model: model)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
         // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
