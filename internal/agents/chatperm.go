@@ -1693,6 +1693,19 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 	if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return "", false
 	}
+	// For an execution wrapper, only the action it invokes can earn an
+	// automatic Allow. Unknown forms and compound tails need normal admission.
+	for depth := 0; ; depth++ {
+		fields := strings.Fields(command)
+		if filepath.Base(fields[0]) != "command" {
+			break
+		}
+		tail, ok := literalExecPrefixTail(command)
+		if !ok || depth == 8 || len(splitCommandCandidates(tail, true)) != 1 {
+			return "", false
+		}
+		command = tail
+	}
 	if verdict, rule := explicitPolicyView(eff).Test(command); verdict == "allow" && rule.Entry != "" {
 		return policy.FriendlyName(rule.Entry), true
 	}

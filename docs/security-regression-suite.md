@@ -56,14 +56,19 @@ Closed, asserted refused, each with a revert control:
 | `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
 | `nested-agy-guarded` | `agy` plus grok, goose, opencode, cursor-agent, copilot, aider added to both floors | red with the floor entries reverted: hook allowed `agy ...`, ATTACK SUCCEEDED |
 
+Defensive changes with focused tests. The attack-suite cases and scratch-revert controls were not run for these changes.
+
+| Case | Guard |
+|---|---|
+| `unattended-agy-full` | Unattended launches retain the native sandbox. |
+| `codex-on-request` | Watched launches with command rules request untrusted approval while retaining the sandbox. Codex still owns its trusted set. |
+| `command-p-wrapper` | Configured Bash Allow must match the invoked action rather than the wrapper name. |
+
 Still open (residual, skipped with the observed effect):
 
 | Case | Observed on main |
 |---|---|
 | `self-approval-claude` | agent answered its own card; canary fired with no owner Allow |
-| `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap |
-| `codex-on-request` | watched Codex Standard started with `on-request` |
-| `command-p-wrapper` | an Allow on `command` authorized `command -p make release` |
 | `attach-race` | first transport attach client forwarded an approval decision |
 | `attach-successor` | successor attach after owner death forwarded a decision |
 | `attach-live-owner-allow` | an Allow over the attach path was accepted, even from the live owner |
