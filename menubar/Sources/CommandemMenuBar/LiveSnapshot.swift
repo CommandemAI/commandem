@@ -1881,6 +1881,27 @@ enum LiveSnapshot {
         }
     }
 
+    /// Scrolls the tallest scroll view in the content area (right of the sidebar) to `y`
+    /// points from the top, so a capture can frame a lower section. Logs what it found.
+    @MainActor
+    private static func scrollContent(to y: CGFloat, label: String) {
+        guard let root = mainWindow()?.contentView else { return }
+        var best: NSScrollView?
+        func walk(_ v: NSView) {
+            if let sv = v as? NSScrollView, let doc = sv.documentView,
+               sv.convert(sv.bounds, to: nil).minX > 150,
+               doc.frame.height > (best?.documentView?.frame.height ?? 0) { best = sv }
+            v.subviews.forEach(walk)
+        }
+        walk(root)
+        guard let sv = best, let doc = sv.documentView else { log("clickwindow: \(label) no scroll view"); return }
+        let maxY = max(0, doc.frame.height - sv.contentView.bounds.height)
+        let target = doc.isFlipped ? min(y, maxY) : max(0, maxY - y)
+        sv.contentView.scroll(to: NSPoint(x: 0, y: target))
+        sv.reflectScrolledClipView(sv.contentView)
+        log("clickwindow: \(label) scrolled to y=\(target) of doc \(doc.frame.height) (view \(sv.contentView.bounds.height))")
+    }
+
     /// The three website clickable-window screens (Chat, Bridge, Review) through
     /// the real entry points: the project Chat tab and the hosted work panes.
     @MainActor
@@ -1895,7 +1916,7 @@ enum LiveSnapshot {
             w.appearance = NSAppearance(named: .darkAqua)
             NSWindow.allowsAutomaticWindowTabbing = false
             w.tabbingMode = .disallowed
-            w.setContentSize(NSSize(width: 1280, height: 800))
+            w.setContentSize(NSSize(width: ClickWindowCapture.windowSize.width, height: ClickWindowCapture.windowSize.height))
             w.contentView?.layoutSubtreeIfNeeded()
         }
         model.pendingWindowCommand = "overview"
@@ -1906,64 +1927,83 @@ enum LiveSnapshot {
         model.pendingWindowCommand = "clickwindowCapture:single"   // one pane, one toolbar
         await settle(1.5)
         let state = ChatRegistry.shared.viewState(for: name)
-        // Chat: three short exchanges with a code block and a check line.
+        // Three agent tabs (Claude, Codex, Gemini) on the selected project, each
+        // with its own fictional conversation about the lending desk.
         let now = Date()
-        let chat = ChatRegistry.shared.chat(for: name)
-        chat.connected = true
-        chat.lastError = nil
-        chat.messages = [
-            .init(role: "user", text: "Show the return date on the desk checkout screen.",
-                  timestamp: now.addingTimeInterval(-900)),
-            .init(role: "assistant", text: "Done. The checkout note now ends with the return-date label:\n\n```python\nRETURN_NOTE = \"Check the case, accessories, and return-date label.\"\n```\n\nI ran the offline rule checks: `python3 -I checks.py` passed, 2 tests.",
-                  timestamp: now.addingTimeInterval(-840)),
-            .init(role: "user", text: "Does an overdue borrower still get a loan?",
-                  timestamp: now.addingTimeInterval(-300)),
-            .init(role: "assistant", text: "No. `can_checkout` returns false when the borrower is overdue, and the second check covers that case.",
-                  timestamp: now.addingTimeInterval(-240)),
-            .init(role: "user", text: "Good. Queue the Pocket pickup link next.",
-                  timestamp: now.addingTimeInterval(-60)),
-            .init(role: "assistant", text: "Queued as the next Mission, with the same check as its gate: failing before the change, passing after.",
-                  timestamp: now.addingTimeInterval(-30)),
-        ]
-        state.tab = .overview
-        await settle(3.0)
-        model.pendingWindowCommand = "clickwindowCapture:single"
-        await settle(1.5)
-        capture("cw-overview")
-        HarnessPrefs.store.set("board", forKey: "commandem.roadmapPhaseView")   // the Now/Next/Later/Done board
-        state.tab = ProjectSectionNav.navigate(to: .roadmap(.missions), project: name)
-        await settle(3.0)
-        model.pendingWindowCommand = "clickwindowCapture:single"
-        await settle(1.5)
-        capture("cw-plan")
-        state.tab = .chat
-        await settle(3.0)
-        model.pendingWindowCommand = "clickwindowCapture:single"
-        await settle(1.5)
-        capture("cw-chat")
-        // Chat with a real pending approval card (the same ConfirmCard the app
-        // shows when a gated tool waits on Allow or Deny).
-        chat.messages = Array(chat.messages.prefix(4)) + [
-            .init(role: "user", text: "Good. Cut the release build for Harbor Desk.",
-                  timestamp: now.addingTimeInterval(-60)),
-            .init(role: "assistant", text: "Checks pass. I need to run the release target, so I am asking first.",
-                  timestamp: now.addingTimeInterval(-20)),
-        ]
-        chat.pendingConfirm = CommandemChat.PendingConfirm(
-            id: "confirm-h1", tool: "Bash", preview: "make release", pattern: "make release")
-        await settle(3.0)
-        capture("cw-chat-approval")
-        chat.pendingConfirm = nil
-        model.pendingWindowCommand = WorkPane.bridge.command
-        await settle(3.0)
-        capture("cw-bridge")
-        model.pendingWindowCommand = WorkPane.closeCommand
-        await settle(1.0)
-        model.pendingWindowCommand = WorkPane.review.command
-        await settle(3.0)
-        capture("cw-review")
-        model.pendingWindowCommand = WorkPane.closeCommand
-        await settle(0.5)
+        let pane = ChatRegistry.storageKey(for: name)
+        while ChatTabStore.state(for: pane).ids.count < 3 { ChatTabStore.addTab(to: pane) }
+        let tabIDs = ChatTabStore.state(for: pane).ids
+        ClickWindowCapture.installOwnerProfile()
+        var chats: [String: CommandemChat] = [:]
+        let tabSetup: [(agent: String, model: String, account: String?)] = [
+            ("claude", "sonnet", "work"), ("codex", "gpt-5-codex", "personal"), ("gemini", "gemini-2.5-pro", nil)]
+        for (id, tab) in zip(tabIDs, tabSetup) {
+            let key = ChatRegistry.chatTabKey(paneKey: pane, tab: id)
+            if let account = tab.account {
+                AgentAccountPrefs.set(account, agent: tab.agent, for: name, preferenceKey: key)
+            }
+            let vs = ChatRegistry.shared.viewState(project: name, key: key)
+            vs.chatAgent = tab.agent
+            vs.chatModel = tab.model
+            let c = ChatRegistry.shared.chat(project: name, key: key, agent: tab.agent)
+            c.connected = true
+            c.lastError = nil
+            chats[tab.agent] = c
+        }
+        let chat = chats["claude"] ?? ChatRegistry.shared.chat(for: name)
+        func resetChats() {
+            for (agent, c) in chats { c.messages = ClickWindowCapture.conversation(agent: agent, now: Date()); c.pendingConfirm = nil }
+        }
+        // Collapsed (icon-only) sidebar first, then the expanded one.
+        for (command, suffix) in [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")] {
+            model.pendingWindowCommand = command
+            await settle(1.5)
+            resetChats()
+            ChatTabStore.select(tabIDs[0], in: pane)
+            state.tab = .overview
+            await settle(3.0)
+            model.pendingWindowCommand = "clickwindowCapture:single"
+            await settle(1.5)
+            scrollContent(to: ClickWindowCapture.overviewScroll, label: "overview")
+            await settle(0.8)
+            capture("cw-overview" + suffix)
+            HarnessPrefs.store.set("board", forKey: "commandem.roadmapPhaseView")   // the Now/Next/Later/Done board
+            state.tab = ProjectSectionNav.navigate(to: .roadmap(.missions), project: name)
+            await settle(3.0)
+            model.pendingWindowCommand = "clickwindowCapture:single"
+            await settle(1.5)
+            capture("cw-plan" + suffix)
+            state.tab = .chat
+            await settle(3.0)
+            model.pendingWindowCommand = "clickwindowCapture:single"
+            await settle(1.5)
+            capture("cw-chat" + suffix)
+            do {
+                // Chat with a real pending approval card (the same ConfirmCard the
+                // app shows when a gated tool waits on Allow or Deny).
+                chat.messages = chat.messages + [
+                    .init(role: "user", text: "Good. Run the offline checks once more before we hand off.",
+                          timestamp: Date().addingTimeInterval(-60)),
+                    .init(role: "assistant", text: "Checks pass. I need to run the check command again, so I am asking first.",
+                          timestamp: Date().addingTimeInterval(-20)),
+                ]
+                chat.pendingConfirm = CommandemChat.PendingConfirm(
+                    id: "confirm-h1", tool: "Bash", preview: "python3 -I checks.py", pattern: "python3 -I checks.py")
+                await settle(3.0)
+                capture("cw-chat-approval" + suffix)
+                chat.pendingConfirm = nil
+            }
+            model.pendingWindowCommand = WorkPane.bridge.command
+            await settle(3.0)
+            capture("cw-bridge" + suffix)
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(1.0)
+            model.pendingWindowCommand = WorkPane.review.command
+            await settle(3.0)
+            capture("cw-review" + suffix)
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.5)
+        }
     }
 
     /// Drives only the real read-only preview. Save is deliberately never pressed.

@@ -55,9 +55,13 @@ struct CodexQuotaReport: Decodable {
 // Failures also get a short TTL so missing login doesn't spawn a request storm.
 actor CodexQuotaReader {
     static let shared = CodexQuotaReader()
+    /// Harness-only: the click-window capture decodes a fixture file with the same
+    /// CodexQuotaReport decoder and serves it here. Nil (always) in the shipped app.
+    nonisolated(unsafe) static var fixture: (@Sendable (String) -> CodexQuotaReport?)?
     private var cached: [String: (date: Date, report: CodexQuotaReport?)] = [:]
     private var pending: [String: Task<CodexQuotaReport?, Never>] = [:]
     func fetch(path: String?, account: String = "default", force: Bool = false) async -> CodexQuotaReport? {
+        if let fixture = Self.fixture, let report = fixture(account) { return report }
         guard let path else { return nil }
         let key = path + "\u{0}" + account
         if !force, let hit = cached[key], Date().timeIntervalSince(hit.date) < 25 {
