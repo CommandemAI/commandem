@@ -184,6 +184,7 @@ enum UnplannedResumePolicy {
         relaunchResumeCountdown = countdown
         relaunchResume = .pending(deadline: countdown.deadline)
         interruptedNotice = true
+        probeLog("scheduled", .restartContinue, "in=\(Int(countdown.window))s planned=false")
         let ownerGeneration = generation
         Task { @MainActor [weak self] in
             let wait = countdown.deadline.timeIntervalSinceNow

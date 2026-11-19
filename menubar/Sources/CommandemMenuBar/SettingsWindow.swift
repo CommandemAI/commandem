@@ -1046,6 +1046,10 @@ struct SettingsWindowView: View {
                 AgentInstallSettingsSection(commandemPath: model.commandemPath)
             }
             }
+            if showsTab("agents") { Section("Probes") {
+                ProbesSettingsSection()
+            }
+            }
             if showsTab("agents") { Section("Unattended runs") {
                 AutoContinueSettingsSection()
             }
