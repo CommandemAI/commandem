@@ -989,6 +989,8 @@ func subcommands() []*cobra.Command {
 				fs.Float64("avg-cost", 0.5, "op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses).")
 				fs.Int("runs-per-week", 40, "op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base).")
 				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling).")
+				fs.Float64("lane-max-usd", 0, "op plan/adjust: enforce a cumulative Claude spend cap for each selected lane (USD, at most the provider backstop).")
+				fs.Int("lane-max-turns", 0, "op plan/adjust: enforce a maximum number of turns for each selected lane (1 to 25).")
 				fs.Float64("budget", 0, "op plan: operation-wide USD budget (0 = none). A planning estimate recorded on the plan, NOT an enforced cap: nothing sums spend across lanes or halts dispatch at this figure. Per-run turn and USD caps still apply to each lane.")
 				fs.String("window", "week", "op plan: planning horizon label -- \"week\" (the current ISO week) or a free-form window like \"2d\".")
 				fs.String("name", "", "op plan: override the proposed operation's display name.")
