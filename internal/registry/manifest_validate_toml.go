@@ -52,6 +52,7 @@ func ValidateManifestTOML(data []byte, baseDir string) error {
 		CheckCommand:   draft.CheckCommand,
 		ProcessPattern: draft.ProcessPattern,
 		Privacy:        draft.Privacy,
+		Credentials:    draft.Credentials,
 	}
 	if err := Validate(config); err != nil {
 		return ErrManifestTOMLValues
