@@ -40,7 +40,7 @@ and boundedly requires actual awake before native execution. Already-asleep to
 observed-awake is valid; persistent asleep/unknown fails without native work.
 
 SnapshotTests owns its renderer through an independent watchdog with a finite
-600-second renderer budget, caller-lifetime pipe, retained same-group identity,
+1500-second renderer budget (the ~950-PNG cohort took 642 s alone on 2026-11-18), caller-lifetime pipe, retained same-group identity,
 bounded receiving wait and explicit UNKNOWN cleanup outcomes. This covers only
 same-group descendants. Signal errors retain their phase/errno/message; closure
 requires independent child waits and group absence, not successful signal calls.

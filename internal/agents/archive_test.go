@@ -63,6 +63,10 @@ func TestCapTerminalRunsArchivesDroppedRuns(t *testing.T) {
 	if len(archived) != over {
 		t.Fatalf("archived runs = %d, want %d", len(archived), over)
 	}
+	recent, err := RecentArchivedRuns(2)
+	if err != nil || len(recent) != 2 || recent[0].RunID != archived[over-2].RunID || recent[1].RunID != archived[over-1].RunID {
+		t.Fatalf("recent archived runs: %v, %v", recent, err)
+	}
 	byID := map[string]*AgentRun{}
 	for _, r := range archived {
 		byID[r.RunID] = r

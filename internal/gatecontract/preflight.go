@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -33,6 +34,19 @@ type CommandRunner func(context.Context, string, GateCheck, string, string) Comm
 // The fixture path and control kind are exposed through environment variables;
 // the authored command remains the exact command later attached to the run.
 func Preflight(ctx context.Context, contract GateContract, projectRoot string, now time.Time, runner CommandRunner) GatePreflight {
+	return preflight(ctx, contract, projectRoot, now, runner, false)
+}
+
+// PreflightWithExecution is Preflight plus one run of each controlled check
+// against the real checkout as the verifier will run it (no fixture, control
+// kind "execution"). It is separate because that run executes the check's
+// real command, which fixtures and planning paths must never do; the
+// `gate preflight --execution` opt-in uses it.
+func PreflightWithExecution(ctx context.Context, contract GateContract, projectRoot string, now time.Time, runner CommandRunner) GatePreflight {
+	return preflight(ctx, contract, projectRoot, now, runner, true)
+}
+
+func preflight(ctx context.Context, contract GateContract, projectRoot string, now time.Time, runner CommandRunner, probe bool) GatePreflight {
 	if runner == nil {
 		runner = RunControl
 	}
@@ -96,6 +110,9 @@ func Preflight(ctx context.Context, contract GateContract, projectRoot string, n
 				checkResult.Positive = &evidence
 				out.applyControlDiagnostic(claim.ID, check.ID, evidence, diagnostic)
 			}
+			if probe && (check.Kind == CheckCommand || check.Kind == CheckTest) && (check.NegativeControl != nil || check.PositiveControl != nil) {
+				checkResult.Execution = out.probeExecution(ctx, projectRoot, claim.ID, check, runner)
+			}
 			out.Checks = append(out.Checks, checkResult)
 		}
 	}
@@ -117,6 +134,41 @@ func (p *GatePreflight) applyControlDiagnostic(claimID, checkID string, evidence
 	} else if evidence.Observed != evidence.Expected && p.Status == PreflightPassed {
 		p.Status = PreflightFailed
 	}
+}
+
+// probeExecution runs the check the way the verifier will: in the real
+// checkout, with no fixture and the "execution" control kind. Fixtures can make
+// a check look healthy while the live tree lacks a file it reads, so a run whose
+// output says a path does not exist fails preflight. The exit code is recorded
+// but not judged: the real checkout is allowed to be RED.
+func (p *GatePreflight) probeExecution(ctx context.Context, root, claimID string, check GateCheck, runner CommandRunner) *ExecutionEvidence {
+	if fixtureOnly(check.Command) {
+		return &ExecutionEvidence{Skipped: "fixture-only check: its command reads COMMANDEM_GATE_FIXTURE without a branch for an empty one, so a real run has no input to read"}
+	}
+	execution := runner(ctx, root, check, "", "execution")
+	sum := sha256.Sum256(execution.Output)
+	evidence := &ExecutionEvidence{DurationMS: execution.Duration.Milliseconds(), OutputSHA256: hex.EncodeToString(sum[:]), OutputExcerpt: boundedOutput(execution.Output)}
+	if execution.StartError != nil || execution.TimedOut {
+		return evidence
+	}
+	evidence.ExitCode = &execution.ExitCode
+	if bytes.Contains(execution.Output, []byte("No such file or directory")) {
+		evidence.MissingInput = true
+		if p.Status == PreflightPassed {
+			p.Status = PreflightFailed
+		}
+		p.Diagnostics = append(p.Diagnostics, PreflightDiagnostic{ClaimID: claimID, CheckID: check.ID, Code: "execution-missing-input",
+			Message: "the check, run against the real checkout with no fixture, read a path that does not exist; declare it as an input or fix the command: " + evidence.OutputExcerpt})
+	}
+	return evidence
+}
+
+var fixtureBranch = regexp.MustCompile(`-[nz]\s+"?\$\{?COMMANDEM_GATE_FIXTURE|COMMANDEM_GATE_FIXTURE:[-=?+]`)
+
+// fixtureOnly reports a command that reads the fixture and never tests it for
+// emptiness, i.e. it has no real-run path.
+func fixtureOnly(command string) bool {
+	return strings.Contains(command, "COMMANDEM_GATE_FIXTURE") && !fixtureBranch.MatchString(command)
 }
 
 func runControl(ctx context.Context, root string, check GateCheck, controlKind string, spec ControlSpec, runner CommandRunner) (ControlEvidence, *PreflightDiagnostic) {

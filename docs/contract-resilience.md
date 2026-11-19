@@ -137,12 +137,12 @@ The finite delivery stages, acknowledgement modes and observation reasons are
 pinned by both clients against `contract/vocab.json`; the JSON receipt schema
 and existing outcome codes remain unchanged.
 
-The passive Swift Claude model catalogue follows the state-file rule with a
+The passive Swift Claude model catalog follows the state-file rule with a
 unique recovery filename: `claude-models-<account-key>.json.corrupt-<UUID>`. It
 preserves invalid bytes before removing the invalid current-schema file, and
 refuses if that copy cannot be made. A future-schema file is neither quarantined
-nor replaced. This cache is catalogue data only, not authentication or approval
-state. Cache and catalogue validation failures retain the last usable in-memory
+nor replaced. This cache is catalog data only, not authentication or approval
+state. Cache and catalog validation failures retain the last usable in-memory
 choices and produce a quiet menu status rather than silently treating them as a
 new successful refresh.
 

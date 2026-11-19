@@ -82,6 +82,17 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         let lifetimeURL = root.appendingPathComponent("lifetime.json")
         let result = try SnapshotChildLifetime.run(executable: launcher, environment: env, repository: repository,
             receiptURL: lifetimeURL, timeout: 42, receivingTimeout: 58, cleanupReceivingTimeout: 2)
+        if result.receipt.renderer_returncode != 0 || result.watchdogStatus != 0 {
+            // Instrument, not a fix: a full run at load ~35 saw this child die in 0.4 s
+            // with 153 (128+SIGXFSZ, the launcher's `ulimit -f 128`) and no "entry" file,
+            // while the case passes alone. Name the mechanism next time: what did the
+            // child write, and how large did its capped logs get?
+            for name in ["child.stdout.log", "child.stderr.log"] {
+                let url = root.appendingPathComponent(name)
+                let data = (try? Data(contentsOf: url)) ?? Data()
+                print("SIDEBAR_LIFECYCLE_CHILD_DIAG \(name) bytes=\(data.count) tail=\(String(decoding: data.suffix(600), as: UTF8.self))")
+            }
+        }
         closed = result.receipt.renderer_reaped && result.receipt.guardian_reaped && result.receipt.owned_group_absent && result.receipt.cleanup_status == "closed"
         XCTAssertTrue(closed); XCTAssertEqual(result.receipt.outcome, "child_exit")
         XCTAssertEqual(result.watchdogStatus, 0); XCTAssertEqual(result.receipt.renderer_returncode, 0)

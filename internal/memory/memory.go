@@ -296,6 +296,19 @@ func Search(query, project string, limit int) ([]Scored, error) {
 	return searchPool(query, filterPoolByProject(all, project), limit)
 }
 
+// SearchLocal is Search restricted to the term-overlap ranker. It never
+// embeds the query, so it makes no network call and starts no helper process
+// even when an embedding backend is configured. Callers acting for a remote
+// party use it so the owner's embedding key and endpoint are never spent on,
+// and never receive, that party's query.
+func SearchLocal(query, project string, limit int) ([]Scored, error) {
+	all, err := Active()
+	if err != nil {
+		return nil, err
+	}
+	return searchPoolTerms(query, filterPoolByProject(all, project), limit, time.Now()), nil
+}
+
 // SearchScoped is Search generalized across a recall Scope -- the shared
 // primitive behind `commandem recall`, buildMemorySeed (autopilot --seed),
 // and the MCP recall tool, so the documented scopes behave identically
@@ -537,9 +550,15 @@ func searchPoolWithTrace(query string, pool []Entry, limit int) ([]Scored, Searc
 	}
 
 	// TERM-OVERLAP mode (the default, no-dependency path).
+	return searchPoolTerms(query, pool, limit, now), trace, nil
+}
+
+// searchPoolTerms is the term-overlap ranker, shared by the default path and
+// SearchLocal. It performs no I/O beyond reading pool.
+func searchPoolTerms(query string, pool []Entry, limit int, now time.Time) []Scored {
 	terms := tokenize(query)
 	if len(terms) == 0 {
-		return nil, trace, nil
+		return nil
 	}
 	// idf is computed once per search, over THIS pool (not the whole store --
 	// a scoped pool under ScopeProject/ScopeProjectGeneral gets its own
@@ -556,7 +575,7 @@ func searchPoolWithTrace(query string, pool []Entry, limit int) ([]Scored, Searc
 	if limit > 0 && len(scored) > limit {
 		scored = scored[:limit]
 	}
-	return scored, trace, nil
+	return scored
 }
 
 // TopForProject returns up to limit of a project's OWN lessons, newest
