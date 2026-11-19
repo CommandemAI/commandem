@@ -28978,6 +28978,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Done: behaviour->behavior (CHANGELOG, attention-precision), catalogue->catalog (contract-resilience, dependencies-and-migrations); licence-guard identifier and the changelog sentence kept. scripts/capstone/check_op_american_spelling.sh failed on base (7 lines), passes now. No spend."
     at = "2026-11-19T04:30:00Z"
 
+  [[mission.comment]]
+    text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
+    at = "2026-11-19T04:31:38Z"
+
 [[mission]]
   id = "m-76d88a6b"
   title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
