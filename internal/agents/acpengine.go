@@ -34,6 +34,7 @@ import (
 
 // acpConfig parameterizes the generic engine per ACP-speaking CLI.
 type acpConfig struct {
+	observeSessionResult func(json.RawMessage) // optional discovery receiver
 	// confineWrites refuses (before any card) a file-mutating tool call whose
 	// resolved path lies outside the project root. Off for adapters whose
 	// outside-project one-time approval is an intended affordance.
@@ -514,6 +515,9 @@ func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opt
 		sid = opened.SessionID
 	}
 	peer.sid = sid
+	if cfg.observeSessionResult != nil {
+		cfg.observeSessionResult(result)
+	}
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
 	if replay && sessionMethod == "session/load" {
 		emitACPReplay(backlog, sid, emit)

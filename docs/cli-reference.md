@@ -1519,7 +1519,7 @@ Stage a new queued run from one failed or killed local AgentRun; preserves its d
 
 ### `commandem review [flags] [<pattern>]`
 
-AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
+AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.
 
 | flag | meaning |
 |---|---|
@@ -1536,6 +1536,7 @@ AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by def
 | `--range` | AI-review a git commit range instead (e.g. main..HEAD). |
 | `--refresh` | With --structured: bypass the per-change cache. |
 | `--role` | Task role (super|worker|research|trivial); overrides complexity demotion. |
+| `--since` | With turn-base: the chat turn's start time (RFC 3339). |
 | `--structured` | Structured change review (intent groups/contracts/migrations/risks as JSON; one project). Free on-device routing unless --model is given; cached per change set. |
 | `--tag` | Restrict to projects with this tag. |
 | `--yes` | Skip the confirmation before --post. |

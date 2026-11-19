@@ -53,6 +53,7 @@ struct ComposerProviderPill: View {
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @ObservedObject private var codexCatalogRevision = ProviderModelCatalogRevision.shared
     @State private var editingModel = false

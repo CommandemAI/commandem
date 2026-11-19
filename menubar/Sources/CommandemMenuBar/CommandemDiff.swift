@@ -17,7 +17,13 @@ import SwiftUI
 @MainActor
 final class CommandemDiff: ObservableObject {
     enum Mode: String, CaseIterable {
-        case worktree = "Worktree", staged = "Staged", both = "Both"
+        case worktree = "Worktree", staged = "Staged", both = "Both", lastTurn = "Last turn"
+        /// Hunks of these modes can be staged or discarded. A last-turn diff is
+        /// history (it spans commits), so it is read-only here.
+        var allowsHunkActions: Bool { self == .worktree || self == .staged }
+        /// Modes whose new side is the worktree file, so a line number from the
+        /// diff names the same line in the file a comment is anchored against.
+        var allowsLineComments: Bool { self == .worktree || self == .lastTurn }
     }
 
     enum DisplayMode: String, CaseIterable {
@@ -67,6 +73,10 @@ final class CommandemDiff: ObservableObject {
 
     private var lastDir: String?
     private var lastCommandemPath: String?
+    /// When the chat's most recent turn began (set by the pane from the chat).
+    /// The "Last turn" scope diffs the worktree against the commit that was
+    /// HEAD at that moment (see `lastTurnBase`).
+    var turnStartProvider: (() -> Date?)?
 #if DEBUG
     /// Per-instance, explicit fixture seam. Never installed by production callers.
     struct OwnerTestObservation {
@@ -163,6 +173,8 @@ final class CommandemDiff: ObservableObject {
             combined = await runDiff(workingDir: workingDir, staged: false)
         case .staged:
             combined = await runDiff(workingDir: workingDir, staged: true)
+        case .lastTurn:
+            combined = await runLastTurnDiff(workingDir: workingDir)
         case .both:
             let staged = await runDiff(workingDir: workingDir, staged: true)
             let worktree = await runDiff(workingDir: workingDir, staged: false)
@@ -399,6 +411,44 @@ final class CommandemDiff: ObservableObject {
         await runGit(["reset", "HEAD"], action: "unstage all", workingDir: workingDir)
     }
 
+    /// "Last turn" scope. Commandem records no per-turn start commit, so the
+    /// base comes from git: `commandem review turn-base` returns the newest
+    /// commit at or before the turn's start (the Go rule in
+    /// internal/diffcomments.TurnBase), and `git diff <base>` shows what the
+    /// turn committed plus what is still uncommitted.
+    private func runLastTurnDiff(workingDir: String) async -> String {
+        guard let start = turnStartProvider?() else {
+            lastError = "No chat turn has run in this session yet, so there is no last turn to show."
+            return ""
+        }
+        guard let bin = lastCommandemPath, let project = lastProject else {
+            lastError = "Last turn needs the commandem binary, which was not found."
+            return ""
+        }
+        let stamp = ISO8601DateFormatter().string(from: start)
+        let base = await CommandemExec.captureRaw(
+            binary: bin, args: ["review", "turn-base", project, "--since", stamp, "--json"],
+            cwd: nil, timeout: 30)
+        guard base.ok, let data = base.output.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tb = obj["turn_base"] as? [String: Any], let sha = tb["sha"] as? String,
+              sha.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil else {
+            lastError = "Couldn't find where the last turn began: \(Self.errorSummary(base.combined))"
+            return ""
+        }
+        let r = await CommandemExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["--no-optional-locks", "diff", "--no-color", sha],
+            cwd: workingDir)
+        if !r.ok {
+            lastError = "git diff failed: \(r.combined.isEmpty ? "exit \(r.exitCode)" : Self.errorSummary(r.combined))"
+            return ""
+        }
+        return r.output
+    }
+
+    var lastProject: String?
+
     private func runDiff(workingDir: String, staged: Bool) async -> String {
         // Read-only poll: --no-optional-locks keeps git from rewriting the index
         // (index.lock) under the agent's own commits.
@@ -432,6 +482,8 @@ struct DiffPaneView: View {
     @State private var findRequest = 0
     @State private var findMemo = DiffPaneFind.Memo()
     @StateObject private var diff = CommandemDiff()
+    @StateObject private var commentStore = DiffLineCommentStore()
+    @State private var composing: DiffCommentAnchor?
     // Filesystem watcher: any change under the project's working_dir
     // (debounced 400ms to coalesce atomic-save flurries) triggers an
     // auto-refresh so the Diff tab tracks edits live -- the "is this
@@ -465,6 +517,14 @@ struct DiffPaneView: View {
             }
         }
         .onPaneFind(paneKey: findPaneKey, tab: .diff, perform: showPathFilter)
+    }
+
+    /// The start of the newest turn of any chat this project has open, in
+    /// this session. nil when no turn has run since launch.
+    @MainActor static func lastTurnStart(project: String) -> Date? {
+        [false, true].compactMap {
+            ChatRegistry.shared.existingChat(for: project, secondary: $0)?.lastTurnStartedAt
+        }.max()
     }
 
     private func showPathFilter() {
@@ -565,6 +625,7 @@ struct DiffPaneView: View {
             .padding(.top, Space.sm)
             .contextMenu { ContextMenuItems(entries: diffMenuEntries) }
 
+            DiffCommentsBar(store: commentStore)
             if !diff.changedFiles.isEmpty {
                 DiffStagingBar(diff: diff, workingDir: workingDir, query: findQuery, lens: lensFiles)
                     .padding(.horizontal)
@@ -635,7 +696,9 @@ struct DiffPaneView: View {
                 // Stage/Unstage button (the Cursor accept-hunk affordance).
                 HunkStagingView(diff: diff, workingDir: workingDir,
                                 commandemPath: model.commandemPath,
-                                query: findQuery, lens: lensFiles)
+                                query: findQuery, lens: lensFiles,
+                                comments: commentStore.comments,
+                                onComment: { composing = $0 })
             } else if AppKitPane.enabled {
                 // SPIKE: the same content (DiffText's colorized attributed
                 // string) hosted in an NSScrollView, so NO SwiftUI scroll /
@@ -664,8 +727,20 @@ struct DiffPaneView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: project) {
+            diff.lastProject = project
+            diff.turnStartProvider = { [project] in Self.lastTurnStart(project: project) }
+            commentStore.configure(project: project, commandemPath: model.commandemPath)
             await diff.refresh(workingDir: workingDir, commandemPath: model.commandemPath)
             await diff.loadFileList(workingDir: workingDir)
+            await commentStore.reload()
+        }
+        .sheet(isPresented: Binding(get: { composing != nil }, set: { if !$0 { composing = nil } })) {
+            if let anchor = composing {
+                DiffCommentComposer(anchor: anchor, onQueue: { text in
+                    composing = nil
+                    Task { await commentStore.add(file: anchor.file, line: anchor.line, text: text) }
+                }, onCancel: { composing = nil })
+            }
         }
         .onAppear {
             // Stop any prior watcher (project switch) then start a new
@@ -678,6 +753,9 @@ struct DiffPaneView: View {
             let w = FSEventsWatcher(paths: [workingDir]) {
                 Task { @MainActor in
                     diff.refreshFromWatcher(workingDir: workingDir, commandemPath: model.commandemPath)
+                    // The agent just edited files: re-judge pending comments so
+                    // a changed anchor shows as outdated.
+                    await commentStore.reload()
                 }
             }
             w.start()
@@ -726,6 +804,10 @@ struct HunkStagingView: View {
     let commandemPath: String?
     var query = ""
     var lens: [String] = []
+    /// Pending line comments to draw inline, and the hover "+" handler. nil
+    /// handler = no comment gutter (staged mode, tests, the soak).
+    var comments: [DiffLineComment] = []
+    var onComment: ((DiffCommentAnchor) -> Void)? = nil
 #if DEBUG
     /// Reports the actual pending value only after canonical proposeDiscard admits it.
     var ownerTestPendingObserver: ((CommandemDiff.Hunk, CommandemDiff.Mode) -> Void)? = nil
@@ -826,14 +908,21 @@ struct HunkStagingView: View {
             }
             PaneTextDocument(text: ready ? captured.document.text : NSAttributedString(string:
                 "Hunk actions unavailable: waiting for a diff from the selected mode."), identifier: "diff.find.document",
-                contextMenuConfiguration: hunkContextConfiguration(captured: captured, ready: ready)) { url in
-                guard let hit = DiffDoc.parseLink(url) else { return }
-                if hit.action == "stage" { stage(hit.index, captured: captured) }
-                else if hit.action == "discard" { proposeDiscard(hit.index, captured: captured) }
-            }
+                contextMenuConfiguration: hunkContextConfiguration(captured: captured, ready: ready),
+                onLink: { url in
+                    guard let hit = DiffDoc.parseLink(url) else { return }
+                    if hit.action == "stage" { stage(hit.index, captured: captured) }
+                    else if hit.action == "discard" { proposeDiscard(hit.index, captured: captured) }
+                },
+                onComment: onComment.flatMap { cb in
+                    diff.mode.allowsLineComments ? { value in
+                        if let anchor = value as? DiffCommentAnchor { cb(anchor) }
+                    } : nil
+                })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task(id: parseKey) { reparse() }
+        .onChange(of: comments) { _ in reparse() }
         .confirmationDialog("Discard this hunk?",
                             isPresented: Binding(get: { confirmDiscard != nil },
                                                  set: { if !$0 { confirmDiscard = nil } }),
@@ -854,7 +943,8 @@ struct HunkStagingView: View {
     }
 
     private func stage(_ index: Int, captured: Presentation) {
-        guard let reverse = captured.identity?.reverse(current: parseKey),
+        guard diff.mode.allowsHunkActions,
+              let reverse = captured.identity?.reverse(current: parseKey),
               let hunk = captured.selection.patch(at: index) else { return }
         Task {
             await diff.applyHunk(hunk, reverse: reverse,
@@ -863,7 +953,8 @@ struct HunkStagingView: View {
     }
 
     private func proposeDiscard(_ index: Int, captured: Presentation) {
-        guard let reverse = captured.identity?.reverse(current: parseKey), !reverse,
+        guard diff.mode.allowsHunkActions,
+              let reverse = captured.identity?.reverse(current: parseKey), !reverse,
               let hunk = captured.selection.patch(at: index), let identity = captured.identity else { return }
         confirmDiscard = PendingDiscard(hunk: hunk, mode: identity.mode)
 #if DEBUG
@@ -879,7 +970,10 @@ struct HunkStagingView: View {
         let untracked = diff.untracked.filter { DiffPaneFind.includes(path: $0, query: query, lens: lens) }
         let metadata = DiffPaneFind.nonHunkMetadata(display: diff.output, query: query, lens: lens)
         let document = DiffPaneFind.document(selection: selection, staged: identity.mode == .staged,
-                                             untracked: untracked, metadata: metadata)
+                                             untracked: untracked, metadata: metadata,
+                                             actionable: identity.mode.allowsHunkActions,
+                                             commentable: onComment != nil && identity.mode.allowsLineComments,
+                                             comments: comments)
         presentation = Presentation(identity: identity, selection: selection, document: document)
     }
 
