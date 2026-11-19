@@ -54,7 +54,8 @@ const (
 	remoteMCPDefaultListen = "127.0.0.1:7376"
 	remoteMCPPath          = "/mcp"
 	remoteMCPMaxBody       = 64 << 10 // one JSON-RPC request; real ones are a few hundred bytes
-	remoteMCPRatePerMin    = 120      // per source IP, applied before authentication
+	remoteMCPRatePerMin    = 120      // per token id, applied after authentication
+	remoteMCPFailPerMin    = 30       // failed authentications per source IP
 	remoteMCPTokenPrefix   = "cmdmcp_"
 	remoteMCPSchema        = 1
 )
@@ -351,8 +352,9 @@ func authenticateRemoteMCP(raw string, now time.Time) (RemoteMCPToken, bool) {
 
 type remoteMCPServer struct {
 	allowDispatch bool
-	origin        string // the one Origin value allowed; "" means any Origin header is refused
-	limiter       *rateLimiter
+	origin        string       // the one Origin value allowed; "" means any Origin header is refused
+	limiter       *rateLimiter // authenticated traffic, keyed by token name
+	failLimiter   *rateLimiter // failed authentications, keyed by source IP
 	now           func() time.Time
 	callMu        sync.Mutex // serializes the process-global allowlist swap
 }
@@ -362,6 +364,7 @@ func newRemoteMCPServer(allowDispatch bool, origin string) *remoteMCPServer {
 		allowDispatch: allowDispatch,
 		origin:        strings.TrimSpace(origin),
 		limiter:       newRateLimiter(remoteMCPRatePerMin),
+		failLimiter:   newRateLimiter(remoteMCPFailPerMin),
 		now:           time.Now,
 	}
 }
@@ -378,9 +381,23 @@ func (s *remoteMCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		remoteMCPError(w, http.StatusNotFound, "not found")
 		return
 	}
-	// Rate limit first, so unauthenticated floods and token guessing are
-	// bounded before any store read.
-	if !s.limiter.allow(webRemoteIP(r), s.now()) {
+	// Authenticate first: an unauthenticated caller learns nothing from the
+	// disabled or Origin gates. Failures are charged to the source IP only
+	// (behind a tunnel every client shares one address, so a flood without a
+	// valid token must never spend a real token's budget); a valid token is
+	// limited by its own id.
+	tok, ok := authenticateRemoteMCP(bearerToken(r), s.now())
+	if !ok {
+		if !s.failLimiter.allow(webRemoteIP(r), s.now()) {
+			w.Header().Set("Retry-After", "60")
+			remoteMCPError(w, http.StatusTooManyRequests, "rate limit exceeded")
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-mcp"`)
+		remoteMCPError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if !s.limiter.allow("token:"+tok.Name, s.now()) {
 		w.Header().Set("Retry-After", "60")
 		remoteMCPError(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
@@ -391,12 +408,6 @@ func (s *remoteMCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if o := r.Header.Get("Origin"); o != "" && (s.origin == "" || !strings.EqualFold(o, s.origin)) {
 		remoteMCPError(w, http.StatusForbidden, "origin not allowed")
-		return
-	}
-	tok, ok := authenticateRemoteMCP(bearerToken(r), s.now())
-	if !ok {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-mcp"`)
-		remoteMCPError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	if r.Method != http.MethodPost {
