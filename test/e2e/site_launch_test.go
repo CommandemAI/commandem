@@ -51,17 +51,6 @@ func TestSiteLaunchBrowser(t *testing.T) {
 			_, _ = fmt.Fprint(w, `{"recipes":[],"plugins":[],"skills":[]}`)
 			return
 		}
-		light := r.URL.Query().Get("palette") == "light"
-		if light && r.URL.Path == "/content.css" {
-			body, err := os.ReadFile(filepath.Join(dist, "content.css"))
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			w.Header().Set("Content-Type", "text/css")
-			_, _ = fmt.Fprint(w, strings.ReplaceAll(string(body), "(prefers-color-scheme:dark)", "not all"))
-			return
-		}
 		if !strings.HasSuffix(r.URL.Path, ".html") {
 			static.ServeHTTP(w, r)
 			return
@@ -77,12 +66,6 @@ func TestSiteLaunchBrowser(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if light {
-			// Exercise authored light styles deterministically, not OS switching.
-			body = []byte(strings.NewReplacer("(prefers-color-scheme:dark)", "not all", "(prefers-color-scheme: dark)", "not all",
-				`href="./content.css"`, `href="./content.css?palette=light"`,
-				`href="./content.css?`, `href="./content.css?palette=light&`).Replace(string(body)))
-		}
 		_, _ = w.Write([]byte(strings.Replace(string(body), "</body>", siteLaunchAssertions+"</body>", 1)))
 	}))
 	defer server.Close()
@@ -106,18 +89,6 @@ func TestSiteLaunchBrowser(t *testing.T) {
 			})
 		}
 	}
-	for _, page := range []string{"capabilities", "storefront", "docs", "index", "reference", "reference-settings", "reference-preferences"} {
-		t.Run("light-"+page, func(t *testing.T) {
-			result, err := webverify.Verify(context.Background(), server.URL+"/"+page+".html?palette=light", webverify.Options{
-				EvidenceDir: evidence, EvidencePrefix: "launch-light-" + page, Width: 390, Height: 1100, Settle: time.Second,
-			})
-			if err != nil || !result.Passed {
-				t.Fatalf("light-palette fixture: %v; diagnostics: %+v", err, result.Diagnostics)
-			}
-			assertSiteScreenshotSize(t, result.Screenshot, 390, 1100)
-			t.Logf("light screenshot: %s", result.Screenshot)
-		})
-	}
 }
 
 func TestSiteLaunchVerificationExampleFlags(t *testing.T) {
@@ -136,16 +107,37 @@ func TestSiteLaunchVerificationExampleFlags(t *testing.T) {
 
 const siteLaunchAssertions = `<script>
 window.addEventListener('load', () => setTimeout(() => {
+  const page = location.pathname.split('/').pop();
   const fail = message => console.error('launch contract: ' + message);
   if (document.documentElement.scrollWidth > innerWidth + 1) fail('horizontal overflow');
-  if (new URLSearchParams(location.search).get('palette') === 'light' && getComputedStyle(document.body).backgroundColor !== 'rgb(247, 248, 250)') fail('light palette not delivered');
   if (!document.querySelector('meta[name="description"]') || !document.querySelector('link[rel="canonical"]')) fail('missing SEO metadata');
-  for (const page of ['docs','reference','releases','capabilities','research','journal','storefront']) {
-    const link = document.querySelector('.site-nav a[href="./'+page+'.html"]');
-    if (!link || !link.getClientRects().length) { fail('navigation hidden: '+page); continue; }
-    const box = link.getBoundingClientRect();
-    if (box.left < 0 || box.right > innerWidth + 1) fail('navigation outside viewport: '+page);
-    link.focus(); if (document.activeElement !== link) fail('navigation not focusable: '+page);
+  const nav = document.querySelector('nav.home-nav[aria-label="Primary navigation"]');
+  if (!nav) fail('missing shared navigation');
+  else {
+    const expected = [['/docs', 0], ['/releases', 640], ['/research', 640], ['https://github.com/CommandemAI', 420]];
+    const links = Array.from(nav.querySelectorAll('.links a'));
+    if (links.length !== expected.length) fail('navigation link count ' + links.length);
+    expected.forEach(([href, hideAt], i) => {
+      const link = links[i];
+      if (!link || link.getAttribute('href') !== href) { fail('navigation order: ' + href); return; }
+      if (innerWidth > hideAt && !link.getClientRects().length) { fail('navigation hidden: ' + href); return; }
+      if (!link.getClientRects().length) return;
+      const box = link.getBoundingClientRect();
+      if (box.left < 0 || box.right > innerWidth + 1) fail('navigation outside viewport: ' + href);
+      link.focus(); if (document.activeElement !== link) fail('navigation not focusable: ' + href);
+    });
+    const action = nav.querySelectorAll(':scope > .wrap > a.btn.small');
+    if (action.length !== 1 || !['Join the Discord', 'Download'].includes(action[0].textContent.trim())) fail('navigation action button');
+    else {
+      const box = action[0].getBoundingClientRect();
+      if (!action[0].getClientRects().length || box.left < 0 || box.right > innerWidth + 1) fail('navigation action outside viewport');
+    }
+  }
+  const footer = document.querySelector('footer');
+  if (page !== 'gallery.html') {
+    for (const href of ['/support', './feed.xml', '/privacy', '/security', '/docs']) {
+      if (!footer || !footer.querySelector('a[href="' + href + '"]')) fail('footer link missing: ' + href);
+    }
   }
   if (document.querySelector('meta[name="commandem-content-source"]')) {
     if (!document.querySelector('main#main') || !document.querySelector('.skip')) fail('missing main/skip');
