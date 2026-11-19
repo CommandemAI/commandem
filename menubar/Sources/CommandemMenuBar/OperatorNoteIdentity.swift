@@ -131,6 +131,8 @@ struct OperatorNoteSender: Equatable {
     var roleID: String?
     /// Set only when the sender's tab is currently open.
     var tab: TabTarget?
+    /// Commandem itself (a bare `[operator]` system notice): a quiet neutral identity, no tab, no provider.
+    var isSystem = false
     var providerKind: AgentIconKind? {
         guard let provider else { return nil }
         let k = AgentIconKind.resolve(provider)
@@ -145,6 +147,7 @@ struct OperatorNoteSender: Equatable {
             let n = owner.name.trimmingCharacters(in: .whitespaces)
             return n.isEmpty ? "You" : n + " (you)"
         }
+        if isSystem { return OperatorNoteCard.systemLabel }
         let h = handle ?? "Agent"
         let identity = tab?.caption.map { $0 + " · " + h } ?? h
         if let role { return tab?.caption.map { $0 + " · " + role.title + " · " + h } ?? role.title + " · " + h }
@@ -154,7 +157,7 @@ struct OperatorNoteSender: Equatable {
     /// Stable string folded into the document's fragment cache key, so a role,
     /// provider, profile or tab-open change repaints the card.
     var cacheToken: String {
-        "\(handle ?? ""):\(provider ?? ""):\(roleID ?? ""):\(tab?.preferenceKey ?? ""):\(tab?.caption ?? "")"
+        (isSystem ? "system:" : "") + "\(handle ?? ""):\(provider ?? ""):\(roleID ?? ""):\(tab?.preferenceKey ?? ""):\(tab?.caption ?? "")"
             + (owner.map { ":owner:\($0.name):\($0.emoji):\($0.colorHex):\($0.picture == nil ? 0 : 1)" } ?? "")
     }
 
@@ -201,6 +204,7 @@ struct OperatorNoteSender: Equatable {
         if card.fromOwner {
             return OperatorNoteSender(handle: nil, owner: directory.ownerProfile())
         }
+        if card.isSystem { return OperatorNoteSender(handle: card.senderLabel, isSystem: true) }
         let label = card.senderLabel
         let address = card.laneAddress ?? (label.hasPrefix("@") ? nil : label)
         var s = OperatorNoteSender(handle: card.displayLabel, roleID: card.roleID)
