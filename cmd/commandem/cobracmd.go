@@ -1123,9 +1123,14 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
+				fs.StringSlice("agent", nil, "credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent.")
+				fs.String("for", "", "credential-grant: expire the grant after this long (for example 1h, 90m, 7d).")
+				fs.String("for-run", "", "credential-grant: bind the grant to one run id; credential-check: present this run id.")
+				fs.String("presence", "", "credential-add: required makes every read of a keychain: reference need Touch ID or the password; refused in unattended runs.")
+				fs.String("since", "", "credential-audit: only reads since this duration ago (24h, 7d) or date (2026-11-19).")
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")

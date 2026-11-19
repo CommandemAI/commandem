@@ -1965,17 +1965,22 @@ Guardrails (security personas; `persona` still works): bundle directives + polic
 
 ### `commandem provider`
 
-Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
+Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
 
 | flag | meaning |
 |---|---|
+| `--agent` | credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent. |
 | `--credential-ref` | Profile add: environment name or keychain:item. credential-add: keychain:item, bitwarden:item-UUID or op://vault/item/field. References only, never secret values. |
 | `--default-model` | Model ID (add); discover selects the first model when unset. |
 | `--family` | Protocol family: openai-compatible, anthropic or gemini (add). |
+| `--for` | credential-grant: expire the grant after this long (for example 1h, 90m, 7d). |
 | `--for-project` | Exact project for credential-grant/revoke/check; references never imply a fleet grant. |
+| `--for-run` | credential-grant: bind the grant to one run id; credential-check: present this run id. |
 | `--header` | Non-secret header k=v (repeatable, add). |
 | `--json` | Emit a JSON object. |
 | `-o, --output` | Write provider export to this file (0600); empty or - writes stdout. |
+| `--presence` | credential-add: required makes every read of a keychain: reference need Touch ID or the password; refused in unattended runs. |
+| `--since` | credential-audit: only reads since this duration ago (24h, 7d) or date (2026-11-19). |
 | `--streaming` | Profile supports streaming responses (add). |
 | `--tools` | Profile supports tool calls (add; execution still uses Commandem shared permissions). |
 | `--url` | API base URL, including /v1 when required (add). |
