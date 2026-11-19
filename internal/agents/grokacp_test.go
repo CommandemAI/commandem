@@ -480,7 +480,7 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 		{"autonomy", func(o *ChatOpts) { o.Autonomy = AutonomyFull }, ""},
 		{"elevated", func(o *ChatOpts) { o.AllowElevated = true }, ""},
 		{"override", func(o *ChatOpts) { o.AllowOverride = true }, ""},
-		{"model", func(o *ChatOpts) { o.Model = "grok-synthetic" }, ""},
+		{"model", func(o *ChatOpts) { o.Model = "--always-approve" }, ""},
 		{"effort", func(o *ChatOpts) { o.Effort = "high" }, ""},
 		{"steer", func(o *ChatOpts) { o.codexSteers = make(chan codexSteerRequest) }, ""},
 		{"unattended", func(o *ChatOpts) { o.Unattended = true }, ""},
