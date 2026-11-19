@@ -41,6 +41,11 @@ enum ApprovalAttention {
     /// previews hidden (UNNotificationCategory.hiddenPreviewsBodyPlaceholder).
     static let lockedPlaceholder = "An approval is waiting for you."
     static let category = "commandem.approval-needed"
+    /// Touch ID approvals are exact-command, one-use and need the fingerprint
+    /// sheet, so they carry no Allow/Deny buttons (open the card instead).
+    static let capCategory = "commandem.approval-needed-cap"
+    static let allowAction = "commandem.approval.allow"
+    static let denyAction = "commandem.approval.deny"
 
     /// The timeout line the Go proxy posts into the chat when a card goes
     /// unanswered ("Waited 5 minutes for your answer. The request did not run...").
@@ -181,4 +186,47 @@ final class ExpiredApprovalLedger: ObservableObject {
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
+}
+
+/// Allow and Deny from a notification. The decision goes through the same
+/// `approve-tool` verb the in-app card uses (`CommandemDispatch.approveToolArgs`),
+/// so owner deny rules, the floor and the audit apply unchanged. "Allow always"
+/// is not offered here: its scope choice needs the card.
+enum ApprovalNotificationAnswer {
+    enum Outcome: Equatable {
+        case answered(allow: Bool)
+        /// The card expired or was answered elsewhere: nothing was decided here.
+        case alreadyHandled
+        case failed(String)
+    }
+
+    struct Decision: Equatable {
+        let id: String
+        let allow: Bool
+    }
+
+    /// Maps a notification action to a decision, or nil for any other action
+    /// (default tap, dismiss) or a payload with no approval reference.
+    static func decision(actionIdentifier: String, info: [AnyHashable: Any]) -> Decision? {
+        let allow: Bool
+        switch actionIdentifier {
+        case ApprovalAttention.allowAction: allow = true
+        case ApprovalAttention.denyAction: allow = false
+        default: return nil
+        }
+        guard (info["commandem_kind"] as? String) == NotifKind.approval.rawValue,
+              let id = info["reference"] as? String, !id.isEmpty else { return nil }
+        return Decision(id: id, allow: allow)
+    }
+
+    /// The Go verb exits 1 with "no pending approval ... (already answered or
+    /// expired)" when the card is gone; that is a no-op, not a failure.
+    static func classify(ok: Bool, text: String, allow: Bool) -> Outcome {
+        if ok { return .answered(allow: allow) }
+        if text.contains("no pending approval") { return .alreadyHandled }
+        return .failed(text.isEmpty ? "the answer was not delivered" : text)
+    }
+
+    static let handledTitle = "Already handled"
+    static let handledBody = "That approval was already answered or expired."
 }

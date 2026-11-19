@@ -129,7 +129,7 @@ Agent runtime:
   recall                 Search memory across every project (the cross-project moat).
   remember               Record a cross-project lesson from a project (decision/mistake/pattern/fix).
   retry                  Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).
-  review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
+  review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.
   roles                  Show or set role bindings and task preferences (manifest > theater > global > default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
@@ -161,7 +161,7 @@ Registry & hygiene:
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
   persona                Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
-  provider               Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
+  provider               Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
@@ -204,7 +204,7 @@ Self-management:
   man                    Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.
   prefs                  Get or set global commandem preferences (e.g. default_mode).
   reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
-  setup                  Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+  setup                  `setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
   version                Print the build-stamped version; --check notifies if newer.

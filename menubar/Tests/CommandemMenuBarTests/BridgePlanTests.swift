@@ -51,7 +51,7 @@ final class BridgePlanTests: XCTestCase {
         let p = plan(BridgeFixtures.trouble)
         let rows = BridgePlan.section(.trouble, in: p)?.rows ?? []
         let site = rows.first { $0.kind == .troubleSite }
-        XCTAssertTrue(site?.actions.contains { $0.verb == .fix } == true)
+        XCTAssertFalse(site?.actions.contains { $0.verb == .fix } == true, "Fix with an agent is hidden until slice 7 exists")
         let check = rows.first { $0.kind == .troubleCheck }
         XCTAssertEqual(check?.fixState, "staged")
         XCTAssertFalse(check?.actions.contains { $0.verb == .fix } == true, "a staged fix is not offered twice")

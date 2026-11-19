@@ -124,6 +124,11 @@ def main():
                     {"type": "tool_result", "tool_use_id": tid, "content": "fake ok" if decision == "allow" else "denied: " + reason,
                      "is_error": decision != "allow"}]}})
             body = "tool decisions: " + "; ".join(lines)
+        if script == "error-transient":
+            # A provider overload ends the turn with an error; the next turn (the app's retry probe) is a normal reply.
+            emit({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 529, "session_id": sid,
+                  "result": "API Error: 529 overloaded_error: Overloaded"})
+            continue
         emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": body}]}})
         append_transcript(path, sid, "assistant", [{"type": "text", "text": body}],
                           stop="end_turn" if records_end(script) else None)
