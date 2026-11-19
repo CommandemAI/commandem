@@ -756,7 +756,7 @@ struct MonitorView: View {
         case .approvals:
             paneHost?.handoff(.approvals)
         case .runs:
-            paneHost?.handoff(.pane(.agents))
+            paneHost?.handoff(.pane(.bridge))
         case .profiles:
             paneHost?.handoff(.sheet(.profiles))
         case .board(let project):

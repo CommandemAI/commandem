@@ -49,6 +49,9 @@ import (
 // "fetched_at"} -- fetched_at is the VENDOR's own stamp, passed through so a
 // consumer can show how old the list is instead of implying it is live.
 func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int {
+	if isACPPresetAgent(agent) {
+		return cmdModelACP(agent, jsonOut)
+	}
 	switch agent {
 	case "antigravity":
 		return cmdModelAntigravity(jsonOut, account.RuntimeHome("antigravity"))

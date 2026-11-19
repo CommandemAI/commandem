@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Fake `copilot` ACP peer: launched as `copilot --acp` like the real CLI. Anything else
+prints a version line (so an install check that runs `--version` works)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fake_acp import Peer  # noqa: E402
+from fakeagent_common import log  # noqa: E402
+
+AGENT = "copilot"
+
+
+def main():
+    argv = sys.argv[1:]
+    if not ("--acp" in argv):
+        log(AGENT, "cli", argv=argv)  # e.g. a sign-in the app opened
+        print("0.0.0-fake")
+        return 0
+    return Peer(AGENT).serve()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

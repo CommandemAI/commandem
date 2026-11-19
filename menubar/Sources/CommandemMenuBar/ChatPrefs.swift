@@ -985,7 +985,7 @@ enum ChatAgentPrefs {
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // with Commandem-owned gated tools; unattended remains unavailable.
     static let builtIn = ["claude", "codex", "antigravity", "gemini", "local", "grok"]
-    static var all: [String] { builtIn + yourDayExtraAgents + AgentModelPreferences.apiAgentIDs() }
+    static var all: [String] { builtIn + ACPPresetAgents.ids + yourDayExtraAgents + AgentModelPreferences.apiAgentIDs() }
     // Agents the CLI can chat with that the picker does not offer (muse, goose,
     // acp:<name>). Only the your-day suite names them, through
     // COMMANDEM_YOUR_DAY_AGENTS under the same two-variable gate as YourDayHook;
@@ -1007,6 +1007,7 @@ enum ChatAgentPrefs {
     // in defaults so this resolver stays a synchronous render-leaf-safe read.
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String {
+        if let preset = ACPPresetAgents.label(for: a) { return preset }
         if a.hasPrefix("api:") { return String(a.dropFirst("api:".count)) + " API" }
         if let named = AgentDisplay.label(for: a) { return named }
         return a.prefix(1).uppercased() + a.dropFirst()

@@ -99,8 +99,18 @@ enum DiffDoc {
     /// summary, the action links) then its colored diff lines. Bounded by
     /// the CALLER's budgets (shownHunks / lineBudget) exactly as the card
     /// list was; per-line chars capped at DiffText.maxLineChars.
+    static let commentAnchorAttribute = NSAttributedString.Key("commandem.diff.commentAnchor")
+
+    /// The new-side start line of a "@@ -a,b +c,d @@" header; nil if unparseable.
+    static func newStartLine(_ header: String) -> Int? {
+        guard let plus = header.range(of: " +") else { return nil }
+        let digits = header[plus.upperBound...].prefix { $0.isNumber }
+        return Int(digits)
+    }
+
     static func build(hunks: [CommandemDiff.Hunk], staged: Bool,
-                      linkable: Int) -> NSAttributedString {
+                      linkable: Int, commentable: Bool = false,
+                      comments: [DiffLineComment] = []) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, h) in hunks.enumerated() {
             let contextStart = out.length
@@ -128,13 +138,31 @@ enum DiffDoc {
             }
             out.append(head)
             // Body lines, colored per prefix, char-capped per line.
+            var newLine = commentable ? newStartLine(h.header) : nil
             for line in h.body.split(separator: "\n", omittingEmptySubsequences: false) {
                 let text = line.count > DiffText.maxLineChars
                     ? String(line.prefix(DiffText.maxLineChars)) + "\u{2026}"
                     : String(line)
-                out.append(NSAttributedString(
-                    string: text + "\n",
-                    attributes: [.font: bodyFont, .foregroundColor: lineColor(line)]))
+                var attrs: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: lineColor(line)]
+                // Added and context lines stand on a new-side line number; a
+                // removed line (or the "\ No newline" marker) cannot be
+                // commented because the worktree no longer holds it.
+                var here: Int?
+                if let n = newLine, line.hasPrefix("+") || line.hasPrefix(" ") {
+                    here = n
+                    attrs[commentAnchorAttribute] = DiffCommentAnchor(
+                        file: h.filePath, line: n, text: String(line.dropFirst()))
+                    newLine = n + 1
+                }
+                out.append(NSAttributedString(string: text + "\n", attributes: attrs))
+                if let n = here {
+                    for c in comments where c.file == h.filePath && c.line == n {
+                        out.append(NSAttributedString(
+                            string: DiffLineCommentStore.inlineLine(c) + "\n",
+                            attributes: [.font: chromeFont,
+                                         .foregroundColor: c.isOutdated ? NSColor.systemOrange : NSColor.systemYellow]))
+                    }
+                }
             }
             if i < linkable {
                 out.addAttribute(hunkContextAttribute, value: HunkContextTarget(index: i, staged: staged),
