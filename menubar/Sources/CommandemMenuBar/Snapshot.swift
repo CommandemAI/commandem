@@ -4235,6 +4235,34 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        // Reordered group sidebar: the owner moved Work above Games; Ungrouped
+        // stays last. Real grouping + ordering + the real section header.
+        shot("07b-sidebar-group-order", into: dir, size: CGSize(width: 264, height: 420)) {
+            let sample = Array(m.projects.prefix(9))
+            let labels: [String: String?] = Dictionary(uniqueKeysWithValues:
+                sample.enumerated().map { ($1.name, ["Games", "Work", nil][$0 % 3]) })
+            let grouped = groupProjectsByGroup(sample, groupFor: { labels[$0.name] ?? nil })
+            let ordered = SidebarGroupOrder.ordered(grouped, name: { $0.group },
+                stored: ["Work", "Games"], fallback: SidebarGroupOrder.Mode.groups.fallbackName)
+            let names = ordered.map(\.group)
+            List {
+                ForEach(ordered, id: \.group) { g in
+                    Section {
+                        ForEach(g.projects) { p in
+                            ProjectRow(name: p.name, detail: "", dotColor: .secondary, avatar: ProjectAvatar(p))
+                        }
+                    } header: {
+                        SidebarGroupHeader(
+                            title: g.group, mode: .groups, movable: g.group != "Ungrouped",
+                            canMoveUp: names.first != g.group,
+                            canMoveDown: names.dropLast().last.map { $0 != g.group } ?? false,
+                            hasStoredOrder: true)
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+        }
+
         // Sidebar header: actual one-row control, both themes and one/three-digit counts.
         for width in [CGFloat(258), 280, 320] {
             for count in [1, 128] {

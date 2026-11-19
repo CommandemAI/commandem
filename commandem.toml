@@ -29108,4 +29108,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
   issue = 0
+
+[[mission]]
+  id = "m-db543f1b"
+  title = "Reorderable sidebar groups and tags"
+  status = "next"
+  note = "Trigger: owner request 2026-11-19, groups were fixed alphabetical. Change: stored order per mode (commandem.sidebarOrder.groups/tags), header drag handle, Move up/down and Reset to alphabetical, pure SidebarGroupOrder helper. Unit, persistence and snapshot tests; verified red first."
+  issue = 0
 # <<< commandem roadmap <<<
