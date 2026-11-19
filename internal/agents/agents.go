@@ -1801,6 +1801,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	applyChildCredentials(ctx, cmd, "claude", true)
 	if serr := cmd.Start(); serr != nil {
 		stdout.Close()
 		return "", "", 0, fmt.Errorf("claude (%s) start: %w", mode, serr)

@@ -369,7 +369,7 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"slug": e.Slug, "skill_md": e.SkillMD, "eval": e.Eval,
+			"slug": e.Slug, "skill_md": e.SkillMD, "eval": e.Eval, "sha256": e.PackageSHA256(),
 			"description": e.Description, "submitter": e.Submitter,
 			"downloads": e.Downloads, "verdict": e.Verdict,
 		})

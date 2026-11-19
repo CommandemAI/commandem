@@ -1601,8 +1601,10 @@ echo "hello from plugin"
 	}
 
 	// Hidden from search until moderated.
-	if out, _, _ := c.run("plugins", "search", "--registry", reg); !strings.Contains(out, "No published plugins") {
-		t.Errorf("unmoderated plugin leaked into search:\n%s", out)
+	// The featured official entry (watermark-remover) is always listed; the
+	// unmoderated registry plugin must not be.
+	if out, _, _ := c.run("plugins", "search", "--registry", reg); strings.Contains(out, "hello") || !strings.Contains(out, "watermark-remover") {
+		t.Errorf("search must show the official entry and hide the unmoderated plugin:\n%s", out)
 	}
 	// Install of an unapproved plugin fails.
 	if _, _, code := c.run("plugins", "install", "hello", "--yes", "--registry", reg); code == 0 {
@@ -3199,6 +3201,47 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 	out, _, code = c.run("skills")
 	if code != 0 || !strings.Contains(out, "DRIFT") {
 		t.Errorf("drift not marked (code %d):\n%s", code, out)
+	}
+}
+
+// `skills install <dir>` (user level) previews, refuses without a TTY or
+// --yes, and backs up a differing install instead of silently replacing it.
+func TestSkillsInstallUserLevelConfirmAndBackup(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	src := filepath.Join(t.TempDir(), "guarded")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv1\n")
+	dest := filepath.Join(c.home, ".claude", "skills", "guarded")
+	out, errOut, code := c.run("skills", "install", src)
+	if code == 0 || !strings.HasPrefix(errOut, "commandem: ") || !strings.Contains(errOut, "--yes") {
+		t.Fatalf("no-TTY install not refused (code %d): %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "SKILL.md") || !strings.Contains(out, dest) {
+		t.Errorf("preview missing files/target:\n%s", out)
+	}
+	if _, err := os.Stat(dest); err == nil {
+		t.Fatal("skill written without confirmation")
+	}
+	if _, errOut, code = c.run("skills", "install", src, "--yes"); code != 0 {
+		t.Fatalf("--yes install failed: %s", errOut)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv2\n")
+	out, errOut, code = c.run("skills", "install", src, "--yes")
+	if code != 0 || !strings.Contains(out, "REPLACED") || !strings.Contains(out, "Backed up") {
+		t.Fatalf("overwrite not disclosed (code %d): %s%s", code, out, errOut)
+	}
+	baks, _ := filepath.Glob(supportPath(c.home, "skill-backups", "guarded.bak-*"))
+	if len(baks) != 1 || !strings.Contains(out, baks[0]) {
+		t.Fatalf("want one printed backup outside the skills dir, got %v\n%s", baks, out)
+	}
+	if stray, _ := filepath.Glob(dest + ".bak-*"); len(stray) != 0 {
+		t.Fatalf("backup left beside the skill: %v", stray)
+	}
+	if b, _ := os.ReadFile(filepath.Join(baks[0], "SKILL.md")); !strings.Contains(string(b), "v1") {
+		t.Errorf("backup lacks old content: %q", b)
 	}
 }
 

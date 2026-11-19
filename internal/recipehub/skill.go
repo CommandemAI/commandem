@@ -12,9 +12,12 @@ package recipehub
 // "measurable" rather than carrying a verdict.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -322,4 +325,24 @@ func skillDescription(md string) string {
 		return strings.Trim(v, `"'`)
 	}
 	return ""
+}
+
+// PackageSHA256 is the content identity of the package the install endpoint
+// serves: sha256 over each file's relative name, a NUL, its bytes and a NUL,
+// files in sorted order (SKILL.md, then eval.toml when non-blank). It matches
+// the CLI's hashSkillDir over the materialized package, so a client verifies
+// what it wrote against what the registry attested.
+func (e SkillEntry) PackageSHA256() string {
+	h := sha256.New()
+	add := func(name, body string) {
+		io.WriteString(h, name)
+		h.Write([]byte{0})
+		io.WriteString(h, body)
+		h.Write([]byte{0})
+	}
+	add("SKILL.md", e.SkillMD)
+	if strings.TrimSpace(e.Eval) != "" {
+		add("eval.toml", e.Eval)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

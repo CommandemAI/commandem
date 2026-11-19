@@ -1,6 +1,6 @@
 # Verb index and command catalog
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 55,672 823,2086). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 55,672 823,2086). Unedited.
 
 ## Build & Run
 
