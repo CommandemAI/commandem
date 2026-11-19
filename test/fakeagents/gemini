@@ -16,8 +16,11 @@ AGENT = "gemini"
 def chat_file(sid):
     base = os.path.join(os.path.expanduser("~"), ".gemini", "tmp", "your-day")
     os.makedirs(base, exist_ok=True)
-    with open(os.path.join(base, ".project_root"), "w") as f:
-        f.write(os.getcwd())
+    # The app's model-catalog probe runs this fake from a throwaway directory; it must not claim the project
+    # mapping the restart probe and the proxy's ownership check read (that made a real session look foreign).
+    if not os.path.basename(os.getcwd()).startswith("commandem-gemini-models"):
+        with open(os.path.join(base, ".project_root"), "w") as f:
+            f.write(os.getcwd())
     chats = os.path.join(base, "chats")
     os.makedirs(chats, exist_ok=True)
     # The real CLI names the file session-<time>-<first 8 of the id>.jsonl; its first line carries sessionId.
