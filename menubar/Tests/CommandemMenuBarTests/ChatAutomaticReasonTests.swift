@@ -111,8 +111,10 @@ final class ChatAutomaticReasonTests: XCTestCase {
 // NEW actual document-header regression baseline; independent of pixel fixture drawing.
 extension ChatAutomaticReasonTests {
     func testAutomaticVisibleCaptionWithHiddenSenderSeparatesActualTimestamp() throws {
+        // Epoch 0 is ChatMessage.noTimestamp ("no recorded time", dde86b1db),
+        // which renders no stamp by design; use a real recorded time.
         let m = CommandemChat.ChatMessage(role: "user", text: prefix + body,
-            timestamp: Date(timeIntervalSince1970: 0), automaticReason: .operatorNote)
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000), automaticReason: .operatorNote)
         var hidden = style
         hidden.showSender = false
         hidden.showStamp = true

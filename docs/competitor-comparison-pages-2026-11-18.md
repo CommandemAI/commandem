@@ -167,3 +167,18 @@ bare dashes) and OpenCode Desktop (vague rows).
 Dated source for every claim about the rival; a "last checked" line; "we found no public evidence"
 instead of "does not"; a "choose them if" section; a table with qualifiers and a status column
 (shipped, coming, not planned) for our own side. See `docs/drafts/commandem-vs-paseo.md`.
+
+## Updates 2026-11-19
+
+Appended, not a rewrite; the sections above stay as captured on 2026-11-18.
+
+- **Superset: renamed and relicensed.** Superset was renamed Paradev and
+  relicensed from Elastic License 2.0 (ELv2) to MIT on 2026-11-04. Verified from
+  its repository commit. The Superset section above, which cites ELv2 as
+  "source-available", is out of date on license and name; any Paseo claim built
+  on that license difference no longer holds.
+- **Conductor: reported acquisition, unconfirmed.** A third-party report says
+  Conductor was acquired by Meta and that its cloud shuts down on 2026-11-20.
+  This is not confirmed by a first-party source (no Conductor or Meta
+  announcement was found). Treat it as a report only, and do not cite it as fact
+  in anything we publish.
