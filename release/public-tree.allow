@@ -155,6 +155,14 @@ allow docs/verifier-escape-rate.md   # generated table pinned by internal/verifi
 allow docs/img/**                    # screenshots README uses
 allow docs/receipt-study/**          # inputs scripts/receipt_study and its tests read; synthetic, identity-clean
 allow docs/demo.gif
+allow docs/acp-agents.md  # safe product doc, cited from shipped docs
+allow docs/privacy.md  # safe product doc, cited from shipped docs
+allow docs/overview-reference.md  # safe product doc, cited from shipped docs
+allow docs/measured-evidence.md  # safe product doc, cited from shipped docs
+allow docs/plugin-security.md  # safe product doc, cited from shipped docs
+allow docs/node-deploy.md  # safe product doc, cited from shipped docs
+allow docs/local-harness-tests.md  # safe product doc, cited from shipped docs
+allow docs/shared-permissions.md  # safe product doc, cited from shipped docs
 
 # ---- Release inputs read by the staged tree's own tests ----
 allow release/version.env            # release-version e2e reads it

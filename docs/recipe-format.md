@@ -36,7 +36,7 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
   optional: `title` (a human-readable display name, distinct from the
   lower-kebab `name`/filename a `recipe run <name>` invocation keys on --
   the Commandem Marketplace storefront shows this prominently with the slug
-  demoted small, docs/design-marketplace-preview.md; a recipe with no
+  demoted small, `design-marketplace-preview` (internal, not in this repo); a recipe with no
   `title` falls back to a humanized form of its name), `tags` (string
   array), `stack` (primary tech), `level`
   (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency commandem

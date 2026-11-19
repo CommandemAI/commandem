@@ -1,7 +1,7 @@
 # Portable team personas (draft)
 
 Status: draft definitions only, not yet wired to `commandem roles`, the
-Agent Builder (`docs/design-agent-builder.md`), or any compile target. The
+Agent Builder (`design-agent-builder` (internal, not in this repo)), or any compile target. The
 owner approved four portable, cross-project TEAM PERSONAS during the Agent
 Builder work (2026-10-13): Owner's Eye, Feedback Triager, Release Manager,
 and Research Lead. Each is drafted below as one `commandem.agent` v1 TOML
