@@ -309,18 +309,14 @@ make build
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the non-installing test/review workflow.
-After an approved public module/tag is available, the tagged CLI installation is:
+To use Commandem, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`. To run the CLI from a terminal, link or copy that file onto your `PATH`.
 
-```bash
-go install github.com/Scarcrux/commandem/cmd/commandem@latest
-```
-
-For local development with version stamping:
+For contributors, build from source with version stamping (`make install-native` puts the binary at `~/go/bin/commandem`):
 
 ```bash
 git clone https://github.com/CommandemAI/commandem.git
 cd commandem
-make install
+make install-native
 make hooks     # optional maintainer hook; can rebuild/install after commits
 ```
 
