@@ -142,8 +142,12 @@ enum StuckTurnLocator {
 
     /// Codex keeps `<home>/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<session>.jsonl`.
     static func codexRollout(sessionID: String, home: URL) -> URL? {
+        codexRollout(sessionID: sessionID, sessionsRoot: home.appendingPathComponent(".codex/sessions", isDirectory: true))
+    }
+
+    /// The same search under an explicit `<CODEX_HOME>/sessions` (a named account keeps its own).
+    static func codexRollout(sessionID: String, sessionsRoot root: URL) -> URL? {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { return nil }
-        let root = home.appendingPathComponent(".codex/sessions", isDirectory: true)
         func children(_ url: URL) -> [URL] {
             ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
                 .sorted { $0.lastPathComponent > $1.lastPathComponent } // newest dates first
