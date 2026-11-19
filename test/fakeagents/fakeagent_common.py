@@ -1,0 +1,72 @@
+"""Shared helpers for the your-day fake agents (no network, no provider calls).
+
+Script selection: FAKE_AGENT_SCRIPT=<name>, or a per-prompt override when the
+user text starts with "fake:<name> ". Scripts:
+  reply          one short assistant reply, then the terminal event
+  slow-reply     a partial reply, then FAKE_AGENT_SLOW_SECONDS (default 8) of
+                 silence, then the final reply (a turn in progress)
+  tool-calls     asks the agent's own PreToolUse hook about each command in
+                 FAKE_AGENT_TOOL_COMMANDS (JSON list or a path to a JSON file)
+                 and reports the hook decision; never executes anything
+  never-result   a reply with no terminal event (stuck turn)
+  resume         like reply, and honors a resumed session id (replays it)
+Every call is recorded as one JSON line in $FAKE_AGENT_LOG (default
+$HOME/fakeagent.log) so a flow can prove what the agent was sent.
+"""
+import json
+import os
+import sys
+import time
+import uuid
+
+
+def now_iso():
+    t = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % int((t % 1) * 1000)
+
+
+def log(agent, event, **fields):
+    path = os.environ.get("FAKE_AGENT_LOG") or os.path.join(os.path.expanduser("~"), "fakeagent.log")
+    try:
+        with open(path, "a") as f:
+            f.write(json.dumps(dict(ts=now_iso(), agent=agent, pid=os.getpid(), event=event, **fields)) + "\n")
+    except OSError:
+        pass
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def pick_script(text):
+    name = os.environ.get("FAKE_AGENT_SCRIPT", "reply")
+    if text.startswith("fake:"):
+        head, _, rest = text.partition(" ")
+        return head[5:], rest
+    return name, text
+
+
+def reply_text(agent, prompt):
+    return "FAKE-%s reply to: %s" % (agent, prompt.strip()[:80])
+
+
+def tool_commands():
+    raw = os.environ.get("FAKE_AGENT_TOOL_COMMANDS", "[]")
+    if os.path.exists(raw):
+        raw = open(raw).read()
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return []
+
+
+def slow_seconds():
+    try:
+        return float(os.environ.get("FAKE_AGENT_SLOW_SECONDS", "8"))
+    except ValueError:
+        return 8.0
+
+
+def new_id():
+    return str(uuid.uuid4())

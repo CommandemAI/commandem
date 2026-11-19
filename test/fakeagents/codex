@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Fake `codex` (exec --json [resume ID] -- PROMPT). One process per turn.
+No session transcript is written yet (history replay for codex is the F5
+lane's to add against the codex history reader)."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+
+AGENT = "codex"
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] != "exec":
+        print("codex-cli 0.0.0-fake")
+        return 0
+    rest = argv[argv.index("--") + 1:] if "--" in argv else []
+    resumed = argv[1:2] == ["resume"]
+    sid = rest[0] if resumed and rest else new_id()
+    prompt = rest[-1] if rest else ""
+    script, prompt = pick_script(prompt)
+    log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
+    emit({"type": "thread.started", "thread_id": sid})
+    emit({"type": "turn.started"})
+    if script == "slow-reply":
+        time.sleep(slow_seconds())
+    if script == "tool-calls":
+        for c in tool_commands():
+            emit({"type": "item.completed", "item": {"type": "command_execution", "command": c, "text": c}})
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": reply_text(AGENT, prompt)}})
+    if script != "never-result":
+        emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
