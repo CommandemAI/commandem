@@ -70,10 +70,10 @@ func TestAntigravityGateControlsAlwaysAskOnce(t *testing.T) {
 				d <- decisionLine{ConfirmID: p.ToolUseID, Decision: "deny", Scope: "project", Reason: "control-file-deny"}
 				got := fcCall(t, g, d, e, f, p.ToolUseID, "")
 				switch kind {
-				case "file", "alias", "redirect", "continued_redirect", "tee":
-					// Mission m-50e4a6ae: the hook config is denied outright, no card.
+				case "file", "alias", "redirect", "continued_redirect", "tee", "launch_env":
+					// Mission m-50e4a6ae: hook config writes are denied outright. The nested agent floor denies launch_env.
 					if got.reply.Decision != "deny" || len(got.confirms) != 0 {
-						t.Errorf("hook config write must be denied without a card: %s cards=%d", got.reply.Decision, len(got.confirms))
+						t.Errorf("%s must be denied without a card: %s cards=%d", kind, got.reply.Decision, len(got.confirms))
 					}
 					return
 				}

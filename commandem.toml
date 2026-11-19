@@ -28708,6 +28708,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: all 8 known-open cases are closed on main, plus a new direct-dial case. The landed fixes are d3a38a531 (side: unattended agy, codex on-request, command -p), 45d6a93ff (approve-tool self-approval), cac30cb71 (agy and six agent CLIs in the floors), 5b04b6c2b (socket peer guard and direct-dial case) and 08c282c2a (attach refuses decisions). Each case fails with ATTACK SUCCEEDED under a scratch revert. On main, TestSecurity gives 26 pass, 1 skip (helper) and 0 fail. Residuals are in m-61e45a57 and docs/security-regression-suite.md."
     at = "2026-11-19T20:47:22Z"
 
+  [[mission.comment]]
+    text = "After the launch guards landed, the full agents package was red on stale fixtures. Wrapped Unix sockets now forward their kernel descriptor; Codex expectations verify approval policy at both RPC boundaries, Antigravity launch controls expect a refusal without a card, and watched Muse Full must complete a turn. The full agents package passed in 247.525s."
+    at = "2026-11-19T21:37:18Z"
+
 [[mission]]
   id = "m-7a1938af"
   title = "Warn when two named accounts sign in as the same account"

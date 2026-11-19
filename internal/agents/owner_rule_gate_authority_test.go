@@ -31,7 +31,7 @@ type ownerRuleTrackedListener struct {
 }
 
 type ownerRuleTrackedConn struct {
-	net.Conn
+	*net.UnixConn
 	parent *ownerRuleTrackedListener
 	once   sync.Once
 }
@@ -41,7 +41,7 @@ func (l *ownerRuleTrackedListener) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	tracked := &ownerRuleTrackedConn{Conn: conn, parent: l}
+	tracked := &ownerRuleTrackedConn{UnixConn: conn.(*net.UnixConn), parent: l}
 	l.workers.Add(1)
 	l.mu.Lock()
 	l.active[tracked] = struct{}{}
@@ -50,7 +50,7 @@ func (l *ownerRuleTrackedListener) Accept() (net.Conn, error) {
 }
 
 func (c *ownerRuleTrackedConn) Close() error {
-	err := c.Conn.Close()
+	err := c.UnixConn.Close()
 	c.once.Do(func() {
 		c.parent.mu.Lock()
 		delete(c.parent.active, c)
@@ -64,7 +64,7 @@ func (l *ownerRuleTrackedListener) closeUnderlyingAccepted() {
 	l.mu.Lock()
 	owned := make([]net.Conn, 0, len(l.active))
 	for c := range l.active {
-		owned = append(owned, c.Conn)
+		owned = append(owned, c.UnixConn)
 	}
 	l.mu.Unlock()
 	for _, conn := range owned {

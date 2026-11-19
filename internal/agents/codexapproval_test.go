@@ -51,6 +51,10 @@ func TestCodexAppServerFixture(t *testing.T) {
 		}
 		response := func(v any) { send(map[string]any{"id": m.ID, "result": v}) }
 		note := func(method string, p any) { send(map[string]any{"method": method, "params": p}) }
+		wantApprovalPolicy := "on-request"
+		if os.Getenv("COMMANDEM_TEST_EXPECT_UNTRUSTED") == "1" || os.Getenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS") == "1" {
+			wantApprovalPolicy = "untrusted"
+		}
 		switch m.Method {
 		case "initialize":
 			var p struct {
@@ -67,20 +71,21 @@ func TestCodexAppServerFixture(t *testing.T) {
 		case "thread/start", "thread/resume":
 			var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer, ThreadID string }
 			_ = json.Unmarshal(m.Params, &p)
-			wantPolicy, wantSandbox := "on-request", "workspace-write"
+			wantSandbox := "workspace-write"
 			if os.Getenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS") == "1" {
-				wantPolicy, wantSandbox = "untrusted", "danger-full-access"
+				wantSandbox = "danger-full-access"
 			}
-			if p.ApprovalPolicy != wantPolicy || p.Sandbox != wantSandbox || p.ApprovalsReviewer != "user" {
+			if p.ApprovalPolicy != wantApprovalPolicy || p.Sandbox != wantSandbox || p.ApprovalsReviewer != "user" {
 				os.Exit(3)
 			}
 			response(map[string]any{"thread": map[string]string{"id": "owned-thread"}})
 		case "turn/start":
 			var p struct {
-				Effort        string
-				Summary       string
-				ThreadID      string
-				SandboxPolicy struct {
+				ApprovalPolicy string
+				Effort         string
+				Summary        string
+				ThreadID       string
+				SandboxPolicy  struct {
 					Type                string
 					NetworkAccess       bool
 					ExcludeSlashTmp     bool
@@ -97,7 +102,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 			if p.SandboxPolicy.Type == "workspaceWrite" && !(p.SandboxPolicy.ExcludeSlashTmp && p.SandboxPolicy.ExcludeTmpdirEnvVar) {
 				os.Exit(10)
 			}
-			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != wantPolicy || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
+			if p.ApprovalPolicy != wantApprovalPolicy || p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != wantPolicy || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
 				os.Exit(4)
 			}
 			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
@@ -814,6 +819,7 @@ func TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals(t *testing.T
 // declined under Full and Guarded alike, with no card.
 func TestCodexApprovalDeniesShellWrappedCommandUnderFull(t *testing.T) {
 	codexApprovalFixture(t)
+	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 	if err := os.MkdirAll(os.Getenv("COMMANDEM_HOME"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -885,6 +891,7 @@ func TestCodexDenyCandidatesUnwrapsShells(t *testing.T) {
 // requests, unchanged.
 func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
 	codexApprovalFixture(t)
+	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 	if err := os.MkdirAll(os.Getenv("COMMANDEM_HOME"), 0o700); err != nil {
 		t.Fatal(err)
 	}
