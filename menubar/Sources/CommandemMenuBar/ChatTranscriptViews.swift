@@ -758,7 +758,8 @@ struct ChatMessageRow: View, Equatable {
                             design: ChatAppearancePrefs.design(fontDesignName),
                             onToggle: { actions.toggleTool(message.id) },
                             onReply: { actions.copyToComposer(noteCard.replyDraft) },
-                            onOpenTab: actions.openSenderTab)
+                            onOpenTab: actions.openSenderTab,
+                            onOpenPath: actions.openFile)
                     } else if isSystem {
                         Text(shown)
                             .textSelection(.enabled)

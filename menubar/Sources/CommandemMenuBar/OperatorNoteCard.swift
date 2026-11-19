@@ -28,8 +28,15 @@ struct OperatorNoteCard: Equatable {
     /// True for the exact `[operator from the owner]` header: the human owner
     /// sent it. Never combined with a role, reply hint or lane address.
     var fromOwner: Bool = false
+    /// True for a bare `[operator]` header carried by automatic provenance: a system notice from
+    /// Commandem itself (a rename notice, for one), not a lane's or the owner's note.
+    var isSystem: Bool = false
 
     static let ownerLabel = "the owner"
+    static let systemLabel = "Commandem"
+    /// The fixed lane-rules path named-lane deliveries append (NamedAnnounceWatch.composed).
+    static let laneRulesPath = "~/Library/Application Support/commandem/orchestration/lane-rules.md"
+    private static let systemStem = "[operator] "
 
     private static let headerStem = "[operator from "
     private static let optionsStem = "\n\nSuggested replies: "
@@ -97,6 +104,28 @@ struct OperatorNoteCard: Equatable {
                                 laneInstructions: lane, roleID: roleID, fromOwner: isOwner)
     }
 
+    /// The card for a note whose PROVENANCE is already `.operatorNote` (the caller checked
+    /// `ChatAutomaticReason`, never the text): a headed note parses strictly; a bare `[operator]`
+    /// header is a system notice from Commandem. Never call this on text without that provenance:
+    /// an owner who types "[operator] ..." must stay a plain message.
+    static func parseMarked(_ fullBody: String) -> OperatorNoteCard? {
+        parse(fullBody) ?? parseSystem(fullBody)
+    }
+
+    private static func parseSystem(_ fullBody: String) -> OperatorNoteCard? {
+        guard fullBody.hasPrefix(systemStem) else { return nil }
+        var rest = String(fullBody.dropFirst(systemStem.count))
+        var lane: String?
+        if let r = rest.range(of: laneStem, options: .backwards), !rest[r.upperBound...].contains("\n") {
+            lane = String(rest[r.upperBound...])
+            rest = String(rest[..<r.lowerBound])
+        }
+        guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return OperatorNoteCard(senderLabel: systemLabel, laneAddress: nil, message: rest,
+                                suggestedReplies: [], replyCommand: nil,
+                                laneInstructions: lane, isSystem: true)
+    }
+
     /// The card for a stored message, or nil (display decision shared by the
     /// document renderer and the SwiftUI row so they cannot disagree).
     static func card(for m: CommandemChat.ChatMessage) -> OperatorNoteCard? {
@@ -104,7 +133,7 @@ struct OperatorNoteCard: Equatable {
         let p = ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                                                  historical: m.historical, text: m.text)
         guard p.reason == .operatorNote else { return nil }
-        return parse(p.body)
+        return parseMarked(p.body)
     }
 
     private static func validLabel(_ s: String) -> Bool {
@@ -230,13 +259,14 @@ extension TranscriptDoc {
         var titleAttrs: [NSAttributedString.Key: Any] = [
             .font: small, .foregroundColor: NSColor.labelColor, .paragraphStyle: headPara]
         if sender.isOwner { titleAttrs[.foregroundColor] = NSColor.controlAccentColor }
+        if sender.isSystem { titleAttrs[.foregroundColor] = NSColor.secondaryLabelColor }
         if sender.tab != nil {
             titleAttrs[.link] = linkURL(action: "notetab", message: m.id)
             titleAttrs[.foregroundColor] = NSColor.linkColor
         }
         out.append(NSAttributedString(string: "  " + sender.title, attributes: titleAttrs))
         out.append(NSAttributedString(
-            string: (sender.isOwner ? "  you \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
+            string: (sender.isOwner ? "  you \u{00B7} " : sender.isSystem ? "  system \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
             attributes: [.font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
                          .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: headPara]))
 
@@ -273,6 +303,10 @@ extension TranscriptDoc {
             out.append(link("Show full message"))
         } else if expanded, ChatMessageRow.shouldFold(card.message) {
             out.append(link("Fold"))
+        }
+        if card.isSystem, let path = card.laneInstructions {
+            out.append(laneInstructionsLine(path, font: NSFont.systemFont(ofSize: 10), ink: .secondaryLabelColor,
+                                            linkInk: .linkColor, para: para(before: 2)))
         }
         if let cmd = card.replyCommand {
             out.append(NSAttributedString(string: "Reply", attributes: [
@@ -317,6 +351,8 @@ struct OperatorNoteCardView: View {
     let onToggle: () -> Void
     let onReply: () -> Void
     var onOpenTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
+    /// Opens an absolute file path (the system notice's lane-rules link); the row passes its file opener.
+    var onOpenPath: ((String) -> Void)? = nil
 
     var body: some View {
         let folded = ChatMessageRow.shouldFold(card.message) && !expanded
@@ -334,13 +370,25 @@ struct OperatorNoteCardView: View {
                 } else {
                     Text(sender.title).font(.system(size: max(bodySize - 2, 10), weight: .semibold))
                 }
-                Text((sender.isOwner ? "you \u{00B7} " : "note \u{00B7} ") + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
+                Text((sender.isOwner ? "you \u{00B7} " : sender.isSystem ? "system \u{00B7} " : "note \u{00B7} ") + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
                     .font(.system(size: max(bodySize - 3, 9))).foregroundStyle(.tertiary)
             }
             Text(shown).font(.system(size: bodySize, design: design)).textSelection(.enabled)
             if !card.suggestedReplies.isEmpty {
                 Text("Suggested replies: " + card.suggestedReplies.joined(separator: "  \u{00B7}  "))
                     .font(.system(size: bodySize, design: design).italic()).foregroundStyle(.secondary)
+            }
+            if card.isSystem, let path = card.laneInstructions {
+                HStack(spacing: 0) {
+                    Text("Lane instructions: ").foregroundStyle(.secondary)
+                    if path == OperatorNoteCard.laneRulesPath {
+                        Button(path) { onOpenPath?((path as NSString).expandingTildeInPath) }
+                            .buttonStyle(.link)
+                    } else {
+                        Text(path).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 10))
             }
             HStack(spacing: 6) {
                 if ChatMessageRow.shouldFold(card.message) {
@@ -360,6 +408,6 @@ struct OperatorNoteCardView: View {
             }
         }
         .padding(EdgeInsets(top: Space.sm, leading: Space.md, bottom: Space.sm, trailing: Space.md))
-        .background((sender.isOwner ? Color.accentColor : Color.orange).opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        .background((sender.isOwner ? Color.accentColor : sender.isSystem ? Color.secondary : Color.orange).opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
     }
 }
