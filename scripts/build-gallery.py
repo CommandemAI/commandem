@@ -47,6 +47,7 @@ import json
 import os
 import pathlib
 import re
+import sys
 import tomllib
 from site_content import clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS
 from site_styles import version_stylesheets, version_scripts
@@ -391,6 +392,24 @@ if plug_dir.is_dir():
             continue
         artifacts.append(parse_plugin(f))
 
+# Official first-party plugins come from the Go source of truth
+# (internal/recipehub/official.go) via `commandem plugins official --json`,
+# written to dist/official-plugins.json by `make recipes-index`. Never
+# duplicated here: a missing file is a build error, not an empty section.
+_official_path = root / "dist" / "official-plugins.json"
+if not _official_path.is_file():
+    sys.exit("build-gallery: dist/official-plugins.json missing; run `make recipes-index` first")
+for o in json.loads(_official_path.read_text())["official"]:
+    artifacts.append({
+        "kind": "plugin", "name": o["slug"], "title": o["title"], "version": o["version"],
+        "description": o["description"], "source": "official", "official": True,
+        "install": "commandem plugins install " + o["slug"],
+        "tags": derive_tags(o["slug"] + " " + o["description"]),
+        "commit": o["commit"], "archive_url": o["archive_url"], "archive_sha256": o["archive_sha256"],
+        "capabilities": {"network": False, "read_project": True, "write_project": True},
+        "body": "",
+    })
+
 skill_dir = root / "internal" / "skill" / "builtin"
 if skill_dir.is_dir():
     for d in sorted(skill_dir.iterdir()):
@@ -433,7 +452,7 @@ def section_for(a):
 # dropped straight into 38 cards. Keep this list short; it duplicates into
 # its normal section too (featured is additive, never a filter).
 FEATURED = {
-    ("recipe", "site-landing"), ("recipe", "review-diff"),
+    ("plugin", "watermark-remover"), ("recipe", "site-landing"), ("recipe", "review-diff"),
     ("plugin", "commandem-deploy"), ("skill", "commandem-fleet"),
 }
 

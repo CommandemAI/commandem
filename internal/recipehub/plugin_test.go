@@ -2,6 +2,7 @@ package recipehub
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"reflect"
@@ -204,7 +205,8 @@ func TestPluginHandlerLoop(t *testing.T) {
 	}
 
 	// Catalog empty pre-approval; queue admin-gated; install 404.
-	if rec := do(h, "GET", "/v1/plugins", "", nil); !strings.Contains(rec.Body.String(), `"count":0`) {
+	// Official first-party entries are always listed; only they are present.
+	if rec := do(h, "GET", "/v1/plugins", "", nil); !strings.Contains(rec.Body.String(), fmt.Sprintf(`"count":%d`, len(OfficialPlugins))) || strings.Contains(rec.Body.String(), `"greet"`) {
 		t.Errorf("pending plugin leaked into catalog: %s", rec.Body)
 	}
 	if do(h, "GET", "/v1/plugins-queue", "", nil).Code != http.StatusUnauthorized {
@@ -218,7 +220,7 @@ func TestPluginHandlerLoop(t *testing.T) {
 	if rec := do(h, "POST", "/v1/plugins/greet/moderate", "admin-secret", []byte(`{"version":"1.0.0","approve":true}`)); rec.Code != http.StatusOK {
 		t.Fatalf("moderate = %d: %s", rec.Code, rec.Body)
 	}
-	if rec := do(h, "GET", "/v1/plugins", "", nil); !strings.Contains(rec.Body.String(), `"count":1`) {
+	if rec := do(h, "GET", "/v1/plugins", "", nil); !strings.Contains(rec.Body.String(), fmt.Sprintf(`"count":%d`, len(OfficialPlugins)+1)) || !strings.Contains(rec.Body.String(), `"greet"`) {
 		t.Errorf("approved plugin missing from catalog: %s", rec.Body)
 	}
 	rec = do(h, "GET", "/v1/plugins/greet/install", "", nil)
@@ -402,5 +404,45 @@ func TestPluginCatalogFeaturedField(t *testing.T) {
 	rec = do(h, "GET", "/v1/plugins", "", nil)
 	if !strings.Contains(rec.Body.String(), `"featured":["alpha"]`) {
 		t.Errorf("want featured [alpha], got %s", rec.Body)
+	}
+}
+
+// An empty registry still lists the official first-party plugins (marked
+// official, additive), and a featured.json naming one resolves to that row.
+func TestPluginCatalogListsOfficialOnEmptyRegistry(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	h := Handler(s, "admin-secret", 100, false, nil)
+	if err := os.WriteFile(dir+"/featured.json", []byte(`["watermark-remover","ghost"]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(h, "GET", "/v1/plugins", "", nil)
+	var res struct {
+		Plugins []struct {
+			Slug     string         `json:"slug"`
+			Version  string         `json:"version"`
+			Official bool           `json:"official"`
+			Manifest PluginManifest `json:"manifest"`
+		} `json:"plugins"`
+		Count    int      `json:"count"`
+		Featured []string `json:"featured"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Count != len(OfficialPlugins) || len(res.Plugins) != res.Count {
+		t.Fatalf("count = %d plugins = %d, want %d official: %s", res.Count, len(res.Plugins), len(OfficialPlugins), rec.Body)
+	}
+	p := res.Plugins[0]
+	if p.Slug != "watermark-remover" || !p.Official || p.Version == "" || p.Manifest.Name != "watermark-remover" {
+		t.Errorf("official row wrong: %+v", p)
+	}
+	if len(res.Featured) != 1 || res.Featured[0] != "watermark-remover" {
+		t.Errorf("featured = %v, want [watermark-remover] (ghost dropped)", res.Featured)
+	}
+	// A query that does not match filters it out like any other row.
+	rec = do(h, "GET", "/v1/plugins?q=zzzz-no-match", "", nil)
+	if !strings.Contains(rec.Body.String(), `"count":0`) {
+		t.Errorf("q filter should drop the official row: %s", rec.Body)
 	}
 }
