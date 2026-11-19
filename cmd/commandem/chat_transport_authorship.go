@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -24,11 +25,20 @@ import (
 //     proxy reads it. The proxy decodes a turn with encoding/json, which
 //     matches a key case-insensitively and lets the last duplicate win, so
 //     every spelling it would accept is removed, not only the exact key;
+//
 //   - an acknowledgement line (type privacy_ack) is dropped. It is the
 //     owner's answer in the app; an attached client must not be able to
 //     acknowledge text it sent itself. The gate refuses it as well
 //     (privacygate.Acknowledge needs the owner's stdio seam); dropping it here
 //     keeps the line from ever reaching the proxy.
+//
+//   - an approval decision line (any member whose key folds to confirm_id,
+//     which is how the proxy recognizes an Allow, a Deny, a scoped grant or
+//     an MCP form answer) is dropped and the refusal is logged. Ruling
+//     (m-5bbca894): a decision is accepted only on the proxy's own stdin; an
+//     attached client, the first one, a successor after owner death or even
+//     the live owner, has no proof of being the person at the card. The
+//     card stays pending and fails closed on its own timeout.
 //
 // Nothing else is changed: text, images, ids and other control lines pass
 // through, and a line with no declaration is forwarded byte for byte.
@@ -70,6 +80,10 @@ func nonStdioAuthorship(input io.Reader) io.ReadCloser {
 // filterNonStdioLine is the per-line filter. keep=false drops the line.
 func filterNonStdioLine(line []byte) (out []byte, keep bool) {
 	if isAcknowledgementLine(line) {
+		return nil, false
+	}
+	if isDecisionLine(line) {
+		fmt.Fprintln(os.Stderr, "commandem: chat transport refused an approval decision forwarded over the attach path; decisions are accepted only on the proxy's own stdin (the card stays pending)")
 		return nil, false
 	}
 	return downgradeAuthorshipLine(line), true
@@ -114,6 +128,24 @@ func isAcknowledgementLine(line []byte) bool {
 	for i, key := range keys {
 		var kind string
 		if strings.EqualFold(key, "type") && json.Unmarshal(values[i], &kind) == nil && kind == "privacy_ack" {
+			return true
+		}
+	}
+	return false
+}
+
+// isDecisionLine reports a line the proxy could read as an approval decision:
+// any member whose key folds to "confirm_id" (the proxy decodes with
+// encoding/json, which matches case-insensitively). Strictest wins. A line
+// that is not one JSON object is not a decision to the proxy either (its
+// decoder fails), so it is left to the normal path.
+func isDecisionLine(line []byte) bool {
+	keys, _, ok := rawObject(line)
+	if !ok {
+		return false
+	}
+	for _, key := range keys {
+		if strings.EqualFold(key, "confirm_id") {
 			return true
 		}
 	}
