@@ -122,6 +122,33 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertTrue(content.PUBLIC_SITE_TOKENS["__RELEASES_ATOM_URL__"].endswith("/releases.atom"))
         self.assertNotIn("<form", html)
 
+    def test_launch_switch_both_states(self):
+        html = (self.ROOT / "gallery/index.html").read_text()
+        pre = content.apply_launch_state(html, live=False)
+        self.assertIn("Public beta coming November 26", pre)
+        self.assertIn("Join the Discord", pre)
+        self.assertIn("https://commandem.ai/discord", pre)
+        self.assertIn("Follow @CommandemAI on X", pre)
+        for tok in content.PUBLIC_SITE_TOKENS:
+            self.assertNotIn(tok, pre)
+        for label in ("Download for Mac", "Release feed", "Watch releases", "Join the discussion"):
+            self.assertNotIn(label, pre)
+        self.assertNotIn("<!--LAUNCH", pre)
+        live = content.apply_launch_state(html, live=True)
+        for token in content.PUBLIC_SITE_TOKENS:
+            self.assertIn(token, live)
+        self.assertIn("Download for Mac (Apple silicon)", live)
+        self.assertNotIn("Public beta coming", live)
+        self.assertNotIn("<!--LAUNCH", live)
+
+    def test_prelaunch_pages_never_link_into_the_repo(self):
+        self.assertIs(content.PUBLIC_RELEASE_LIVE, False)
+        for name in content.pages(self.ROOT):
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text())
+            for tok in content.PUBLIC_SITE_TOKENS:
+                self.assertNotIn(tok, html, name)
+            self.assertNotIn("github.com/CommandemAI/commandem", html, name)
+
     def test_headers_pin_hsts_six_months_without_preload(self):
         text = (self.ROOT / "gallery/_headers").read_text()
         self.assertIn("Strict-Transport-Security: max-age=15552000; includeSubDomains\n", text)
