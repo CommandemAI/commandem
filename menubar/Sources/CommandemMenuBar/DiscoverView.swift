@@ -38,15 +38,29 @@ struct DiscoverView: View {
     @State private var loading = false
     @State private var status = ""
     @State private var installing: String?
-    @State private var confirmInstall: DiscoverRecipe?
     @State private var reviewPlugin: DiscoverPlugin?
-    @State private var officialTarget: OfficialTarget?
+    @State private var reviewSlug: ReviewSlug?
+    struct ReviewSlug: Identifiable { let slug: String; var id: String { slug } }
     struct OfficialTarget: Identifiable { let slug: String; let project: String?; var id: String { slug + (project ?? "") } }
     @State private var skillResults: [DiscoverSkill] = []
-    @State private var confirmSkill: DiscoverSkill?
     @State private var mcpResults: [DiscoverMCP] = []
-    @State private var mcpAdd: MCPAddTarget?
+    // Every install passes through the Will install pane: this is the one
+    // request the pane shows, and the only thing its button acts on.
+    @State private var willInstall: WillInstallRequest?
     @State private var mcpTokenInput = ""
+    @State private var mcpProjectChoice = ""
+
+    struct WillInstallRequest: Identifiable {
+        enum Action {
+            case recipe(DiscoverRecipe)
+            case skill(DiscoverSkill)
+            case mcp(DiscoverMCP, project: String?)
+            case official(OfficialTarget)
+        }
+        let id = UUID()
+        let action: Action
+        let preview: InstallPreview
+    }
 
     // LocalRecipe mirrors `commandem recipe ls --json` (builtin + your recipes).
     struct LocalRecipe: Decodable, Identifiable {
@@ -72,20 +86,19 @@ struct DiscoverView: View {
         let needsToken: Bool
         let tokenHint: String?
         let docsURL: String?
+        let command: [String]?
+        let url: String?
+        let envVars: [String]?
         var id: String { name }
         enum CodingKeys: String, CodingKey {
-            case name, title, description, category, remote
+            case name, title, description, category, remote, command, url
+            case envVars = "env_vars"
             case needsToken = "needs_token"
             case tokenHint = "token_hint"
             case docsURL = "docs_url"
         }
     }
     private struct MCPCatalogResult: Decodable { let servers: [DiscoverMCP] }
-    struct MCPAddTarget: Identifiable {
-        let server: DiscoverMCP
-        let project: String
-        var id: String { server.name + "|" + project }
-    }
 
     struct DiscoverRecipe: Decodable, Identifiable {
         let slug: String
@@ -97,6 +110,7 @@ struct DiscoverView: View {
             let description: String?
             let tags: [String]?
             let category: String?
+            let template: String?
         }
     }
     private struct SearchResult: Decodable { let recipes: [DiscoverRecipe]; let count: Int }
@@ -116,6 +130,7 @@ struct DiscoverView: View {
     struct PluginManifest: Decodable {
         let description: String?
         let interpreter: String?
+        let mcp_tool: Bool?
         let capabilities: PluginCaps?
     }
     struct PluginCaps: Decodable {
@@ -139,6 +154,8 @@ struct DiscoverView: View {
         let downloads: Int
         let submitter: String?
         let verdict: SkillVerdict?
+        let skill_md: String?
+        let eval: String?
         var id: String { slug }
         struct SkillVerdict: Decodable {
             let model: String?
@@ -165,6 +182,17 @@ struct DiscoverView: View {
             }
             .padding()
             Divider()
+            if let notice = model.installLinkNotice {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Dismiss") { model.installLinkNotice = nil }.controlSize(.small)
+                }
+                .padding(Space.sm)
+                .background(Color.orange.opacity(0.12))
+                Divider()
+            }
             if kind == .library {
                 libraryContent
             } else if kind == .mcp {
@@ -177,7 +205,11 @@ struct DiscoverView: View {
                maxWidth: inPane ? .infinity : nil,
                minHeight: inPane ? nil : 460, idealHeight: inPane ? nil : 580,
                maxHeight: inPane ? .infinity : nil)
-        .task { await loadForCurrentKind() }
+        .task {
+            await loadForCurrentKind()
+            await consumeInstallLink()
+        }
+        .onChange(of: model.pendingInstallLink) { _ in Task { await consumeInstallLink() } }
         .onAppear {
             if let preview = previewPlugins { kind = .plugins; pluginResults = preview }
             paneGeneration = paneHost?.claimMount()
@@ -191,66 +223,19 @@ struct DiscoverView: View {
         }
         .onDisappear { paneHost?.reset(generation: paneGeneration) }
         .onChange(of: kind) { _ in Task { await loadForCurrentKind() } }
-        .confirmationDialog(
-            confirmInstall.map { "Install \($0.slug)?" } ?? "",
-            isPresented: Binding(get: { confirmInstall != nil },
-                                 set: { if !$0 { confirmInstall = nil } }),
-            titleVisibility: .visible) {
-            Button("Install") { if let r = confirmInstall { Task { await install(r) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("A recipe is a prompt that will drive your coding agent when you run it. Install it into your library?")
-        }
-        .confirmationDialog(
-            officialDialogTitle,
-            isPresented: Binding(get: { officialTarget != nil },
-                                 set: { if !$0 { officialTarget = nil } }),
-            titleVisibility: .visible) {
-            Button("Install") { if let t = officialTarget { Task { await installOfficial(t) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This downloads a pinned, checksum-verified bundle that runs local scripts on files agents write. It starts in Check mode, which reports findings and never edits files.")
-        }
-        .confirmationDialog(
-            confirmSkill.map { "Install \($0.slug)?" } ?? "",
-            isPresented: Binding(get: { confirmSkill != nil },
-                                 set: { if !$0 { confirmSkill = nil } }),
-            titleVisibility: .visible) {
-            Button("Install") { if let sk = confirmSkill { Task { await installSkill(sk) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("A skill is instructions your agent loads in every session on this machine (~/.claude/skills). Install it?")
-        }
         .sheet(item: $reviewPlugin) { p in
             PluginReviewSheet(commandemPath: commandemPath, model: model,
                               registry: effectiveRegistry, slug: p.slug) {
                 Task { await search() } // refresh downloads after an install
             }
         }
-        .sheet(item: $mcpAdd) { t in
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Add \(t.server.title) to \(t.project)").font(.headline)
-                Text("This server needs a token.").font(.caption).foregroundStyle(.secondary)
-                if let hint = t.server.tokenHint, !hint.isEmpty {
-                    Text(hint).font(.caption2).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                SecureField("Token", text: $mcpTokenInput)
-                    .textFieldStyle(.roundedBorder).frame(minWidth: 360)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { mcpAdd = nil }
-                    Button("Add") {
-                        let srv = t.server, proj = t.project, tok = mcpTokenInput
-                        mcpAdd = nil
-                        Task { await doAddMCP(srv, project: proj, token: tok) }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(mcpTokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+        .sheet(item: $reviewSlug) { r in
+            PluginReviewSheet(commandemPath: commandemPath, model: model,
+                              registry: effectiveRegistry, slug: r.slug) {
+                Task { await search() }
             }
-            .padding(20).frame(width: 460)
         }
+        .sheet(item: $willInstall) { req in willInstallSheet(req) }
     }
 
     private var content: some View {
@@ -479,12 +464,6 @@ struct DiscoverView: View {
                        in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
-    private var officialDialogTitle: String {
-        guard let t = officialTarget else { return "" }
-        if let project = t.project { return "Install \(t.slug) and turn it on for \(project)?" }
-        return "Install \(t.slug)?"
-    }
-
     /// Featured plugins first (curated order), then the rest.
     @ViewBuilder private var pluginSections: some View {
         let featured = pluginResults.filter { $0.featured == true }
@@ -512,11 +491,11 @@ struct DiscoverView: View {
             Menu(p.installed == true ? "Enable for…" : "Install & enable…") {
                 if !model.projects.isEmpty {
                     ForEach(model.projects.prefix(40), id: \.name) { proj in
-                        Button(proj.name) { officialTarget = OfficialTarget(slug: p.slug, project: proj.name) }
+                        Button(proj.name) { Task { await presentOfficial(OfficialTarget(slug: p.slug, project: proj.name)) } }
                     }
                     Divider()
                 }
-                Button("Install only") { officialTarget = OfficialTarget(slug: p.slug, project: nil) }
+                Button("Install only") { Task { await presentOfficial(OfficialTarget(slug: p.slug, project: nil)) } }
             }
             .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
         }
@@ -527,7 +506,7 @@ struct DiscoverView: View {
         defer { installing = nil }
         var args = ["plugins", "install", t.slug]
         if let project = t.project { args.append(project) }
-        // --app-confirmed: the dialog above is this app's own confirmation.
+        // --app-confirmed: the Will install pane is this app's own confirmation.
         args += ["--yes", "--app-confirmed", "--registry", effectiveRegistry]
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)
         if r.ok {
@@ -590,7 +569,7 @@ struct DiscoverView: View {
             if installing == sk.slug {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Install") { confirmSkill = sk }
+                Button("Install") { presentSkill(sk) }
                     .controlSize(.small)
             }
         }
@@ -640,7 +619,7 @@ struct DiscoverView: View {
             if installing == r.slug {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Install") { confirmInstall = r }
+                Button("Install") { presentRecipe(r) }
                     .controlSize(.small)
             }
         }
@@ -721,8 +700,7 @@ struct DiscoverView: View {
                 Menu("Add to…") {
                     ForEach(model.projects.prefix(40), id: \.name) { p in
                         Button(p.name) {
-                            if s.needsToken { mcpAdd = MCPAddTarget(server: s, project: p.name); mcpTokenInput = "" }
-                            else { Task { await doAddMCP(s, project: p.name, token: "") } }
+                            presentMCP(s, project: p.name)
                         }
                     }
                 }
@@ -741,6 +719,185 @@ struct DiscoverView: View {
         }
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)
         model.flash(r.ok ? "Added \(s.title) to \(project)." : firstLine(r.combined))
+    }
+
+    // MARK: - Will install
+
+    func presentRecipe(_ r: DiscoverRecipe) {
+        let prompt = r.recipe.template ?? "(The registry did not return the prompt text. Cancel and use `commandem recipe install \(r.slug)` to read it first.)"
+        willInstall = WillInstallRequest(
+            action: .recipe(r),
+            preview: .recipe(slug: r.slug, description: r.recipe.description, prompt: prompt))
+    }
+
+    func presentSkill(_ sk: DiscoverSkill) {
+        willInstall = WillInstallRequest(
+            action: .skill(sk),
+            preview: .skill(slug: sk.slug, description: sk.description,
+                            skillMD: sk.skill_md ?? "(The registry did not return SKILL.md.)", eval: sk.eval))
+    }
+
+    func presentMCP(_ s: DiscoverMCP, project: String?) {
+        mcpTokenInput = ""
+        mcpProjectChoice = project ?? ""
+        willInstall = WillInstallRequest(
+            action: .mcp(s, project: project),
+            preview: .mcp(slug: s.name, title: s.title, description: s.description, remote: s.remote,
+                          command: s.command, url: s.url, envVars: s.envVars ?? [],
+                          needsToken: s.needsToken, project: project))
+    }
+
+    private struct OfficialShow: Decodable {
+        let plugin: DiscoverPlugin
+        let commit: String?
+        let archive_sha256: String?
+    }
+
+    func presentOfficial(_ t: OfficialTarget) async {
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                            InstallLinkLookup.pluginArgs(slug: t.slug, registry: effectiveRegistry))
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let d = try? JSONDecoder().decode(OfficialShow.self, from: data),
+              let sha = d.archive_sha256 else {
+            model.flash("Couldn't load \(t.slug): \(firstLine(r.combined))")
+            return
+        }
+        var caps = Self.capabilityLines(d.plugin.manifest.capabilities)
+        if let project = t.project {
+            caps.append("Turned on for \(project) in Check mode (reports findings, never edits files).")
+        }
+        willInstall = WillInstallRequest(
+            action: .official(t),
+            preview: .plugin(slug: t.slug, version: d.plugin.version,
+                             sha256: "archive " + sha + (d.commit.map { "\nupstream commit " + $0 } ?? ""),
+                             description: d.plugin.manifest.description, capabilities: caps,
+                             official: true, mcpTool: nil))
+    }
+
+    /// One line per capability, labeled enforced or declared, as the CLI's box.
+    static func capabilityLines(_ c: PluginCaps?) -> [String] {
+        let declared = "(declared, not enforced)"
+        return [
+            "network: " + (c?.network == true ? "YES (allowed, not confined)" : "no (ENFORCED: runs network-denied)"),
+            "read project: " + (c?.read_project == true ? "YES " : "no ") + declared,
+            "write project: " + (c?.write_project == true ? "YES " : "no ") + declared,
+            "read support: " + (c?.read_support == true ? "YES " : "no ") + declared,
+            "write support: " + (c?.write_support == true ? "YES " : "no ") + declared,
+            "read home: " + (c?.read_home == true ? "YES " : "no ") + declared,
+            "write home: " + (c?.write_home == true ? "YES " : "no ") + declared,
+            "exec: " + ((c?.exec ?? []).isEmpty ? "none " : (c?.exec ?? []).joined(separator: ", ") + " ") + declared,
+            "env: " + ((c?.env ?? []).isEmpty ? "basics only" : (c?.env ?? []).joined(separator: ", ")) + " (ENFORCED allowlist)",
+        ]
+    }
+
+    @ViewBuilder private func willInstallSheet(_ req: WillInstallRequest) -> some View {
+        let mcp: (server: DiscoverMCP, project: String?)? = {
+            if case .mcp(let s, let p) = req.action { return (s, p) }
+            return nil
+        }()
+        let needsProject = mcp != nil && mcp?.project == nil
+        let needsToken = mcp?.server.needsToken == true
+        WillInstallPane(
+            preview: req.preview,
+            canInstall: (!needsProject || !mcpProjectChoice.isEmpty)
+                && (!needsToken || !mcpTokenInput.trimmingCharacters(in: .whitespaces).isEmpty),
+            onInstall: {
+                willInstall = nil
+                switch req.action {
+                case .recipe(let r): Task { await install(r) }
+                case .skill(let sk): Task { await installSkill(sk) }
+                case .official(let t): Task { await installOfficial(t) }
+                case .mcp(let srv, let project):
+                    let proj = project ?? mcpProjectChoice, tok = mcpTokenInput
+                    Task { await doAddMCP(srv, project: proj, token: tok) }
+                }
+            },
+            onCancel: { willInstall = nil }
+        ) {
+            if let mcp {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    if needsProject {
+                        Picker("Add to project", selection: $mcpProjectChoice) {
+                            Text("Choose a project").tag("")
+                            ForEach(model.projects.prefix(40), id: \.name) { Text($0.name).tag($0.name) }
+                        }
+                    }
+                    if mcp.server.needsToken {
+                        if let hint = mcp.server.tokenHint, !hint.isEmpty {
+                            Text(hint).font(.caption2).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        SecureField("Token", text: $mcpTokenInput).textFieldStyle(.roundedBorder)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Install links (commandem://install?...)
+
+    /// Resolve a pending link with READ-ONLY lookups, then show the Will install
+    /// pane. Nothing here installs; the pane's button does.
+    private func consumeInstallLink() async {
+        guard previewPlugins == nil, let link = model.pendingInstallLink else { return }
+        model.pendingInstallLink = nil
+        model.installLinkNotice = nil
+        let missing = { (what: String) in
+            model.installLinkNotice = "Install link: no \(what) named \"\(link.slug)\" was found in \(effectiveRegistry)."
+        }
+        switch link.kind {
+        case .recipe:
+            kind = .recipes
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                                InstallLinkLookup.recipeArgs(slug: link.slug, registry: effectiveRegistry))
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(SearchResult.self, from: data) else {
+                model.installLinkNotice = "Install link: couldn't reach the registry. \(firstLine(r.combined))"
+                return
+            }
+            if let hit = res.recipes.first(where: { $0.slug == link.slug }) { presentRecipe(hit) } else { missing("recipe") }
+        case .skill:
+            kind = .skills
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                                InstallLinkLookup.skillArgs(slug: link.slug, registry: effectiveRegistry))
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(SkillSearchResult.self, from: data) else {
+                model.installLinkNotice = "Install link: couldn't reach the registry. \(firstLine(r.combined))"
+                return
+            }
+            if let hit = res.skills.first(where: { $0.slug == link.slug }) { presentSkill(hit) } else { missing("skill") }
+        case .mcp:
+            kind = .mcp
+            let r = await CommandemExec.capture(commandemPath: commandemPath, InstallLinkLookup.mcpArgs)
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(MCPCatalogResult.self, from: data) else {
+                model.installLinkNotice = "Install link: couldn't load the MCP catalog. \(firstLine(r.combined))"
+                return
+            }
+            mcpResults = res.servers
+            if let hit = res.servers.first(where: { $0.name == link.slug }) {
+                let known = link.project.flatMap { p in model.projects.contains(where: { $0.name == p }) ? p : nil }
+                if link.project != nil && known == nil {
+                    model.installLinkNotice = "Install link: project \"\(link.project ?? "")\" is not registered here. Pick one in the pane."
+                }
+                presentMCP(hit, project: known)
+            } else { missing("MCP preset") }
+        case .plugin:
+            kind = .plugins
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                                InstallLinkLookup.pluginArgs(slug: link.slug, registry: effectiveRegistry))
+            guard r.ok else {
+                model.installLinkNotice = "Install link: couldn't load plugin \"\(link.slug)\". \(firstLine(r.combined))"
+                return
+            }
+            if let data = r.output.data(using: .utf8),
+               let shown = try? JSONDecoder().decode(OfficialShow.self, from: data), shown.archive_sha256 != nil {
+                let known = link.project.flatMap { p in model.projects.contains(where: { $0.name == p }) ? p : nil }
+                await presentOfficial(OfficialTarget(slug: link.slug, project: known))
+            } else {
+                reviewSlug = ReviewSlug(slug: link.slug)
+            }
+        }
     }
 
     private func loadLibrary() async {
@@ -885,11 +1042,11 @@ struct PluginReviewSheet: View {
                             }
                         }
                         if let desc = d.manifest.description { Text(desc).font(.callout) }
-                        Text("sha256 \(d.sha256)").font(.caption2.monospaced()).foregroundStyle(.tertiary)
-                            .textSelection(.enabled)
-
-                        Text("Capabilities").font(.headline)
-                        capBox(d.manifest.capabilities)
+                        Text("Will install").font(.headline)
+                        WillInstallSections(preview: .plugin(
+                            slug: d.slug, version: d.version, sha256: d.sha256,
+                            description: nil, capabilities: DiscoverView.capabilityLines(d.manifest.capabilities),
+                            official: false, mcpTool: d.manifest.mcp_tool))
 
                         if let lint = d.lint, !lint.isEmpty {
                             Text("Lint findings").font(.headline)
@@ -966,34 +1123,6 @@ struct PluginReviewSheet: View {
             }
             loading = false
         }
-    }
-
-    @ViewBuilder private func capBox(_ c: DiscoverView.PluginCaps?) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            capRow("network", c?.network == true,
-                   enforced: c?.network == true ? "allowed; not confined" : "ENFORCED: runs network-denied")
-            capRow("read project", c?.read_project == true, enforced: "declared, not enforced")
-            capRow("write project", c?.write_project == true, enforced: "declared, not enforced")
-            capRow("read support", c?.read_support == true, enforced: "declared, not enforced")
-            capRow("write support", c?.write_support == true, enforced: "declared, not enforced")
-            capRow("read home", c?.read_home == true, enforced: "declared, not enforced")
-            capRow("write home", c?.write_home == true, enforced: "declared, not enforced")
-            if let e = c?.exec, !e.isEmpty {
-                Text("exec: \(e.joined(separator: ", "))  (declared, not enforced)")
-                    .font(.caption.monospaced())
-            }
-            Text("env: \((c?.env ?? []).isEmpty ? "basics only" : (c?.env ?? []).joined(separator: ", "))  (ENFORCED allowlist)")
-                .font(.caption.monospaced())
-        }
-        .padding(Space.sm)
-        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
-                       in: RoundedRectangle(cornerRadius: Radius.sm))
-    }
-
-    private func capRow(_ label: String, _ v: Bool, enforced: String) -> some View {
-        Text("\(label): \(v ? "YES" : "no")  (\(enforced))")
-            .font(.caption.monospaced())
-            .foregroundStyle(v ? .primary : .secondary)
     }
 
     private func install(acceptCaps: Bool) async {
