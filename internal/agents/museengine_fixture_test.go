@@ -279,6 +279,7 @@ func TestMuseFixture(t *testing.T) {
 	}
 
 	initialized := false
+	turns := 0
 	var promptText string
 	for m := range inbox {
 		method, _ := m["method"].(string)
@@ -353,6 +354,7 @@ func TestMuseFixture(t *testing.T) {
 			respond(rawID(m), map[string]any{"commandId": p["commandId"], "status": "accepted", "applyOutcome": "applied",
 				"effectiveMode": map[string]any{"mode": approvalMode, "source": "approvalReconfigure", "lastCommandId": p["commandId"]}})
 		case "turn/start":
+			turns++
 			input, _ := p["input"].([]any)
 			if len(input) > 0 {
 				first, _ := input[0].(map[string]any)
@@ -362,15 +364,18 @@ func TestMuseFixture(t *testing.T) {
 			respond(rawID(m), map[string]any{"commandId": p["commandId"], "status": "accepted", "turnId": turnID, "startedNewTurn": true, "disposition": "started"})
 			notify("turn/started", map[string]any{"sessionId": sid, "turnId": turnID, "commandId": p["commandId"], "viewCursor": cursor(), "sourceRange": rng()})
 			turnScenario := scenario
-			if scenario == "two-turn" {
+			if scenario == "two-turn" || scenario == "stop-ack" && turns > 1 {
 				turnScenario = "reply"
+			}
+			if scenario == "stop-no-ack" {
+				turnScenario = "hold"
 			}
 			runMuseScenario(scenarioEnv{
 				name: turnScenario, root: root, project: project, sid: sid, turnID: turnID, mode: approvalMode,
 				notify: notify, serverRequest: serverRequest, respond: respond, respondErr: respondErr, next: next,
 				cursor: cursor, rng: rng, record: record, rawID: rawID,
 			})
-			if scenario != "two-turn" {
+			if scenario != "two-turn" && scenario != "stop-ack" {
 				os.Exit(0)
 			}
 		case "turn/interrupt":
@@ -603,7 +608,7 @@ func runMuseScenario(e scenarioEnv) {
 		finish("failed", "authRequired")
 	case "model-error":
 		finish("failed", "modelError")
-	case "hold":
+	case "hold", "stop-ack":
 		say("synthetic-held", true)
 		for {
 			m, ok := e.next(10 * time.Second)
@@ -613,6 +618,9 @@ func runMuseScenario(e scenarioEnv) {
 			if m["method"] == "turn/interrupt" {
 				e.record(map[string]any{"event": "interrupt-consumed"})
 				e.respond(e.rawID(m), map[string]any{"commandId": "x", "status": "accepted"})
+				if e.name == "stop-ack" {
+					finish("cancelled", "")
+				}
 				return
 			}
 		}
