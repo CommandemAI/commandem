@@ -26,10 +26,10 @@ from urllib.parse import unquote, urlsplit
 # docs/website-media-status.md's prior disclosure of the same defect.
 # November 11: Usage, Launch and Debrief real-data originals are retired from
 # publication. Their local archive bytes stay; source HTML must not reference them.
+# November 19: the project-overview capture is retired too (real fleet names and
+# token totals; no page linked it).
 SCREENSHOTS = (
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
-    "20261105-project-overview.png", "20261105-project-overview.webp",
-
     "01-command-center-current.png", "01-command-center-current.webp",
     "01-overview.png", "01-overview.webp",
     "20-session-graph.png", "20-session-graph.webp",
