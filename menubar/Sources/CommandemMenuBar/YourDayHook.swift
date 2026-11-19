@@ -168,7 +168,18 @@ enum YourDayHook {
         // only the final launch step is the harness's, which exits so
         // YourDayApp can start the next process.
         register("relaunchPlanned") { _, _ in
-            AppUpdateWatch.relaunchForUpdate { ChatTrace.note("RELAUNCH-STEP terminate-called"); NSApp.terminate(nil) }
+            AppUpdateWatch.relaunchForUpdate {
+                ChatTrace.note("RELAUNCH-STEP terminate-called")
+                NSApp.terminate(nil)
+                // Measured 2026-11-19 (RELAUNCH-STEP log): after should-terminate-entered the harness instance stays
+                // alive for minutes under COMMANDEM_LIVE_SNAPSHOT. The real relaunch hands over to a helper that ends
+                // the process, not NSApp.terminate; the stop sequence (chats stopped and journaled) has finished by
+                // here, so ending the process stands in for the helper.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    ChatTrace.note("RELAUNCH-STEP terminate-stalled-exiting")
+                    exit(0)
+                }
+            }
             // With a turn running the app asks the owner to confirm the stop; the harness answers as the owner
             // would (the second button, "Relaunch"), through the alert's own button.
             @MainActor func accept(_ tries: Int) {
