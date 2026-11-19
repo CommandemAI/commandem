@@ -1,2 +1,4 @@
 
 name = "Commandem"
+check_command = "scripts/git-hooks/go-test-capped.sh ./..."
+check_interval_minutes = 1440

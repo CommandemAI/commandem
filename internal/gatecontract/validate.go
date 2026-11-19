@@ -148,6 +148,10 @@ func ValidateContract(c GateContract) ValidationIssues {
 	return out
 }
 
+// controlOnlyBranch matches a shell test that treats a non-empty
+// COMMANDEM_GATE_CONTROL as "this is a control run".
+var controlOnlyBranch = regexp.MustCompile(`-n\s+"?\$\{?COMMANDEM_GATE_CONTROL`)
+
 func validateCheck(path string, c GateCheck, evidenceIDs map[string]struct{}) ValidationIssues {
 	var out ValidationIssues
 	if !validID(c.ID) {
@@ -174,6 +178,9 @@ func validateCheck(path string, c GateCheck, evidenceIDs map[string]struct{}) Va
 	}
 	if c.TimeoutSeconds < 0 || c.TimeoutSeconds > 86400 {
 		out = append(out, issue(path+"/timeout_seconds", "invalid", "must be between 0 and 86400"))
+	}
+	if (c.Kind == CheckCommand || c.Kind == CheckTest) && controlOnlyBranch.MatchString(c.Command) {
+		out = append(out, issue(path+"/command", "ambiguous-control", "COMMANDEM_GATE_CONTROL is set for real execution too (to \"execution\"); branch on a non-empty COMMANDEM_GATE_FIXTURE to detect a control run"))
 	}
 	switch c.Kind {
 	case CheckCommand:
