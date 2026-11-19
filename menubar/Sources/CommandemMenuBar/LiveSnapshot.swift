@@ -1889,7 +1889,7 @@ enum LiveSnapshot {
         var best: NSScrollView?
         func walk(_ v: NSView) {
             if let sv = v as? NSScrollView, let doc = sv.documentView,
-               sv.convert(sv.bounds, to: nil).minX > 150,
+               sv.convert(sv.bounds, to: nil).minX > 40,
                doc.frame.height > (best?.documentView?.frame.height ?? 0) { best = sv }
             v.subviews.forEach(walk)
         }

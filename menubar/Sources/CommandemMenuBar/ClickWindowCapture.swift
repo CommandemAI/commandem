@@ -11,7 +11,7 @@ enum ClickWindowCapture {
     /// Content size in points; the capture reports the pixel size it actually got.
     /// Points scrolled down on the Overview so the activity chart is in frame.
     static var overviewScroll: CGFloat {
-        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 0)
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 305)
     }
     static let windowSize = CGSize(width: 1440, height: 900)
 
@@ -179,9 +179,7 @@ enum ClickWindowCapture {
         let missions = """
         [{"id":"m-h2","title":"Explain a desk checkout","status":"now","done":2,"total":3},
          {"id":"m-h7","title":"Link the Pocket pickup","status":"now","done":2,"total":3},
-         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3},
-         {"id":"m-h8","title":"Print return labels","status":"next","done":0,"total":3},
-         {"id":"m-h9","title":"Sync the loan calendar","status":"next","done":1,"total":3}]
+         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3}]
         """
         func newsRow(_ i: Int, _ t: String, _ h: Double) -> String {
             "{\"id\":\"commit:H:\(i)\",\"kind\":\"commit\",\"project\":\"Harbor Desk\",\"ts\":\"\(D.iso(now.addingTimeInterval(-h * 3600)))\",\"title\":\"\(t)\",\"significance\":\"feature\"}"

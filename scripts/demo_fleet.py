@@ -142,12 +142,8 @@ def harden(root, now, env):
     for task in ("Show the return date", "Avoid collecting borrower identity", "Show availability from API",
                  "Match Pocket terminology"):
         text = re.sub(r'(title = "%s"\n)(?!done)' % re.escape(task), r"\1done = true\n", text, count=1)
-    extra = (("Publish the equipment catalog", "done", ("Review the category names", "Add return-date labels", "Link the desk guide"), (1, 1, 1)),
-             ("Add overdue-loan notices", "done", ("Draft the notice wording", "Keep borrower identity out", "Review quiet hours"), (1, 1, 1)),
-             ("Link the Pocket pickup", "now", ("Show the pickup window", "Match Pocket terminology", "Review unavailable equipment"), (1, 0, 0)),
-             ("Print return labels", "next", ("Choose a label size", "Add the case contents", "Review accessibility"), (0, 0, 0)),
-             ("Sync the loan calendar", "next", ("Read the loan dates", "Show due-soon items", "Review time zones"), (1, 0, 0)),
-             ("Add a bulk-return scanner", "later", ("Sketch the scan flow", "Review shared-device privacy", "Choose a label format"), (0, 0, 0)))
+    # Five Missions in all, so the Plan board and its list both fit in one window.
+    extra = (("Link the Pocket pickup", "now", ("Show the pickup window", "Match Pocket terminology", "Review unavailable equipment"), (1, 0, 0)),)
     for n, (title, status, tasks, done) in enumerate(extra):
         text += f'\n[[mission]]\nid = "{dw.identity("m", "desk-extra", str(n))}"\ntitle = "{title}"\nstatus = "{status}"\ncampaign = "A clear lending counter"\n'
         for i, (task, d) in enumerate(zip(tasks, done)):
