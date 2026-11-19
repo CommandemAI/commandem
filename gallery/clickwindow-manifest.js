@@ -209,3 +209,4 @@ window.COMMANDEM_CLICKWINDOW = {
       ] }
   ]
 };
+// Cache note 2026-11-19: content edits change this file's version hash; a request racing a deploy can pin an old copy under a new hash.
