@@ -17,7 +17,7 @@ Install it with:
 Then run:
     commandem status
 
-Docs: https://github.com/Scarcrux/commandem
+Docs: https://github.com/CommandemAI/commandem
 """
 
 

@@ -318,7 +318,7 @@ go install github.com/Scarcrux/commandem/cmd/commandem@latest
 For local development with version stamping:
 
 ```bash
-git clone https://github.com/Scarcrux/commandem.git
+git clone https://github.com/CommandemAI/commandem.git
 cd commandem
 make install
 make hooks     # optional maintainer hook; can rebuild/install after commits

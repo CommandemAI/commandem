@@ -12,7 +12,7 @@ go install github.com/Scarcrux/commandem/cmd/commandem@latest
 commandem status
 ```
 
-See <https://github.com/Scarcrux/commandem> for the full command surface, the
+See <https://github.com/CommandemAI/commandem> for the full command surface, the
 macOS menu-bar app, and docs.
 
 > `pip install commandem` currently installs only this pointer. A future

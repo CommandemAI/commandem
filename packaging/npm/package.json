@@ -9,13 +9,13 @@
     "command-center",
     "go"
   ],
-  "homepage": "https://github.com/Scarcrux/commandem",
-  "bugs": "https://github.com/Scarcrux/commandem/issues",
+  "homepage": "https://github.com/CommandemAI/commandem",
+  "bugs": "https://github.com/CommandemAI/commandem/issues",
   "license": "MIT",
   "author": "Scarcrux",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Scarcrux/commandem.git",
+    "url": "git+https://github.com/CommandemAI/commandem.git",
     "directory": "packaging/npm"
   },
   "files": [
