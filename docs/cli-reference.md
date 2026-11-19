@@ -1519,7 +1519,7 @@ Stage a new queued run from one failed or killed local AgentRun; preserves its d
 
 ### `commandem review [flags] [<pattern>]`
 
-AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
+AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.
 
 | flag | meaning |
 |---|---|
@@ -1536,6 +1536,7 @@ AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by def
 | `--range` | AI-review a git commit range instead (e.g. main..HEAD). |
 | `--refresh` | With --structured: bypass the per-change cache. |
 | `--role` | Task role (super|worker|research|trivial); overrides complexity demotion. |
+| `--since` | With turn-base: the chat turn's start time (RFC 3339). |
 | `--structured` | Structured change review (intent groups/contracts/migrations/risks as JSON; one project). Free on-device routing unless --model is given; cached per change set. |
 | `--tag` | Restrict to projects with this tag. |
 | `--yes` | Skip the confirmation before --post. |
@@ -2577,19 +2578,23 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 | `--mission` | Optional existing Mission m-id in the selected project. |
 | `--owner` | Project-scoped agent definition slug; not the provider-valued --agent. |
 
-### `commandem setup [agents]`
+### `commandem setup [agents|cli]`
 
-Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
 
 | flag | meaning |
 |---|---|
 | `--agent` | With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse). |
 | `--check` | Exit 1 if any selected item is not confirmed ready. |
+| `--dir` | With setup cli: use this directory instead of choosing one (tests and manual control). |
 | `--install` | With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once). |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
 | `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
-| `--plan` | With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. |
+| `--plan` | With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. |
 | `--sha256` | With --install of a script installer: refuse unless the downloaded file has this sha256. |
+| `--source` | With setup cli --install: link this Contents/Helpers/commandem instead of the running binary. |
+| `--status` | With setup cli: show whether the command is installed, and whether another commandem shadows it. |
+| `--uninstall` | With setup cli: remove the commandem link, only if it points into a Commandem app. |
 | `--yes` | With --install: skip the confirmation (required with --json). |
 
 ### `commandem statusline`

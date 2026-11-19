@@ -253,6 +253,9 @@ enum DiffPaneFind {
     /// values remain complete and action indices still name selected originals.
     @MainActor static func document(selection: HunkSelection, staged: Bool, untracked: [String],
                                    metadata: String = "", lineBudget: Int = HunkStagingView.lineBudget,
+                                   actionable: Bool = true,
+                                   commentable: Bool = false,
+                                   comments: [DiffLineComment] = [],
                                    hunkCap: Int = HunkStagingView.hunkDisplayCap,
                                    textCap: Int = DisplaySlice.cap / 3) -> HunkDocument {
         let counts = selection.display.map { $0.body.split(separator: "\n", omittingEmptySubsequences: false).count + 1 }
@@ -278,7 +281,8 @@ enum DiffPaneFind {
                 attributes: [.font: DiffDoc.chromeFont, .foregroundColor: NSColor.secondaryLabelColor]))
         }
         full.append(DiffDoc.build(hunks: hunks, staged: staged,
-            linkable: selection.aligned ? min(shown, selection.raw.count) : 0))
+            linkable: actionable && selection.aligned ? min(shown, selection.raw.count) : 0,
+            commentable: commentable, comments: comments))
         if !metadata.isEmpty {
             full.append(NSAttributedString(string: "Changes without text hunks\n",
                 attributes: [.font: DiffDoc.chromeFont, .foregroundColor: NSColor.secondaryLabelColor]))

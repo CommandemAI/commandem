@@ -1,6 +1,6 @@
 # Dependencies, migration triggers, beacon retirement, releases
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 4365,4541 4871,4941). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 4365,4541 4871,4941). Unedited.
 
 ## Dependencies
 
