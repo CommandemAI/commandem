@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fake `codex` (exec --json [resume ID] -- PROMPT). One process per turn.
-No session transcript is written yet (history replay for codex is the F5
-lane's to add against the codex history reader)."""
+Writes a rollout transcript (task_started .. task_complete) so restart flows can
+tell a cut-off turn from a finished one."""
 import os
 import sys
 import time
@@ -10,6 +10,25 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from fakeagent_common import *  # noqa: E402,F401,F403
 
 AGENT = "codex"
+
+
+def rollout_path(sid):
+    """Where real codex keeps the thread: $HOME/.codex/sessions/Y/M/D/rollout-<ts>-<sid>.jsonl.
+    A resumed thread appends to its existing file (the app's unplanned-resume probe reads it)."""
+    import glob
+    home = os.path.expanduser("~")
+    hit = glob.glob(os.path.join(home, ".codex", "sessions", "*", "*", "*", "rollout-*-%s.jsonl" % sid))
+    if hit:
+        return hit[0]
+    d = os.path.join(home, ".codex", "sessions", time.strftime("%Y/%m/%d", time.gmtime()))
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "rollout-%s-%s.jsonl" % (time.strftime("%Y-%m-%dT%H-%M-%S", time.gmtime()), sid))
+
+
+def rollout(path, kind, payload):
+    import json
+    with open(path, "a") as f:
+        f.write(json.dumps({"timestamp": now_iso(), "type": kind, "payload": payload}) + "\n")
 
 
 def main():
@@ -23,6 +42,9 @@ def main():
     prompt = rest[-1] if rest else ""
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
+    path = rollout_path(sid)
+    rollout(path, "event_msg", {"type": "task_started"})
+    rollout(path, "response_item", {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]})
     emit({"type": "thread.started", "thread_id": sid})
     emit({"type": "turn.started"})
     if script == "slow-reply":
@@ -30,6 +52,9 @@ def main():
     if script == "tool-calls":
         for c in tool_commands():
             emit({"type": "item.completed", "item": {"type": "command_execution", "command": c, "text": c}})
+    rollout(path, "response_item", {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": reply_text(AGENT, prompt)}]})
+    if script != "never-result":
+        rollout(path, "event_msg", {"type": "task_complete"})
     emit({"type": "item.completed", "item": {"type": "agent_message", "text": reply_text(AGENT, prompt)}})
     if script != "never-result":
         emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})

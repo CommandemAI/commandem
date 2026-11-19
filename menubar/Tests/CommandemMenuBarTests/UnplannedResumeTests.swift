@@ -94,6 +94,16 @@ final class UnplannedResumeTests: XCTestCase {
     }
 
     // The chat writes the durable marks the next launch reads.
+    // Regression (your-day F3, 2026-11-19): a fresh controller after a restart assigns nil to the card properties
+    // while it starts; that must not wipe the PREVIOUS run's approval mark before the resume decision reads it.
+    func testPreviousRunsApprovalMarkSurvivesAFreshControllerStarting() {
+        let chat = CommandemChat()
+        chat.registryProject = "proj"; chat.registryPreferenceKey = "proj"
+        let key = try! XCTUnwrap(chat.unsentStorageKey)
+        ChatTurnGuardPrefs.set(.approval, for: key)
+        chat.pendingConfirm = nil; chat.pendingPlan = nil; chat.flaggedTurn = nil
+        XCTAssertEqual(ChatTurnGuardPrefs.mark(for: key), .approval)
+    }
     func testChatWritesApprovalAndStopMarks() {
         let chat = CommandemChat()
         chat.registryProject = "proj"; chat.registryPreferenceKey = "proj"

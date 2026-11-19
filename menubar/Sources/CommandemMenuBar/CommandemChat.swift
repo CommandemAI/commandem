@@ -1661,6 +1661,8 @@ final class CommandemChat {
     @ObservationIgnored var ownerSentSinceLaunch = false
     /// Set when an unplanned restart's auto-continue was armed for this generation (ChatUnplannedResume.swift).
     @ObservationIgnored var unplannedResumeGeneration: Int?
+    /// An approval card (confirm, plan or flag) has been open in this process; see syncApprovalTurnGuard.
+    @ObservationIgnored var approvalGuardWasOpen = false
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
