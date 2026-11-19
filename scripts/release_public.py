@@ -90,6 +90,9 @@ class SafeArgumentParser(argparse.ArgumentParser):
         self.exit(2)
 
 
+PUBLIC_EXPORT_MARKER = "release/public-export.marker"
+
+
 def git(root, *args, stdout=subprocess.PIPE, input=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
@@ -551,6 +554,11 @@ def main():
                 raise Refusal("empty_export")
             report["allow_list_withheld_files"] = total - len(entries)
         entries = strip_managed_block(entries)
+        # The export is a fresh one-commit history, so its commit count restarts
+        # at 1. This marker tells scripts/release-version.sh to add the pinned
+        # BUILD_NUMBER_BASE so Sparkle build numbers keep rising (Mission 1150).
+        entries = [e for e in entries if e[0] != PUBLIC_EXPORT_MARKER] + [
+            (PUBLIC_EXPORT_MARKER, b"Present only in the public one-commit export; see release/version.env BUILD_NUMBER_BASE.\n", False)]
         findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else None)
         if allow_rules is not None:
             findings.update(tree_findings(entries, placeholders))

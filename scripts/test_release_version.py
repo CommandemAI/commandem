@@ -1,0 +1,69 @@
+"""Build-number floor and minimum-macOS agreement (Mission 1150).
+
+COMMANDEM_RELEASE_VERSION_SCRIPT lets a red control point the same assertions
+at an older copy of scripts/release-version.sh.
+"""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = Path(os.environ.get("COMMANDEM_RELEASE_VERSION_SCRIPT", ROOT / "scripts/release-version.sh"))
+PRIVATE_COUNT_NOW = 7200  # a little above the private repo's count at the audit (about 7,166)
+
+
+def git(repo, *args):
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com")
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+                          text=True, env=env).stdout.strip()
+
+
+class BuildNumberFloorTests(unittest.TestCase):
+    def repo(self, tmp, marker):
+        repo = Path(tmp)
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "scripts").mkdir()
+        (repo / "release").mkdir()
+        shutil.copy(SCRIPT, repo / "scripts/release-version.sh")
+        shutil.copy(ROOT / "release/version.env", repo / "release/version.env")
+        if marker:
+            (repo / "release/public-export.marker").write_text("x\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "export")
+        return repo
+
+    def build(self, repo):
+        return int(subprocess.run(["bash", str(repo / "scripts/release-version.sh"), "--build"],
+                                  check=True, capture_output=True, text=True).stdout)
+
+    def test_fresh_public_export_sorts_above_private_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            n = self.build(self.repo(tmp, marker=True))
+        self.assertGreater(n, PRIVATE_COUNT_NOW)
+
+    def test_private_history_keeps_plain_commit_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo(tmp, marker=False)
+            self.assertEqual(self.build(repo), 1)
+
+    def test_export_marker_is_added_by_release_public(self):
+        self.assertIn("release/public-export.marker", (ROOT / "scripts/release_public.py").read_text())
+
+
+class MinimumMacOSTests(unittest.TestCase):
+    def test_info_plist_matches_package_swift(self):
+        pkg = re.search(r"\.macOS\(\.v(\d+)\)", (ROOT / "menubar/Package.swift").read_text())
+        plist = re.search(r"<key>LSMinimumSystemVersion</key>\s*<string>(\d+)\.0</string>",
+                          (ROOT / "menubar/Resources/Info.plist").read_text())
+        self.assertTrue(pkg and plist)
+        self.assertEqual(plist.group(1), pkg.group(1))
+        self.assertIn(f"macOS {pkg.group(1)} or later", (ROOT / "README.md").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
