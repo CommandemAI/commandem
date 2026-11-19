@@ -4561,6 +4561,16 @@ struct CommandemWindowView: View {
             case "announce": openHome(inlet: "announce")
             case "saveWorkspace": workspaceName = ""; workspaceNamePrompt = true
             case "savedViews": showSavedViews = true
+            case let command where command.hasPrefix("yourDay:selectProject:") && YourDayHook.enabled:
+                // The production sidebar-click path: set the selection, show the chat tab.
+                let project = String(command.dropFirst("yourDay:selectProject:".count))
+                didRestoreSession = true
+                didDefaultPanes = true
+                homeActive = false
+                launchSettled = true
+                chatRegistry.viewState(for: project).tab = .chat
+                selection = project
+                lastProject = project
             case let command where command.hasPrefix("previewFixture:") && PreviewReturnVerification.enabled:
                 previewFixtureCommand(String(command.dropFirst("previewFixture:".count)))
             case let command where command.hasPrefix("tabClickFixture:") && ChatTabClickLiveProbe.enabled:

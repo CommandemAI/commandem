@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -503,6 +503,15 @@ live-snapshots:
 	  echo "  COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap."; \
 	  exit $$status; \
 	fi
+# `make your-day` -- the owner's everyday flows against the REAL assembled app
+# with fake agents (test/fakeagents), isolated HOME/support/prefs, Midnight
+# theme. Report: menubar/.build/your-day/report-<timestamp>.json. See
+# scripts/your-day.sh and docs/testing.md. `make your-day-control CONTROL=name`
+# breaks what a flow guards and requires the flow to FAIL.
+your-day:
+	./scripts/your-day.sh $(if $(FILTER),--filter $(FILTER))
+your-day-control:
+	./scripts/your-day.sh --control $(CONTROL)
 # `make soak` -- the INTERACTION soak, the third harness and the REQUIRED bar
 # for UI-perf changes. Doctrine: idle-clean is not evidence for typing-driven
 # classes; a UI-perf change ships only after soak passes. It launches the real

@@ -2203,6 +2203,12 @@ enum LiveSnapshot {
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 #if DEBUG
+            // `make your-day`: hand the live window to the out-of-process suite
+            // (YourDayHook.swift); it never captures or quits on its own.
+            if YourDayHook.enabled {
+                YourDayHook.start(model: model)
+                return
+            }
             if let demo = SeededDemoWorkspace.context,
                ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" {
                 do { try await captureSeededHero(model: model, demo: demo) }
