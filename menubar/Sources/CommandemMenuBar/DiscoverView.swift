@@ -18,6 +18,10 @@ struct DiscoverView: View {
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
     @AppStorage("commandem.recipeRegistry") private var registry = ""
+    /// The owner's registry, or the official one when none is set.
+    private var effectiveRegistry: String { MarketplaceDefaults.effectiveRegistry(registry) }
+    /// Snapshot/test seam: render a fixed Plugins listing with no CLI call.
+    var previewPlugins: [DiscoverPlugin]? = nil
 
     // Library = the recipes you ALREADY HAVE locally (builtins incl. the
     // blueprints + anything you imported), browsable + runnable with NO
@@ -36,6 +40,8 @@ struct DiscoverView: View {
     @State private var installing: String?
     @State private var confirmInstall: DiscoverRecipe?
     @State private var reviewPlugin: DiscoverPlugin?
+    @State private var officialTarget: OfficialTarget?
+    struct OfficialTarget: Identifiable { let slug: String; let project: String?; var id: String { slug + (project ?? "") } }
     @State private var skillResults: [DiscoverSkill] = []
     @State private var confirmSkill: DiscoverSkill?
     @State private var mcpResults: [DiscoverMCP] = []
@@ -101,6 +107,10 @@ struct DiscoverView: View {
         let manifest: PluginManifest
         let downloads: Int
         let submitter: String?
+        // Additive fields from `plugins search --json`.
+        let featured: Bool?
+        let official: Bool?
+        let installed: Bool?
         var id: String { slug }
     }
     struct PluginManifest: Decodable {
@@ -119,7 +129,7 @@ struct DiscoverView: View {
         let exec: [String]?
         let env: [String]?
     }
-    private struct PluginSearchResult: Decodable { let plugins: [DiscoverPlugin]; let count: Int }
+    private struct PluginSearchResult: Decodable { let plugins: [DiscoverPlugin]; let count: Int; let registry_error: String? }
 
     // DiscoverSkill mirrors `commandem skills search --json` (SkillEntry). The
     // verdict is the storefront differentiator: a MEASURED per-model lift.
@@ -159,8 +169,6 @@ struct DiscoverView: View {
                 libraryContent
             } else if kind == .mcp {
                 mcpContent
-            } else if registry.isEmpty {
-                needsRegistry
             } else {
                 content
             }
@@ -171,6 +179,7 @@ struct DiscoverView: View {
                maxHeight: inPane ? .infinity : nil)
         .task { await loadForCurrentKind() }
         .onAppear {
+            if let preview = previewPlugins { kind = .plugins; pluginResults = preview }
             paneGeneration = paneHost?.claimMount()
             // Esc order is the helper's (WorkPaneHost.escape): the first Esc clears
             // a non-empty filter, later ones resign focus, then close.
@@ -193,6 +202,16 @@ struct DiscoverView: View {
             Text("A recipe is a prompt that will drive your coding agent when you run it. Install it into your library?")
         }
         .confirmationDialog(
+            officialDialogTitle,
+            isPresented: Binding(get: { officialTarget != nil },
+                                 set: { if !$0 { officialTarget = nil } }),
+            titleVisibility: .visible) {
+            Button("Install") { if let t = officialTarget { Task { await installOfficial(t) } } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This downloads a pinned, checksum-verified bundle that runs local scripts on files agents write. It starts in Check mode, which reports findings and never edits files.")
+        }
+        .confirmationDialog(
             confirmSkill.map { "Install \($0.slug)?" } ?? "",
             isPresented: Binding(get: { confirmSkill != nil },
                                  set: { if !$0 { confirmSkill = nil } }),
@@ -204,7 +223,7 @@ struct DiscoverView: View {
         }
         .sheet(item: $reviewPlugin) { p in
             PluginReviewSheet(commandemPath: commandemPath, model: model,
-                              registry: registry, slug: p.slug) {
+                              registry: effectiveRegistry, slug: p.slug) {
                 Task { await search() } // refresh downloads after an install
             }
         }
@@ -232,21 +251,6 @@ struct DiscoverView: View {
             }
             .padding(20).frame(width: 460)
         }
-    }
-
-    private var needsRegistry: some View {
-        VStack(spacing: Space.md) {
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .font(.largeTitle).foregroundStyle(.secondary)
-            Text("No recipe registry set").font(.headline)
-            Text("Set a registry URL in Settings → Integrations, or run your own with `commandem registry serve`.")
-                .font(.callout).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            TextField("https://recipes.example.com", text: $registry)
-                .textFieldStyle(.roundedBorder).frame(maxWidth: 360)
-                .onSubmit { Task { await search() } }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
     }
 
     private var content: some View {
@@ -283,7 +287,7 @@ struct DiscoverView: View {
                         if kind == .recipes {
                             ForEach(results) { r in row(r) }
                         } else if kind == .plugins {
-                            ForEach(pluginResults) { p in pluginRow(p) }
+                            pluginSections
                         } else {
                             ForEach(skillResults) { sk in skillRow(sk) }
                         }
@@ -438,9 +442,18 @@ struct DiscoverView: View {
                 HStack(spacing: 6) {
                     Text(p.slug).font(.callout.bold())
                     Text("v\(p.version)").font(.caption2).foregroundStyle(.secondary)
-                    Text("executable").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(Color.orange.opacity(0.2), in: Capsule())
-                    Text("\(p.downloads)↓").font(.caption2).foregroundStyle(.tertiary)
+                    if p.featured == true {
+                        Text("Featured").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.2), in: Capsule())
+                    }
+                    if p.official == true {
+                        Text("official").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.green.opacity(0.2), in: Capsule())
+                    } else {
+                        Text("executable").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.2), in: Capsule())
+                        Text("\(p.downloads)↓").font(.caption2).foregroundStyle(.tertiary)
+                    }
                 }
                 if let d = p.manifest.description, !d.isEmpty {
                     Text(d).font(.caption).foregroundStyle(.secondary)
@@ -453,13 +466,76 @@ struct DiscoverView: View {
                 }
             }
             Spacer(minLength: 8)
-            // No one-click for executables: review the source first.
-            Button("Review & install…") { reviewPlugin = p }
-                .controlSize(.small)
+            if p.official == true {
+                officialAction(p)
+            } else {
+                // No one-click for registry executables: review the source first.
+                Button("Review & install…") { reviewPlugin = p }
+                    .controlSize(.small)
+            }
         }
         .padding(Space.sm)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private var officialDialogTitle: String {
+        guard let t = officialTarget else { return "" }
+        if let project = t.project { return "Install \(t.slug) and turn it on for \(project)?" }
+        return "Install \(t.slug)?"
+    }
+
+    /// Featured plugins first (curated order), then the rest.
+    @ViewBuilder private var pluginSections: some View {
+        let featured = pluginResults.filter { $0.featured == true }
+        let rest = pluginResults.filter { $0.featured != true }
+        if !featured.isEmpty {
+            Text("Featured").font(.caption.bold()).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(featured) { p in pluginRow(p) }
+        }
+        if !rest.isEmpty {
+            if !featured.isEmpty {
+                Text("All plugins").font(.caption.bold()).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+            }
+            ForEach(rest) { p in pluginRow(p) }
+        }
+    }
+
+    /// An official plugin is one click: pick a project, confirm, and the bundle is
+    /// installed, verified and bound in Check mode. "Install only" skips the bind.
+    @ViewBuilder private func officialAction(_ p: DiscoverPlugin) -> some View {
+        if installing == p.slug {
+            ProgressView().controlSize(.small)
+        } else {
+            Menu(p.installed == true ? "Enable for…" : "Install & enable…") {
+                if !model.projects.isEmpty {
+                    ForEach(model.projects.prefix(40), id: \.name) { proj in
+                        Button(proj.name) { officialTarget = OfficialTarget(slug: p.slug, project: proj.name) }
+                    }
+                    Divider()
+                }
+                Button("Install only") { officialTarget = OfficialTarget(slug: p.slug, project: nil) }
+            }
+            .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+        }
+    }
+
+    private func installOfficial(_ t: OfficialTarget) async {
+        installing = t.slug
+        defer { installing = nil }
+        var args = ["plugins", "install", t.slug]
+        if let project = t.project { args.append(project) }
+        // --app-confirmed: the dialog above is this app's own confirmation.
+        args += ["--yes", "--app-confirmed", "--registry", effectiveRegistry]
+        let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+        if r.ok {
+            model.flash(t.project.map { "Installed \(t.slug) and turned it on for \($0) in Check mode." } ?? "Installed \(t.slug).")
+            await search()
+        } else {
+            model.flash("Install failed: \(firstLine(r.combined))")
+        }
     }
 
     private func capsLine(_ c: PluginCaps) -> String {
@@ -529,7 +605,7 @@ struct DiscoverView: View {
         // User-level install (~/.claude/skills): the storefront's grab-it-for-
         // yourself gesture. Fleet installs stay a CLI gesture (targets + confirm).
         let res = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["skills", "install", sk.slug, "--registry", registry])
+                                            ["skills", "install", sk.slug, "--registry", effectiveRegistry])
         if res.ok {
             model.flash("Installed skill \(sk.slug) to ~/.claude/skills (all sessions on this machine).")
             await search()
@@ -574,11 +650,12 @@ struct DiscoverView: View {
     }
 
     private func loadForCurrentKind() async {
+        if previewPlugins != nil { return }
         if kind == .library {
             await loadLibrary()
         } else if kind == .mcp {
             await loadMCP()
-        } else if !registry.isEmpty {
+        } else {
             await search()
         }
     }
@@ -686,7 +763,7 @@ struct DiscoverView: View {
         defer { loading = false }
         let q = query.trimmingCharacters(in: .whitespaces)
         if kind == .recipes {
-            var args = ["recipe", "search", "--json", "--registry", registry]
+            var args = ["recipe", "search", "--json", "--registry", effectiveRegistry]
             if !q.isEmpty { args.insert(q, at: 2) }
             let r = await CommandemExec.capture(commandemPath: commandemPath, args)
             guard r.ok, let data = r.output.data(using: .utf8),
@@ -698,7 +775,7 @@ struct DiscoverView: View {
             results = res.recipes
             if res.count == 0 { status = "No published recipes match." }
         } else if kind == .plugins {
-            var args = ["plugins", "search", "--json", "--registry", registry]
+            var args = ["plugins", "search", "--json", "--registry", effectiveRegistry]
             if !q.isEmpty { args.insert(q, at: 2) }
             let r = await CommandemExec.capture(commandemPath: commandemPath, args)
             guard r.ok, let data = r.output.data(using: .utf8),
@@ -708,9 +785,11 @@ struct DiscoverView: View {
                 return
             }
             pluginResults = res.plugins
-            if res.count == 0 { status = "No published plugins match." }
+            if res.registry_error != nil {
+                status = "The plugin registry is unreachable; showing the built-in official plugins."
+            } else if res.count == 0 { status = "No published plugins match." }
         } else {
-            var args = ["skills", "search", "--json", "--registry", registry]
+            var args = ["skills", "search", "--json", "--registry", effectiveRegistry]
             if !q.isEmpty { args.insert(q, at: 2) }
             let r = await CommandemExec.capture(commandemPath: commandemPath, args)
             guard r.ok, let data = r.output.data(using: .utf8),
@@ -728,7 +807,7 @@ struct DiscoverView: View {
         installing = r.slug
         defer { installing = nil }
         let res = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["recipe", "install", r.slug, "--yes", "--registry", registry])
+                                            ["recipe", "install", r.slug, "--yes", "--registry", effectiveRegistry])
         if res.ok {
             model.flash("Installed recipe \(r.slug). Run it: commandem recipe run \(r.slug) <project>")
             await search() // refresh download counts
