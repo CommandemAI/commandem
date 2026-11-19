@@ -368,7 +368,7 @@
         <span class="k">Verify reject</span>
         <h3>A rejected completion claim</h3>
         <p>A worker claimed the task was complete. The <code>--verify</code> gate ran the check against the branch, and it didn&rsquo;t pass. A vacuous &ldquo;it still builds&rdquo; is not &ldquo;the work exists.&rdquo; The rejection is fed back and the run continues, bounded by its caps.</p>
-        <p class="grounds"><b>Grounded in:</b> <code>autopilot --verify</code> + the Mission 383 branch grade (<code>SubResult.Graded</code> = <code>pass</code>/<code>fail</code>). The vacuous-gate lesson is the 2026-09-05 fan-out postmortem: a <code>go&nbsp;build&nbsp;&amp;&amp;&nbsp;go&nbsp;test</code> gate passes on the <em>unchanged</em> repo, so the gate must assert the deliverable.</p>
+        <p class="grounds"><b>Grounded in:</b> <code>autopilot --verify</code> + the branch grade (<code>SubResult.Graded</code> = <code>pass</code>/<code>fail</code>). The vacuous-gate lesson is the 2026-09-05 fan-out postmortem: a <code>go&nbsp;build&nbsp;&amp;&amp;&nbsp;go&nbsp;test</code> gate passes on the <em>unchanged</em> repo, so the gate must assert the deliverable.</p>
       </div>
       <div class="gcard kill">
         <span class="k">Kill switch</span>

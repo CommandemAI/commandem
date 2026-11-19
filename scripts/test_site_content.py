@@ -155,6 +155,47 @@ class LaunchSectionTests(unittest.TestCase):
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
 
+    def test_sitemap_omits_the_gallery_redirect(self):
+        locs = re.findall(r"<loc>(.*?)</loc>", content.sitemap(self.ROOT))
+        self.assertNotIn("https://commandem.ai/gallery", locs)
+        self.assertIn("https://commandem.ai/storefront", locs)
+
+    def test_security_txt_is_complete(self):
+        text = (self.ROOT / "gallery/.well-known/security.txt").read_text()
+        self.assertIn("Contact: mailto:security@commandem.ai", text)
+        self.assertIn("Canonical: https://commandem.ai/.well-known/security.txt", text)
+        self.assertRegex(text, r"Expires: 20\d\d-\d\d-\d\dT")
+
+    def test_legal_pages_carry_open_graph_tags(self):
+        for name in ("docs", "privacy", "security"):
+            html = (self.ROOT / "gallery" / (name + ".html")).read_text()
+            for tag in ("og:type", "og:title", "og:description", "og:url", "og:image", "twitter:card"):
+                self.assertIn(tag, html, name)
+
+    def test_every_page_is_launch_ready_when_switched_on(self):
+        """Rendering all pages with live=True must leave no pre-launch sentence
+        and no leftover marker; the switch has to cover the whole site."""
+        banned = ("Private builds", "No approved public download", "No public release is announced",
+                  "No public installer", "public release in preparation", "Public release is in preparation",
+                  "repository decision", "Pre-release", "pre-release build", "Public beta coming",
+                  "not a public release announcement", "not a packaged release")
+        problems = []
+        for name in content.pages(self.ROOT):
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
+            html = re.sub(r"<meta [^>]*>", "", html)  # internal edition stamps, not visible copy
+            for phrase in banned:
+                if phrase.lower() in html.lower():
+                    problems.append((name, phrase))
+            if "LAUNCH:" in html:
+                problems.append((name, "LAUNCH marker"))
+        self.assertEqual(problems, [])
+
+    def test_pre_launch_text_does_not_contradict_itself(self):
+        for name in content.pages(self.ROOT):
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
+            if "Public beta coming November 26" in html:
+                self.assertNotIn("repository decision", html, name)
+
     def test_research_source_note_follows_launch_state(self):
         html = (self.ROOT / "gallery/research-completion-integrity.html").read_text()
         pre = content.apply_launch_state(html, live=False)
