@@ -51,6 +51,42 @@ final class UnplannedResumeTests: XCTestCase {
         XCTAssertEqual(decide(.cutOff, session: nil), .none(.noSession))
         XCTAssertEqual(decide(.cutOff, agent: "gemini"), .none(.unsupportedAgent))
     }
+    // Antigravity: the agy transcript's last non-system step decides.
+    private let agyUser = #"{"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>go</USER_REQUEST>"}"#
+    private let agyTool = #"{"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command"}]}"#
+    private let agyResult = #"{"type":"GENERIC","status":"DONE","content":"out"}"#
+    private let agyAnswer = #"{"type":"PLANNER_RESPONSE","status":"DONE","content":"all done"}"#
+    private let agySystem = #"{"type":"SYSTEM_MESSAGE","status":"DONE","content":"note"}"#
+    private let agyError = #"{"type":"ERROR_MESSAGE","status":"DONE","content":"capacity","error":"x"}"#
+
+    func testAntigravityTurnStateFollowsItsTranscript() {
+        func state(_ lines: [String]) -> UnplannedTurnState { UnplannedTurnProbe.state(agent: "antigravity", lines: lines) }
+        XCTAssertEqual(state([agyUser, agyTool]), .cutOff)
+        XCTAssertEqual(state([agyUser, agyTool, agyResult]), .cutOff)
+        XCTAssertEqual(state([agyUser]), .cutOff)
+        XCTAssertEqual(state([agyUser, agyTool, agyResult, agyAnswer]), .finished)
+        XCTAssertEqual(state([agyUser, agyAnswer, agySystem]), .finished, "a system note does not reopen the turn")
+        XCTAssertEqual(state([agyUser, agyTool, agyError]), .unknown, "a provider error is not proof of a cut-off turn")
+        XCTAssertEqual(state([]), .unknown)
+        XCTAssertEqual(state(["not json"]), .unknown)
+        XCTAssertEqual(decide(.cutOff, agent: "antigravity"), .policy(.autoSend))
+        XCTAssertEqual(decide(.finished, agent: "antigravity"), .none(.turnFinished))
+        XCTAssertEqual(decide(.cutOff, mark: .stopped, agent: "antigravity"), .none(.ownerStopped))
+    }
+
+    func testAntigravityTranscriptIsLocatedByExactSessionIDOnly() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("agy-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let id = "11111111-2222-3333-4444-555555555555"
+        let dir = home.appendingPathComponent(".gemini/antigravity-cli/brain/\(id)/.system_generated/logs")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("transcript.jsonl")
+        try "x\n".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(StuckTurnLocator.antigravityTranscript(sessionID: id, home: home)?.path, file.path)
+        XCTAssertNil(StuckTurnLocator.antigravityTranscript(sessionID: "../" + id, home: home))
+        XCTAssertNil(StuckTurnLocator.antigravityTranscript(sessionID: "99999999-2222-3333-4444-555555555555", home: home))
+    }
+
     func testUndoCancelsTheSharedCountdown() {
         var c = RelaunchResumeCountdown(startedAt: Date(), window: 10)
         XCTAssertEqual(c.undo(now: Date()), .cancelled)
