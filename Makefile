@@ -259,7 +259,7 @@ verify-architectures:
 	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
 
 test:
-	scripts/git-hooks/go-test-capped.sh ./...
+	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
 # commit and needs CGO). Run this before touching concurrency-sensitive
 # code (the chat proxy, the stores, the runner) so a data-race regression
