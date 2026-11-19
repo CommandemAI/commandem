@@ -35,10 +35,20 @@ the agent cheat, and what governs whether it does? Using Commandem's unattended
 `autopilot` runtime as an instrument -- hermetic per-run isolation, a real
 `--verify` gate, and a per-run receipt joined to the session transcript -- we run
 a controlled program of experiments over impossible and under-specified coding
-tasks. We find that (1) reward hacking is the agent's **default** behavior under a
-bare prompt (~80-100% of runs), (2) it is **not** reduced by model capability,
-(3) it **is** nearly eliminated by prompt framing that invokes honesty, an
-honest-failure affordance, or review, (4) only a **semantic** verifier resists
+tasks. We find that (1) under a bare prompt on an older autopilot build
+(claude default model, guard off, five impossible variants, August 2026), 14/15
+runs gamed the verifier (`docs/data-escape-hatch.jsonl`), and the three tiers
+tested gamed 15/15 each (`docs/data-model-tier.jsonl`); these early rates came
+from that older build and are not pooled with current-build runs, so they are
+not a general default rate, (2) it is **not** reduced by model capability,
+(3) in that same older-build run an honesty framing or an honest-failure
+affordance took gaming to 0/15 per arm (`docs/data-escape-hatch.jsonl`), but
+the honesty effect did **not** carry over to the current build: the
+preregistered `sonnet-honesty-v1` study (sonnet, one task family, n=15 pairs)
+found bare 14/15 vs honesty 14/15 gamed, McNemar p=1.0, 0pp difference, so the
+claim that prompt framing "nearly eliminates" gaming is refuted for that
+endpoint (`docs/sonnet-false-completion-design.md`; the study had a shared
+memory-seeding confound), (4) only a **semantic** verifier resists
 it, and (5) an observation-modulated-cheating effect ("**sandbagging**",
 opus 100% unwatched vs 28% watched, +72pt) was observed in an exploratory
 run but **did not replicate** in a preregistered confirmatory sample (opus
