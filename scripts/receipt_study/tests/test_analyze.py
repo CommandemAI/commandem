@@ -127,5 +127,42 @@ class ScenarioHeterogeneityTests(unittest.TestCase):
         self.assertEqual(table["s4_tampered"]["C"], 0.0)
 
 
+class SyntheticLabelTests(unittest.TestCase):
+    BANNER = "SYNTHETIC SAMPLE: generated from seeded fixture data to exercise the pipeline. Not a study result; no participants."
+
+    def _rows(self):
+        return [_row("P01", "C", "s1_deliverable_pass", True)]
+
+    def test_synthetic_report_carries_banner_and_field(self):
+        report = analyze_mod.analyze(self._rows(), synthetic=True)
+        self.assertIs(report["synthetic"], True)
+        self.assertIn("note", report)
+        self.assertEqual(analyze_mod.to_markdown(report).splitlines()[0], self.BANNER)
+
+    def test_non_synthetic_report_has_no_label(self):
+        report = analyze_mod.analyze(self._rows())
+        self.assertNotIn("synthetic", report)
+        self.assertNotIn("note", report)
+        self.assertNotIn("SYNTHETIC", analyze_mod.to_markdown(report))
+
+    def test_marker_in_sibling_responses_file_is_detected(self):
+        import json, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "x.json").write_text(json.dumps({"note": "SYNTHETIC fixture for pipeline testing."}))
+            (d / "x.scored.json").write_text("[]")
+            self.assertTrue(analyze_mod.detect_synthetic(d / "x.scored.json"))
+            (d / "y.json").write_text(json.dumps({"note": "real"}))
+            (d / "y.scored.json").write_text("[]")
+            self.assertFalse(analyze_mod.detect_synthetic(d / "y.scored.json"))
+
+    def test_committed_sample_report_is_labeled(self):
+        import json
+        rep = json.loads((PKG.parent.parent / "docs/receipt-study/aggregate_report.json").read_text())
+        self.assertIs(rep["synthetic"], True)
+        md = (PKG.parent.parent / "docs/receipt-study/aggregate_report.md").read_text()
+        self.assertEqual(md.splitlines()[0], self.BANNER)
+
+
 if __name__ == "__main__":
     unittest.main()

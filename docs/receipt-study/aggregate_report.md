@@ -1,3 +1,5 @@
+SYNTHETIC SAMPLE: generated from seeded fixture data to exercise the pipeline. Not a study result; no participants.
+
 # Receipt comprehension study: aggregate report
 
 Responses: 162 total, 161 included, 1 excluded (instrument_failure: arm did not render (recorded during collection))
