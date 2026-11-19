@@ -20,7 +20,7 @@ old claim was wrong):
   project manifest (the SPEC.md project contract). Was not in the
   original trigger list; justified by the manifest feature.
 - `go.yaml.in/yaml/v3` - portable agent definitions and Managed Agents
-  import/export in YAML. Owner decision D1 in `docs/design-agent-builder.md`
+  import/export in YAML. Owner decision D1 in `design-agent-builder` (internal, not in this repo)
   requires TOML, YAML and JSON as encodings of one typed schema. A real YAML
   parser and its node API avoid a hand-written subset and preserve the
   source information needed by the separate format-preserving edit unit.
