@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,5 +160,50 @@ func TestWorkspaceTheaterLsDisclosesEmpty(t *testing.T) {
 	plain, _, code := c.run("workspace", "ls")
 	if code != 0 || !strings.Contains(plain, "solo-theater") || !strings.Contains(plain, "1 live") {
 		t.Fatalf("plain workspace ls should disclose theater + live count:\n%s", plain)
+	}
+}
+
+// TestWorkspaceRename covers the rename verb end to end: the active pointer
+// follows the new name, --json has a named key, and a taken name is refused
+// with a `commandem:` error on stderr and clean stdout.
+func TestWorkspaceRename(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	for _, a := range [][]string{
+		{"workspace", "new", "alpha-ws", "p1"},
+		{"workspace", "new", "beta-ws", "p2"},
+		{"workspace", "use", "alpha-ws"},
+	} {
+		if _, stderr, code := c.run(a...); code != 0 {
+			t.Fatalf("%v exit %d: %s", a, code, stderr)
+		}
+	}
+	out, stderr, code := c.run("workspace", "rename", "alpha-ws", "gamma-ws", "--json")
+	if code != 0 {
+		t.Fatalf("rename exit %d: %s", code, stderr)
+	}
+	var got struct {
+		Renamed struct {
+			From   string `json:"from"`
+			To     string `json:"to"`
+			Active bool   `json:"active"`
+		} `json:"renamed"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("json: %v\n%s", err, out)
+	}
+	if got.Renamed.From != "alpha-ws" || got.Renamed.To != "gamma-ws" || !got.Renamed.Active {
+		t.Fatalf("renamed = %+v", got.Renamed)
+	}
+	ls, _, _ := c.run("workspace", "ls", "--json")
+	if !strings.Contains(ls, `"active": "gamma-ws"`) && !strings.Contains(ls, `"active":"gamma-ws"`) {
+		t.Fatalf("active pointer did not follow the rename:\n%s", ls)
+	}
+	if strings.Contains(ls, "alpha-ws") {
+		t.Fatalf("old name still listed:\n%s", ls)
+	}
+	out, stderr, code = c.run("workspace", "rename", "gamma-ws", "beta-ws")
+	if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") || !strings.Contains(stderr, "already exists") {
+		t.Fatalf("taken name: code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
