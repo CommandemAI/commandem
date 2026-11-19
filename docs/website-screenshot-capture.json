@@ -78,15 +78,6 @@
       "contains_loading": false,
       "note": "Orphaned legacy 2x asset (not linked from any gallery/*.html page). Visually inspected 2026-10-21: clean."
     },
-    "32-feed.png": {
-      "source_case": "unknown (legacy external 2x capture)",
-      "appearance": "dark",
-      "appearance_forced": false,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "note": "Orphaned legacy 2x asset (not linked from any gallery/*.html page). Visually inspected 2026-10-21: clean."
-    },
     "44-context-current.png": {
       "source_case": "44g-context",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
@@ -102,24 +93,6 @@
       "pixels": [
         1080,
         700
-      ],
-      "note": "Current synthetic component capture, original pixels visually inspected. Replaces an active homepage/reference image; not a historical research figure or new measured result. Local draft only."
-    },
-    "44-experiments-current.png": {
-      "source_case": "44d-experiments-index",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
-      "appearance": "dark",
-      "appearance_forced": true,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "c3e99fe9313da07cf10d40aafdbb3312bc1a2334dfd7361d7c97ce9b00d5bc50",
-      "pixels": [
-        820,
-        560
       ],
       "note": "Current synthetic component capture, original pixels visually inspected. Replaces an active homepage/reference image; not a historical research figure or new measured result. Local draft only."
     },

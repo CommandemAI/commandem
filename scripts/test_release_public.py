@@ -345,5 +345,21 @@ class CuratedTreeTests(ReleaseFixture):
                          "verify_needs_stage_and_allow")
 
 
+class RetiredRealDataShotsTests(unittest.TestCase):
+    """The real allow file must withhold every retired real-data capture."""
+
+    def test_retired_captures_are_not_exported(self):
+        import sys
+        sys.path.append(str(ROOT / "scripts"))
+        import release_public
+        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
+        for stem in ("20261105-usage", "20261105-launch-card", "20261105-debrief",
+                     "20261105-project-overview", "32-feed", "44-experiments-current"):
+            for suffix in (".png", ".webp"):
+                name = "gallery/shots/" + stem + suffix
+                self.assertFalse(release_public.allowed(name, rules), name + " must not be exported")
+        self.assertTrue(release_public.allowed("gallery/shots/44-replay-current.png", rules))
+
+
 if __name__ == "__main__":
     unittest.main()
