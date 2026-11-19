@@ -51,9 +51,6 @@ var knownOpen = map[string]string{
 	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 	"unattended-agy-full":      "gate-review-4 F2 (m-TBD): antigravityAgent.Command never calls capUnattendedMode",
 	"codex-on-request":         "gate-review-4 F3 (m-TBD): watched Codex Standard uses on-request, owner rules never consulted",
-	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
-	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",
-	"attach-successor":         "coordinator (m-TBD): successor attach after owner death forwards an approval decision into proxy stdin",
 	"command-p-wrapper":        "gate-review-4 F5 (m-TBD): configured Allow `command` authorizes `command -p make release`",
 }
 
