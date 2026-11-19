@@ -10,7 +10,7 @@
     },
     {
       "name": "account",
-      "short": "Manage native login and account profiles; Grok supports state-profile metadata only.",
+      "short": "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
