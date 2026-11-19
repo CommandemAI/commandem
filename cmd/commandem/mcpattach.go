@@ -252,6 +252,9 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		query := strings.Join(args[1:], " ")
 		return true, cmdMCPSearch(query, limit, jsonOut)
 	}
+	if action == "link" {
+		return true, cmdInstallLink(cmd, "mcp", args[1:])
+	}
 	switch action {
 	case "add", "ls", "list", "rm", "remove":
 	default:

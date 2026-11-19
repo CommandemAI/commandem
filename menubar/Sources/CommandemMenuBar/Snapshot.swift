@@ -2505,6 +2505,10 @@ enum Snapshot {
             renderRelaunchDialogSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "probes" {
+            renderProbesSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-resume" {
             renderRelaunchResumeSamples(into: dir)
             return
@@ -6251,6 +6255,31 @@ enum Snapshot {
             }
         }
 
+        // The Will install pane every marketplace install passes through (also
+        // where a commandem://install link lands): what the item adds, then the
+        // only button that installs.
+        shot("26f-will-install-recipe", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .recipe(slug: "review-diff", description: "Review the staged diff for bugs before commit.",
+                                 prompt: "You are reviewing {{project}}.\nRead the staged diff below and list correctness bugs first.\n\n{{staged}}"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26g-will-install-mcp", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .mcp(slug: "slack", title: "Slack", description: "Slack channels, messages, and users.",
+                              remote: false, command: ["npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"], url: nil,
+                              envVars: ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"], needsToken: false, project: "commandem"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26h-will-install-plugin", into: dir, size: CGSize(width: 640, height: 560)) {
+            WillInstallPane(
+                preview: .plugin(slug: "api-error-audit", version: "1.2.0",
+                                 sha256: "9f2c4e1ab07d33c5e8a1b6d0f4472c9e5a3b81d6c0e7f2a49b5d8c13e6f0a7b2",
+                                 description: "Summarizes API error rates from your logs.",
+                                 capabilities: DiscoverView.capabilityLines(nil), official: false, mcpTool: nil),
+                onInstall: {}, onCancel: {})
+        }
+
         // The merge-conflict resolver Review & Merge opens instead of
         // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
         // diff preview. Fixture files + diff so it renders off-screen without
@@ -9261,6 +9290,33 @@ enum Snapshot {
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
         renderBridgeSquadronSamples(into: dir)
+        // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
+        // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
+        // their preview seam, so the header, the one document and the pane
+        // chrome are what the window shows.
+        let hostModel = CommandemModel()
+        func hostedBridge(_ name: String, _ input: BridgeInput, height: CGFloat = 640) {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 760, height: height)) {
+                SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                    BridgePaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: input)
+                }
+            }
+        }
+        hostedBridge("85-bridge-hosted-busy", BridgeFixtures.busy)
+        hostedBridge("86-bridge-hosted-idle", BridgeFixtures.idle, height: 360)
+        trace("87-review-hosted")
+        shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.review)
+            }
+        }
+        trace("88-review-hosted-empty")
+        shot("88-review-hosted-empty", into: dir, size: CGSize(width: 760, height: 260)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review-empty") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.reviewEmpty)
+            }
+        }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {

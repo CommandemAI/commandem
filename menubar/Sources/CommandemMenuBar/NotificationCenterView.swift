@@ -281,7 +281,7 @@ final class NotificationCenterStore {
     }
 
     func hasClearableItems(model: CommandemModel) -> Bool {
-        !clearableItems(model: model).isEmpty
+        clearableItems(model: model).contains { $0.kind != .approval }
     }
 
     func count(model: CommandemModel) -> Int {

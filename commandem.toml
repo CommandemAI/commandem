@@ -21013,6 +21013,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Roadmap reconciliation (lane claude-rmreconcile2), two tasks closed on verified evidence: t-eebfdc60 (hide workbench lanes by default) is SHIPPED -- internal/snapshot.Options.IncludeWorkbenches + the --include-workbenches flag is wired into status.go, verbs.go (projects), activity.go, mcp.go and stream's snapshot event (cmd/commandem/status.go:245,963,1119,1386; verbs.go:747-826; mcp.go:900,942), and the sidebar hides workbench rows with a parent badge + type-to-find exposure (commit d04e31931, 'hide workbenches from the sidebar; the parent wears the badge'; CLI side commit 167060a54). Focused tests pass: go test ./internal/snapshot/... ./cmd/commandem/... -run Workbench (TestFilterSnapshotProjectsIncludeWorkbenchesKeepsEverything, TestMergeWorkbenchState*, TestWorkbenchLookup*, TestDoctorReportsIdleWorkbenches, etc.) all green. t-e071bedd (Shift+2 / bare '@' inserting .claude/settings.json) is SHIPPED -- fixed in TWO commits: b9ced36b1 (2026-08-21, gated the manual @-picker auto-open to word-start) and 11cdd1a47 (2026-08-22, 'Completes b9ced36b, which fixed the manual path but missed this one' -- disabled NSTextView.isAutomaticTextCompletionEnabled, which was bypassing the first fix's guard). Confirmed `tv.isAutomaticTextCompletionEnabled = false` is still present at ComposerField.swift:102 on current main. Both commits predate/match the reported dates exactly. Three tasks investigated and left OPEN as genuinely unfinished (not re-closed, no doc-only claim): t-9dd74491 (m-59b6972f) -- the doctor+health half (printOwnerEyeHealth names finding.Name/Message/Fix, cmd/commandem/health_ownereye.go) is shipped, but 'an Owner's Eye persona definition once Agent Builder lands' is not (only a doctor gate script exists in internal/agentdef/templates, no persona template); t-e23e185d (m-c9a15695) -- the InteractionEvent instrumentation for approval/mobile-pairing/reachability/chat lifecycles is fully built (internal/interactionevents/reliability.go reliabilitySpecs table), but the task's own code explicitly disclaims 'synthetic records do not prove physical reliability' / 'not proof of a physical device tap' -- the physical-device evidence itself was never collected; t-03f8afd8 (m-ac920c5c) -- a real live-HID drag verification harness was built (ChatTabDragLiveProbe.swift, commits e3d5ec27f/4380210f1) but the actual real-cursor run against the assembled window was explicitly deferred to the coordinator/owner each time ('not run by this agent per instruction'), so verification is still outstanding -- BLOCKED-ON-OWNER for the actual run, not a code gap. Did not touch m-59b6972f's other 5 open tasks, m-14cf2fe7, m-57de6f67, m-065a6f45, m-23b76060, m-b4e341f6, or m-0dbd288f's open tasks -- each already carries an explicit, recent (several within the last 3 days) comment trail affirmatively keeping them open with named evidence; re-litigating them found nothing stale. No product code changed; no model/paid calls. (t-9f51b19c, a duplicate ask fulfilled by Mission 800's class-guard tests, is addressed in m-59b6972f's own comment below.)"
     at = "2026-10-21T05:30:00Z"
 
+  [[mission.comment]]
+    text = "Your Day F5 reproduced old Gemini rows displaying the reload time. A local ChatViaAgent replay failed all four timestamp controls before the fix. The reader now validates each record timestamp, the proxy emits it unchanged, and missing or invalid times stay absent. Focused replay and source tests passed. Landing remains sequenced behind the watermark captures."
+    at = "2026-11-19T08:10:51Z"
+
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
@@ -27484,6 +27488,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
     at = "2026-11-13T01:58:29Z"
 
+  [[mission.comment]]
+    text = "Entry-point slice (branch agent/claude-7-bridge-entry): Bridge and Review are reachable from the toolbar, overflow menu, palette, Agents menu and keys (Cmd-Opt-B, Cmd-Opt-R); BridgePaneView and ReviewPaneView host the documents with live queue, squadron, observe, receipts and reviews data; squadron Stop uses SquadronStopCommand. Trigger: documents had no entry point, so Squadrons was invisible. Hidden until real: Fix with an agent (slice 7), Allow runs again (no stop-state read), Outposts strip (slice 9). Evidence: 143 focused tests green after one guard fix, new tests seen red, release build ok, snapshots 85-88 render. Not done: make live-snapshots skipped (load 52), hosted snapshots not re-rendered after the last change, no soak."
+    at = "2026-11-19T11:18:24Z"
+
 [[mission]]
   id = "m-f9931d15"
   title = "Bound Swift qualification and isolate ambient desktop changes"
@@ -29008,12 +29016,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-65f0dd9c"
   title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
-  status = "next"
+  status = "now"
   issue = 0
 
   [[mission.comment]]
     text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
     at = "2026-11-19T04:06:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 lane claude-8 (branch agent/claude-8-probes, 0c55d6783): built, not landed. Trigger: owner asked for Probes. Evidence: the existing loops had separate settings, wording and no shared cap; a provider 529 ended a turn with no retry. Mechanism: one pure policy (Probes.swift) gates every kind (owner Stop, pending approval, finished turn, busy, quota hold, privacy review, kill switch, owner send, hourly cap). The idle kind IS the existing auto-continue loop, presented (the loop asks the policy and reports one probe line with Undo); transient-error retry is new (15/45/120 s backoff inside an undo window, max 3, then give up and raise Needs-you). Change: Probes settings section and per-chat badge, captions 'Probe . idle/retry/limit reset/restart' with descriptive VoiceOver text in the row views, chat_events.log line per event, vocab.json probe_kinds and probe_noun asserted in Go and Swift. Effect (proven): 21 ProbesTests, 69 related Swift tests and the Go vocab test green on the merged tree; both your-day flows pass on the real app; red check broke the cap, owner-send, plural and retry-limit and saw 6 tests fail; both your-day red controls seen failing; snapshot rendered and read. Open: scheduled check-ins are design only (Probes.swift header); VoiceOver in the NSTextView transcript document reads the visible caption, not the descriptive one; providerRetry is shared with the flagged-turn fallback retry, so that path now also reads 'Probe . retry'; under default settings the older loop re-nudges every idle window until its own halt rules stop it."
+    at = "2026-11-19T09:30:00Z"
 
 [[mission]]
   id = "m-7fae5526"
@@ -29027,6 +29039,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-19T05:56:40Z"
 
 [[mission]]
+  id = "m-fb120658"
+  title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
+  status = "now"
+  note = "Trigger: owner decision 2026-11-19 to harden credential routing (no custom vault; references only). Evidence: grants were project-wide, never expired, readable silently by any same-user process, and had no audit view. Change: agent-scoped and expiring grants, presence-required Keychain items via a bundled Swift helper, ResolveForChild API (launch wiring pending in reserved files), credential-audit verb and Activity section. Confidence: Go logic mutation-tested; real Touch ID prompt not exercised."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
+    at = "2026-11-19T08:24:16Z"
+
+[[mission]]
   id = "m-13237b21"
   title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
   status = "now"
@@ -29038,5 +29061,33 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Diff line comments and Last turn scope"
   status = "next"
   note = "Trigger: competitor report improvement 1 (comments sent to the agent; Superset 9894, comments vanish after edits). Change: line comments anchored to file+line+neighbors, outdated never moved, one Send message; Last turn diff scope; CLI parity review comment|comments|send."
+  issue = 0
+
+[[mission]]
+  id = "m-094cbb9d"
+  title = "Allow and Deny from notifications; needs-you clears on decision"
+  status = "next"
+  note = "Trigger: competitor improvement 3. Notification Allow/Deny answer via the card's approve-tool path (source=notification); expired card is a no-op with an Already handled notice; Clear All no longer hides an undecided approval. iOS has no notification surface, so stops at macOS."
+  issue = 0
+
+[[mission]]
+  id = "m-ca8a6a6b"
+  title = "Workbench environment: [workbench] section with setup, teardown, copy of ignored files and port blocks per slot"
+  status = "done"
+  note = "Trigger: competitor review 2026-11-19, slots came up bare. Shipped on branch: ports, copy (ignored only, no overwrite), setup once with time limit, teardown on rm, ls --json ports, slot run exports COMMANDEM_PORT. No app view exists yet."
+  issue = 0
+
+[[mission]]
+  id = "m-589b26af"
+  title = "Switch to commandem.ai and add the launch download section"
+  status = "done"
+  note = "Trigger: owner bought commandem.ai (2026-11-19) and made it the main domain; no signup page, release feed and GitHub Watch instead. Change: site and doc links on commandem.ai (registry, Sparkle feed and schema ids stay on .app, guarded by TestRegistryDefaultStaysOnRegistryHost, seen red), HSTS header, download section, security/conduct/privacy/hello addresses, redirect Worker source in deploy/site-redirect. Live: commandem.app/* 301s to commandem.ai with path and query; registry verified 200. Open: PUBLIC_REPO_URL placeholder must be set to the claimed GitHub org before the site deploys."
+  issue = 0
+
+[[mission]]
+  id = "m-aa007f62"
+  title = "Marketplace 2: pinned MCP presets, install links, Will install pane"
+  status = "done"
+  note = "Landed 829fe9247. Every MCP preset pinned (TestMCPCatalogCommandsArePinned seen red), the broken fetch preset moved to uvx mcp-server-fetch, commandem:// install links open review only (InstallLinkTests seen red), Will install pane replaces one-sentence confirms. Not done: live click-through of an install link in the running app."
   issue = 0
 # <<< commandem roadmap <<<

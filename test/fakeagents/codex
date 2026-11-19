@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Fake `codex` (exec --json [resume ID] -- PROMPT). One process per turn.
-No session transcript is written yet (history replay for codex is the F5
-lane's to add against the codex history reader)."""
+Speaks both the app-server chat transport and the per-turn `exec` one. Writes a rollout where codex does ($HOME/.codex/sessions/Y/M/D/rollout-<ts>-<id>.jsonl)
+so history replay and stuck-turn recovery have something to read."""
+import glob
+import json
 import os
 import sys
 import time
@@ -12,8 +14,67 @@ from fakeagent_common import *  # noqa: E402,F401,F403
 AGENT = "codex"
 
 
+def rollout_path(sid):
+    root = os.path.join(os.path.expanduser("~"), ".codex", "sessions")
+    found = glob.glob(os.path.join(root, "*", "*", "*", "rollout-*-%s.jsonl" % sid))
+    if found:
+        return found[0]
+    path = os.path.join(root, time.strftime("%Y/%m/%d", time.gmtime()),
+                        "rollout-%s-%s.jsonl" % (time.strftime("%Y-%m-%dT%H-%M-%S", time.gmtime()), sid))
+    append_jsonl(path, {"timestamp": now_iso(), "type": "session_meta", "payload": {"id": sid, "cwd": os.getcwd()}})
+    return path
+
+
+def rec(path, kind, payload):
+    append_jsonl(path, {"timestamp": now_iso(), "type": kind, "payload": payload})
+
+
+def app_server():
+    """The chat path: `codex app-server --listen stdio://`, JSON-RPC over stdio (initialize,
+    thread/start|resume, turn/start). One reply per turn; the terminal event is turn/completed."""
+    thread, path = "", ""
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        method, params = m.get("method"), m.get("params") or {}
+        if method == "initialize":
+            emit({"id": m["id"], "result": {}})
+        elif method in ("thread/start", "thread/resume"):
+            thread = params.get("threadId") or new_id()
+            path = rollout_path(thread)
+            emit({"id": m["id"], "result": {"thread": {"id": thread}}})
+        elif method == "turn/start":
+            text = " ".join(i.get("text", "") for i in params.get("input", []) if isinstance(i, dict))
+            script, prompt = pick_script(text)
+            log(AGENT, "turn", session=thread, resumed=False, script=script, prompt=prompt[:200], transport="app-server")
+            emit({"id": m["id"], "result": {"turn": {"id": "turn"}}})
+            rec(path, "event_msg", {"type": "task_started"})
+            rec(path, "response_item", {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]})
+            if script == "slow-reply":
+                time.sleep(slow_seconds())
+            body = reply_text(AGENT, prompt)
+            emit({"method": "item/completed", "params": {"threadId": thread, "turnId": "turn",
+                  "item": {"type": "agentMessage", "id": "answer", "text": body}}})
+            rec(path, "response_item", {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": body}]})
+            if records_end(script):
+                rec(path, "event_msg", {"type": "task_complete"})
+            if script.startswith("never-result"):
+                hang()  # the process stays up and the terminal event never comes
+            emit({"method": "thread/tokenUsage/updated", "params": {"threadId": thread, "turnId": "turn",
+                  "tokenUsage": {"last": {"inputTokens": 10, "outputTokens": 5}}}})
+            emit({"method": "turn/completed", "params": {"threadId": thread, "turn": {"id": "turn", "status": "completed"}}})
+
+
 def main():
     argv = sys.argv[1:]
+    if argv[:1] == ["app-server"]:
+        app_server()
+        return 0
     if not argv or argv[0] != "exec":
         print("codex-cli 0.0.0-fake")
         return 0
@@ -23,14 +84,23 @@ def main():
     prompt = rest[-1] if rest else ""
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
+    path = rollout_path(sid)
     emit({"type": "thread.started", "thread_id": sid})
+    rec(path, "event_msg", {"type": "task_started"})
+    rec(path, "response_item", {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]})
     emit({"type": "turn.started"})
     if script == "slow-reply":
         time.sleep(slow_seconds())
     if script == "tool-calls":
         for c in tool_commands():
             emit({"type": "item.completed", "item": {"type": "command_execution", "command": c, "text": c}})
-    emit({"type": "item.completed", "item": {"type": "agent_message", "text": reply_text(AGENT, prompt)}})
+    body = reply_text(AGENT, prompt)
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": body}})
+    rec(path, "response_item", {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": body}]})
+    if records_end(script):
+        rec(path, "event_msg", {"type": "task_complete"})
+    if hangs(script):
+        hang()
     if script != "never-result":
         emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})
     return 0

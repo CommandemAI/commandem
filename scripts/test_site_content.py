@@ -108,5 +108,32 @@ class ContentTests(unittest.TestCase):
             self.assertTrue(line.startswith("/"))
 
 
+class LaunchSectionTests(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_home_page_download_section_is_built_from_one_repo_constant(self):
+        html = (self.ROOT / "gallery/index.html").read_text()
+        for token, url in content.PUBLIC_SITE_TOKENS.items():
+            self.assertIn(token, html)
+            self.assertTrue(url.startswith(content.PUBLIC_REPO_URL + "/"))
+        for label in ("Download for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
+                      "Join the discussion", "hello@commandem.ai"):
+            self.assertIn(label, html)
+        self.assertTrue(content.PUBLIC_SITE_TOKENS["__RELEASES_ATOM_URL__"].endswith("/releases.atom"))
+        self.assertNotIn("<form", html)
+
+    def test_headers_pin_hsts_six_months_without_preload(self):
+        text = (self.ROOT / "gallery/_headers").read_text()
+        self.assertIn("Strict-Transport-Security: max-age=15552000; includeSubDomains\n", text)
+        self.assertNotIn("preload", text)
+
+    def test_no_commandem_app_links_outside_registry(self):
+        import re, subprocess
+        out = subprocess.run(["git", "ls-files", "gallery", "README.md", "SECURITY.md", "CONTRIBUTING.md",
+                              "CODE_OF_CONDUCT.md", ".github"], cwd=self.ROOT, capture_output=True, text=True).stdout.split()
+        bad = [f for f in out if re.search(r"(?<![\w.-])commandem\.app(?![\w-])", (self.ROOT / f).read_text(errors="ignore"))]
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()

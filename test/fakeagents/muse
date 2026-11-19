@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Fake Meta `muse` (only `muse serve`): the Muse Session Protocol, JSON-RPC
+2.0 over newline-delimited stdio, shapes copied from the Go fixture that is
+validated against the real exported schema
+(internal/agents/museengine_fixture_test.go, testdata/muse/schema).
+One process serves the whole chat: initialize, initialized, session/start,
+session/resume (inline history when asked), session/setApprovalMode,
+turn/start (item and turn notifications), approval/request round trips for
+the tool-calls script, turn/interrupt. Sessions persist at
+$HOME/.fakeagent/muse/<sid>.jsonl (a "meta" row carries the workspace)."""
+import os
+import queue
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+import json  # noqa: E402
+
+AGENT = "muse"
+_seq = [0]
+
+
+def v7():
+    h = new_id().replace("-", "")
+    ms = "%012x" % int(time.time() * 1000)
+    return "%s-%s-7%s-8%s-%s" % (ms[:8], ms[8:12], h[13:16], h[17:20], h[20:32])
+
+
+def rng(sid):
+    _seq[0] += 1
+    pos = {"id": "019a0000-0000-7000-8000-%012d" % _seq[0], "sequence": _seq[0]}
+    return {"stream": {"kind": "session", "id": sid}, "first": pos, "last": pos}
+
+
+def cursor(sid):
+    return "v9:%s:%d" % (sid, _seq[0] + 1)
+
+
+def main():
+    if sys.argv[1:2] != ["serve"]:
+        print("muse 0.0.0-fake (only `serve` is implemented)")
+        return 0
+    q = queue.Queue()
+
+    def reader():
+        for l in sys.stdin:
+            try:
+                q.put(json.loads(l))
+            except ValueError:
+                pass
+        q.put(None)
+    threading.Thread(target=reader, daemon=True).start()
+
+    def respond(m, result):
+        emit({"jsonrpc": "2.0", "id": m["id"], "result": result})
+
+    def notify(method, params):
+        emit({"jsonrpc": "2.0", "method": method, "params": params})
+
+    st = {"sid": None, "workspace": "", "mode": "promptUnmatched"}
+
+    def session_obj():
+        return {"sessionId": st["sid"], "path": "", "status": "idle", "activeTurnId": None,
+                "createdAt": "2026-11-11T00:00:00Z", "updatedAt": "2026-11-11T00:00:00Z",
+                "workspaceRoot": st["workspace"], "providerId": "meta", "modelId": None, "turnCount": 0,
+                "forkedFrom": None, "approvalMode": {"mode": st["mode"], "source": "startup", "lastCommandId": None}}
+
+    def tp():
+        return transcript_path(AGENT, st["sid"])
+
+    def turn(m):
+        p = m["params"]
+        text = "".join(b.get("text", "") for b in p.get("input", []) if isinstance(b, dict))
+        script, text = pick_script(text)
+        sid, tid = st["sid"], v7()
+        rows = transcript_read(tp())
+        prior = [r["text"] for r in rows if r["role"] == "user"]
+        log(AGENT, "turn", session=sid, resumed=bool(prior), script=script, prompt=text[:200])
+        transcript_append(tp(), "user", text)
+        respond(m, {"commandId": p["commandId"], "status": "accepted", "turnId": tid, "startedNewTurn": True, "disposition": "started"})
+        notify("turn/started", {"sessionId": sid, "turnId": tid, "commandId": p["commandId"], "viewCursor": cursor(sid), "sourceRange": rng(sid)})
+
+        def item(kind, iid, status, **extra):
+            it = {"itemId": iid, "kind": kind, "turnId": tid, "revision": 1, "status": status}
+            it.update(extra)
+            return it
+
+        def started(it):
+            notify("item/started", {"sessionId": sid, "viewCursor": cursor(sid), "item": it})
+
+        def completed(it):
+            notify("item/completed", {"sessionId": sid, "viewCursor": cursor(sid), "sourceRange": rng(sid), "item": it})
+
+        def finish(terminal):
+            notify("session/tokenUsage", {"sessionId": sid, "viewCursor": cursor(sid), "sourceRange": rng(sid), "turnId": tid,
+                                          "modelId": None, "usage": {"inputTokens": 7, "outputTokens": 3, "cachedTokens": 0, "reasoningTokens": 0},
+                                          "promptTokens": 7, "totalTokens": 10, "durationMs": 1,
+                                          "cumulative": {"promptTokens": 7, "outputTokens": 3, "totalTokens": 10}})
+            notify("turn/completed", {"sessionId": sid, "turnId": tid, "terminal": terminal, "viewCursor": cursor(sid),
+                                      "sourceRange": rng(sid), "durationMs": 1})
+
+        def wait_interrupt(seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                try:
+                    x = q.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if x is None:
+                    return "eof"
+                if x.get("method") == "turn/interrupt":
+                    respond(x, {"commandId": x["params"].get("commandId"), "status": "accepted"})
+                    finish("cancelled")
+                    return "cancelled"
+            return ""
+
+        if script == "slow-reply":
+            started(item("agentMessage", "msg-0", "inProgress", text="", messagePhase="commentary"))
+            notify("item/delta", {"sessionId": sid, "viewCursor": cursor(sid), "itemId": "msg-0", "field": "text", "delta": "working on it... "})
+            if wait_interrupt(slow_seconds()):
+                return
+        if script == "tool-calls":
+            subj_base = {"kind": "shell", "workspaceRoot": st["workspace"], "stages": []}
+            for n, c in enumerate(tool_commands()):
+                iid, aid = "tool-%d" % n, "appr-%d" % n
+                started(item("toolCall", iid, "inProgress", tool="shell", args=json.dumps({"command": c}), callId="call-%d" % n))
+                choices = [
+                    {"choiceId": "allow-once", "decision": "approved", "scope": "once", "label": "Allow once"},
+                    {"choiceId": "deny-once", "decision": "denied", "scope": "once", "label": "Deny"}]
+                params = {"approvalId": aid, "availableChoices": choices,
+                          "currentRequirementId": {"approvalId": aid, "sourceIndex": 0}, "itemId": iid,
+                          "judgeEscalated": False, "protectedWrite": False, "rawArgs": json.dumps({"command": c}),
+                          "sessionId": sid, "sourceRange": rng(sid), "subject": dict(subj_base, command=c),
+                          "taskId": "task-1", "toolCallId": "call-%d" % n, "toolName": "shell", "turnId": tid,
+                          "viewCursor": cursor(sid)}
+                emit({"jsonrpc": "2.0", "id": "srv-" + aid, "method": "approval/request", "params": params})
+                notify("approval/requested", params)
+                choice = None
+                while choice is None:
+                    x = q.get()
+                    if x is None:
+                        return
+                    if x.get("method") == "approval/decide":
+                        choice = x["params"].get("choiceId")
+                        respond(x, {"approvalId": aid, "commandId": "x", "status": "accepted", "terminal": True})
+                ok = choice == "allow-once"
+                log(AGENT, "permission", command=c, decision="allow" if ok else "deny")
+                notify("approval/resolved", {"approvalId": aid, "decision": "approved" if ok else "denied", "itemId": iid,
+                                             "policyResult": "allow", "resolvedBy": "user", "sessionId": sid,
+                                             "sourceRange": rng(sid), "stageEvidence": [], "turnId": tid, "viewCursor": cursor(sid)})
+                if ok:
+                    completed(item("toolCall", iid, "completed", tool="shell", args="{}", visibleOutput="fake ok"))
+                else:
+                    completed(item("toolCall", iid, "rejected", tool="shell", args="{}", failureReason="rejected"))
+        answer = context_reply(AGENT, text, prior)
+        started(item("agentMessage", "msg-1", "inProgress", text="", messagePhase="finalAnswer"))
+        half = len(answer) // 2
+        for d in (answer[:half], answer[half:]):
+            notify("item/delta", {"sessionId": sid, "viewCursor": cursor(sid), "itemId": "msg-1", "field": "text", "delta": d})
+        completed(item("agentMessage", "msg-1", "completed", text=answer, messagePhase="finalAnswer"))
+        transcript_append(tp(), "assistant", answer)
+        if script == "never-result":
+            return
+        finish("completed")
+
+    while True:
+        m = q.get()
+        if m is None:
+            return 0
+        method, p = m.get("method"), m.get("params") or {}
+        if method == "initialize":
+            respond(m, {"serverInfo": {"name": "muse", "version": "0.0.0-fake"}, "userAgent": "fake",
+                        "museHome": os.path.join(os.path.expanduser("~"), ".muse"), "platformFamily": "unix",
+                        "platformOs": "macos", "schema": {"version": 1, "fingerprint": "sha256:" + "0" * 64},
+                        "grantedCapabilities": [], "experimentalApi": False, "sessionDurability": "durable",
+                        "sandboxAvailability": "available"})
+        elif method in ("session/start", "session/resume"):
+            history = {}
+            if method == "session/start":
+                st["sid"], st["workspace"] = v7(), p.get("workspaceRoot", "")
+                st["mode"] = p.get("approvalMode") or st["mode"]
+                transcript_append(tp(), "meta", st["workspace"])
+                log(AGENT, "session-start", session=st["sid"])
+            else:
+                st["sid"] = p.get("sessionId", "")
+                rows = transcript_read(tp())
+                meta = [r for r in rows if r["role"] == "meta"]
+                st["workspace"] = meta[0]["text"] if meta else ""
+                st["mode"] = "onRequest"  # a resumed session never carries Commandem's mode
+                log(AGENT, "session-resume", session=st["sid"], excludeItems=p.get("excludeItems"))
+                if p.get("excludeItems") is not True:
+                    history = {"mode": "inline", "snapshot": None, "items": [
+                        {"itemId": r["id"], "kind": "userMessage" if r["role"] == "user" else "agentMessage",
+                         "status": "completed", "revision": 1, "text": r["text"], "recordedAt": r["ts"]}
+                        for r in rows if r["role"] in ("user", "assistant")]}
+            respond(m, {"session": session_obj(), "viewCursor": "pending", "history": history, "pendingRequests": []})
+        elif method == "session/setApprovalMode":
+            st["mode"] = p.get("mode")
+            respond(m, {"commandId": p.get("commandId"), "status": "accepted", "applyOutcome": "applied",
+                        "effectiveMode": {"mode": st["mode"], "source": "approvalReconfigure", "lastCommandId": p.get("commandId")}})
+        elif method == "turn/start":
+            turn(m)
+        elif method == "turn/interrupt":
+            respond(m, {"commandId": p.get("commandId"), "status": "accepted"})
+        elif m.get("id") is not None and method:
+            emit({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "method not found", "data": {"kind": "methodNotFound"}}})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

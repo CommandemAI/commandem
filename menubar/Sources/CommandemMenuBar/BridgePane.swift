@@ -1,0 +1,386 @@
+import SwiftUI
+
+// BridgePane / ReviewPane: the live hosts of BridgeDoc and ReviewDoc
+// (design-review 10 sections 2, 3 and 5). Each is an arm of
+// `CommandemWindow.workPaneBody`, so the window body gains no modifier (the
+// release type-check ceiling, SuperPane.swift). Data comes from the Go CLI
+// through the existing models and decoders; nothing here is a fixture.
+//
+// Render rules held here: the scrolled region is ONE `Text` over the document
+// (precedent SwarmListDocView); the header and notice are fixed views outside
+// it; loaders run in `.task` and are cancelled with the pane; state is assigned
+// only on change; no preference is read or written on a refresh path; no
+// subprocess runs in a body. While the pointer is over the list a refresh is
+// HELD and applied when it leaves, so a row never moves under a click (owner
+// question 3 default), and the notice says so.
+
+// MARK: loading
+
+/// One load of everything the Bridge shows. Pure transport over existing verbs.
+enum BridgeLive {
+    struct Result: Equatable {
+        var input: BridgeInput
+        var runProjects: [String: String]
+    }
+
+    static func decodeRuns(_ output: String) -> [AgentRunJSON]? { ProgressWatch.decodeRuns(output) }
+
+    static func decodeSquadrons(_ output: String) -> [SquadronJSON]? {
+        guard let data = output.data(using: .utf8) else { return nil }
+        return (try? JSONDecoder().decode(SquadronListJSON.self, from: data))?.squadrons
+    }
+
+    /// `prefs --json` settings value; the CLI sends a Bool or the string "true".
+    static func stopWithoutAsking(prefsJSON output: String) -> Bool {
+        guard let data = output.data(using: .utf8),
+              let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let settings = top["settings"] as? [String: Any],
+              let value = settings["squadron_stop_without_asking"] else { return false }
+        if let b = value as? Bool { return b }
+        return (value as? String)?.lowercased() == "true"
+    }
+
+    /// Counts for the To review line, over the last 48 hours of receipts.
+    static func finished(from receipts: [ReceiptJSON]?, now: Date) -> BridgeFinished? {
+        guard let receipts else { return nil }
+        let recent = receipts.filter {
+            guard let at = ISODateCache.parse($0.finished_at) else { return false }
+            return now.timeIntervalSince(at) <= 48 * 3600
+        }
+        return BridgeFinished(count: recent.count,
+                              failed: recent.filter { ReviewPlan.isFailure($0.reason) }.count,
+                              withBranch: recent.filter { !($0.branch ?? "").isEmpty }.count,
+                              since: "2 days ago", project: nil)
+    }
+
+    static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
+        async let queue = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--json"], timeout: 30)
+        async let squadrons = CommandemExec.capture(commandemPath: commandemPath, ["squadron", "ls", "--json"], timeout: 30)
+        async let prefs = CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"], timeout: 15)
+        async let receipts = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--receipts", "--json"], timeout: 30)
+        async let observed: CommandemMonitor.Snapshot? = snapshotOverride == nil
+            ? CommandemMonitor.fetchSnapshot(commandemPath: commandemPath) : snapshotOverride
+
+        var input = BridgeInput()
+        let q = await queue
+        let runs = q.ok ? decodeRuns(q.output) : nil
+        input.runs = runs ?? []
+        let sq = await squadrons
+        input.squadrons = sq.ok ? decodeSquadrons(sq.output) : nil
+        let p = await prefs
+        input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output)
+        let r = await receipts
+        if r.ok, let data = r.output.data(using: .utf8),
+           let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
+            input.finished = finished(from: payload.receipts, now: now)
+        }
+        if let snap = await observed {
+            input.signals = snap.signals
+            input.bridgeSchema = snap.bridgeSchema
+            for (name, status) in snap.sources { if let e = status.error, !e.isEmpty { input.sourceErrors[name] = e } }
+        }
+        let projects = Dictionary((runs ?? []).map { ($0.run_id, $0.project) }, uniquingKeysWith: { a, _ in a })
+        return Result(input: input, runProjects: projects)
+    }
+
+    static func context(for input: BridgeInput, runProjects: [String: String]) -> BridgeActionContext {
+        var c = BridgeActionContext()
+        c.runProjects = runProjects
+        for sq in input.squadrons ?? [] { c.squadronProjects[sq.id] = sq.project }
+        c.stopWithoutAsking = input.squadronStopWithoutAsking
+        return c
+    }
+}
+
+/// Last built document, keyed by what it was built from, so an unrelated body
+/// evaluation rebuilds nothing. A reference type so reading it never writes state.
+final class BridgeDocCache {
+    private var key: BridgeDocKey?
+    private var document: BridgeDoc.Document?
+    func document(key: BridgeDocKey, build: () -> BridgeDoc.Document) -> BridgeDoc.Document {
+        if self.key == key, let document { return document }
+        let built = build()
+        self.key = key
+        document = built
+        return built
+    }
+}
+
+// MARK: Bridge
+
+struct BridgePaneView: View {
+    let model: CommandemModel
+    var paneHost: WorkPaneHost? = nil
+    /// Snapshot seam: a prepared input renders without shelling or polling.
+    var previewInput: BridgeInput? = nil
+    var scope: BridgeScope = .all
+
+    @State private var loaded: BridgeLive.Result?
+    @State private var held: BridgeLive.Result?
+    @State private var hovering = false
+    @State private var expandedSections: Set<BridgeSectionID> = []
+    @State private var expandedSquadrons: Set<String> = []
+    @State private var cache = BridgeDocCache()
+    @State private var busy = false
+
+    private static let pollSeconds: UInt64 = 10
+
+    var body: some View {
+        let _ = RenderWatch.tick("BridgeView")
+        let result = previewInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
+        VStack(alignment: .leading, spacing: 0) {
+            if let result {
+                content(result)
+            } else {
+                Text("Loading the Bridge…").font(.callout).foregroundStyle(.secondary).padding(Space.md)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task { await poll() }
+    }
+
+    @ViewBuilder private func content(_ result: BridgeLive.Result) -> some View {
+        let input = withNeedsYou(result.input)
+        let plan = BridgePlan.plan(input: input, scope: scope)
+        let bucket = Int(Date().timeIntervalSince1970 / 60)
+        let doc = cache.document(key: BridgeDocKey(input: input, scope: scope.project ?? "", sections: expandedSections,
+                                                   squadrons: expandedSquadrons, minute: bucket)) {
+            BridgeDoc.build(plan: plan, now: Date(), width: 700, expanded: expandedSections, expandedSquadrons: expandedSquadrons)
+        }
+        BridgeHeader(runnerLine: plan.runnerLine, showStopAll: plan.showStopAll, showAllowAgain: plan.showAllowAgain, busy: busy,
+                     stopAll: { stopAll() }, allowAgain: { allowAgain() },
+                     runnerSettings: { paneHost?.handoff(.pane(.runner)) })
+        if hovering && held != nil {
+            Text("Updates are held while the pointer is over the list.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.md).padding(.bottom, 4)
+        }
+        ScrollView {
+            Text(doc.text)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.md)
+        }
+        .onHover { hovering = $0; if !$0, let held { loaded = held; self.held = nil } }
+        .bridgeActions(model: model, paneHost: paneHost,
+                       context: BridgeLive.context(for: input, runProjects: result.runProjects),
+                       local: { handleLocal($0) }, onChanged: { Task { await reload() } })
+    }
+
+    /// The needs-you list is the app's one reduced value (NeedsYouStore); the
+    /// Bridge reads it and never recounts.
+    private func withNeedsYou(_ base: BridgeInput) -> BridgeInput {
+        guard previewInput == nil else { return base }
+        var input = base
+        input.needsYou = model.needsYou.items
+        return input
+    }
+
+    private func handleLocal(_ url: URL) -> Bool {
+        if let id = BridgeDoc.squadronToggle(from: url) {
+            if expandedSquadrons.contains(id) { expandedSquadrons.remove(id) } else { expandedSquadrons.insert(id) }
+            return true
+        }
+        if let section = BridgeDoc.moreSection(from: url) {
+            expandedSections.insert(section)
+            return true
+        }
+        return false
+    }
+
+    private func poll() async {
+        guard previewInput == nil else { return }
+        while !Task.isCancelled {
+            await reload()
+            try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
+        }
+    }
+
+    private func reload() async {
+        let fresh = await BridgeLive.load(commandemPath: model.commandemPath, snapshotOverride: model.monitorSnapshot)
+        if Task.isCancelled { return }
+        if hovering, loaded != nil {
+            if held != fresh { held = fresh }
+        } else if loaded != fresh {
+            loaded = fresh
+        }
+    }
+
+    private func stopAll() {
+        busy = true
+        Task {
+            let r = await RunBrake.stopAll(model: model)
+            model.flash(r.ok ? "Stopping all runs" : "Stop all runs failed: \(String(r.combined.prefix(160)))")
+            busy = false
+            await reload()
+        }
+    }
+
+    private func allowAgain() {
+        busy = true
+        Task {
+            let r = await RunBrake.allowAgain(model: model)
+            model.flash(r.ok ? "Runs are allowed again" : "Allow runs again failed: \(String(r.combined.prefix(160)))")
+            busy = false
+            await reload()
+        }
+    }
+}
+
+/// Everything the document depends on, so an identical re-evaluation reuses it.
+struct BridgeDocKey: Equatable {
+    let input: BridgeInput
+    let scope: String
+    let sections: Set<BridgeSectionID>
+    let squadrons: Set<String>
+    let minute: Int
+}
+
+/// Fixed header: the runner line and the run brake. Equatable, so a body
+/// evaluation that changes none of its values redraws nothing.
+struct BridgeHeader: View, Equatable {
+    let runnerLine: String
+    let showStopAll: Bool
+    /// Only when the stop is known to be in force; the CLI does not report it yet, so today this is hidden.
+    let showAllowAgain: Bool
+    let busy: Bool
+    var stopAll: () -> Void = {}
+    var allowAgain: () -> Void = {}
+    var runnerSettings: () -> Void = {}
+
+    static func == (a: BridgeHeader, b: BridgeHeader) -> Bool {
+        a.runnerLine == b.runnerLine && a.showStopAll == b.showStopAll && a.showAllowAgain == b.showAllowAgain && a.busy == b.busy
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(runnerLine).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            if showStopAll {
+                Button(role: .destructive, action: stopAll) {
+                    Label(RunBrake.stopAllTitle, systemImage: "stop.fill")
+                }
+                .help(RunBrake.stopAllHelp)
+            }
+            if showAllowAgain {
+                Button(action: allowAgain) { Label(RunBrake.allowAgainTitle, systemImage: "arrow.uturn.left") }
+                    .help(RunBrake.allowAgainHelp)
+            }
+            Button(action: runnerSettings) { Label("Runner settings", systemImage: "gearshape") }
+        }
+        .controlSize(.small)
+        .disabled(busy)
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, 6)
+    }
+}
+
+// MARK: Review
+
+enum ReviewLive {
+    struct Result: Equatable {
+        var input: ReviewInput
+    }
+
+    /// Decided counts from the receipts' own `branch_state`. Unknown stays unknown.
+    static func decided(from receipts: [ReceiptJSON], now: Date) -> ReviewDecided {
+        let week = receipts.filter {
+            guard let at = ISODateCache.parse($0.finished_at) else { return false }
+            return now.timeIntervalSince(at) <= 7 * 86400
+        }
+        let known = week.filter { $0.branch_state != nil && !($0.branch ?? "").isEmpty }
+        guard !known.isEmpty else { return ReviewDecided(period: "7 days", count: nil, merged: nil, rejected: nil, estimatedCostUSD: nil) }
+        let merged = known.filter { $0.branch_state == "merged" }.count
+        let rejected = known.filter { $0.branch_state == "rejected" }.count
+        return ReviewDecided(period: "7 days", count: merged + rejected, merged: merged, rejected: rejected, estimatedCostUSD: nil)
+    }
+
+    static func loadReceipts(commandemPath: String?, now: Date = Date()) async -> ReviewInput? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["queue", "--receipts", "--json"], timeout: 30)
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) else { return nil }
+        return ReviewInput(receipts: payload.receipts, pullRequests: nil, decided: decided(from: payload.receipts, now: now))
+    }
+
+    static func loadPullRequests(commandemPath: String?) async -> [CommandemReviews.PR]? {
+        if case .loaded(let prs) = await CommandemReviews.listOutcome(commandemPath: commandemPath) { return prs }
+        return nil
+    }
+}
+
+struct ReviewPaneView: View {
+    let model: CommandemModel
+    var paneHost: WorkPaneHost? = nil
+    /// Snapshot seam: a prepared input renders without shelling.
+    var previewInput: ReviewInput? = nil
+    var scope: BridgeScope = .all
+
+    @State private var input: ReviewInput?
+    @State private var failed = false
+    @State private var expanded: Set<ReviewSectionID> = []
+
+    private static let pollSeconds: UInt64 = 20
+
+    var body: some View {
+        let _ = RenderWatch.tick("ReviewView")
+        let shown = previewInput ?? input
+        VStack(alignment: .leading, spacing: 0) {
+            if let shown {
+                let now = Date()
+                let sections = ReviewPlan.plan(input: shown, scope: scope, now: now)
+                let doc = ReviewDoc.build(sections: sections, now: now, expanded: expanded)
+                ScrollView {
+                    Text(doc.text)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.md)
+                }
+                .bridgeActions(model: model, paneHost: paneHost, context: context(shown),
+                               onChanged: { Task { await reloadReceipts() } })
+            } else if failed {
+                Text("Review could not be read. The receipts command failed; it retries every 20 seconds.")
+                    .font(.callout).foregroundStyle(.secondary).padding(Space.md)
+                Spacer(minLength: 0)
+            } else {
+                Text("Loading Review…").font(.callout).foregroundStyle(.secondary).padding(Space.md)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task { await load() }
+    }
+
+    private func context(_ input: ReviewInput) -> BridgeActionContext {
+        var c = BridgeActionContext()
+        c.pullRequestIDs = Set((input.pullRequests ?? []).map(\.id))
+        return c
+    }
+
+    private func load() async {
+        guard previewInput == nil else { return }
+        // Receipts first (fast); the pull-request fan-out can take a minute and
+        // fills its section in when it lands.
+        await reloadReceipts()
+        let prs = await ReviewLive.loadPullRequests(commandemPath: model.commandemPath)
+        if !Task.isCancelled, let prs, var current = input, current.pullRequests != prs {
+            current.pullRequests = prs
+            input = current
+        }
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
+            if Task.isCancelled { break }
+            await reloadReceipts()
+        }
+    }
+
+    private func reloadReceipts() async {
+        guard var fresh = await ReviewLive.loadReceipts(commandemPath: model.commandemPath) else {
+            if input == nil { failed = true }
+            return
+        }
+        if Task.isCancelled { return }
+        fresh.pullRequests = input?.pullRequests
+        failed = false
+        if input != fresh { input = fresh }
+    }
+}

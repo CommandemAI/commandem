@@ -100,6 +100,8 @@ Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-wi
 - Owner decision, 2026-11-16: "Yes, add Sparkle; host the feed and downloads
   on my own site." The feed and archives are hosted by the owner; nothing
   here uploads or publishes.
+- Feed (owner decision, 2026-11-19): `https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`,
+  the `scripts/beta-package.sh` default; `COMMANDEM_APPCAST_URL` overrides it.
 - Off unless packaged: the updater is created only when Info.plist carries
   both `SUFeedURL` and `SUPublicEDKey`. `menubar/build.sh` never writes them;
   `scripts/package-app.sh` does, from `COMMANDEM_APPCAST_URL` and

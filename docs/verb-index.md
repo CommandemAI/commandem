@@ -85,6 +85,7 @@ commandem audit <pat> --judges claude,local --execute
                               #   automatically when a free judge is seated.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
+commandem model --agent gemini --json # the models the Gemini CLI itself reports for the account (read-only ACP session/new, no prompt); catalog_status unavailable says why, never an invented list; pass an id to chat --agent gemini --model
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
 commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
                               #   no isolated profile unless an account/GROK_HOME is selected
@@ -1863,7 +1864,10 @@ section above or in `commandem <verb> -h`.
   command. `plugins` list installed plugins AND the marketplace
   client (`search/show/install/remove/publish/init/verify` against the
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
-  docs/plugin-security.md).
+  docs/plugin-security.md). `plugins|recipe|skills|mcp link <slug> [project]`
+  prints the `commandem://install?kind=...&slug=...` link for one item (a
+  storefront or README link; opening it never installs, it opens Discover's
+  review screen; `--json` gives `{"link":...}`).
 - **Self-management:** `version`; `update` self-update; `man` generate a
   groff man page (commandem.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`
