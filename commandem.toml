@@ -26353,6 +26353,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Final independent review controls reproduced literal symlink-parent grant reuse, protected object aliases, redirected floor and protected-output bypasses, false read prompts and interactive diagnostic leakage. Three private fix units resolve literal components before parent traversal, compare existing protected identities with macOS missing-path case fallback, retain shell redirections and ordinary read forms, and redact complete diagnostic text before clipping. All 60 Antigravity/notice top-level controls and all 20 policy tests pass; original six failing control methods and the strengthened diagnostic RED are retained. Existing Swift disclosure and its earlier six passing focused controls are unchanged. Best effort by name, not an OS boundary: script behavior, filesystem races and native hook failure/reload remain unknown. No provider turns, landing or push."
     at = "2026-11-05T11:02:12Z"
 
+  [[mission.comment]]
+    text = "F4 reproduced false floor denials on two quoted heredoc bodies and a false Full card on inline Python through the CLI. Antigravity now reuses literal heredoc boundaries and recognizes Full inline Python and explicit script operands. A real command after a terminator, explicit Python deny, and Standard Python card remain covered. The ACP Full fake peer already allowed all four reported commands with no cards; the app lane owns passing the selected Full tier."
+    at = "2026-11-19T07:47:11Z"
+
 [[mission]]
   id = "m-2b46b535"
   title = "Usage pane on all-agents token data (owner: tokens per task/job/daily)"
@@ -28949,6 +28953,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Muse fake-visible lifecycle: two turns use one MSP peer. Durable resume replays workspace-verified inline messages before ready with recordedAt where supplied. Ephemeral peers disclose a new session. Existing usage and watched-approval tests still pass. Stop still reaps the Muse peer; snapshot/paged replay and real account validation are open."
     at = "2026-11-19T04:08:20Z"
 
+  [[mission.comment]]
+    text = "Watched Grok and Muse rejected Full at admission. Both now allow recognized local shell commands once under the existing gate and sandbox; explicit Deny refuses, explicit Ask and unlifted floor retain cards. Fake-peer controls reproduced the refusals and passed after the change with provider launch posture retained. The app and CLI default mappings need coordinated adoption; signed-in behavior remains unverified."
+    at = "2026-11-19T05:05:55Z"
+
+  [[mission.comment]]
+    text = "The OpenCode preset emitted a permission card but the proxy rejected its reply as unsupported chat control. The fixture now sends the same owner reply through a watched custom ACP channel and observes the peer consuming it. Unattended, agent-run and plugin contexts cannot arm the channel. A separate catalog reader opens an ACP session in a scratch directory and returns peer-reported model IDs and labels; the picker and CLI producer are owned by the preset lane."
+    at = "2026-11-19T07:07:39Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
@@ -28962,6 +28974,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
     at = "2026-11-19T04:02:47Z"
+
+  [[mission.comment]]
+    text = "Grok model selection was refused at ACP admission. A credential-free CLI help probe confirmed --model on grok agent; the focused fixture failed before the change and passed after forwarding the validated id as one argument, with invalid ids and effort still refused. Signed-in use remains unverified."
+    at = "2026-11-19T05:02:55Z"
 
 [[mission]]
   id = "m-f6ca851b"
@@ -28998,4 +29014,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
     at = "2026-11-19T04:06:23Z"
+
+[[mission]]
+  id = "m-7fae5526"
+  title = "Marketplace beta: one default registry, featured plugins, official watermark remover"
+  status = "now"
+  note = "Trigger: owner 2026-11-19 asked to fix the registry address, make watermark removal an official one-click plugin, extend it beyond Claude, and add featured plugins. Evidence: fable audit found skills install reading only the env var, the app gating Discover on an empty preference, and gallery install commands that 404."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
+    at = "2026-11-19T05:56:40Z"
+
+[[mission]]
+  id = "m-13237b21"
+  title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
+  status = "now"
+  note = "Trigger: 2026-11-18 a coordinator ran 8 to 10 Claude subagent lanes plus one Codex lane; the owner could see none of the Claude lanes, a stuck lane looked like one waiting on the build lock, and lanes collided (two did the same signing work, a broad pkill killed another lane). Owner: make Squadrons part of the beta. Evidence: docs/design-squadron-view.md (sections 0 and 7, owner decisions). Mechanism: Commandem had no record of a lane it did not launch, build-lock waits had no ticket, nothing compared what lanes touched. Change (units 1 and 2 of the build plan): internal/squadron (one file per squadron, additive schema 1, quarantine, newer-schema refusal), verb `commandem squadron new|join|beat|leave|ls|show|stop|close`, vocab squadron_member_statuses/staleness/events with Go and Swift tests, prefs squadron_stale_minutes plus two remembered answers, claim overlap warns and proceeds, stop by recorded pid (start time checked) or stop note, stop --all with one rememberable confirmation, launch from a Mission fills planned tasks from its open tasks; derivation (git state, overlap incl. reserved files, build-slot wait position from heavy.sh ticket files, receipts, claimed-vs-seen fail-first), workbench take auto-join under COMMANDEM_SQUADRON, heavy.sh ticket and beat (edited in the support dir; untracked). Confidence: proven by unit tests and e2e on the real binary (each seen red against a mutated build). Not done: receipt squadron_ref (internal/agents reserved, diff proposed), Bridge/Plan/Review/Log/Inbox surfaces (units 3 to 7)."
+  issue = 0
 # <<< commandem roadmap <<<

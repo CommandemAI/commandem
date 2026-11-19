@@ -193,6 +193,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
         return nil
     }
 
+    /// Moves a viewport that sits past the document's end back onto its last
+    /// screen. Returns true when it moved. Constant time: no layout or I/O.
+    @discardableResult
+    static func clampViewportIntoDocument(_ scroll: NSScrollView) -> Bool {
+        guard let doc = scroll.documentView else { return false }
+        let clip = scroll.contentView
+        let maxY = max(0, doc.bounds.height - clip.bounds.height)
+        guard clip.bounds.origin.y > maxY + 0.5 else { return false }
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: maxY))
+        scroll.reflectScrolledClipView(clip)
+        return true
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         private var lastEmptyRenderCause: String?
         var renderUpdateReason = "created"
@@ -210,6 +223,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 messageCount: messages.count, characters: characters,
                 document: doc?.bounds, viewport: viewport)
             defer { lastEmptyRenderCause = cause }
+            if cause == "viewport-outside-document", let doc,
+               AppKitTranscriptView.clampViewportIntoDocument(scroll) {
+                // Owner report 2026-11-19 (455 RENDER-EMPTY records in one
+                // chat_events.log): under the message cap the window slides,
+                // the document shrinks (12480 pt) and the viewport stays at the
+                // old offset (y 15426), so the pane shows nothing. Heal at
+                // once and keep the breadcrumb so the cause stays visible.
+                renderHealthSink("RENDER-HEALED cause=\(cause) phase=\(phase) "
+                    + "document=\(doc.bounds) viewport-was=\(viewport) "
+                    + "viewport=\(scroll.contentView.bounds) pinned=\(pinnedToLatest)")
+                lastEmptyRenderCause = nil
+                return
+            }
             guard let cause, cause != lastEmptyRenderCause else { return }
             renderHealthSink("RENDER-EMPTY cause=\(cause) phase=\(phase) "
                 + "identity=\(String(describing: presentationIdentity)) coordinator=\(ObjectIdentifier(self)) "
@@ -1143,6 +1169,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 scroll.contentView.scroll(to: readerOrigin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
+            // The capped window slides and the document can shrink below the
+            // restored origin; never leave the viewport past the end.
+            Self.clampViewportIntoDocument(scroll)
         }
         c.ownMove -= 1
         applyFindTarget(scroll, tv: tv, c: c)
