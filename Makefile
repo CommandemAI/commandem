@@ -456,7 +456,7 @@ snapshots:
 # opt-in -- see its header comment, corrected 2026-10-21) is keyed to the
 # code identity -- an ad-hoc identifier embeds a changing content hash, so
 # a grant made against one debug build stops matching the very next
-# rebuild. Signing with the same persistent "Commandem Local Development"
+# rebuild. scripts/sign-debug.sh signs with the same persistent "Commandem Local Development"
 # (or Apple Development) identity build.sh uses gives the debug binary a
 # STABLE designated requirement, so granting Screen Recording to it once
 # keeps working across rebuilds. Falls back to ad-hoc (today's behavior)
@@ -471,12 +471,7 @@ LIVEDIR ?= menubar/.live-snapshots
 LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
-	cd menubar && source ./signing-identity.sh && \
-	IDENTITY="$$(commandem_codesign_identity || echo -)" && \
-	if [ "$$IDENTITY" = "-" ]; then \
-	  echo "commandem: no persistent signing identity (run ./menubar/setup-signing.sh once); signing the debug binary ad-hoc, so a Screen Recording grant will not survive the next rebuild."; \
-	fi && \
-	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
+	./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
 	rm -rf "$(LIVESUPPORT)" && mkdir -p "$(LIVESUPPORT)"
