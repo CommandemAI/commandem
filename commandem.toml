@@ -29021,7 +29021,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-fb120658"
   title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
-  status = "next"
+  status = "now"
   note = "Trigger: owner decision 2026-11-19 to harden credential routing (no custom vault; references only). Evidence: grants were project-wide, never expired, readable silently by any same-user process, and had no audit view. Change: agent-scoped and expiring grants, presence-required Keychain items via a bundled Swift helper, ResolveForChild API (launch wiring pending in reserved files), credential-audit verb and Activity section. Confidence: Go logic mutation-tested; real Touch ID prompt not exercised."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
+    at = "2026-11-19T08:24:16Z"
 # <<< commandem roadmap <<<
