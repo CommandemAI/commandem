@@ -121,6 +121,13 @@ SPARKLE_SRC=".build/${CONFIG}/Sparkle.framework"
 [ -d "${SPARKLE_SRC}" ] || { echo "build.sh: ${SPARKLE_SRC} missing after the build; cannot embed Sparkle." >&2; exit 1; }
 mkdir -p "${APP}/Contents/Frameworks"
 ditto "${SPARKLE_SRC}" "${APP}/Contents/Frameworks/Sparkle.framework"
+# commandem-keychain: the Touch ID-per-read Keychain helper (credential routes
+# marked `presence: required`). It lives INSIDE the bundle so it is sealed and
+# signed with the app; Go finds it at ../Helpers beside the app executable.
+KEYCHAIN_HELPER_SRC=".build/${CONFIG}/CommandemKeychain"
+[ -f "${KEYCHAIN_HELPER_SRC}" ] || { echo "build.sh: ${KEYCHAIN_HELPER_SRC} missing after the build; cannot bundle the Touch ID helper." >&2; exit 1; }
+mkdir -p "${APP}/Contents/Helpers"
+cp "${KEYCHAIN_HELPER_SRC}" "${APP}/Contents/Helpers/commandem-keychain"
 if ! otool -l "${APP}/Contents/MacOS/Commandem" | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/Commandem"
 fi
@@ -162,7 +169,7 @@ echo "  version ${SHORT_VERSION} (${BUILD_NUMBER})  [${VERSION_DESC}]"
 
 # Fail before installing a bundle or helper that needs Rosetta on Apple silicon.
 ARCH_ARTIFACTS=("${APP}")
-for helper in CommandemEmbed CommandemGenerate CommandemTouchID; do
+for helper in CommandemEmbed CommandemGenerate CommandemTouchID CommandemKeychain; do
   if [ -f ".build/${CONFIG}/${helper}" ]; then
     ARCH_ARTIFACTS+=(".build/${CONFIG}/${helper}")
   fi

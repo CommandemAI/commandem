@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,43 @@ type fleetGeminiAccount struct {
 	Name   string
 	Source string
 }
+
+// fleetAntigravityAccount is one Antigravity account's own step-log activity
+// (internal/tokens.AntigravityUsage). Antigravity reports no quota, so this is
+// activity text on an "unreported" row, never a percentage.
+type fleetAntigravityAccount struct {
+	Name    string
+	Summary tokens.AntigravitySummary
+}
+
+func fleetAntigravityRow(a fleetAntigravityAccount) fleetUsageRow {
+	const noQuota = "quota percentage and reset are not reported by Antigravity"
+	src := ""
+	if a.Summary.Evidence == "observed" {
+		src = fmt.Sprintf("today: %d model steps in %d conversations, %s input, %s cached, %s output tokens (read from Antigravity's own step log)",
+			a.Summary.Steps, a.Summary.Conversations, fleetGroup(a.Summary.InputTokens), fleetGroup(a.Summary.CacheReadTokens), fleetGroup(a.Summary.OutputTokens))
+	} else {
+		src = a.Summary.Gap
+		if src == "" {
+			src = "activity unavailable"
+		}
+	}
+	if a.Summary.Evidence == "observed" && a.Summary.Gap != "" {
+		src += "; " + a.Summary.Gap
+	}
+	return fleetUsageRow{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
+		Evidence: fleetEvidenceUnreported, Source: src + "; " + noQuota}
+}
+
+// fleetGroup writes n with comma thousands separators.
+func fleetGroup(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
 type fleetUsageReport struct {
 	Demotions      int             `json:"demotions"`
 	Escalations    int             `json:"escalations"`
@@ -323,17 +361,20 @@ func fleetLanesAtLimitCoverage(rows []fleetUsageRow, chats []fleetChatOnAccount,
 }
 
 type fleetUsageInputs struct {
-	Now             time.Time
-	ClaudeAccounts  []fleetClaudeAccount
-	CodexAccounts   []fleetCodexAccount
-	GeminiAccounts  []fleetGeminiAccount
-	ReceiptsWritten time.Time
-	GeminiExhausted bool
-	GeminiObserved  time.Time
-	Receipts        []agents.Receipt
-	ReceiptsError   bool
-	TokenCost       *float64
-	TokenCostAt     time.Time
+	Now            time.Time
+	ClaudeAccounts []fleetClaudeAccount
+	CodexAccounts  []fleetCodexAccount
+	GeminiAccounts []fleetGeminiAccount
+	// AntigravityAccounts is empty on a cached read or when profiles cannot be
+	// listed; the single default row then keeps its original text.
+	AntigravityAccounts []fleetAntigravityAccount
+	ReceiptsWritten     time.Time
+	GeminiExhausted     bool
+	GeminiObserved      time.Time
+	Receipts            []agents.Receipt
+	ReceiptsError       bool
+	TokenCost           *float64
+	TokenCostAt         time.Time
 	// TokenCostUnavailable is non-empty when the estimate could not be shown
 	// (cache older than 30 min or never computed): an explicit row says so.
 	TokenCostUnavailable          string
@@ -552,8 +593,13 @@ func foldFleetUsageRows(in fleetUsageInputs) []fleetUsageRow {
 	// subscription meter; Antigravity simply does not report quota today.
 	rows = append(rows,
 		fleetUsageRow{Provider: "local", Account: agentaccount.DefaultName, Kind: "capacity", Window: "self-hosted", Evidence: fleetEvidenceNotApplicable, Source: "local models have no subscription quota; capacity is controlled by the configured model server"},
-		fleetUsageRow{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"},
 	)
+	if len(in.AntigravityAccounts) == 0 {
+		rows = append(rows, fleetUsageRow{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
+	}
+	for _, a := range in.AntigravityAccounts {
+		rows = append(rows, fleetAntigravityRow(a))
+	}
 	// The transcript-derived figure is what the SUBSCRIPTION activity would
 	// cost at list price. On a Max plan it is not a bill, so it is its own
 	// row, never presented as API spend (the 2026-09-18 audit found it
@@ -790,8 +836,16 @@ func readFleetUsageWithCodexSource(ctx context.Context, now time.Time, cacheOnly
 		}
 		geminiAccounts = append(geminiAccounts, fleetGeminiAccount{Name: profile.Name, Source: source})
 	}
+	var antigravityAccounts []fleetAntigravityAccount
+	// Local, mtime-bounded transcript reads; no CLI is launched, so the no-probe read keeps them.
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	if profiles, err := agentaccount.StorageProfiles("antigravity"); err == nil {
+		for _, p := range profiles {
+			antigravityAccounts = append(antigravityAccounts, fleetAntigravityAccount{Name: p.Name, Summary: tokens.AntigravityUsage(p.Home, dayStart)})
+		}
+	}
 	exhausted, at := agents.GeminiQuotaObservation()
-	in := fleetUsageInputs{Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
+	in := fleetUsageInputs{AntigravityAccounts: antigravityAccounts, Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
 	in.TokenCost, in.TokenCostAt, in.TokenCostUnavailable = fleetTokenEstimateMode(now, cacheOnly)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""

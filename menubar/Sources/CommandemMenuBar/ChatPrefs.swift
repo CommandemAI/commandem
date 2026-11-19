@@ -985,7 +985,16 @@ enum ChatAgentPrefs {
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // with Commandem-owned gated tools; unattended remains unavailable.
     static let builtIn = ["claude", "codex", "antigravity", "gemini", "local", "grok"]
-    static var all: [String] { builtIn + AgentModelPreferences.apiAgentIDs() }
+    static var all: [String] { builtIn + yourDayExtraAgents + AgentModelPreferences.apiAgentIDs() }
+    // Agents the CLI can chat with that the picker does not offer (muse, goose,
+    // acp:<name>). Only the your-day suite names them, through
+    // COMMANDEM_YOUR_DAY_AGENTS under the same two-variable gate as YourDayHook;
+    // empty (a no-op) in every other launch.
+    private static let yourDayExtraAgents: [String] = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["COMMANDEM_YOUR_DAY"] == "1", !(env["COMMANDEM_LIVE_SNAPSHOT"] ?? "").isEmpty else { return [] }
+        return (env["COMMANDEM_YOUR_DAY_AGENTS"] ?? "").split(separator: ",").map(String.init)
+    }()
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with
