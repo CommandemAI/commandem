@@ -135,5 +135,32 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+SOCIAL_LINKS = [
+    "https://github.com/CommandemAI",
+    "https://x.com/CommandemAI",
+    "https://bsky.app/profile/commandem.ai",
+    "https://www.linkedin.com/company/143924767",
+    "https://commandem.ai/discord",
+]
+
+
+class FooterSocialLinkTests(unittest.TestCase):
+    def test_every_page_footer_links_each_social_profile_plainly(self):
+        gallery = Path(__file__).resolve().parent.parent / "gallery"
+        pages = sorted(gallery.glob("*.html"))
+        checked = 0
+        for page in pages:
+            text = page.read_text()
+            if "<footer" not in text:
+                continue
+            checked += 1
+            footer = text[text.index("<footer"):text.index("</footer>")]
+            for url in SOCIAL_LINKS:
+                self.assertIn('href="%s"' % url, footer, "%s footer lacks %s" % (page.name, url))
+            self.assertNotIn("<script", footer, page.name)
+            self.assertNotIn("<iframe", footer, page.name)
+        self.assertGreater(checked, 30)
+
+
 if __name__ == "__main__":
     unittest.main()
