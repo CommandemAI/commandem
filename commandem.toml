@@ -28933,6 +28933,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Fake generic ACP Full controls passed: ordinary known local command allows once without a card, explicit deny rejects without a card, recognized unlifted floor requires a one-time card. Unclassified or unscoped requests continue through the existing approval boundary."
     at = "2026-11-19T03:38:41Z"
 
+  [[mission.comment]]
+    text = "2026-11-18 owner decisions, Commandem as an ACP agent: (1) project default agent+account, editor may override per session; (2) inherit the chat posture; (3) Always allow from the editor is saved at the chosen scope, hard floor included ('let the user set it'); (4) unregistered folder: offer to register, with an Always-register preference; (5) agent may read open editor files incl. unsaved, read-only, with an off preference; (6) list in the Zed/JetBrains ACP directories after the beta is public and a real Zed session is tested."
+    at = "2026-11-19T03:47:49Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
