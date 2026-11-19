@@ -1033,8 +1033,8 @@ struct SettingsWindowView: View {
                     Button(desktopConnected ? "Disconnect" : "Connect") { toggleDesktop() }
                         .disabled(desktopBusy)
                 }
-                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text("https://recipes.example.com"))
-                Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `commandem registry serve`.")
+                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text(MarketplaceDefaults.registryURL))
+                Text("The registry that Discover browses and `recipe`, `plugins` and `skills` search/install use. Leave empty for the official one, or run your own with `commandem registry serve`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
