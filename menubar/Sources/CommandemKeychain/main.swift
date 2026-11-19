@@ -18,6 +18,10 @@ import Security
 //                        (replacing any existing item), exit 0
 //   check  --account A   exit 0 if the item exists, never prompts, never prints
 //   delete --account A   remove the item, exit 0 (also if it was absent)
+//   selfcheck            store and delete a throwaway presence-protected item;
+//                        exit 0 only if this build can really store one (never
+//                        prompts, never prints). The Go side and the app hide
+//                        the Touch ID option unless this passes.
 // Exit codes: 0 ok, 3 the person declined or authentication failed, 4 no such
 // item, 2 bad usage, 1 any other failure. A diagnostic is a fixed word, never
 // OS text that could echo an item.
@@ -58,6 +62,7 @@ func resolvedService(_ requested: String?) -> String? {
 struct Arguments { let command: String; let account: String; let service: String }
 
 func parse(_ argv: [String]) -> Arguments? {
+    if argv == ["selfcheck"] { return Arguments(command: "selfcheck", account: "", service: defaultService + ".selfcheck") }
     guard argv.count >= 3, ["read", "write", "check", "delete"].contains(argv[0]), argv[1] == "--account" else { return nil }
     let account = argv[2]
     guard !account.isEmpty, !account.hasPrefix("-"), account.utf8.count <= 512,
@@ -106,6 +111,19 @@ func checkItem(_ a: Arguments) -> Never {
     exit(st == errSecItemNotFound ? Exit.notFound : Exit.failure)
 }
 
+func selfCheck(_ a: Arguments) -> Never {
+    var err: Unmanaged<CFError>?
+    guard let access = SecAccessControlCreateWithFlags(
+        kCFAllocatorDefault, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, &err) else { exit(Exit.failure) }
+    let probe = Arguments(command: "selfcheck", account: "probe-" + UUID().uuidString, service: a.service)
+    var add = baseQuery(probe)
+    add[kSecValueData as String] = Data("probe".utf8)
+    add[kSecAttrAccessControl as String] = access
+    let st = SecItemAdd(add as CFDictionary, nil)
+    if st == errSecSuccess { SecItemDelete(baseQuery(probe) as CFDictionary) }
+    exit(st == errSecSuccess ? Exit.ok : Exit.failure)
+}
+
 func deleteItem(_ a: Arguments) -> Never {
     let st = SecItemDelete(baseQuery(a) as CFDictionary)
     exit(st == errSecSuccess || st == errSecItemNotFound ? Exit.ok : Exit.failure)
@@ -142,5 +160,6 @@ switch args.command {
 case "read": readItem(args)
 case "write": writeItem(args)
 case "check": checkItem(args)
+case "selfcheck": selfCheck(args)
 default: deleteItem(args)
 }

@@ -1919,7 +1919,7 @@ Guardrails (security personas; `persona` still works): bundle directives + polic
 
 ### `commandem provider`
 
-Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
+Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
 
 | flag | meaning |
 |---|---|
