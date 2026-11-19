@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/Scarcrux/commandem/internal/squadron"
 	"github.com/Scarcrux/commandem/internal/stream"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
@@ -483,6 +484,34 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 	// The named state behind the card's trust word (missiongrade.Trust, the
 	// one rule). Additive block: mission_trust itself is unchanged.
 	assertSetEqual(t, "mission_trust_states", missiongrade.AllTrustStates(), v.MissionTrustStates)
+}
+
+// TestSquadronVocabMatchesContract pins internal/squadron's closed vocabularies
+// (member statuses, staleness overlay, event kinds) against contract/vocab.json.
+// The Swift mirror is asserted by WireVocabTests.testSquadronVocab.
+func TestSquadronVocabMatchesContract(t *testing.T) {
+	var v struct {
+		Statuses  []string `json:"squadron_member_statuses"`
+		Staleness []string `json:"squadron_staleness"`
+		Events    []string `json:"squadron_events"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	var statuses, stale []string
+	for _, s := range squadron.Statuses {
+		statuses = append(statuses, string(s))
+	}
+	for _, s := range squadron.Stalenesses {
+		stale = append(stale, string(s))
+	}
+	assertSetEqual(t, "squadron_member_statuses", statuses, v.Statuses)
+	assertSetEqual(t, "squadron_staleness", stale, v.Staleness)
+	assertSetEqual(t, "squadron_events", squadron.EventKinds, v.Events)
 }
 
 // TestDebriefVocabMatchesContract pins internal/debrief's closed vocabularies

@@ -996,6 +996,13 @@
       "takes_project": true
     },
     {
+      "name": "squadron",
+      "short": "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": true
+    },
+    {
       "name": "stalled",
       "short": "List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.",
       "group": "status",
