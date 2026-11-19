@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Fake `claude` for the your-day suite: speaks the stream-json stdin/stdout
+protocol the chat proxy uses (-p --input-format stream-json), writes the
+session transcript where real claude would ($HOME/.claude/projects/...), and
+asks its own PreToolUse hook (from --settings) for tool decisions."""
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+
+AGENT = "claude"
+
+
+def parse_args(argv):
+    out = {"resume": "", "settings": "", "fork": False}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--resume" and i + 1 < len(argv):
+            out["resume"] = argv[i + 1]; i += 1
+        elif a == "--settings" and i + 1 < len(argv):
+            out["settings"] = argv[i + 1]; i += 1
+        elif a == "--fork-session":
+            out["fork"] = True
+        i += 1
+    return out
+
+
+def transcript_path(sid):
+    cwd = os.getcwd()
+    enc = cwd.replace("/", "-").replace(".", "-")
+    d = os.path.join(os.path.expanduser("~"), ".claude", "projects", enc)
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, sid + ".jsonl")
+
+
+def append_transcript(path, sid, role, content):
+    rec = {"parentUuid": None, "isSidechain": False, "type": role,
+           "message": dict({"role": role, "content": content},
+                           **({"stop_reason": "end_turn"} if role == "assistant" else {})),
+           "uuid": new_id(), "timestamp": now_iso(), "cwd": os.getcwd(),
+           "sessionId": sid, "version": "2.1.322", "userType": "external"}
+    with open(path, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def hook_command(settings):
+    try:
+        hooks = json.loads(settings)["hooks"]["PreToolUse"]
+        return hooks[0]["hooks"][0]["command"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return ""
+
+
+def ask_hook(cmd, sid, tool_input):
+    payload = {"session_id": sid, "cwd": os.getcwd(), "hook_event_name": "PreToolUse",
+               "tool_name": "Bash", "tool_input": {"command": tool_input}, "tool_use_id": "toolu_" + new_id()[:12]}
+    try:
+        p = subprocess.run(cmd, shell=True, input=json.dumps(payload), capture_output=True, text=True, timeout=120)
+        d = json.loads(p.stdout.strip().splitlines()[-1])["hookSpecificOutput"]
+        return d.get("permissionDecision", "deny"), d.get("permissionDecisionReason", "")
+    except Exception as e:  # noqa: BLE001 - a fake reports, never raises
+        return "deny", "hook error: %s" % e
+
+
+def main():
+    argv = sys.argv[1:]
+    if "-p" not in argv:
+        print("2.1.322 (Claude Code)")
+        return 0
+    args = parse_args(argv)
+    sid = args["resume"] if (args["resume"] and not args["fork"]) else new_id()
+    path = transcript_path(sid)
+    log(AGENT, "spawn", session=sid, resumed=bool(args["resume"]), argv=argv[:12])
+    hook = hook_command(args["settings"])
+    announced = False
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+            content = msg["message"]["content"]
+            text = content if isinstance(content, str) else "".join(
+                b.get("text", "") for b in content if isinstance(b, dict))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if not announced:
+            emit({"type": "system", "subtype": "init", "session_id": sid})
+            announced = True
+        script, prompt = pick_script(text)
+        log(AGENT, "turn", session=sid, script=script, prompt=prompt[:200])
+        append_transcript(path, sid, "user", [{"type": "text", "text": prompt}])
+        body = reply_text(AGENT, prompt)
+        if script == "slow-reply":
+            emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "working on it..."}]}})
+            # A resumed session (after a relaunch or crash) finishes at once; the
+            # original process keeps sleeping if its app was killed, so a flow can
+            # prove the relaunch reaped it.
+            if not args["resume"]:
+                time.sleep(slow_seconds())
+                log(AGENT, "slow-turn-finished", session=sid)
+        elif script == "tool-calls":
+            lines = []
+            for n, cmd in enumerate(tool_commands()):
+                tid = "toolu_fake%d" % n
+                emit({"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": cmd}}]}})
+                decision, reason = ask_hook(hook, sid, cmd) if hook else ("allow", "no hook")
+                lines.append("%s: %s" % (decision, cmd[:50]))
+                log(AGENT, "tool", session=sid, command=cmd, decision=decision, reason=reason[:200])
+                emit({"type": "user", "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": tid, "content": "fake ok" if decision == "allow" else "denied: " + reason,
+                     "is_error": decision != "allow"}]}})
+            body = "tool decisions: " + "; ".join(lines)
+        emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": body}]}})
+        append_transcript(path, sid, "assistant", [{"type": "text", "text": body}])
+        if script != "never-result":
+            emit({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": body})
+    log(AGENT, "exit", session=sid)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
