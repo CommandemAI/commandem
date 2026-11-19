@@ -65,13 +65,13 @@ final class SecondPaneStaleProjectTests: XCTestCase {
     /// every tick that re-evaluates the roster, with no special-casing for
     /// whether the pane was pinned or following when it happened.
     func testRemovalMidSessionIsDetectedRegardlessOfPinState() {
-        var roster = [project("alpha"), project("study-repo")]
+        var roster = [project("alpha"), project("demo-study")]
         // Pinned (explicit cross-project pin, as in the owner's 10/11 report).
         XCTAssertNil(CommandemWindowView.secondPaneMissingProjectName(
-            content: .project("study-repo"), projects: roster))
-        roster.removeAll { $0.name == "study-repo" }
+            content: .project("demo-study"), projects: roster))
+        roster.removeAll { $0.name == "demo-study" }
         XCTAssertEqual(CommandemWindowView.secondPaneMissingProjectName(
-            content: .project("study-repo"), projects: roster), "study-repo",
+            content: .project("demo-study"), projects: roster), "demo-study",
             "removing the pinned project mid-session must surface, not silently blank, the pane")
     }
 
