@@ -165,7 +165,7 @@ struct UsageView: View {
         HomeCard("Live quota windows", systemImage: "gauge.medium") {
             HStack(spacing: Space.sm) {
                 Picker("Provider", selection: $provider) {
-                    ForEach(ChatAgentPrefs.all, id: \.self) { agent in
+                    ForEach(ChatAgentPrefs.all.filter { !ACPPresetAgents.isPreset($0) }, id: \.self) { agent in
                         Text(ChatAgentPrefs.label(agent)).tag(agent)
                     }
                 }

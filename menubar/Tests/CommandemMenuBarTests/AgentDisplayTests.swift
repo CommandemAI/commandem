@@ -102,4 +102,41 @@ final class AgentDisplayTests: XCTestCase {
         XCTAssertTrue(AgentPickerPrefs.showAll)
         XCTAssertTrue(SettingsWindowView.resettableKeys.contains(AgentPickerPrefs.showAllKey))
     }
+
+    // MARK: ACP preset agents (Mission 1138)
+
+    func testACPPresetsAreFirstClassWithHonestLabels() {
+        XCTAssertEqual(ChatAgentPrefs.label("acp:copilot"), "Copilot CLI (ACP, preview)")
+        XCTAssertEqual(ChatAgentPrefs.label("acp:opencode"), "OpenCode (ACP, preview)")
+        XCTAssertEqual(ChatAgentPrefs.label("acp:cursor"), "Cursor CLI (ACP, preview)")
+        for id in ACPPresetAgents.ids {
+            XCTAssertTrue(ChatAgentPrefs.all.contains(id), "\(id) is not selectable")
+            XCTAssertFalse(ChatAgentPrefs.builtIn.contains(id), "\(id) must not join the built-in set")
+            XCTAssertFalse(ACPPresetAgents.label(for: id)!.contains("\u{2014}"))
+        }
+    }
+
+    func testACPPresetInstallComesFromTheSetupRowNotTheChatID() {
+        // `setup agents` keys the row "cursor"; the chat id is "acp:cursor".
+        let cache: (String) -> Bool? = { ["cursor": true, "copilot": false][$0] }
+        XCTAssertEqual(ACPPresetAgents.installed("acp:cursor", cache: cache), true)
+        XCTAssertEqual(ACPPresetAgents.installed("acp:copilot", cache: cache), false)
+        XCTAssertNil(ACPPresetAgents.installed("acp:opencode", cache: cache))
+        XCTAssertEqual(ACPPresetAgents.installed("claude", cache: { _ in true }), true)
+
+        let rows = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: true,
+                                         installed: { ACPPresetAgents.installed($0, cache: cache) }) { _ in }
+        XCTAssertEqual(rows.first { $0.title == "Copilot CLI (ACP, preview)" }?.subtitle?.hasPrefix("Not installed."), true)
+        XCTAssertEqual(rows.first { $0.title == "Cursor CLI (ACP, preview)" }?.subtitle?.hasPrefix("Not installed."), false)
+        let hidden = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: false,
+                                           installed: { ACPPresetAgents.installed($0, cache: cache) }) { _ in }
+        XCTAssertFalse(hidden.contains { $0.title == "Copilot CLI (ACP, preview)" })
+        XCTAssertTrue(hidden.contains { $0.title == "Cursor CLI (ACP, preview)" })
+    }
+
+    func testRegisteredProfilesParse() {
+        XCTAssertEqual(ACPPresetAgents.registeredNames(#"{"agents":[{"name":"copilot"},{"name":"mine"}]}"#), ["copilot", "mine"])
+        XCTAssertEqual(ACPPresetAgents.registeredNames(#"{"agents":[]}"#), [])
+        XCTAssertNil(ACPPresetAgents.registeredNames("nope"))
+    }
 }
