@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/support"
 	"path/filepath"
@@ -228,6 +229,13 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
 	}
+	// Disclose instruction files that came with a third-party clone. Best
+	// effort and never a refusal: the owner decides what to do with them.
+	for _, line := range instructions.SpawnDisclosure(
+		instructions.Env{Paths: instructions.DefaultPaths(), Runs: instructionRuns()},
+		instructions.Target{Project: cfg.Name, Dir: support.ExpandHome(cfg.WorkingDir), Homes: instructionHomes()}) {
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", line)
+	}
 	chatPersona, personaErr := chatPersonaFromEnv(cfg.WorkingDir)
 	if personaErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: chat: %v\n", personaErr)
@@ -278,7 +286,12 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				mode = "default"
 				adjusted = append(adjusted, "default mode")
 			}
-			if !cmd.Flags().Changed("autonomy") && agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
+			// An explicit `--mode bypassPermissions` with a live approval client
+			// is the Full path (the app sends it with --autonomy full, or the
+			// tier through the environment). Keep that tier; everything else
+			// still falls back to the qualified Standard posture.
+			if !cmd.Flags().Changed("autonomy") && !keepExplicitFull(cmd.Flags().Changed("mode"), mode, approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1") &&
+				agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
 				autonomy = "standard"
 				adjusted = append(adjusted, "standard autonomy")
 			}
@@ -452,6 +465,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
 			ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 		}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+			providerCtx = withProjectChildCredentials(providerCtx, cfg, false, nil)
 			return agents.ChatViaAgent(providerCtx, ta, opts, input, output)
 		})
 		if err != nil && ctx.Err() == nil {
@@ -507,6 +521,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
 		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+		providerCtx = withProjectChildCredentials(providerCtx, cfg, false, nil)
 		return agents.Chat(providerCtx, opts, input, output)
 	})
 	if err != nil && ctx.Err() == nil {
@@ -555,4 +570,11 @@ func localApproveMode(modeFlagSet bool, prefMode string, approve bool, mode stri
 		return "default"
 	}
 	return mode
+}
+
+// keepExplicitFull reports whether a Grok or Muse chat asked for Full on
+// purpose: the mode flag was given as bypassPermissions and a live approval
+// client is attached. Guarded bypass is never kept (it stays unsupported).
+func keepExplicitFull(modeChanged bool, mode string, approving bool) bool {
+	return modeChanged && mode == "bypassPermissions" && approving
 }

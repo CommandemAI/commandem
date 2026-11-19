@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codescan"
 	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/monitor"
@@ -213,6 +214,20 @@ func LastPersistedWithOptions(opts Options) (projects []project.Project, asOf ti
 		return nil, time.Time{}, false
 	}
 	return filterSnapshotProjects(e.Projects, opts), e.Timestamp, true
+}
+
+// CachedOnly returns the last persisted snapshot with its git/gh maps and
+// capture time, and NEVER runs the source fan-out (no git, gh, claude or
+// editor subprocess). ok is false when nothing has ever been persisted. It is
+// the read path for callers that must not spend the owner's machine on a
+// remote caller's behalf (the remote MCP endpoint).
+func CachedOnly() (projects []project.Project, gitData map[string]project.GitStatus, ghData map[string]project.GHStatus, asOf time.Time, ok bool) {
+	projects, asOf, ok = LastPersisted()
+	if !ok {
+		return nil, nil, nil, time.Time{}, false
+	}
+	gitData, ghData = sourceMapsFromProjects(projects)
+	return projects, gitData, ghData, asOf, true
 }
 
 // mergeSourceData folds the working_dir-keyed per-source maps onto each
@@ -448,6 +463,7 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 		t = time.Now()
 		mergeMonitorState(snap.Projects, configs)
 		mergeLinksState(snap.Projects, configs)
+		mergeInstructionAlerts(snap.Projects)
 		snapshotTiming("merge-monitor-links", t)
 	}
 	// Merge dependency-vulnerability scan state from vulnscan.json. Unlike
@@ -1252,5 +1268,21 @@ func mergeWorkbenchState(projects []project.Project) {
 		if unlanded[i] {
 			projects[c.parentIdx].UnlandedWorkbenches = append(projects[c.parentIdx].UnlandedWorkbenches, c.agent)
 		}
+	}
+}
+
+// mergeInstructionAlerts sets InstructionAlerts from the unaccepted alert
+// events recorded in instruction_changes.jsonl (agent run, dependency install
+// or third-party clone writers only). One file read for all projects.
+func mergeInstructionAlerts(projects []project.Project) {
+	counts := map[string]int{}
+	for _, e := range instructions.Pending(instructions.DefaultPaths()) {
+		counts[e.Project]++
+	}
+	if len(counts) == 0 {
+		return
+	}
+	for i := range projects {
+		projects[i].InstructionAlerts = counts[projects[i].Name]
 	}
 }

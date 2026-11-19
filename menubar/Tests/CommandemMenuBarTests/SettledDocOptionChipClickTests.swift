@@ -124,7 +124,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
     // MARK: - The full observable contract: draft text + Send enablement
 
-    /// Owner evidence (screenshot, 2026-10-12, mids-capstone project, a LIVE
+    /// Owner evidence (screenshot, 2026-10-12, demo-capstone project, a LIVE
     /// session -- not necessarily relaunched): a box checked, "Use 1
     /// selected" visible, yet the composer stayed on its placeholder text and
     /// Send stayed disabled. Owner, verbatim: "when I check them, the input

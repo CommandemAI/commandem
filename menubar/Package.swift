@@ -36,10 +36,11 @@ let package = Package(
         .package(path: "GestureSupport"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
         // Pinned repository-owned copy of CodeEditSourceEditor 0.15.2. Its
-        // manifest uses the local CodeEditSymbols compatibility target and
-        // omits dependency-only SwiftLint; see vendor/CodeEditSourceEditor.
+        // manifest omits dependency-only SwiftLint; see vendor/CodeEditSourceEditor.
         .package(path: "vendor/CodeEditSourceEditor"),
-        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),
+        // The editor's language layer: SwiftTreeSitter plus licensed grammar
+        // packages, every one pinned to an exact release. See LanguageSupport.
+        .package(path: "LanguageSupport"),
         // Sparkle 2: signed, verified auto-update for the packaged (Developer
         // ID, non-App-Store) app. Pinned EXACT: the updater installs code, so
         // a version change is reviewed on purpose, never picked up by a
@@ -87,7 +88,7 @@ let package = Package(
                 .product(name: "CommandemRelaunch", package: "RelaunchSupport"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
-                .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
+                .product(name: "CommandemLanguages", package: "LanguageSupport"),
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sources/CommandemMenuBar"
@@ -120,6 +121,15 @@ let package = Package(
             name: "CommandemTouchID",
             path: "Sources/CommandemTouchID"
         ),
+        // commandem-keychain: reads and writes com.commandem.provider Keychain
+        // items with a user-presence (Touch ID or password) access control, which
+        // the `security` CLI cannot do. Go shells to it only for credential routes
+        // marked `presence: required`. Foundation + Security + LocalAuthentication
+        // only. build.sh bundles it at Commandem.app/Contents/Helpers/commandem-keychain.
+        .executableTarget(
+            name: "CommandemKeychain",
+            path: "Sources/CommandemKeychain"
+        ),
         // Run the independent helper's real process controls in the normal
         // application gate too, not only when its standalone package is tested.
         .testTarget(
@@ -139,7 +149,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), .product(name: "ProjectNewsContract", package: "contract"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract", "DesignTokens"],
+            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), .product(name: "ProjectNewsContract", package: "contract"), .product(name: "CommandemLanguages", package: "LanguageSupport"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract", "DesignTokens"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]

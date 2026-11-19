@@ -213,7 +213,7 @@ final class CommandemWindowTests: XCTestCase {
         XCTAssertFalse(row.workbenchesExpanded)
     }
 
-    // MARK: - SidebarRowTextColor (the "blank Cardem row" fix)
+    // MARK: - SidebarRowTextColor (the "blank Exampleapp row" fix)
     //
     // Reproduced via `make live-snapshots` (2026-10-14): a selected sidebar
     // row's name/detail text went fully illegible specifically when AppKit

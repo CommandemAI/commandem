@@ -4,7 +4,7 @@ Provider identity comes from `contract/tokens.json` and its generated clients.
 Gemini uses a continuous left-to-right blue–red–yellow–green gradient, including
 SwiftUI provider text, glyphs, chart bars, legend marks, avatar rings and drawn
 provider rails. Each narrow rail spans the full gradient within its own bounds.
-Colour level Off remains monochrome; the other providers retain their existing
+Color level Off remains monochrome; the other providers retain their existing
 policies. The green stop is [Google Green 500, `#34A853`](https://partnermarketinghub.withgoogle.com/brands/android-enterprise/visual-identity/color-palette/);
 the four-stop order is the owner's chosen Gemini treatment, not a claim that
 Google specifies that gradient.
@@ -34,7 +34,7 @@ failure caches the existing monochrome glyph rather than a gradient drawing
 handler. Usage bars remain in the existing single Canvas, with prepared gradient
 shading and no layer per bar or per frame.
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited.
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
 timing in both the Go chat proxy and the Swift PolarisChat client.
@@ -226,7 +226,7 @@ notification opened a broken Script Editor document instead of Commandem
 ALWAYS the fallback because the unsigned app could never get authorized). Signing
 binds the Info.plist, and `getNotificationSettings`/`requestAuthorization` then
 report authorized. Ad-hoc is sufficient (no Developer account). CONSTRAINT this
-imposes: SwiftPM resource bundles (SwiftTerm, CodeEditLanguages) must live in
+imposes: SwiftPM resource bundles (SwiftTerm and the grammar packages) must live in
 `Contents/Resources`, NOT `Contents/MacOS` or the `.app` root — codesign rejects
 a bundle-shaped dir in either of those ("bundle format unrecognized" / "unsealed
 contents in the bundle root"). The generated resource accessor resolves them from
@@ -263,7 +263,7 @@ shell the user can't see would be a surprise.
 **Swift dependency (the menubar's second): `CodeEditSourceEditor`.** The config
 editors (Add-project TOML, the Brief directives, the Config-tab manifests) now
 use a REAL code editor -- `CommandemSourceEditor.swift`, a themed wrapper around
-CodeEditApp's `CodeEditSourceEditor` (TextKit2 + tree-sitter) -- replacing the
+CodeEditApp's `CodeEditSourceEditor` (its own layout engine, not TextKit, plus tree-sitter) -- replacing the
 plain-NSTextView `CodeEditor` (deleted). Same "don't hand-roll it" doctrine as
 SwiftTerm: live syntax highlighting for any tree-sitter language, a line-number
 gutter, minimap, and find are not worth re-implementing. It's a themed commandem
@@ -274,14 +274,16 @@ short extension hint (`"toml"`, `"md"`) for the pathless config editors.
 Three integration facts a future maintainer needs:
 - **Platform is now macOS 14** (`Package.swift`), up from 13 -- the editor
   requires it. The single user is on macOS 26, so this is free.
-- **`vendor/CodeEditSymbols` is a local stub-override.** The upstream
-  `CodeEditSymbols` (pulled transitively for cosmetic git/language icons commandem
-  never shows) ships an asset catalog whose implicit resource handling does NOT
-  generate `Bundle.module` under Swift 6.3's SwiftPM, breaking the build. The
-  stub reimplements the same public API (`Image(symbol:)` + statics) with system
-  SF-Symbol fallbacks, selected via a `.package(path:)` override (same package
-  identity "codeeditsymbols" wins). If upstream fixes the resource declaration,
-  delete the vendor dir + the override.
+- **Languages come from `menubar/LanguageSupport` (module `CommandemLanguages`).**
+  The vendored editor needs a small language type surface (`CodeLanguage`,
+  `TreeSitterLanguage`, `TreeSitterModel`); ours is backed by SwiftTreeSitter and
+  licensed grammar packages (JSON, TOML, Markdown today; see
+  `THIRD_PARTY_LICENSES.md`). The previous language package and the icon
+  stand-in had no license and were removed 2026-11-16; `make licence-guard`
+  keeps them out. Highlight queries are compiled in as constants, so no bundle
+  or file is read on the render path. A file with no grammar opens as plain
+  text and still jumps to a line. (The editor's text view is CodeEditTextView's
+  own layout engine, not TextKit 1 or 2.)
 - **`build.sh` exports `GIT_CONFIG_*` (safe.bareRepository=all), scoped.** The
   editor deps are fetched from GitHub; a machine with git's
   `safe.bareRepository=explicit` hardening blocks SwiftPM's bare-repo clones on a
@@ -439,7 +441,7 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
     unexplained: why an alignment-guide query triggers a full recursive
     placement pass at all, and what composition avoids it.** We could not find
     one; the question is written up for Apple in
-    `docs/apple-feedback-swiftui-layout-wedge.md`.
+    `apple-feedback-swiftui-layout-wedge` (internal, not in this repo).
   - **FAILED ALTERNATIVES -- do not re-try these, they are measured:** fixed
     frames + `lineLimit(1)` made the diff pane **3x WORSE** (main-thread busy
     16.7% -> 50.8%); flattening the stack chain measured **5-6% worse, twice**

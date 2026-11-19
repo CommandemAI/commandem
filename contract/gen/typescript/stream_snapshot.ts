@@ -106,6 +106,7 @@ export interface CommandemStreamSnapshotEventV1 {
         icon_color?: string;
         icon_emoji?: string;
         icon_image?: string;
+        instruction_alerts?: number;
         is_periodic: boolean;
         last_action?: string;
         last_action_summary?: string;

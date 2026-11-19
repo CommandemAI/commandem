@@ -48,7 +48,7 @@ import os
 import pathlib
 import re
 import tomllib
-from site_content import pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS
+from site_content import clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -239,6 +239,15 @@ def _parse_plugin_caps(line):
     return caps
 
 
+def example_plugin_install(name):
+    """The install line for a hand-dropped example plugin. These scripts are
+    NOT published in the marketplace registry, so `commandem plugins install
+    <name>` answers 404; the working path is the README's copy + chmod from a
+    checkout of examples/plugins."""
+    dest = "~/.config/commandem/plugins/" + name
+    return "cp examples/plugins/" + name + " " + dest + " && chmod +x " + dest
+
+
 def parse_plugin(path):
     raw = path.read_text()
     name = path.name
@@ -259,7 +268,7 @@ def parse_plugin(path):
             caps = _parse_plugin_caps(cm.group(1))
     out = {
         "kind": "plugin", "name": name, "description": desc, "source": "builtin",
-        "install": "commandem plugins install " + name,
+        "install": example_plugin_install(name),
         "tags": derive_tags(name + " " + desc),
         # A plugin is CODE the human reviews before install -- show the source.
         "body": raw.rstrip("\n") + "\n",
@@ -460,8 +469,11 @@ for name in pages(root):
            .replace("__RECIPES_JSON__", safe)
            .replace("__STOREFRONT_JSON__", store_safe)
            .replace("__REGISTRY_URL__", registry_url))
-    (root / "dist" / name).write_text(version_screenshots(
-        root, version_scripts(root, version_stylesheets(root, out)), shot_urls))
+    out = apply_launch_state(out)
+    for _token, _value in PUBLIC_SITE_TOKENS.items():
+        out = out.replace(_token, _value)
+    (root / "dist" / name).write_text(clean_links(version_screenshots(
+        root, version_scripts(root, version_stylesheets(root, out)), shot_urls)))
     print("wrote dist/" + name)
 
 # Copy the landing's GUI screenshots (committed snapshot renders -- fixture

@@ -244,6 +244,11 @@ enum TranscriptDoc {
         var dark: Bool = true
         var providerSeeds: ProviderSeedContext = .production
         var accentName: String = "system"
+        /// The chat's project directory (TranscriptMedia): local Markdown
+        /// media renders only from inside it. nil on every non-chat surface.
+        var mediaRoot: String? = nil
+        /// TranscriptMedia.epoch when the root was set: an answered reference rebuilds the rows that showed a reserved box.
+        var mediaEpoch: Int = 0
         var flat: Bool { bubbleName == "None" }
         /// Headings follow chat zoom (review 14 defect 4: `scale: 1` was
         /// hard-coded, so at 120% the body grew and the headings did not).
@@ -417,7 +422,10 @@ enum TranscriptDoc {
         let noteStamp = m.role == "user" && m.text.contains("[operator from ")
             ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m)
                 + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
-        let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
+        // A picture reference renders differently with and without a media
+        // root (a remote one is a link only where a root exists).
+        let mediaScope = m.text.contains("![") ? ":mr=" + (style.mediaRoot ?? "-") : ""
+        let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         // A privacy label repaints only its own message.
         let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
@@ -445,7 +453,7 @@ enum TranscriptDoc {
                          grouped: Bool = false, rule: Bool = false) -> NSAttributedString {
         // The small thumbnail cache owns image reuse; the 2,000 text-fragment
         // cache must not retain thousands of attachments after eviction.
-        if !m.toolImages.isEmpty {
+        if !m.toolImages.isEmpty || TranscriptMedia.mayHoldMedia(m.text, style: style) {
             return buildFragment(m, style: style, grouped: grouped, rule: rule)
         }
         let key = fragmentKey(m, style: style, grouped: grouped, rule: rule)
@@ -609,7 +617,7 @@ enum TranscriptDoc {
             } else {
                 out.append(toolRun("  \(mark)\n"))
             }
-            TranscriptImage.append(m.toolImages, to: out)
+            TranscriptImage.append(m.toolImages, to: out, style: style)
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
             // gives it back, and the output is capped like every other text
@@ -859,14 +867,23 @@ enum TranscriptDoc {
             // contentFold contract: settled content past the fold renders the
             // folded preview plus a named elision (no expand affordance here).
             let folded = ChatMessageRow.shouldFold(displayText) && !expandedBody
-            let shown = folded ? ChatMessageRow.foldedPreview(displayText) : displayText
+            // Uniform choices across providers: an assistant message that ends
+            // in a short list of choices but has no ```options fence (Codex,
+            // Gemini CLI, Antigravity) gets the same chips Claude's fence does.
+            // Document-build time, pure, committed messages only; folded
+            // previews are left alone.
+            let shown = folded ? ChatMessageRow.foldedPreview(displayText)
+                : InferredSectionTitles.rewrite(
+                    InferredOptionChips.rewrite(displayText, role: m.role), role: m.role)
             // Build the body separately so the bubble + alignment can be
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
             appendMarkdown(shown, into: bodyBuf, style: style, message: m.id,
                            allowsInferredCallouts: m.role == "assistant")
-            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil {
+            // Never beside the message's own inferred chips: two chip blocks would compete.
+            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil,
+               InferredOptionChips.infer(displayText, role: m.role) == nil {
                 bodyBuf.append(optionChips("Summon super", style: style, multi: false))
             }
             // Exclude trailing newlines so the bubble hugs its last line
@@ -1157,6 +1174,9 @@ enum TranscriptDoc {
         for (bi, blk) in blocks.enumerated() {
             switch blk {
             case .prose(let s):
+                // A file link alone on its line to a local in-project video
+                // becomes a poster; false (the usual case) changes nothing.
+                if TranscriptMedia.appendProse(s, into: out, style: style, message: message) { continue }
                 let pr = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
                                                     codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
@@ -1412,7 +1432,11 @@ enum TranscriptDoc {
                                     restrictNoteLinks: restrictNoteLinks))
                 out.append(blockSpacer())
             case .image(let alt, let src):
-                out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
+                // A local in-project file renders as a picture, a remote URL
+                // as a link (never fetched); anything else keeps the text.
+                if !TranscriptMedia.appendMarkdownImage(alt: alt, src: src, into: out, style: style) {
+                    out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
+                }
             }
         }
     }
@@ -3423,6 +3447,14 @@ extension TranscriptDoc.Style {
         return s
     }
 
+    /// The same style with the project directory local media may render from.
+    func withMediaRoot(_ root: String?, epochMatters: Bool = true) -> TranscriptDoc.Style {
+        var s = self
+        s.mediaRoot = root
+        s.mediaEpoch = root == nil || !epochMatters ? 0 : TranscriptMedia.epoch(forRoot: root)
+        return s
+    }
+
     /// The same style with the chat's project directory, so a note's file references can resolve.
     func inProject(_ root: String?) -> TranscriptDoc.Style {
         var s = self
@@ -4873,12 +4905,14 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.linkOpenRoute) private var linkOpenRoute
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
     @Environment(\.transcriptLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     /// The pane's row actions (note buttons, file references). nil in fixtures: those links are consumed.
     @Environment(\.transcriptRowActions) private var rowActions
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch): rare, once per project and refresh.
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     // Observe the setting here: the enclosing transcript can compare equal
@@ -4970,12 +5004,14 @@ struct TranscriptDocView: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+        mediaEpoch.root = mediaRoot
+        return .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block,
               providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
+            .withMediaRoot(mediaRoot, epochMatters: TranscriptMedia.epochMatters(messages, root: mediaRoot))
     }
 
     /// Created only at this representable's actual write sites. A copied
@@ -5307,6 +5343,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// Opens an absolute Markdown file link. Unlike a tool-row link, its
         /// path is already carried by the URL rather than a message id.
         var onOpenPath: ((String) -> Void)?
+        var onProjectRoots: (() -> [String])?
         /// An option chip was tapped (single-select load, or multi-select
         /// send). See TranscriptDocView.onCopyToComposer for why this exists.
         var onCopyToComposer: ((String) -> Void)?
@@ -5340,7 +5377,8 @@ struct TranscriptDocView: NSViewRepresentable {
                   openRoadmapRef: onOpenRoadmapRef, openFile: onOpenFile,
                   openPath: onOpenPath, noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
-                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash)
+                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
+                  projectRoots: onProjectRoots)
         }
 
         /// Every link click goes through the ONE dispatch the live tail's fragment host uses too. Without a
@@ -5521,6 +5559,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
         context.coordinator.onOpenPath = openCB
+        context.coordinator.onProjectRoots = linkOpenRoute?.ownProjectRoots
         (tv as? TranscriptTextView)?.onOpenImage = onOpenImage
         (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
         (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(messages: msgs, route: linkOpenRoute)

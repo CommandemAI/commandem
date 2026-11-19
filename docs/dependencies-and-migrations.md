@@ -1,6 +1,6 @@
 # Dependencies, migration triggers, beacon retirement, releases
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 4365,4541 4871,4941). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 4365,4541 4871,4941). Unedited.
 
 ## Dependencies
 
@@ -20,7 +20,7 @@ old claim was wrong):
   project manifest (the SPEC.md project contract). Was not in the
   original trigger list; justified by the manifest feature.
 - `go.yaml.in/yaml/v3` - portable agent definitions and Managed Agents
-  import/export in YAML. Owner decision D1 in `docs/design-agent-builder.md`
+  import/export in YAML. Owner decision D1 in `design-agent-builder` (internal, not in this repo)
   requires TOML, YAML and JSON as encodings of one typed schema. A real YAML
   parser and its node API avoid a hand-written subset and preserve the
   source information needed by the separate format-preserving edit unit.
@@ -58,6 +58,30 @@ per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
 hook instead — Commercial ToS bars reverse-engineering its internal
 protocol, so no SDK).
 
+Swift (menubar) editor languages, 2026-11-16. The source editor's grammars come
+from SwiftTreeSitter 0.25.0 (BSD-3) plus one MIT grammar package per language
+(tree-sitter-json 0.24.8, tree-sitter-toml 0.7.0, tree-sitter-markdown 0.5.4),
+each pinned to an exact release and listed with its license and commit in
+`THIRD_PARTY_LICENSES.md`. Why stdlib cannot meet it: no Foundation or AppKit
+API parses source into a syntax tree, and hand-writing a lexer per language is
+not credible; the vendored editor (MIT) already consumes SwiftTreeSitter. The
+glue is `menubar/LanguageSupport` (module `CommandemLanguages`, about 250 lines
+of our own code, highlight queries embedded as constants so nothing reads a
+resource bundle on a render path). It replaces `CodeEditLanguages`, which has no
+license (GitHub API `license: null`) and shipped a prebuilt 393 MB grammar
+binary, and the unused `CodeEditSymbols` stand-in. `make licence-guard` and
+`make licence-guard-app` fail if either returns. Neon (BSD-3) was evaluated and
+deferred: its latest tag (0.6.0) does not compile against SwiftTreeSitter
+0.25.0, its main branch is untagged, and the vendored editor already has its own
+incremental highlighter. Languages without a grammar open
+as plain text, with jump-to-line, until their grammars are added.
+
+Stage 2 grammars (2026-11-17): tree-sitter-html 0.23.2, tree-sitter-rust 0.24.2, tree-sitter-bash 0.25.1, tree-sitter-css 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
+Stage 2 grammars (2026-11-17): tree-sitter-javascript 0.25.0, tree-sitter-typescript 0.23.2, tree-sitter-yaml 0.7.2, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
+Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-with-generated-files, tree-sitter-python 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
+
 ### Swift (menubar app) dependency: Sparkle 2
 
 - `https://github.com/sparkle-project/Sparkle`, product `Sparkle`, pinned
@@ -76,12 +100,14 @@ protocol, so no SDK).
 - Owner decision, 2026-11-16: "Yes, add Sparkle; host the feed and downloads
   on my own site." The feed and archives are hosted by the owner; nothing
   here uploads or publishes.
+- Feed (owner decision, 2026-11-19): `https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`,
+  the `scripts/beta-package.sh` default; `COMMANDEM_APPCAST_URL` overrides it.
 - Off unless packaged: the updater is created only when Info.plist carries
   both `SUFeedURL` and `SUPublicEDKey`. `menubar/build.sh` never writes them;
   `scripts/package-app.sh` does, from `COMMANDEM_APPCAST_URL` and
   `COMMANDEM_SPARKLE_PUBLIC_KEY`. Developer builds embed the framework (the
   binary links it) but run no updater, no check and show no menu item.
-- Licence: MIT. Sparkle's `LICENSE` file is in the package checkout at
+- License: MIT. Sparkle's `LICENSE` file is in the package checkout at
   `menubar/.build/checkouts/Sparkle/LICENSE` (it also lists the bundled
   third-party notices, e.g. bsdiff, ed25519, SUSignatureVerifier helpers).
   A packaged release must carry that notice; the framework in
@@ -280,9 +306,9 @@ git push origin --tags
 
 After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
 
-## Passive Claude model catalogue cache
+## Passive Claude model catalog cache
 
-The macOS app keeps its last usable Claude model catalogue in the resolved
+The macOS app keeps its last usable Claude model catalog in the resolved
 Commandem support directory as `claude-models-<account-key>.json`. The key is the
 account name encoded with Base64 and `/` replaced by `_`; it separates accounts,
 not secrets. The JSON has `schema_version = 1`, provider and account identity,

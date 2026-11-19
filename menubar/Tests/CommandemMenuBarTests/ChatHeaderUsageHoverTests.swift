@@ -147,7 +147,7 @@ final class ChatHeaderUsageHoverTests: XCTestCase {
             agent: "gemini", claudeUsage: nil, codexQuota: nil, rateLimit: nil,
             promptTokens: 4200, outputTokens: 310, tokenUsageReported: true,
             contextLabel: "4.2k/200.0k · 2%", hasContext: true)
-        XCTAssertEqual(text, "Gemini CLI: 4200 in \u{00B7} 310 out\n4.2k/200.0k · 2%")
+        XCTAssertEqual(text, "Gemini: 4200 in \u{00B7} 310 out\n4.2k/200.0k · 2%")
     }
 
     func testOtherAgentHoverTextOmitsContextLineWhenNoContextWindowIsKnown() {
@@ -292,10 +292,11 @@ final class ChatHeaderUsageHoverTests: XCTestCase {
         chat.connected = true
         chat.promptTokens = 999
         chat.outputTokens = 42
+        chat.tokenUsageReported = true  // counts are only shown when the engine reported them
         chat.contextWindow = 200_000
         let mounted = mount(ChatHeaderTelemetry(chat: chat, compact: true, agent: "gemini"))
         defer { mounted.close() }
-        try waitForHelp(containing: "Gemini CLI: 999 in", in: mounted.host)
+        try waitForHelp(containing: "Gemini: 999 in", in: mounted.host)
         let strings = helpStrings(mounted.host).joined(separator: "\n")
         XCTAssertTrue(strings.contains("out"), strings)
     }

@@ -62,7 +62,7 @@ export function SwarmDetailScreen(props: {
 
   async function handleStop(name: string) {
     const ok = window.confirm(
-      `Stop the swarm "${name}"? This stops every one of its running workers. This cannot be undone.`,
+      `Stop the squadron "${name}"? This stops every one of its running workers. This cannot be undone.`,
     );
     if (!ok) return;
     setStopping(true);
@@ -72,7 +72,7 @@ export function SwarmDetailScreen(props: {
         showToast(`Stopped ${name}`);
         resource.refreshNow();
       } else {
-        showToast(resp.error || "Could not stop that swarm");
+        showToast(resp.error || "Could not stop that squadron");
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
@@ -90,20 +90,20 @@ export function SwarmDetailScreen(props: {
 
   if (state.loading && !state.data) {
     return (
-      <div className="loading" role="status" aria-label="Loading swarm">
+      <div className="loading" role="status" aria-label="Loading squadron">
         Loading...
       </div>
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not load this swarm: {state.error}</div>;
+    return <div className="empty-state">Could not load this squadron: {state.error}</div>;
   }
 
   const report = state.data?.swarm.report;
   if (!report) return <div className="empty-state">Not found.</div>;
 
   const name = report.name || report.id;
-  // "Stop swarm" is shown ONLY when the server allows dispatch at all AND
+  // "Stop squadron" is shown ONLY when the server allows dispatch at all AND
   // this device is dispatch-scoped -- not attempt-then-fail like the
   // Fleet screen's per-run Stop, matching this screen's higher-stakes
   // "stop every worker at once" action.
@@ -120,10 +120,10 @@ export function SwarmDetailScreen(props: {
         <button
           type="button"
           className="back-btn"
-          aria-label="Back to Swarms"
+          aria-label="Back to Squadrons"
           onClick={() => navigate({ screen: "swarms" })}
         >
-          &larr; Swarms
+          &larr; Squadrons
         </button>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
@@ -141,11 +141,11 @@ export function SwarmDetailScreen(props: {
           <button
             type="button"
             className="btn btn-danger"
-            aria-label={`Stop the swarm ${name}`}
+            aria-label={`Stop the squadron ${name}`}
             disabled={stopping}
             onClick={() => void handleStop(name)}
           >
-            {stopping ? "Stopping..." : "Stop swarm"}
+            {stopping ? "Stopping..." : "Stop squadron"}
           </button>
         </div>
       )}

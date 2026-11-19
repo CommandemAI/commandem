@@ -61,6 +61,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.linkOpenRoute) private var linkOpenRoute
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     let messages: [CommandemChat.ChatMessage]
     var presentationIdentity: ChatTranscriptPresentationIdentity? = nil
     let fontSizeName: String
@@ -138,6 +140,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
         s.apply(look: look)
         s.dark = colorScheme == .dark
         s.accentName = accentName
+        s.mediaRoot = mediaRoot
+        mediaEpoch.root = mediaRoot
+        s.mediaEpoch = TranscriptMedia.epochMatters(messages, root: mediaRoot) ? TranscriptMedia.epoch(forRoot: mediaRoot) : 0
         s.providerSeeds = providerPalette?.providerSeeds ?? .production
         _ = themeGeneration
         return s
@@ -188,6 +193,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
         return nil
     }
 
+    /// Moves a viewport that sits past the document's end back onto its last
+    /// screen. Returns true when it moved. Constant time: no layout or I/O.
+    @discardableResult
+    static func clampViewportIntoDocument(_ scroll: NSScrollView) -> Bool {
+        guard let doc = scroll.documentView else { return false }
+        let clip = scroll.contentView
+        let maxY = max(0, doc.bounds.height - clip.bounds.height)
+        guard clip.bounds.origin.y > maxY + 0.5 else { return false }
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: maxY))
+        scroll.reflectScrolledClipView(clip)
+        return true
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         private var lastEmptyRenderCause: String?
         var renderUpdateReason = "created"
@@ -205,6 +223,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 messageCount: messages.count, characters: characters,
                 document: doc?.bounds, viewport: viewport)
             defer { lastEmptyRenderCause = cause }
+            if cause == "viewport-outside-document", let doc,
+               AppKitTranscriptView.clampViewportIntoDocument(scroll) {
+                // Owner report 2026-11-19 (455 RENDER-EMPTY records in one
+                // chat_events.log): under the message cap the window slides,
+                // the document shrinks (12480 pt) and the viewport stays at the
+                // old offset (y 15426), so the pane shows nothing. Heal at
+                // once and keep the breadcrumb so the cause stays visible.
+                renderHealthSink("RENDER-HEALED cause=\(cause) phase=\(phase) "
+                    + "document=\(doc.bounds) viewport-was=\(viewport) "
+                    + "viewport=\(scroll.contentView.bounds) pinned=\(pinnedToLatest)")
+                lastEmptyRenderCause = nil
+                return
+            }
             guard let cause, cause != lastEmptyRenderCause else { return }
             renderHealthSink("RENDER-EMPTY cause=\(cause) phase=\(phase) "
                 + "identity=\(String(describing: presentationIdentity)) coordinator=\(ObjectIdentifier(self)) "
@@ -656,7 +687,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
             }
             // Hover-revealed timestamp: only when the always-on stamp is OFF, so
             // it complements (never duplicates) the header stamp (polish #2).
-            let stamp = ChatAppearancePrefs.showTimestamp ? nil : ChatMessageRow.chatTimestamp(m.timestamp)
+            let stamp = ChatAppearancePrefs.showTimestamp || m.timestamp == CommandemChat.ChatMessage.noTimestamp
+                ? nil : ChatMessageRow.chatTimestamp(m.timestamp)
             return HoverBarSpec(id: id, items: items, stamp: stamp)
         }
 
@@ -786,6 +818,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
             }
             // Unhandled parsed actions need the same bounded refusal as any other unknown link.
             // The shared policy always consumes them, so AppKit never attempts an external open.
+            let route = (textView as? TranscriptTextView)?.linkOpenRoute
+            if let taken = TranscriptLinkRouter.relativeLink(url, openPath: actions?.openFile,
+                                                             flash: actions?.flash ?? route?.flash,
+                                                             projectRoots: route?.ownProjectRoots) { return taken }
             return TranscriptLinkRouter.activate(url, openPath: actions?.openFile,
                 flash: actions?.flash ?? (textView as? TranscriptTextView)?.linkOpenRoute?.flash)
         }
@@ -1133,6 +1169,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 scroll.contentView.scroll(to: readerOrigin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
+            // The capped window slides and the document can shrink below the
+            // restored origin; never leave the viewport past the end.
+            Self.clampViewportIntoDocument(scroll)
         }
         c.ownMove -= 1
         applyFindTarget(scroll, tv: tv, c: c)

@@ -146,7 +146,7 @@ private struct ToolResultImagePreview: View {
             image = nil
             failed = false
             let ref = reference
-            let loaded = await Task.detached(priority: .utility) { TranscriptImage.thumbnail(ref) }.value
+            let loaded = await TranscriptMedia.toolRowPicture(ref)
             if let loaded { image = loaded } else { failed = true }
         }
     }
@@ -474,8 +474,10 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .opacity(0.5)
             }
-            Text(Self.chatTimestamp(message.timestamp))
-                .font(.caption2).foregroundStyle(metaColor)
+            if message.timestamp != CommandemChat.ChatMessage.noTimestamp {
+                Text(Self.chatTimestamp(message.timestamp))
+                    .font(.caption2).foregroundStyle(metaColor)
+            }
         }
         .padding(.horizontal, Space.xs)
     }
@@ -685,7 +687,7 @@ struct ChatMessageRow: View, Equatable {
         .opacity(message.queued ? 0.55 : 1)
         .contextMenu { menuItems }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : agentName): \(presentation.body)")
+        .accessibilityLabel("\(isUser ? (presentation.accessibilityCaption ?? presentation.caption ?? "You") : agentName): \(presentation.body)")
         .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
         .tailSpaced(density: look.densityScale, underFragment: false)
     }
@@ -772,7 +774,10 @@ struct ChatMessageRow: View, Equatable {
                                                 bottom: Space.sm * look.densityScale, trailing: Space.md))
                             .modifier(UserFillModifier(look: rowLook, colour: userColour))
                     } else {
-                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
+                        MarkdownText(text: (isLong && !toolExpanded) ? shown
+                                        : InferredSectionTitles.rewrite(
+                                            InferredOptionChips.rewrite(shown, role: role), role: role),
+                                     scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) },
                                      options: ChatOptionActions(
                                         load: actions.copyToComposer,
@@ -827,7 +832,7 @@ struct ChatMessageRow: View, Equatable {
             // read as "not the active conversation".
             .opacity(message.queued ? 0.55 : 1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
+            .accessibilityLabel("\(isUser ? (presentation.accessibilityCaption ?? presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
             // The footer rides the CHILD (not the pane-wide row), so with a
             // centred column it stays under its own bubble.
@@ -979,7 +984,7 @@ struct ChatMessageRow: View, Equatable {
             } else if message.queued {
                 Label("queued", systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary)
-            } else if !isSystem {
+            } else if !isSystem, message.timestamp != CommandemChat.ChatMessage.noTimestamp {
                 Text(Self.chatTimestamp(message.timestamp))
                     .font(.caption2).foregroundStyle(metaColor)
             }
@@ -1034,7 +1039,8 @@ struct ChatMessageRow: View, Equatable {
     // older (resumed transcripts span days). Internal: the TextKit settled
     // document (TranscriptDoc) renders the same stamps.
     static func chatTimestamp(_ d: Date) -> String {
-        Calendar.current.isDateInToday(d)
+        if d == CommandemChat.ChatMessage.noTimestamp { return "" } // no recorded time: show none
+        return Calendar.current.isDateInToday(d)
             ? d.formatted(date: .omitted, time: .shortened)
             : d.formatted(date: .abbreviated, time: .shortened)
     }
@@ -2581,7 +2587,8 @@ extension ChatPaneView {
                                       paneKey: chatNamespace, choice: choice, modifiers: [])
                 },
                 projectRoots: { LinkOpen.projectRoots(model: model, first: project) },
-                flash: { model.flash($0) }))
+                flash: { model.flash($0) },
+                ownProjectRoots: { LinkOpen.ownProjectRoots(model: model, project: project) }))
     }
 
     /// Select the sender's tab (the card header link). Same pane or another

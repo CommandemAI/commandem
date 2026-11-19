@@ -32,7 +32,7 @@ Node information outside the window:
 - Home feed chips headed "Fleet nodes" (HomeFleetNodes.swift:53-82), from the stream's
   `fleet_attention`; context menu "Stop this run" = `kill --run <node>:<id>` (:127-133).
   This is the only kill-through in the app.
-- Notification centre kind `.fleet`, tag "FLEET", pref label "Fleet runs"
+- Notification center kind `.fleet`, tag "FLEET", pref label "Fleet runs"
   (NotificationCenterView.swift:1193-1199, :1388; NotificationPreferences.swift:224).
 - Monitor scope "Fleet nodes" (MonitorDialog.swift:395), fed by `observe`'s fleet collector, which
   emits one signal per node and per node run (cmd/commandem/observe.go:617-631). The scope button
@@ -166,7 +166,7 @@ Naming afterwards. "Fleet" stops being a place or a noun for runs. The `fleet` v
 | "fleet-wide", "your fleet", "the full fleet" | "all projects" |
 | "fleet orchestrator" | "the orchestrator" |
 
-Migration, in order (each lands alone; 1-2 change no behaviour):
+Migration, in order (each lands alone; 1-2 change no behavior):
 1. Guard: a test listing every user-visible "Fleet" string with its meaning; RED today.
 2. Decode `node` in `AgentRunJSON` (additive, optional). Test with a namespaced fixture run.
 3. Renames from the table (strings only). Keep `ProductWorkspace.fleet` until step 8.
@@ -195,7 +195,7 @@ Migration, in order (each lands alone; 1-2 change no behaviour):
 - `fleet --json` cost with unreachable nodes on the pane-open path (30s timeout in today's code).
 - live-13 was not opened. Web and iOS "Fleet" screens were not inventoried.
 - The strip's render cost is a HYPOTHESIS until step 5's probe and step 9's soak exist.
-- "Beside Mobile" versus "inside Profiles" is a judgement, not a measurement.
+- "Beside Mobile" versus "inside Profiles" is a judgment, not a measurement.
 
 ## 6. Owner decisions
 

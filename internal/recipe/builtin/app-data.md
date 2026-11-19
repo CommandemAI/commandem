@@ -20,7 +20,7 @@ The brief from the user (the question, the data, the output): {{input}}
 - Notebooks are for exploration, not for pipelines. Anything load-bearing
   moves into a module with tests; a notebook that must be run top-to-bottom
   in the right order is a bug waiting for a deadline.
-- Write a datasheet for each dataset: where it came from, licence, consent,
+- Write a datasheet for each dataset: where it came from, license, consent,
   known biases, and what it must NOT be used for. Do this before modeling,
   while the answers are still cheap to find.
 - Guard PII and leakage explicitly: split before you fit anything, never

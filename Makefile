@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -22,6 +22,28 @@ endif
 package:
 	scripts/package-app.sh $(PACKAGE_ARGS)
 
+# Build, package (Developer ID if present, else ad-hoc with a loud warning) and
+# verify an UNNOTARIZED beta package. Never contacts Apple or installs.
+# Curated tester tree: fresh single-commit repo outside this checkout, allow-list
+# release/public-tree.allow, then build/vet/redact/swift-resolve inside it.
+# Local only; never pushes or publishes. TREE=/tmp/dir, SWIFT=skip|resolve|build.
+TREE ?= /tmp/commandem-beta-tree
+SWIFT ?= resolve
+beta-tree:
+	python3 scripts/release_public.py --allow release/public-tree.allow --stage $(TREE) --verify --swift $(SWIFT)
+
+# Prove the export itself: stage into a temp dir, then build, vet, run the Go
+# suite and the Swift tests INSIDE it. Slow; run before every publish.
+# BETA_TEST_ARGS=--skip-swift|--keep, HEAVY=<slot wrapper>.
+beta-tree-test:
+	scripts/beta-tree-test.sh $(BETA_TEST_ARGS)
+
+beta-package:
+	scripts/beta-package.sh $(BETA_ARGS)
+
+verify-package:
+	scripts/verify-package.sh $(VERIFY_ARGS)
+
 notarize:
 	scripts/package-app.sh --notarize $(PACKAGE_ARGS)
 
@@ -30,6 +52,11 @@ notarize:
 # `make appcast APPCAST_ARGS=--dry-run` prints the command and runs none.
 appcast:
 	scripts/make-appcast.sh $(APPCAST_ARGS)
+
+# Local proof of the Sparkle update chain (A updates itself to B from a feed on
+# 127.0.0.1; a wrongly signed B is rejected). Needs a built app; publishes nothing.
+update-path-test:
+	scripts/update-path-test.sh $(UPDATE_PATH_ARGS)
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -232,19 +259,19 @@ verify-architectures:
 	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
 
 test:
-	go test ./...
+	scripts/git-hooks/go-test-capped.sh ./...
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
 # commit and needs CGO). Run this before touching concurrency-sensitive
 # code (the chat proxy, the stores, the runner) so a data-race regression
 # is caught locally, not in production.
 test-race:
-	CGO_ENABLED=1 go test -race ./...
+	CGO_ENABLED=1 scripts/git-hooks/go-test-capped.sh -race ./...
 # End-to-end: build the REAL binary and drive actual `commandem <verb>`
 # commands in an isolated HOME, asserting on stdout/exit code (test/e2e).
 # Runs as part of `make test` too (it's under ./...); this target is the
 # focused, verbose way to run just the blackbox checks before a release.
 e2e:
-	go test -v -count=1 ./test/e2e/
+	scripts/git-hooks/go-test-capped.sh -v -count=1 ./test/e2e/
 menubar-test:
 	$(MAKE) swift-test-batch
 # Complete native qualification is swift-test-batch: ordinary tests and the
@@ -261,7 +288,7 @@ swift-test-full:
 swift-test-full-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
 	$(MAKE) menubar-relaunch-test
-	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
+	COMMANDEM_E2E_SWIFT=1 scripts/git-hooks/go-test-capped.sh -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 snapshot-test:
 	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) snapshot-test-awake
 snapshot-test-awake:
@@ -287,7 +314,7 @@ swift-test-rerun-failed:
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
 test-go-recorded:
-	go test -timeout 30m ./...
+	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
 	-scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
@@ -429,7 +456,7 @@ snapshots:
 # opt-in -- see its header comment, corrected 2026-10-21) is keyed to the
 # code identity -- an ad-hoc identifier embeds a changing content hash, so
 # a grant made against one debug build stops matching the very next
-# rebuild. Signing with the same persistent "Commandem Local Development"
+# rebuild. scripts/sign-debug.sh signs with the same persistent "Commandem Local Development"
 # (or Apple Development) identity build.sh uses gives the debug binary a
 # STABLE designated requirement, so granting Screen Recording to it once
 # keeps working across rebuilds. Falls back to ad-hoc (today's behavior)
@@ -437,21 +464,23 @@ snapshots:
 # LiveSnapshot.swift needs no permission regardless, but may leave some
 # states below the completeness floor until the grant exists.
 LIVEDIR ?= menubar/.live-snapshots
+# Throwaway support dir seeded with fixture projects (same seeding as the
+# soak). Without it the harness's private support dir has an empty registry,
+# the stream returns "projects": [] and every project-dependent state
+# (sidebar, chat tabs, hover cards, agent menus) is skipped.
+LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
-	cd menubar && source ./signing-identity.sh && \
-	IDENTITY="$$(commandem_codesign_identity || echo -)" && \
-	if [ "$$IDENTITY" = "-" ]; then \
-	  echo "commandem: no persistent signing identity (run ./menubar/setup-signing.sh once); signing the debug binary ad-hoc, so a Screen Recording grant will not survive the next rebuild."; \
-	fi && \
-	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
+	./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
+	rm -rf "$(LIVESUPPORT)" && mkdir -p "$(LIVESUPPORT)"
+	./scripts/soak-seed-registry.sh "$(LIVESUPPORT)"
 	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
 	livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
 	logfile="$$livedir_abs/live-snapshots.log"; \
 	: > "$$logfile"; \
-	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
+	COMMANDEM_SUPPORT_DIR="$(LIVESUPPORT)" COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
@@ -474,6 +503,15 @@ live-snapshots:
 	  echo "  COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap."; \
 	  exit $$status; \
 	fi
+# `make your-day` -- the owner's everyday flows against the REAL assembled app
+# with fake agents (test/fakeagents), isolated HOME/support/prefs, Midnight
+# theme. Report: menubar/.build/your-day/report-<timestamp>.json. See
+# scripts/your-day.sh and docs/testing.md. `make your-day-control CONTROL=name`
+# breaks what a flow guards and requires the flow to FAIL.
+your-day:
+	./scripts/your-day.sh $(if $(FILTER),--filter $(FILTER))
+your-day-control:
+	./scripts/your-day.sh --control $(CONTROL)
 # `make soak` -- the INTERACTION soak, the third harness and the REQUIRED bar
 # for UI-perf changes. Doctrine: idle-clean is not evidence for typing-driven
 # classes; a UI-perf change ships only after soak passes. It launches the real
@@ -556,6 +594,7 @@ soak-preflight:
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
+	./scripts/soak-seed-registry.sh "$(SOAKDIR)"
 	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
 	COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
@@ -658,7 +697,7 @@ lint: vet
 		echo "commandem: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
 	fi
 coverage:
-	go test -coverprofile=/tmp/commandem-coverage.out ./...
+	scripts/git-hooks/go-test-capped.sh -coverprofile=/tmp/commandem-coverage.out ./...
 	go tool cover -html=/tmp/commandem-coverage.out -o /tmp/commandem-coverage.html
 	@echo "commandem: coverage report at /tmp/commandem-coverage.html"
 
@@ -698,7 +737,7 @@ ci-local: build lint test vulncheck golangci
 # requires each named check to turn red. Gated behind COMMANDEM_HARNESS_MUTANTS
 # because 14 builds are too heavy for the default `go test`.
 harness-mutants:
-	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- go test ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
+	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- scripts/git-hooks/go-test-capped.sh ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
 # Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
 # CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build
@@ -879,6 +918,20 @@ check-contract-clients:
 	@python3 scripts/check_contract_clients.py
 
 generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
+
+# Licence guard (2026-11-16): CodeEditLanguages and CodeEditSymbols have no
+# licence and must not be built into or shipped in the app. `licence-guard`
+# greps menubar/; `licence-guard-app APP=...` checks a built .app (bundle
+# names and the main binary). Fixture tests prove each can fail.
+APP ?= /Applications/Commandem.app
+.PHONY: licence-guard licence-guard-app
+licence-guard:
+	@python3 -I scripts/test_check_no_codeedit_languages.py
+	@python3 -I scripts/check_no_codeedit_languages.py source .
+	@python3 -I scripts/test_check_grammar_probe_files.py
+	@python3 -I scripts/check_grammar_probe_files.py
+licence-guard-app:
+	@python3 -I scripts/check_no_codeedit_languages.py app "$(APP)"
 
 # Read-only gate for explicitly supplied, separately built app executables.
 # Debug must contain the reserved marker and defined driver witness; Release

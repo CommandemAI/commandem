@@ -190,19 +190,34 @@ final class PassiveMarkdownResourceTests: PassiveMarkdownRouteFixture {
     func testRemoteImageReceiverHasHealthySharedControlsAroundPassiveFileTab() throws {
         let token = UUID().uuidString
         let before = "/before-\(token).png", candidate = "/candidate-\(token).png", after = "/after-\(token).png"
-        let server = try MarkdownLoopbackPNG(paths: [before, candidate, after])
+        let shared = "/shared-\(token).png"
+        let server = try MarkdownLoopbackPNG(paths: [before, candidate, after, shared])
         receiver = server
         guard pump(until: { server.snapshot().ready }) else {
             return XCTFail("RESOURCE_INSTRUMENT_INVALID: loopback listener never became ready")
         }
         let port = try XCTUnwrap(server.snapshot().port)
         let origin = "http://127.0.0.1:\(port)"
-        let positiveBefore = mountSharedImage(origin + before, alt: "SHARED_BEFORE_" + token)
-        guard pump(window: positiveBefore, until: { (server.snapshot().responses[before] ?? 0) > 0 }) else {
-            return XCTFail("RESOURCE_INSTRUMENT_INVALID: receiver did not complete the first shared MarkdownText image response")
+        // Owner rule 2026-11-13: a remote Markdown image in a SwiftUI row is a
+        // link and is never fetched, so the shared route can no longer be the
+        // receiver's positive control. The control is a direct request, which
+        // proves the receiver answers; the shared route must then send none.
+        func directRequest(_ path: String) {
+            URLSession.shared.dataTask(with: URL(string: origin + path)!) { _, _, _ in }.resume()
+        }
+        directRequest(before)
+        guard pump(until: { (server.snapshot().responses[before] ?? 0) > 0 }) else {
+            return XCTFail("RESOURCE_INSTRUMENT_INVALID: receiver did not complete a direct control request")
         }
         XCTAssertGreaterThan(server.snapshot().requests[before] ?? 0, 0)
-        positiveBefore.orderOut(nil); positiveBefore.contentView = nil
+        let sharedAlt = "SHARED_NEVER_" + token
+        let sharedWindow = mountSharedImage(origin + shared, alt: sharedAlt)
+        _ = pump(window: sharedWindow, seconds: observationDuration + 1, until: {
+            false
+        })
+        XCTAssertEqual(server.snapshot().requests[shared] ?? 0, 0,
+                       "a remote image in the shared MarkdownText route was fetched; it must stay a link")
+        sharedWindow.orderOut(nil); sharedWindow.contentView = nil
 
         let alt = "PASSIVE_IMAGE_ALT_" + token
         let mounted = try mount(retainedProjectPresent: true,
@@ -236,9 +251,9 @@ final class PassiveMarkdownResourceTests: PassiveMarkdownRouteFixture {
         XCTAssertEqual(server.snapshot().requests[candidate] ?? 0, 0,
                        "PASSIVE_ENDPOINT_REQUEST: the observed passive file tab requested its image URL")
 
-        let positiveAfter = mountSharedImage(origin + after, alt: "SHARED_AFTER_" + token)
-        guard pump(window: positiveAfter, until: { (server.snapshot().responses[after] ?? 0) > 0 }) else {
-            return XCTFail("RESOURCE_INSTRUMENT_INVALID: receiver did not complete the final shared MarkdownText image response")
+        directRequest(after)
+        guard pump(until: { (server.snapshot().responses[after] ?? 0) > 0 }) else {
+            return XCTFail("RESOURCE_INSTRUMENT_INVALID: receiver did not complete the final direct control request")
         }
         XCTAssertGreaterThan(server.snapshot().requests[after] ?? 0, 0)
         XCTAssertTrue(server.snapshot().healthy)
@@ -251,7 +266,7 @@ final class PassiveMarkdownResourceTests: PassiveMarkdownRouteFixture {
               "after_requests=\(receipt.requests[after] ?? 0) " +
               "after_responses=\(receipt.responses[after] ?? 0) " +
               "healthy=\(receipt.healthy) alt_mounted=\(altThroughout)")
-        // No URLSession health probe targets any image URL; both positive
-        // observations came from the actual shared SwiftUI image route.
+        // The direct requests prove the receiver answers; no request ever
+        // targeted the candidate or the shared SwiftUI image URL.
     }
 }

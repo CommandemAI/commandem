@@ -247,7 +247,7 @@ miss.
   prefix; a determined agent in bypass mode can still wrap a denied command
   (`git -C <dir> push`, `sh -c "curl ..."`). Measured, not just claimed:
   `internal/redteam` scores the real matcher's escape rate per evasion
-  technique (docs/guardrail-escape-rate.md).
+  technique (`guardrail-escape-rate` (internal, not in this repo)).
 - **The CapBroker's phase-1 "live human" factor is an ergonomics/audit
   surface, not a security boundary**, unless Touch ID is enrolled. Without
   it, the terminal-presence check can be forged by a Bash-capable agent via
@@ -287,7 +287,7 @@ miss.
 - **A codex run in a linked worktree can still repoint other branches, and
   the sandbox was only verified with `codex sandbox`, not a real run.**
   Real codex 0.167.0 under `workspace-write` left /tmp and $TMPDIR writable
-  (engine canary R3, docs/data-real-engine-canary.md); Commandem now passes
+  (engine canary R3, `data-real-engine-canary` (internal, not in this repo)); Commandem now passes
   `sandbox_workspace_write.exclude_slash_tmp=true` and
   `exclude_tmpdir_env_var=true`, and replaced the whole-common-.git grant
   with this worktree's own gitdir + the shared objects dir + refs/heads +
@@ -304,7 +304,7 @@ miss.
   gitdir, common dir and branch RECORDED at worktree creation (process memory,
   not files the run can write), and a turn refuses to start in a worktree whose
   plumbing drifted. The capture of a run tree is described in the
-  "Run capture" entry above (docs/architecture/17-run-capture-boundary-spec.md);
+  "Run capture" entry above (`17-run-capture-boundary-spec` (internal, not in this repo));
   what is left here is the codex grant. `internal/safegit` still verifies a
   recorded tree (pointer file, commondir, HEAD, sha256 of the gitdir's config,
   config.worktree and info/attributes) and an AST test, TestNoRawGitOnRunTrees,
@@ -335,7 +335,7 @@ miss.
   model turn after this change has not been run. (3) The first fix removed a
   grant that, on 0.167.0, did not even allow `git commit` in a worktree
   (codex write-protects the workspace's own gitdir unless named); older codex
-  versions are unmeasured. A real codex run (2 turns, 2026-11-12, docs/data-real-engine-canary.md
+  versions are unmeasured. A real codex run (2 turns, 2026-11-12, `data-real-engine-canary` (internal, not in this repo)
   addendum 2) confirmed /tmp, $TMPDIR and sibling-worktree writes are denied
   while the workspace write and a commit work; one run is not a sweep.
 - **Fan-out claude workers get the per-invocation $5 `--max-budget-usd`, not
@@ -432,7 +432,7 @@ miss.
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
   agy also updates itself in the background; Commandem does not own that
   update and its `clis` receipt says so. Not verified: `agy acp` (new in 1.5.x)
-  is untested, and the hook's behaviour on agy versions other than 1.5.1.
+  is untested, and the hook's behavior on agy versions other than 1.5.1.
   The older guardrail-parity table and frozen capability matrix describe their
   earlier measured scope; they do not certify this new path.
 - **Goose has no shared project deny-rule confinement.** Its adapter has no
@@ -542,7 +542,7 @@ miss.
   `codex app-server` child PER TURN with an open RPC stdin for approval
   replies; it does not route mid-turn follow-ups through the `turn/steer`
   call present in installed Codex 0.160's stable exported schema and
-  current official docs. See docs/design-codex-steering-investigation.md
+  current official docs. See `design-codex-steering-investigation` (internal, not in this repo)
   for the traced contracts, observed timing, and remaining
   live-measurement limits.
 - **Web Push to Android transits Google's FCM relay, and a browser
@@ -550,10 +550,9 @@ miss.
   Chrome's web push on Android is not a direct channel: "for Chrome,
   Firebase Cloud Messaging (FCM) is the Push service, and any messages
   being pushed to a Chrome user will be routed through it" (developer.
-  chrome.com/blog/web-push-interop-wins, fetched 2026-10-14) -- the exact
-  third-party-relay trust boundary docs/paseo-analysis-2026-10-13.md
-  section 2 item 1 / section 5 flags for Paseo's Expo relay, just with FCM
-  instead of Expo. `pushPayload` (cmd/commandem/webpush.go) is deliberately
+  chrome.com/blog/web-push-interop-wins, fetched 2026-10-14) -- the same
+  kind of third-party-relay trust boundary as a push relay such as Expo's,
+  with FCM as the relay instead. `pushPayload` (cmd/commandem/webpush.go) is deliberately
   bounded to `title`/`body`/`project` only (asserted by
   `TestPushPayloadStaysWithinByteBudgetAndNamedFields`), so the relay only
   ever sees that much, never event/diff content. Separately, Android's
@@ -588,7 +587,7 @@ miss.
 ## Measured-but-imperfect subsystems
 
 - **`route`/`--model auto` saves money but measurably underspends
-  borderline-complexity tasks** (docs/router-accuracy.md) -- the router is
+  borderline-complexity tasks** (`router-accuracy` (internal, not in this repo)) -- the router is
   gated by a regression test, not asserted as optimal.
 - **`commandem cost` / `tokens` dollar figures are estimates against list
   pricing, not an invoice**, especially on a flat-rate subscription plan.
@@ -636,9 +635,9 @@ miss.
   in those eight methods as unexplained, not as proof of a regression or of
   flakiness.
 - **Weekly-only Claude accounts: a missing 5-hour window is excused only on
-  account-bound evidence, and that evidence has real gaps** (behaviour of
+  account-bound evidence, and that evidence has real gaps** (behavior of
   `internal/agents/windowshape.go` on main; see
-  `docs/design-usage-window-shape.md`). Some Claude plans report a 7-day window
+  `design-usage-window-shape` (internal, not in this repo)). Some Claude plans report a 7-day window
   and no 5-hour window. Commandem records, per account, the `unifiedWindows`
   key sets from live turns and treats `five_hour` as not applicable only after
   10 distinct complete observations spanning at least 24 hours all lack it.
@@ -666,7 +665,7 @@ miss.
 base and pass on the work. Approval of the check is an optional stronger
 mark (owner decision 2026-11-13, their selected option verbatim: "Verified =
 fails on base, passes on work; approval optional";
-`docs/architecture/DECISIONS.md` decision 5; the rule is
+architecture decision 5 (private log); the rule is
 `internal/missiongrade`). Every surface that shows the word asks that rule.
 What remains:
 
@@ -760,7 +759,7 @@ What changes in Commandem when indexing is off or a folder is excluded:
 - Screenshot detection loses its Spotlight backstop and relies on watching
   the configured screenshot folder. It reports this plainly rather than
   reading an empty Spotlight answer as "no screenshots"; see
-  `docs/screenshot-detection.md`, "When Spotlight cannot answer".
+  `screenshot-detection` (internal, not in this repo), "When Spotlight cannot answer".
 - Nothing else in Commandem reads the Spotlight index. Code search
   (`commandem search`, `context`) uses git and its own index.
 
@@ -786,7 +785,7 @@ the load average.
 ## Claude window-shape plan changes are noticed within about an hour, not instantly
 
 Added 2026-11-03. The account-bound window-shape evidence
-(`docs/design-usage-window-shape.md`) learns a plan or login change from a
+(`design-usage-window-shape` (internal, not in this repo)) learns a plan or login change from a
 throttled `claude auth status` probe that runs from the chat observation path,
 at most once an hour per account per process. The read-only status/check
 handlers deliberately write nothing, so they cannot refresh it. Between a plan
@@ -844,7 +843,7 @@ unverified. These checks reduce known admission gaps, not prove confinement.
   credential; a confidential or restricted project whose provider does not
   meet its requirement; strict mode with a provider that is neither local nor
   no-training; your configured sensitive patterns and declared data
-  categories. Detail: `docs/design-545-privacy-suite.md`, the 2026-11-13
+  categories. Detail: `design-545-privacy-suite` (internal, not in this repo), the 2026-11-13
   addendum.
 - **In a confidential or restricted project the two message settings do not
   apply.** (2026-11-13) There the provider posture decides alone. If it does
@@ -935,3 +934,20 @@ unverified. These checks reduce known admission gaps, not prove confinement.
   a limit that still accepts the observed monitor snapshots of at least
   318 KiB, with a named refusal and retained stale rows rather than truncated
   JSON or fabricated project errors.
+
+## Dead input (menus, sidebar, Cmd+Q ignored while typing works)
+
+Seen once, 2026-11-19 (build 147f724db); cause unknown. The freeze watchdog
+logs no hang because the main thread is idle. Commandem now carries an
+instrument, not a fix.
+
+- **Capture it:** before force quitting, run `open -g commandem://diagnostics/input-state`
+  in Terminal. It needs no menu. It appends one `INPUT-STATE` line to
+  `diagnostics/input-state.log` in the support folder and writes
+  `window-latest.png` beside it.
+- **Passive line:** five mouse-downs within six seconds with no menu, drag,
+  key-window or first-responder change log `INPUT-DEAD-SUSPECT` (same fields,
+  at most one per two minutes). It can false-positive on clicks that only
+  select text; read it with the `hostconstraints` counters and menu state.
+- **Drag state is inferred** from mouse-down plus drag events, not from an
+  `NSDraggingSession` hook.

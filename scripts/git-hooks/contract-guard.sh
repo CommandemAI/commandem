@@ -65,7 +65,7 @@ EOF
 run_checks() {
     echo "contract-guard: $1 -- running the contract drift gate" >&2
     status=0
-    go test -p "$go_jobs" -count=1 -run 'InSync' ./internal/contract/... || status=1
+    "$script_dir/go-test-capped.sh" -count=1 -run 'InSync' ./internal/contract/... || status=1
     python3 scripts/check_contract_clients.py || status=1
     if [ "$status" -ne 0 ]; then
         regenerate_help

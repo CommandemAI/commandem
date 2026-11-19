@@ -1,6 +1,9 @@
 package agentsignin
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
@@ -110,5 +113,52 @@ func assertClaimWellFormed(t *testing.T, c Claim) {
 	}
 	if c.SignInDetail == "" || c.AccountCheckDetail == "" {
 		t.Fatalf("claim is missing a human-readable detail: %+v", c)
+	}
+}
+
+// Mission 1138: a claim detail is a standing statement, so it must never carry
+// an installed-or-not note that a PATH change would falsify.
+func TestNoClaimWritesDownAnInstallState(t *testing.T) {
+	for _, name := range KnownAgents() {
+		c, _ := For(name)
+		for _, d := range []string{c.SignInDetail, c.AccountCheckDetail} {
+			if strings.Contains(strings.ToLower(d), "not installed") {
+				t.Errorf("%s claim states an install state that goes stale: %q", name, d)
+			}
+		}
+	}
+}
+
+func TestACPPresetAgentsHaveSignInAndHonestAccountCheck(t *testing.T) {
+	for name, want := range map[string]string{"copilot": "copilot login", "opencode": "opencode auth login", "cursor": "cursor-agent login"} {
+		c, ok := For(name)
+		if !ok || c.SignIn != Supported || !strings.Contains(c.SignInDetail, want) {
+			t.Errorf("%s sign-in claim = %+v, want Supported naming %q", name, c, want)
+		}
+		if c.AccountCheck == Supported || !strings.Contains(c.AccountCheckDetail, "sign-in not verified") {
+			t.Errorf("%s must not claim a verified account check without one: %+v", name, c)
+		}
+	}
+	if g, _ := For("goose"); g.SignIn == Unavailable || !strings.Contains(g.SignInDetail, "goose configure") {
+		t.Errorf("goose must offer its configure wizard: %+v", g)
+	}
+}
+
+// Installed is read from PATH at call time, so it must flip with the PATH.
+func TestInstalledReadsPATHNotNotes(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "cursor-agent")
+	t.Setenv("PATH", dir)
+	if _, installed, ok := Installed("cursor"); !ok || installed {
+		t.Fatalf("empty PATH: installed=%v ok=%v", installed, ok)
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if p, installed, ok := Installed("cursor"); !ok || !installed || p != bin {
+		t.Fatalf("with the binary on PATH: %q installed=%v ok=%v", p, installed, ok)
+	}
+	if _, _, ok := Installed("claude"); ok {
+		t.Fatal("an agent with no known PATH binary must report ok=false, not a guess")
 	}
 }

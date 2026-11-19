@@ -3,6 +3,7 @@ package recipehub
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -373,4 +374,33 @@ func TestPluginScriptBeginningWithDashesIsNotMisparsed(t *testing.T) {
 			t.Errorf("manifest not parsed: %+v", m)
 		}
 	})
+}
+
+func TestPluginCatalogFeaturedField(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	h := Handler(s, "admin-secret", 100, false, nil)
+	for _, n := range []string{"alpha", "beta"} {
+		body, _ := json.Marshal(map[string]string{"raw": artifact(n, "1.0.0", "", benignScript)})
+		if do(h, "POST", "/v1/plugins", "", body).Code != http.StatusCreated {
+			t.Fatal("submit failed")
+		}
+	}
+	// Only alpha approved; beta stays pending.
+	if rec := do(h, "POST", "/v1/plugins/alpha/moderate", "admin-secret", []byte(`{"version":"1.0.0","approve":true}`)); rec.Code != http.StatusOK {
+		t.Fatalf("moderate = %d", rec.Code)
+	}
+	// No featured.json: the additive field is present and empty.
+	rec := do(h, "GET", "/v1/plugins", "", nil)
+	if !strings.Contains(rec.Body.String(), `"featured":[]`) {
+		t.Errorf("want empty featured list, got %s", rec.Body)
+	}
+	// Curated order is kept; unapproved, unknown and duplicate slugs are dropped.
+	if err := os.WriteFile(dir+"/featured.json", []byte(`["ghost","beta","alpha","alpha"]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(h, "GET", "/v1/plugins", "", nil)
+	if !strings.Contains(rec.Body.String(), `"featured":["alpha"]`) {
+		t.Errorf("want featured [alpha], got %s", rec.Body)
+	}
 }

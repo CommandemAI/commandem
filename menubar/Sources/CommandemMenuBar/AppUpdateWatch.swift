@@ -57,7 +57,25 @@ enum AppUpdateWatch {
 
     /// Append one line to <support>/update_watch.log (size-capped by rewrite).
     static func note(_ msg: String) {
-        writeNote(msg, to: CommandemSupportDir.resolved.appendingPathComponent("update_watch.log"))
+        writeNote(msg, to: noteLogURL())
+    }
+
+    /// The log's location. Under XCTest with no explicit support override it is a private temp file, never the
+    /// owner's real support directory (relaunch tests once appended 101 "refused or failed" lines to the real
+    /// log, which then read as a real relaunch failure).
+    static func noteLogURL(environment: [String: String] = ProcessInfo.processInfo.environment,
+                           underTests: Bool = NSClassFromString("XCTestCase") != nil,
+                           realSupport: URL = CommandemSupportDir.resolved) -> URL {
+        let overrides = ["COMMANDEM_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_SUPPORT_DIR", "POLARIS_HOME"]
+        let explicit = overrides.contains { !(environment[$0]?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) }
+        if underTests, !explicit {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("commandem-update-watch-test-\(getpid())", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir.appendingPathComponent("update_watch.log")
+        }
+        return (explicit ? CommandemSupportDir.resolve(environment: environment) : realSupport)
+            .appendingPathComponent("update_watch.log")
     }
 
     static func writeNote(_ msg: String, to url: URL) {
@@ -119,7 +137,10 @@ enum AppUpdateWatch {
                      },
                      launch: { CommandemRelaunch.relaunch(notify: note) },
                      log: { note($0); ChatTrace.note($0) },
-                     refuse: { presentRelaunchRefusal(reason: $0) })
+                     refuse: { presentRelaunchRefusal(reason: $0) },
+                     preflight: { RelaunchPreflight.production() },
+                     failed: { failure, stopped, retry in presentRelaunchFailure(failure, chatsStopped: stopped, retry: retry) },
+                     restartChats: { LiveChatRelaunchRecovery.active?.recoverAfterFailedRelaunch() })
     }
     /// Compare each exact chat/process owner's recorded idle cohort with a
     /// fresh native identity tree. Missing or changed evidence remains unknown.
@@ -256,6 +277,33 @@ enum AppUpdateWatch {
         }
     }
 
+    /// The one plain notice for a relaunch that did not start: the reason, whether chats were stopped, and Retry.
+    @MainActor static func relaunchFailureAlert(_ failure: RelaunchFailure, chatsStopped: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Relaunch did not start"
+        alert.informativeText = failure.reason + "\n" + (chatsStopped
+            ? "Some chats were stopped. Commandem is reopening them. Retry tries the relaunch again."
+            : "No chats were stopped.")
+        alert.addButton(withTitle: "Retry").keyEquivalent = "\r"
+        alert.addButton(withTitle: "Not now")
+        return alert
+    }
+
+    @MainActor static func presentRelaunchFailure(_ failure: RelaunchFailure, chatsStopped: Bool,
+                                                  retry: @escaping @MainActor () -> Void) {
+        guard retainedRelaunchRefusal == nil else { return }
+        let alert = relaunchFailureAlert(failure, chatsStopped: chatsStopped)
+        retainedRelaunchRefusal = alert
+        RunLoop.main.perform(inModes: [.common]) {
+            guard retainedRelaunchRefusal === alert else { return }
+            showRelaunchAlert(alert, parent: nil) { response in
+                if retainedRelaunchRefusal === alert { retainedRelaunchRefusal = nil }
+                if response == .alertFirstButtonReturn { retry() }
+            }
+        }
+    }
+
     /// A refusal is visible even after a pending confirmation was retired.
     /// These reasons are fixed admission copy, never chat text or a namespace.
     @MainActor static func presentRelaunchRefusal(reason: String, parent: NSWindow? = nil) {
@@ -313,18 +361,15 @@ enum AppUpdateWatch {
     @MainActor static func relaunchConfirmationAlert(chats: [RelaunchGuardChat]) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Chat work may still be running"
-        let subject = chats.count == 1 ? "This chat will stop." : "These chats will stop."
-        alert.informativeText = subject
-        if chats.contains(where: \.workUncertain) {
-            alert.informativeText += "\nRunning work could not be determined."
-        }
-        let height = min(240, CGFloat(max(1, chats.count)) * 20 + 8)
+        let content = RelaunchConfirmationContent.make(chats: chats)
+        alert.messageText = content.title
+        alert.informativeText = content.body
+        let height = min(240, CGFloat(content.lineCount) * 20 + 8)
         let list = RelaunchConfirmationList(frame: NSRect(x: 0, y: 0, width: 400, height: height))
         list.hasVerticalScroller = true
         list.autohidesScrollers = true
         list.borderType = .bezelBorder
-        list.setAccessibilityLabel("Chats that will stop")
+        list.setAccessibilityLabel(content.listLabel)
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: height))
         text.isEditable = false
         text.isRichText = false
@@ -337,7 +382,7 @@ enum AppUpdateWatch {
         text.maxSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.containerSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
-        text.string = chats.map { "• " + $0.label }.joined(separator: "\n")
+        text.string = content.document
         if let container = text.textContainer, let layout = text.layoutManager {
             layout.ensureLayout(for: container)
             text.setFrameSize(NSSize(width: 400, height: max(height, layout.usedRect(for: container).height + 8)))
@@ -345,36 +390,46 @@ enum AppUpdateWatch {
         list.documentView = text
         alert.accessoryView = list
         let notNow = alert.addButton(withTitle: "Not now")
-        let noun = chats.count == 1 ? "chat" : "chats"
-        alert.addButton(withTitle: "Relaunch anyway, stopping \(chats.count) \(noun)").keyEquivalent = ""
+        alert.addButton(withTitle: content.relaunchButton).keyEquivalent = ""
         list.notNowButton = notNow
         notNow.keyEquivalent = "\r"
         alert.window.defaultButtonCell = notNow.cell as? NSButtonCell
         return alert
     }
-    @MainActor static func relaunch() {
+    @MainActor static func relaunch(requester: RelaunchRequester = .unknown) {
         if RelaunchProgress.shared.inProgress {
             guard relaunchAdmissionGranted else { return }
             ChatRegistry.shared.forceFinishQuit()
             return
         }
-        AppRelaunchWorkAdmission.request { beginAdmittedRelaunch() }
+        AppRelaunchWorkAdmission.request { beginAdmittedRelaunch(requester: requester) }
     }
     /// Sparkle's install-and-relaunch goes through the SAME admission and chat
     /// pause as the "Relaunch to update" button; only the final step differs:
     /// instead of the relaunch helper, `proceed` lets Sparkle continue.
     @MainActor static func relaunchForUpdate(proceed: @escaping @MainActor () -> Void) {
         AppRelaunchWorkAdmission.request {
-            beginAdmittedRelaunch(launch: { proceed(); return true })
+            beginAdmittedRelaunch(launch: { proceed(); return true }, requester: .autoUpdate)
         }
     }
 
-    @MainActor private static func beginAdmittedRelaunch(launch: (@MainActor () -> Bool)? = nil) {
+    @MainActor private static func beginAdmittedRelaunch(launch: (@MainActor () -> Bool)? = nil,
+                                                         requester: RelaunchRequester = .unknown) {
         relaunchAdmissionGranted = true
         let progress = RelaunchProgress.shared
+        let effects = relaunchGuardEffects
+        effects.log("relaunch requested by \(requester.rawValue)")
         if progress.inProgress {
             note("relaunch pressed again; not waiting for \(progress.waitingChats) running chat(s)")
             ChatRegistry.shared.forceFinishQuit()
+            return
+        }
+        // The helper's preconditions are checked BEFORE any chat is stopped: a relaunch that cannot start must
+        // leave every chat running (chats-unreadable diagnosis). Sparkle's own launch path has no helper.
+        if launch == nil, let failure = effects.preflight() {
+            effects.log("relaunch refused before stopping any chat (\(failure.code), requester=\(requester.rawValue))")
+            relaunchAdmissionGranted = false
+            effects.failed(failure, false) { relaunch(requester: requester) }
             return
         }
         progress.inProgress = true
@@ -385,14 +440,23 @@ enum AppUpdateWatch {
         // CommandemChat.detachForRelaunchIfTransportCapable's doc comment for
         // why this is the one caller that opts in, and docs/design-chat-
         // survive-app-recovery.md's "Swift follow-up" item 7 for the trigger.
+        ChatTrace.note("RELAUNCH-STEP stopping-chats requester=\(requester.rawValue)")
         ChatRegistry.shared.stopAllForQuit(boundSeconds: relaunchWaitSeconds,
                                            forRelaunch: true,
-                                           onWaiting: { progress.waitingChats = $0 }) {
+                                           onWaiting: { progress.waitingChats = $0; ChatTrace.note("RELAUNCH-STEP waiting-for-chats n=\($0)") }) {
             progress.waitingChats = 0
+            ChatTrace.note("RELAUNCH-STEP chats-stopped")
             RunLoop.main.perform(inModes: [.common]) {
-                if !(launch ?? relaunchGuardEffects.launch)() {
+                ChatTrace.note("RELAUNCH-STEP launch-called")
+                if !(launch ?? effects.launch)() {
                     progress.inProgress = false
-                    note("relaunch helper refused or failed; application remains open")
+                    relaunchAdmissionGranted = false
+                    let failure = RelaunchFailure(code: "helper_launch_failed",
+                        reason: "The relaunch helper could not be started, so Commandem stayed open.")
+                    effects.log("relaunch helper refused or failed (\(failure.code), requester=\(requester.rawValue)); application remains open; chats were stopped")
+                    // The chats this attempt stopped were journaled; reopen them through the same reattach path.
+                    effects.restartChats()
+                    effects.failed(failure, true) { relaunch(requester: requester) }
                 }
             }
         }

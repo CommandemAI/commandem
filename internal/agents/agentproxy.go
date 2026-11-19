@@ -36,6 +36,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources/antigravity"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/stashguard"
@@ -264,6 +265,15 @@ func GeminiKeyReady() bool {
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
+	switch agent.(type) {
+	case *acpCustomAgent, grokTurnAgent:
+		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
+		defer opts.acpPeerOwner.close()
+	}
+	if _, ok := agent.(museTurnAgent); ok {
+		opts.musePeerOwner = &musePeerOwner{ctx: ctx}
+		defer opts.musePeerOwner.close()
+	}
 	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
 		return err
 	}
@@ -288,6 +298,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "local" && LocalToolEnabled(opts)) ||
 		(agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts)) ||
 		(agent.Name() == "grok" && GrokApprovalEnabled(opts)) ||
+		(strings.HasPrefix(agent.Name(), "acp:") && customACPApprovalEnabled(opts)) ||
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
@@ -369,6 +380,16 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+		if history, err := antigravity.ReadHistoryAt(opts.AgentHome, resumeID); err == nil {
+			for _, m := range history.Messages {
+				event, visible := historicalDisplayEvent(ChatEvent{
+					Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
+				})
+				if visible {
+					emit(event)
+				}
+			}
+		}
 	}
 	if agent.Name() == "codex" && resumeID != "" {
 		// This identifies the requested thread; the first vendor turn verifies
@@ -417,7 +438,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			} else {
 				for _, m := range history.Messages {
 					event, visible := historicalDisplayEvent(ChatEvent{
-						Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+						Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
 					})
 					if visible {
 						emit(event)
@@ -437,7 +458,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		} else {
 			for _, m := range h.Messages {
 				event, visible := historicalDisplayEvent(ChatEvent{
-					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+					Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
 				})
 				if visible {
 					emit(event)
@@ -470,6 +491,39 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 
 	// History precedes ready, which drains the desktop's queued message.
+	if opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
+		var cfg acpConfig
+		var err error
+		switch a := agent.(type) {
+		case *acpCustomAgent:
+			var profile acpagent.Profile
+			profile, err = acpagent.Get(a.profile)
+			if err == nil {
+				cfg = customACPConfig(profile)
+			}
+		case grokTurnAgent:
+			err = grokACPAdmission(opts)
+			cfg = grokACPConfig()
+		}
+		if err == nil {
+			var loaded string
+			loaded, err = loadACPChatHistory(ctx, cfg, opts, resumeID, emit)
+			if err == nil {
+				resumeID = loaded
+			}
+		}
+		if err != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The saved ACP transcript could not be loaded. Your next message will still request the saved session."})
+		}
+	}
+	if opts.musePeerOwner != nil && resumeID != "" {
+		loaded, err := loadMuseChatHistory(ctx, opts, resumeID, emit)
+		if err == nil {
+			resumeID = loaded
+		} else {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The saved Meta Muse transcript could not be loaded. Your next message will still request the saved session."})
+		}
+	}
 	emit(ChatEvent{Event: "ready", Ts: nowRFC()})
 
 	// Scan independently of vendor execution: Stop and sidecar controls must
@@ -1051,6 +1105,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	}
 	var stderr geminiStderrBuf
 	cmd.Stderr = &stderr
+	applyChildCredentials(ctx, cmd, agent.Name(), false)
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}

@@ -24,7 +24,7 @@ Usage:
 Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.
   board                  Read the cross-project message board (all, or one project's thread + what it's working on).
-  chatsearch             Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.
+  chatsearch             Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
   codescan               Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.
   comment                Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
@@ -37,7 +37,7 @@ Status & observation:
   digest                 Weekly work summary across registered projects (workbenches hidden by default).
   gate                   Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.
   gitguard               Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.
-  history                Tail polaris's check transition log (history.jsonl).
+  history                Tail Commandem's check transition log (history.jsonl).
   inbox                  Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).
   journal                Read content-free journal facts. Writes are not enabled pending privacy audit release. Not tamper proof; ordinary startup migration may occur.
   limits                 Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.
@@ -45,17 +45,17 @@ Status & observation:
   log                    Tail the most recent log file for a project.
   metrics                Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.
   monitor                HTTP health checks against projects with health_url configured.
-  observe                Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
+  observe                Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
   privacy                Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.
-  projects               List all projects in polaris's registry.
+  projects               List all projects in Commandem's registry.
   replay                 Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.
   repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.
-  sessions               List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.
+  sessions               List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
   stalled                List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
@@ -121,7 +121,7 @@ Agent runtime:
   model                  Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).
   nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
   op                     Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).
-  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.
+  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.
   policy                 Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
@@ -129,41 +129,43 @@ Agent runtime:
   recall                 Search memory across every project (the cross-project moat).
   remember               Record a cross-project lesson from a project (decision/mistake/pattern/fix).
   retry                  Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).
-  review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
+  review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.
   roles                  Show or set role bindings and task preferences (manifest > theater > global > default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   saturate               Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.
   skills                 List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
+  squadron               A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
-  swarm                  Inspect and control a bounded swarm of worker runs.
+  swarm                  Inspect and control a bounded squadron of worker runs.
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
   transition             Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.
 
 Registry & hygiene:
-  acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
-  add                    Add a project to polaris's central registry from its commandem.toml.
+  acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
+  add                    Add a project to Commandem's central registry from its commandem.toml.
   adopt                  Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
-  brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
+  brief                  Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
   doctor                 Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
   icon                   Set a project's avatar emoji (or --clear for the monogram).
   import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a commandem.toml manifest in the current dir.
+  instructions           Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).
   manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
-  migrate                Import beacon's project registry into polaris's.
+  migrate                Import beacon's project registry into Commandem's.
   new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
   persona                Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
-  provider               Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
+  provider               Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
-  remove                 Un-track a project from polaris's registry (in-repo commandem.toml kept).
+  remove                 Un-track a project from Commandem's registry (in-repo commandem.toml kept).
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).
   roadmap                Show or edit a project's roadmap: its Campaigns and the Missions that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
@@ -172,14 +174,14 @@ Registry & hygiene:
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.
   theme                  Full-palette theme engine: import a VS Code theme .json; the app applies it.
-  vscode                 Scaffold .vscode/tasks.json with polaris/claude tasks.
+  vscode                 Scaffold .vscode/tasks.json with Commandem and claude tasks.
   workbench              Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).
   workspace              Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 
 Channels & servers:
   automations            Versioned triggers, schedules, effects, quota posture, and exact-revision history.
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
-  mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
+  mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
   node                   Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.
   notify                 Watch the attention bucket and send macOS notifications.
   pair                   Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.
@@ -192,7 +194,7 @@ Channels & servers:
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
-  account                Manage native login and account profiles; Grok supports state-profile metadata only.
+  account                Manage native login and account profiles; Grok supports list, add, remove, status and login.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   clis                   Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.
@@ -202,9 +204,9 @@ Self-management:
   man                    Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.
   prefs                  Get or set global commandem preferences (e.g. default_mode).
   reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
-  setup                  Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+  setup                  `setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
-  update                 Explicit self-update via go install @latest (never automatic).
+  update                 Show how to update: the Mac app updater or GitHub Releases (never automatic).
   version                Print the build-stamped version; --check notifies if newer.
 
 Additional Commands:

@@ -56,6 +56,16 @@ func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHook
 		if err := os.WriteFile(filepath.Join(root, "Makefile"), makefile, 0600); err != nil {
 			t.Fatal(err)
 		}
+		// The copied Makefile invokes the production Go-test wrapper. Keep
+		// its package-cap dependency in this owned tree so the recording Go
+		// receiver sees the same invocation without running real Go tests.
+		for _, relative := range []string{"scripts/git-hooks/go-test-capped.sh", "scripts/go_package_jobs.py"} {
+			contents, err := os.ReadFile(filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "..", relative))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFixtureFile(t, root, relative, string(contents))
+		}
 		// Make resolves its policy under this owned fixture; copy production
 		// bytes for the shared receiver, without observing the real display.
 		awakePath := filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "native-qualification", "with-awake-display.py")
@@ -72,13 +82,15 @@ func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHook
 case "$*" in
   'env GOBIN') exit 0 ;;
   'env GOPATH') printf '%s/go\n' "$HOME" ;;
-  'test -count=1 -run ^TestSwiftTestFocusedDiscriminationControl$ ./test/e2e')
+  'env GOCACHE') printf '%s/go-cache\n' "$HOME" ;;
+  'env GOMODCACHE') printf '%s/go/pkg/mod\n' "$HOME" ;;
+  'test -p 4 -count=1 -run ^TestSwiftTestFocusedDiscriminationControl$ ./test/e2e')
     printf 'go\n' >> "$CM_SWIFT_HOOK_AUX" ;;
   *) printf 'unexpected fake go arguments\n' >&2; exit 91 ;;
 esac
 `)
 		writeFixtureFile(t, root, "scripts/git-hooks/tested-tree.sh", "#!/bin/sh\nprintf 'memo %s\\n' \"$*\" >> \"$CM_SWIFT_HOOK_AUX\"\n")
-		for _, executable := range []string{"bin/go", "scripts/git-hooks/tested-tree.sh"} {
+		for _, executable := range []string{"bin/go", "scripts/git-hooks/go-test-capped.sh", "scripts/git-hooks/tested-tree.sh"} {
 			if err := os.Chmod(filepath.Join(root, executable), 0700); err != nil {
 				t.Fatal(err)
 			}

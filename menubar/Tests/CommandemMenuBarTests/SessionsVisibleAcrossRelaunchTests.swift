@@ -79,6 +79,7 @@ final class SessionsVisibleAcrossRelaunchTests: XCTestCase {
         try """
         #!/bin/sh
         export COMMANDEM_HOME=\(quote(state.path))
+        export COMMANDEM_SUPPORT_DIR=\(quote(state.path))
         exec \(quote(cli)) "$@"
         """.write(to: shim, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shim.path)

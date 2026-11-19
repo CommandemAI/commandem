@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // Chat preference stores + shared pickers, extracted verbatim from
@@ -40,13 +41,14 @@ enum ChatModePrefs {
         switch agent {
         case "antigravity": return ["default", "acceptEdits", "plan", "bypassPermissions"]
         case "gemini", "local": return ["plan", "default", "acceptEdits", "bypassPermissions"]
-        case "grok": return ["default"]
+        case "grok", "muse": return ["default", "bypassPermissions"]
         default: return all
         }
     }
     static func effective(_ mode: String, agent: String) -> String {
-        // Grok Build has one qualified posture; any stored mode maps to it.
-        if agent == "grok" { return "default" }
+        // Grok Build and Muse: ask-everything, or Full on purpose. Any other
+        // stored mode asks (launchArguments also needs the full tier for Full).
+        if agent == "grok" || agent == "muse" { return mode == "bypassPermissions" ? mode : "default" }
         if agent == "antigravity" || agent == "gemini" || agent == "local" {
             return modes(for: agent).contains(mode) ? mode : "default"
         }
@@ -73,7 +75,7 @@ enum ChatModePrefs {
         }
         if agent == "gemini" {
             switch effective(mode, agent: agent) {
-            case "plan": return "read-only Gemini CLI plan mode"
+            case "plan": return "read-only Gemini plan mode"
             case "default": return "asks before edits and commands"
             case "acceptEdits": return "applies edits; asks before commands"
             case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
@@ -137,7 +139,7 @@ enum ChatModePrefs {
         let storageKey = agent == "claude" ? defaultKey : defaultKey + "." + agent
         if let mode = TestPrefsOverride.defaults.string(forKey: storageKey),
            modes(for: agent).contains(mode) { return mode }
-        if agent == "antigravity" { return "default" }
+        if agent == "antigravity" { return "bypassPermissions" }
         return effective(defaultMode, agent: agent)
     }
     static func setGlobalMode(_ mode: String, for agent: String) {
@@ -534,6 +536,16 @@ enum ChatLifecyclePrefs {
         ResumeUnsent(rawValue: TestPrefsOverride.defaults.string(forKey: resumeUnsentKey) ?? "") ?? .autoResend
     }
 
+    // A per-model limit ("You've reached your Fable limit") leaves the rest of
+    // the account usable. ON (default): the chat resends the same turn once on
+    // the next model down the same provider and says so in the transcript.
+    // OFF: the chat shows a banner and the owner picks the model. Written only
+    // when the owner flips the setting, never per message.
+    static let modelLimitFallbackKey = "commandem.chatModelLimitFallback"
+    static var modelLimitFallback: Bool {
+        TestPrefsOverride.defaults.object(forKey: modelLimitFallbackKey) as? Bool ?? true
+    }
+
     // SLICE 1 of the mission: stored + readable only. App-started
     // non-detached unattended runs do NOT yet auto-detach on this
     // preference -- wiring that up is the next slice (see the mission
@@ -604,6 +616,10 @@ enum ChatUnsentPrefs {
         var holdSendAtReset: Bool? = nil
         var holdCredits: Bool? = nil
         var holdReason: String? = nil
+        // What the hold refused (additive; nil on a hold saved before this).
+        var holdAgent: String? = nil
+        var holdAccount: String? = nil
+        var holdFamily: String? = nil
         var isEmpty: Bool { pendingResend == nil && held.isEmpty }
     }
 
@@ -727,6 +743,30 @@ enum ChatLiveSessionPrefs {
         guard !slot.isEmpty else { return false }
         return [key("", agent: agent, preferenceKey: slot), key(slot, agent: agent, preferenceKey: nil)]
             .contains { !(TestPrefsOverride.defaults.string(forKey: $0) ?? "").isEmpty }
+    }
+}
+
+/// Gemini's session ID is committed to `ChatLiveSessionPrefs` only at a successful result (a rejected turn
+/// must never become "the last session"). A hard kill mid-turn therefore left no ID to continue. Trigger:
+/// the cut-off Gemini restart flow logged `UNPLANNED-RESUME ... noSession`. This provisional record is written
+/// when the ID is first announced and is trusted only when Gemini's own session file for it exists on disk,
+/// which a rejected turn never writes. A committed ID always wins and clears it.
+enum GeminiPendingSessionPrefs {
+    private static func key(_ project: String, preferenceKey: String?) -> String {
+        "commandem.chatGeminiPendingSession." + ((preferenceKey?.isEmpty == false) ? preferenceKey! : project)
+    }
+    static func set(_ id: String, for project: String, preferenceKey: String?) {
+        TestPrefsOverride.defaults.set(id, forKey: key(project, preferenceKey: preferenceKey))
+    }
+    static func clear(for project: String, preferenceKey: String?) {
+        TestPrefsOverride.defaults.removeObject(forKey: key(project, preferenceKey: preferenceKey))
+    }
+    /// The pending ID, only when Gemini's saved session file for it exists.
+    static func resumable(for project: String, preferenceKey: String?,
+                          home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        guard let id = TestPrefsOverride.defaults.string(forKey: key(project, preferenceKey: preferenceKey)),
+              !id.isEmpty, StuckTurnLocator.geminiSession(sessionID: id, home: home) != nil else { return nil }
+        return id
     }
 }
 
@@ -968,8 +1008,17 @@ enum ChatAgentPrefs {
     // "local" is the open-source-models agent (phase 412): a model on the
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // with Commandem-owned gated tools; unattended remains unavailable.
-    static let builtIn = ["claude", "codex", "antigravity", "gemini", "local"]
-    static var all: [String] { builtIn + AgentModelPreferences.apiAgentIDs() }
+    static let builtIn = ["claude", "codex", "antigravity", "gemini", "local", "grok"]
+    static var all: [String] { builtIn + ACPPresetAgents.ids + yourDayExtraAgents + AgentModelPreferences.apiAgentIDs() }
+    // Agents the CLI can chat with that the picker does not offer (muse, goose,
+    // acp:<name>). Only the your-day suite names them, through
+    // COMMANDEM_YOUR_DAY_AGENTS under the same two-variable gate as YourDayHook;
+    // empty (a no-op) in every other launch.
+    private static let yourDayExtraAgents: [String] = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["COMMANDEM_YOUR_DAY"] == "1", !(env["COMMANDEM_LIVE_SNAPSHOT"] ?? "").isEmpty else { return [] }
+        return (env["COMMANDEM_YOUR_DAY_AGENTS"] ?? "").split(separator: ",").map(String.init)
+    }()
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with
@@ -982,6 +1031,7 @@ enum ChatAgentPrefs {
     // in defaults so this resolver stays a synchronous render-leaf-safe read.
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String {
+        if let preset = ACPPresetAgents.label(for: a) { return preset }
         if a.hasPrefix("api:") { return String(a.dropFirst("api:".count)) + " API" }
         if let named = AgentDisplay.label(for: a) { return named }
         return a.prefix(1).uppercased() + a.dropFirst()
@@ -1536,5 +1586,15 @@ final class ProjectViewState: ObservableObject {
                                            fallback: pk != project && !hasPaneSession ? .fresh : .auto)
         AppResponsivenessEvidence.beginPaneLoad(
             project: project, paneKey: pk, pane: tab.rawValue)
+        // "Use for all <Agent> chats" changed saved models; an open chat of
+        // that agent reloads its own and uses it from its next turn.
+        bulkModelObserver = NotificationCenter.default
+            .publisher(for: .commandemChatModelBulkApplied)
+            .sink { [weak self] note in
+                guard let self, (note.object as? String) == self.chatAgent else { return }
+                let current = ChatModelPrefs.model(for: self.project, agent: self.chatAgent, preferenceKey: self.prefKey)
+                if current != self.chatModel { self.chatModel = current }
+            }
     }
+    private var bulkModelObserver: AnyCancellable?
 }

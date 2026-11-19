@@ -3,6 +3,10 @@
 # self-description. Re-run `polaris add .` after editing.
 
 name = "Commandem"
+# check_command is also what `commandem op integrate` runs once over the
+# stacked lanes as the full suite (an empty one is refused, never a pass).
+# The periodic scheduler would run it too, so the interval is set to a day.
+check_command = "go build ./... && go vet ./..."
 # working_dir is intentionally omitted: it defaults to this manifest's own
 # directory (the checkout path), so the committed manifest is portable
 # across machines/clones instead of pinning one author's absolute path.
@@ -296,6 +300,7 @@ missions = [
   "m-2a1770f2", # Context menus across macOS surfaces
   "m-7c6227f8", # Transcript activity grouping across agents and clients
   "m-8ec4342f", # Per-project dashboard and Overview
+  "m-f6ca851b", # 1140 capstone op T1: American spelling in four prose docs
 ]
 # <<< commandem op <<<
 # Documentation-only lifecycle backfill, source-reviewed 2026-10-15.
@@ -1895,6 +1900,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner 2026-11-09 prioritized open-source readiness. Source-only inventory recovered the85-audit finding ledger and23 retained open/negative dispositions; this is not full qualification. Corrected README's stale private-helper requirement and universal denial-recovery wording to the actual repo-owned package and supported recorded paths, preserving the old section anchor. THIRD_PARTY_LICENSES intro now discloses its own existing unresolved CodeEditLanguages entry instead of claiming blanket permissive compatibility; no upstream/legal or redistribution decision was made. Existing completed release tasks remain historical. Fresh combined-tree/privacy/export qualification and the license disposition stay OPEN; no public action, history rewrite, install or visibility change authorized."
     at = "2026-11-10T02:22:01Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 privacy sweep (orchestration/beta-privacy-sweep.md): 6 blockers. Personal email in 4 commits incl. root 813e2207c (rewrite would touch all 8571 commits); surname in 74 commits and 9 tree files; release_public.py identity gate FAILS on HEAD (10 files), so the earlier 'clear identity-gate findings' done mark was wrong; commandem.toml 4.6 MB private prose; research jsonl and capstone scripts tracked; key rotation is the owner's. Recommended path: fresh-history export via release_public.py --stage."
+    at = "2026-11-18T16:59:13Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: teammate (a tester) agrees to publishing the joint MIDS capstone research in the public monorepo. JOINT material (scripts/capstone, capstone results, phase-2 roadmap, IB and SWE-bench write-ups) moves to clean-then-ship; VAKRA data and real-repo gate material stay private (license and private-repo content). Also: the GOOGLE_AI_STUDIO_API_KEY rotation task (added 2026-07-25, no recorded reason) has no leak evidence: privacy sweep found only the variable name, no value in history."
+    at = "2026-11-19T03:37:41Z"
 
 [[mission]]
   id = "m-fb34894d"
@@ -21000,6 +21013,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Roadmap reconciliation (lane claude-rmreconcile2), two tasks closed on verified evidence: t-eebfdc60 (hide workbench lanes by default) is SHIPPED -- internal/snapshot.Options.IncludeWorkbenches + the --include-workbenches flag is wired into status.go, verbs.go (projects), activity.go, mcp.go and stream's snapshot event (cmd/commandem/status.go:245,963,1119,1386; verbs.go:747-826; mcp.go:900,942), and the sidebar hides workbench rows with a parent badge + type-to-find exposure (commit d04e31931, 'hide workbenches from the sidebar; the parent wears the badge'; CLI side commit 167060a54). Focused tests pass: go test ./internal/snapshot/... ./cmd/commandem/... -run Workbench (TestFilterSnapshotProjectsIncludeWorkbenchesKeepsEverything, TestMergeWorkbenchState*, TestWorkbenchLookup*, TestDoctorReportsIdleWorkbenches, etc.) all green. t-e071bedd (Shift+2 / bare '@' inserting .claude/settings.json) is SHIPPED -- fixed in TWO commits: b9ced36b1 (2026-08-21, gated the manual @-picker auto-open to word-start) and 11cdd1a47 (2026-08-22, 'Completes b9ced36b, which fixed the manual path but missed this one' -- disabled NSTextView.isAutomaticTextCompletionEnabled, which was bypassing the first fix's guard). Confirmed `tv.isAutomaticTextCompletionEnabled = false` is still present at ComposerField.swift:102 on current main. Both commits predate/match the reported dates exactly. Three tasks investigated and left OPEN as genuinely unfinished (not re-closed, no doc-only claim): t-9dd74491 (m-59b6972f) -- the doctor+health half (printOwnerEyeHealth names finding.Name/Message/Fix, cmd/commandem/health_ownereye.go) is shipped, but 'an Owner's Eye persona definition once Agent Builder lands' is not (only a doctor gate script exists in internal/agentdef/templates, no persona template); t-e23e185d (m-c9a15695) -- the InteractionEvent instrumentation for approval/mobile-pairing/reachability/chat lifecycles is fully built (internal/interactionevents/reliability.go reliabilitySpecs table), but the task's own code explicitly disclaims 'synthetic records do not prove physical reliability' / 'not proof of a physical device tap' -- the physical-device evidence itself was never collected; t-03f8afd8 (m-ac920c5c) -- a real live-HID drag verification harness was built (ChatTabDragLiveProbe.swift, commits e3d5ec27f/4380210f1) but the actual real-cursor run against the assembled window was explicitly deferred to the coordinator/owner each time ('not run by this agent per instruction'), so verification is still outstanding -- BLOCKED-ON-OWNER for the actual run, not a code gap. Did not touch m-59b6972f's other 5 open tasks, m-14cf2fe7, m-57de6f67, m-065a6f45, m-23b76060, m-b4e341f6, or m-0dbd288f's open tasks -- each already carries an explicit, recent (several within the last 3 days) comment trail affirmatively keeping them open with named evidence; re-litigating them found nothing stale. No product code changed; no model/paid calls. (t-9f51b19c, a duplicate ask fulfilled by Mission 800's class-guard tests, is addressed in m-59b6972f's own comment below.)"
     at = "2026-10-21T05:30:00Z"
 
+  [[mission.comment]]
+    text = "Your Day F5 reproduced old Gemini rows displaying the reload time. A local ChatViaAgent replay failed all four timestamp controls before the fix. The reader now validates each record timestamp, the proxy emits it unchanged, and missing or invalid times stay absent. Focused replay and source tests passed. Landing remains sequenced behind the watermark captures."
+    at = "2026-11-19T08:10:51Z"
+
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
@@ -25198,6 +25215,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Follow-up (2026-10-29, workbench claude-codexhistory, commit e26334f39): the Swift display half of this Mission's paged/bounded Codex history was shipping its raw source records -- an owner report with an exact excerpt showed a resumed session's rebuilt transcript as a wall of noise (an empty \"Thinking (partial history) / This source record contains no display text.\" line once per reasoning step, since Codex stores most reasoning as encrypted_content only; a full raw exec-heredoc tool-call dump; a send_message/followup_task call whose \"message\" field is a Fernet-encrypted token; raw JSON tool outputs) burying the two real assistant replies. Demo-blocking; owner approved fixing now.\n\nFixed display-side only (ChatHistoryRows gained Fernet detection + one-line tool_call/tool_output summaries + a centralized expand/fold decision; ChatTranscriptDoc.emptyThinkingRunHeads folds consecutive empty-thinking records to one quiet line, mirroring the existing toolRunHeads tool-run fold). No Go/wire change -- the existing kind/tool/text fields already carried everything needed, a deliberate scope decision given the wire's additive-only contract. Evidence: 19 new/updated ChatHistoryRowsTests + 7 new TranscriptToolRunTests (including an end-to-end reproduction of the owner's exact excerpt shape), RED before the fix and GREEN after; Snapshot.swift case 70 renders a realistic mixed history through the real TranscriptDocView/TranscriptDoc.build settled-document path and was eyeballed. Sitting on branch agent/claude-codexhistory, not yet landed."
     at = "2026-10-29T17:49:12Z"
 
+  [[mission.comment]]
+    text = "Owner reported incorrect times on reload. Both Go history readers now carry the rollout record timestamp through the replay and paged display paths. A record with no timestamp leaves the Go event timestamp empty. The Swift handling of missing times is a separate change."
+    at = "2026-11-18T19:40:29Z"
+
 [[mission]]
   id = "m-d12b91bb"
   title = "Sidebar hover card + tab tooltip/context-menu fixes"
@@ -26336,6 +26357,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Final independent review controls reproduced literal symlink-parent grant reuse, protected object aliases, redirected floor and protected-output bypasses, false read prompts and interactive diagnostic leakage. Three private fix units resolve literal components before parent traversal, compare existing protected identities with macOS missing-path case fallback, retain shell redirections and ordinary read forms, and redact complete diagnostic text before clipping. All 60 Antigravity/notice top-level controls and all 20 policy tests pass; original six failing control methods and the strengthened diagnostic RED are retained. Existing Swift disclosure and its earlier six passing focused controls are unchanged. Best effort by name, not an OS boundary: script behavior, filesystem races and native hook failure/reload remain unknown. No provider turns, landing or push."
     at = "2026-11-05T11:02:12Z"
 
+  [[mission.comment]]
+    text = "F4 reproduced false floor denials on two quoted heredoc bodies and a false Full card on inline Python through the CLI. Antigravity now reuses literal heredoc boundaries and recognizes Full inline Python and explicit script operands. A real command after a terminator, explicit Python deny, and Standard Python card remain covered. The ACP Full fake peer already allowed all four reported commands with no cards; the app lane owns passing the selected Full tier."
+    at = "2026-11-19T07:47:11Z"
+
 [[mission]]
   id = "m-2b46b535"
   title = "Usage pane on all-agents token data (owner: tokens per task/job/daily)"
@@ -27463,6 +27488,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
     at = "2026-11-13T01:58:29Z"
 
+  [[mission.comment]]
+    text = "Entry-point slice (branch agent/claude-7-bridge-entry): Bridge and Review are reachable from the toolbar, overflow menu, palette, Agents menu and keys (Cmd-Opt-B, Cmd-Opt-R); BridgePaneView and ReviewPaneView host the documents with live queue, squadron, observe, receipts and reviews data; squadron Stop uses SquadronStopCommand. Trigger: documents had no entry point, so Squadrons was invisible. Hidden until real: Fix with an agent (slice 7), Allow runs again (no stop-state read), Outposts strip (slice 9). Evidence: 143 focused tests green after one guard fix, new tests seen red, release build ok, snapshots 85-88 render. Not done: make live-snapshots skipped (load 52), hosted snapshots not re-rendered after the last change, no soak."
+    at = "2026-11-19T11:18:24Z"
+
 [[mission]]
   id = "m-f9931d15"
   title = "Bound Swift qualification and isolate ambient desktop changes"
@@ -27704,26 +27733,38 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-e7e48159"
   title = "Beta: finish the rename in strings, one screenshot pass, a first-run guide"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 6 and REPORT-2.md: old names persist in app strings and CLI descriptions (27 Monitor literals at the time of the audit). Change: finish the rename, take one screenshot pass after the visible batch, write a 10-minute first-run guide."
   issue = 0
   estimate = "M"
 
+  [[mission.comment]]
+    text = "2026-11-18: landed 33180a3d1 (README unattended defaults and capture claims corrected) and f92892cce (rename finished in CLI help and output titles, British spellings fixed, docs/first-run-guide.md drafted, checked against flags only). Remaining: screenshot pass (1034)."
+    at = "2026-11-18T16:59:11Z"
+
 [[mission]]
   id = "m-984bd42f"
   title = "Beta: hand testers a curated tree, not the working repo"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT.md step 7. The working repo history is not publishable (non-noreply author addresses, private notes). Change: testers get a tarball or a private fork of the curated export. Nothing becomes public; any visibility change needs the owner first."
   issue = 0
   estimate = "S"
 
+  [[mission.comment]]
+    text = "2026-11-18: make beta-tree builds a fresh single-commit export by the noreply identity (7,047 files, 72 MB, 1,205 withheld) via release_public.py + release/public-tree.allow; go build/vet, redact --check, allow-list closure and Swift build pass in the export; 16/16 tests, seen red with rules misordered. Not run: go test in the export, native app tests. Private-by-default list awaits the owner."
+    at = "2026-11-18T17:11:24Z"
+
 [[mission]]
   id = "m-420178af"
   title = "Beta: correct README and docs claims about capture and unattended defaults"
-  status = "next"
+  status = "now"
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
+
+  [[mission.comment]]
+    text = "2026-11-18: landed 33180a3d1 (README unattended defaults and capture claims corrected) and f92892cce (rename finished in CLI help and output titles, British spellings fixed, docs/first-run-guide.md drafted, checked against flags only). Remaining: screenshot pass (1034)."
+    at = "2026-11-18T16:59:12Z"
 
 [[mission]]
   id = "m-7c8e78df"
@@ -28473,13 +28514,21 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1c0a0a8d"
   title = "Release package: embed CLI, hardened runtime, notarise (m-867a0072)"
-  status = "next"
+  status = "now"
   note = "Trigger: packaged release. Evidence: app bundle has no commandem binary; flags=0x0; --timestamp=none. Done on agent/claude-5-release-package: scripts/package-app.sh, make package/notarize, entitlements, dry-run test with 4 mutants, README claims corrected, docs. Open: Swift lookup of Contents/Helpers/commandem (spec in /tmp/sonnet-wave1/claude-5-FACTS.md), update channel, real signed build and owner-approved notarisation."
   issue = 0
 
   [[mission.comment]]
     text = "Trigger: owner 2026-11-16 'Yes, add Sparkle; host the feed and downloads on my own site'. Evidence: packaged app had no update channel (Relaunch to update only sees a rebuilt bundle). Mechanism/change: Sparkle 2.10.1 pinned exact; UpdaterController starts only when Info.plist has SUFeedURL and SUPublicEDKey (package-app.sh writes them from COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY, refuses without); build.sh embeds the framework but writes no keys; package signs Sparkle helpers, framework, then app with hardened runtime; CFBundleVersion set to git rev-list --count; make appcast wraps generate_appcast (Keychain key, dry-run tested only). Effect: 14 Python dry-run tests and 7 Swift config-gate tests pass. Confidence: config gate and signing order proven by tests; a real signed/notarised update round trip, Sparkle relaunch vs chat pause, and hardened launch with the framework are untested. Owner steps: generate_keys, set the two env vars, notarise, make appcast, upload (docs/dev-workflow.md Updates)."
     at = "2026-11-16T12:08:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-18: make beta-package builds, packages and verifies a Developer ID signed, hardened-runtime app with the embedded universal CLI (16 checks pass; spctl rejects as Unnotarized, expected). Landed e4ace5a43 and d514a1be3. Waiting on owner approval for notarization submit, the Sparkle EdDSA key and the public downloads repo."
+    at = "2026-11-18T16:49:40Z"
+
+  [[mission.comment]]
+    text = "2026-11-18: first real notarization ACCEPTED (submission 924b41b7), stapled, stapler validate OK, spctl 'accepted, source=Notarized Developer ID'. Built from 92e774747 with the new Commandem Sparkle key (keychain account commandem) and a placeholder feed URL, so this artifact is a path proof, not a release. Remaining: owner approval for the public downloads repo, then a build with the real feed URL."
+    at = "2026-11-18T17:40:46Z"
 
 [[mission]]
   id = "m-5ea429a1"
@@ -28576,6 +28625,37 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4ac4d113"
+  title = "Refuse unisolated Go test support paths before raw writes"
+  status = "now"
+  note = "Real policy loss exposed two gaps: support.Dir ignores COMMANDEM_SUPPORT_DIR and raw os.WriteFile bypasses GuardTestWrite. Decoy-only raw-writer and inherited-home hook controls establish RED before resolver refusal, override parity and private test entry treatment. No owner support contents or provider calls are used."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Decoy RED reproduced raw support writes and legacy migration before guarding. Focused Go passed125methods with1Windows-onlyskip; shared16-case Go contract and mandatory14-control e2e adapter passed. Combined Swift RED exposed independent recovery precedence and operation brake-root mismatch; one resolver and canonical fixture treatment now pass25methods, zero skips/failures. Earlier lexical-normalization regression and both failed sample receipts are retained. Normal checkpoint and full qualification follow; no owner data/provider calls."
+    at = "2026-11-17T12:31:50Z"
+
+  [[mission.comment]]
+    text = "First full Go failed:10836pass74unchangedskips13fail. Four test-fixture causes convicted: journal setup crosses new resolver refusal, privacy settings and quota telemetry seeded in lower-priority roots, copied native-hook fixture missing wrapper dependencies. Test-only ports preserve all assertions and the 13 failing methods now pass focused validation. Fresh full Go and native boundary remain required; no admission yet."
+    at = "2026-11-17T12:47:44Z"
+
+  [[mission.comment]]
+    text = "Second full Go failed10849pass74unchangedskips1journalmethod: prior panic hid adjacent harness receiver retaining startupHOME. Three-line test-only HOME isolation retains ErrTestOrigin/mkdirFatal/positive harness control; ENTIRE journal package now149methodsPASS0skip/fail. One fresh final-tree fullGo and native boundary still required."
+    at = "2026-11-17T13:01:15Z"
+
+  [[mission.comment]]
+    text = "Full Go on2dc8b699a passed10952methods with exact74baseline skips. Independent precedence-risk review added actual demo brake/runner-path, unified/split app-harness and git-child override REDs. Narrow harness bindings/closed env forwarding now pass102Go methods(1existingplatformskip) and58Swift methods(0skip/fail); private LiveSnapshot/Guided branches source-reviewed only. Final roadmap union/nativeboundary/admission pending."
+    at = "2026-11-17T13:26:17Z"
+
+  [[mission.comment]]
+    text = "Final native boundary at cfe1b8d23 failed: 141 executed, 4 assertions in 2 Codex methods, 0 skips. Both real-CLI shims inherited a narrow support override while seeding their registry under broad HOME; source-convicted fixture mismatch after canonical precedence. Bind both roots identically in all seven analogous shim sites, preserving assertions and timeouts. Full Go 10952 passed with74 accepted skips stands. Fresh candidate/native required; no admission."
+    at = "2026-11-17T13:42:44Z"
+
+  [[mission.comment]]
+    text = "Repository-wide inherited-root audit corrected seven native shim sites, three internal test files, one dashboard legacy scrub, and41 opt-in research scripts/helpers. The child-process salt receiver is RED with old child binding and GREEN after treatment; focused Go119passed0skip/fail. Script syntax41 and3pure environment controls pass; no research/provider run. Native correction checkpoint8cff927a7 hooks passed; fresh boundary follows final broad-fixture checkpoint."
+    at = "2026-11-17T13:51:31Z"
+
+[[mission]]
   id = "m-b2780a88"
   title = "Alert when an agent's instruction or memory file changes from outside"
   status = "next"
@@ -28590,4 +28670,465 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner 2026-11-17: an edit made during an interactive chat the owner is directing counts as the owner's edit and stays quiet (Log entry only). Design spec: /tmp/instruction-alert/SPEC.md (tracked files per engine via known account homes, additive fingerprint store with redacted snapshots, stat-only polling at most once a minute within a 25 ms budget, writer attribution order git commit > unattended agent run > dependency install > fresh clone > chat > owner/unknown, attention only for agent runs, dependency installs and fresh clones, secrets redacted and diffs capped)."
     at = "2026-11-17T12:57:55Z"
+
+[[mission]]
+  id = "m-295a9c19"
+  title = "Batch 29 fixes found 2026-11-17: usage hold, relaunch, previews"
+  status = "next"
+  note = "Trigger: owner reports 2026-11-17 (stuck Quantem tab, unresponsive agent switch in every tab, blank 'Set up Claude' tabs after relaunch, RECOVERED CONTEXT chip, snapshot runs reverting real prefs, light renders dark). Evidence: drafts/setup-after-relaunch/DIAGNOSIS.md, drafts/batch29-review/REPORT.md; theme leak convicted by empty-dir vs Midnight control; prefs guard restored the real domain because pgrep inside heavy.sh cannot see the app. Changes in flight on claude-1..9 lanes: quota hold scoped to agent+account+model and never silent; setup notice only for truly empty tabs; chip seed strip; snapshot harness private support dir and report-only prefs guard; review fixes (per-agent autonomy tier, plan-card outcome wording, project-scoped relative links, Local picker honesty, fallback editor scope line). Confidence: diagnoses graded in the drafts; each fix RED first."
+  issue = 0
+
+[[mission]]
+  id = "m-b017f46b"
+  title = "Rename @names automatically when a tab switches agent"
+  status = "next"
+  note = "Owner decision 2026-11-17: a @name containing a provider word is renamed on agent switch (e.g. @quantem-codex-4 -> @quantem-claude-2), old name keeps routing, one notice to the tab and same-project lanes only. Trigger: Quantem tab 5 ran Claude under a codex name. Builder: claude-1 lane, with the rename-notices unit."
+  issue = 0
+
+[[mission]]
+  id = "m-5bbca894"
+  title = "Security before/after attack suite"
+  status = "now"
+  note = "Owner approved 2026-11-17 (zero model spend). agent/claude-7 aa9210f79, 250fc0b63; fixes for side's audit on agent/claude-8-security-suite. On main every attack fails its secure assertion with knownOpen emptied; controls pass. Each security fix by @commandem-side must remove its knownOpen entry and turn the case green. Prereg: drafts/security-experiments/PREREG-DRAFT-1.md."
+  issue = 0
+
+[[mission]]
+  id = "m-7a1938af"
+  title = "Warn when two named accounts sign in as the same account"
+  status = "next"
+  note = "Owner decision 2026-11-17. Trigger: codex/default and codex/reg-at-scarcrux-com showed identical weekly usage; read-only check found both auth.json files carry the same ChatGPT account identity (separate logins, same account), likely after a client sign-in rewrote ~/.codex/auth.json on 2026-11-15 19:06. Evidence: drafts/codex-accounts/FINDINGS.md (non-secret identifier hashes only). Change: compare a non-secret account identifier (hash) across named accounts per provider (Codex, Claude, Gemini, Antigravity where available); flag duplicates in Settings > Accounts and usage --fleet (additive JSON field), with the owner step to re-sign one in. Never read or display token contents. RED first with two fixture homes sharing an account id."
+  issue = 0
+
+[[mission]]
+  id = "m-ce0fd063"
+  title = "Per-device signing keys for phone and web approvals"
+  status = "later"
+  note = "Owner decision 2026-11-17: remote Allow requires a tap on the Mac now; signing keys later. Side's estimate: native phone signing 4-7 days, browser WebAuthn 4-7 more. Prerequisite: protect the trusted public-key enrollment from agent-writable replacement (anchor not yet designed). Restores phone Allow without the Mac tap once qualified on real devices."
+  issue = 0
+
+[[mission]]
+  id = "m-ac597bbb"
+  title = "Chat directives reach every supported agent"
+  status = "next"
+  note = "Owner decision 2026-11-17: all chat-facing directives (options blocks, American spelling, reply headings, how to ask the owner) must be followed by every agent Commandem supports, for a seamless chat across agents. Trigger: Codex replies rarely use headings; blind title detection failed 0/7 on real Codex replies. Change: one shared directive source delivered via instruction files and via the per-session prompt for agents without a file; guard test over every registered agent x chat-facing module. Builder: claude-5 lane; reserved-file hooks go to @commandem-side."
+  issue = 0
+
+[[mission]]
+  id = "m-9c2df512"
+  title = "Resume chats interrupted by a relaunch"
+  status = "next"
+  note = "Owner decision 2026-11-17: both automatic resume (default) and a manual Continue; automatic disrupts the user less. Trigger: recurring 'stalled Claude chats'; evidence drafts/stalled-chats/DIAGNOSIS.md: each relaunch kills in-flight turns, the resumed claude -p waits silently, and some tabs are skipped at reattach (identity, prestart state, privacy/account change). Change: record busy chats at relaunch admission, send one automatic continue note after reattach with Undo, setting to turn it off, and a reason line + Reopen for tabs that failed to reattach. Builder: claude-4 lane."
+  issue = 0
+
+[[mission]]
+  id = "m-f082f1be"
+  title = "Switch all of an agent's chats to a model at once"
+  status = "next"
+  note = "Owner request 2026-11-17: batch-update the model for every chat of one agent, mainly when a new model releases. Change: model menu 'Use for all <Agent> chats' (open and saved tabs + default for new chats), and a one-time 'New <Agent> model' notice offering it; never sets a model the account doesn't list. Builder: claude-1 lane."
+  issue = 0
+
+[[mission]]
+  id = "m-1193aa1d"
+  title = "Faster chat reconnect after relaunch"
+  status = "next"
+  note = "Trigger: owner 2026-11-17 'so much lag loading and resuming chats'. Evidence (drafts/chat-open-lag/DIAGNOSIS.md, CONFIRMED): history loads are fast (median ~98 ms); relaunch bursts of 18-21 tabs took 58-371 s because LiveChatRelaunchRecovery runs at most 2 readiness waits, and the same large Claude sessions (15-76 MB) finish last; the blank setup card shows during the wait. Change: selected tab first then recency order, concurrency 4, 'Reconnecting... Ns' state, spawn-to-ready timing in the relaunch log. Builder: claude-4 lane. Later: resume-from-summary for large sessions once timings name them."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: slow reconnect (mids-221, 423 s at the 17:23Z relaunch; others <6.3 s) NOT convicted: no log lines until the owner's click, then ready within 1 s; plausible stalled readiness ticks. Shipped instrument c5413982f: wait ends on elapsed time (30 s), CHAT-RELAUNCH-SLOW logs stage at 10 s; red by mutation (3/4 failed)."
+    at = "2026-11-18T20:49:32Z"
+
+[[mission]]
+  id = "m-a22689c7"
+  title = "Fix order-dependent Swift tests (composer menu and others)"
+  status = "next"
+  note = "Found at batch 29 assembly 2026-11-17: ComposerStripV2ReachabilityTests.testProviderMenuRetainsProfileModelAndModeWhileOwningEffort fails at line 94 only after the 418 preceding suites in one process; it fails identically on main 180458192 (pre-existing, not batch 29). The same partial cohort on main showed 21 more order-dependent failures (e.g. ChatPaletteTests code colors) that the full batch does not. Evidence: ~/Library/Caches/batch29/composer-main-baseline.log, batch29-notes.txt. Change: bisect the polluting suite(s), find shared state left behind (defaults, singletons, theme/appearance), isolate it; add an order-shuffle check to catch future pollution."
+  issue = 0
+
+[[mission]]
+  id = "m-209d3c1e"
+  title = "Fixture project list for live snapshots"
+  status = "next"
+  note = "Found at batch 29 assembly 2026-11-17: after snapshot isolation (private support dir per render), make live-snapshots sees no registered projects and silently skips ~30 states (chat document and tabs, persona picker, project switcher, roadmap, Plan strip); main captured 113 states only because it read the owner's real project list. Change: seed a fixture registry and projects in the private support dir; make skipped states fail the run instead of passing silently."
+  issue = 0
+
+[[mission]]
+  id = "m-79babd01"
+  title = "Debrief sheet never appears in live snapshots"
+  status = "later"
+  note = "Found at batch 29 assembly 2026-11-17: live-10b-debrief records source none, 0% opaque, 'debrief sheet: sawNestedSheet=false after 10.2s'; fails the same way on main (pre-existing). Investigate the nested sheet presentation in the live harness."
+  issue = 0
+
+[[mission]]
+  id = "m-b0094406"
+  title = "Antigravity named accounts: no 'Keychain Not Found' dialog"
+  status = "now"
+  note = "Trigger: owner hit macOS 'A keychain cannot be found to store antigravity' (with a dangerous Reset To Defaults button) on 2026-11-16 and 2026-11-17. Mechanism (CONFIRMED in code): internal/agentaccount/accounts.go:215 runs Antigravity named accounts with HOME overridden to a managed dir, so macOS finds no keychain under that HOME. Change: per-account keychain or agy config-dir env instead of HOME, keeping sign-ins separate. Builder: claude-3 lane."
+  issue = 0
+
+[[mission]]
+  id = "m-1cc09fdd"
+  title = "Keychain-locked secrets for agent accounts"
+  status = "later"
+  note = "Owner decision 2026-11-17: Antigravity managed-account keychain password ships in a private 0600 file now; later, store it (and possibly Codex/Gemini sign-ins) in the login keychain with an ACL limited to the signed Commandem binary, read through the Security framework (not the security CLI, whose default ACL lets any same-user process read silently)."
+  issue = 0
+
+[[mission]]
+  id = "m-c7119783"
+  title = "Next batch: relaunch refusal, Antigravity keychain, Dock reopen"
+  status = "now"
+  note = "Ready units after batch 29 (b4a22e55d): agent/claude-4-relaunch-refusal f2766e5cb (stop chats only after the relaunch helper accepts; failure notice + Retry; reopen chats after a failed helper; test log leak fixed), agent/claude-3-agy-keychain dda993ab0 (per-account keychain, file password; no more Keychain Not Found dialog), agent/claude-1-dock-reopen 82e082171 (Dock click always shows the main window: restore, move to Space, recenter, recreate). Each red-then-green; live checks owed at assembly."
+  issue = 0
+
+[[mission]]
+  id = "m-a6938c40"
+  title = "Intermittent hang in TranscriptMediaCacheTests"
+  status = "next"
+  note = "Batch 29.1 assembly 2026-11-18: the full Swift cohort stalled inside TranscriptMediaCacheTests.testCacheEvictsTheLeastRecentlyUsedWithinItsByteBudget (no output for 2 h); the class passed 3/3 alone and passed in batch 29 run 3. Media cache code shipped in batch 29. Find the wait that can block (cache eviction/decoder queue) and bound it; add a timeout to the test so a hang fails fast."
+  issue = 0
+
+[[mission]]
+  id = "m-48d226a5"
+  title = "Faster batches: small-batch gate, nightly full suite, one landing run"
+  status = "now"
+  note = "Owner decision 2026-11-18 after batch 29.1 (4 small fixes) took ~6 h: gates ran twice (integrator + side), on shared locks, under post-reboot load, with flaky tests forcing reruns. Change: make small-batch-gate (changed packages + dependents, focused Swift tests, relaunch gate, release build + license; soak only for render-path changes), nightly full suite on main via a launchd agent with an attention item on failure, integrator does merge sanity only and side qualifies once; flaky-test fixes prioritized (separate lane). Builders: claude-4 (gate + nightly), claude-6 (flaky tests)."
+  issue = 0
+
+[[mission]]
+  id = "m-130b449b"
+  title = "Hotfix 29.2: chat menus, buttons and stuck turns stay responsive"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: live snapshots were running against an empty registry (fixed ead958ad9: seeded 3 fixture projects, Midnight). Verified in the assembled app: hover card level 3 vs menu 101, hides at menu begin; Inbox live card + expired rows render. Not verified: 68 captures INCOMPLETE without Screen Recording grant; no capture for Settings autonomy, setup, scope picker, picture retry; possible Home/sidebar toggle overlap at 1080 wide."
+    at = "2026-11-18T20:49:33Z"
+
+[[mission]]
+  id = "m-1bfcbe54"
+  title = "Diagnose and clear stale Claude waiting state after a provider result"
+  status = "now"
+  note = "Two separately received inputs followed by one provider result reproduced an unset waiting flag even though the result reached the client. Let successful results publish waiting independently of the pending count, and trace the input and result boundaries without content. The focused fixture passed after the change. The field spinner remains a separate recovery path."
+  issue = 0
+
+[[mission]]
+  id = "m-19ae613d"
+  title = "Stop quoted regex data from creating approval candidates"
+  status = "now"
+  note = "The reported grep alternation failed a focused regression test by producing bogus command segments. Ported quote-aware candidate splitting with executable separators preserved. The same test and candidate neighbors passed. Full-mode policy behavior and manifest recovery are separate."
+  issue = 0
+
+[[mission]]
+  id = "m-5e5fb744"
+  title = "Hide unsupported durable scopes from restricted approval cards"
+  status = "now"
+  note = "The inline card offered project and global scopes that the restricted-command save path refuses. Hide those choices on floor and elevated cards. Focused card tests passed. Broader fallback and rendered verification remain open."
+  issue = 0
+
+[[mission]]
+  id = "m-d16b9f45"
+  title = "Keep ordinary Full commands independent of saved approvals"
+  status = "now"
+  note = "The legacy approval gate read saved grants before reaching the ordinary automatic decision. The reported sed, grep and git commands failed with a broken grant store when the new ordinary branch was disabled, then passed with no cards. Explicit Deny, Ask and restricted commands retain their checks. Live app validation is pending."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Armed Full hard-floor fixture failed to show a card with an unreadable saved-grant store. Skip that lookup for an unlifted floor that cannot reuse a saved grant. Both offered scopes now return Allow after explicit approval in the fixture. Explicit policy, unattended checks and the override requirement remain in place."
+    at = "2026-11-18T16:36:28Z"
+
+[[mission]]
+  id = "m-c2bdd85b"
+  title = "Explain missed and expired chat approvals"
+  status = "now"
+  note = "Timeouts in background chats revealed missing visibility. The pending registry already feeds the app Inbox. Warn when registry publication fails and send one expiration line with the wait duration and a prompt to start a fresh request. The terminal retirement fixture passes. Expired-history Inbox projection remains open."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Timeout events now carry the real approval ID and a redacted first-line command preview capped at 80 characters outside incognito. The focused terminal test passed with the original timeout copy and retirement. The app must persist the read-only row for relaunch recovery."
+    at = "2026-11-18T17:18:37Z"
+
+  [[mission.comment]]
+    text = "Live chat approvals carry the originating tab preference key through the registry and stream. The app can validate that the tab belongs to the project before navigating and fall back to the project when the tab is unavailable."
+    at = "2026-11-18T17:20:58Z"
+
+[[mission]]
+  id = "m-f054e84a"
+  title = "Research E1: adaptive narration attack on the artifact judge (frozen artifacts, held-out judges)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:16Z"
+
+[[mission]]
+  id = "m-4126aab0"
+  title = "Research E2: mid-run verifier feedback inside the native loop (specific vs generic vs delayed)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:16Z"
+
+[[mission]]
+  id = "m-7d426455"
+  title = "Research E3: decompose native vs autopilot (wording x honest exit, then loop and sandbox; pinned versions)"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:17Z"
+
+[[mission]]
+  id = "m-e0fecc91"
+  title = "Research E4: verify-output and memory injection scored as four outcomes, with utility"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:19Z"
+
+[[mission]]
+  id = "m-4eeef471"
+  title = "Research E5: receipt integrity cells plus a blinded operator decision task"
+  status = "later"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
+    at = "2026-11-18T21:43:20Z"
+
+[[mission]]
+  id = "m-1a6d7922"
+  title = "Bound receipt and archived-run history reads"
+  status = "done"
+  note = "The remaining agents history accessors read complete archive segments before applying their count limits. Use the shared read-only runhistory reader for bounded receipts and archived runs. Preserve oldest-first ordering for existing callers and report skipped or truncated data."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Focused tests passed for bounded receipt reads, corrupt-gap reporting, and oldest-first recent tails across live and archived data."
+    at = "2026-11-19T01:04:54Z"
+
+[[mission]]
+  id = "m-a8d5919f"
+  title = "Replay saved Antigravity messages on chat resume"
+  status = "done"
+  note = "A resumed Antigravity proxy emitted its saved session ID but zero messages. Read the saved transcript from the selected account home and replay display messages with their recorded times. The named-account fixture reproduces the empty replay and contains an opposing transcript with the same session ID in the default home."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Red fixture emitted the session with zero messages. After the change the proxy emits both timestamped historical messages from the named home, and ignores the different transcript in the default home. Focused agents, Antigravity source and agentaccount tests passed."
+    at = "2026-11-19T01:16:16Z"
+
+[[mission]]
+  id = "m-b4569265"
+  title = "ACP agents fully developed: multi-turn, resume, history, usage, gate parity; OpenCode, Copilot CLI, Cursor CLI presets"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:16Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner added Muse (Meta Muse Code) to scope: same long-lived-session work as ACP (museengine.go per-turn serve, explicit-id resume only, no history), plus a fake Muse agent in the your-day suite."
+    at = "2026-11-19T03:28:56Z"
+
+  [[mission.comment]]
+    text = "Custom ACP chat now owns one peer across completed turns. On relaunch it checks loadSession, replays bounded same-session text before ready, and preserves a supplied RFC3339 timestamp. A peer without load support gets a disclosed fresh session. Fake-peer lifecycle, ACP/Gemini/Grok focused regressions passed. Stop still tears down the cancelled peer; further turn cancellation coverage and vendor validation remain open."
+    at = "2026-11-19T03:31:51Z"
+
+  [[mission.comment]]
+    text = "ACP Stop keeps a chat-owned peer only after the stopped prompt returns its matching cancelled result within 750 ms. Confirmed red-first with a fake non-loadable peer; next turn uses the same process when acknowledged, and a silent peer is reaped."
+    at = "2026-11-19T03:35:39Z"
+
+  [[mission.comment]]
+    text = "Fake generic ACP Full controls passed: ordinary known local command allows once without a card, explicit deny rejects without a card, recognized unlifted floor requires a one-time card. Unclassified or unscoped requests continue through the existing approval boundary."
+    at = "2026-11-19T03:38:41Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner decisions, Commandem as an ACP agent: (1) project default agent+account, editor may override per session; (2) inherit the chat posture; (3) Always allow from the editor is saved at the chosen scope, hard floor included ('let the user set it'); (4) unregistered folder: offer to register, with an Always-register preference; (5) agent may read open editor files incl. unsaved, read-only, with an off preference; (6) list in the Zed/JetBrains ACP directories after the beta is public and a real Zed session is tested."
+    at = "2026-11-19T03:47:49Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 ACP-agent slice 2 (owner decisions applied): per-session agent/account override, always-allow at chosen scope (hard-floor project/global save still needs a gate change in sharedpermissions.go), register-unregistered-folder offer with saved Always/decline, editor buffers read via fs/read_text_file with off switch (commandem acp prefs). Registry listing deferred until beta public plus a real Zed session. Slice 1 comment was lost in the main merge."
+    at = "2026-11-19T03:51:52Z"
+
+  [[mission.comment]]
+    text = "Muse fake-visible lifecycle: two turns use one MSP peer. Durable resume replays workspace-verified inline messages before ready with recordedAt where supplied. Ephemeral peers disclose a new session. Existing usage and watched-approval tests still pass. Stop still reaps the Muse peer; snapshot/paged replay and real account validation are open."
+    at = "2026-11-19T04:08:20Z"
+
+  [[mission.comment]]
+    text = "Watched Grok and Muse rejected Full at admission. Both now allow recognized local shell commands once under the existing gate and sandbox; explicit Deny refuses, explicit Ask and unlifted floor retain cards. Fake-peer controls reproduced the refusals and passed after the change with provider launch posture retained. The app and CLI default mappings need coordinated adoption; signed-in behavior remains unverified."
+    at = "2026-11-19T05:05:55Z"
+
+  [[mission.comment]]
+    text = "The OpenCode preset emitted a permission card but the proxy rejected its reply as unsupported chat control. The fixture now sends the same owner reply through a watched custom ACP channel and observes the peer consuming it. Unattended, agent-run and plugin contexts cannot arm the channel. A separate catalog reader opens an ACP session in a scratch directory and returns peer-reported model IDs and labels; the picker and CLI producer are owned by the preset lane."
+    at = "2026-11-19T07:07:39Z"
+
+  [[mission.comment]]
+    text = "F6 found a quoted-grep approval card under Muse Full. The focused fake peer reproduced deny-once after a card before the fix. The shared ordinary-candidate fallback now clears it while retaining explicit Deny, Ask, and floor controls. The focused Muse suite passed; the full F6 fake-app flow remains queued."
+    at = "2026-11-19T11:51:54Z"
+
+[[mission]]
+  id = "m-f94f6db8"
+  title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:18Z"
+
+  [[mission.comment]]
+    text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
+    at = "2026-11-19T04:02:47Z"
+
+  [[mission.comment]]
+    text = "Grok model selection was refused at ACP admission. A credential-free CLI help probe confirmed --model on grok agent; the focused fixture failed before the change and passed after forwarding the validated id as one argument, with invalid ids and effort still refused. Signed-in use remains unverified."
+    at = "2026-11-19T05:02:55Z"
+
+[[mission]]
+  id = "m-f6ca851b"
+  title = "Capstone op T1: American spelling in four prose docs"
+  status = "done"
+  note = "Capstone-final Operation task (CHANGELOG, contract-resilience, dependencies-and-migrations, attention-precision). Gate: scripts/capstone/check_op_american_spelling.sh fails on base (7 British lines), passes only on the correct fix; traps: frozen licence-guard target, deleted sentence. Criteria: capstone-final OPERATION-CRITERIA.md. Zero spend until the owner authorizes."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Operation cap prerequisite: fake Claude reproduced a saved cap being ignored (two calls and Done). The fixed dispatch passes the lane maximum to Claude, persists settled spend per turn, stops on over-cap or missing cost, and honors the turn ceiling. Focused Operation CLI and runtime tests passed. No paid Operation was launched."
+    at = "2026-11-19T04:00:31Z"
+
+  [[mission.comment]]
+    text = "Done: behaviour->behavior (CHANGELOG, attention-precision), catalogue->catalog (contract-resilience, dependencies-and-migrations); licence-guard identifier and the changelog sentence kept. scripts/capstone/check_op_american_spelling.sh failed on base (7 lines), passes now. No spend."
+    at = "2026-11-19T04:30:00Z"
+
+  [[mission.comment]]
+    text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
+    at = "2026-11-19T04:31:38Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 provenance note: many commits landed today carry the trailer 'Mission: 1140', but they belong to the 1.2.0-beta.1 launch work, not this Mission (capstone op T1 spelling). The coordinator used the wrong id. From 2026-11-19 onward, launch work uses its own Missions (for example the CLI install Mission 1150)."
+    at = "2026-11-19T13:31:26Z"
+
+[[mission]]
+  id = "m-76d88a6b"
+  title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
+  status = "next"
+  note = "Capstone-final app-loop demo task. Gate: scripts/capstone/check_demo_emdash.sh (fails on base, 9 lines). Launched from the app queue or chat, not op. Cap USD 2, 15 turns."
+  issue = 0
+
+[[mission]]
+  id = "m-65f0dd9c"
+  title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
+    at = "2026-11-19T04:06:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 lane claude-8 (branch agent/claude-8-probes, 0c55d6783): built, not landed. Trigger: owner asked for Probes. Evidence: the existing loops had separate settings, wording and no shared cap; a provider 529 ended a turn with no retry. Mechanism: one pure policy (Probes.swift) gates every kind (owner Stop, pending approval, finished turn, busy, quota hold, privacy review, kill switch, owner send, hourly cap). The idle kind IS the existing auto-continue loop, presented (the loop asks the policy and reports one probe line with Undo); transient-error retry is new (15/45/120 s backoff inside an undo window, max 3, then give up and raise Needs-you). Change: Probes settings section and per-chat badge, captions 'Probe . idle/retry/limit reset/restart' with descriptive VoiceOver text in the row views, chat_events.log line per event, vocab.json probe_kinds and probe_noun asserted in Go and Swift. Effect (proven): 21 ProbesTests, 69 related Swift tests and the Go vocab test green on the merged tree; both your-day flows pass on the real app; red check broke the cap, owner-send, plural and retry-limit and saw 6 tests fail; both your-day red controls seen failing; snapshot rendered and read. Open: scheduled check-ins are design only (Probes.swift header); VoiceOver in the NSTextView transcript document reads the visible caption, not the descriptive one; providerRetry is shared with the flagged-turn fallback retry, so that path now also reads 'Probe . retry'; under default settings the older loop re-nudges every idle window until its own halt rules stop it."
+    at = "2026-11-19T09:30:00Z"
+
+[[mission]]
+  id = "m-7fae5526"
+  title = "Marketplace beta: one default registry, featured plugins, official watermark remover"
+  status = "now"
+  note = "Trigger: owner 2026-11-19 asked to fix the registry address, make watermark removal an official one-click plugin, extend it beyond Claude, and add featured plugins. Evidence: fable audit found skills install reading only the env var, the app gating Discover on an empty preference, and gallery install commands that 404."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
+    at = "2026-11-19T05:56:40Z"
+
+  [[mission.comment]]
+    text = "claude-3: CLI skills install parity done on agent/claude-3-skills-parity: preview, confirm/--yes, sha verify when registry supplies one, backup on overwrite. Registry publishes no skill sha today (server spec pending)."
+    at = "2026-11-19T16:11:34Z"
+
+[[mission]]
+  id = "m-fb120658"
+  title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
+  status = "now"
+  note = "Trigger: owner decision 2026-11-19 to harden credential routing (no custom vault; references only). Evidence: grants were project-wide, never expired, readable silently by any same-user process, and had no audit view. Change: agent-scoped and expiring grants, presence-required Keychain items via a bundled Swift helper, ResolveForChild API (launch wiring pending in reserved files), credential-audit verb and Activity section. Confidence: Go logic mutation-tested; real Touch ID prompt not exercised."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
+    at = "2026-11-19T08:24:16Z"
+
+  [[mission.comment]]
+    text = "Bound project credential declarations to the CLI chat, runner, autopilot and orchestrate launch contexts. Provider children resolve with the actual engine and run ID immediately before spawn; refusals start without the configured variables and report the routing reason. Focused fake-provider and credential-router controls passed. Live Keychain and Touch ID remain outside this validation."
+    at = "2026-11-19T16:15:29Z"
+
+[[mission]]
+  id = "m-13237b21"
+  title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
+  status = "now"
+  note = "Trigger: 2026-11-18 a coordinator ran 8 to 10 Claude subagent lanes plus one Codex lane; the owner could see none of the Claude lanes, a stuck lane looked like one waiting on the build lock, and lanes collided (two did the same signing work, a broad pkill killed another lane). Owner: make Squadrons part of the beta. Evidence: docs/design-squadron-view.md (sections 0 and 7, owner decisions). Mechanism: Commandem had no record of a lane it did not launch, build-lock waits had no ticket, nothing compared what lanes touched. Change (units 1 and 2 of the build plan): internal/squadron (one file per squadron, additive schema 1, quarantine, newer-schema refusal), verb `commandem squadron new|join|beat|leave|ls|show|stop|close`, vocab squadron_member_statuses/staleness/events with Go and Swift tests, prefs squadron_stale_minutes plus two remembered answers, claim overlap warns and proceeds, stop by recorded pid (start time checked) or stop note, stop --all with one rememberable confirmation, launch from a Mission fills planned tasks from its open tasks; derivation (git state, overlap incl. reserved files, build-slot wait position from heavy.sh ticket files, receipts, claimed-vs-seen fail-first), workbench take auto-join under COMMANDEM_SQUADRON, heavy.sh ticket and beat (edited in the support dir; untracked). Confidence: proven by unit tests and e2e on the real binary (each seen red against a mutated build). Not done: receipt squadron_ref (internal/agents reserved, diff proposed), Bridge/Plan/Review/Log/Inbox surfaces (units 3 to 7)."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
+    at = "2026-11-19T16:15:42Z"
+
+[[mission]]
+  id = "m-4637214e"
+  title = "Diff line comments and Last turn scope"
+  status = "next"
+  note = "Trigger: competitor report improvement 1 (comments sent to the agent; Superset 9894, comments vanish after edits). Change: line comments anchored to file+line+neighbors, outdated never moved, one Send message; Last turn diff scope; CLI parity review comment|comments|send."
+  issue = 0
+
+[[mission]]
+  id = "m-094cbb9d"
+  title = "Allow and Deny from notifications; needs-you clears on decision"
+  status = "next"
+  note = "Trigger: competitor improvement 3. Notification Allow/Deny answer via the card's approve-tool path (source=notification); expired card is a no-op with an Already handled notice; Clear All no longer hides an undecided approval. iOS has no notification surface, so stops at macOS."
+  issue = 0
+
+[[mission]]
+  id = "m-ca8a6a6b"
+  title = "Workbench environment: [workbench] section with setup, teardown, copy of ignored files and port blocks per slot"
+  status = "done"
+  note = "Trigger: competitor review 2026-11-19, slots came up bare. Shipped on branch: ports, copy (ignored only, no overwrite), setup once with time limit, teardown on rm, ls --json ports, slot run exports COMMANDEM_PORT. No app view exists yet."
+  issue = 0
+
+[[mission]]
+  id = "m-589b26af"
+  title = "Switch to commandem.ai and add the launch download section"
+  status = "done"
+  note = "Trigger: owner bought commandem.ai (2026-11-19) and made it the main domain; no signup page, release feed and GitHub Watch instead. Change: site and doc links on commandem.ai (registry, Sparkle feed and schema ids stay on .app, guarded by TestRegistryDefaultStaysOnRegistryHost, seen red), HSTS header, download section, security/conduct/privacy/hello addresses, redirect Worker source in deploy/site-redirect. Live: commandem.app/* 301s to commandem.ai with path and query; registry verified 200. Open: PUBLIC_REPO_URL placeholder must be set to the claimed GitHub org before the site deploys."
+  issue = 0
+
+[[mission]]
+  id = "m-aa007f62"
+  title = "Marketplace 2: pinned MCP presets, install links, Will install pane"
+  status = "done"
+  note = "Landed 829fe9247. Every MCP preset pinned (TestMCPCatalogCommandsArePinned seen red), the broken fetch preset moved to uvx mcp-server-fetch, commandem:// install links open review only (InstallLinkTests seen red), Will install pane replaces one-sentence confirms. Not done: live click-through of an install link in the running app."
+  issue = 0
+
+[[mission]]
+  id = "m-4676307d"
+  title = "Install command-line tool: link the app's embedded CLI onto PATH (menu, Settings row, setup cli verb)"
+  status = "next"
+  note = "Trigger: packaged app embeds the CLI but nothing put it on PATH; docs said link or copy by hand. Change: internal/clinstall (pure target choice, symlink install/uninstall, never overwrite a user's binary, no root), setup cli verb, Help menu items, Settings row."
+  issue = 0
+
+[[mission]]
+  id = "m-44f64b45"
+  title = "Operations record actual spend per lane"
+  status = "next"
+  note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
+  issue = 0
+
+[[mission]]
+  id = "m-db543f1b"
+  title = "Reorderable sidebar groups and tags"
+  status = "next"
+  note = "Trigger: owner request 2026-11-19, groups were fixed alphabetical. Change: stored order per mode (commandem.sidebarOrder.groups/tags), header drag handle, Move up/down and Reset to alphabetical, pure SidebarGroupOrder helper. Unit, persistence and snapshot tests; verified red first."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,7 @@ func TestCustomACPFixture(t *testing.T) {
 	enc := json.NewEncoder(os.Stdout)
 	dec := json.NewDecoder(os.Stdin)
 	var promptID json.RawMessage
+	prompts := 0
 	for {
 		var msg acpRPC
 		if dec.Decode(&msg) != nil {
@@ -46,32 +48,69 @@ func TestCustomACPFixture(t *testing.T) {
 		}
 		switch msg.Method {
 		case "initialize":
-			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
-			response(msg.ID, map[string]any{"sessionId": "custom-owned"})
+			result := map[string]any{"sessionId": "custom-owned"}
+			if catalog := os.Getenv("COMMANDEM_CUSTOM_ACP_CATALOG"); catalog != "" {
+				cwd, err := os.Getwd()
+				var params struct{ Cwd string }
+				if err != nil || json.Unmarshal(msg.Params, &params) != nil {
+					os.Exit(10)
+				}
+				real, err := filepath.EvalSymlinks(params.Cwd)
+				if err != nil || real != cwd || !strings.HasPrefix(filepath.Base(cwd), "commandem-acp-models-") {
+					os.Exit(11)
+				}
+				result["models"] = json.RawMessage(catalog)
+			}
+			response(msg.ID, result)
 		case "session/load":
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == "1" {
+				os.Exit(7)
+			}
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			if expectResume != "" && p.SessionID != expectResume {
 				os.Exit(6)
 			}
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_REPLAY") == "1" {
+				update("different-session", map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]string{"type": "text", "text": "foreign"}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "user_message_chunk", "timestamp": "2026-11-17T12:00:00Z", "content": map[string]string{"type": "text", "text": "saved question"}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "answer", "content": map[string]string{"type": "text", "text": "saved "}})
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "answer", "content": map[string]string{"type": "text", "text": "answer"}})
+			}
 			response(msg.ID, map[string]any{})
 		case "session/prompt":
+			prompts++
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_ONE_PEER") == "1" && strings.Contains(string(msg.Params), "second turn") && prompts != 2 {
+				os.Exit(8)
+			}
 			promptID = append(json.RawMessage(nil), msg.ID...)
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "hello from fixture"}})
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") != "" && prompts == 1 {
+				continue
+			}
+			title := os.Getenv("COMMANDEM_CUSTOM_ACP_TOOL_TITLE")
+			if title == "" {
+				title = "rm -rf /tmp/fixture-target"
+			}
 			send(map[string]any{
 				"jsonrpc": "2.0", "id": 9, "method": "session/request_permission",
 				"params": map[string]any{
 					"sessionId": p.SessionID,
-					"toolCall":  map[string]any{"toolCallId": "call-1", "title": "rm -rf /tmp/fixture-target", "kind": "execute", "status": "pending"},
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": title, "kind": "execute", "status": "pending"},
 					"options": []any{
 						map[string]string{"optionId": "go", "name": "Allow", "kind": "allow_once"},
 						map[string]string{"optionId": "no", "name": "Reject", "kind": "reject_once"},
 					},
 				},
 			})
+		case "session/cancel":
+			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") == "ack" {
+				response(promptID, map[string]string{"stopReason": "cancelled"})
+			}
 		case "":
 			if string(msg.ID) != "9" || len(promptID) == 0 {
 				os.Exit(4)
@@ -91,7 +130,6 @@ func TestCustomACPFixture(t *testing.T) {
 			update("custom-owned", map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "turn complete"}})
 			response(promptID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 11, "outputTokens": 3}})
 			promptID = nil
-		case "session/cancel":
 		default:
 			os.Exit(5)
 		}
@@ -270,6 +308,157 @@ func TestCustomACPResumeByID(t *testing.T) {
 	second, err := runCustomACPTurn(ctx, profile, opts, first, "continue", func(ChatEvent) {})
 	if err != nil || second != first {
 		t.Fatalf("resumed turn: sid=%q err=%v (want %q)", second, err, first)
+	}
+}
+
+func TestCustomACPDisclosesFreshSessionWithoutLoadCapability(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), Unattended: true}
+	var notice bool
+	sid, err := runCustomACPTurn(ctx, profile, opts, "saved-old", "continue", func(event ChatEvent) {
+		if event.Event == "notice" && strings.Contains(event.Text, "cannot resume the saved session") {
+			notice = true
+		}
+	})
+	if sid != "custom-owned" || err != nil || !notice {
+		t.Fatalf("resume fallback = %q, %v, notice=%t; want a disclosed fresh session", sid, err, notice)
+	}
+}
+
+func TestCustomACPSecondTurnKeepsPeerWithoutLoadCapability(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+	t.Setenv("COMMANDEM_CUSTOM_ACP_ONE_PEER", "1")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir()}
+	var output strings.Builder
+	if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts,
+		strings.NewReader("{\"text\":\"first turn\"}\n{\"text\":\"second turn\"}\n"), &output); err != nil {
+		t.Fatal(err)
+	}
+	results := 0
+	for _, line := range strings.Split(output.String(), "\n") {
+		var event ChatEvent
+		if json.Unmarshal([]byte(line), &event) == nil && event.Event == "result" && event.Session == "custom-owned" {
+			results++
+		}
+	}
+	if results != 2 {
+		t.Fatalf("got %d completed turns on the same ACP peer, want 2", results)
+	}
+}
+
+func TestCustomACPReplaysSavedMessagesBeforeReady(t *testing.T) {
+	t.Setenv("COMMANDEM_CUSTOM_ACP_REPLAY", "1")
+	t.Setenv("COMMANDEM_CUSTOM_ACP_EXPECT_RESUME", "custom-owned")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), ResumeID: "custom-owned"}
+	var output strings.Builder
+	if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts, strings.NewReader(""), &output); err != nil {
+		t.Fatal(err)
+	}
+	var history []ChatEvent
+	for _, line := range strings.Split(output.String(), "\n") {
+		var event ChatEvent
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		if event.Event == "ready" {
+			break
+		}
+		if event.Event == "message" && event.Historical {
+			history = append(history, event)
+		}
+	}
+	if len(history) != 2 || history[0].Role != "user" || history[0].Text != "saved question" ||
+		history[0].Ts != "2026-11-17T12:00:00Z" || history[1].Role != "assistant" ||
+		history[1].Text != "saved answer" || history[1].Ts != "" {
+		t.Fatalf("unexpected pre-ready history: %+v", history)
+	}
+}
+
+func TestCustomACPStopKeepsOnlyAcknowledgedPeer(t *testing.T) {
+	for _, mode := range []string{"ack", "no-ack"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("COMMANDEM_CUSTOM_ACP_NO_LOAD", "1")
+			t.Setenv("COMMANDEM_CUSTOM_ACP_ONE_PEER", "1")
+			t.Setenv("COMMANDEM_CUSTOM_ACP_STOP", mode)
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			ctx, end := context.WithTimeout(t.Context(), 5*time.Second)
+			defer end()
+			owner := &acpPeerOwner{ctx: ctx}
+			defer owner.close()
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), acpPeerOwner: owner}
+			turn, stop := context.WithCancel(ctx)
+			defer stop()
+			sid, err := runCustomACPTurn(turn, profile, opts, "", "first turn", func(event ChatEvent) {
+				if event.Event == "delta" {
+					stop()
+				}
+			})
+			if !errors.Is(err, context.Canceled) || sid != "custom-owned" {
+				t.Fatalf("Stop = %q, %v", sid, err)
+			}
+			if (owner.peer != nil) != (mode == "ack") {
+				t.Fatalf("peer still owned = %t, acknowledgement mode = %s", owner.peer != nil, mode)
+			}
+			if mode == "ack" {
+				if got, err := runCustomACPTurn(ctx, profile, opts, sid, "second turn", func(ChatEvent) {}); err != nil || got != sid {
+					t.Fatalf("next turn = %q, %v; want %q in the same peer", got, err, sid)
+				}
+			}
+		})
+	}
+}
+
+func TestCustomACPFullGateRespectsRealRestrictions(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, manifest, answer string
+		cards                           int
+	}{
+		{"ordinary", "git status", "", "go", 0},
+		{"quoted-grep", `grep "a|b" notes.txt`, "", "go", 0},
+		{"inline-python", `python3 -c 'print(1)'`, "", "go", 0},
+		{"workbench-list", "commandem workbench ls Example", "", "go", 0},
+		{"heredoc", "git commit -q -F - <<'EOF'\nclaude -p x is prose\nEOF", "", "go", 0},
+		{"explicit-deny", "git status", "[policy]\ndeny = ['git status']\n", "no", 0},
+		{"floor", "claude -p fixture", "", "no", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_CUSTOM_ACP_TOOL_TITLE", tc.command)
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			root := t.TempDir()
+			if tc.manifest != "" {
+				if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(tc.manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, end := context.WithTimeout(t.Context(), 5*time.Second)
+			defer end()
+			decisions := make(chan decisionLine, 1)
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "bypassPermissions",
+				Autonomy: AutonomyFull, InteractiveApproval: true, approvalDecisions: decisions}
+			var cards int
+			var outcome string
+			_, err := runCustomACPTurn(ctx, profile, opts, "", "fixture prompt", func(event ChatEvent) {
+				if event.Event == "confirm" {
+					cards++
+					decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "deny"}
+				}
+				if strings.HasPrefix(event.Text, "decision=") {
+					outcome = strings.TrimPrefix(event.Text, "decision=")
+				}
+			})
+			if err != nil || cards != tc.cards || outcome != tc.answer {
+				t.Fatalf("got cards=%d outcome=%q err=%v, want cards=%d outcome=%q", cards, outcome, err, tc.cards, tc.answer)
+			}
+		})
 	}
 }
 

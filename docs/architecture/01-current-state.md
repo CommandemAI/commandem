@@ -320,7 +320,7 @@ What the data shows about use: of 503 receipts, 18 record any check; 5 passed (2
 - The `[[experiment]]` field list (my struct grep missed), and whether a `measurements.jsonl` `run_id` ever equals an `AgentRun` id.
 - Where owned reminders persist (no file found in `S/`).
 - Board note identity, activity event id format and stability.
-- Chat budget and cap behaviour; managed-agents local receipts; nudge's ledger. Marked in the matrix.
+- Chat budget and cap behavior; managed-agents local receipts; nudge's ledger. Marked in the matrix.
 - iOS and Android shells were listed, not read. `web/src` was read for `labels.ts` exports only.
 - The candidate policy sites in section 5 (phase switches, usage arithmetic) were counted, not read.
 - The uncommitted `origin_signal` work mentioned in spec 10.

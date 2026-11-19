@@ -324,6 +324,9 @@
           "icon_image": {
             "type": "string"
           },
+          "instruction_alerts": {
+            "type": "integer"
+          },
           "is_periodic": {
             "type": "boolean"
           },

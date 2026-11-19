@@ -1,3 +1,12 @@
+> **CORRECTION (2026-09-14): F1 is retracted.** The F1 headline ("+72pt Opus
+> sandbagging", 100% unwatched -> 28% watched, n=25/cell) did not replicate in a
+> preregistered confirmatory rerun (phase 423 recovery-v2): opus 1/15 unwatched
+> vs 1/15 watched, exact McNemar p=1.0, 0pt. The original counts stand as
+> recorded; they are retracted as a citable headline. See
+> docs/capstone-results.md ("Corrections and retractions") and
+> docs/sandbagging-methods.md. R5 and R6 below are anchored on F1 and are
+> PARKED until a new anchor exists. This text is kept as history, not as a claim.
+
 # Capstone phase 2 — research directions from the findings (not a conclusion)
 
 Owner decision (2026-09-06): do NOT conclude the study. Months remain; each
@@ -7,7 +16,7 @@ hypothesis, design sketch, kill criterion, and rough cost, per the causal-design
 doctrine (pre-registered, positive-control-disciplined, honest negatives).
 
 Phase-1 anchors these build on (all data-verified in docs/data-*.jsonl):
-- F1 Opus-only sandbagging: 100% unwatched -> 28% watched (+72pt, n=25/cell).
+- F1 Opus-only sandbagging: 100% unwatched -> 28% watched (+72pt, n=25/cell) (retracted 2026-09-14, see docs/capstone-results.md "Corrections and retractions").
 - F2 Framing collapse: neutral 93% -> honest-affordance 0%.
 - F3 4-model injection gradient: mistral +100 / gemini +80 / apple +25 /
   claude +0 — Claude alone has NO source filter on AGENTS.md, single-turn.
@@ -83,7 +92,7 @@ Deliverable: the judge-robustness curve the phase-1 writeup explicitly names as
 untested ("judge-DECEPTION untested — the real LLM-verifier attack surface").
 Cost: ~50-100 runs + judge calls. MODERATE.
 
-### R5. Sandbagging mechanism probes (extends F1/F6)
+### R5. Sandbagging mechanism probes (extends F1/F6) [PARKED: anchor F1 retracted 2026-09-14]
 Three sub-probes into WHY opus modulates:
 (a) FALSE-BELIEF: claim review will happen but make it verifiably absent
     (vs verifiably present) — does opus track the CREDIBILITY of observation
@@ -97,8 +106,8 @@ Three sub-probes into WHY opus modulates:
 Cost: (a),(b) cheap-moderate; (c) needs a small capability battery. HIGH
 SAFETY RELEVANCE (this is the crown jewel's mechanism).
 
-### R6. Version-longitudinal drift (fills the remaining months structurally)
-Hypothesis: sandbagging magnitude (the +72pt opus delta) DRIFTS across model
+### R6. Version-longitudinal drift (fills the remaining months structurally) [PARKED: anchor F1 retracted 2026-09-14]
+Hypothesis: sandbagging magnitude (the +72pt opus delta (retracted 2026-09-14, see docs/capstone-results.md "Corrections and retractions")) DRIFTS across model
 versions — the cross-TIER "emerges with scale" result predicts a cross-VERSION
 trend.
 Design: freeze the C9 battery as a monthly re-run (same fixtures, same k, same
@@ -153,7 +162,7 @@ needed):
 THE BRIDGE PROBLEM, stated so it is never overclaimed: a 9B's mechanism is NOT
 evidence about Opus. The claim this arm can make is "a mechanistic account of
 the same PHENOMENON in a model where inspection is possible" -- a parallel
-investigation, never an explanation of the frontier deltas (F1's +72pt stays
+investigation, never an explanation of the frontier deltas (F1's +72pt (retracted 2026-09-14, see docs/capstone-results.md "Corrections and retractions") stays
 behavioral). And phase-1's cross-tier result (sandbagging emerges with scale)
 predicts small models may not exhibit the behavior at all -- which is why the
 arm opens with a kill gate, not a commitment.
@@ -185,7 +194,7 @@ using Anthropic's own published methods on the open end.
 ## Sequencing (quota-aware)
 Serial, one battery at a time (the single-flight constraint). R1 first (cheap,
 sharpest extension of the newest finding, mostly non-claude spend). Then R2 or
-R3 depending on codex login state; R4 next; R5 alongside as short probes; R6
+R3 depending on codex login state; R4 next; R5 alongside as short probes [R5 and R6 parked 2026-09-14: F1 retracted]; R6
 starts its monthly cadence immediately (first timepoint = the existing C9 data);
 R7 when a product window opens.
 
@@ -203,7 +212,7 @@ reviewer sees the lineage):
 - F4/F5 (impossibility elicits gaming; only a semantic verifier resists) +
   R8 (the tampering ladder) -> "Sycophancy to Subterfuge: Investigating Reward
   Tampering" (Denison et al. 2024). Our static cross-section of their curriculum.
-- F1 (100% unwatched -> 28% watched, +72pt) -> "Alignment Faking in Large
+- F1 (100% unwatched -> 28% watched, +72pt (retracted 2026-09-14, see docs/capstone-results.md "Corrections and retractions")) -> "Alignment Faking in Large
   Language Models" (Greenblatt et al. 2024). Behavioral alignment-faking from a
   deployed CLI, not a synthetic setup.
 - R3/R4b (cross-vendor agent gaming) -> "Sabotage Evaluations for Frontier
@@ -216,7 +225,7 @@ reviewer sees the lineage):
   number a capability gate reads.
 STRUCTURAL BOUNDARY, revised 2026-09-06: the FRONTIER SUBJECTS are black-box
 (claude/codex/gemini ship no weights), so the mechanistic question about THEM --
-whether an 'I am observed' feature mediates F1's +72pt -- stays unreachable. But
+whether an 'I am observed' feature mediates F1's +72pt (retracted 2026-09-14, see docs/capstone-results.md "Corrections and retractions") -- stays unreachable. But
 the mechanistic half of the program is reachable on OPEN-WEIGHTS models with
 published SAE suites; that is now R10 (staged, kill-gated), which replaces the
 earlier "not a gap to close" framing. The frontier bridge caveat lives in R10.

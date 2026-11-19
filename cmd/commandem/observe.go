@@ -836,6 +836,18 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", counts[check], plural(counts[check]), clipLine(out[i].Evidence, 180))
 		}
 	}
+	// Owner-wide health items are one signal for the fleet, never one per project.
+	for _, c := range health.FleetChecks() {
+		if c.Status == health.StatusPass {
+			continue
+		}
+		out = append(out, observeSignal{
+			ID: stableSignalID("health", "fleet", c.Name), Source: "health", Kind: "fleet-health",
+			State: string(c.Status), Severity: "warning", Summary: "All projects: " + c.Name,
+			Evidence: clipLine(c.Message, 240), ObservedAt: now.UTC(), FreshUntil: now.Add(7 * 24 * time.Hour),
+			CorrelationKey: "fleet:" + c.Name, Actions: signalActions("open", "retry"),
+		})
+	}
 	noteObserveHidden(ctx, hiddenLanes)
 	noteObserveHiddenUnregistered(ctx, hiddenUnregistered)
 	return out, nil
@@ -994,11 +1006,17 @@ func cmdObserve(cmd *cobra.Command, args []string) int {
 			failures++
 		}
 	}
-	fmt.Printf("Monitor: %d signals from %d sources", len(snapshot.Signals), len(snapshot.Sources))
-	if failures > 0 {
-		fmt.Printf(" (%d source failures)", failures)
-	}
-	fmt.Println(".")
+	fmt.Println(observeSummaryLine(len(snapshot.Signals), len(snapshot.Sources), failures))
 	fmt.Println("Use `commandem observe --json` for the complete operational snapshot.")
 	return 0
+}
+
+// observeSummaryLine is the one-line human summary. The live screen is the
+// Bridge; the verb name `observe` and its JSON keys are unchanged.
+func observeSummaryLine(signals, sources, failures int) string {
+	line := fmt.Sprintf("Bridge: %d signals from %d sources", signals, sources)
+	if failures > 0 {
+		line += fmt.Sprintf(" (%d source failures)", failures)
+	}
+	return line + "."
 }

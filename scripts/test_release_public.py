@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MARKER = "FICTIONAL_IDENTITY_BLOCK_MARKER"
 
 
-class ReleaseExportTests(unittest.TestCase):
+class ReleaseFixture(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(prefix="release-export-test-")
         self.addCleanup(self.folder.cleanup)
@@ -53,6 +53,8 @@ class ReleaseExportTests(unittest.TestCase):
         self.assertNotIn(MARKER, result.stdout)
         return result.returncode, json.loads(result.stdout)
 
+
+class ReleaseExportTests(ReleaseFixture):
     def test_known_good_and_private_byte_exact_fresh_stage(self):
         (self.repo / ".gitignore").write_text("retained.bin\n")
         (self.repo / ".gitattributes").write_text("*.txt text eol=lf\n")
@@ -208,6 +210,240 @@ class ReleaseExportTests(unittest.TestCase):
         self.assertEqual(results[0][1]["archive_sha256"], results[1][1]["archive_sha256"])
         code, report = self.run_gate("--unrecognized", MARKER)
         self.assertEqual((code, report["reason"]), (2, "invalid_arguments"))
+
+
+ALLOW = """deny src/private/**
+allow README.md
+allow src/**
+placeholder example
+"""
+
+
+class CuratedTreeTests(ReleaseFixture):
+    """--allow: curated export. Each red control is paired with a green one."""
+
+    def setUp(self):
+        super().setUp()
+        self.allow = self.base / "public-tree.allow"
+        self.allow.write_text(ALLOW)
+        (self.repo / "src").mkdir()
+        (self.repo / "src/app.txt").write_text("public\nsee /Users/example/Code/x\n")
+        (self.repo / "NOTES-private.md").write_text("orchestration notes\n")
+        self.commit()
+
+    def test_real_tree_exports_only_allowed_paths_green(self):
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        shipped = set(subprocess.run(["git", "-C", str(dest), "ls-files"],
+                                     capture_output=True, text=True).stdout.split())
+        self.assertEqual(shipped, {"README.md", "src/app.txt"})
+        self.assertEqual(report["allow_list_withheld_files"], 1 + 1 + 1)  # notes, scripts x2
+
+    def test_planted_private_file_is_withheld_and_closure_check_fails_if_present(self):
+        (self.repo / "src/private").mkdir()
+        (self.repo / "src/private/data.jsonl").write_text("private research\n")
+        self.commit()
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        self.assertFalse((dest / "src/private/data.jsonl").exists())
+        # The closure check itself must be able to fail: a private file that
+        # reached a staged tree is reported by the same function verify uses.
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        rules, _, _ = release_public.load_allow(self.allow)
+        self.assertEqual(release_public.outside_allow(["README.md", "src/app.txt"], rules), [])
+        self.assertEqual(release_public.outside_allow(["README.md", "src/private/data.jsonl",
+                                                       "NOTES-private.md"], rules),
+                         ["src/private/data.jsonl", "NOTES-private.md"])
+
+    def test_planted_absolute_path_is_red(self):
+        (self.repo / "src/leak.txt").write_text("cd /Us" "ers/someone-real/Code/secret\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow, "--stage", self.base / "stage")
+        self.assertEqual((code, report["reason"]), (1, "export_findings"))
+        self.assertEqual(report["finding_counts"], {"absolute_path": 1})
+        self.assertFalse((self.base / "stage").exists())
+
+    def test_dead_local_link_is_red(self):
+        (self.repo / "README.md").write_text("[gone](docs/private.md)\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
+        self.assertEqual(code, 1)
+
+    def test_entry_doc_citing_unshipped_doc_is_red_until_reworded(self):
+        # CLAUDE.md is an entry doc: a pointer at a doc the allow-list denies
+        # (here src/ is shipped but docs/architecture/ is not) must fail.
+        (self.repo / "CLAUDE.md").write_text("Decisions: `docs/architecture/DECISIONS.md`\n")
+        (self.repo / "NOTES.md").write_text("see STALE.md\n")
+        self.commit()
+        allow = self.base / "entry.allow"
+        allow.write_text(ALLOW + "allow CLAUDE.md\nallow NOTES.md\n")
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual((code, report["reason"]), (1, "export_findings"))
+        self.assertEqual(report["finding_counts"], {"unshipped_doc_ref": 1 + 1})
+        (self.repo / "CLAUDE.md").write_text("Decisions are kept privately.\n")
+        (self.repo / "NOTES.md").write_text("no pointers\n")
+        self.commit()
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["unshipped_doc_refs_total"], 0)
+
+    def test_identity_match_is_red_unless_exact_path_is_listed(self):
+        # The owner authorized a named byline on specific published files
+        # (2026-11-18). Only an exact-path `identity-ok` line exempts a file;
+        # the same name anywhere else is still a finding, and globs are refused.
+        (self.repo / "src/paper.txt").write_text("by " + MARKER + "\n")
+        (self.repo / "src/notes.txt").write_text("also " + MARKER + "\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"identity": 2}))
+        self.allow.write_text(ALLOW + "identity-ok src/paper.txt  # authorized byline\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"identity": 1}))
+        self.allow.write_text(ALLOW + "identity-ok src/paper.txt\nidentity-ok src/notes.txt\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(code, 0, report)
+        self.allow.write_text(ALLOW + "identity-ok src/*.txt\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
+
+    def test_gitleaks_ok_needs_exact_path_and_a_reason(self):
+        # A gitleaks exemption names one file and says why; globs and bare
+        # lines are refused so the triage stays reviewable.
+        for line in ("gitleaks-ok src/*.txt  # why\n", "gitleaks-ok src/a.txt\n"):
+            self.allow.write_text(ALLOW + line)
+            code, report = self.run_gate("--allow", self.allow)
+            self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
+        self.allow.write_text(ALLOW + "gitleaks-ok src/a.txt  # synthetic fixture\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(code, 0, report)
+
+    def test_secret_in_test_file_is_red_unless_fingerprint_listed(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        secret = ("ghp_" + "q" * 36).encode()
+        (self.repo / "src/leak_test.go").write_bytes(b"package x\nconst k = \"" + secret + b"\"\n")
+        self.commit()
+        # Red: a _test.go file is no longer exempt in curated mode.
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"secret_pattern": 1}))
+        self.assertNotIn(secret.decode(), json.dumps(report))
+        # Green: the same string listed by path and fingerprint passes.
+        fp = release_public.secret_fingerprint(secret)
+        self.allow.write_text(ALLOW + f"secret-fp src/leak_test.go:{fp}\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["secret_fixture_exclusions"]), (0, 1))
+        # A second, unlisted secret in the same file is red again.
+        (self.repo / "src/leak_test.go").write_bytes(
+            b"package x\nconst k = \"" + secret + b"\"\nconst j = \"ghp_" + b"r" * 36 + b"\"\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"secret_pattern": 1}))
+        # The same listing under another path does not travel.
+        self.allow.write_text(ALLOW + f"secret-fp src/other_test.go:{fp}\n")
+        self.assertEqual(self.run_gate("--allow", self.allow)[0], 1)
+
+    def test_malformed_and_verify_without_stage_fail_closed(self):
+        bad = self.base / "bad.allow"
+        bad.write_text("permit everything\n")
+        self.assertEqual(self.run_gate("--allow", bad)[1]["reason"], "allow_list_malformed")
+        self.assertEqual(self.run_gate("--allow", self.allow, "--verify")[1]["reason"],
+                         "verify_needs_stage_and_allow")
+
+    def test_managed_directive_block_is_stripped_from_staged_guides(self):
+        # The owner's private fleet policy (the generated block) never ships;
+        # the product's own rules above it do. The private literal lives only
+        # inside the block, so it is red unless the strip works.
+        guide = ("# Guide\n\nProduct rule one.\n\n<!-- commandem:managed:start -->\n"
+                 "private policy " + MARKER + "\n<!-- commandem:managed:end -->\n")
+        self.allow.write_text(ALLOW + "allow CLAUDE.md\nallow AGENTS.md\n")
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            (self.repo / name).write_text(guide)
+        self.commit()
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            text = (dest / name).read_text()
+            self.assertIn("Product rule one.", text)
+            self.assertNotIn("commandem:managed", text)
+            self.assertNotIn(MARKER, text)
+        # Unbalanced markers fail closed rather than shipping half a block.
+        (self.repo / "CLAUDE.md").write_text("x\n<!-- commandem:managed:start -->\n" + MARKER + "\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["reason"]), (1, "managed_block_unbalanced"))
+
+    def test_identifier_patterns_are_red_and_placeholders_green(self):
+        # Apple Team IDs and AWS account IDs are matched by shape, not by a list.
+        planted = {
+            "apple_team_id": "DEVELOPMENT_" "TEAM = QWERTY1234;\n",
+            "aws_account_id": "role: arn:aws:iam::" + "210987654321" + ":role/x\n",
+        }
+        for label, text in planted.items():
+            (self.repo / "src/id.txt").write_text(text)
+            self.commit()
+            code, report = self.run_gate("--allow", self.allow)
+            self.assertEqual((code, report["finding_counts"]), (1, {label: 1}), label)
+        (self.repo / "src/id.txt").write_text(
+            "DEVELOPMENT_" "TEAM = A1B2C3D4E5;\nDEVELOPMENT_" "TEAM = \"\";\n"
+            "arn:aws:iam::123456789012:role/x\n")
+        self.commit()
+        self.assertEqual(self.run_gate("--allow", self.allow)[0], 0)
+
+    def test_image_and_pdf_metadata_author_is_red(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        if shutil.which("exiftool") is None:
+            self.skipTest("exiftool not installed")
+        import struct
+        import zlib
+
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data +
+                    struct.pack(">I", zlib.crc32(kind + data)))
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)) +
+               chunk(b"IDAT", zlib.compress(b"\x00\x00")) + chunk(b"IEND", b""))
+        stage = self.base / "meta"
+        stage.mkdir()
+        for name in ("clean.png", "authored.png", "exempt.png"):
+            (stage / name).write_bytes(png)
+        for name in ("authored.png", "exempt.png"):
+            subprocess.run(["exiftool", "-q", "-overwrite_original", "-XMP-dc:Creator=" + MARKER,
+                            str(stage / name)], check=True)
+        names = ["clean.png", "authored.png", "exempt.png"]
+        self.assertEqual(release_public.metadata_findings(stage, names[:1], [MARKER]), 0)
+        self.assertEqual(release_public.metadata_findings(stage, names, [MARKER]), 2)
+        self.assertEqual(release_public.metadata_findings(stage, names, [MARKER], {"exempt.png"}), 1)
+        # No exiftool on PATH: the check fails closed instead of passing.
+        old = os.environ["PATH"]
+        os.environ["PATH"] = "/nonexistent"
+        try:
+            self.assertIsNone(release_public.metadata_findings(stage, names, [MARKER]))
+        finally:
+            os.environ["PATH"] = old
+
+
+class RetiredRealDataShotsTests(unittest.TestCase):
+    """The real allow file must withhold every retired real-data capture."""
+
+    def test_retired_captures_are_not_exported(self):
+        import sys
+        sys.path.append(str(ROOT / "scripts"))
+        import release_public
+        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
+        for stem in ("20261105-usage", "20261105-launch-card", "20261105-debrief",
+                     "20261105-project-overview", "32-feed", "44-experiments-current"):
+            for suffix in (".png", ".webp"):
+                name = "gallery/shots/" + stem + suffix
+                self.assertFalse(release_public.allowed(name, rules), name + " must not be exported")
+        self.assertTrue(release_public.allowed("gallery/shots/44-replay-current.png", rules))
 
 
 if __name__ == "__main__":

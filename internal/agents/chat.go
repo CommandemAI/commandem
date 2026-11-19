@@ -458,6 +458,8 @@ type ChatOpts struct {
 	// noninteractive semantics. Off -> exact prior
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
+	acpPeerOwner        *acpPeerOwner
+	musePeerOwner       *musePeerOwner
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
 	approvalSession     func() string
@@ -1611,7 +1613,7 @@ func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (po
 // workbench worktree of that project (`commandem workbench new` registers
 // each as its own project with its OWN working_dir, but a session recorded
 // against the base project while viewing a merged/cross-workbench history
-// should still resolve as owned, not foreign -- the Kinemeter-incident
+// should still resolve as owned, not foreign -- the cross-project resume
 // guard's edge case). workingDir itself may already BE a workbench dir
 // (the `--workbench` flag routes opts.WorkingDir there before Chat ever
 // sees it); `git worktree list` still reports every worktree of that repo
@@ -1632,7 +1634,7 @@ func resumeCandidateDirs(workingDir string) []string {
 	return dirs
 }
 
-// verifyResumeOwnership is the Kinemeter-incident guard (2026-10-13): claude's
+// verifyResumeOwnership is the cross-project resume guard (2026-10-13): claude's
 // own --resume looks a session id up GLOBALLY across every project's
 // transcripts, not scoped to the cwd it is launched in, so an unverified
 // explicit pick can silently load a FOREIGN project's conversation instead
@@ -1732,6 +1734,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			si.Close()
 			return nil, nil, nil, false, fmt.Errorf("chat: stdout pipe: %w", oerr)
 		}
+		applyChildCredentials(ctx, c, "claude", opts.Unattended)
 		if serr := c.Start(); serr != nil {
 			si.Close()
 			so.Close()
@@ -1958,7 +1961,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				}
 			}
 		}
-		// OWNERSHIP GUARD (2026-10-13 Kinemeter incident): verify the resolved
+		// OWNERSHIP GUARD (2026-10-13 cross-project resume incident): verify the resolved
 		// pick actually belongs to this project before it ever reaches
 		// chatArgs' --resume.
 		if note, clearedID := verifyResumeOwnership(&opts); note != "" {
@@ -2084,6 +2087,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			g.workingDir = opts.WorkingDir
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
+			g.fullOrdinaryAuto = opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
@@ -2460,7 +2464,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		var finalTerminal *ChatEvent
 		lastTerminalNotified := false
 		finalOwnerEmit := func(e ChatEvent) {
-			if e.Event == "error" || e.Event == "result" {
+			terminal := e.Event == "error" || e.Event == "result"
+			if terminal {
+				traceClaudeTurn(opts, "terminal_mapped", "", e.Event, pending.Load())
 				if e.ownerTerminal {
 					lastTerminalNotified = false
 				}
@@ -2470,13 +2476,23 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				copy := e
 				finalTerminal = &copy
 			}
-			if (e.Event == "result" || e.Event == "error") && pending.Load() == 0 && sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
-				_ = agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation)
+			// A provider result ends its observed turn even if it absorbed
+			// multiple writes. Keep pending for reconnect bookkeeping only.
+			if (e.Event == "result" || terminal && pending.Load() == 0) &&
+				sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
+				if err := agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation); err == nil {
+					traceClaudeTurn(opts, "waiting_input_written", "", e.Event, pending.Load())
+				} else {
+					traceClaudeTurn(opts, "waiting_input_write_failed", "", e.Event, pending.Load())
+				}
 			}
 			if e.Event == "session" {
 				opts.claudePersona.noteSession(e.Session)
 			}
 			approvalAwareEmit(e)
+			if terminal {
+				traceClaudeTurn(opts, "terminal_emit_returned", "", e.Event, pending.Load())
+			}
 		}
 		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
 		// Freeze the accepted-work state at this disconnect. Input accepted
@@ -2565,7 +2581,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// capacity is a subset of transient here; the two classifiers stay
 		// independent on purpose so neither has to special-case the other.
 		capacity := IsCapacityError(classifiedTail)
-		// OWNERSHIP SAFETY (the Kinemeter-incident guard, verifyResumeOwnership
+		// OWNERSHIP SAFETY (the cross-project resume guard, verifyResumeOwnership
 		// above): resumeTarget never needs its own ownership check. The common
 		// case, liveSessionID, is claude's OWN system/init report from THIS
 		// Chat() call's own run in opts.WorkingDir -- not an externally-
@@ -2998,7 +3014,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// mid-turn. Write-through (roadmap phase 29): the turn is sent to
 		// claude immediately (sendTurns writes it, claude auto-queues it);
 		// tell the UI it was DELIVERED mid-turn, not held back.
-		if depth := pending.Add(1); depth > 1 && opts.PrivacyAuthorization == nil {
+		depth := pending.Add(1)
+		traceClaudeTurn(opts, "input_accepted", t.ID, "", depth)
+		if depth > 1 && opts.PrivacyAuthorization == nil {
 			emit(ChatEvent{
 				Event:         "accepted_mid_turn",
 				Ts:            time.Now().UTC().Format(time.RFC3339),

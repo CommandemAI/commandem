@@ -122,6 +122,7 @@ func newRootCmd() *cobra.Command {
 			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
 			fs.Bool("path", false, "Print the plugins directory path and exit.")
 			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
+			fs.Bool("featured", false, "With list/search: only the featured plugins.")
 			fs.String("submitter", "", "With publish: your name/handle for provenance.")
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
 			fs.Bool("app-confirmed", false, "With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it.")
@@ -194,7 +195,7 @@ var verbGroupID = map[string]string{
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -212,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -231,7 +232,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("setup [agents]", "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
+		leafCobra("setup [agents|cli]", "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the selected read-only setup inventory as JSON.")
 				fs.Bool("check", false, "Exit 1 if any selected item is not confirmed ready.")
@@ -239,8 +240,12 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse).")
 				fs.Bool("install", false, "With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once).")
 				fs.Bool("yes", false, "With --install: skip the confirmation (required with --json).")
-				fs.Bool("plan", false, "With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
+				fs.Bool("plan", false, "With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
 				fs.String("sha256", "", "With --install of a script installer: refuse unless the downloaded file has this sha256.")
+				fs.Bool("uninstall", false, "With setup cli: remove the commandem link, only if it points into a Commandem app.")
+				fs.Bool("status", false, "With setup cli: show whether the command is installed, and whether another commandem shadows it.")
+				fs.String("dir", "", "With setup cli: use this directory instead of choosing one (tests and manual control).")
+				fs.String("source", "", "With setup cli --install: link this Contents/Helpers/commandem instead of the running binary.")
 			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {
@@ -387,7 +392,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+		leafCobra("brief", "Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
@@ -396,7 +401,7 @@ func subcommands() []*cobra.Command {
 			}, cmdBrief),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
-				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|causal|validate-sample|lanes).")
+				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|causal|validate-sample|lanes).")
 				fs.String("disable", "", "Disable a module by id (same ids as --enable; run `onboard` to list them).")
 				fs.String("set", "", "Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote).")
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
@@ -421,7 +426,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdVersion),
-		leafCobra("update", "Explicit self-update via go install @latest (never automatic).",
+		leafCobra("update", "Show how to update: the Mac app updater or GitHub Releases (never automatic).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also run launchctl kickstart -k on the commandem daemon.")
 			}, cmdUpdate),
@@ -430,12 +435,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the verb tree as JSON (name/short/group) instead of a man page.")
 				fs.Bool("markdown", false, "Emit the complete CLI reference as markdown instead of a man page.")
 			}, cmdMan),
-		leafCobra("projects", "List all projects in polaris's registry.",
+		leafCobra("projects", "List all projects in Commandem's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) as their own rows; hidden by default (shown as a per-base count instead).")
 			}, cmdProjects),
-		leaf("migrate", "Import beacon's project registry into polaris's.", cmdMigrate),
+		leaf("migrate", "Import beacon's project registry into Commandem's.", cmdMigrate),
 		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
@@ -453,7 +458,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the adoption plan as JSON.")
 				fs.String("model", "", "Model for roadmap seeding (default: cost-first free/on-device; 'auto' routes).")
 			}, cmdAdopt),
-		leafCobra("add <path>", "Add a project to polaris's central registry from its commandem.toml.",
+		leafCobra("add <path>", "Add a project to Commandem's central registry from its commandem.toml.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("yes", false, "Skip the manifest-command confirmation.")
 				fs.Bool("json", false, "Emit the registered project name and absolute working_dir as JSON.")
@@ -486,7 +491,7 @@ func subcommands() []*cobra.Command {
 				fs.String(portableImportReviewFlag, "", "With --apply-portable or --apply-cursor: exact fresh digest from the corresponding preview.")
 				fs.String("privacy", "", "With --apply-portable, --apply-cursor or --setup-archive: explicit local retention mode (standard|strict); Incognito refuses.")
 			}, cmdImport)),
-		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
+		withProjectCompletion(leaf("remove", "Un-track a project from Commandem's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
 		withProjectCompletion(leafCobra("workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
@@ -888,7 +893,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused.")
 			}, cmdNudge)),
-		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
+		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
@@ -905,7 +910,7 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks/projects (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
-				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "Name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
@@ -922,7 +927,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with commandem kill.")
 			}, cmdOrchestrate),
 			"Bounded parallel fan-out: run independent sub-tasks concurrently, each an\n"+
-				"isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal\n"+
+				"isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal\n"+
 				"ACROSS projects with --all/--group/--tag.\n\n"+
 				"Related verbs: `conduct` runs the SAME dispatch machinery (worktrees,\n"+
 				"guardrails, receipts) but has a routed LLM decompose one goal into a\n"+
@@ -943,7 +948,7 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent project runs (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
-				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "Name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
@@ -989,6 +994,8 @@ func subcommands() []*cobra.Command {
 				fs.Float64("avg-cost", 0.5, "op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses).")
 				fs.Int("runs-per-week", 40, "op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base).")
 				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling).")
+				fs.Float64("lane-max-usd", 0, "op plan/adjust: enforce a cumulative Claude spend cap for each selected lane (USD, at most the provider backstop).")
+				fs.Int("lane-max-turns", 0, "op plan/adjust: enforce a maximum number of turns for each selected lane (1 to 25).")
 				fs.Float64("budget", 0, "op plan: operation-wide USD budget (0 = none). A planning estimate recorded on the plan, NOT an enforced cap: nothing sums spend across lanes or halts dispatch at this figure. Per-run turn and USD caps still apply to each lane.")
 				fs.String("window", "week", "op plan: planning horizon label -- \"week\" (the current ISO week) or a free-form window like \"2d\".")
 				fs.String("name", "", "op plan: override the proposed operation's display name.")
@@ -1012,10 +1019,45 @@ func subcommands() []*cobra.Command {
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")
 			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: edit a draft route, or drop/add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nExact selection: repeat `--mission Project@m-id` to narrow the existing opt-in before gate and study resolution. Unknown, stale or ineligible refs refuse the preview. An unresolved dependency outside the selection defers its lane; dependencies are never added automatically. Without --mission, existing fleet planning is unchanged. Plan JSON discloses actual quota-sizing inputs and configured route hints. Claude/Codex routes can be edited on a draft with --lane, --agent/--model/--account and --if-route-revision. Start freezes their locally validated selectors and Profile bindings; unknown or unresolved choices refuse. Other agents are not editable: their reviewed adapter is honored, while model and Profile resolve at dispatch. Frozen Claude/Codex routes refuse super escalation in v1; the worker receives guidance to continue on its authorized route. A non-Claude lane requires its actual frozen, reviewed Mission outcome gate. Old authorized Operations require a new reviewed draft, never route recapture on resume.\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further; `--theater NAME` filters further still, to only Missions whose own Campaign declares that theater (`theater = \"NAME\"` on a [[campaign]], owner decision 5, docs/design-operation-runner.md) -- a cross-project grouping of Campaigns, distinct from a workspace (a workspace scopes what every view SHOWS; a theater scopes what an op PLANS). All three compose as an INTERSECTION; an unknown theater name is a refused error naming the theaters that do exist. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md."),
+		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close] [<project>] [<id>]", "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member or stop).")
+				fs.String("title", "", "With new: the squadron's title.")
+				fs.String("mission", "", "With new: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
+				fs.String("swarm", "", "With new: link a launched swarm by id.")
+				fs.String("squadron", "", "Squadron id or unique id prefix (default COMMANDEM_SQUADRON).")
+				fs.String("as", "", "Member name (default COMMANDEM_SQUADRON_MEMBER, else the workbench slot name). With new: the coordinator.")
+				fs.String("role", "", "With join: free-text role (builder, auditor, research, ...).")
+				fs.String("agent", "", "With join: agent name (claude, codex, gemini, ...).")
+				fs.String("model", "", "With join: model name.")
+				fs.String("account", "", "With join: account the lane runs on.")
+				fs.String("dir", "", "With join: the lane's workbench directory (default: the workbench cwd).")
+				fs.String("task", "", "The member's current one-line task (200 bytes).")
+				fs.String("task-ref", "", "With join/beat: a planned Mission task (its number), which also fills --task.")
+				fs.String("status", "", "With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped.")
+				fs.String("blocked", "", "With beat: mark blocked, with the reason.")
+				fs.String("fail-first-seen", "", "With beat: CLAIM that this check failed on the unchanged base. A claim never makes work verified.")
+				fs.String("build-label", "", "With join/beat: the heavy.sh label of the build this member waits on or runs.")
+				fs.StringArray("claim", nil, "With join/beat: claim a unit of work (repeatable), e.g. signing. A duplicate warns and proceeds.")
+				fs.StringArray("paths", nil, "With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench.")
+				fs.Int("pid", 0, "With join/beat: the lane's own process id (its start time is recorded so stop can verify it); a beat from a restarted lane replaces the old pid. Omit for a lane inside the coordinator's process.")
+				fs.String("session", "", "With join/beat: a stable session identity (chat session id or address). If the pid ends but this session has a live chat process, the member reads restarted, not stopped.")
+				fs.Bool("in-process", false, "With join: the lane runs inside the coordinator's process.")
+				fs.Int64("tokens", 0, "With beat: tokens used so far (reported, not measured).")
+				fs.Float64("cost", 0, "With beat: dollars spent so far (reported, not measured).")
+				fs.Bool("auto-join", false, "With beat: join first when the member is not in the squadron (used by heavy.sh).")
+				fs.Bool("always", false, "Remember the answer: with a claim warning, proceed without warning; with stop --all, do not ask again.")
+				fs.Bool("done", false, "With leave: the lane claims it finished.")
+				fs.String("stopped", "", "With leave: the lane left without finishing, with the reason.")
+				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member, then close (one confirmation).")
+				fs.String("member", "", "With stop: stop only this member.")
+				fs.Bool("dry-run", false, "With stop: show what would be stopped.")
+				fs.Bool("yes", false, "With stop --all: skip the confirmation.")
+			}, cmdSquadron)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
+				fs.String("swarm", "", "Filter to one squadron's runs/items; id, id prefix or name.")
 				fs.Bool("prune", false, "Archive terminal live records; pending failed/stopped history remains in the archive; in-flight work stays live, then list.")
 				fs.Bool("repair-caps", false, "Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
@@ -1086,9 +1128,14 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
+				fs.StringSlice("agent", nil, "credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent.")
+				fs.String("for", "", "credential-grant: expire the grant after this long (for example 1h, 90m, 7d).")
+				fs.String("for-run", "", "credential-grant: bind the grant to one run id; credential-check: present this run id.")
+				fs.String("presence", "", "credential-add: required makes every read of a keychain: reference need Touch ID or the password; refused in unattended runs.")
+				fs.String("since", "", "credential-audit: only reads since this duration ago (24h, 7d) or date (2026-11-19).")
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
@@ -1099,9 +1146,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
+				fs.Bool("auto-register", false, "prefs: always register new folders opened from an editor (saved).")
+				fs.Bool("editor-buffers", true, "prefs: let the agent read open editor files, including unsaved changes, read-only (saved).")
+				fs.Bool("forget-declined", false, "prefs: forget folders you declined to register.")
+				fs.Bool("dry-run", false, "Print the resolved session plan without starting anything (serve).")
+				fs.String("agent", "", "Underlying agent engine for editor sessions; empty uses the project's default (serve).")
+				fs.String("cwd", "", "Folder to resolve to a registered project; default is the current folder (serve).")
 				fs.Bool("presets", false, "List passive ACP launch recipes instead of saved profiles (ls); no executable probes or native qualification.")
 				fs.String("preset", "", "Launch recipe: cursor, copilot or opencode (add); requires explicit --sandbox, conflicts with --command/--arg.")
 				fs.String("command", "", "Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add).")
@@ -1156,13 +1209,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently).")
 				fs.Bool("yes", false, "Required alongside --detach (a backgrounded run can't show a confirmation prompt).")
 			}, cmdRunner),
-		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
+		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
@@ -1194,7 +1247,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local.")
-				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
 				fs.Bool("stats", false, "Claude tool-frequency histogram (across the selected Profile, or one session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
@@ -1204,7 +1257,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -1331,15 +1384,15 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "2s", "Poll cadence (floor 1s).")
 				fs.Bool("once", false, "Record the baseline (what would be watched) and exit.")
 			}, cmdGitguard),
-		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with polaris/claude tasks.",
+		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with Commandem and claude tasks.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports state-profile metadata only.",
+		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending).")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
@@ -1382,7 +1435,7 @@ func subcommands() []*cobra.Command {
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 				fs.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 			}, cmdDaemon),
-		leafCobra("history", "Tail polaris's check transition log (history.jsonl).",
+		leafCobra("history", "Tail Commandem's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
 				fs.StringP("limit", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -1500,7 +1553,7 @@ func subcommands() []*cobra.Command {
 				fs.String("expect", "", "Plan hash printed by the replacement preview; rejects stale files/options.")
 			}, cmdSearch),
 		leafCobra("chatsearch [flags] <query>",
-			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
+			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.BoolP("i", "i", false, "Case-insensitive match (mirrors `search`).")
@@ -1510,7 +1563,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("project", "", "Restrict to one project (name match).")
-				fs.String("session", "", "Search an exact Claude/Codex/Gemini CLI session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
+				fs.String("session", "", "Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
 			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
@@ -1573,13 +1626,19 @@ func subcommands() []*cobra.Command {
 			}, cmdMonitor)),
 		leafCobra("journal [show|marks|mark|enable|verify]", journalShortHelp, registerJournalFlags, cmdJournal),
 		leafCobra("observe",
-			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
+			"Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the complete machine-readable Monitor snapshot.")
+				fs.Bool("json", false, "Emit the complete machine-readable Bridge snapshot.")
 				fs.IntP("n", "n", 50, "Maximum recent receipts (0 = omit receipts).")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) in the health signals; hidden by default.")
 				fs.Bool("include-unregistered", false, "Include health.json entries for names that are not registered projects (removed lanes, renamed or archived projects); hidden by default, never deleted.")
 			}, cmdObserve),
+		withProjectCompletion(leafCobra("instructions [check|trust|accept] [pattern] [file|event-id]",
+			"Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("apply", false, "Record the changes (check), mark the file as yours (trust) or clear the alert (accept).")
+			}, cmdInstructions)),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
 			func(fs *pflag.FlagSet) {
@@ -1704,6 +1763,7 @@ func subcommands() []*cobra.Command {
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
+				fs.Bool("execution", false, "Also run each controlled check once against the real checkout (runs the real command) and report missing inputs.")
 			}, cmdGate),
 		leafCobra("metrics",
 			"Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
@@ -1763,7 +1823,7 @@ func subcommands() []*cobra.Command {
 			"Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
+				fs.String("swarm", "", "Filter to one squadron's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict.")
 				fs.String("since", "", "Recency window before the journal cut-over and for successful runs/notifications (Go duration; default 48h); post-cut-over failures wait for confirmed acknowledgment.")
@@ -1819,7 +1879,7 @@ func subcommands() []*cobra.Command {
 				fs.String("theater", "", "With run: broadcast across every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "With run: broadcast across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Bool("execute", false, "With run --all/--group/--tag/--projects: actually dispatch (default dry-run).")
-				fs.String("name", "", "With run --execute across projects: name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("name", "", "With run --execute across projects: name this squadron (shown by queue/kill --swarm; default derives from the goal).")
 				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
 				_ = fs.MarkHidden("swarm-id")
 				fs.Int("fanout", 3, "With run --all/--group/--tag: max concurrent project runs.")
@@ -1857,7 +1917,7 @@ func subcommands() []*cobra.Command {
 			"Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h, or today for since local midnight). Empty = all time.")
-				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini CLI, "+
+				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, "+
 					"windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory "+
 					"(git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage "+
 					"(not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) "+
@@ -1882,7 +1942,7 @@ func subcommands() []*cobra.Command {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
-		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
 				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
@@ -1899,6 +1959,16 @@ func subcommands() []*cobra.Command {
 				fs.String("bundle", "", "A named starter group of verified presets to add in one call (mcp add <project> --bundle <name>; see mcp catalog).")
 				fs.Bool("apply", false, "Write the bundle's servers (mcp add --bundle); without it, the bundle is previewed only.")
 				fs.IntP("limit", "n", 10, "Max results (mcp search).")
+				fs.String("ttl", "", "Token lifetime such as 720h (mcp remote add); default never expires.")
+				fs.String("listen", "", "Host:port for the remote MCP endpoint (mcp remote serve); default 127.0.0.1:7376 (loopback).")
+				fs.Bool("allow-dispatch", false, "Required to start the remote MCP endpoint (mcp remote serve); acknowledges that status, memory and board text leave this process.")
+				fs.Bool("allow-external", false, "Allow a non-loopback --listen address (mcp remote serve); also needs --tls-cert/--tls-key or --insecure-http.")
+				fs.String("tls-cert", "", "TLS certificate file for the remote MCP endpoint (mcp remote serve); give with --tls-key.")
+				fs.String("tls-key", "", "TLS private key file for the remote MCP endpoint (mcp remote serve); give with --tls-cert.")
+				fs.Bool("insecure-http", false, "Allow --allow-external over plain HTTP (mcp remote serve); the bearer token crosses the network in the clear. Only behind a TLS-terminating tunnel you control.")
+				fs.String("origin", "", "The one Origin header value the remote MCP endpoint accepts (mcp remote serve); default refuses any Origin header.")
+				fs.Bool("dry-run", false, "Preview without writing or binding (mcp remote add|revoke|serve).")
+				fs.Bool("yes", false, "Skip the confirmation prompt (mcp remote revoke).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
@@ -2059,8 +2129,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reset", false, "Abort a bisect in progress.")
 			}, cmdBisect)),
 		withProjectCompletion(leafCobra("review [flags] [<pattern>]",
-			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
+			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.",
 			func(fs *pflag.FlagSet) {
+				fs.String("since", "", "With turn-base: the chat turn's start time (RFC 3339).")
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
 				fs.String("model", "", "LLM provider (claude|gemini|openai|local|apple|auto).")
@@ -2170,8 +2241,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("sign-in", false, "With --agent claude|codex|antigravity|grok: open native interactive sign-in in Terminal (grok is EXPERIMENTAL).")
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
-				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
+				fs.String("agent", "", "List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages.")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")

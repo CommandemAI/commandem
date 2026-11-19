@@ -31,18 +31,18 @@ Caveats on evidence, up front:
   computed from the same reasons the sidebar uses (failing checks included), or be reworded to its true scope
   ("No approvals or plans waiting") and never sit under a red card. Rename `Running 0` or make it agree with Working now.
 
-### 2. The chat transcript reads like a log viewer, not the centre of the product
+### 2. The chat transcript reads like a log viewer, not the center of the product
 - Files: live-07-chat-document, live-07c-chat-notice-row, live-15d-bar7-1-chat, live-01c-activity-projects
-- What: every message, prose included, is set in a large monospace face inside a flat grey slab about 550px wide,
+- What: every message, prose included, is set in a large monospace face inside a flat gray slab about 550px wide,
   pinned left in a pane 1400px wide; roughly 60% of the transcript area is empty. The user bubble is a saturated
   mid-green block with pale-green monospace text (the lowest-contrast body text in my set, and the only green surface
   in a blue-accent app). A final answer ("I'm not blocked and have nothing left to continue...") carries the caption
-  `Reasoning step`. Sender labels (`Claude`, `You`, `System`) are 11px grey with a 5px dot. The per-message action row
+  `Reasoning step`. Sender labels (`Claude`, `You`, `System`) are 11px gray with a 5px dot. The per-message action row
   is four unlabeled 12px icons.
 - Why: chat is the main function. Monospace prose is slower to read, the narrow slab wastes the widest pane, and the
   green bubble is the loudest thing on screen while carrying the least new information.
 - Fix: proportional face for prose, monospace only for code/fenced blocks; a readable measure (about 70-80 characters)
-  centred or left with a fixed gutter; user bubble as a tinted neutral or accent-tinted surface with primary-colour
+  centered or left with a fixed gutter; user bubble as a tinted neutral or accent-tinted surface with primary-color
   text; drop or correct `Reasoning step` on final answers; raise sender labels to the secondary text style.
 
 ### 3. Raw CLI strings and internal vocabulary are shown as interface copy
@@ -83,7 +83,7 @@ Caveats on evidence, up front:
   steady state. Separately, both Inbox captures show a large soft green bloom on the right half of the pane: the green
   user bubble of the chat underneath showing through the overlay's material.
 - Why: the first is the single most "broken" looking frame in the set. The second makes an empty Approvals page look
-  stained and ties its colour to whatever chat happens to be underneath.
+  stained and ties its color to whatever chat happens to be underneath.
 - Fix: I cannot name the mechanism from PNGs (hypothesis: Home is removed with an animated transition while the detail
   view is already laid out beneath it). Convict it with a frame-by-frame capture of Home -> project before changing
   code. For the Inbox, give the super-pane an opaque background; a full-pane overlay gains nothing from vibrancy.
@@ -92,7 +92,7 @@ Caveats on evidence, up front:
 - Files: live-00-home, live-07-chat-document (same sidebar in every wide capture)
 - What: (a) subtitles cut at about 28 characters: `investigate failing check(s): S...`, `land the claude-1, claude-2,...`,
   `review the finished run: \`com...`. (b) `working 1m ago · idle · main,...` states two opposite things. (c) two
-  unexplained badges per row, a blue `9+` and a grey `17 v`; with both present the name itself truncates
+  unexplained badges per row, a blue `9+` and a gray `17 v`; with both present the name itself truncates
   (`portfolio-sc...`). (d) the filter is `All | Attn (8) | Active (4)`, an abbreviation in a control with room for
   icons instead, followed by three unlabeled icons. (e) the `connected · updated 12:35:30` line is drawn over the
   last list row (BGCCGB's subtitle is clipped behind it) with no divider. (f) `quota-wait-probe` and `repo1`
@@ -139,18 +139,18 @@ Caveats on evidence, up front:
 ### 9. At 957px the title bar collides and the sidebar does not give way
 - Files: live-15l-bar7-resize-957-step5 (also 1407-step2 for comparison)
 - What: at 957 wide the sidebar toggle and the Home icon overlap at about x=235-250 (drawn on top of each other);
-  the centre icon group has slid left into the sidebar's title-bar region. The sidebar keeps its full 258px (27% of
+  the center icon group has slid left into the sidebar's title-bar region. The sidebar keeps its full 258px (27% of
   the window). The tab bar itself degrades well: inactive tabs collapse to icons, the active one keeps its label.
   At 1407 everything holds.
 - Why: half-screen tiling on a laptop is an everyday width for this owner; overlapping title-bar icons are a visible
   defect and a mis-click risk.
-- Fix: give the leading icon group a minimum width and drop centre items into the overflow menu in priority order
+- Fix: give the leading icon group a minimum width and drop center items into the overflow menu in priority order
   (broadcast, list first); auto-switch to the compact rail below about 1000px.
 
 ### 10. Lists whose rows cannot be told apart
 - Files: live-01b-sidebar-compact, live-01c-activity-agents
 - What: the compact rail shows monogram circles only: five `D2`, two `A`, two `B`, two `C`, distinguished by a
-  background colour that carries no meaning; no tooltips are visible and the last avatar is cut by the window edge.
+  background color that carries no meaning; no tooltips are visible and the last avatar is cut by the window edge.
   Agent runs shows eight consecutive rows titled `Commandem-codex-ch...` with the identical description
   (`Owner request 2026-11-07: work through the post-talk queue. Sandbox notes: use...`), each with a red monospace
   `failed`; the panel is a red wall with no time, no cost and no grouping.
@@ -206,7 +206,7 @@ Caveats on evidence, up front:
 ### live-01c-activity-search
 - Fix: the field says `Search in ambulettes...`; the empty state says `Search across all registered projects using
   git grep`. Opposite scopes, and `git grep` is an implementation detail.
-- Fix: the empty-state text is left-aligned under a centred icon and title.
+- Fix: the empty-state text is left-aligned under a centered icon and title.
 
 ### live-01c-activity-agents
 - Fix: indistinguishable rows, red wall (issue 10). `failed` / `killed` / `done` are monospace here and nowhere else.
@@ -221,13 +221,13 @@ Caveats on evidence, up front:
 - Fix: two vocabularies for one thing: `IN FLIGHT / QUEUED / AT RISK / SHIPPED` above, `Now / Next / Done` below.
 
 ### live-01d-toolbar-underline, live-01e-toolbar-preference-restored
-- Not reviewable for their purpose; identical loading frames. The loading state itself is fine (centred spinner + label).
+- Not reviewable for their purpose; identical loading frames. The loading state itself is fine (centered spinner + label).
 - Note: the composer is fully enabled while the conversation is still loading.
 
 ### live-07-chat-document
 - Works: per-message actions and timestamp sit close to the message; the scrollbar is native.
 - Fix: issue 2. Also the list bullets are a different glyph and weight from the body, and the blockquote bar is 3px
-  of light grey inside an already-grey slab, so quoted lines barely differ from body lines.
+  of light gray inside an already-gray slab, so quoted lines barely differ from body lines.
 
 ### live-07b-chat-tabs
 - Works: two chat tabs with close buttons are clear; `Resume latest Claude session` is the right primary action.
@@ -287,7 +287,7 @@ Caveats on evidence, up front:
 ### live-15f-overview-*-single (a tester, Commandem, beacon)
 - Works: Commandem's Agents list (lane, state, last turn, Open chat) is a clear at-a-glance block.
 - Fix: beacon is the empty-project case and it is the longest page: five sections that each say "nothing".
-- Fix: `None` and `Unknown` are set at headline size in dim grey; they read as disabled controls.
+- Fix: `None` and `Unknown` are set at headline size in dim gray; they read as disabled controls.
 - Fix: stat card height differs between projects (taller where the Tokens caveat wraps), so the page below shifts.
 
 ### live-15g-overview-*-two-pane
@@ -321,11 +321,11 @@ Caveats on evidence, up front:
 4. Quota: `Quota codex 7d 53%` with a bar (Home) vs `Weekly 48%` in 10px green (composer).
 5. Truncation: tail in the sidebar and Files; middle in Changes and one Inbox row; none for the project title.
 6. Status text: monospace red `failed` (Agent runs), red sentence-case chips with an x icon (checks strip),
-   amber `Stalled` chips (Home), grey `MISSING` caps badge (Gate), red `ATTENTION` caps (Inbox).
+   amber `Stalled` chips (Home), gray `MISSING` caps badge (Gate), red `ATTENTION` caps (Inbox).
 7. Row actions: filled `Open chat` buttons (Home, Agents), blue text link `Open Missions`, chevron links
    `Monitor >` in cards, detached `Dismiss` / `Open` in the Inbox.
 8. Row height: Files about 19px, Changes about 40px, sidebar about 41px, Agent runs about 57px, in the same column.
-9. Empty states: centred icon + title + hint (chat, approvals, missions), left-aligned hint under a centred title
+9. Empty states: centered icon + title + hint (chat, approvals, missions), left-aligned hint under a centered title
    (search), a bare sentence (`No commits in the last 30 days.`), a raw CLI error (Monitor Log).
 10. Refresh: a labelled `Refresh` button (Overview, Log), a bare circular-arrow icon (side panels), and two
     different arrow icons side by side in the Roadmap header.

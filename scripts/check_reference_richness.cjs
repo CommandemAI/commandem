@@ -127,7 +127,7 @@ function inspectReference(page, enhanced) {
     });
   });
   if (server) await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = live ? 'https://commandem.app' : 'http://127.0.0.1:' + server.address().port;
+  const base = live ? 'https://commandem.ai' : 'http://127.0.0.1:' + server.address().port;
   chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe',

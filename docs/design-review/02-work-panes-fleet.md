@@ -18,7 +18,7 @@ File: live-09c-monitor-providers-usage.png, live-09d-workpane-monitor.png
 - Where: the whole pane. Header strip reads 0 Running / 0 Queued / 0 Approval / 10 Failed / 0 Offline / 0 Down / 0 Limited: six zeros and one number, all at equal weight. Left rail: All systems 523, Needs action 82, Projects 423, Health 423.
 - What is wrong: the sidebar says 8 projects need attention. This pane says 82 things need action and 523 signals exist. Two answers to the owner's one question, and the bigger number lives in the pane named Monitor. The Providers list paints six orange "warning - capacity - unknown" rows, at least three of which are not problems ("local models have no subscription quota", "Antigravity CLI does not expose a subscription-quota feed", "this account has no 5h window: absent from 48 consecutive complete observations over 45h0m0s"). Unknown is being painted as warning.
 - Why it matters: a monitor that cries 82 while the real list is 8 gets ignored, and then the one real item ("10 Failed") is lost in it. "10 Failed" is the only non-zero stat and has no more emphasis than "0 Down".
-- Fix: lead with a short "Needs you" list that is the same set the sidebar counts (same number, by construction). Collapse zero stats to one muted line ("Nothing running, queued, or waiting"). Give "unknown / not reported" its own grey state, never orange. Move the 523-signal browser behind an "All signals" disclosure.
+- Fix: lead with a short "Needs you" list that is the same set the sidebar counts (same number, by construction). Collapse zero stats to one muted line ("Nothing running, queued, or waiting"). Give "unknown / not reported" its own gray state, never orange. Move the 523-signal browser behind an "All signals" disclosure.
 
 ### 2. Agent runs are spread across five surfaces whose counts cannot be reconciled on screen
 Files: live-09d-workpane-agents.png (Terminal: 19), live-09d-workpane-runner.png, live-10c-receipts-pane.png (8/12 completed, fixture), live-09d-usage-pane.png (Runs 14), live-09c (Runs 19, Failed 10), live-12/13 fleet
@@ -82,7 +82,7 @@ Files: live-10d (Replay), live-10e (Context), live-10f (Run Reports), live-15f2 
 - Replay and Context show an inline banner with the raw error: `commandem: replay: no run "r-live-missing" in queue history`, and a full path ending "context_manifests/r-live-missing/1.json: no such file or directory". The run id is a harness artifact; printing the CLI error and an absolute path verbatim is the product. Below the banner, two empty panels remain with "Select an event in the Replay document." when there is no document.
 - Project Log: an unconfigured project shows a monospace dump (`last_completion: ""`, `log_glob: ""`, "run the project until completion_marker is tripped") with Lines/Follow/Refresh still active. And clicking Monitor reopens this tab (live-15f2, live-15j), so a project with no log lands the owner on an error every time.
 - Swarms empty state: a 10px paragraph of backticked commands (`conduct`, `orchestrate --goal`, `recipe run --execute`, `swarm run <template> --execute`). No button.
-- Fleet overview: two headings, two zeros, two grey sentences in a 920x672 window. The second sentence is jargon ("Managed Agents surfaces", "autopilot/conduct/orchestrate").
+- Fleet overview: two headings, two zeros, two gray sentences in a 920x672 window. The second sentence is jargon ("Managed Agents surfaces", "autopilot/conduct/orchestrate").
 - Peer review: "Loading PRs..." with no elapsed time or cancel. If it shares the 30-second timeout, that is 30 seconds of a blank pane.
 - Fix: one state component with four slots (icon, one plain sentence, one cause line, one primary action). Raw error text goes behind "Show details". Unconfigured is not an error: "No log set up for Cardem. [Set up log]". Remember the last sub-tab only if it had content.
 
@@ -208,7 +208,7 @@ Files: live-09d-pane-discover.png, live-09c (inspector), live-09d-pane-matrix.pn
 
 ### Fleet window (live-11, live-12, live-13)
 - Works: live-13's two-column list/detail is the right shape; worker rows state role, model and task.
-- Fix: different visual language from the main window: saturated blue segmented control (main uses grey), flat background (main has a gradient), larger bold title with icon. It reads as a different app.
+- Fix: different visual language from the main window: saturated blue segmented control (main uses gray), flat background (main has a gradient), larger bold title with icon. It reads as a different app.
 - Fix: Overview is two zeros. An overview with nothing should offer the one next step (start a swarm, add a node) or not be the default tab.
 - Fix: toolbar labels truncate at the default window size: "Steer a...", "Budget...", "Add wor...". Either widen or use icons with tooltips.
 - Fix: "[Open run] - [Steer] - [Budget] - [Kill]" bracketed underlined text links are a terminal idiom. Use small buttons; Kill should not be a 10px red link next to three benign ones.
@@ -245,7 +245,7 @@ Files: live-09d-pane-discover.png, live-09c (inspector), live-09d-pane-matrix.pn
 - Run settings: "mode=default profile=default" (Agent runs), "provider=codex - model=gpt-6" (Run Reports), "claude/sonnet/medium - account default" (Fleet), "example-agent - gpt-6-astra - medium - default" (Debrief). Four layouts of the same facts.
 - Error states: centered card (Run Reports) vs inline banner with raw text (Replay, Context) vs monospace dump (project Log).
 - Sub-navigation: strip (Monitor, Review), relabeling pulldown (Code), centered segmented control (Terminal), left-aligned segmented control (Discover, Usage, Replay).
-- Segmented control color: grey selected state in the main window, saturated blue in Fleet.
+- Segmented control color: gray selected state in the main window, saturated blue in Fleet.
 - Lists: card rows with rounded backgrounds (Git, Discover, Run Reports, Review & Merge), hairline-separated rows (Activity, Agent runs, History), bare text (Experiments, Usage table).
 - Content width: Experiments, Automations, Runner and the Usage table use the left 30-40% of a 1450px pane; Git and Run Reports stretch one row across all of it with a dead zone in the middle. No pane sets a readable max width.
 - Background: a green radial glow sits right of center in every main-window pane. Text contrast differs depending on whether a row crosses it (visible on Git rows 5-12 and the Usage cards).
@@ -280,6 +280,6 @@ Quick wins (each is copy or a formatter, no layout change):
 3. Rename and recase: "Clear sentinel" to "Lift stop", "Install launchd" to "Start at login", "Dry-run (commandem brief)" to "Preview changes", "Recent (terminal)" to "Finished", "Tag..." and "Use..." untruncated, "Kill all" one casing. Give the Insights pane a title that is not "Activity".
 
 Larger redesigns:
-1. Monitor as a triage list. Top: the same items the sidebar counts, each with one action. Middle: provider headroom as bars (Codex 53% and 33% used are the only real capacity numbers on the screen today, and they are buried in row 7 and 8 as prose). Bottom: "All signals" collapsed. Unknown is grey, never orange.
+1. Monitor as a triage list. Top: the same items the sidebar counts, each with one action. Middle: provider headroom as bars (Codex 53% and 33% used are the only real capacity numbers on the screen today, and they are buried in row 7 and 8 as prose). Bottom: "All signals" collapsed. Unknown is gray, never orange.
 2. One Runs pane with a shared run row and a shared run-detail view. The row: outcome dot, project, one-line task, verified state in a fixed column, cost, duration, when. The detail: Debrief as the default tab, then Replay and Context. Runner state and the brake live in the pane header. This replaces five surfaces and gives the run-settings and status vocabulary one home.
 3. A shared pane scaffold: one header (title, subtitle, controls, refresh last), one state component (loading with scope and elapsed time, empty with a next step, error with plain sentence and details disclosure), one list row style with a dense variant, a content max width, and a defined behavior under 1000px (rails collapse, inspectors become sheets, toolbar overflows). Most of section 3 disappears if panes are built on it.

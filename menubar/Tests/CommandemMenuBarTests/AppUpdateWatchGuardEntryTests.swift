@@ -525,7 +525,7 @@ final class AppUpdateWatchGuardEntryTests: XCTestCase {
         let text = try XCTUnwrap(list.documentView as? NSTextView)
         XCTAssertTrue(list.hasVerticalScroller)
         XCTAssertTrue(text.string.contains("Chat 0"))
-        XCTAssertTrue(text.string.contains("Chat 199"))
+        XCTAssertTrue(text.string.contains("and 150 more"))
         XCTAssertGreaterThan(text.frame.height, list.contentView.bounds.height)
     }
 

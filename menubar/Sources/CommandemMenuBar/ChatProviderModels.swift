@@ -33,9 +33,24 @@ final class LocalCatalogRefreshState: ObservableObject {
 /// Explicit account checks and all model selectors observe this one owner.
 @MainActor
 final class AntigravityCatalogState: ObservableObject {
+    /// One state object per agent that reports a catalog through `model --agent <id> --json`
+    /// (Antigravity: its `models` TSV; Gemini: the models its ACP session reports).
+    let agent: String
+    /// ACP presets (`model --agent opencode|copilot|cursor`) read their list from the agent's own
+    /// ACP session, so they share Gemini's looser model-id shape and skip the `clis --catalog` lookup.
+    private var acpPreset: ACPPresetAgents.Preset? { ACPPresetAgents.lookup(presetID: agent) }
+    private var label: String { acpPreset?.shortName ?? (agent == "gemini" ? "Gemini" : "Antigravity") }
+    private var slugPattern: String {
+        agent == "gemini" || acpPreset != nil ? "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" : "^[a-z0-9][a-z0-9._:-]{0,127}$"
+    }
+    init(agent: String = "antigravity") { self.agent = agent }
     enum State: Equatable { case notChecked, available, empty, unrecognized, unavailable }
     typealias Runner = @MainActor (String?, [String]) async -> CommandemExec.Result
     static let shared = AntigravityCatalogState()
+    static let gemini = AntigravityCatalogState(agent: "gemini")
+    /// One state per ACP preset, keyed by the preset id the Go verb reports.
+    static let acpPresets: [String: AntigravityCatalogState] = Dictionary(
+        uniqueKeysWithValues: ACPPresetAgents.all.map { ($0.preset, AntigravityCatalogState(agent: $0.preset)) })
     static let defaultAccount = "default"
 
     /// One account's last-good discovery. A named profile can have a different
@@ -92,12 +107,12 @@ final class AntigravityCatalogState: ObservableObject {
 
     func statusText(for account: String) -> String {
         let entry = read(account)
-        if entry.isRefreshing { return "Refreshing Antigravity models…" }
+        if entry.isRefreshing { return "Refreshing \(label) models…" }
         switch entry.state {
-        case .notChecked: return "Refresh models to check Antigravity’s available choices."
-        case .available: return "Antigravity returned \(entry.models.count) model choices."
-        case .empty: return "Antigravity returned no model choices. Check sign-in, then refresh."
-        case .unrecognized: return "Antigravity’s catalog format was not recognized. View it in Account & sign-in."
+        case .notChecked: return "Refresh models to check \(label)’s available choices."
+        case .available: return "\(label) returned \(entry.models.count) model choices."
+        case .empty: return "\(label) returned no model choices. Check sign-in, then refresh."
+        case .unrecognized: return "\(label)’s catalog format was not recognized." + (agent == "gemini" ? "" : " View it in Account & sign-in.")
         case .unavailable: return "Could not refresh models. Check sign-in, then try Refresh models."
         }
     }
@@ -166,14 +181,22 @@ final class AntigravityCatalogState: ObservableObject {
         let capture: Runner = runner ?? { path, arguments in
             await CommandemExec.capture(commandemPath: path, arguments, timeout: 35)
         }
-        let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
-        guard isCurrent(ticket, account: account) else { return }
-        guard !Task.isCancelled else { clear(.unavailable, account: account); return }
-        guard declaration.ok,
-              var arguments = AgentCatalogDiscovery.arguments(
-                from: Data(declaration.output.utf8), selectedID: "antigravity") else {
-            clear(.unavailable, account: account)
-            return
+        var arguments: [String]
+        if acpPreset != nil {
+            // Presets are not in `clis --catalog` (that listing is frozen); the one fixed,
+            // read-only discovery argv is validated by construction.
+            arguments = ["model", "--agent", agent, "--json"]
+        } else {
+            let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
+            guard isCurrent(ticket, account: account) else { return }
+            guard !Task.isCancelled else { clear(.unavailable, account: account); return }
+            guard declaration.ok,
+                  let declared = AgentCatalogDiscovery.arguments(
+                    from: Data(declaration.output.utf8), selectedID: agent) else {
+                clear(.unavailable, account: account)
+                return
+            }
+            arguments = declared
         }
         // The declared shape is validated first; a named profile then adds only
         // the flag the Go verb already accepts.
@@ -204,7 +227,7 @@ final class AntigravityCatalogState: ObservableObject {
         }
         guard data.count <= 1_048_576,
               let wire = try? JSONDecoder().decode(Wire.self, from: data),
-              wire.agent == "antigravity" else {
+              wire.agent == agent else {
             clear(.unavailable, account: account)
             return false
         }
@@ -221,7 +244,7 @@ final class AntigravityCatalogState: ObservableObject {
         }
         guard let freshModels = wire.models, freshModels.count <= 256,
               Set(freshModels).count == freshModels.count,
-              freshModels.allSatisfy({ $0.range(of: "^[a-z0-9][a-z0-9._:-]{0,127}$", options: .regularExpression) != nil
+              freshModels.allSatisfy({ $0.range(of: slugPattern, options: .regularExpression) != nil
                   && !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }),
               (wire.model_labels ?? [:]).allSatisfy({ freshModels.contains($0.key)
                   && !$0.value.isEmpty && $0.value.utf8.count <= 256
@@ -441,6 +464,66 @@ enum ChatProviderModels {
         ProviderModelCatalogRevision.shared.restoreForTesting(state.revision)
     }
 
+    // MARK: Grok Build
+    // Read-only discovery through `commandem model --agent grok --json`. The
+    // list is whatever the installed Grok CLI reports; a missing, signed-out
+    // or unreadable CLI is the explicit "unknown" state with its reason, and
+    // no model is ever invented. Absent from the dictionary = never asked.
+    struct GrokCatalog: Equatable {
+        var models: [String]
+        var defaultModel: String?
+        var reason: String?
+        var isKnown: Bool { reason == nil }
+    }
+    @MainActor private static var grokCatalogs: [String: GrokCatalog] = [:]
+    @MainActor private static var grokRefreshInFlight: Set<String> = []
+    @MainActor private static var lastGrokRefresh: [String: Date] = [:]
+
+    static func decodeGrokWire(_ data: Data) -> GrokCatalog? {
+        struct Wire: Decodable { let agent: String; let state: String; let models: [String]
+                                 let `default`: String?; let reason: String? }
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data), wire.agent == "grok" else { return nil }
+        if wire.state == "ready", !wire.models.isEmpty {
+            return GrokCatalog(models: wire.models, defaultModel: wire.default, reason: nil)
+        }
+        return GrokCatalog(models: [], defaultModel: nil,
+                           reason: (wire.reason?.isEmpty == false ? wire.reason! : "Grok did not report a model list"))
+    }
+    @MainActor @discardableResult
+    static func acceptGrokCatalog(_ data: Data, account: String = "default") -> Bool {
+        guard let fresh = decodeGrokWire(data) else { return false }
+        let changed = grokCatalogs[account] != fresh
+        grokCatalogs[account] = fresh
+        if changed { ProviderModelCatalogRevision.shared.publish() }
+        return true
+    }
+    @MainActor static func grokModels(for account: String = "default") -> [String] {
+        grokCatalogs[account]?.models ?? []
+    }
+    /// One honest line for the picker: nil when the list is known.
+    @MainActor static func grokStatusText(for account: String = "default") -> String? {
+        guard let catalog = grokCatalogs[account] else { return "Grok's model list has not been read yet." }
+        guard let reason = catalog.reason else { return nil }
+        return "Model list unknown: \(reason). Grok's default model is used."
+    }
+    @MainActor static func refreshGrok(commandemPath: String?, account: String = "default",
+                                       force: Bool = false) async {
+        guard let commandemPath, !grokRefreshInFlight.contains(account) else { return }
+        if !force, grokCatalogs[account]?.isKnown == true, let last = lastGrokRefresh[account],
+           Date().timeIntervalSince(last) < 60 { return }
+        grokRefreshInFlight.insert(account)
+        defer { grokRefreshInFlight.remove(account) }
+        lastGrokRefresh[account] = Date()
+        var args = ["model", "--agent", "grok", "--json"]
+        if account != "default", !account.isEmpty { args += ["--account", account] }
+        let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+        guard result.ok else { return }
+        acceptGrokCatalog(Data(result.output.utf8), account: account)
+    }
+    @MainActor static func resetGrokForTesting() {
+        grokCatalogs = [:]; grokRefreshInFlight = []; lastGrokRefresh = [:]
+    }
+
     @MainActor static func codexModels(for account: String = "default") -> [String] {
         codexCatalogs[account] ?? []
     }
@@ -559,11 +642,30 @@ enum ChatProviderModels {
         case "codex": await refreshCodex(commandemPath: commandemPath, account: account, force: force)
         case "local": await refreshLocal(commandemPath: commandemPath)
         case "antigravity": await refreshAntigravity(commandemPath: commandemPath, account: account, force: force)
+        case "gemini": await refreshGemini(commandemPath: commandemPath, account: account, force: force)
+        case _ where ACPPresetAgents.isPreset(agent):
+            await discoveredCatalog(for: agent)?.refresh(commandemPath: commandemPath, account: account, force: force)
+        case "grok": await refreshGrok(commandemPath: commandemPath, account: account, force: force)
         default: break
         }
     }
 
     @MainActor static var antigravityCatalog: AntigravityCatalogState { .shared }
+    @MainActor static var geminiCatalog: AntigravityCatalogState { .gemini }
+    /// The discovered-catalog owner for an agent that reports one; nil for every other agent.
+    @MainActor static func discoveredCatalog(for agent: String) -> AntigravityCatalogState? {
+        switch agent {
+        case "antigravity": return antigravityCatalog
+        case "gemini": return geminiCatalog
+        default:
+            guard let preset = ACPPresetAgents.lookup(agent) else { return nil }
+            return AntigravityCatalogState.acpPresets[preset.preset]
+        }
+    }
+    @MainActor static func refreshGemini(commandemPath: String?, account: String = "default", force: Bool = false,
+                                         runner: AntigravityCatalogState.Runner? = nil) async {
+        await geminiCatalog.refresh(commandemPath: commandemPath, account: account, force: force, runner: runner)
+    }
 
     @MainActor @discardableResult
     static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64,
@@ -611,6 +713,10 @@ enum ChatProviderModels {
         case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
         case "antigravity": return ["default"] + antigravityCatalog.models(for: account)
+        case "gemini": return ["default"] + geminiCatalog.models(for: account)
+        case "grok": return ["default"] + grokModels(for: account)
+        case _ where ACPPresetAgents.isPreset(agent):
+            return ["default"] + (discoveredCatalog(for: agent)?.models(for: account) ?? [])
         default: return ["default"]
         }
     }
@@ -633,8 +739,9 @@ enum ChatProviderModels {
                       discoveredLabel: String? = nil, account: String = "default") -> String {
         let fallback: String
         if agent == "claude" { fallback = ChatModelPrefs.label(model, account: account) }
-        else if agent == "antigravity", model != "default", let discoveredLabel { fallback = discoveredLabel }
+        else if agent == "antigravity" || agent == "gemini" || ACPPresetAgents.isPreset(agent), model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
+        else if agent == "grok", model == "default" { fallback = "Grok's default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
         return AgentModelPreferences.label(model: model, agent: agent,
                                            fallback: fallback, raw: preferencesRaw)
@@ -666,12 +773,31 @@ struct ChatProviderPicker: View {
     var trailing: () -> AnyView = { AnyView(EmptyView()) }
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
+    @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @State private var editingModel = false
     @State private var customModel = ""
+    /// One confirmation line after "Use for all chats", cleared after a while.
+    @State private var bulkStatus: String?
+    /// A model the catalog gained since it was last seen; nil when none.
+    @State private var pendingNewModel: String?
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            pickerRow
+            if let bulkStatus { BulkStatusLine(text: bulkStatus) }
+            if let pending = pendingNewModel {
+                NewModelNoticeRow(agent: ChatAgentPrefs.label(agent),
+                                  model: ChatProviderModels.label(pending, agent: agent, preferencesRaw: preferencesRaw, account: account),
+                                  onUse: { useNewModel(pending) },
+                                  onDismiss: { dismissNewModel(pending) })
+            }
+        }
+    }
+
+    private var pickerRow: some View {
         HStack(spacing: 4) {
             leading()
             ProviderSelectionMenu(title: "Agent", symbol: "sparkles", selection: $agent,
@@ -697,7 +823,7 @@ struct ChatProviderPicker: View {
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw,
-                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels(for: account)[$0] : nil, account: account) },
+                                                                    discoveredLabel: ChatProviderModels.discoveredCatalog(for: agent)?.labels(for: account)[$0], account: account) },
                                   choicesWhenOpened: {
                                       ChatProviderModels.models(for: agent, selected: model,
                                                                 preferencesRaw: preferencesRaw,
@@ -708,13 +834,16 @@ struct ChatProviderPicker: View {
                                   onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
                                   onSettingsAction: onOpenSettings,
-                                  refreshActionTitle: (agent == "local" || agent == "antigravity") ? "Refresh models" : nil,
+                                  refreshActionTitle: (agent == "local" || agent == "antigravity" || agent == "gemini") ? "Refresh models" : nil,
                                   refreshDisabledWhenOpened: {
-                                      agent == "antigravity" ? antigravityCatalog.isRefreshing(for: account) || commandemPath == nil
-                                          : !localRefreshAction.canRefresh(commandemPath: commandemPath)
+                                      ChatProviderModels.discoveredCatalog(for: agent).map { $0.isRefreshing(for: account) || commandemPath == nil }
+                                          ?? !localRefreshAction.canRefresh(commandemPath: commandemPath)
                                   },
                                   onRefreshAction: modelRefreshAction,
-                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText(for: account) : (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
+                                  bulkActionTitle: supportsBulkModel
+                                      ? "Use \(ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw, account: account)) for all \(ChatAgentPrefs.label(agent)) chats" : nil,
+                                  onBulkAction: supportsBulkModel ? { bulkApply(model) } : nil,
+                                  statusWhenOpened: { ChatProviderModels.discoveredCatalog(for: agent)?.statusText(for: account) ?? (agent == "claude" ? claudeCatalog.status(account: account) : (agent == "grok" ? ChatProviderModels.grokStatusText(for: account) : nil)) },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -760,6 +889,7 @@ struct ChatProviderPicker: View {
                 }
             }
             await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath)
+            refreshNewModelNotice()
         }
         // Install evidence for the agent list: single-flight, 5-minute TTL,
         // off the render path. The menu only ever reads the cached answer.
@@ -772,10 +902,58 @@ struct ChatProviderPicker: View {
         if agent == "local" {
             return { _ = localRefreshAction.refresh(commandemPath: commandemPath) }
         }
-        if agent == "antigravity" {
-            return { Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) } }
+        if ChatProviderModels.discoveredCatalog(for: agent) != nil {
+            return { Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath, force: true) } }
         }
         return nil
+    }
+
+    private var supportsBulkModel: Bool { ChatAgentPrefs.builtIn.contains(agent) && model != "default" }
+
+    private func isListed(_ model: String, account: String) -> Bool {
+        ChatProviderModels.models(for: agent, selected: "default", preferencesRaw: preferencesRaw,
+                                  includeHidden: true, account: account).contains(model)
+    }
+
+    /// Sets `chosen` for every open and saved tab of this agent plus its
+    /// default for new chats, once per action, through the app's prefs path.
+    private func bulkApply(_ chosen: String) {
+        let tabs = ChatModelBulk.tabs(agent: agent, states: ChatTabModel.shared.states)
+        let outcome = ChatModelBulk.apply(
+            model: chosen, agent: agent, tabs: tabs,
+            isListed: { tab in
+                let tabAccount = AgentAccountPrefs.supports(agent)
+                    ? AgentAccountPrefs.account(agent: agent, for: tab.project, preferenceKey: tab.namespace) : "default"
+                return isListed(chosen, account: tabAccount)
+            },
+            defaultListed: isListed(chosen, account: "default"))
+        if outcome.changed > 0, model != chosen, isListed(chosen, account: account) { model = chosen }
+        bulkStatus = outcome.line(agent: ChatAgentPrefs.label(agent),
+                                  model: ChatProviderModels.label(chosen, agent: agent, preferencesRaw: preferencesRaw, account: account))
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            bulkStatus = nil
+        }
+    }
+
+    private func refreshNewModelNotice() {
+        guard ChatAgentPrefs.builtIn.contains(agent) else { pendingNewModel = nil; return }
+        let catalog = ChatProviderModels.models(for: agent, selected: "default", preferencesRaw: preferencesRaw,
+                                                includeHidden: false, account: account)
+        pendingNewModel = NewModelWatch.pending(agent: agent, catalog: catalog)
+    }
+
+    private func useNewModel(_ chosen: String) {
+        NewModelWatch.markHandled(agent: agent, model: chosen)
+        pendingNewModel = nil
+        bulkApply(chosen)
+        refreshNewModelNotice()
+    }
+
+    private func dismissNewModel(_ chosen: String) {
+        NewModelWatch.markHandled(agent: agent, model: chosen)
+        pendingNewModel = nil
+        refreshNewModelNotice()
     }
 
     private var supportsCustomModel: Bool {
@@ -837,6 +1015,8 @@ private struct ProviderSelectionMenu: View {
     var refreshActionTitle: String? = nil
     var refreshDisabledWhenOpened: (() -> Bool)? = nil
     var onRefreshAction: (() -> Void)? = nil
+    var bulkActionTitle: String? = nil
+    var onBulkAction: (() -> Void)? = nil
     var statusWhenOpened: (() -> String?)? = nil
     var symbolFor: ((String) -> String?)? = nil
 
@@ -880,6 +1060,10 @@ private struct ProviderSelectionMenu: View {
                 items.append(.separator)
                 items.append(.init(title: status, disabled: true))
             }
+            if let bulkActionTitle, let onBulkAction {
+                items.append(.separator)
+                items.append(.init(title: bulkActionTitle, action: onBulkAction))
+            }
             if let refreshActionTitle, let onRefreshAction {
                 items.append(.separator)
                 items.append(.init(title: refreshActionTitle,
@@ -903,5 +1087,42 @@ private struct ProviderSelectionMenu: View {
             list.append(.init(title: settingsActionTitle, action: onSettingsAction))
         }
         return list.isEmpty ? nil : { list }
+    }
+}
+
+/// One calm line when an agent's catalog gains a model: Use sets it for all of
+/// that agent's chats, Dismiss never asks about this model again.
+struct NewModelNoticeRow: View {
+    let agent: String
+    let model: String
+    let onUse: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "sparkles").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text("New \(agent) model: \(model). Use it for all \(agent) chats?")
+                .font(.caption).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Use", action: onUse)
+                .font(.caption).accessibilityLabel("Use \(model) for all \(agent) chats")
+            Button("Dismiss", action: onDismiss)
+                .font(.caption).accessibilityLabel("Dismiss the new \(agent) model notice")
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .background(Color.secondary.opacity(0.08))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The one confirmation line after "Use for all <Agent> chats".
+struct BulkStatusLine: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(text)
     }
 }

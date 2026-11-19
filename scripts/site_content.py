@@ -17,7 +17,26 @@ CONTENT_PAGES = (
     "reference-settings", "reference-preferences", "reference-cli",
 )
 RESEARCH_ASSETS = ("papers/commandem-completion-integrity-2026-10-18.pdf",)
-ORIGIN = "https://commandem.app"
+ORIGIN = "https://commandem.ai"
+PUBLIC_REPO_URL = "https://github.com/CommandemAI/commandem"
+# Launch switch: False until the repository and its releases are public. While
+# False the home page shows the pre-launch block and links nowhere into the repo.
+PUBLIC_RELEASE_LIVE = False
+PUBLIC_SITE_TOKENS = {
+    "__REPO_URL__": PUBLIC_REPO_URL,
+    "__DOWNLOAD_URL__": PUBLIC_REPO_URL + "/releases/latest",
+    "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
+    "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
+    "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
+}
+
+
+def apply_launch_state(html, live=None):
+    """Keep the LIVE or the PRE block of the launch markers, drop the other."""
+    live = PUBLIC_RELEASE_LIVE if live is None else live
+    keep, drop = ("LIVE", "PRE") if live else ("PRE", "LIVE")
+    html = re.sub(r"<!--LAUNCH:%s-->.*?<!--/LAUNCH:%s-->" % (drop, drop), "", html, flags=re.S)
+    return html.replace("<!--LAUNCH:%s-->" % keep, "").replace("<!--/LAUNCH:%s-->" % keep, "")
 
 
 def articles(root: Path):
@@ -48,6 +67,18 @@ def articles(root: Path):
 
 def pages(root: Path):
     return tuple(p + ".html" for p in LEGACY_PAGES + CONTENT_PAGES) + tuple(a["slug"] + ".html" for a in articles(root))
+
+
+_INTERNAL_HTML = re.compile(r'(href="|url=)\./([a-z0-9-]+)\.html(?=[#"\s>])')
+
+
+def clean_links(html):
+    """Rewrite internal ./page.html links to root-relative clean paths
+    (./security.html -> /security, ./index.html -> /, fragments kept). Applied
+    to built pages only; the gallery/ sources keep .html so they open from disk."""
+    def sub(m):
+        return m.group(1) + ("/" if m.group(2) == "index" else "/" + m.group(2))
+    return _INTERNAL_HTML.sub(sub, html)
 
 
 def clean_route(name):

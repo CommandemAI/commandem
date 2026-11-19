@@ -155,6 +155,30 @@ final class ChatHistoryPresentation {
         nextState.bindingID = presentation // root forces a REAL normal-doc update/remount
         nextState.isAvailable = true
         state = nextState
+        resumeReadingPlaceIfRemembered()
+    }
+
+    /// A tab switch tears the pager down, so only the reader's PLACE is kept on
+    /// the chat: how many older pages were read, and the anchor row.
+    private func rememberReadingPlace() {
+        guard let chat, let memo = controller?.readingMemo() else { return }
+        chat.historyReadingMemo = memo
+    }
+
+    /// Returning to the tab: once the new transcript has mounted, re-enter
+    /// browsing and re-read older pages up to the remembered depth (bounded,
+    /// off the main thread). The position is approximate, not the old offset.
+    private func resumeReadingPlaceIfRemembered() {
+        guard let chat, let memo = chat.historyReadingMemo else { return }
+        chat.historyReadingMemo = nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard let self, self.chat === chat, self.state.isAvailable, !self.isBrowsing else { return }
+            self.browseSavedHistory()
+            guard let controller = self.controller else { return }
+            await controller.resume(memo)
+            self.refresh(controller)
+        }
     }
 
     /// Called only AFTER actual native storage/ranges/key installation, with
@@ -166,10 +190,12 @@ final class ChatHistoryPresentation {
     }
 
     func deactivate() {
+        rememberReadingPlace()
         retireController(); viewport.deactivate(); navigation.deactivate()
         clearValues()
     }
     func jumpLatest() {
+        chat?.historyReadingMemo = nil // the reader chose the latest: nothing to return to
         let oldChat = chat, oldProject = presentedProject
         retireController(); viewport.deactivate(); navigation.latest()
         clearValues()

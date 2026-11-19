@@ -7,14 +7,23 @@ forces a relaunch, and what survives either.
 
 ## What a change forces
 
+Go test hooks and Make test targets share `scripts/git-hooks/go-test-capped.sh`.
+It resolves Go caches before moving `HOME`, then supplies private home and
+support directories for the whole test run, with a four-package default cap.
+Raw writes through the support resolver are refused before reaching the
+startup owner's state, even when they do not use the store guards. This is a
+lexical guard, not a sandbox against literal paths or symlink aliases.
+Tests retain an ordinary `022` umask; the private
+home and support roots remain `0700`. Test failures still fail the hook.
+
 | Change | Rebuild (post-commit hook does this) | App relaunch? |
 |---|---|---|
-| **Go / CLI** (`cmd/`, `internal/`, `go.mod`) | `make install` → universal `~/go/bin/polaris` | **No.** The menubar execs `~/go/bin/polaris` fresh on every action, so the next action runs the new code. |
-| **Swift / menubar** (`menubar/`) | `./menubar/build.sh release install` → new `Polaris.app` | **Yes.** SwiftUI has no hot-reload; quit + reopen to pick up the new bundle. |
+| **Go / CLI** (`cmd/`, `internal/`, `go.mod`) | `make install-native` (this Mac) or `make install` (universal) → `~/go/bin/commandem` | **No.** The menubar execs `~/go/bin/commandem` fresh on every action, so the next action runs the new code. |
+| **Swift / menubar** (`menubar/`) | `./menubar/build.sh release install` → `/Applications/Commandem.app` | **Yes.** SwiftUI has no hot-reload; a build never restarts the running app, so use "Relaunch to update" to pick up the new bundle. |
 
 The [`post-commit` hook](../scripts/git-hooks/post-commit) (installed once via
 `make hooks`) rebuilds whichever artifact a commit changed, so the running app
-never executes stale logic. `POLARIS_HOOK_DRYRUN=1` prints what it would build.
+never executes stale logic. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build.
 
 **Practical consequence:** the vast majority of work here is Go/CLI, which needs
 **no restart** — keep the app open and it picks up new logic live. Only a
@@ -51,8 +60,8 @@ never lost across a rebuild or a restart.
 
 **Running processes — depends on how they were launched:**
 
-- **A Go rebuild never kills a running process.** Replacing `~/go/bin/polaris`
-  leaves already-running `polaris`/`claude` processes on the old inode; they run
+- **A Go rebuild never kills a running process.** Replacing `~/go/bin/commandem`
+  leaves already-running `commandem`/`claude` processes on the old inode; they run
   to completion. New invocations get the new binary.
 - **An app relaunch tears down in-app panes.** Chat sessions and terminal PTYs
   are stopped on app quit (by design, `stopAll`). Durable state and *detached*
@@ -108,7 +117,7 @@ slow builds and the app".
 
 ## Moved from CLAUDE.md (2026-11-12)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited.
 
 # Commandem
 
@@ -116,21 +125,23 @@ Personal command center for coordinating coding work and folder-scoped document 
 
 Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`commandem.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
 
-Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
+Sibling project: beacon (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
 
 See `docs/known-limitations.md` for a living catalog of structural gaps (best-effort guardrails, platform support, Anthropic account/billing surfaces this project cannot reach) -- read it before assuming a capability that sounds adjacent to a shipped one actually exists.
 
 ## Install
 
-Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
+Commandem is a Go binary. No interpreter, no venv.
+
+To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH` by itself. To run the CLI from a terminal, choose **Install Command-Line Tool…** in the app's Help menu (or run `commandem setup cli --install` from the embedded binary). It links a user-writable folder on your `PATH` (`/opt/homebrew/bin`, `/usr/local/bin`, else `~/.local/bin`) to the copy in the app, never needs administrator rights, and refuses to overwrite a `commandem` you put there yourself.
+
+For contributors, build from source (clone the public repo, github.com/CommandemAI/commandem):
 
 ```bash
-# One-time (released version — version string comes from the module tag)
-go install github.com/Scarcrux/commandem/cmd/commandem@latest
-
 # Local development, version-stamped from `git describe` (preferred):
-cd commandem                   # your local clone
-make install                 # go install with -ldflags -X main.version=...
+git clone https://github.com/CommandemAI/commandem.git
+cd commandem
+make install-native          # Go binary for this Mac -> ~/go/bin/commandem
 
 # Plain `go install ./cmd/commandem` also works — it just has no ldflags
 # stamp, so the version falls back to the embedded VCS revision
@@ -143,14 +154,13 @@ Version + update surface (no auto-update — notify only):
 ```bash
 commandem version             # resolved version + go/os/arch
 commandem version --check     # query GitHub tags; report if newer (no apply)
-commandem update              # explicit: go install ...@latest
-commandem update --restart-daemon   # also launchctl kickstart the daemon
+commandem update              # prints how to update: the Mac app updater or GitHub Releases
+commandem update --restart-daemon   # accepted for old scripts; nothing to restart
 ```
 
 `version --check` / the tag lookup go through the authenticated `gh`
-CLI first (the repo is private; an unauthenticated GitHub API request
-404s), falling back to an unauthenticated API GET for a public repo or
-when `gh` is absent.
+CLI first (it reuses your sign-in and avoids the unauthenticated rate
+limit), falling back to an unauthenticated API GET when `gh` is absent.
 
 The language choice (Go, not Python) is deliberate: commandem is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
@@ -203,6 +213,16 @@ Steps (owner machine, primary checkout, main HEAD):
    rewrites the checksum. It is the only step that contacts Apple and it
    refuses without the approval variable. The first real notarisation needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+One-command rehearsal: `make beta-package` builds the app (under the Swift
+build lock, `COMMANDEM_SWIFT_JOBS=4`, never installed), packages it with the
+Developer ID identity if the keychain has one (else ad-hoc with a loud
+warning, never notarizable) and runs `scripts/verify-package.sh` (embedded CLI,
+hardened runtime on every code object, Team ID, timestamp, entitlement
+allowlist, feed keys, license guard, deep/strict verify, spctl recorded). With
+no feed variables it uses placeholders and writes to
+`menubar/.build/beta-package-local-check`, which is not releasable. The
+secure timestamp contacts Apple's timestamp server; nothing is notarized.
 
 Entitlements are the minimum the hardened runtime needs for features that work
 today: `device.audio-input` (dictation) and `automation.apple-events`
@@ -261,9 +281,11 @@ Owner-only steps, in order (this tooling never does 3 to 6 for you):
    Never copy the private key anywhere. (`generate_keys -x file` exports it; do
    not.)
 2. `export COMMANDEM_SPARKLE_PUBLIC_KEY=<printed public key>` and
-   `export COMMANDEM_APPCAST_URL=https://<your site>/<path>/appcast.xml`. The
-   appcast and the zips live under that same directory (the download URL
-   prefix defaults to the feed's directory). No default exists in the repo.
+   `export COMMANDEM_APPCAST_URL=https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`
+   (the feed Commandem ships; `scripts/beta-package.sh` defaults to it, while
+   `make package` and `make appcast` still need the variable set). Upload the
+   zip and `appcast.xml` as assets of the GitHub release; set
+   `--download-url-prefix` to the release's asset URL for `make appcast`.
 3. `./menubar/build.sh release`, `make package`, then, with approval,
    `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`.
 4. Copy the notarised zip into `menubar/.build/appcast/` (keep earlier
@@ -380,7 +402,7 @@ Commandem and beacon both follow [Conventional Commits 1.0](https://www.conventi
 | `install`| install path, distribution, packaging |
 | `claude` | Claude Code integration, CLAUDE.md, claude session handling |
 
-Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump version`).
+Omit the scope for cross-cutting commits (`docs: add `ROADMAP` (internal, not in this repo), `chore: bump version`).
 
 **Body:** wrap paragraphs at ~72 chars. Explain *why*, not *what* — the diff shows what.
 
@@ -651,3 +673,32 @@ preflight of the touched test classes and one clean full pass on the final
 tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
 `COMMANDEM_FULL_SWIFT_TEST=1` forces the complete mandatory batch. The hook prints
 `swift-test-focused: mode=compile-only|focused|full` on every run.
+
+### Update-path test (local, before anything is published)
+
+`make update-path-test` (`scripts/update-path-test.sh`; `UPDATE_PATH_ARGS="--app PATH"`
+to point at a built app, default `menubar/.build/Commandem.app`) proves the
+chain with no network beyond 127.0.0.1: it packages the app twice (ad hoc,
+build numbers 1000001 and 1000002, the committed public key), runs
+`scripts/make-appcast.sh` for B (signed by the Keychain `commandem` key; a
+Keychain dialog may appear), serves it on a random loopback port, installs A in
+a work directory, and lets it auto-update (Sparkle downloads, verifies the
+EdDSA signature, installs when A quits). PASS means the installed build number
+became 1000002. The negative control re-signs the same archive with a
+throwaway key FILE (never the Keychain) and edits only the appcast signature;
+PASS means the build stayed at 1000001 after the archive was fetched.
+
+- Isolation: test bundle id `com.scarcrux.commandem.updatetest` (its own
+  defaults domain, deleted at exit), private `HOME` and `COMMANDEM_SUPPORT_DIR`,
+  never `/Applications`, never the owner's running app. Sparkle relaunches B
+  through LaunchServices (no private env), so the script kills it at once.
+- Feed: the app accepts only an https `SUFeedURL` in Info.plist and a
+  self-signed https cert cannot be trusted without editing the login
+  keychain's trust settings. The plist keeps an https placeholder; the test
+  domain's `SUFeedURL` default (which Sparkle prefers) points at
+  `http://127.0.0.1:PORT` (ATS exempts IP literals). Not covered: https
+  transport, the real host, notarization/Gatekeeper on the downloaded archive,
+  and clicking the menu item (the test uses automatic mode, which is the same
+  updater and verification path).
+- Evidence 2026-11-18: positive PASS (1000001 to 1000002), negative PASS with
+  the bad archive downloaded and not installed.

@@ -29,7 +29,7 @@ enum ChatHistoryRows {
         default: throw Invalid.event
         }
         var message = CommandemChat.ChatMessage(role: role, text: row.text ?? "",
-            timestamp: parseEventTS(row.ts), historical: true)
+            timestamp: parseHistoricalTS(row.ts), historical: true)
         if let id { message.id = id }
         message.sourceID = row.sourceID
         message.recordRevision = row.recordRevision

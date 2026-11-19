@@ -29,7 +29,7 @@ import SwiftUI
 /// single source of truth for a destination's identity, reused by the
 /// test suite.
 enum CoreStageDestination: String, CaseIterable, Identifiable {
-    case plan, monitor, week
+    case plan, bridge, review, monitor, week
 
     var id: String { rawValue }
 
@@ -38,6 +38,8 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
     var command: String {
         switch self {
         case .plan: "roadmapBoard"
+        case .bridge: "bridge"
+        case .review: "review"
         case .monitor: "monitor"
         case .week: "week"
         }
@@ -48,6 +50,8 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
         // Reuses the exact glyph already used for "Plan" in the overflow
         // menu (CommandemWindow.swift:3040) -- no new icon vocabulary.
         case .plan: "rectangle.3.group"
+        case .bridge: ProductWorkspace.bridge.systemImage
+        case .review: ProductWorkspace.review.systemImage
         // ProductWorkspace.monitor.systemImage (ProductLanguage.swift) --
         // the canonical Monitor icon already.
         case .monitor: "antenna.radiowaves.left.and.right"
@@ -63,6 +67,8 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
     var help: String {
         switch self {
         case .plan: "Plan: all projects. The cross-project roadmap (table, kanban, timeline)"
+        case .bridge: "Bridge: what is waiting, broken, running and queued"
+        case .review: "Review: finished work to merge, reject or debrief"
         case .monitor: "All signals: all projects. Health, activity, and recovery across every project"
         case .week: "Week: your weekly review"
         }

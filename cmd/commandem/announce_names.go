@@ -25,6 +25,7 @@ func withAnnounceNames(parent *cobra.Command) *cobra.Command {
 	names.AddCommand(
 		leafCobra("ensure <project> <agent> <preference-key>", "Assign a permanent name to an observed durable tab; preserve existing names.", flags, cmdAnnounceNameEnsure),
 		leafCobra("rename <old> <new>", "Rename a tab while retaining old aliases and queued-note routing.", flags, cmdAnnounceNameRename),
+		leafCobra("switch <project> <preference-key> <agent>", "After a tab's agent changes, rename a provider-named @name to the new provider and tell the project's live lanes.", switchFlags, cmdAnnounceNameSwitch),
 		leafCobra("set <name> <provider@UUID>", "Bind a new name to one unique observed ledger tab; never silently rebind an existing name.", flags, cmdAnnounceNameSet),
 		leafCobra("ls", "Inspect permanent tab names, including offline tabs; read-only and not a liveness check.", flags, cmdAnnounceNameList),
 	)

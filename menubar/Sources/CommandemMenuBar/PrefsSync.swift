@@ -434,7 +434,7 @@ extension PrefsSync {
         }
         if agentChanged {
             let wanted = configured(next.agent)
-            let admitted = ChatAgentPrefs.builtIn + AgentModelPreferences.apiAgentIDs(
+            let admitted = ChatAgentPrefs.builtIn + ACPPresetAgents.ids + AgentModelPreferences.apiAgentIDs(
                 raw: defaults.string(forKey: AgentModelPreferences.key) ?? "")
             // Terminal-only/unknown provider choices do not acquire invented
             // app routing. Existing launch adoption also ignores unsupported IDs.
@@ -443,7 +443,7 @@ extension PrefsSync {
             }
         }
         if autonomyChanged {
-            _ = planString("commandem.chatAutonomy", configured(next.autonomy), fallback: "standard")
+            _ = planString(ChatAutonomyPrefs.key, configured(next.autonomy), fallback: ChatAutonomyPrefs.defaultTier)
         }
         if overrideChanged, defaults.bool(forKey: "commandem.chatAllowOverride") != (next.chatAllowOverride ?? false) {
             writes.append(Write(key: "commandem.chatAllowOverride", value: next.chatAllowOverride ?? false))

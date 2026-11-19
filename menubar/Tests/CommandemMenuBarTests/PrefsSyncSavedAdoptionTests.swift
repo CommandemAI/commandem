@@ -55,13 +55,13 @@ final class PrefsSyncSavedAdoptionTests: XCTestCase {
             let next: [String: Any] = ["default_mode": "plan", "focus_window": "1h30m",
                 "home_widgets": "fleet:true:wide", "agent_name": "Synthetic",
                 "agent": "codex", "snooze_duration": "2h", "directive_sync": "off",
-                "autonomy": "full", "chat_allow_override": true, "power_mode": true]
+                "autonomy": "guarded", "chat_allow_override": true, "power_mode": true]
             let receipt = try sync.adoptSavedSettingsJSON(json(next), previousJSON: json([:]), defaults: d)
             XCTAssertEqual(d.string(forKey: ChatModePrefs.defaultKey), "plan")
             XCTAssertEqual(d.string(forKey: AgentIdentityPrefs.key), "Synthetic")
             XCTAssertEqual(d.string(forKey: ChatAgentPrefs.defaultKey), "codex")
             XCTAssertEqual(d.string(forKey: HomeLayout.key), HomeLayout(encoded: "fleet:true:wide").normalized().encoded)
-            XCTAssertEqual(d.string(forKey: "commandem.chatAutonomy"), "full")
+            XCTAssertEqual(d.string(forKey: "commandem.chatAutonomy"), "guarded")
             XCTAssertTrue(d.bool(forKey: "commandem.chatAllowOverride"))
             XCTAssertEqual(PrefsSync.focusWindowSeconds, 5400)
             XCTAssertEqual(PrefsSync.snoozeDuration, "2h"); XCTAssertEqual(PrefsSync.directiveSyncMode, "off")
@@ -229,10 +229,10 @@ final class PrefsSyncSavedAdoptionTests: XCTestCase {
                     allowOverride: d.bool(forKey: "commandem.chatAllowOverride"))
             }
             let bypass = key("bypassPermissions"), plan = key("plan"), ordinary = key("default")
-            _ = try sync.adoptSavedSettingsJSON(json(["autonomy": "full"]), previousJSON: json([:]), defaults: d)
+            _ = try sync.adoptSavedSettingsJSON(json(["autonomy": "guarded"]), previousJSON: json([:]), defaults: d)
             XCTAssertNotEqual(key("bypassPermissions"), bypass); XCTAssertEqual(key("plan"), plan)
             XCTAssertEqual(key("default"), ordinary)
-            _ = try sync.adoptSavedSettingsJSON(json(["autonomy": "full", "chat_allow_override": true]), previousJSON: json(["autonomy": "full"]), defaults: d)
+            _ = try sync.adoptSavedSettingsJSON(json(["autonomy": "guarded", "chat_allow_override": true]), previousJSON: json(["autonomy": "guarded"]), defaults: d)
             XCTAssertNotEqual(key("default"), ordinary); XCTAssertEqual(key("plan"), plan)
             // Value-level equality only: no pane/provider/session is mounted.
         }
@@ -298,4 +298,22 @@ final class PrefsSyncSavedAdoptionTests: XCTestCase {
         }
     }
 
+
+    /// A saved `autonomy = "standard"` with nothing stored must actually be stored: an unset value
+    /// launches as guarded, so treating "standard" as the unset fallback left the chat running a
+    /// different posture than the file the owner saved.
+    func testSavedStandardAutonomyIsWrittenWhenNothingIsStored() throws {
+        try withDefaults { d in
+            XCTAssertNil(d.string(forKey: "commandem.chatAutonomy"))
+            _ = try PrefsSync().adoptSavedSettingsJSON(json(["autonomy": "standard"]), previousJSON: json([:]), defaults: d)
+            XCTAssertEqual(d.string(forKey: "commandem.chatAutonomy"), "standard")
+        }
+    }
+
+    func testSavedGuardedAutonomyIsWrittenOverTheFullDefault() throws {
+        try withDefaults { d in
+            _ = try PrefsSync().adoptSavedSettingsJSON(json(["autonomy": "guarded"]), previousJSON: json([:]), defaults: d)
+            XCTAssertEqual(ChatAutonomyPrefs.effective(d), "guarded")
+        }
+    }
 }

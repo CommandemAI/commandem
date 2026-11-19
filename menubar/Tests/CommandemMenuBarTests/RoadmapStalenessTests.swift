@@ -16,25 +16,25 @@ import XCTest
 final class RoadmapStalenessTests: XCTestCase {
 
     /// The companion keeps one view identity while selection changes. A late
-    /// Textem subprocess result must therefore be rejected after Scrubem is
+    /// Textem subprocess result must therefore be rejected after Sampletool is
     /// activated, even if the subprocess itself ignored task cancellation.
     func testProjectSwitchRejectsPreviousProjectsResult() {
         var fence = RoadmapLoadFence()
         let textem = fence.activate("Textem")
-        let scrubem = fence.activate("Scrubem")
+        let sampletool = fence.activate("Sampletool")
 
         XCTAssertFalse(fence.accepts(textem),
                        "a previous project's roadmap must never enter the active view")
-        XCTAssertTrue(fence.accepts(scrubem))
+        XCTAssertTrue(fence.accepts(sampletool))
         XCTAssertNil(fence.request(for: "Textem"),
                      "late mutation work from the old view must not start another load")
     }
 
     func testNewerReloadAndCancellationInvalidateOlderResults() {
         var fence = RoadmapLoadFence()
-        _ = fence.activate("Scrubem")
-        let first = fence.request(for: "Scrubem")!
-        let second = fence.request(for: "Scrubem")!
+        _ = fence.activate("Sampletool")
+        let first = fence.request(for: "Sampletool")!
+        let second = fence.request(for: "Sampletool")!
 
         XCTAssertFalse(fence.accepts(first), "the latest reload owns the visible state")
         XCTAssertTrue(fence.accepts(second))
@@ -85,25 +85,25 @@ final class RoadmapStalenessTests: XCTestCase {
     }
 
     /// Field reproduction, 2026-09-27: after Pathem had populated the global
-    /// campaigns memo, a freshly mounted Claimem roadmap reached the same local
-    /// generation. Its missions were Claimem's, but its campaign document was
+    /// campaigns memo, a freshly mounted Sampleform roadmap reached the same local
+    /// generation. Its missions were Sampleform's, but its campaign document was
     /// the cached Pathem document. Equal generations in different views are
     /// normal, so project identity belongs in the memo site.
     func testEqualGenerationsDoNotShareDocumentsAcrossProjects() {
         DocMemo.resetForTesting()
         let key = RoadmapView.genKey(2, 1, 0)
         let pathem = RoadmapView.memoSite(project: "Pathem", document: "campaigns")
-        let claimem = RoadmapView.memoSite(project: "Claimem", document: "campaigns")
+        let sampleform = RoadmapView.memoSite(project: "Sampleform", document: "campaigns")
 
         _ = DocMemo.doc(pathem, key: key) {
             NSAttributedString(string: "A power-user Finder replacement")
         }
-        let visible = DocMemo.doc(claimem, key: key) {
+        let visible = DocMemo.doc(sampleform, key: key) {
             NSAttributedString(string: "Every eligible payout captured, hands-off")
         }
 
-        XCTAssertNotEqual(pathem, claimem)
+        XCTAssertNotEqual(pathem, sampleform)
         XCTAssertEqual(visible.string, "Every eligible payout captured, hands-off",
-                       "Claimem must not render Pathem's equal-generation campaign document")
+                       "Sampleform must not render Pathem's equal-generation campaign document")
     }
 }

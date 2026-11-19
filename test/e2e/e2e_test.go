@@ -1514,13 +1514,15 @@ func TestRegistryCLIContract(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 
-	// Client verbs refuse cleanly with no registry configured.
-	if _, stderr, code := c.run("recipe", "search", "anything"); code != 2 ||
-		!strings.Contains(stderr, "no registry set") {
-		t.Errorf("recipe search w/o registry: code=%d stderr=%q", code, stderr)
+	// With no registry configured the client verbs use the official
+	// marketplace (unit-tested in cmd/commandem); e2e stays offline, so point
+	// them at a closed port and require a clean, non-zero refusal.
+	if out, stderr, code := c.run("recipe", "search", "anything", "--registry", "http://127.0.0.1:1"); code == 0 ||
+		out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+		t.Errorf("recipe search, unreachable registry: code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
-	if _, _, code := c.run("recipe", "install", "foo"); code != 2 {
-		t.Errorf("recipe install w/o registry exit = %d, want 2", code)
+	if _, _, code := c.run("recipe", "install", "foo", "--registry", "http://127.0.0.1:1"); code == 0 {
+		t.Errorf("recipe install, unreachable registry exit = 0, want non-zero")
 	}
 
 	// registry needs a subcommand; moderation needs a token file.
@@ -1599,8 +1601,10 @@ echo "hello from plugin"
 	}
 
 	// Hidden from search until moderated.
-	if out, _, _ := c.run("plugins", "search", "--registry", reg); !strings.Contains(out, "No published plugins") {
-		t.Errorf("unmoderated plugin leaked into search:\n%s", out)
+	// The featured official entry (watermark-remover) is always listed; the
+	// unmoderated registry plugin must not be.
+	if out, _, _ := c.run("plugins", "search", "--registry", reg); strings.Contains(out, "hello") || !strings.Contains(out, "watermark-remover") {
+		t.Errorf("search must show the official entry and hide the unmoderated plugin:\n%s", out)
 	}
 	// Install of an unapproved plugin fails.
 	if _, _, code := c.run("plugins", "install", "hello", "--yes", "--registry", reg); code == 0 {
@@ -3200,6 +3204,47 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 	}
 }
 
+// `skills install <dir>` (user level) previews, refuses without a TTY or
+// --yes, and backs up a differing install instead of silently replacing it.
+func TestSkillsInstallUserLevelConfirmAndBackup(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	src := filepath.Join(t.TempDir(), "guarded")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv1\n")
+	dest := filepath.Join(c.home, ".claude", "skills", "guarded")
+	out, errOut, code := c.run("skills", "install", src)
+	if code == 0 || !strings.HasPrefix(errOut, "commandem: ") || !strings.Contains(errOut, "--yes") {
+		t.Fatalf("no-TTY install not refused (code %d): %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "SKILL.md") || !strings.Contains(out, dest) {
+		t.Errorf("preview missing files/target:\n%s", out)
+	}
+	if _, err := os.Stat(dest); err == nil {
+		t.Fatal("skill written without confirmation")
+	}
+	if _, errOut, code = c.run("skills", "install", src, "--yes"); code != 0 {
+		t.Fatalf("--yes install failed: %s", errOut)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv2\n")
+	out, errOut, code = c.run("skills", "install", src, "--yes")
+	if code != 0 || !strings.Contains(out, "REPLACED") || !strings.Contains(out, "Backed up") {
+		t.Fatalf("overwrite not disclosed (code %d): %s%s", code, out, errOut)
+	}
+	baks, _ := filepath.Glob(supportPath(c.home, "skill-backups", "guarded.bak-*"))
+	if len(baks) != 1 || !strings.Contains(out, baks[0]) {
+		t.Fatalf("want one printed backup outside the skills dir, got %v\n%s", baks, out)
+	}
+	if stray, _ := filepath.Glob(dest + ".bak-*"); len(stray) != 0 {
+		t.Fatalf("backup left beside the skill: %v", stray)
+	}
+	if b, _ := os.ReadFile(filepath.Join(baks[0], "SKILL.md")); !strings.Contains(string(b), "v1") {
+		t.Errorf("backup lacks old content: %q", b)
+	}
+}
+
 // TestSkillsNewScaffoldsSkillPackage drives the AUTHOR rung of the skills
 // pillar end to end through the real binary: dry-run previews without
 // writing, --apply writes a SKILL.md + eval.toml that `commandem skills`
@@ -3458,5 +3503,79 @@ func TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration(t *testing.T) {
 	}
 	if _, err := os.Stat(supportPath(c.home)); err == nil {
 		t.Fatal("recovery-inbox dispatch must never trigger the legacy migration")
+	}
+}
+
+// healthPolicyResult returns the policy_readable result for one project from
+// `health --json`, plus the exit code.
+func healthPolicyResult(t *testing.T, c *cli, project string) (map[string]any, int) {
+	t.Helper()
+	// --check scopes the display, so the exit code reflects this check alone
+	// (a bare fixture fails other hygiene checks and always exits 1).
+	out, _, code := c.run("health", project, "--check", "policy_readable", "--json")
+	var v struct {
+		Health []struct {
+			Checks []map[string]any `json:"checks"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("health --json not valid JSON: %v\n%s", err, out)
+	}
+	for _, hp := range v.Health {
+		for _, ch := range hp.Checks {
+			if ch["name"] == "policy_readable" {
+				return ch, code
+			}
+		}
+	}
+	t.Fatalf("no policy_readable check in health output:\n%s", out)
+	return nil, code
+}
+
+func healthFleetPolicyResult(t *testing.T, c *cli) map[string]any {
+	t.Helper()
+	out, _, _ := c.run("health", "alpha", "--check", "policy_readable", "--json")
+	var v struct {
+		Fleet []map[string]any `json:"fleet"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("health --json not valid JSON: %v\n%s", err, out)
+	}
+	if len(v.Fleet) != 1 {
+		t.Fatalf("want exactly one fleet item, got %d:\n%s", len(v.Fleet), out)
+	}
+	return v.Fleet[0]
+}
+
+func TestHealthPolicyReadable(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	if ch, code := healthPolicyResult(t, c, "alpha"); ch["status"] != "pass" || code != 0 {
+		t.Fatalf("readable policy must pass with exit 0: exit %d, %v", code, ch)
+	}
+	// An owner policy file that exists but does not parse is ONE fleet item
+	// (naming the file and the repair), not a failure of every project; health
+	// exits non-zero because dispatch is refused until it is repaired.
+	writeF(t, supportPath(c.home, "policy.toml"), "not = = toml\n")
+	ch, code := healthPolicyResult(t, c, "alpha")
+	if ch["status"] != "pass" {
+		t.Fatalf("a bad owner policy must not fail the project check: %v", ch)
+	}
+	fleet := healthFleetPolicyResult(t, c)
+	if fleet["status"] != "fail" || code != 1 || !strings.Contains(fmt.Sprint(fleet["message"]), "policy.toml") {
+		t.Fatalf("malformed owner policy: exit %d, fleet %v", code, fleet)
+	}
+	// Moving it aside restores the shipped default and a pass.
+	if err := os.Remove(supportPath(c.home, "policy.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if ch, _ := healthPolicyResult(t, c, "alpha"); ch["status"] != "pass" {
+		t.Fatalf("missing owner policy is the default and must pass: %v", ch)
+	}
+	// A malformed project manifest is flagged too.
+	writeF(t, filepath.Join(dir, "commandem.toml"), "name = \n[[")
+	if ch, _ := healthPolicyResult(t, c, "alpha"); ch["status"] != "fail" || !strings.Contains(fmt.Sprint(ch["message"]), "commandem.toml") {
+		t.Fatalf("malformed project manifest: %v", ch)
 	}
 }

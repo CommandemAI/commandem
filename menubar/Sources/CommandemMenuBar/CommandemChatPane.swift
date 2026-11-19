@@ -286,7 +286,8 @@ struct ChatPaneView: View {
     // --disallowedTools/--settings, so it's part of the session identity in
     // bypassPermissions mode (chatKey): changing it re-wraps EVERY live Full-
     // auto conversation (restart + resume), not just new ones.
-    @AppStorage("commandem.chatAutonomy") var chatAutonomy = "standard"
+    // Unset reads as guarded, like the launch path; the per-agent tier joins the identity below.
+    @AppStorage(ChatAutonomyPrefs.key) var chatAutonomy = ChatAutonomyPrefs.defaultTier
     // The arm toggles are ALSO baked into the spawned claude's --disallowedTools/
     // --settings, so they belong in the session identity (chatKey) just like
     // autonomy: flipping either in Settings restarts+resumes the live session so
@@ -618,8 +619,10 @@ struct ChatPaneView: View {
         // agent match another tab's (two fresh tabs), so its namespace joins
         // the identity. Pane keys add nothing: their identities, and every
         // running chat's controlKey, stay byte-identical.
+        _ = chatAutonomy // keep observing the shared tier; the identity uses this agent's effective tier
         return CommandemChat.paneControlKey(project: project, resume: effectiveResume,
-            mode: mode, agent: chatAgent, autonomy: chatAutonomy,
+            mode: mode, agent: chatAgent,
+            autonomy: ChatAutonomyPrefs.effective(agent: chatAgent, defaults: TestPrefsOverride.defaults),
             allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
             workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
             namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)
@@ -1086,7 +1089,8 @@ struct ChatPaneView: View {
                                 tokensReported: chat.tokenUsageReported,
                                 account: agentAccount, model: model)
         } else {
-            Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
+            Text(ChatHeaderTelemetry.otherAgentTokenLine(agent: chatAgent, input: chat.promptTokens,
+                                                         output: chat.outputTokens, reported: chat.tokenUsageReported))
                 .font(.caption2).foregroundStyle(.secondary)
                 .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
         }
@@ -1155,10 +1159,57 @@ struct ChatPaneView: View {
         return headline + (prefix.count > 160 ? "…" : "")
     }
 
+    /// "Blank tab after relaunch": a tab selected after launch that has a recorded
+    /// session but nothing loaded (launch restore covers only the selected tab and
+    /// a few more, and a start that returns early leaves it empty) shows its first
+    /// history page. Passive and asynchronous: nothing here blocks the render path,
+    /// connects a provider or resumes a turn.
+    private func loadHistoryForSelectionIfNeeded() {
+        let key = chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey
+        let project = project, agent = chatAgent
+        // In-memory gate: a tab that shows rows costs nothing, and the recorded session
+        // preference is read at most once per chat, never per appear.
+        let out = chat.selectionHistoryGate.evaluate(
+            hasMessages: chat.hasMessages, hasSavedHistory: chat.savedHistory != nil,
+            observedTurn: chat.busy || chat.turnStartedAt != nil,
+            readRecorded: { ChatLiveSessionPrefs.id(for: project, agent: agent, preferenceKey: key) })
+        if out.shouldTrace {
+            // Off the render path: the trace is a file append.
+            let line = "HISTORY-SELECTION-LOAD decision=\(out.decision.action == .none ? "skipped" : "fired") reason=\(out.decision.reason) provider=\(agent) started=\(chat.everStarted) running=\(chat.isRunning)"
+            Task.detached(priority: .utility) { ChatTrace.note(line) }
+        }
+        guard case .load = out.decision.action, let path = model.commandemPath else { return }
+        let chat = chat, namespace = chatNamespace
+        Task { @MainActor in
+            guard let executable = ChatHistoryExecutableIdentity.inspect(path),
+                  let candidate = ChatStartupHistory.candidate(forNamespace: namespace) else {
+                Task.detached(priority: .utility) { ChatTrace.note("HISTORY-SELECTION-LOAD decision=skipped reason=candidate_unavailable") }
+                return
+            }
+            await chat.restoreStartupHistory(candidate, executable: executable, afterStart: true) { !Task.isCancelled }
+        }
+    }
+
     private var noticeSetupIsEligible: Bool {
+        // A tab that is reconnecting after a relaunch shows "Reconnecting" instead
+        // of the setup card (ChatBlankState.resolve: reconnecting wins).
+        ChatSetupCardEligibility.showsCard(reconnecting: chat.relaunchReconnectingSince != nil,
+                                           eligible: setupCardEligibleIgnoringReconnect)
+    }
+
+    /// Release-compiler workaround: both the enum-compare form and a closure form
+    /// of this check crashed the Swift 6.4.2 release optimizer (SIL SimplifyCFG,
+    /// signal 5) in ChatPaneView. The check is a few comparisons plus one
+    /// preferences read, so it is left unoptimized; debug and release behave the same.
+    @_optimize(none)
+    private func setupCardEligibleIgnoringReconnect() -> Bool {
+        guard !chat.hasMessages, !chat.loading, !chat.busy else { return false }
         let expected = agentSetupContext
-        return !chat.hasMessages && !chat.loading && !chat.busy
-            && dismissedAgentSetup != expected.invitation
+        return ChatSetupCardEligibility.isEligible(
+            project: project, agent: chatAgent,
+            preferenceKey: chat.registryPreferenceKey.isEmpty ? nil : chat.registryPreferenceKey,
+            hasMessages: false, loading: false, busy: false,
+            dismissed: dismissedAgentSetup == expected.invitation)
     }
 
     /// Length-delimited in-memory identity, never raw notice text or a hash.
@@ -1276,8 +1327,10 @@ struct ChatPaneView: View {
                     hasAvailableDetailAction: true)
             case .error:
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
-                item = .init(id: id, kind: capacity ? .modelCapacity : .chatError,
-                    title: capacity ? "Model temporarily at capacity" : "Chat needs your attention",
+                let limited = chat.modelLimit
+                item = .init(id: id, kind: capacity || limited != nil ? .modelCapacity : .chatError,
+                    title: limited.map { $0.requested != nil ? "\($0.model) is not available" : ($0.named ? "\($0.model) could not answer" : "\($0.model) limit reached") }
+                        ?? (capacity ? "Model temporarily at capacity" : "Chat needs your attention"),
                     primaryActionTitle: "Review", hasDetails: true,
                     hasAvailableDetailAction: true)
             case .generic:
@@ -1401,7 +1454,19 @@ struct ChatPaneView: View {
                 onDiscard: { guard canAct() else { return }; chat.discardRestoredUnsent() })
         }
 
-        if source == .interrupted, chat.interruptedNotice {
+        if source == .interrupted, chat.interruptedNotice, let relaunch = chat.relaunchResume {
+            ChatRelaunchResumeBanner(
+                state: relaunch,
+                onUndo: { guard canAct() else { return }; chat.undoRelaunchResume() },
+                onContinue: {
+                    guard canAct() else { return }
+                    chat.relaunchResume = nil
+                    chat.continueFromInterruption()
+                },
+                onDismiss: { guard canAct() else { return }; chat.relaunchResume = nil; chat.dismissInterruptedNotice() },
+                onReopen: chat.relaunchReopenAction.map { reopen in { guard canAct() else { return }; reopen() } },
+                onVisible: { LiveChatRelaunchRecovery.active?.promote(namespace: chat.registryPreferenceKey) })
+        } else if source == .interrupted, chat.interruptedNotice {
             ChatInterruptedBanner(
                 onContinue: { guard canAct() else { return }; chat.continueFromInterruption() },
                 onDismiss: { guard canAct() else { return }; chat.dismissInterruptedNotice() })
@@ -1489,7 +1554,13 @@ struct ChatPaneView: View {
         }
 
         if source == .error, chat.reconnectStatus == nil, chat.quotaHold == nil, let err = chat.lastError {
-            if ChatCapacityError.isModelCapacity(err) {
+            if let limit = chat.modelLimit {
+                ChatModelLimitBanner(
+                    limit: limit, agent: chatAgent,
+                    onRetry: { guard canAct() else { return }; retryAfterModelLimit(on: $0) },
+                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) })
+                    .equatable()
+            } else if ChatCapacityError.isModelCapacity(err) {
                 ChatModelCapacityBanner(
                     detail: err,
                     alternatives: models.filter { $0 != chatModel },
@@ -1598,6 +1669,7 @@ struct ChatPaneView: View {
                 .id(noticeOwner)
 
             HStack {
+                ChatProbeStrip(chat: chat)
                 Spacer()
                 chatHeaderOverflowMenu
             }.padding(.horizontal, Space.md).padding(.vertical, 3)
@@ -1934,10 +2006,19 @@ struct ChatPaneView: View {
         .onPasteCommand(of: [UTType.image, UTType.fileURL]) { _ in
             _ = addClipboardImages()
         }
+        .onAppear {
+            // A tab selected after launch that stayed blank (the .task below runs only
+            // when chatKey changes, so a re-selection would otherwise do nothing).
+            loadHistoryForSelectionIfNeeded()
+        }
         .task(id: chatKey) {
             // Demo providers are disabled. Do not retire a loaded fictional
             // transcript before the lower-level explicit-start gate refuses.
             guard !SeededDemoWorkspace.active else { return }
+            loadHistoryForSelectionIfNeeded()
+            // Selecting a pane that still shows a turn in progress: if the provider's transcript already ended it,
+            // recover now (read-only; nothing is resent).
+            if chat.busy { Task { await chat.checkStuckTurn(trigger: "select") } }
             // Reattach, don't restart: the chat is owned by
             // ChatRegistry and survives tab AND project switches. If
             // it's already the same conversation running, leave it
@@ -2003,6 +2084,11 @@ struct ChatPaneView: View {
                            ? pendingAgentHandoff?.sourceAgent : nil)
             if model.commandemPath != nil, pendingAgentHandoff?.targetAgent == chatAgent {
                 pendingAgentHandoff = nil
+            }
+            if model.commandemPath != nil {
+                ProfileDefaultAccountSwitch.persistStartedAccount(
+                    agentAccount, agent: chatAgent, project: project,
+                    preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
             }
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
@@ -2105,7 +2191,7 @@ struct ChatPaneView: View {
             // fails, and accounts(for:) returns just the [default] placeholder.
             // Every relaunch silently reset a project's saved account
             // (owner report 2026-09-26: Commandem's Codex account read
-            // reg-at-scarcrux-com earlier, then default). The saved choice is
+            // acct-b earlier, then default). The saved choice is
             // the owner's; a missing profile is shown, never written over.
             if AgentAccountProfiles.isLoaded(chatAgent),
                !agentAccounts.contains(where: { $0.name == agentAccount }) {
@@ -2181,9 +2267,18 @@ struct ChatPaneView: View {
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .environment(\.transcriptLook, transcriptLook)
         .environment(\.transcriptPalette, transcriptPalette)
+        .environment(\.transcriptMediaRoot, TranscriptMedia.root(model: model, project: project))
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }
+        .onChange(of: chat.modelFallbackApplied) { applied in
+            // The chat already restarted itself on this model after a
+            // per-model limit. Settle the watch first so the picker change
+            // below is not read as a fresh owner switch (a second restart).
+            guard let applied, applied.model != chatModel else { return }
+            settledModelWatch = (project, chatAgent, applied.model, chatEffort)
+            chatModel = applied.model
+        }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,
                                        agent: chatAgent)) { next in
@@ -2285,7 +2380,10 @@ struct ChatPaneView: View {
             consumePendingDraft()
             if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             agentAccount = AgentAccountPrefs.supports(chatAgent)
-                ? ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(
+                    agent: chatAgent, for: project, preferenceKey: key,
+                    startedOn: ProfileDefaultAccountSwitch.startedAccount(
+                        agent: chatAgent, project: project, preferenceKey: key)) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             // Seed the model-switch settle-guard so the pane's first-ever
             // genuine model/effort change (with no prior agent switch to
@@ -2343,7 +2441,10 @@ struct ChatPaneView: View {
             loadedDraftKey = key
             consumePendingDraft()
             let switchedAccount = AgentAccountPrefs.supports(newAgent)
-                ? ProfileDefaultAccountSwitch.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(
+                    agent: newAgent, for: newProject, preferenceKey: key,
+                    startedOn: ProfileDefaultAccountSwitch.startedAccount(
+                        agent: newAgent, project: newProject, preferenceKey: key)) : "default"
             if switchedAccount != agentAccount { accountMovedBySwitch = true }
             agentAccount = switchedAccount
             // Read side of the account trace (writes trace in AgentAccountPrefs):
@@ -2789,6 +2890,12 @@ struct ConfirmCard: View {
         if scope.isEmpty { once() } else { remember?(scope) }
     }
 
+    /// The proxy refuses durable saves for restricted commands. Keep
+    /// the existing one-time and conversation choices visible.
+    static func offersStandingScopes(floor: Bool, elevated: Bool) -> Bool {
+        !floor && !elevated
+    }
+
     private var accent: Color { pc.elevated ? .red : .orange }
     private var title: String {
         pc.elevated
@@ -2817,8 +2924,10 @@ struct ConfirmCard: View {
             Picker("Permission duration", selection: $permissionScope) {
                 Text("Once").tag("")
                 Text("Conversation").tag("session")
-                Text("Project").tag("project")
-                Text("All projects").tag("global")
+                if Self.offersStandingScopes(floor: pc.floor, elevated: pc.elevated) {
+                    Text("Project").tag("project")
+                    Text("All projects").tag("global")
+                }
             }
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .accessibilityLabel("Permission duration and scope")

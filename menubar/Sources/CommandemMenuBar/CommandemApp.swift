@@ -45,9 +45,18 @@ enum InstanceGuard {
         // own window). SNAPSHOT renders off-screen; LIVE_SNAPSHOT drives the real
         // on-screen window (LiveSnapshot.swift). Neither acquires the lock, so the
         // primary's lock is undisturbed.
-        guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("SOAK") == nil else { return }
+        // The your-day suite runs the app beside the owner's and in a PRIVATE support dir (the lock lives there,
+        // so it cannot collide), and its restart flow needs the app to act as the primary: only the primary
+        // reconciles a crashed predecessor's chat processes, which is exactly what F3 exercises.
+        #if DEBUG
+        let yourDay = YourDayHook.enabled
+        #else
+        let yourDay = false
+        #endif
+        guard yourDay
+                || (ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("SOAK") == nil) else { return }
         // Bulletproof singleton via an exclusive advisory file lock. Every prior
         // approach was fragile at init(): NSWorkspace.runningApplications didn't
         // list the primary; `pgrep -f` matched shells mentioning the path; even
@@ -139,6 +148,12 @@ private struct LaunchWindowOpener: View {
                     if ApprovalNotificationRoute.contains(
                         Data(result.output.utf8), reference: id, project: project) {
                         model.pendingWindowCommand = "approvals"
+                        // Then the exact chat: its card is pinned above the composer.
+                        ChatTabRouting.open(
+                            project: project,
+                            preferenceKey: ApprovalNotificationRoute.preferenceKey(
+                                Data(result.output.utf8), reference: id, project: project),
+                            model: model)
                     } else {
                         model.flash("That approval is no longer pending.")
                     }
@@ -912,7 +927,7 @@ struct CommandemApp: App {
                 // Shortcuts "Open project" intent -- all of which arrive via
                 // NSWorkspace.open, i.e. from OUTSIDE the scene). Without
                 // this, WindowGroup's default delivers each external event
-                // by instantiating a NEW window (mids-capstone demo take 6,
+                // by instantiating a NEW window (demo-capstone demo take 6,
                 // 2026-10-08: two windows confirmed via CGWindowList after one
                 // `open commandem://open/p1-demo`). Before native tab merging
                 // was disabled (Mission 708) each stray window silently became
@@ -1018,6 +1033,7 @@ struct CommandemApp: App {
                     // otherwise reports only AppKit frames, naming no pane and
                     // no mode (the 2026-08-21 04:04 report).
                     RenderWatch.installExceptionLogger()
+                    InputDiagnostics.shared.install()
                     RenderWatch.startDefaultsTrace()
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
@@ -1120,7 +1136,7 @@ struct CommandemApp: App {
                 NSApp.setActivationPolicy(.regular)
                 NSApp.unhide(nil)
             }
-        }, raise: { $0.makeKeyAndOrderFront(nil) }, open: {
+        }, raise: { DockReopen.bringForward($0) }, open: {
             openWindow(id: windowID)
         }, activate: { NSApp.activate(ignoringOtherApps: true) })
     }
@@ -1250,6 +1266,20 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://diagnostics/input-state -- appends one input-state record
+        // plus a window capture; works with no menus (Mission 1150).
+        if WindowDiagnosticRoute.isInputState(url) {
+            InputDiagnostics.shared.record(reason: "manual", capture: true)
+            model.flash("Input state recorded: diagnostics/input-state.log")
+            return
+        }
+        // commandem://install?kind=...&slug=... -- opens Discover's review pane.
+        // Never installs; the owner's click on the pane does.
+        if InstallLinkRouter.isInstallURL(url) {
+            InstallLinkRouter.route(url, model: model)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
         // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
@@ -1320,6 +1350,11 @@ struct CommandemApp: App {
 }
 
 enum WindowDiagnosticRoute {
+    static func isInputState(_ url: URL) -> Bool {
+        url.scheme == "commandem"
+            && url.host == "diagnostics"
+            && url.pathComponents.dropFirst().first == "input-state"
+    }
     static func isCapture(_ url: URL) -> Bool {
         url.scheme == "commandem"
             && url.host == "diagnostics"
@@ -1328,6 +1363,14 @@ enum WindowDiagnosticRoute {
 }
 
 enum ApprovalNotificationRoute {
+    /// The chat tab a pending approval names, from the rechecked approvals JSON.
+    static func preferenceKey(_ data: Data, reference: String, project: String) -> String? {
+        guard let approvals = try? JSONDecoder().decode([ApprovalItem].self, from: data) else { return nil }
+        return approvals.first {
+            $0.id == reference && (project.isEmpty || $0.project == project)
+        }?.preference_key
+    }
+
     static func contains(_ data: Data, reference: String, project: String) -> Bool {
         guard !reference.isEmpty,
               let approvals = try? JSONDecoder().decode([ApprovalItem].self, from: data) else {
@@ -1563,7 +1606,7 @@ struct MenuContent: View {
         if model.updateAvailable {
             Divider()
             Button {
-                AppUpdateWatch.relaunch()
+                AppUpdateWatch.relaunch(requester: .button)
             } label: {
                 Label(RelaunchProgress.shared.inProgress
                           ? RelaunchProgress.buttonTitle(inProgress: true,
@@ -2358,16 +2401,15 @@ struct CommandemCommands: Commands {
         }
         CommandMenu("Agents") {
             Group {
-                Button("Agent Runs…") { run("agents") }
-                Button("Queue Runner…") { run("runner") }
-                Button("Agent Runs in " + ProductWorkspace.monitor.title + "…") { run("monitor:runs") }
+                Button(ProductWorkspace.bridge.title + "…") { run("bridge") }
+                Button(ProductWorkspace.review.title + "…") { run("review") }
+                Button("Runner Settings…") { run("runner") }
                 Button("Receipts…") { run("receipts") }
                 Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
             Divider()
             Button("Approvals") { run("approvals") }
             Button("Peer Reviews…") { run("reviews") }
-            Button("Branch Review…") { run("reviewMerge") }
         }
         CommandMenu("Configure") {
             Button(ConfigurationDestination.profiles.title + "…") {
@@ -2413,6 +2455,8 @@ struct CommandemCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts…") { run("shortcuts") }
             Button("Commandem Help…") { run("help") }
+            Divider()
+            CLIInstallMenuItems()
         }
     }
 

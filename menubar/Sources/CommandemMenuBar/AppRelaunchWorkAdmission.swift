@@ -9,6 +9,12 @@ import AppKit
     var pendingTimeout: TimeInterval = 120
     var isPresented: () -> Bool = { AppUpdateWatch.isRelaunchConfirmationPresented }
     var bringForward: () -> Void = { _ = AppUpdateWatch.bringRelaunchConfirmationForward() }
+    /// Checked before any chat is stopped; nil = the helper can run. Tests default to "can run".
+    var preflight: () -> RelaunchFailure? = { nil }
+    /// One plain notice with the reason and a Retry. Tests record instead of presenting.
+    var failed: (RelaunchFailure, _ chatsStopped: Bool, _ retry: @escaping @MainActor () -> Void) -> Void = { _, _, _ in }
+    /// Reopen the chats a relaunch stopped when its helper then failed. Tests record instead of restarting.
+    var restartChats: () -> Void = {}
 }
 
 /// Every managed user/script relaunch enters here before any chat is stopped.
@@ -91,16 +97,18 @@ import AppKit
             return
         }
         for chat in current { effects.log(RelaunchWorkGuard.logLine(chat: chat, descendants: counts)) }
-        let uncertain = Set(RelaunchWorkGuard.uncertain(chats: current, descendants: counts).map(\.id))
-        let needsDecision = Set(RelaunchWorkGuard.risks(chats: current, descendants: counts).map(\.id)).union(uncertain)
+        let groups = RelaunchWorkGuard.grouped(chats: current, descendants: counts)
+        let needsDecision = Set((groups.busy + groups.unknown).map(\.chat.id))
         guard needsDecision.contains(where: { !approved.contains($0) }) else {
             retire()
             proceed()
             return
         }
-        let stopping = current.filter { !$0.willDetach && ($0.live || $0.busy || needsDecision.contains($0.id)) }.map { chat in
-            var row = chat
-            row.workUncertain = uncertain.contains(chat.id)
+        // Busy and unchecked chats are listed; idle ones are summarized and restart where they left off.
+        let stopping = (groups.busy + groups.unknown + groups.idle).map { entry -> RelaunchGuardChat in
+            var row = entry.chat
+            row.disposition = entry.disposition
+            if case .unknown = entry.disposition { row.workUncertain = true }
             return row
         }
         effects.confirm(stopping) { accepted in

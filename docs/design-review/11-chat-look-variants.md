@@ -2,7 +2,7 @@
 
 Paths are under `menubar/Sources/CommandemMenuBar/` on main at f30ffea7f. Nothing here was built or rendered.
 Grades: PROVEN = read in code, a capture or stored defaults; INFERRED = follows from code, not rendered; UNKNOWN = not checked.
-Contrast uses WCAG 2.x relative luminance with Apple's published system colours, label alphas (0.85 / 0.55 / 0.25 dark;
+Contrast uses WCAG 2.x relative luminance with Apple's published system colors, label alphas (0.85 / 0.55 / 0.25 dark;
 0.85 / 0.50 / 0.26 light) and an ASSUMED pane background of #232428 dark (eyeballed from the capture) and #FFFFFF light.
 Re-measure against real pixels before quoting any ratio.
 
@@ -11,7 +11,7 @@ Re-measure against real pixels before quoting any ratio.
 ### 1a. The reviewed captures show the owner's Custom look, not a default (PROVEN)
 `defaults read CommandemMenuBar` on this machine holds `chatBubbleColor=Green`, `chatFontDesign=Monospaced`,
 `chatBubbleRadius=0`, `longUserBubbleStyle=document`, `chatFontSize=100`. Code defaults are Blue / System / 14 / block
-(ChatStylePreset.swift:27-38; ChatPrefs.swift:255, 323-326). That set matches no preset (`vsCode` is colour None,
+(ChatStylePreset.swift:27-38; ChatPrefs.swift:255, 323-326). That set matches no preset (`vsCode` is color None,
 ChatStylePreset.swift:61-65), so Settings shows "Custom". LiveSnapshot runs on real prefs, so every /tmp/persona-live chat
 frame inherits it. UNKNOWN: whether the owner chose these or a probe or test wrote them (a test once wrote real settings).
 Ask before treating monospace as a preference.
@@ -22,7 +22,7 @@ The newest 6 messages are SwiftUI `ChatMessageRow`s; only older ones are in the 
 
 | | SwiftUI tail (what was reviewed) | TextKit document |
 |---|---|---|
-| Agent bubble | grey 0.22 fill (ChatTranscriptViews.swift:684) | none, fill `.clear` (ChatTranscriptDoc.swift:725, 3327) |
+| Agent bubble | gray 0.22 fill (ChatTranscriptViews.swift:684) | none, fill `.clear` (ChatTranscriptDoc.swift:725, 3327) |
 | Max width | fixed 560 (ChatTranscriptViews.swift:194, 709) | min(840, 78% of pane) (ChatTranscriptDoc.swift:4746-4748) |
 | Sender label | 11pt semibold (:644) | bodySize-2 = 12pt semibold (ChatTranscriptDoc.swift:662) |
 | Old history | whole row at 0.55 opacity (:713) | no equivalent found (UNKNOWN) |
@@ -36,15 +36,15 @@ it cannot show that fix either. I found no capture that shows the pane-sized doc
 |---|---|---|
 | Prose in monospace | Owner pref (1a). Default is System 14. | ChatTranscriptDoc.swift:204-206, 228-233; Harbor capture is proportional |
 | ~550px slab in a 1400 pane | REAL DEFAULT, not fixed in the tail. | 560 cap, ChatTranscriptViews.swift:194. Doc path fixed by 162fea69b but unseen |
-| Flat grey agent slab | Tail default (grey 0.22); square corners are the owner's radius 0. | :684; ChatPrefs.swift:323 |
-| Saturated green bubble | Colour is the owner's pref; solid saturated fill with white text is the DEFAULT treatment. | ChatTranscriptDoc.swift:715-721, 3313-3318 |
+| Flat gray agent slab | Tail default (gray 0.22); square corners are the owner's radius 0. | :684; ChatPrefs.swift:323 |
+| Saturated green bubble | Color is the owner's pref; solid saturated fill with white text is the DEFAULT treatment. | ChatTranscriptDoc.swift:715-721, 3313-3318 |
 | Pale low-contrast text | REAL DEFECT in every colour. White on green is 2.0:1; the 0.55 history dim takes it to about 1.7:1. | ChatTranscriptViews.swift:713; section 2 table |
 | "Reasoning step" on a final answer | REAL, all looks. Section 4.1. | ChatHistoryRows.swift:274-279 |
 | Three empty states | REAL, all looks. One view, three branches. | StreamingTail.swift:256-300 |
 | "Chat with First" | Not a placeholder: `AgentIdentityPrefs.name` (default "Commander", ChatPrefs.swift:223). "First" is a stored or harness-set value. UNKNOWN which. | StreamingTail.swift:284-285 |
 | "Set up" says nothing | REAL. | CommandemChatPane.swift:1275-1279 |
 | Three unlabeled icons | PARTLY. Chat options has `.help` (CommandemChatPane.swift:676-680); notice menu has an accessibility label but no tooltip (ChatNoticeRow.swift:105-106); new-tab `+` not located (UNKNOWN). | |
-| Green glow under Inbox | Bubble colour seen through the overlay material. INFERRED; overlay code not read. | review issue 5 |
+| Green glow under Inbox | Bubble color seen through the overlay material. INFERRED; overlay code not read. | review issue 5 |
 
 ### 1d. The default "Bubbles" preset fails AA too (PROVEN arithmetic, assumed background)
 White on systemBlue is 3.65:1 dark and 4.02:1 light; the gradient's lighter top (12% white blend, ChatTranscriptDoc.swift:3316)
@@ -64,7 +64,7 @@ Contrast (computed; ratios for a tint assume label text on the tint over the pan
 | label on pane | 11.5 | 15.1 | pass |
 | label on accent-blue tint 0.18 | 9.5 | 12.5 | pass |
 | label on green tint 0.18 | 8.4 | 13.5 | pass |
-| label on grey 0.14 agent bubble | 9.6 | 13.6 | pass |
+| label on gray 0.14 agent bubble | 9.6 | 13.6 | pass |
 | label on code card (secondary 0.13) | 9.5 | 13.5 | pass |
 | secondary on pane | 5.7 | 4.0 | dark pass, light FAIL |
 | tertiary on pane | 2.3 | 1.9 | FAIL |
@@ -74,7 +74,7 @@ Contrast (computed; ratios for a tint assume label text on the tint over the pan
 
 ### A. "Page": no bubbles, reads like a document
 - Type: SF Pro 14 regular; line spacing 4 (`LineSpacing.comfortable`, TranscriptLookPrefs.swift:43-45), about 21pt lines.
-- Measure: 640pt text column (about 85 characters). Column CENTRED once the pane exceeds 640 + 2x48; below that, 22pt side insets.
+- Measure: 640pt text column (about 85 characters). Column CENTERD once the pane exceeds 640 + 2x48; below that, 22pt side insets.
 - Agent: no fill. User: full-column block, accent tint 0.08 plus a 3pt accent left stripe, label text, left-aligned. This is
   the existing long-message `.document` drawing (ChatTranscriptDoc.swift:3295-3302) applied to every user turn.
 - Sender: 12pt semibold `labelColor` for both speakers, accent dot for You, on the left. Timestamp on the same line, secondary.
@@ -84,9 +84,9 @@ Contrast (computed; ratios for a tint assume label text on the tint over the pan
 
 ### B. "Conversation": soft bubbles, proportional
 - Type: SF Pro 14 regular; line spacing 2 (standard), about 19pt lines.
-- Measure: bubble text lane min(680, 78% of pane). Whole column capped at 920pt and centred beyond that.
+- Measure: bubble text lane min(680, 78% of pane). Whole column capped at 920pt and centered beyond that.
 - User: right side, accent tint 0.18, label text (9.5 / 12.5), radius 14, one rounded rect, no gradient.
-- Agent: left side, grey 0.14, label text (9.6 / 13.6), radius 14. This ADDS a document fill where there is none today.
+- Agent: left side, gray 0.14, label text (9.6 / 13.6), radius 14. This ADDS a document fill where there is none today.
 - Sender: 12pt semibold above the bubble on its own side; You in `labelColor`, not accent (the tint already says whose it is).
 - Turn spacing: 16 / 8 as today, with the 11pt grouped gap (:765). Tool calls: left, same line as A. Notes: card, left lane.
 - Action row: hover bar. Code: card clipped to the bubble band (existing `bandLead`/`bandTrail`, :749-759).
@@ -94,7 +94,7 @@ Contrast (computed; ratios for a tint assume label text on the tint over the pan
 ### C. "Console": the log look, as an explicit opt-in preset
 - Type: SF Mono 13 regular for prose and code; line spacing 2; density `compact` (0.75, TranscriptLookPrefs.swift:28).
 - Measure: 100 characters (about 780pt at 13pt mono), LEFT-anchored with a 22pt gutter. A log does not centre.
-- No fills at all. User turn: 3pt stripe in the chosen bubble colour plus label text. Colour is used for the stripe and dot
+- No fills at all. User turn: 3pt stripe in the chosen bubble color plus label text. Color is used for the stripe and dot
   only, never for text (green text is 2.2:1 on light).
 - Sender: "You" / agent name at 11pt mono semibold on the same baseline as the timestamp. Turn spacing 12 / 4.
 - Tool calls and code: as today; the code card keeps its fill so fenced code still separates from mono prose.
@@ -116,7 +116,7 @@ already took (ChatTranscriptDoc.swift:196-213). No new types, views or layout cl
 3. `TranscriptDoc.Style` (:168-216): add `userFill`, `agentFill`, `measure`, `centered`. Add all four to the fragment cache
    key string (:317), or cached fragments will survive a preset switch.
 4. `buildFragmentRaw` (:412):
-   - user text colour (:721): `.labelColor` unless `userFill == .solid`.
+   - user text color (:721): `.labelColor` unless `userFill == .solid`.
    - `constrained` (:708) and the three `style.flat || (isLongUser && ...document)` tests (:647, :749, :788, :798): add
      `userFill == .stripe` so Page and Console take the existing document branch.
    - agent decoration (:724-729): `fill: agentFill == .soft ? systemGray@0.14 : .clear`.
@@ -129,11 +129,11 @@ already took (ChatTranscriptDoc.swift:196-213). No new types, views or layout cl
    - `TranscriptBubbleTextContainer.maximumTextWidth(for:)` (:4746-4748): `min(pane - 24, measure > 0 ? measure : today's rule)`.
    - For Page and Console, where text has no `intrinsicTextWidth`, cap the column in the same `lineFragmentRect` override
      (:4750-4768) by intersecting the proposed rect with a lane of width `measure`, at x = 0 (leading) or
-     (width - measure)/2 (centred).
-   - Do not centre by changing `textContainerInset` (AppKitTranscript.swift:759) on resize unless a probe shows it is no worse.
-   - `bubblePath`'s trailing edge (:3246) assumes the lane ends at the container edge. With a centred column it must use the lane's maxX.
+     (width - measure)/2 (centered).
+   - Do not center by changing `textContainerInset` (AppKitTranscript.swift:759) on resize unless a probe shows it is no worse.
+   - `bubblePath`'s trailing edge (:3246) assumes the lane ends at the container edge. With a centered column it must use the lane's maxX.
 7. `ChatMessageRow` (ChatTranscriptViews.swift:612-713): mirror items 4-6 with the same values: `bubbleMaxWidth` (:194)
-   from the measure, agent fill at :684, user fill and text colour at :669-674, label at :644. Or set the tail to the
+   from the measure, agent fill at :684, user fill and text color at :669-674, label at :644. Or set the tail to the
    newest message only (`liveTailCount`, :1418) and probe that instead. Pick one; shipping a variant in the document alone
    changes nothing the owner sees in a short chat.
 8. Settings: `ChatStylePresetControls` (ChatStylePreset.swift:132-145) lays presets out in one HStack; six buttons will not fit. Wrap or use a picker.
@@ -166,7 +166,7 @@ The owner has explicit stored values, so changing code defaults will NOT change 
    the Inbox super-pane; that code was not read here.
 6. **History dimming** (ChatTranscriptViews.swift:713). Replace whole-row 0.55 opacity with a dimmed header only, or 0.8 at
    most. The existing "resumed session" divider already marks the boundary (:1795-1800).
-7. **Solid fills, if kept in `bubbles`.** Drop the lighter gradient top and gate the palette with a test: any colour whose
+7. **Solid fills, if kept in `bubbles`.** Drop the lighter gradient top and gate the palette with a test: any color whose
    white-text ratio is under 4.5 renders as a tint. Green, Teal, Orange and Gray likely fail; Indigo and Purple not computed.
 
 ## 5. Snapshot matrix
@@ -193,7 +193,7 @@ Extend the existing preset loop (Snapshot.swift:6132-6146, `stylePresetFixtureVi
   `AppKitTranscriptProbeTests` matched-scroll, B against `bubbles`, 5 interleaved reps on a quiet machine.
 - **Lane clamp for unbubbled text (A, C)** runs `lineFragmentRect` for every line with an attribute lookup. Today the
   override exits early for text without a bubble (:4753-4760). Probe layout time on a 60-message transcript before and after.
-- **Centred column and resize.** Width tracking already relays out on resize. Confirm that a centred lane does not
+- **Centerd column and resize.** Width tracking already relays out on resize. Confirm that a centered lane does not
   invalidate more than today, and that the hover bar (`bubbleTightRect`, :3756) and find flash (:3187-3190) still land on
   the text.
 - **Line spacing 4 in A** makes the document about 10% taller. `layoutBudget` and the 60-message clamp are unaffected, but
@@ -205,7 +205,7 @@ Extend the existing preset loop (Snapshot.swift:6132-6146, `stylePresetFixtureVi
 
 ## Not verified
 - No variant was rendered; every visual claim about A, B and C is a specification.
-- Pane background hex is eyeballed, so all ratios against the pane are approximate. System colour hexes are Apple's published values, not sampled.
+- Pane background hex is eyeballed, so all ratios against the pane are approximate. System color hexes are Apple's published values, not sampled.
 - Whether the owner chose Green / Monospaced / radius 0, and where the name "First" comes from.
 - Whether the document dims historical messages; what "Set up" opens; the new-tab `+` tooltip; the Inbox overlay material.
 - ChatComposerViews.swift was only skimmed (placeholder at :395, send help at :958). No composer change is specified.

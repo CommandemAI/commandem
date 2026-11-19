@@ -36,14 +36,14 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
   optional: `title` (a human-readable display name, distinct from the
   lower-kebab `name`/filename a `recipe run <name>` invocation keys on --
   the Commandem Marketplace storefront shows this prominently with the slug
-  demoted small, docs/design-marketplace-preview.md; a recipe with no
+  demoted small, `design-marketplace-preview` (internal, not in this repo); a recipe with no
   `title` falls back to a humanized form of its name), `tags` (string
   array), `stack` (primary tech), `level`
   (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency commandem
   already has.
 - **`--- … ---` (optional, equivalent) — YAML frontmatter**, the same
   facets. Added by owner decision D1 (2026-10-13,
-  [design-agent-builder.md](design-agent-builder.md) section 1.1): recipes
+  design-agent-builder.md section 1.1): recipes
   and plugins accept the Claude skill / agent convention's `---` delimiter
   alongside the original Hugo-style `+++`, decoding into the exact same
   fields -- so a recipe authored for a different marketplace's skill/agent
@@ -162,7 +162,7 @@ shadows a same-named builtin (removing it restores the builtin).
 ## Interop
 
 PRF stays a superset-with-adapters, not a walled garden. The mapping to the
-neighbouring formats (import adapters are the natural next rung):
+neighboring formats (import adapters are the natural next rung):
 
 | Format | Their unit | Maps to PRF as |
 |---|---|---|

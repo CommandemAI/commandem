@@ -96,10 +96,10 @@ final class ChatNumberedCombinationTests: XCTestCase {
     func testASendThatIsAlreadyAListContributesItsItems() {
         let combined = CommandemChat.numberedCombination([
             "1. queue across limits?\n\n2. check on experiments",
-            "also the send button stays grey",
+            "also the send button stays gray",
         ])
         XCTAssertEqual(combined,
-                       "1. queue across limits?\n\n2. check on experiments\n\n3. also the send button stays grey")
+                       "1. queue across limits?\n\n2. check on experiments\n\n3. also the send button stays gray")
     }
 
     func testPlainSendsStillNumberOnePerSend() {

@@ -725,7 +725,7 @@ struct MatrixLabelingSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Train Matrix relationships").font(.title3.bold())
-                    Text("Cardem stays excluded for the unseen transfer test.")
+                    Text("Exampleapp stays excluded for the unseen transfer test.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()

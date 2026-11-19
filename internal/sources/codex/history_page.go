@@ -25,6 +25,13 @@ const (
 	pageMaxRecords           = 4096
 	pageMaxRawRows           = 400
 	pageScanDuration         = time.Second
+	// A page that spends its default budget before reaching the message
+	// target keeps reading, still in this one request, up to these caps. A
+	// rollout that is mostly tool output otherwise yields a message or two per
+	// page (owner report 2026-11-17: 1 MiB per page over a 1.5 GB rollout). An
+	// explicit MaxBytes is never extended.
+	pageExtendedBytes        = 32 * 1024 * 1024
+	pageExtendedScanDuration = 2 * time.Second
 )
 
 // An empty representation discovers a bounded tail once and pins its choice in
@@ -65,6 +72,9 @@ type HistoryPageRow struct {
 	BodyTruncated  bool           `json:"body_truncated"`
 	Detail         *HistoryDetail `json:"detail,omitempty"`
 	Partial        bool           `json:"partial,omitempty"`
+	// Timestamp is the record's own event time from the rollout file, never the
+	// time of loading. Empty when the record carries none.
+	Timestamp string `json:"timestamp,omitempty"`
 }
 
 type HistoryPageLimit struct {
@@ -132,6 +142,7 @@ func readHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, 
 		rows = historyRows
 	}
 	budget := request.MaxBytes
+	extendable := budget == 0
 	if budget == 0 {
 		budget = pageDefaultBytes
 	}
@@ -221,7 +232,8 @@ func readHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, 
 	conversationRows := 0
 	// Cooperative selected-source scan budget; synchronous ReadAt/JSON cannot
 	// be preempted. Exact-session lookup was timed separately above.
-	scanDeadline := clock().Add(pageScanDuration)
+	scanStart := clock()
+	scanDeadline := scanStart.Add(pageScanDuration)
 	timeLimited := false
 	for position > 0 && conversationRows < rows && len(page.Rows) < pageMaxRawRows && page.Accounting.DecodedRecords < pageMaxRecords {
 		if !clock().Before(scanDeadline) {
@@ -229,6 +241,11 @@ func readHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, 
 			break
 		}
 		remaining := int64(budget) - page.Accounting.SourceBytes
+		if remaining <= 0 && extendable && conversationRows < rows && budget < pageExtendedBytes {
+			budget = pageExtendedBytes
+			scanDeadline = scanStart.Add(pageExtendedScanDuration)
+			remaining = int64(budget) - page.Accounting.SourceBytes
+		}
 		if remaining <= 0 {
 			limited = true
 			break
@@ -505,8 +522,9 @@ func previewHistoryPage(text string) (string, bool) {
 
 func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pageFileIdentity, mode string) (*HistoryPageRow, string, error) {
 	var record struct {
-		Type    string
-		Payload struct {
+		Type      string
+		Timestamp string
+		Payload   struct {
 			Type, Role, Message, ID, Name, Input, Arguments string
 			CallID                                          string `json:"call_id"`
 			Content                                         []struct{ Type, Text string }
@@ -521,7 +539,7 @@ func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pa
 	if mode == HistoryPageEvents && record.Type == HistoryPageResponseItems && p.Type == "message" && (p.Role == "user" || p.Role == "assistant") {
 		return nil, "", pageError("unsupported_representation", "response messages encountered in legacy event mode")
 	}
-	row := HistoryPageRow{Offset: offset, Kind: "message", Role: p.Role}
+	row := HistoryPageRow{Offset: offset, Kind: "message", Role: p.Role, Timestamp: record.Timestamp}
 	if record.Type == HistoryPageResponseItems && mode == HistoryPageResponseItems {
 		switch p.Type {
 		case "message":

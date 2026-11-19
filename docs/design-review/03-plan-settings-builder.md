@@ -6,9 +6,9 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 ## Read this first: what these captures can and cannot show
 
 - **The harness run that produced them FAILED.** `live-snapshots.log` ends with `FAILING: a named state failed`. The failed state is the Operation flow: `phase=selectable-missions result=failed reason=wait-timeout` after 32s. So `live-01h-operation-failed-state.png` is a harness failure capture, not a product error state. It shows an ordinary Plan Table. Nothing in this set shows the Operation preview, a real error state or a real empty state for Plan.
-- **Three Plan captures use fixture data, not the owner's.** `live-16-plan-pane-default`, `-min-board` and `-min-table` show "Fixture mission N: deterministic Plan load row" on `project-NN` (1,522 rows). `-min-deps`, `-min-timeline`, `-wide-board`, `-wide-table` and `01h` show real data (1,614 Missions). Scale behaviour is judged from both; copy and content are judged only from the real ones.
+- **Three Plan captures use fixture data, not the owner's.** `live-16-plan-pane-default`, `-min-board` and `-min-table` show "Fixture mission N: deterministic Plan load row" on `project-NN` (1,522 rows). `-min-deps`, `-min-timeline`, `-wide-board`, `-wide-table` and `01h` show real data (1,614 Missions). Scale behavior is judged from both; copy and content are judged only from the real ones.
 - **Three files are the same screen.** `live-15-roadmap-campaigns-tab`, `live-15e2-...via-strip` and `live-15g2-...back-to-campaigns` are visually identical, as are `15c` and `15e`. They test navigation, and there are effectively two project Plan designs to review, not five.
-- **Toggles and checkboxes render grey in every capture.** On and off differ only by knob position. This may be the inactive-window look (the harness window is not key) rather than the product. I flag it below as "check on a focused window", not as a confirmed defect.
+- **Toggles and checkboxes render gray in every capture.** On and off differ only by knob position. This may be the inactive-window look (the harness window is not key) rather than the product. I flag it below as "check on a focused window", not as a confirmed defect.
 - **`live-05-settings-agents` shows the Profiles tab**, and "Agent name" reads "First". I cannot tell whether "First" is the owner's value or a harness persona value.
 - `/tmp/ab-live/live-10-agent-builder.png` and `/tmp/persona-live/live-10-agent-builder.png` are the same state.
 
@@ -32,7 +32,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 - **File:** all seven Settings captures; worst in `live-02-settings-chat-defaults.png` and `live-07-settings-layout.png`
 - **What:** The settings nav starts at x=623 and the form runs x=834 to 1242. There is a 365pt void left of the nav and a 450pt void right of the form. Inside the narrow form: "Unsent messages / after relaunch" and "When a usage limit hits / mid-chat" wrap to two lines; the popup value truncates to "Wait, then send automa..."; "Manage providers / and routing" wraps; the Row template label wraps to four lines.
 - **Why it matters:** Truncating a setting's current value is the worst place to truncate. The floating column also has no visible container on its left, so it looks like a layout that failed to fill.
-- **Fix:** Anchor the nav to the left edge of the pane (as System Settings does) and let the form take 560-640pt. Or keep it centred but give it a clear card edge and widen the form. Either way no label should wrap and no popup value should truncate at 1707pt.
+- **Fix:** Anchor the nav to the left edge of the pane (as System Settings does) and let the form take 560-640pt. Or keep it centered but give it a clear card edge and widen the form. Either way no label should wrap and no popup value should truncate at 1707pt.
 
 ### 4. A shipped setting that says it does nothing, plus developer copy across Settings
 - **File:** `live-02-settings-chat-defaults.png` (bottom of Conversation behavior); also `live-07`, `live-06`, `live-03`, `live-08`
@@ -56,18 +56,18 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 - **File:** `live-16-plan-pane-wide-table.png`, `live-01h-operation-failed-state.png`
 - **What:** Pri, Size, Gate, Step, Tasks and Due show "—" in 23 of 25 visible rows. The "#" values are so dim they are close to invisible. Project is truncated ("a tester-3D-P...") while the Work column has 400pt of empty space to its right. Status is plain text. The selection checkboxes are dark squares on a dark row. The default order puts Done rows first; 1,232 of 1,614 Missions are Done, and the Missions tab hides Done by default while the Table does not.
 - **Why it matters:** This is the view the bottom bar tells the owner to use for selecting Missions. At 1,614 rows it opens on finished work, with six columns of nothing.
-- **Fix:** Hide Done by default here too, matching the Missions tab. Auto-hide a column when no row in the current scope has a value, with a column chooser. Give Project a wider minimum and take it from Work. Raise "#" and checkbox contrast. Use the status dot colour as a small chip.
+- **Fix:** Hide Done by default here too, matching the Missions tab. Auto-hide a column when no row in the current scope has a value, with a column chooser. Give Project a wider minimum and take it from Work. Raise "#" and checkbox contrast. Use the status dot color as a small chip.
 
 ### 8. Campaign cards are heavy, cramped and collide
 - **File:** `live-15-roadmap-campaigns-tab.png`
-- **What:** Each card has a bright full-width outline. The NOW/NEXT/LATER badge overlaps the campaign id ("NOW" sits on top of "C8"). The description is cut to one line at about 1070pt with "..." although the card is 1380pt wide. The progress bar is a fixed 175pt under a 1380pt card. "6/10 Comments 0 Work in Chat x" run together in one small grey line, and the "x" has no label (remove? dismiss?). "View in Missions" sits on the bottom border. "Theater: products" is unexplained.
+- **What:** Each card has a bright full-width outline. The NOW/NEXT/LATER badge overlaps the campaign id ("NOW" sits on top of "C8"). The description is cut to one line at about 1070pt with "..." although the card is 1380pt wide. The progress bar is a fixed 175pt under a 1380pt card. "6/10 Comments 0 Work in Chat x" run together in one small gray line, and the "x" has no label (remove? dismiss?). "View in Missions" sits on the bottom border. "Theater: products" is unexplained.
 - **Why it matters:** Campaigns is the summary level. It should be the calmest screen in Plan; it is the noisiest. An unlabelled "x" next to a navigation link on a planning record is a mis-click risk.
-- **Fix:** Drop the outline for a filled card with a 3pt status edge. Put the id after the title in grey, with the badge in its own slot. Let the description wrap to two lines across the full width. Move actions to a right-aligned group, and move "x" into a menu with a named item. Hide "Comments 0".
+- **Fix:** Drop the outline for a filled card with a 3pt status edge. Put the id after the title in gray, with the badge in its own slot. Let the description wrap to two lines across the full width. Move actions to a right-aligned group, and move "x" into a menu with a named item. Hide "Comments 0".
 
 ### 9. The Mission detail panel speaks in internal terms and clips its own fields
 - **File:** `live-16-plan-pane-default.png` (panel layout is product, row data is fixture); `live-15c` for the project version
 - **What:** In a 270pt panel: date fields show "Start YYYY-MM-" and "End YYYY-MM-", clipped placeholders with no date picker. The dependencies field placeholder is "Dependencies: Project@m-id, ...". The Gate box says "MISSING" and "No evidence contract is attached", with a "Compose Gate..." button. There are ten buttons of equal weight in five groups (Work in Chat, Launch, Comments, Open mission, Commit to Week, Rename, Pin, Tracker, Delete), and Delete sits beside Tracker with no separation or red. "Include in Operation preview" is a checkbox whose box is barely visible. In `15c` the panel is cut off mid-section at "PLANNING".
-- **Why it matters:** The owner edits Missions here many times a day. Typing an ISO date and an id grammar from memory is CLI behaviour in a GUI. No button is the obvious one.
+- **Why it matters:** The owner edits Missions here many times a day. Typing an ISO date and an id grammar from memory is CLI behavior in a GUI. No button is the obvious one.
 - **Fix:** Use a native date picker. Make dependencies a search-and-pick field. Say "No check yet. Add one so a run can prove this is done." with "Add check...". One primary button (Launch, or Work in Chat); the rest go in a "..." menu, with Delete last and red. Widen the panel to 320pt or make it resizable.
 
 ### 10. The Agent Builder editor: unlabelled controls, raw ids, and no primary action
@@ -81,7 +81,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 ## 2. Per screen
 
 ### live-15-roadmap-campaigns-tab (= 15e2, 15g2)
-- Works: NOW/NEXT/LATER colour edge is readable at a glance; the "Next" banner gives one concrete next step with a Work in Chat button.
+- Works: NOW/NEXT/LATER color edge is readable at a glance; the "Next" banner gives one concrete next step with a Work in Chat button.
 - Fix: badge overlaps the id; outline weight; one-line truncation with space to spare (issue 8).
 - Fix: "Roadmap" heading inside a tab called "Plan", with sub-tab "Campaigns". Three names for one place.
 - Fix: stats strip labels (IN FLIGHT / QUEUED / AT RISK / SHIPPED) use a different vocabulary from the cards (NOW / NEXT / LATER).
@@ -127,7 +127,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 - Fix: one date label ("Sep 17"), no today marker, no visible scale.
 
 ### live-16-plan-pane-wide-board (real data)
-- Works: this is the best Plan view. Cards have title, project, id, a snippet and a progress bar; colour edges match status.
+- Works: this is the best Plan view. Cards have title, project, id, a snippet and a progress bar; color edges match status.
 - Fix: column order is Later, Next, Now, Done. Work flows right to left and "Now" is third. Put Now first.
 - Fix: Done has 1,232 cards and gets the same width as Now. Collapse Done to a count by default.
 - Fix: the snippet text is the dimmest thing on the card and is cut mid-word; some snippets are raw commit hashes or CLI strings. One line, or hide.
@@ -178,7 +178,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 - Fix: "Presets (appearance + accent)" as a popup value explains the mechanism, not the choice.
 
 ### live-07-settings-layout
-- Works: sidebar click behaviour is exposed and clear.
+- Works: sidebar click behavior is exposed and clear.
 - Fix: the Row template label is a four-line list of tokens. Label it "Sidebar row text" and put the tokens in help text or an insert menu.
 - Fix: "Open file links in: Chosen application" followed by a separate row "Visual Studio Code [Change...]". Merge them: the popup lists the apps with "Choose...".
 - Fix: "Simple layout" help reads as a workaround for freezes and names an environment variable. If it is a diagnostic, move it to System under a Troubleshooting heading.
@@ -186,7 +186,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 
 ### live-08-settings-system
 - Works: the page itself is findable; Backup is a single obvious button.
-- Fix: "Recipe registry URL" shows `https://recipes.example.com` in link blue. It is placeholder text (`SettingsWindow.swift:1020`) but looks like a configured, clickable value. Use standard grey placeholder styling.
+- Fix: "Recipe registry URL" shows `https://recipes.example.com` in link blue. It is placeholder text (`SettingsWindow.swift:1020`) but looks like a configured, clickable value. Use standard gray placeholder styling.
 - Fix: "Workspace (pick one)" popup with a disabled "Export..." and an enabled "Import..." on one cramped row.
 - Fix: "On-device AI: On-device model ready" floats inside the launch-at-login group. Move it to Dependencies.
 - Fix: help text carries CLI commands (`commandem prefs --edit`, `commandem backup --restore <file>`, `commandem registry serve`). Fine for this owner in small doses, but three in one page reads as a man page. Keep one, behind "Learn more".
@@ -208,7 +208,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 - Works: numbered steps (Agent and account, Command-line installation, Account and connection) are a good structure for setup.
 - Fix: five disclaimers in one small sheet ("Nothing is sent or retried when setup opens or closes", "No sign-in or model request", "Setup does not install software automatically", "An account check does not send a model request or guarantee the next request will succeed", "built-in model choices do not establish your account's model entitlements"). It reads like terms of service. Keep one line at the top: "Checks here never send a prompt or install anything."
 - Fix: statuses are plain sentences ("CLI installation has not been checked.", "Account not checked.") with no icon or colour. Each step needs a state mark: not checked, ok, problem.
-- Fix: no primary action. Five grey buttons of equal weight. Offer one "Check everything" default button and keep per-step buttons secondary.
+- Fix: no primary action. Five gray buttons of equal weight. Offer one "Check everything" default button and keep per-step buttons secondary.
 - Fix: step 4 is clipped at the bottom edge with only its number showing; the sheet is 540x620 and could be taller.
 - Fix: "Profile" is capitalised mid-sentence throughout; "Official installation guide" link sits on the same line as the "Check CLI" button.
 

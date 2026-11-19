@@ -9,15 +9,16 @@ import (
 // Recognized commands are checked by name; dynamic/unsupported execution asks
 // once, including Full access. It never evaluates expansions or executes code.
 type antigravityShellAnalysis struct {
-	Commands  [][]string
-	Uncertain bool
+	Commands     [][]string
+	HomeCommands []string
+	Uncertain    bool
 }
 
 func antigravityAnalyzeShell(command string) antigravityShellAnalysis {
-	return antigravityAnalyzeShellDepth(command, 0)
+	return antigravityAnalyzeShellDepth(command, 0, false)
 }
 
-func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShellAnalysis) {
+func antigravityAnalyzeShellDepth(command string, depth int, full bool) (out antigravityShellAnalysis) {
 	segments, uncertain := antigravityShellWords(command)
 	out.Uncertain = uncertain
 	for _, words := range segments {
@@ -30,10 +31,14 @@ func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShe
 			out.Commands = append(out.Commands, redirects)
 			continue
 		}
-		if !antigravityPlainCommand(words[0]) {
+		homePath := antigravityHomeCommand(words[0])
+		if !homePath && !antigravityPlainCommand(words[0]) {
 			out.Uncertain = true
 		}
 		words[0] = filepath.Base(words[0])
+		if homePath {
+			out.HomeCommands = append(out.HomeCommands, strings.Join(words, " "))
+		}
 		switch words[0] {
 		case "sh", "bash", "zsh":
 			if depth >= 1 {
@@ -51,18 +56,26 @@ func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShe
 				out.Uncertain = true
 				continue
 			}
-			inner := antigravityAnalyzeShellDepth(body, depth+1)
+			inner := antigravityAnalyzeShellDepth(body, depth+1, full)
 			if len(inner.Commands) > 0 {
 				inner.Commands[0] = append(inner.Commands[0], redirects...)
 			} else if len(redirects) > 0 {
 				inner.Commands = append(inner.Commands, append(words, redirects...))
 			}
 			out.Commands = append(out.Commands, inner.Commands...)
+			out.HomeCommands = append(out.HomeCommands, inner.HomeCommands...)
 			out.Uncertain = out.Uncertain || inner.Uncertain
 		case "eval", "source", ".", "xargs", "pushd", "popd", "if", "for", "while", "case", "function":
 			out.Uncertain = true
 			out.Commands = append(out.Commands, append(words, redirects...))
-		case "dash", "ksh", "fish", "csh", "tcsh", "python", "python3", "node", "ruby", "perl":
+		case "python", "python3":
+			// Full treats explicit inline code and script operands as ordinary
+			// Python invocations. Shell expansion and policy checks still apply.
+			inline := len(words) >= 3 && words[1] == "-c"
+			script := len(words) >= 2 && !strings.HasPrefix(words[1], "-")
+			out.Uncertain = out.Uncertain || !full || !(inline || script)
+			out.Commands = append(out.Commands, append(words, redirects...))
+		case "dash", "ksh", "fish", "csh", "tcsh", "node", "ruby", "perl":
 			// Unsupported shell dialects and embedded language code are not
 			// classified by this bounded sh/bash recognizer; always ask once.
 			out.Uncertain = true
@@ -187,6 +200,8 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 	var word strings.Builder
 	var words []string
 	var quote byte
+	var documents []literalHeredoc
+	unsupportedDocument := false
 	started, quoted := false, false
 	flush := func() {
 		if started {
@@ -230,7 +245,7 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 			if c == quote {
 				quote = 0
 			} else {
-				if c == '$' || c == '`' {
+				if (c == '$' || c == '`') && !(len(words) == 0 && word.Len() == 0 && strings.HasPrefix(s[i:], "$HOME/")) {
 					uncertain = true
 				}
 				word.WriteByte(c)
@@ -257,8 +272,17 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 				if next == c || next == '&' || c == '>' && next == '|' || c == '<' && next == '>' {
 					i++
 					op += string(next)
-					if c == '<' && next == '<' {
-						uncertain = true
+					if op == "<<" {
+						tail := s[i+1:]
+						if doc, ok := readLiteralHeredoc(tail); ok {
+							documents = append(documents, doc)
+							if doc.stripTabs {
+								i++
+							}
+						} else {
+							unsupportedDocument = true
+							uncertain = true
+						}
 					}
 				}
 			}
@@ -276,6 +300,17 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 				uncertain = true
 			}
 			finish()
+			if c == '\n' {
+				if len(documents) > 0 && !unsupportedDocument {
+					if end := literalHeredocEnd(s, i+1, documents); end >= 0 {
+						i = end - 1
+					} else {
+						uncertain = true
+					}
+				}
+				documents = documents[:0]
+				unsupportedDocument = false
+			}
 			if i+1 < len(s) && s[i+1] == c && (c == '|' || c == '&') {
 				i++
 			}
@@ -296,7 +331,7 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 			started = true
 		}
 	}
-	if quote != 0 {
+	if quote != 0 || len(documents) != 0 {
 		uncertain = true
 	}
 	finish()
@@ -305,6 +340,17 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 
 // These checks recognize a bounded lexical shape, not the behavior of an
 // executable, script, alias or function that happens to have this name.
+// antigravityHomeCommand recognizes tilde paths and quoted HOME paths.
+// Unquoted variable expansion still receives the tokenizer's uncertainty flag.
+func antigravityHomeCommand(word string) bool {
+	for _, prefix := range []string{"~/", "$HOME/"} {
+		if tail, ok := strings.CutPrefix(word, prefix); ok {
+			return antigravityPlainCommand(tail)
+		}
+	}
+	return false
+}
+
 func antigravityPlainCommand(word string) bool {
 	if word == "" {
 		return false

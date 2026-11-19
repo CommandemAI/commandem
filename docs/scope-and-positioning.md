@@ -1,6 +1,6 @@
 # Positioning, power-user test and scope boundary/evolution
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 3541,4364). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3541,4364). Unedited.
 
 ## Positioning (the thesis every feature is tested against)
 
@@ -62,7 +62,7 @@ official-doc review, Codex has parallel subagents and managed worktrees; Claude
 Code has independent agent teams, direct messaging, shared tasks, and hooks;
 Copilot SDK has fleet mode; Antigravity has multi-folder projects, worktrees,
 scoped permissions, scheduled tasks, and remote control; Cursor has local
-worktrees plus parallel multi-repo cloud agents. `docs/fleet-swarm-experiments.md`
+worktrees plus parallel multi-repo cloud agents. `fleet-swarm-experiments` (internal, not in this repo)
 links the dated sources.
 
 Commandem's evidenced differentiation is the combination below:
@@ -77,7 +77,7 @@ Commandem's evidenced differentiation is the combination below:
 Competitors can add overlapping capabilities. Re-run the official-doc matrix
 before a public comparison and claim only the measured combination.
 
-> Superseded (2026-11-06): chat is the main function of the product and is marketed; product shots and marketing centre on it, overriding "never market it".
+> Superseded (2026-11-06): chat is the main function of the product and is marketed; product shots and marketing center on it, overriding "never market it".
 
 **The uncomfortable implication -- apply this honestly and some of our own verbs
 FAIL it.** `commit` (draft a message), `explain`, `write-tests` -- claude does
@@ -283,7 +283,7 @@ standard `brief` was held to):
   --run`, `orchestrate`, `conduct`, `swarm run` and `op` all route a
   non-claude binding through one seam (`newEngineTurn`,
   cmd/commandem/engine_turn.go; see "Engine seam" in the agent runtime
-  section and docs/design-agent-agnostic-runtime.md).
+  section and `design-agent-agnostic-runtime` (internal, not in this repo)).
 - **Multi-agent chat proxy (`chat --agent codex|gemini`,
   `internal/agents/agentproxy.go`)** -- SANCTIONED, and a DELIBERATE
   refinement of the "interactive runtime is claude-bound" line (user
@@ -309,7 +309,7 @@ standard `brief` was held to):
   Plain old-client inputs and task-shaped sends retain FIFO queue semantics.
   Watched Full autonomy also supports steering; Standard bypass, Plan and
   unattended runs do not advertise it. See
-  `docs/design-codex-steering-investigation.md` for the fake-provider controls,
+  `design-codex-steering-investigation` (internal, not in this repo) for the fake-provider controls,
   dated real-account sample and remaining comparative timing limits. Each
   agent CLI's stream format is an EXTERNAL contract (re-verify on a CLI upgrade), like
   Claude's. Codex's exec/resume path was verified end to end at 0.135
@@ -335,7 +335,7 @@ standard `brief` was held to):
   `sandbox_workspace_write.exclude_slash_tmp=true` and
   `exclude_tmpdir_env_var=true`: codex 0.167.0's DEFAULTS leave /tmp and
   $TMPDIR writable, which a real run proved (engine canary R3,
-  2026-11-12; docs/data-real-engine-canary.md) and which let one run write
+  2026-11-12; `data-real-engine-canary` (internal, not in this repo)) and which let one run write
   other runs' worktrees under $TMPDIR. For a linked worktree the git grant
   is exactly its own gitdir + the shared objects dir + the run branch's own
   ref directory (refs/heads/polaris/<name>/; a durable lane branch still
@@ -392,8 +392,8 @@ standard `brief` was held to):
   and a plain label). The grade and label ride the chat hello (`persona`,
   `persona_enforcement`, `persona_label`; vocab.json `persona_enforcement`) and
   the app shows them in the tab notice and tab tooltip; Swift never predicts
-  them. Evidence: 18 real turns, `docs/data-persona-live-checks.md` (criteria
-  written first), spike `docs/design-persona-engines-spike.md`. Per path:
+  them. Evidence: 18 real turns, `data-persona-live-checks` (internal, not in this repo) (criteria
+  written first), spike `design-persona-engines-spike` (internal, not in this repo). Per path:
   - **Claude**: `--append-system-prompt` + `--tools`. Live check 2026-11-12 (7
     real turns): Claude IGNORES a changed `--append-system-prompt` on `--resume`
     (the session kept the first persona's text), while `--tools` and the MCP strip
@@ -406,7 +406,7 @@ standard `brief` was held to):
     offers "Start a new chat" (fresh session, history not carried; one-shot env
     `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`) beside "Keep this chat". Live re-check
     with the block (3 turns, haiku): the reply followed the new persona and the block
-    was not repeated on the next turn (`docs/data-persona-live-checks.md`); n=1, so
+    was not repeated on the next turn (`data-persona-live-checks` (internal, not in this repo)); n=1, so
     obedience is shown, not guaranteed. An unresolved slug REFUSES
     the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
     dropped, never widened to bare Bash. A declared but empty allow-list is
@@ -556,7 +556,7 @@ standard `brief` was held to):
   OTHER half, "self-starting": every dispatch and every merge traces back to
   one explicit, owner-typed `op start --execute` or `op integrate --execute`
   -- never a daemon, never a schedule (the rollout decision's own gate,
-  `docs/design-operation-runner.md` "Owner decisions, resolved" item 4) --
+  `design-operation-runner` (internal, not in this repo) "Owner decisions, resolved" item 4) --
   and `op start`/`op integrate` are refused outright inside an unattended
   agent run or a plugin invocation, exactly like `pause`/`resume` already
   were, so a run can never authorize its own operation's merges. It is also
@@ -598,12 +598,13 @@ standard `brief` was held to):
   drifted far behind (a 2026-10-14 headless capture over real data measured a
   ~25s first paint from unguarded overlapping polls, raw CLI strings and
   shell commands as row text, unlabeled icon buttons, and a 227-run queue
-  dump), while Paseo (React Native web + Electron) showed the value of one
-  client on any browser. The web becomes a proper MOBILE-FIRST client that
+  dump), and a single client that runs in any browser (the approach taken
+  by the Paseo project, which uses React Native web and Electron) has the
+  advantage of one code path. The web becomes a proper MOBILE-FIRST client that
   also stands in for Android until the native client ships (Mission 799, revised 2026-10-14): it renders the same Go endpoints the
   iOS app uses, with the same dispatch gate (--allow-dispatch, >=32-char
   tokens) and still no free-form shell. CLIENT ARCHITECTURE (owner decision
-  2026-10-14, docs/design-client-architecture.md): native UI per platform
+  2026-10-14, `design-client-architecture` (internal, not in this repo)): native UI per platform
   (SwiftUI on macOS and iOS, Kotlin + Compose on Android, WinUI 3 on
   Windows; Linux gets the CLI, TUI and installable web app) held together by
   ONE versioned API contract with generated client types and a conformance
@@ -664,7 +665,7 @@ standard `brief` was held to):
   to be the shared source of truth, THAT is the line to stop at.
 
 - **Agent-owned reminders** (owner decision D6, 2026-10-15,
-  `docs/design-agent-builder.md` section 9) — SANCTIONED, a deliberate
+  `design-agent-builder` (internal, not in this repo) section 9) — SANCTIONED, a deliberate
   widening of `reminders` from commandem's own time-based state (snoozes,
   focus) to reminders an AGENT can own. Four red lines keep it from
   becoming a calendar: (1) every reminder belongs to an agent AND a

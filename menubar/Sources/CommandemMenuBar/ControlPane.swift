@@ -681,26 +681,29 @@ struct ActionsPaneView: View {
                 if AgentPhase.matches(phase, AgentPhase.needsApproval) {
                     if let t = a.task, !t.isEmpty {
                         let generation = storedPlanGeneration
+                        let result = model.agentPlanApprovalResult(runID: a.runID, project: project, expectedPlanRevision: storedPlanRevision)
+                        let approvalUI = PlanApprovalUI(
+                            canApprove: storedPlanReadable,
+                            busy: agentBusy || model.isApprovingAgentRun(runID: a.runID, project: project),
+                            completed: result?.accepted == true,
+                            refusal: result.flatMap { $0.accepted ? nil : CommandemModel.approveFailureReason($0.output) })
                         AgentPlanCard(runID: a.runID ?? "", task: t,
                                       commandemPath: model.commandemPath, initialPlan: previewPlan, initialRevision: previewPlanRevision,
                                       project: project, onReadable: { ready, revision in
                                           guard generation == storedPlanGeneration else { return }
                                           storedPlanReadable = ready; storedPlanRevision = revision
                                       },
-                                      onDiscarded: { model.refreshProjectsFromStatus() })
+                                      onDiscarded: { model.refreshProjectsFromStatus() },
+                                      approval: approvalUI,
+                                      onApprove: { Task { await runApprove(runID: a.runID) } },
+                                      onEdit: { draft in
+                                          // Same hand-off as "Review in chat": an editable
+                                          // draft in the project's composer, never auto-sent.
+                                          ChatRegistry.shared.chat(for: project).pendingDraft = draft
+                                          ChatRegistry.shared.viewState(for: project).tab = .chat
+                                      })
                             .equatable()
                             .id((a.runID ?? project) + ":" + t + ":" + String(storedPlanGeneration))
-                    }
-                    Button("Approve & Execute") {
-                        Task { await runApprove(runID: a.runID) }
-                    }
-                    .disabled(!storedPlanReadable || agentBusy || model.isApprovingAgentRun(runID: a.runID, project: project)
-                              || model.agentPlanApprovalResult(runID: a.runID, project: project, expectedPlanRevision: storedPlanRevision)?.accepted == true)
-                    if let result = model.agentPlanApprovalResult(runID: a.runID, project: project, expectedPlanRevision: storedPlanRevision) {
-                        Text(result.accepted ? "Approval completed."
-                             : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
-                            .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
-                            .textSelection(.enabled)
                     }
                     Button("Reload stored plan") {
                         storedPlanReadable = false; storedPlanRevision = nil; storedPlanGeneration += 1

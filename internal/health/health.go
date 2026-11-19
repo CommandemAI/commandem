@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -1062,6 +1063,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkPolarisManifest(c.WorkingDir),
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
+		checkPolicyReadable(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
 		checkRoadmapPushBinding(c.WorkingDir, posture),
 		checkMemoryCaptureHook(c.WorkingDir, posture),
@@ -1086,6 +1088,45 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		}
 	}
 	return hp
+}
+
+// checkPolicyReadable flags THIS project's own commandem.toml [policy] table
+// when it exists but cannot be read or parsed. A missing file is the shipped
+// default and passes. The owner-wide policy.toml is a fleet problem, reported
+// once by FleetChecks, so one bad file no longer raises an entry per project.
+//
+// Trigger: Mission m-3926f58e. Evidence: an unreadable source makes dispatch
+// refuse (policy.Effective.ReadError), but no health check named the file, so
+// the owner saw a refusal with no finding to repair. Mechanism: the read error
+// lives only on the dispatch path. Change: surface the same loader's error
+// here, deterministically (no model output), naming file and repair.
+func checkPolicyReadable(workingDir string) Result {
+	r := Result{Name: "policy_readable"}
+	err := policy.ProjectReadError(workingDir)
+	if err == nil {
+		r.Status = StatusPass
+		r.Message = "project policy readable (a missing file means the shipped default)"
+		return r
+	}
+	r.Status = StatusFail
+	r.Message = "policy unavailable, dispatch is refused until repaired: " + err.Error()
+	r.FixHint = "repair this project's commandem.toml: open the file named above and fix the invalid or unreadable [policy] table"
+	return r
+}
+
+// FleetChecks returns checks about owner-wide state, reported once instead of
+// once per project.
+func FleetChecks() []Result {
+	r := Result{Name: "policy_readable"}
+	if err := policy.GlobalReadError(); err != nil {
+		r.Status = StatusFail
+		r.Message = "owner policy.toml unavailable, dispatch is refused in every project until repaired: " + err.Error()
+		r.FixHint = "repair the owner policy.toml named above, or move it aside to restore the shipped defaults"
+		return []Result{r}
+	}
+	r.Status = StatusPass
+	r.Message = "owner policy.toml readable (a missing file means the shipped default)"
+	return []Result{r}
 }
 
 func checkResearchReproducibility(workingDir string) []Result {

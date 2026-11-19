@@ -43,13 +43,13 @@ func baseSnapshot() Snapshot {
 		},
 		Projects: []ProjectRoute{
 			{ProjectID: "Commandem", Workspace: Workspace{Kind: "main", ID: "Commandem"}},
-			{ProjectID: "Cardem", Workspace: Workspace{Kind: "main", ID: "Cardem"}},
-			{ProjectID: "Cardem", Workspace: Workspace{Kind: "workbench", ID: "Cardem-codex", WorkbenchAgent: "codex"}},
+			{ProjectID: "Exampleapp", Workspace: Workspace{Kind: "main", ID: "Exampleapp"}},
+			{ProjectID: "Exampleapp", Workspace: Workspace{Kind: "workbench", ID: "Exampleapp-codex", WorkbenchAgent: "codex"}},
 		},
 		Sessions: []SessionRecord{
 			{MatrixNodeID: "matrix-c1", NativeSessionID: "claude-1", ProjectID: "Commandem", Provider: "claude", Account: "personal", Workspace: Workspace{Kind: "main", ID: "Commandem"}, Revision: "claude-rev"},
 			{MatrixNodeID: "matrix-x1", NativeSessionID: "codex-9", ProjectID: "Commandem", Provider: "codex", Account: "work", Workspace: Workspace{Kind: "main", ID: "Commandem"}, Revision: "codex-rev"},
-			{MatrixNodeID: "matrix-cardem", NativeSessionID: "cardem-2", ProjectID: "Cardem", Provider: "codex", Account: "work", Workspace: Workspace{Kind: "main", ID: "Cardem"}, Revision: "cardem-rev"},
+			{MatrixNodeID: "matrix-exampleapp", NativeSessionID: "exampleapp-2", ProjectID: "Exampleapp", Provider: "codex", Account: "work", Workspace: Workspace{Kind: "main", ID: "Exampleapp"}, Revision: "exampleapp-rev"},
 		},
 		Privacy: PrivacyProof{Mode: PrivacyStandard, PreflightRef: "sha256:test", Decision: "allow", Provider: "codex", Account: "work"},
 	}
@@ -72,12 +72,12 @@ func TestResolvePolicyMatrix(t *testing.T) {
 		{name: "provider switch continue offers bridge", mutate: func(r *Request) { r.Intent = IntentContinue }, status: "needs_review", policy: PolicyMatrixBridge},
 		{name: "project browse restores destination only", mutate: func(r *Request) {
 			r.Reason = ReasonProjectChange
-			r.Destination = identity("Cardem", "codex", "work", "Cardem", "cardem-2")
-		}, status: "ready", policy: PolicyNativeResume, native: "cardem-2"},
+			r.Destination = identity("Exampleapp", "codex", "work", "Exampleapp", "exampleapp-2")
+		}, status: "ready", policy: PolicyNativeResume, native: "exampleapp-2"},
 		{name: "project continue is fresh bridge", mutate: func(r *Request) {
 			r.Reason = ReasonProjectChange
 			r.Intent = IntentContinue
-			r.Destination = identity("Cardem", "codex", "work", "Cardem", "")
+			r.Destination = identity("Exampleapp", "codex", "work", "Exampleapp", "")
 		}, status: "needs_review", policy: PolicyMatrixBridge},
 		{name: "same owner model change resumes", mutate: func(r *Request) {
 			r.Reason = ReasonModelChange
@@ -126,18 +126,18 @@ func TestExactResumeIdentityAndCapability(t *testing.T) {
 		{name: "wrong Profile", mutate: func(r *Request, _ *Snapshot) {
 			r.Reason = ReasonProjectChange
 			r.RequestedPolicy = PolicyNativeResume
-			r.Destination = identity("Cardem", "codex", "other", "Cardem", "cardem-2")
+			r.Destination = identity("Exampleapp", "codex", "other", "Exampleapp", "exampleapp-2")
 		}, code: "session_identity_mismatch"},
 		{name: "workbench mismatch", mutate: func(r *Request, _ *Snapshot) {
 			r.Reason = ReasonProjectChange
 			r.RequestedPolicy = PolicyNativeResume
-			r.Destination = identity("Cardem", "codex", "work", "Cardem", "cardem-2")
-			r.Destination.Workspace = Workspace{Kind: "workbench", ID: "Cardem-codex"}
+			r.Destination = identity("Exampleapp", "codex", "work", "Exampleapp", "exampleapp-2")
+			r.Destination.Workspace = Workspace{Kind: "workbench", ID: "Exampleapp-codex"}
 		}, code: "session_identity_mismatch"},
 		{name: "matrix id is not native id", mutate: func(r *Request, _ *Snapshot) {
 			r.Reason = ReasonProjectChange
 			r.RequestedPolicy = PolicyNativeResume
-			r.Destination = identity("Cardem", "codex", "work", "Cardem", "matrix-cardem")
+			r.Destination = identity("Exampleapp", "codex", "work", "Exampleapp", "matrix-exampleapp")
 		}, code: "session_identity_mismatch"},
 		{name: "model resume unsupported", mutate: func(r *Request, s *Snapshot) {
 			r.Reason = ReasonModelChange
@@ -262,7 +262,7 @@ func TestAuthoritativePrivacyAcknowledgementAdvancesPlan(t *testing.T) {
 func TestWorkbenchRouteCanonicalizesAgentAndRejectsMismatch(t *testing.T) {
 	req, snap := baseRequest(), baseSnapshot()
 	req.Reason = ReasonFreshChat
-	req.Destination = identity("Cardem", "codex", "work", "Cardem-codex", "")
+	req.Destination = identity("Exampleapp", "codex", "work", "Exampleapp-codex", "")
 	req.Destination.Workspace.Kind = "workbench"
 	authorizePrivacy(req, &snap)
 	plan, err := Resolve(req, snap)
@@ -286,7 +286,7 @@ func TestContinueWithExistingDestinationIsAmbiguous(t *testing.T) {
 	req := baseRequest()
 	req.Reason = ReasonProjectChange
 	req.Intent = IntentContinue
-	req.Destination = identity("Cardem", "codex", "work", "Cardem", "cardem-2")
+	req.Destination = identity("Exampleapp", "codex", "work", "Exampleapp", "exampleapp-2")
 	plan, err := Resolve(req, baseSnapshot())
 	if err != nil {
 		t.Fatal(err)

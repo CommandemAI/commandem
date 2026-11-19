@@ -503,7 +503,7 @@ the legacy form) - an unresolvable reference is refused at `set` time, not
 discovered later at dispatch time.
 
 **Undefined in a project**: the picker (4.1.c) shows an undefined shortcut
-greyed out with its source as `"undefined"`, never omitted silently (so a
+grayed out with its source as `"undefined"`, never omitted silently (so a
 project missing a team's usual `@reviewer` is visibly missing it, not
 invisibly absent); composer dispatch of an undefined `@<shortcut>` in the
 CURRENT project is refused with a message naming the shortcut and pointing
@@ -698,7 +698,7 @@ rewrite the directive to say so is an open question (6.7), not done here.
     function is shown to reproduce the same chain, not merely assert it;
   - (i) an undefined-shortcut test: `@docs-writer` with no manifest/
     theater/global/built-in entry anywhere must resolve to source
-    `"undefined"`, render greyed-out in the picker, and REFUSE composer
+    `"undefined"`, render grayed-out in the picker, and REFUSE composer
     dispatch with a message naming the shortcut and the `shortcuts set`
     fix - never silently sent as plain text, and never silently resolved
     to some other shortcut's binding.

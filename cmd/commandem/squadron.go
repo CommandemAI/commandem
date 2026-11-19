@@ -1,0 +1,1109 @@
+package main
+
+// `commandem squadron new|join|beat|leave|ls|show|stop|close` is the verb over
+// internal/squadron: a group of agent lanes working one job, visible whether or
+// not Commandem launched them. Lanes write themselves in with plain shell calls
+// (a Claude subagent has only Bash), so identity is the --squadron and --as
+// pair (or COMMANDEM_SQUADRON / COMMANDEM_SQUADRON_MEMBER), never the cwd.
+//
+// new, join, beat, leave, ls, show and close only REPORT and are allowed inside
+// an unattended run or plugin. stop changes dispatch and is refused there.
+// Stop only ever targets a recorded pid (verified by its start time) or writes
+// a stop note for a lane that runs inside the coordinator's process; it never
+// pattern-kills. See docs/design-squadron-view.md.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
+	"github.com/Scarcrux/commandem/internal/missionstep"
+	"github.com/Scarcrux/commandem/internal/process"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/squadron"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workbench"
+)
+
+func squadronUnattended() bool {
+	return os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1"
+}
+
+func squadronErr(err error) int {
+	fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+	return 1
+}
+
+func squadronUsage(msg string) int {
+	fmt.Fprintf(os.Stderr, "commandem: %s\n", msg)
+	return 2
+}
+
+func cmdSquadron(cmd *cobra.Command, args []string) int {
+	if len(args) == 0 {
+		args = []string{"ls"}
+	}
+	action, rest := args[0], args[1:]
+	switch action {
+	case "new":
+		return squadronNew(cmd, rest)
+	case "join":
+		return squadronJoin(cmd, rest)
+	case "beat":
+		return squadronBeat(cmd, rest)
+	case "leave":
+		return squadronLeave(cmd, rest)
+	case "ls", "list":
+		return squadronLs(cmd, rest)
+	case "show":
+		return squadronShow(cmd, rest)
+	case "stop":
+		return squadronStop(cmd, rest)
+	case "close":
+		return squadronClose(cmd, rest)
+	}
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close)", action))
+}
+
+// squadronBaseName resolves a project pattern to its BASE project name: a
+// workbench is an attribute of its base (docs/architecture/DECISIONS.md 2).
+// An empty pattern infers the project from the cwd.
+func squadronBaseName(pattern string) (string, *registry.ProjectConfig, int) {
+	cfg, code := workbenchBase(pattern)
+	if cfg == nil {
+		return "", nil, code
+	}
+	base, _ := normalizeWorkbenchSender(cfg.Name)
+	if base != cfg.Name {
+		if bc, c2 := resolveConfig(base); bc != nil {
+			return base, bc, 0
+		} else if c2 != 0 {
+			return cfg.Name, cfg, 0
+		}
+	}
+	return cfg.Name, cfg, 0
+}
+
+// squadronCwdLane names the workbench slot the cwd sits in, if any: the member
+// name and directory used when --as / --dir are absent.
+func squadronCwdLane() (name, dir string) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", ""
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return "", ""
+	}
+	best := -1
+	for i, c := range configs {
+		if c.WorkingDir == "" || !workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+			continue
+		}
+		if strings.HasPrefix(cwd+string(filepath.Separator), c.WorkingDir+string(filepath.Separator)) &&
+			(best < 0 || len(c.WorkingDir) > len(configs[best].WorkingDir)) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return "", ""
+	}
+	c := configs[best]
+	base, wb := normalizeWorkbenchSender(c.Name)
+	if wb == "" {
+		return "", ""
+	}
+	return strings.TrimPrefix(wb, base+"-"), c.WorkingDir
+}
+
+type squadronIdent struct {
+	sq     *squadron.Squadron
+	member string
+}
+
+// squadronResolveRef loads the squadron named by --squadron, the positional id
+// or COMMANDEM_SQUADRON.
+func squadronResolveRef(cmd *cobra.Command, positionalID string) (*squadron.Squadron, int) {
+	ref := positionalID
+	if ref == "" {
+		ref, _ = cmd.Flags().GetString("squadron")
+	}
+	if ref == "" {
+		ref = os.Getenv("COMMANDEM_SQUADRON")
+	}
+	if ref == "" {
+		return nil, squadronUsage("a squadron id is required (--squadron ID or COMMANDEM_SQUADRON)")
+	}
+	sq, err := squadron.Open().Resolve(ref)
+	if err != nil {
+		return nil, squadronErr(err)
+	}
+	return sq, 0
+}
+
+func squadronMemberName(cmd *cobra.Command) string {
+	if v, _ := cmd.Flags().GetString("as"); v != "" {
+		return v
+	}
+	if v := os.Getenv("COMMANDEM_SQUADRON_MEMBER"); v != "" {
+		return v
+	}
+	n, _ := squadronCwdLane()
+	return n
+}
+
+// squadronCheckProject verifies an optional project pattern names the
+// squadron's own project.
+func squadronCheckProject(pattern string, sq *squadron.Squadron) int {
+	if pattern == "" {
+		return 0
+	}
+	base, _, code := squadronBaseName(pattern)
+	if base == "" {
+		return code
+	}
+	if base != sq.Project {
+		return squadronErr(fmt.Errorf("squadron %s belongs to project %s, not %s", sq.ID, sq.Project, base))
+	}
+	return 0
+}
+
+func squadronJSONWarnings(ws []squadron.ClaimWarning) []map[string]any {
+	out := []map[string]any{}
+	for _, w := range ws {
+		out = append(out, map[string]any{
+			"kind": w.Kind, "value": w.Value, "holder": w.Holder,
+			"holder_status": string(w.HolderStatus), "holder_age_seconds": int(w.HolderAge.Seconds()),
+		})
+	}
+	return out
+}
+
+// squadronWarn prints claim warnings on stderr (never stdout) unless the owner
+// already answered "proceed, always". The claim itself is already recorded.
+func squadronWarn(cmd *cobra.Command, ws []squadron.ClaimWarning) {
+	if len(ws) == 0 {
+		return
+	}
+	prefs, _ := support.LoadPreferences()
+	if always, _ := cmd.Flags().GetBool("always"); always && !prefs.SquadronClaimOverlapProceed {
+		prefs.SquadronClaimOverlapProceed = true
+		if err := support.SavePreferences(prefs); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not save the answer: %v\n", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "commandem: remembered: claim overlaps proceed without a warning (commandem prefs --set squadron_claim_overlap_proceed false to undo).")
+		}
+		return
+	}
+	if prefs.SquadronClaimOverlapProceed {
+		return
+	}
+	for _, w := range ws {
+		fmt.Fprintf(os.Stderr, "commandem: warning: %s\n", w)
+	}
+	fmt.Fprintln(os.Stderr, "commandem: proceeding; the overlap is recorded. Add --always to stop being warned (saved preference).")
+}
+
+// ---- derivation -----------------------------------------------------------
+
+// squadronDeps wires the real observations into squadron.Derive. Each is lazy
+// and cached for the one command invocation, so `ls` over many squadrons costs
+// at most one process inventory, one receipts read and one git read per dir.
+func squadronDeps() squadron.Deps {
+	prefs, _ := support.LoadPreferences()
+	var (
+		laneOnce sync.Once
+		lanes    []chatlanes.Entry
+		cwdOnce  sync.Once
+		cwds     []string
+		gitMu    sync.Mutex
+		gitCache = map[string]*squadron.GitState{}
+		waitOnce sync.Once
+		waiters  []squadron.Waiter
+		rcptOnce sync.Once
+		receipts []agents.Receipt
+	)
+	gitOf := func(dir string) (squadron.GitState, bool) {
+		gitMu.Lock()
+		defer gitMu.Unlock()
+		if g, ok := gitCache[dir]; ok {
+			if g == nil {
+				return squadron.GitState{}, false
+			}
+			return *g, true
+		}
+		g, ok := squadron.ObserveGit(dir)
+		if !ok {
+			gitCache[dir] = nil
+			return squadron.GitState{}, false
+		}
+		gitCache[dir] = &g
+		return g, true
+	}
+	return squadron.Deps{
+		StaleMinutes: prefs.SquadronStaleMinutes,
+		PIDAlive: func(pid int, started string) bool {
+			if !agents.PIDAlive(pid) {
+				return false
+			}
+			if started != "" {
+				if now := agents.ProcLstart(pid); now != "" && now != started {
+					return false // the pid was reused by another process
+				}
+			}
+			return true
+		},
+		SessionAlive: func(m squadron.Member) (int, bool) {
+			laneOnce.Do(func() {
+				if snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
+					lanes = snap.Lanes
+				}
+			})
+			return squadronSessionProcess(lanes, m, agents.PIDAlive, agents.ProcLstart)
+		},
+		DirBusy: func(dir string) bool {
+			cwdOnce.Do(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+				defer cancel()
+				cwds = workbench.RunningCwds(ctx)
+			})
+			return workbench.IsBusy(dir, cwds)
+		},
+		Git: gitOf,
+		SlotWait: func(m squadron.Member) (int, int, bool) {
+			waitOnce.Do(func() { waiters = squadron.ReadWaiters(squadron.DefaultWaitersDir(), agents.PIDAlive) })
+			return squadron.WaitFor(waiters, m)
+		},
+		Receipts: func(m squadron.Member) (squadron.Grade, bool) {
+			rcptOnce.Do(func() { receipts, _ = agents.RecentReceipts(500) })
+			branch := m.Branch
+			if branch == "" && m.WorkbenchDir != "" {
+				if g, ok := gitOf(m.WorkbenchDir); ok {
+					branch = g.Branch
+				}
+			}
+			var best missiongrade.TrustResult
+			n, cost, found := 0, 0.0, false
+			for _, r := range receipts {
+				if !((m.RunID != "" && r.RunID == m.RunID) || (branch != "" && r.Branch == branch)) {
+					continue
+				}
+				n++
+				cost += r.CostUSD
+				t := missionstep.ReceiptTrust(r)
+				if !found || missiongrade.TrustStrength(t.State) > missiongrade.TrustStrength(best.State) {
+					best, found = t, true
+				}
+			}
+			if n == 0 {
+				return squadron.Grade{}, false
+			}
+			// A receipt's gate ran on the work only, so this never yields
+			// "verified"; fail-first is "seen" only on a verifier base arm.
+			return squadron.Grade{
+				State: string(best.State), Label: best.Label, KnownBy: best.KnownBy,
+				FailFirstSeen: best.State == missiongrade.TrustStateVerified, Receipts: n, CostUSD: cost,
+			}, true
+		},
+	}
+}
+
+func squadronView(sq *squadron.Squadron) squadron.View {
+	return squadron.Derive(sq, time.Now(), squadronDeps())
+}
+
+// ---- actions --------------------------------------------------------------
+
+func squadronNew(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	title, _ := cmd.Flags().GetString("title")
+	missionArg, _ := cmd.Flags().GetString("mission")
+	swarmID, _ := cmd.Flags().GetString("swarm")
+	pattern := ""
+	if len(rest) > 1 {
+		return squadronUsage("usage: commandem squadron new [<project>] --title T [--mission M] [--swarm ID] [--as NAME]")
+	}
+	if len(rest) == 1 {
+		pattern = rest[0]
+	}
+	if strings.TrimSpace(title) == "" {
+		return squadronUsage("squadron new needs --title")
+	}
+	base, cfg, code := squadronBaseName(pattern)
+	if base == "" {
+		return code
+	}
+	now := time.Now()
+	sq := squadron.New(title, base, now)
+	sq.SwarmID = swarmID
+	if missionArg == "" {
+		fmt.Fprintln(os.Stderr, "commandem: warning: this squadron has no Mission (--mission); its work will not link to the roadmap.")
+	} else {
+		ref, tasks, err := squadronMissionTasks(cfg, missionArg)
+		if err != nil {
+			return squadronErr(err)
+		}
+		sq.MissionRef, sq.PlannedTasks = ref, tasks
+	}
+	if coord, _ := cmd.Flags().GetString("as"); coord != "" {
+		sq.Coordinator = coord
+	} else if v := os.Getenv("COMMANDEM_SQUADRON_MEMBER"); v != "" {
+		sq.Coordinator = v
+	}
+	sq.AddEvent(now, squadron.EventCreated, sq.Coordinator, sq.Title)
+	if sq.Coordinator != "" {
+		if _, err := sq.Join(squadron.JoinInput{ID: sq.Coordinator, Role: "coordinator"}, now); err != nil {
+			return squadronErr(err)
+		}
+	}
+	if err := squadron.Open().Create(sq); err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"squadron": squadronView(sq)})
+	}
+	fmt.Println(sq.ID)
+	if n := len(sq.PlannedTasks); n > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: squadron %s created with %d open Mission task(s) to assign (join --task-ref N).\n", sq.ID, n)
+	} else {
+		fmt.Fprintf(os.Stderr, "commandem: squadron %s created. Lanes join with `commandem squadron join --squadron %s --as NAME --role R --task \"...\"`.\n", sq.ID, sq.ID)
+	}
+	return 0
+}
+
+// squadronMissionTasks resolves a Mission reference (Project@m-id, m-id, or
+// legacy Project#N) and returns its durable ref plus one planned task per OPEN
+// task (not done, not skipped), the launch-from-a-Mission fill.
+func squadronMissionTasks(cfg *registry.ProjectConfig, raw string) (string, []squadron.PlannedTask, error) {
+	raw = strings.TrimSpace(raw)
+	// The registry index does not carry Missions; read the manifest itself.
+	mf, err := registry.LoadManifest(cfg.WorkingDir)
+	if err != nil {
+		return "", nil, fmt.Errorf("cannot read %s manifest: %w", cfg.Name, err)
+	}
+	cfg = &mf
+	if !strings.ContainsAny(raw, "@#") {
+		raw = cfg.Name + "@" + raw
+	}
+	ref, ok := roadmap.CanonicalizeRef(cfg.Name, raw, cfg.Missions)
+	if !ok {
+		return "", nil, fmt.Errorf("Mission %q not found in %s (use Project@m-id or an m-id)", raw, cfg.Name)
+	}
+	idx, _ := ref.Resolve(cfg.Missions)
+	var tasks []squadron.PlannedTask
+	for i, t := range cfg.Missions[idx].Tasks {
+		if t.Done || t.TaskState() == "skip" || t.TaskState() == "done" {
+			continue
+		}
+		tasks = append(tasks, squadron.PlannedTask{Ref: strconv.Itoa(i + 1), TaskID: t.Id, Title: t.Title})
+	}
+	return ref.String(), tasks, nil
+}
+
+func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput {
+	str := func(n string) string { v, _ := cmd.Flags().GetString(n); return v }
+	claims, _ := cmd.Flags().GetStringArray("claim")
+	paths, _ := cmd.Flags().GetStringArray("paths")
+	pid, _ := cmd.Flags().GetInt("pid")
+	inProc, _ := cmd.Flags().GetBool("in-process")
+	in := squadron.JoinInput{
+		ID: member, Role: str("role"), Agent: str("agent"), Model: str("model"), Account: str("account"),
+		Dir: str("dir"), SessionID: str("session"), Task: str("task"), TaskRef: str("task-ref"), BuildLabel: str("build-label"),
+		Claims: claims, Paths: paths, InProcess: inProc, Status: squadron.Status(str("status")),
+	}
+	if pid > 0 {
+		in.PID, in.PIDStarted = pid, agents.ProcLstart(pid)
+	}
+	if in.Dir == "" {
+		if _, d := squadronCwdLane(); d != "" {
+			in.Dir = d
+		}
+	}
+	return in
+}
+
+func squadronJoin(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(rest) > 1 {
+		return squadronUsage("usage: commandem squadron join [<project>] --squadron ID --as NAME --role R --task \"...\"")
+	}
+	pattern := ""
+	if len(rest) == 1 {
+		pattern = rest[0]
+	}
+	sq, code := squadronResolveRef(cmd, "")
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	member := squadronMemberName(cmd)
+	if member == "" {
+		return squadronUsage("a member name is required (--as NAME, COMMANDEM_SQUADRON_MEMBER, or run from a workbench)")
+	}
+	in := squadronJoinFromFlags(cmd, member)
+	var warns []squadron.ClaimWarning
+	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+		var err error
+		warns, err = s.Join(in, time.Now())
+		return err
+	})
+	if err != nil {
+		return squadronErr(err)
+	}
+	squadronWarn(cmd, warns)
+	return squadronEmitMember(sq.ID, member, warns, jsonOut, "joined")
+}
+
+func squadronEmitMember(id, member string, warns []squadron.ClaimWarning, jsonOut bool, verb string) int {
+	sq, err := squadron.Open().Load(id)
+	if err != nil {
+		return squadronErr(err)
+	}
+	v := squadronView(sq)
+	for _, m := range v.Members {
+		if m.ID == member {
+			if jsonOut {
+				return emitJSON(map[string]any{"member": m, "squadron_id": id, "warnings": squadronJSONWarnings(warns)})
+			}
+			fmt.Printf("%s %s %s (%s)\n", member, verb, id, m.Status)
+			return 0
+		}
+	}
+	return squadronErr(fmt.Errorf("member %q missing after write", member))
+}
+
+func squadronBeat(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(rest) > 1 {
+		return squadronUsage("usage: commandem squadron beat [<project>] --squadron ID --as NAME [--task \"...\"] [--status S] [--blocked \"reason\"]")
+	}
+	pattern := ""
+	if len(rest) == 1 {
+		pattern = rest[0]
+	}
+	sq, code := squadronResolveRef(cmd, "")
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	member := squadronMemberName(cmd)
+	if member == "" {
+		return squadronUsage("a member name is required (--as NAME, COMMANDEM_SQUADRON_MEMBER, or run from a workbench)")
+	}
+	f := cmd.Flags()
+	in := squadron.BeatInput{ID: member}
+	status, _ := f.GetString("status")
+	in.Status = squadron.Status(status)
+	if f.Changed("task") {
+		v, _ := f.GetString("task")
+		in.Task = &v
+	}
+	if f.Changed("task-ref") {
+		v, _ := f.GetString("task-ref")
+		in.TaskRef = &v
+	}
+	if f.Changed("blocked") {
+		v, _ := f.GetString("blocked")
+		in.Blocked = &v
+	}
+	if f.Changed("fail-first-seen") {
+		v, _ := f.GetString("fail-first-seen")
+		in.FailFirst = &v
+	}
+	if f.Changed("build-label") {
+		v, _ := f.GetString("build-label")
+		in.BuildLabel = &v
+	}
+	if f.Changed("tokens") {
+		v, _ := f.GetInt64("tokens")
+		in.Tokens = &v
+	}
+	if f.Changed("cost") {
+		v, _ := f.GetFloat64("cost")
+		in.CostUSD = &v
+	}
+	if f.Changed("session") {
+		v, _ := f.GetString("session")
+		in.SessionID = &v
+	}
+	if pid, _ := f.GetInt("pid"); pid > 0 {
+		in.PID, in.PIDStarted = pid, agents.ProcLstart(pid)
+	}
+	in.Claims, _ = f.GetStringArray("claim")
+	in.Paths, _ = f.GetStringArray("paths")
+	autoJoin, _ := f.GetBool("auto-join")
+
+	var warns []squadron.ClaimWarning
+	wrote := true
+	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+		if autoJoin && s.Member(member) == nil && !s.Closed() {
+			ji := squadronJoinFromFlags(cmd, member)
+			if in.Task != nil {
+				ji.Task = *in.Task
+			}
+			if in.Blocked != nil {
+				ji.Status = squadron.StatusBlocked
+			}
+			var jerr error
+			warns, jerr = s.Join(ji, time.Now())
+			return jerr
+		}
+		changed, w, err := s.Beat(in, time.Now())
+		warns = w
+		if err != nil {
+			return err
+		}
+		if !changed {
+			wrote = false
+			return squadron.ErrSkipWrite
+		}
+		return nil
+	})
+	if err != nil {
+		return squadronErr(err)
+	}
+	squadronWarn(cmd, warns)
+	if !wrote {
+		if jsonOut {
+			return emitJSON(map[string]any{"member": nil, "squadron_id": sq.ID, "changed": false, "warnings": squadronJSONWarnings(nil)})
+		}
+		fmt.Println("no change")
+		return 0
+	}
+	return squadronEmitMember(sq.ID, member, warns, jsonOut, "beat")
+}
+
+func squadronLeave(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(rest) > 1 {
+		return squadronUsage("usage: commandem squadron leave [<project>] --squadron ID --as NAME [--done | --stopped \"reason\"]")
+	}
+	pattern := ""
+	if len(rest) == 1 {
+		pattern = rest[0]
+	}
+	sq, code := squadronResolveRef(cmd, "")
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	member := squadronMemberName(cmd)
+	if member == "" {
+		return squadronUsage("a member name is required (--as NAME)")
+	}
+	done, _ := cmd.Flags().GetBool("done")
+	reason, _ := cmd.Flags().GetString("stopped")
+	if done && cmd.Flags().Changed("stopped") {
+		return squadronUsage("leave takes --done or --stopped, not both")
+	}
+	if !done && !cmd.Flags().Changed("stopped") {
+		return squadronUsage("leave needs --done or --stopped \"reason\"")
+	}
+	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+		return s.Leave(member, done, reason, time.Now())
+	}); err != nil {
+		return squadronErr(err)
+	}
+	return squadronEmitMember(sq.ID, member, nil, jsonOut, "left")
+}
+
+func squadronSplit(rest []string) (project, id string) {
+	switch len(rest) {
+	case 0:
+		return "", ""
+	case 1:
+		if strings.HasPrefix(rest[0], "sq-") {
+			return "", rest[0]
+		}
+		return rest[0], ""
+	}
+	return rest[0], rest[1]
+}
+
+func squadronLs(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	all, _ := cmd.Flags().GetBool("all")
+	if len(rest) > 1 {
+		return squadronUsage("usage: commandem squadron ls [<project>] [--all] [--json]")
+	}
+	base := ""
+	if len(rest) == 1 {
+		b, _, code := squadronBaseName(rest[0])
+		if b == "" {
+			return code
+		}
+		base = b
+	}
+	list, err := squadron.Open().List()
+	if err != nil {
+		return squadronErr(err)
+	}
+	views := []squadron.View{}
+	for _, sq := range list {
+		if base != "" && sq.Project != base {
+			continue
+		}
+		if sq.Closed() && !all {
+			continue
+		}
+		views = append(views, squadronView(sq))
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"squadrons": views})
+	}
+	if len(views) == 0 {
+		fmt.Println("No squadron is running.")
+		return 0
+	}
+	for _, v := range views {
+		fmt.Println(squadronHeadline(v))
+	}
+	return 0
+}
+
+func squadronHeadline(v squadron.View) string {
+	state := "open"
+	if !v.Open {
+		state = "closed"
+	}
+	mission := v.MissionRef
+	if mission == "" {
+		mission = "(no Mission)"
+	}
+	var parts []string
+	add := func(n int, label string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, label))
+		}
+	}
+	s := v.Summary
+	add(s.Running, "running")
+	add(s.Waiting, "waiting build slot")
+	add(s.Owner, "waiting owner")
+	add(s.Blocked, "blocked")
+	add(s.Done, "done")
+	add(s.Stale, "stale")
+	add(s.Dead, "stopped (process ended)")
+	mix := strings.Join(parts, ", ")
+	if mix == "" {
+		mix = "no members"
+	}
+	line := fmt.Sprintf("%s  %s  %s  %s  %s  %d member(s): %s", v.ID, v.Title, v.Project, mission, state, s.Members, mix)
+	if s.Overlap > 0 {
+		line += fmt.Sprintf("  ! %d overlap(s)", s.Overlap)
+	}
+	return line
+}
+
+func squadronShow(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	pattern, id := squadronSplit(rest)
+	if id == "" {
+		return squadronUsage("usage: commandem squadron show [<project>] <id> [--json]")
+	}
+	sq, code := squadronResolveRef(cmd, id)
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	v := squadronView(sq)
+	if jsonOut {
+		return emitJSON(map[string]any{"squadron": v})
+	}
+	fmt.Println(squadronHeadline(v))
+	if v.CoordinatorSilent != "" {
+		fmt.Println(v.CoordinatorSilent)
+	}
+	for _, t := range v.PlannedTasks {
+		fmt.Printf("  planned task %s: %s\n", t.Ref, t.Title)
+	}
+	for _, m := range v.Members {
+		status := string(m.Status)
+		if m.Status == squadron.StatusWaitingBuildSlot && m.WaitPosition > 0 {
+			status = fmt.Sprintf("waiting slot %d of %d", m.WaitPosition, m.WaitOf)
+		}
+		if m.Staleness == squadron.StalenessStale {
+			status = "STALE"
+		}
+		if m.ClaimedDone && m.Grade != nil {
+			status = fmt.Sprintf("done (%s)", m.Grade.Label)
+		}
+		commit := "none"
+		if m.LastCommit != nil {
+			commit = m.LastCommit.SHA
+		}
+		fmt.Printf("  %-9s %-12s %-18s %-22s %-40s %s\n", m.Role, m.ID, strings.Trim(m.Agent+"/"+m.Model, "/"), status, m.Task, commit)
+		if m.Why != "" {
+			fmt.Printf("            %s\n", m.Why)
+		}
+		if m.BlockedReason != "" {
+			fmt.Printf("            blocked: %s\n", m.BlockedReason)
+		}
+		if m.FailFirst == "claimed" {
+			fmt.Printf("            fail-first: claimed, not seen\n")
+		}
+	}
+	for _, o := range v.Overlaps {
+		fmt.Printf("  ! OVERLAP %s: claims %v paths %v reserved %v\n", strings.Join(o.Members, " and "), o.Claims, o.Paths, o.Reserved)
+	}
+	return 0
+}
+
+func squadronClose(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	pattern, id := squadronSplit(rest)
+	if id == "" {
+		return squadronUsage("usage: commandem squadron close [<project>] <id>")
+	}
+	sq, code := squadronResolveRef(cmd, id)
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error { return s.Close(time.Now()) }); err != nil {
+		return squadronErr(err)
+	}
+	closed, err := squadron.Open().Load(sq.ID)
+	if err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"squadron": squadronView(closed)})
+	}
+	v := squadronView(closed)
+	fmt.Printf("closed %s: %d member(s), %d done, %d stale, %d stopped\n", v.ID, v.Summary.Members, v.Summary.Done, v.Summary.Stale, v.Summary.Stopped+v.Summary.Dead)
+	return 0
+}
+
+// ---- stop -----------------------------------------------------------------
+
+type squadronStopResult struct {
+	Member string `json:"member"`
+	Action string `json:"action"` // killed | already_ended | note | refused
+	Detail string `json:"detail,omitempty"`
+	PID    int    `json:"pid,omitempty"`
+}
+
+func squadronStop(cmd *cobra.Command, rest []string) int {
+	if squadronUnattended() {
+		fmt.Fprintln(os.Stderr, "commandem: squadron stop changes dispatch and is refused inside an unattended agent run or plugin.")
+		return 1
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	dry, _ := cmd.Flags().GetBool("dry-run")
+	yes, _ := cmd.Flags().GetBool("yes")
+	always, _ := cmd.Flags().GetBool("always")
+	all, _ := cmd.Flags().GetBool("all")
+	member, _ := cmd.Flags().GetString("member")
+	pattern, id := squadronSplit(rest)
+	if id == "" {
+		return squadronUsage("usage: commandem squadron stop [<project>] <id> (--member NAME | --all) [--dry-run]")
+	}
+	if all == (member != "") {
+		return squadronUsage("squadron stop needs exactly one of --member NAME or --all")
+	}
+	sq, code := squadronResolveRef(cmd, id)
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	var targets []squadron.Member
+	if all {
+		for _, m := range sq.Members {
+			if m.Live() {
+				targets = append(targets, m)
+			}
+		}
+	} else {
+		m := sq.Member(member)
+		if m == nil {
+			return squadronErr(fmt.Errorf("%w: %q is not in %s", squadron.ErrNoMember, member, sq.ID))
+		}
+		targets = []squadron.Member{*m}
+	}
+	deps := squadronDeps()
+	plan := make([]squadronStopResult, 0, len(targets))
+	for _, m := range targets {
+		plan = append(plan, squadronPlanStop(m, deps))
+	}
+	if dry {
+		return squadronEmitStop(sq.ID, plan, true, false, jsonOut)
+	}
+	if all && !yes {
+		prefs, _ := support.LoadPreferences()
+		if !prefs.SquadronStopWithoutAsking {
+			fmt.Fprintf(os.Stderr, "Stop all %d live member(s) of %s (%s) and close it? [y/N] ", len(targets), sq.ID, sq.Title)
+			if !confirmStdin() {
+				fmt.Fprintln(os.Stderr, "commandem: not confirmed; nothing was stopped.")
+				return 1
+			}
+			if always {
+				prefs.SquadronStopWithoutAsking = true
+				if err := support.SavePreferences(prefs); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: could not save the answer: %v\n", err)
+				} else {
+					fmt.Fprintln(os.Stderr, "commandem: remembered: squadron stop --all will not ask again (commandem prefs --set squadron_stop_without_asking false to undo).")
+				}
+			}
+		}
+	}
+	// Carry out the plan: kill recorded pids, write notes for in-process lanes.
+	for i := range plan {
+		r := &plan[i]
+		switch r.Action {
+		case "killed":
+			if err := squadronKillTree(r.PID); err != nil {
+				r.Action, r.Detail = "refused", err.Error()
+			}
+		case "note":
+			r.Detail = squadronSendStopNote(sq, r.Member)
+		}
+	}
+	now := time.Now()
+	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+		for _, r := range plan {
+			switch r.Action {
+			case "killed":
+				_ = s.RecordStop(r.Member, fmt.Sprintf("process %d stopped", r.PID), true, now)
+			case "already_ended":
+				_ = s.RecordStop(r.Member, "process had already ended", true, now)
+			case "note":
+				_ = s.RecordStop(r.Member, "stop note: "+r.Detail, false, now)
+			}
+		}
+		if all && !s.Closed() {
+			return s.Close(now)
+		}
+		return nil
+	})
+	if err != nil {
+		return squadronErr(err)
+	}
+	return squadronEmitStop(sq.ID, plan, false, all, jsonOut)
+}
+
+// squadronPlanStop classifies one member. Only a recorded pid whose start time
+// still matches is ever killed; anything else gets a note, never a pattern kill.
+func squadronPlanStop(m squadron.Member, d squadron.Deps) squadronStopResult {
+	r := squadronStopResult{Member: m.ID}
+	if m.InProcess || m.PID <= 0 {
+		r.Action = "note"
+		r.Detail = "no process of its own is recorded; a stop note goes to the coordinator, naming only this lane"
+		return r
+	}
+	r.PID = m.PID
+	if !agents.PIDAlive(m.PID) {
+		r.Action, r.Detail = "already_ended", "the recorded process is not running"
+		return r
+	}
+	if m.PIDStarted == "" {
+		r.Action, r.Detail = "refused", "no start time was recorded for this pid, so it cannot be told apart from a reused pid"
+		return r
+	}
+	if now := agents.ProcLstart(m.PID); now != m.PIDStarted {
+		r.Action, r.Detail = "refused", "the pid now belongs to a different process (start time changed); not killing it"
+		return r
+	}
+	r.Action, r.Detail = "killed", "process tree of the recorded pid"
+	return r
+}
+
+func squadronEmitStop(id string, plan []squadronStopResult, dry, closed, jsonOut bool) int {
+	if jsonOut {
+		return emitJSON(map[string]any{"stop": map[string]any{"squadron_id": id, "dry_run": dry, "closed": closed, "members": plan}})
+	}
+	verb := "stopped"
+	if dry {
+		verb = "would stop"
+	}
+	for _, r := range plan {
+		fmt.Printf("%s %s: %s", verb, r.Member, r.Action)
+		if r.Detail != "" {
+			fmt.Printf(" (%s)", r.Detail)
+		}
+		fmt.Println()
+	}
+	if closed {
+		fmt.Printf("closed %s\n", id)
+	}
+	return 0
+}
+
+// squadronSendStopNote writes the stop note for an in-process lane. The note is
+// recorded in the squadron file either way; delivery goes through `announce` to
+// the coordinator's chat address when one is recorded, and the result says
+// plainly which happened.
+func squadronSendStopNote(sq *squadron.Squadron, member string) string {
+	text := fmt.Sprintf("Owner stop request for squadron %s: stop only lane %q. The other lanes keep going.", sq.ID, member)
+	coord := sq.Member(sq.Coordinator)
+	if coord == nil || coord.ChatAddress == "" {
+		return "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "recorded in the squadron only; could not locate commandem to deliver it"
+	}
+	out, err := exec.Command(exe, "announce", "--to", coord.ChatAddress, sq.Project, text).CombinedOutput()
+	if err != nil {
+		return "recorded in the squadron; delivery to the coordinator failed: " + strings.TrimSpace(string(out))
+	}
+	return "delivered to the coordinator at " + coord.ChatAddress
+}
+
+// squadronKillTree ends pid and its descendants, leaf first, SIGTERM then
+// SIGKILL for survivors. It refuses pid 0/1, this process and its ancestors, so
+// a stop can never take down the caller or the coordinator that ran it.
+func squadronKillTree(pid int) error {
+	if pid <= 1 || pid == os.Getpid() {
+		return fmt.Errorf("refusing to stop pid %d", pid)
+	}
+	parent, err := squadronProcTable()
+	if err != nil {
+		return err
+	}
+	for p := os.Getpid(); p > 1; p = parent[p] {
+		if p == pid {
+			return fmt.Errorf("pid %d is an ancestor of this command; not stopping it", pid)
+		}
+		if parent[p] == 0 {
+			break
+		}
+	}
+	children := map[int][]int{}
+	for c, p := range parent {
+		children[p] = append(children[p], c)
+	}
+	var order []int
+	var walk func(int)
+	walk = func(p int) {
+		for _, c := range children[p] {
+			walk(c)
+		}
+		order = append(order, p)
+	}
+	walk(pid)
+	for _, p := range order {
+		_ = process.Signal(p, syscall.SIGTERM)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		alive := false
+		for _, p := range order {
+			if agents.PIDAlive(p) {
+				alive = true
+			}
+		}
+		if !alive {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	for _, p := range order {
+		if agents.PIDAlive(p) {
+			_ = process.Signal(p, syscall.SIGKILL)
+		}
+	}
+	return nil
+}
+
+// squadronProcTable maps pid to ppid from `ps`.
+func squadronProcTable() (map[int]int, error) {
+	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()
+	if err != nil {
+		return nil, fmt.Errorf("process table unavailable: %w", err)
+	}
+	m := map[int]int{}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		a, e1 := strconv.Atoi(f[0])
+		b, e2 := strconv.Atoi(f[1])
+		if e1 == nil && e2 == nil {
+			m[a] = b
+		}
+	}
+	return m, nil
+}
+
+// ---- workbench take auto-join (owner decision 6) --------------------------
+
+// squadronJoinOnTake registers the taker of a workbench slot as a member of the
+// squadron named by COMMANDEM_SQUADRON, named after the slot. Registration is a
+// courtesy: it never fails the take, and without the variable the squadron
+// file is untouched.
+func squadronJoinOnTake(baseName string, r takeResult) {
+	ref := os.Getenv("COMMANDEM_SQUADRON")
+	if ref == "" {
+		return
+	}
+	st := squadron.Open()
+	sq, err := st.Resolve(ref)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: note: COMMANDEM_SQUADRON=%s was not joined: %v\n", ref, err)
+		return
+	}
+	if sq.Project != baseName {
+		fmt.Fprintf(os.Stderr, "commandem: note: squadron %s belongs to %s, not %s; %s was not joined.\n", sq.ID, sq.Project, baseName, r.Agent)
+		return
+	}
+	in := squadron.JoinInput{ID: r.Agent, Agent: r.Provider, Dir: r.Dir, Branch: r.Branch, Role: os.Getenv("COMMANDEM_SQUADRON_ROLE"), Task: os.Getenv("COMMANDEM_SQUADRON_TASK")}
+	var warns []squadron.ClaimWarning
+	if err := st.Update(sq.ID, func(s *squadron.Squadron) error {
+		var err error
+		warns, err = s.Join(in, time.Now())
+		return err
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: note: %s was not joined to %s: %v\n", r.Agent, sq.ID, err)
+		return
+	}
+	_ = warns
+	fmt.Fprintf(os.Stderr, "commandem: joined squadron %s as %s.\n", sq.ID, r.Agent)
+}
+
+// squadronSessionProcess finds a live chat process for a member's stable
+// identity in the chat lane ledger (the source `announce --lanes` reads). A
+// row counts only when its pid is alive and, when the ledger recorded a start
+// time, that start time still matches (pid reuse).
+func squadronSessionProcess(lanes []chatlanes.Entry, m squadron.Member, alive func(int) bool, lstart func(int) string) (int, bool) {
+	for _, e := range lanes {
+		match := (m.SessionID != "" && e.SessionID != nil && *e.SessionID == m.SessionID) ||
+			(m.ChatAddress != "" && e.Address != nil && *e.Address == m.ChatAddress) ||
+			(m.SessionID != "" && e.Address != nil && *e.Address == m.SessionID)
+		if !match || e.PID == nil || *e.PID <= 0 {
+			continue
+		}
+		pid := int(*e.PID)
+		if !alive(pid) || (e.Lstart != nil && *e.Lstart != "" && lstart(pid) != *e.Lstart) {
+			continue
+		}
+		return pid, true
+	}
+	return 0, false
+}

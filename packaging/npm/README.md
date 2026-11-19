@@ -9,20 +9,12 @@ too close to `commander`, which also keeps squatters off it.)
 
 ## Install
 
-```bash
-go install github.com/Scarcrux/commandem/cmd/commandem@latest
-```
+Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases.
+The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
 
-Then:
-
-```bash
-commandem status      # attention-grouped view across all your projects
-commandem --help
-```
-
-See <https://github.com/Scarcrux/commandem> for the full command surface, the
+See <https://github.com/CommandemAI/commandem> for the full command surface, the
 macOS menu-bar app, and docs.
 
 > A future release of this package may become a thin installer that fetches the
 > right prebuilt `commandem` binary for your platform (the esbuild/tailwind
-> model). For now, use `go install` above.
+> model). For now, use the Mac app download above.

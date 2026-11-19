@@ -175,7 +175,18 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.evidenceCategory, actions: [],
-                                   intentIdentifiers: [], options: [.customDismissAction])
+                                   intentIdentifiers: [], options: [.customDismissAction]),
+            // Approvals hide the command while the screen is locked and the owner
+            // has previews off; the system shows this line instead of the body.
+            UNNotificationCategory(identifier: ApprovalAttention.category,
+                                   actions: Self.approvalActions(),
+                                   intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
+                                   options: [.customDismissAction]),
+            UNNotificationCategory(identifier: ApprovalAttention.capCategory, actions: [],
+                                   intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
+                                   options: [.customDismissAction])
         ])
         bootstrapAuthorization(using: AuthorizationAccess(
             readStatus: { completion in
@@ -188,6 +199,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     completion(granted, error)
                 }
             }))
+    }
+
+    /// Allow and Deny run in the background (no window), but only after the
+    /// device is unlocked: an approval must not be answerable from a lock screen.
+    static func approvalActions() -> [UNNotificationAction] {
+        [UNNotificationAction(identifier: ApprovalAttention.allowAction, title: "Allow",
+                              options: [.authenticationRequired]),
+         UNNotificationAction(identifier: ApprovalAttention.denyAction, title: "Deny",
+                              options: [.authenticationRequired, .destructive])]
     }
 
     // The injected access carries only status/decision values. Production
@@ -230,6 +250,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     struct PostRequest: Equatable {
         let kind: NotifKind, title: String, body: String
         let destination: String?, project: String?
+        var category: String? = nil
     }
     nonisolated(unsafe) static var postInterceptor: ((PostRequest) -> Void)?
 
@@ -239,12 +260,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
               title: String, body: String, identifier: String? = nil,
               destination: String? = nil, reference: String? = nil,
               project: String? = nil,
-              presentationOverride: NativeNotificationPresentation? = nil) {
+              presentationOverride: NativeNotificationPresentation? = nil,
+              category: String? = nil) {
 #if DEBUG
         guard !OperationLiveFixture.active else { return }
 #endif
         if let tap = Self.postInterceptor {
-            tap(PostRequest(kind: kind, title: title, body: body, destination: destination, project: project))
+            tap(PostRequest(kind: kind, title: title, body: body, destination: destination,
+                            project: project, category: category))
             return
         }
         // An unusable native center normally selects AppleScript fallback;
@@ -289,7 +312,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                    reference: reference, project: project,
                                    playsSound: presentation.playsSound, kind: kind,
                                    attempt: attempt, passive: presentation.passive,
-                                   interruption: level)
+                                   interruption: level, category: category)
         let req = UNNotificationRequest(identifier: requestID,
                                         content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
@@ -366,6 +389,33 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
         }
         var activate: () -> Void = { NSApp.activate(ignoringOtherApps: true) }
+        /// Answers one approval through the in-app card's own path and reports
+        /// the outcome. Injected so tests use a fake sink.
+        var answerApproval: (ApprovalNotificationAnswer.Decision,
+                             @escaping (ApprovalNotificationAnswer.Outcome) -> Void) -> Void = { decision, done in
+            Task { @MainActor in
+                let path = SnapshotDelegate.dockModel?.commandemPath
+                let result = await CommandemExec.capture(
+                    commandemPath: path,
+                    CommandemDispatch.approveToolArgs(id: decision.id, allow: decision.allow,
+                                                      source: "notification"))
+                done(ApprovalNotificationAnswer.classify(
+                    ok: result.ok, text: result.combined, allow: decision.allow))
+            }
+        }
+        /// Drops the answered card from the live list so the badge clears now;
+        /// the next stream `approvals` event reconciles the authoritative list.
+        var settleApproval: (String) -> Void = { id in
+            Task { @MainActor in
+                SnapshotDelegate.dockModel?.pendingApprovals.removeAll { $0.id == id }
+            }
+        }
+        /// A short follow-up notification (already handled, or failed).
+        var postFollowUp: (_ id: String, _ title: String, _ body: String) -> Void = { id, title, body in
+            NotificationManager.shared.post(
+                kind: .system, title: title, body: body,
+                identifier: "commandem-approval-followup:\(id)")
+        }
     }
 
     // The value-input handler is shared with injected controls; tests never
@@ -382,7 +432,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static func handleResponse(identifier: String, actionIdentifier: String,
                                info: [AnyHashable: Any],
                                effects: ResponseEffects = ResponseEffects(),
-                               completion: () -> Void) {
+                               completion: @escaping () -> Void) {
+        if let decision = ApprovalNotificationAnswer.decision(
+            actionIdentifier: actionIdentifier, info: info) {
+            handleApprovalAction(identifier: identifier, decision: decision, info: info,
+                                 effects: effects, completion: completion)
+            return
+        }
         defer { completion() }
         let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
         let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
@@ -414,11 +470,40 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         effects.activate()
     }
 
+    /// Allow/Deny pressed on a notification. Records the action, answers through
+    /// the card's path, and finishes the response only once the answer settled.
+    /// It never opens a window and never touches the badge unless it was decided.
+    private static func handleApprovalAction(
+        identifier: String, decision: ApprovalNotificationAnswer.Decision,
+        info: [AnyHashable: Any], effects: ResponseEffects, completion: @escaping () -> Void) {
+        let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
+        let project = info["project"] as? String
+        effects.record(NotificationEvidence.row(
+            identifier: identifier, kind: .approval, stage: "acted", surface: "native",
+            action: decision.allow ? "allow" : "deny", project: project, attempt: attempt,
+            privacyMode: effects.privacyMode(project),
+            interruption: info["commandem_interruption"] as? String))
+        effects.answerApproval(decision) { outcome in
+            switch outcome {
+            case .answered:
+                effects.settleApproval(decision.id)
+            case .alreadyHandled:
+                effects.postFollowUp(decision.id, ApprovalNotificationAnswer.handledTitle,
+                                     ApprovalNotificationAnswer.handledBody)
+            case .failed(let reason):
+                effects.postFollowUp(decision.id, "Approval not answered",
+                                     "The decision was not delivered. Open Commandem to answer it. \(reason)"
+                                        .prefix(160).description)
+            }
+            completion()
+        }
+    }
+
     static func content(title: String, body: String, destination: String? = nil,
                         reference: String? = nil, project: String? = nil,
                         playsSound: Bool = true, kind: NotifKind = .system,
                         attempt: Int = 1, passive: Bool = false,
-                        interruption: String? = nil)
+                        interruption: String? = nil, category: String? = nil)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -427,7 +512,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // Passive: delivered to Notification Center without lighting the screen,
         // banner or sound. Needs no entitlement (unlike timeSensitive/critical).
         content.interruptionLevel = passive ? .passive : .active
-        content.categoryIdentifier = evidenceCategory
+        content.categoryIdentifier = category ?? (kind == .approval ? ApprovalAttention.category : evidenceCategory)
         var info: [String: String] = ["commandem_kind": kind.rawValue,
                                       "commandem_attempt": String(attempt)]
         if let destination { info["destination"] = destination }

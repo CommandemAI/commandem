@@ -48,9 +48,9 @@ func TestLinkifyRefs(t *testing.T) {
 		{"multi/adjacent", "a#1b#2", []RefSegment{
 			ref("a#1", "a", 1), ref("b#2", "b", 2),
 		}},
-		{"multi/three-with-punct", "(commandem#3, beacon#4; scrubem#5)", []RefSegment{
+		{"multi/three-with-punct", "(commandem#3, beacon#4; sampletool#5)", []RefSegment{
 			plain("("), ref("commandem#3", "commandem", 3), plain(", "),
-			ref("beacon#4", "beacon", 4), plain("; "), ref("scrubem#5", "scrubem", 5), plain(")"),
+			ref("beacon#4", "beacon", 4), plain("; "), ref("sampletool#5", "sampletool", 5), plain(")"),
 		}},
 
 		// --- edge ---

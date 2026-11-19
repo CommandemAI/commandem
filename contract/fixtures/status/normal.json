@@ -2,7 +2,7 @@
   "attention": [
     {
       "name": "Commandem",
-      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "working_dir": "/Users/example/Code/Commandem",
       "bucket": "attention",
       "summary": "2 checks failing",
       "tags": "go, cli",
@@ -15,7 +15,7 @@
   "active": [
     {
       "name": "Pathem",
-      "working_dir": "/Users/scarcrux/Code/Pathem",
+      "working_dir": "/Users/example/Code/Pathem",
       "bucket": "active",
       "summary": "working ... (Claude session active)",
       "tags": "python",
@@ -27,7 +27,7 @@
   "idle": [
     {
       "name": "leakcheck",
-      "working_dir": "/Users/scarcrux/Code/leakcheck",
+      "working_dir": "/Users/example/Code/leakcheck",
       "bucket": "idle",
       "summary": "clean",
       "tags": "python, cli",

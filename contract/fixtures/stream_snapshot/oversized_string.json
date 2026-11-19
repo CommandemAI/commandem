@@ -4,7 +4,7 @@
   "projects": [
     {
       "name": "Commandem",
-      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "working_dir": "/Users/example/Code/Commandem",
       "is_periodic": false,
       "check_ok": null,
       "check_results": [],

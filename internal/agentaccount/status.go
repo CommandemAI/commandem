@@ -53,6 +53,19 @@ func (s StatusEvidence) Report(agent, account string) map[string]any {
 	return report
 }
 
+// GrokSummary words the credential-file evidence without claiming more than it
+// proves: Grok has no status command, so a present auth.json is "signed in
+// (not verified)", never a confirmed session.
+func GrokSummary(loggedIn any) string {
+	if p, ok := loggedIn.(*bool); ok && p != nil {
+		if *p {
+			return "signed in (not verified)"
+		}
+		return "not signed in"
+	}
+	return "unknown"
+}
+
 // CodexStatus interprets one exit-zero status response, not credentials or a
 // subsequent turn's actual meter. Literals are pinned to installed CLI 0.160.0
 // in design-777-profile-status.md. No dynamic API-key suffix is retained.

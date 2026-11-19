@@ -73,7 +73,7 @@ struct AgentInstallRow: View, Equatable {
                 if busy { ProgressView().controlSize(.small) }
                 if !row.installed { installControl }
                 if row.installed, row.signInCommand != nil {
-                    Button("Sign in", action: signIn).disabled(busy)
+                    Button(row.id == "goose" ? "Configure..." : "Sign in", action: signIn).disabled(busy)
                 }
                 Button("Re-check", action: recheck).disabled(busy)
             }
@@ -118,6 +118,7 @@ struct AgentInstallRow: View, Equatable {
         case "ok", "configured": parts.append("signed in")
         case "credential_cache_present": parts.append("sign-in cache present")
         case "unknown": parts.append("sign-in unknown")
+        case "unverified": parts.append("sign-in not verified (no status command)")
         case "not_applicable": break
         default: parts.append("account: " + r.accountState)
         }

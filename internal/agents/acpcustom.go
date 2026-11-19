@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/egressproxy"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"github.com/Scarcrux/commandem/internal/sandbox"
 )
 
@@ -112,6 +114,10 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 	}
 }
 
+func customACPApprovalEnabled(opts ChatOpts) bool {
+	return opts.Mode != "plan" && sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)
+}
+
 // runCustomACPTurn is the generic engine binding for a declared custom ACP
 // CLI. plan mode is refused rather than silently running live: Commandem
 // cannot verify an arbitrary CLI's own read-only semantics the way it
@@ -124,9 +130,46 @@ func runCustomACPTurn(ctx context.Context, profile acpagent.Profile, opts ChatOp
 	if opts.Mode == "plan" {
 		return "", fmt.Errorf("acp:%s: plan mode is not supported for a custom ACP agent (Commandem cannot verify an arbitrary CLI's own read-only mode); omit --mode plan, or declare the CLI's own read-only flag directly in its acp_agents.toml args", profile.Name)
 	}
-	return runACPApprovalTurn(ctx, acpConfig{
-		provider:     acpagent.RoutingName(profile.Name),
-		display:      profile.DisplayLabel(),
-		buildCommand: acpCustomCommand(profile),
-	}, opts, resume, prompt, emit)
+	opts.InteractiveApproval = customACPApprovalEnabled(opts) && opts.approvalDecisions != nil
+	return runACPApprovalTurn(ctx, customACPConfig(profile), opts, resume, prompt, emit)
+}
+
+func customACPConfig(profile acpagent.Profile) acpConfig {
+	return acpConfig{
+		provider:              acpagent.RoutingName(profile.Name),
+		display:               profile.DisplayLabel(),
+		buildCommand:          acpCustomCommand(profile),
+		requireLoadCapability: true,
+	}
+}
+
+func loadACPChatHistory(ctx context.Context, cfg acpConfig, opts ChatOpts, resume string, emit func(ChatEvent)) (string, error) {
+	if err := safegit.VerifyDir(opts.WorkingDir); err != nil {
+		return resume, err
+	}
+	release, err := cliupdate.BeginAgentUse(cfg.provider)
+	if err != nil {
+		return resume, err
+	}
+	defer release()
+	closeSlot, err := acquireAgentTurnSlot(ctx, cfg.provider, opts, emit)
+	if err != nil {
+		return resume, err
+	}
+	defer closeSlot()
+	peer, err := openACPPeer(ctx, cfg, opts, false)
+	if err != nil {
+		return resume, err
+	}
+	sid, err := initializeACPSession(ctx, peer, cfg, opts, resume, true, emit)
+	if err != nil {
+		peer.close()
+		return resume, err
+	}
+	if childCredentialsBound(ctx) {
+		peer.close()
+	} else {
+		opts.acpPeerOwner.peer = peer
+	}
+	return sid, nil
 }

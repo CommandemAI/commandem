@@ -43,6 +43,53 @@ enum HarnessPrefsIsolation {
         return processName.hasSuffix(suffix) ? .proceed : .reexec
     }
 
+    static let supportOverrideKeys = ["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"]
+
+    /// A harness run must not read or write the owner's real support
+    /// directory (saved theme, drafts, sessions). When the caller supplied no
+    /// override, returns the variables that point the rendered app at a fresh
+    /// private directory; nil when the run is not a harness run or the caller
+    /// already chose a directory (the verify-* scripts do).
+    static func supportEnvironment(environment env: [String: String],
+                                   makeSupportDirectory: () throws -> String) rethrows -> [String: String]? {
+        guard harnessMarkers.contains(where: { env[$0] != nil }) else { return nil }
+        if supportOverrideKeys.contains(where: {
+            !(env[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        }) { return nil }
+        let directory = try makeSupportDirectory()
+        return ["COMMANDEM_SUPPORT_DIR": directory, "COMMANDEM_HOME": directory]
+    }
+
+    static let supportDirectoryPrefix = "commandem-harness-support-"
+    private static var supportDirectoryAtExit: String?
+
+    /// A fresh 0700 directory beside the alias, owned by this harness run.
+    static func makeSupportDirectory() throws -> String {
+        let parent = try systemTemporaryDirectory()
+        var template = Array((parent + "/" + supportDirectoryPrefix + "XXXXXX").utf8CString)
+        guard mkdtemp(&template) != nil else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let directory = String(cString: template)
+        guard chmod(directory, 0o700) == 0 else {
+            _ = rmdir(directory)
+            throw POSIXError(.init(rawValue: errno) ?? .EIO)
+        }
+        return directory
+    }
+
+    /// Removes only a directory this harness created: our prefix under the
+    /// system temp parent, a real directory (not a link) owned by this user.
+    @discardableResult
+    static func removeOwnedSupportDirectory(_ path: String) -> Bool {
+        guard let parent = try? systemTemporaryDirectory() else { return false }
+        let url = URL(fileURLWithPath: path)
+        guard url.deletingLastPathComponent().path == parent,
+              url.lastPathComponent.hasPrefix(supportDirectoryPrefix) else { return false }
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_uid == getuid(),
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), info.st_mode & 0o777 == 0o700 else { return false }
+        return (try? FileManager.default.removeItem(atPath: path)) != nil
+    }
+
     /// Keep the existing executable-name preference-domain semantics.
     static func harnessName(forExecutable path: String) -> String {
         URL(fileURLWithPath: path).lastPathComponent + suffix
@@ -161,6 +208,9 @@ enum HarnessPrefsIsolation {
     private static func registerExitCleanup(_ alias: Alias) {
         aliasAtExit = alias
         atexit {
+            if let dir = HarnessPrefsIsolation.supportDirectoryAtExit {
+                HarnessPrefsIsolation.removeOwnedSupportDirectory(dir)
+            }
             if let alias = HarnessPrefsIsolation.aliasAtExit,
                !HarnessPrefsIsolation.removeAlias(alias) {
                 FileHandle.standardError.write(Data("commandem: owned harness alias cleanup incomplete\n".utf8))
@@ -194,8 +244,17 @@ enum HarnessPrefsIsolation {
                     refuse("harness alias is not an owned external per-run path")
                 }
                 registerExitCleanup(alias)
+                startOrphanWatch()
+                if let dir = env["COMMANDEM_SUPPORT_DIR"], dir.contains(supportDirectoryPrefix) {
+                    supportDirectoryAtExit = dir
+                }
                 // Throwaway domain: start every run from empty.
-                UserDefaults.standard.removePersistentDomain(forName: name)
+                // Exception: `make your-day` relaunches the app inside one run and
+                // needs the interrupted/approval marks to survive; its driver
+                // wipes at run start and end instead.
+                if !(env["COMMANDEM_YOUR_DAY"] == "1" && env["COMMANDEM_HARNESS_KEEP_PREFS"] == "1") {
+                    UserDefaults.standard.removePersistentDomain(forName: name)
+                }
                 // Resolve once only after standard preferences bind to the
                 // alias domain. UI metadata reads below remain cache-only.
                 resolveApplicationBundleAfterDefaultsInitialization()
@@ -205,6 +264,17 @@ enum HarnessPrefsIsolation {
             let alias: Alias
             do { alias = try createAlias(forExecutable: exe) }
             catch { refuse("cannot create external harness alias (\(error))") }
+            // The render must not read the owner's real support directory
+            // (saved theme, drafts, sessions): hand it a fresh private one
+            // unless the caller already chose a directory.
+            do {
+                if let vars = try supportEnvironment(environment: env, makeSupportDirectory: makeSupportDirectory) {
+                    for (key, value) in vars { setenv(key, value, 1) }
+                }
+            } catch {
+                _ = removeAlias(alias)
+                refuse("cannot create a private support directory (\(error))")
+            }
             var args: [UnsafeMutablePointer<CChar>?] = [strdup(alias.path)]
             for a in CommandLine.arguments.dropFirst() { args.append(strdup(a)) }
             args.append(nil)
@@ -213,6 +283,35 @@ enum HarnessPrefsIsolation {
             _ = removeAlias(alias)
             refuse("execv failed (errno \(failure))")
         }
+    }
+
+    /// Owner report 2026-11-19: ten harness apps sat in the Dock, the oldest
+    /// four hours old. A harness quits only when its test reaches teardown, so
+    /// a killed, timed-out or crashed test run left its app behind. A harness
+    /// started by a test process now quits once that process is gone (the app
+    /// is reparented). One started by launchd or `open` has no owner to track.
+    static func isOrphaned(initialParent: pid_t, currentParent: pid_t) -> Bool {
+        initialParent > 1 && currentParent != initialParent
+    }
+
+    nonisolated(unsafe) private static var orphanWatch: DispatchSourceTimer?
+
+    static func startOrphanWatch(interval: TimeInterval = 2) {
+        let initial = getppid()
+        guard initial > 1, orphanWatch == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + interval, repeating: interval)
+        timer.setEventHandler {
+            guard isOrphaned(initialParent: initial, currentParent: getppid()) else { return }
+            timer.cancel()
+            FileHandle.standardError.write(Data("harness: parent \(initial) is gone; quitting\n".utf8))
+            // Quit on the main thread so exit cleanup runs in order; a hung
+            // main thread still ends within five seconds.
+            DispatchQueue.main.async { exit(0) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { exit(0) }
+        }
+        orphanWatch = timer
+        timer.resume()
     }
 
     private static func realExecutablePath() -> String? {

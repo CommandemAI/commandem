@@ -63,6 +63,22 @@ enum MissionDoneEvidence {
                 }
             }
         }
+        // Older receipts roll into receipts.jsonl.archive-<stamp>-<n> segments.
+        // They are read-only history: a segment that cannot be read or decoded
+        // is skipped (read as empty, never rewritten); the live files stay strict.
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names.filter({ $0.hasPrefix("receipts.jsonl.archive-") }).sorted(by: >).prefix(8) {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path),
+                  (attrs[.size] as? Int ?? Int.max) <= 8 << 20,
+                  let data = try? read(name) else { continue }
+            var segment: [Run] = []
+            var ok = true
+            for line in data.split(separator: 10) where !line.isEmpty {
+                guard let run = try? decoder.decode(Run.self, from: Data(line)) else { ok = false; break }
+                segment.append(run)
+            }
+            if ok { runs += segment }
+        }
         return try newestRun(runs, missionRef: missionRef)
     }
 

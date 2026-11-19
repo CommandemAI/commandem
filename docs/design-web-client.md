@@ -11,7 +11,7 @@ parity (covers Android and any browser)".
 ## Causal chain
 
 - **Trigger.** The owner compared Commandem's `commandem web` page against
-  Paseo (`docs/paseo-analysis-2026-10-13.md`), whose single Expo/React
+  Paseo (`paseo-analysis-2026-10-13` (internal, not in this repo)), whose single Expo/React
   Native codebase reaches iOS, Android, web, and an Electron desktop shell.
   Commandem answers Android with nothing today: iOS is native, the web
   page is a 2026-07 "status-only" de-scope. Commit `1c8eee95` ("docs:
@@ -36,7 +36,7 @@ parity (covers Android and any browser)".
     per-task workbenches — exactly the "227-run queue dump" and "`244`
     idle rows" the Mission note calls out.
   - Row text is **literal CLI strings and backtick shell commands**
-    (`` `commandem nudge Cardem` to continue it ``, `<agent: killed>`,
+    (`` `commandem nudge Exampleapp` to continue it ``, `<agent: killed>`,
     `{claude: 68 sessions, 49s ago}`) and action controls are
     **unlabeled emoji buttons** (🔇 🕔 ↗) — see `phone.txt`.
   - The server, meanwhile, already serves chat (`/api/chat`, NDJSON
@@ -821,14 +821,14 @@ predates this document.
 ### 5.2 Plain-language labels, not CLI strings
 
 Every row, button, and status the current page renders as a raw CLI
-string (`` `commandem nudge Cardem` ``, `<agent: killed>`) or an
+string (`` `commandem nudge Exampleapp` ``, `<agent: killed>`) or an
 unlabeled emoji becomes a plain-language label with an accessible name,
 using the existing product vocabulary (`docs/design-531-commandem-
 product-language.md`) rather than inventing new terms:
 
 | Raw today | Web client label |
 |---|---|
-| `` `commandem nudge Cardem` to continue it `` | "Idle 8h since its last reply" + a labeled "Continue" button |
+| `` `commandem nudge Exampleapp` to continue it `` | "Idle 8h since its last reply" + a labeled "Continue" button |
 | `<agent: killed>` | "Run stopped" badge |
 | `🔇` / `🕔` / `↗` icon buttons | "Mute", "Snooze", "Open" — icon **plus** visible/ARIA text label, never icon-only |
 | Agent Queue / 227 runs dumped | "Fleet" screen, paged, each run's `task` field shown as its actual sentence, not a raw struct dump |
@@ -1047,7 +1047,7 @@ instructions for iOS Safari, which doesn't support
   prompt and receives a Web Push notification on an attention-enter
   event — the Android-parity claim this whole Mission exists to make,
   verified physically, matching the discipline
-  `docs/design-508-ios-pairing-deep-link.md` used for iOS's own Camera
+  `design-508-ios-pairing-deep-link` (internal, not in this repo) used for iOS's own Camera
   deep link ("phase 349 remains open until a real iPhone...").
 
 ## Open questions for the owner

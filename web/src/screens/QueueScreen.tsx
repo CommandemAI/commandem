@@ -86,10 +86,10 @@ export function QueueScreen(props: {
       <button
         type="button"
         className="back-btn fleet-swarms-link"
-        aria-label="View swarms"
+        aria-label="View squadrons"
         onClick={() => navigate({ screen: "swarms" })}
       >
-        Swarms &rarr;
+        Squadrons &rarr;
       </button>
       {gate !== "ok" && <div className="banner banner-info">{DISPATCH_GATE_MESSAGES[gate]}</div>}
       {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}

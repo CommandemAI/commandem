@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -252,8 +253,11 @@ func TestEstimateQuotaDoesNotCachePartialProjectSample(t *testing.T) {
 		t.Fatal(err)
 	}
 	rl := `{"ts":"2026-05-16T17:30:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T19:00:00Z","overage":true}`
-	if err := os.WriteFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "ratelimit.jsonl"), []byte(rl), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(stateDir(), "ratelimit.jsonl"), []byte(rl), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if windows := agents.RateLimitFlips(); len(windows) != 1 {
+		t.Fatalf("fixture rate-limit window not delivered: count=%d", len(windows))
 	}
 	configs := []registry.ProjectConfig{{}, {WorkingDir: other}}
 	// Resolve the registered fixture's exact working directory.

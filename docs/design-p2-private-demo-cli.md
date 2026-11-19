@@ -23,13 +23,25 @@ Unknown/duplicate marker keys and trailing data are refused. The app separately
 requires an owned explicit private CLI with a reviewed source-artifact SHA256;
 the CLI does not infer a source binding from a hash of the installed executable.
 
-Required existing direct children: `commandem`, `swift-support`, `codex`,
-`claude`, `workspaces`. Exact env bindings are `COMMANDEM_HOME`,
-`COMMANDEM_SUPPORT_DIR`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR` respectively;
-`COMMANDEM_NO_DOTENV=1` is required. Provider directories are empty. Every
+Required existing direct children: `commandem`, `codex`, `claude`, `workspaces`.
+Both `COMMANDEM_HOME` and `COMMANDEM_SUPPORT_DIR` must bind exactly to
+`root/commandem`; `CODEX_HOME` and `CLAUDE_CONFIG_DIR` bind to `root/codex`
+and `root/claude` respectively. A split support binding is refused; an unused
+owned `swift-support` child may remain. `COMMANDEM_NO_DOTENV=1` is required.
+Provider directories are empty. Every
 entry under the admitted root is owned and nonsymlink; the runner-stop file
 `commandem/agents.runner.stop` contains exactly `stop\n`. These are
 accidental-isolation guards, not a guarantee against same-UID races.
+
+Contract correction, 2026-11-17: the shared Go resolver now honors the narrow
+support override before `COMMANDEM_HOME`. The former split binding admitted a
+brake in `commandem` while the actual runner's `support.Path("agents.runner.stop")`
+selected `swift-support`, where that brake was absent. Go and Swift RED controls
+reproduced the path mismatch, refusal of a unified binding and admission of the
+split binding. One state root keeps the checked brake, actual runner path,
+private registry and UI state together. The controls require both unified
+admission and split-root refusal; the earlier qualification receipts below
+describe the previous contract and do not qualify this correction.
 
 Commands admitted: registry-only `status`, `projects`, `stream`; private
 `queue`; plan-only `enqueue` for exact project/static group/tag or explicit

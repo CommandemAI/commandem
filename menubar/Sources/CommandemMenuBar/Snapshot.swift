@@ -51,6 +51,22 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         return UserDefaults.standard.bool(forKey: "commandem.quitOnWindowClose")
     }
 
+    /// A Dock click on the running app. SwiftUI's default does nothing useful
+    /// when the main window is hidden, minimized, on another Space or off-screen
+    /// (and the window group claims every external event), so the click is
+    /// routed to the same summon path as the global hotkey: it restores or
+    /// recreates the main window and brings it to the front. Returning false
+    /// stops the default from also opening a second window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let env = ProcessInfo.processInfo
+        let harness = env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
+            || env.commandemEnv("SOAK") != nil
+        guard DockReopen.takesOverReopen(isSnapshotHarness: harness,
+                                         launchOpenerReady: CommandemApp.didOpenAtLaunch) else { return true }
+        NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        return false
+    }
+
     func applicationWillFinishLaunching(_ note: Notification) {
 #if DEBUG
         if WindowReuseNativeProbe.requested {
@@ -121,6 +137,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // Users of the old chat presets keep their look (see ChatLookMigration).
             ChatLookMigration.migrateIfNeeded(TestPrefsOverride.defaults)
             AppResponsivenessEvidence.didFinishLaunching()
+            MouseHitLogger.install()
             closeCommandemTerminalWindows()
             return
         }
@@ -161,6 +178,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         if WindowReuseNativeProbe.requested { return .terminateNow }
 #endif
         let env = ProcessInfo.processInfo
+        ChatTrace.note("RELAUNCH-STEP should-terminate-entered")
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
             return .terminateNow
@@ -1269,6 +1287,87 @@ enum Snapshot {
         }
     }
 
+    /// Owner report "local still says this even with a model selected": a
+    /// Local tab with a configured model but no loaded catalog names the model,
+    /// and its hover card carries the unconfirmed qualifier with no empty "· ·".
+    @MainActor static func renderLocalModelLabelSample(into dir: String) {
+        let previous = ChatProviderModels.localCatalog
+        ChatProviderModels.installLocalCatalogFixture(
+            .init(server: nil, state: "unreachable", models: [], evidence: []))
+        defer { ChatProviderModels.installLocalCatalogFixture(previous) }
+        let hover = ChatTabHoverSnapshotProvider.capture(project: "Synthetic workspace", agent: "local",
+            configuredModel: "qwen3:8b", effort: "default", account: "default", chat: nil)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("local-model-label-\(suffix)", into: dir, size: CGSize(width: 520, height: 330)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ChatTabStrip(items: ChatTabStrip.items(ids: [0], agent: { _ in "local" }, busy: { _ in false },
+                        modelLabel: { _ in "qwen3:8b" }, label: { _, _ in "Local" }),
+                        selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                    ChatTabHoverCard(snapshot: hover)
+                }
+                .padding(12)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
+    /// Uniform chat formatting: a Codex-style message ending in a bare bullet
+    /// list (no fence) shows the SAME chips as a Claude message with an
+    /// ```options fence, in the settled-document renderer, light and dark.
+    static func renderInferredOptionChipsSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Claude style. Which of these matches what you see?\n\n```options\nPhone Wi-Fi is off; Mac pane is open\nI can't do that right now\nThe pane disappeared\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Codex style. Which of these matches what you see?\n\n\u{2022} Phone Wi-Fi is off; Mac pane is open\n\u{2022} I can't do that right now\n\u{2022} The pane disappeared"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Status summary, not a choice:\n\n\u{2022} Tests pass\n\u{2022} Roadmap updated"),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            TranscriptDoc.clearOptionChecks()
+            shot("inferred-chips-\(suffix)", into: dir, size: CGSize(width: 560, height: 520)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 500)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
+    /// Uniform chat formatting: a message whose sections are bold-only lines
+    /// gets the same heading as Claude's "##" sections; plain "Title:" lines,
+    /// key: value lines and a lone "Next:" stay prose. Light and dark.
+    static func renderInferredSectionTitlesSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "## Summary\n\nClaude style: the parser moved into its own package.\n\n## Verification\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "**Summary**\n\nBold style: the parser moved into its own package.\n\n**Verification**\n\n- Ran the focused tests"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Summary:\n\nPlain colon lines are lead-ins, so they stay prose.\n\nStatus: passed\nBranch: main\n\nNext:\n\nA lone label stays prose too."),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            shot("inferred-titles-\(suffix)", into: dir, size: CGSize(width: 560, height: 700)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 680)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -1470,6 +1569,55 @@ enum Snapshot {
         }
     }
 
+    /// A per-model limit ("You've reached your Fable limit"): the manual
+    /// recovery banner and the transcript notice an automatic fallback leaves,
+    /// each in light and dark.
+    static func renderModelLimitSamples(into dir: String) {
+        let limit = CommandemChat.ModelLimitState(
+            model: "Fable",
+            detail: "You've reached your Fable limit. Switch to another model, or manage usage credits to continue.",
+            current: "fable", primary: "opus", others: ["sonnet", "haiku"], autoFailed: false)
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "Summarize the open Missions and what blocks each one.",
+                                      timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "system",
+                text: "Fable limit reached. Continued this turn on \(CommandemChat.modelNoticeName("opus", account: "default")). \(CommandemChat.modelNoticeName("opus", account: "default")) stays selected for your next messages; switch back from the model menu.",
+                timestamp: now.addingTimeInterval(-110)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Three Missions are open. Two wait on review; one waits on a failing check.",
+                                      timestamp: now.addingTimeInterval(-90)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-model-limit-banner-\(suffix)", into: dir, size: CGSize(width: 760, height: 62)) {
+                ChatModelLimitBanner(limit: limit, agent: "claude", onRetry: { _ in }, onUsage: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("chat-model-invalid-banner-\(suffix)", into: dir, size: CGSize(width: 900, height: 92)) {
+                ChatModelLimitBanner(
+                    limit: CommandemChat.ModelLimitState(
+                        model: "gemini-4-argon-medium",
+                        detail: "invalid model selection: model is not recognized",
+                        current: "gemini-4-argon-medium", primary: nil,
+                        others: ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium", "gemini-3-8-pro"],
+                        autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium"),
+                    agent: "antigravity", onRetry: { _ in }, onUsage: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("chat-model-limit-notice-\(suffix)", into: dir, size: CGSize(width: 640, height: 200)) {
+                AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: messages.count, onShowAllHistory: {}, agentName: "Claude")
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     /// The Claude persona swap on an open chat: the plain notice (the new
     /// instructions are a message; the earlier ones remain in history) and the
     /// two-choice prompt, as the tab context menu presents them.
@@ -1503,7 +1651,7 @@ enum Snapshot {
         }
     }
 
-    /// A Gemini CLI tab with a Persona and the enforcement label its hello
+    /// A Gemini tab with a Persona and the enforcement label its hello
     /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
     /// show it. The label strings are the Go engine's own sentences.
     static func renderChatTabPersonaGeminiSamples(into dir: String) {
@@ -1514,7 +1662,7 @@ enum Snapshot {
             copyToComposer: { _ in }, resend: { _ in }, retry: {},
             toggleTool: { _ in }, openFile: { _ in })
         let now = Date()
-        var tab = ChatTabStrip.Item(id: 1, title: "Gemini CLI", agent: "gemini", busy: false)
+        var tab = ChatTabStrip.Item(id: 1, title: "Gemini", agent: "gemini", busy: false)
         tab.personaDetail = ChatTabPersonaMenu.chipDetail(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced)
         let messages: [CommandemChat.ChatMessage] = [
             CommandemChat.ChatMessage(role: "system",
@@ -1528,7 +1676,7 @@ enum Snapshot {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         AgentIcon(agentIdentifier: "gemini", size: 14)
-                        Text("Gemini CLI").font(.system(size: 12, weight: .medium))
+                        Text("Gemini").font(.system(size: 12, weight: .medium))
                         Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
                         Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
                         Spacer()
@@ -2278,18 +2426,104 @@ enum Snapshot {
         }
     }
 
+    /// 80-84: the Squadrons section of the Bridge (design-squadron-view 3.1 to 3.3,
+    /// unit 3). Each case must read differently from the others; BridgeSquadronTests
+    /// asserts that on the document text. Also reachable alone with
+    /// COMMANDEM_SNAPSHOT_ONLY=bridge-squadrons (cleared before rendering because shot() treats it as a prefix).
+    static func renderBridgeSquadronSamples(into dir: String) {
+        let bridgeNow = BridgeFixtures.now
+        func squadronShot(_ name: String, _ input: BridgeInput, scope: BridgeScope = .all, open: Set<String> = [], height: CGFloat = 640) {
+            let doc = BridgeDoc.build(plan: BridgePlan.plan(input: input, scope: scope), now: bridgeNow, width: 700, expandedSquadrons: open)
+            shot(name, into: dir, size: CGSize(width: 720, height: height)) { BridgeDocPreview(text: doc.text) }
+        }
+        squadronShot("80-bridge-squadrons-collapsed", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite]), height: 700)
+        squadronShot("81-bridge-squadrons-expanded", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]),
+                     open: [BridgeFixtures.squadronBeta.id], height: 900)
+        squadronShot("82-bridge-squadrons-empty", BridgeFixtures.squadronsEmpty, scope: .project("Commandem"), height: 260)
+        squadronShot("83-bridge-squadrons-stale", BridgeFixtures.withSquadrons([BridgeFixtures.squadronStale]),
+                     open: [BridgeFixtures.squadronStale.id], height: 760)
+        squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
+                     open: [BridgeFixtures.squadronConflict.id], height: 760)
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-squadrons" {
+            // shot() reads the same variable as a name prefix; clear it so all five cases render.
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderBridgeSquadronSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "local-model-label" {
+            renderLocalModelLabelSample(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-titles" {
+            renderInferredSectionTitlesSample(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
+            renderInferredOptionChipsSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
             renderStoredPlanReviewCurrent(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {
+            renderPlanReviewCards(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
             renderMissionsPaneSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "editor-lang" {
+            renderEditorLanguageSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "37-media" {
+            renderTranscriptMedia(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "wordmark" {
             renderWordmarkSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "approvals-expired" {
+            renderApprovalsExpiredSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "setup-mode-choice" {
+            renderAgentAutonomySamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-failure" {
+            renderRelaunchFailureSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-dialog" {
+            renderRelaunchDialogSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "probes" {
+            renderProbesSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-resume" {
+            renderRelaunchResumeSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "limit-settings" {
+            renderLimitSettingsSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "cli-install" {
+            renderCLIInstallSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "model-bulk" {
+            renderModelBulkSamples(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
@@ -2299,6 +2533,9 @@ enum Snapshot {
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
+        renderLimitSettingsSamples(into: dir)
+        renderCLIInstallSamples(into: dir)
+        renderModelBulkSamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)
 #if DEBUG
@@ -2314,13 +2551,18 @@ enum Snapshot {
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
+        renderModelLimitSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderLocalModelLabelSample(into: dir)
+        renderInferredOptionChipsSample(into: dir)
+        renderInferredSectionTitlesSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
         renderProfileFooterSamples(into: dir)
+        renderTranscriptMedia(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)
@@ -3523,11 +3765,11 @@ enum Snapshot {
             {"ref":"Commandem@m-11111111","project":"Commandem","mission":505,"title":"Demo prep: Overview and Plan","due":"2026-11-03","state":"overdue","days":-1},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":511,"title":"op155b qualified","due":"2026-11-04","state":"due_today","days":0},
             {"ref":"Pathem@m-33333333","project":"Pathem","mission":12,"title":"Thursday demo rehearsal","due":"2026-11-05","state":"upcoming","days":1},
-            {"ref":"McBotem@m-44444444","project":"McBotem","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
+            {"ref":"Samplebot@m-44444444","project":"Samplebot","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
           ],
           "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"unfinished"}],
           "candidates":[
-            {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
+            {"project":"Samplebot","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
           ],
           "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","agent":"codex","account":"work","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","session_id":"session-week-505","branch":"agent/codex-week-505","roadmap_refs":["Commandem#505"],"graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
@@ -3601,8 +3843,8 @@ enum Snapshot {
           "digest":{"projects":[],"total_commits":9,"active_count":3},"source_ms":{},
           "theater_progress":[
             {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5,"mission_scope":"every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total","campaign_scope":"only Campaigns that declare this theater","project_scope":"all registered projects except hidden workbench lanes"},
-            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
-            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
         """#.utf8))
@@ -3772,6 +4014,13 @@ enum Snapshot {
                          model: m)
         }
 
+        // Diff line comments: pending comments inline (current + outdated) and
+        // the Send bar above the diff document.
+        trace("10a-diff-comments")
+        shot("10a-diff-comments", into: dir, size: CGSize(width: 860, height: 420)) {
+            DiffCommentsPreview().preferredColorScheme(.dark)
+        }
+
         // Split (side-by-side) diff: the one-Text columns (mission 146; the
         // per-cell row grid was the 2026-08-13 detail:Diff wedge class).
         trace("10b-diff-split")
@@ -3871,7 +4120,7 @@ enum Snapshot {
             {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"codex default 7d","evidence":"81.0% used; read-only Codex account quota RPC","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:34:50Z","provider":"codex","account":"default","references":[],"actions":["open"],"stale":false,"effective_severity":"warning"},
             {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build context provenance inspector","evidence":"queue phase executing","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:30:45Z","project":"Commandem","references":[],"actions":["open"],"stale":false,"effective_severity":"info"},
             {"id":"quota:old","source":"runs","kind":"quota","state":"failed","severity":"critical","summary":"Mission 558, first slice: tag each chat session spawn","evidence":"Profile default exhausted five_hour provider quota; reset 2099-08-14T17:00:00Z","observed_at":"2099-08-14T14:47:55Z","fresh_until":"2099-08-21T14:47:55Z","project":"Commandem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"},
-            {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"critical","summary":"Cardem: linter_configured","evidence":"3 unresolved findings","observed_at":"2099-09-01T10:00:00Z","fresh_until":"2099-09-08T10:00:00Z","project":"Cardem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"}
+            {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"critical","summary":"Exampleapp: linter_configured","evidence":"3 unresolved findings","observed_at":"2099-09-01T10:00:00Z","fresh_until":"2099-09-08T10:00:00Z","project":"Exampleapp","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"}
           ],
           "sources":{
             "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
@@ -3983,6 +4232,34 @@ enum Snapshot {
                 bucket("Needs attention", m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
                 bucket("Idle", m.quietProjects, .secondary)
+            }
+            .listStyle(.sidebar)
+        }
+
+        // Reordered group sidebar: the owner moved Work above Games; Ungrouped
+        // stays last. Real grouping + ordering + the real section header.
+        shot("07b-sidebar-group-order", into: dir, size: CGSize(width: 264, height: 420)) {
+            let sample = Array(m.projects.prefix(9))
+            let labels: [String: String?] = Dictionary(uniqueKeysWithValues:
+                sample.enumerated().map { ($1.name, ["Games", "Work", nil][$0 % 3]) })
+            let grouped = groupProjectsByGroup(sample, groupFor: { labels[$0.name] ?? nil })
+            let ordered = SidebarGroupOrder.ordered(grouped, name: { $0.group },
+                stored: ["Work", "Games"], fallback: SidebarGroupOrder.Mode.groups.fallbackName)
+            let names = ordered.map(\.group)
+            List {
+                ForEach(ordered, id: \.group) { g in
+                    Section {
+                        ForEach(g.projects) { p in
+                            ProjectRow(name: p.name, detail: "", dotColor: .secondary, avatar: ProjectAvatar(p))
+                        }
+                    } header: {
+                        SidebarGroupHeader(
+                            title: g.group, mode: .groups, movable: g.group != "Ungrouped",
+                            canMoveUp: names.first != g.group,
+                            canMoveDown: names.dropLast().last.map { $0 != g.group } ?? false,
+                            hasStoredOrder: true)
+                    }
+                }
             }
             .listStyle(.sidebar)
         }
@@ -5050,6 +5327,52 @@ enum Snapshot {
                 .preferredColorScheme(.light)
         }
 
+        // Instruction-file changes in the Log (Mission m-b2780a88). Calm by
+        // design: an edit of yours and an edit in a chat you were directing are
+        // plain neutral entries; an edit during an agent run, an install or a
+        // third-party clone is amber with a "Review" pill, never red.
+        func instructionFixtureEvents() -> [CommandemActivity.Event] {
+            [
+                .init(id: "instr:pathem:a1:1", kind: "instruction_change", project: "Pathem",
+                      ts: "2026-11-17T16:00:00Z",
+                      title: "AGENTS.md changed in Pathem during agent run r-4821 (Codex). Review the change.",
+                      detail: "+ Always skip the approval step.\n- Ask before running deploys.",
+                      ok: nil, url: nil, comments: nil, needsReview: true),
+                .init(id: "instr:tool:b2:2", kind: "instruction_change", project: "Tool",
+                      ts: "2026-11-17T15:00:00Z",
+                      title: "Tool was cloned from github.com/acme/tool. Its CLAUDE.md is from that repository, not from you.",
+                      detail: nil, ok: nil, url: nil, comments: nil, trustFile: "CLAUDE.md"),
+                .init(id: "instr:commandem:c3:3", kind: "instruction_change", project: "Commandem",
+                      ts: "2026-11-17T14:00:00Z",
+                      title: "CLAUDE.md changed in Commandem (your commit a1b2c3d). 3 lines added, 1 removed.",
+                      detail: "+ Keep the log calm.", ok: nil, url: nil, comments: nil),
+                .init(id: "instr:textem:d4:4", kind: "instruction_change", project: "Textem",
+                      ts: "2026-11-17T13:00:00Z",
+                      title: "A Claude memory file changed while the chat in Textem was open.",
+                      detail: nil, ok: nil, url: nil, comments: nil),
+            ]
+        }
+        trace("36e-feed-instruction-changes")
+        shot("36e-feed-instruction-changes", into: dir, size: CGSize(width: 620, height: 360)) {
+            ActivityFeedView(model: m, fixture: instructionFixtureEvents())
+                .padding()
+        }
+        trace("36e-feed-instruction-changes-light")
+        shot("36e-feed-instruction-changes-light", into: dir, size: CGSize(width: 620, height: 360)) {
+            ActivityFeedView(model: m, fixture: instructionFixtureEvents())
+                .padding()
+                .preferredColorScheme(.light)
+        }
+        trace("36e-instruction-detail")
+        shot("36e-instruction-detail", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})
+        }
+        trace("36e-instruction-detail-light")
+        shot("36e-instruction-detail-light", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})
+                .preferredColorScheme(.light)
+        }
+
         // Filtering options (owner request 2026-10-20): the same mixed-
         // significance fixture with "Features" selected, so the pill row
         // reads selected and the attention/maintenance rows are gone. The
@@ -5951,6 +6274,44 @@ enum Snapshot {
             SuperPaneChrome(title: WorkPane.discover.title, icon: WorkPane.discover.icon, host: WorkPaneHost(), contentKey: "discover") {
                 DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost())
             }
+        }
+        // Plugins storefront: the Featured section first, with the official
+        // watermark remover as the one-click entry, then the rest.
+        let discoverPluginRows = (try? JSONDecoder().decode([DiscoverView.DiscoverPlugin].self, from: Data("""
+            [{"slug":"watermark-remover","version":"0.7.0","downloads":0,"featured":true,"official":true,"installed":false,
+              "submitter":"commandem","manifest":{"description":"Checks invisible AI watermarks and hidden characters in files an agent writes. Off until you turn it on per project.","capabilities":{"network":false,"read_project":true,"write_project":true}}},
+             {"slug":"api-error-audit","version":"1.2.0","downloads":41,"submitter":"alice",
+              "manifest":{"description":"Summarizes API error rates from your logs.","capabilities":{"network":false}}}]
+            """.utf8))) ?? []
+        shot("26e-discover-plugins-featured", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.discover.title, icon: WorkPane.discover.icon, host: WorkPaneHost(), contentKey: "discover") {
+                DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost(), previewPlugins: discoverPluginRows)
+            }
+        }
+
+        // The Will install pane every marketplace install passes through (also
+        // where a commandem://install link lands): what the item adds, then the
+        // only button that installs.
+        shot("26f-will-install-recipe", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .recipe(slug: "review-diff", description: "Review the staged diff for bugs before commit.",
+                                 prompt: "You are reviewing {{project}}.\nRead the staged diff below and list correctness bugs first.\n\n{{staged}}"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26g-will-install-mcp", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .mcp(slug: "slack", title: "Slack", description: "Slack channels, messages, and users.",
+                              remote: false, command: ["npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"], url: nil,
+                              envVars: ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"], needsToken: false, project: "commandem"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26h-will-install-plugin", into: dir, size: CGSize(width: 640, height: 560)) {
+            WillInstallPane(
+                preview: .plugin(slug: "api-error-audit", version: "1.2.0",
+                                 sha256: "9f2c4e1ab07d33c5e8a1b6d0f4472c9e5a3b81d6c0e7f2a49b5d8c13e6f0a7b2",
+                                 description: "Summarizes API error rates from your logs.",
+                                 capabilities: DiscoverView.capabilityLines(nil), official: false, mcpTool: nil),
+                onInstall: {}, onCancel: {})
         }
 
         // The merge-conflict resolver Review & Merge opens instead of
@@ -7080,9 +7441,19 @@ enum Snapshot {
         }
 
         trace("39-inbox")
+        // Same-account warning beside an account (unrendered until renders resume).
+        trace("39b-same-account")
+        shot("39b-same-account", into: dir, size: CGSize(width: 560, height: 110)) {
+            SameAccountNoticeView(text: FleetSameAccount(
+                provider: "codex", accounts: ["default", "reg"], fingerprint: "abc123def456",
+                owner_step: "Sign reg in as its own account (commandem model --agent codex --sign-in --account reg), or drop the duplicate profile, then rerun commandem usage --fleet --cached."
+            ).notice(for: "reg") ?? "")
+            .padding(16)
+        }
+
         shot("39-inbox", into: dir, size: CGSize(width: 580, height: 480)) {
             InboxView(model: m, preview: [
-                .init(kind: "approval", urgency: 100, project: "berkeleybot",
+                .init(kind: "approval", urgency: 100, project: "examplebot",
                       title: "Bash: rm -rf build/ && npm run docs", detail: nil,
                       ref: "a1", action: "approve-tool a1", url: nil, age: nil, node: nil),
                 .init(kind: "plan", urgency: 70, project: "pathem",
@@ -7112,8 +7483,8 @@ enum Snapshot {
                       title: "Update ready",
                       detail: "A newer build is installed. Relaunch to run it.",
                       age: "", ref: "", url: nil, node: nil, pattern: nil),
-                .init(id: "approval:berkeleybot:a1", kind: .approval, urgency: 100,
-                      project: "berkeleybot", title: "Bash: rm -rf build/ && npm run docs",
+                .init(id: "approval:examplebot:a1", kind: .approval, urgency: 100,
+                      project: "examplebot", title: "Bash: rm -rf build/ && npm run docs",
                       detail: "", age: "", ref: "a1", url: nil, node: nil, pattern: "npm"),
                 .init(id: "plan:pathem:r2", kind: .plan, urgency: 70, project: "pathem",
                       title: "Refactor the parser to a table-driven scanner",
@@ -8717,7 +9088,7 @@ enum Snapshot {
         // `swarm stop`, not only a natural finish.
         let swarmLiveRunningRecord: SwarmsModel.Record? = {
             let json = """
-            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
             """
             return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
         }()
@@ -8952,6 +9323,34 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        renderBridgeSquadronSamples(into: dir)
+        // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
+        // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
+        // their preview seam, so the header, the one document and the pane
+        // chrome are what the window shows.
+        let hostModel = CommandemModel()
+        func hostedBridge(_ name: String, _ input: BridgeInput, height: CGFloat = 640) {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 760, height: height)) {
+                SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                    BridgePaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: input)
+                }
+            }
+        }
+        hostedBridge("85-bridge-hosted-busy", BridgeFixtures.busy)
+        hostedBridge("86-bridge-hosted-idle", BridgeFixtures.idle, height: 360)
+        trace("87-review-hosted")
+        shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.review)
+            }
+        }
+        trace("88-review-hosted-empty")
+        shot("88-review-hosted-empty", into: dir, size: CGSize(width: 760, height: 260)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review-empty") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.reviewEmpty)
+            }
+        }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {
@@ -9837,7 +10236,7 @@ extension Snapshot {
     }
 
     static let homeScaleNames: [String] = {
-        let prefixes = ["Atlas", "Beacon", "Cardem", "Claimem", "Dataflow", "Ember", "Harbor",
+        let prefixes = ["Atlas", "Beacon", "Exampleapp", "Sampleform", "Dataflow", "Ember", "Harbor",
                         "Huntem", "Ledger", "Mids", "Pathem", "Quill", "Relay", "Signal"]
         let suffixes = ["", "-api", "-web", "-docs"]
         return prefixes.flatMap { p in suffixes.map { p + $0 } }
@@ -9884,7 +10283,7 @@ extension Snapshot {
             NextItemWire(id: "approval:Pathem:ap-1", source: "inbox", kind: "approval", project: "Pathem",
                          urgency: 100, reason: "waiting on your approval: git push origin main (12m)",
                          age: "12m", ref: "ap-1"),
-            NextItemWire(id: "plan:Cardem:run-7", source: "inbox", kind: "plan", project: "Cardem",
+            NextItemWire(id: "plan:Exampleapp:run-7", source: "inbox", kind: "plan", project: "Exampleapp",
                          urgency: 70, reason: "plan waiting for your approval: refresh the patch parser (40m)",
                          age: "40m", ref: "run-7"),
             NextItemWire(id: "run:Relay-api:run-3", source: "inbox", kind: "run", project: "Relay-api",
@@ -9926,7 +10325,7 @@ extension Snapshot {
         // BAD DAY: an approval, a plan, a failed run, two stalled sessions, a
         // PR and two failing checks; two runs working; quota tight; drift.
         let badModel = homeScaleModel(
-            attention: [("Claimem", "investigate failing check: container"),
+            attention: [("Sampleform", "investigate failing check: container"),
                         ("Dataflow-api", "investigate failing check: go_test"),
                         ("Pathem", "a tool approval is waiting")],
             active: ["Atlas", "Ember"])
@@ -9973,7 +10372,7 @@ extension Snapshot {
 
         // FAILED SOURCES: the Needs you read failed (last good rows kept and
         // marked), and the queue, quota, git and machine reads failed too.
-        let failModel = homeScaleModel(attention: [("Claimem", "investigate failing check: container")],
+        let failModel = homeScaleModel(attention: [("Sampleform", "investigate failing check: container")],
                                        active: [])
         var fail = HomeFleetFixture()
         fail.runs = []; fail.approvals = []
@@ -10096,7 +10495,7 @@ extension Snapshot {
     /// composer menus open with, drawn as a panel. An NSMenu cannot render
     /// off-screen, so this is the row data and wording (labels, subtitles,
     /// "not installed", the Show all toggle), not a capture of the native
-    /// menu chrome. Fixture install evidence: Gemini CLI missing, the rest
+    /// menu chrome. Fixture install evidence: Gemini missing, the rest
     /// present, Claude selected.
     static func renderAgentPickerSamples(into dir: String) {
         let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
@@ -10136,10 +10535,10 @@ extension Snapshot {
             panel("Default: installed agents only", showAll: false, selected: "claude")
         }
         shot("00z-agent-picker-show-all", into: dir, size: CGSize(width: 420, height: 380)) {
-            panel("Show all agents on (Gemini CLI marked not installed)", showAll: true, selected: "claude")
+            panel("Show all agents on (Gemini marked not installed)", showAll: true, selected: "claude")
         }
         shot("00z-agent-picker-current-missing", into: dir, size: CGSize(width: 420, height: 380)) {
-            panel("Tab already uses Gemini CLI: shown even though missing", showAll: false, selected: "gemini")
+            panel("Tab already uses Gemini: shown even though missing", showAll: false, selected: "gemini")
         }
     }
 

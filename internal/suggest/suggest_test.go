@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
@@ -163,7 +165,7 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 		"Investigate why the causal graph loses edges\n" +
 		"Add a regression test for the drift edge case\n"} // dup -> dropped
 	recent := []sessiongraph.ConvTurn{{Role: "user", Text: "the drift metric looks off"}}
-	got, err := Generate(context.Background(), q, recent, "causalfingnn", "", 3)
+	got, err := Generate(context.Background(), q, recent, "samplemodel", "", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,7 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 		}
 	}
 	// The prompt should carry the project name and recent turn as context.
-	if !strings.Contains(q.prompt, "causalfingnn") || !strings.Contains(q.prompt, "drift metric") {
+	if !strings.Contains(q.prompt, "samplemodel") || !strings.Contains(q.prompt, "drift metric") {
 		t.Errorf("generate prompt missing context: %q", q.prompt)
 	}
 }
@@ -194,7 +196,7 @@ func TestSmartRepliesAllowsShortDropsLong(t *testing.T) {
 		"Ship it\n" + // dup -> dropped
 		"Actually, let me reconsider the whole approach here because there are several edge cases that might matter for the rebalance and we should probably enumerate them before committing to anything at all\n"} // too long -> dropped
 	got, err := SmartReplies(context.Background(), q,
-		"I've refactored the rebalance loop. Want me to add tests?", "causalfingnn", 5)
+		"I've refactored the rebalance loop. Want me to add tests?", "samplemodel", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +216,7 @@ func TestSmartRepliesAllowsShortDropsLong(t *testing.T) {
 	}
 	// The prompt should carry the assistant message + project + a developer-voice
 	// instruction so the model doesn't reply in the assistant's own words.
-	if !strings.Contains(q.prompt, "rebalance loop") || !strings.Contains(q.prompt, "causalfingnn") {
+	if !strings.Contains(q.prompt, "rebalance loop") || !strings.Contains(q.prompt, "samplemodel") {
 		t.Errorf("reply prompt missing context: %q", q.prompt)
 	}
 	if !strings.Contains(strings.ToLower(q.prompt), "developer") {
@@ -603,5 +605,56 @@ func TestOptionBlockChipsDirected(t *testing.T) {
 	// a single option is not a choice
 	if OptionBlockChips("```options\nOnly one\n```", 3) != nil {
 		t.Fatal("single-option block should be nil")
+	}
+}
+
+// A generated RECOVERED CONTEXT seed and an automatic operator note are
+// harness text the developer never typed; neither may become a chip.
+func TestCleanPromptDropsGeneratedSeedAndAutomaticNotes(t *testing.T) {
+	seed := reseed.Compose("the retry budget is 3", "", "")
+	if got := cleanPrompt(seed + "add a retry"); got != "add a retry" {
+		t.Fatalf("seed + real prompt = %q, want the real prompt only", got)
+	}
+	if got := cleanPrompt(strings.TrimRight(seed, "\n")); got != "" {
+		t.Fatalf("seed-only turn = %q, want empty", got)
+	}
+	if got := cleanPrompt(seed[:len(seed)/2]); got != "" {
+		t.Fatalf("truncated seed header = %q, want empty", got)
+	}
+	note := continuation.AutomaticEnvelope(continuation.AutomaticOperatorNote, "Please review the attached note")
+	if got := cleanPrompt(note); got != "" {
+		t.Fatalf("automatic operator note = %q, want empty", got)
+	}
+	withSeed := continuation.ComposeAutomaticInput(note, seed)
+	if got := cleanPrompt(withSeed); got != "" {
+		t.Fatalf("automatic note with seed = %q, want empty", got)
+	}
+	if got := cleanContext(seed + "add a retry"); got != "add a retry" {
+		t.Fatalf("cleanContext = %q, want the real turn only", got)
+	}
+	// A user-typed lookalike mid-sentence is untouched.
+	if got := cleanPrompt("explain what a recovered context block is for"); got == "" {
+		t.Fatal("an ordinary prompt must survive")
+	}
+}
+
+// Claude-sourced turns are flattened (newlines become spaces, 200-char cut)
+// before cleanPrompt, so the automatic-note lead is no longer followed by a
+// blank line. It must still never become a chip.
+func TestCleanPromptDropsFlattenedAutomaticNotes(t *testing.T) {
+	for _, in := range []string{
+		"\u27f3 commandem automatic v1: operator_note [operator note from tab 2] Please review the attached notes and reply with a summary of",
+		"commandem automatic v1: operator_note [operator note from tab 2] Please review the attached notes",
+		"  \u27f3 Commandem Automatic V1: provider_retry Retry the last request",
+	} {
+		if got := cleanPrompt(in); got != "" {
+			t.Fatalf("cleanPrompt(%q) = %q, want empty", in, got)
+		}
+		if got := cleanContext(in); got != "" {
+			t.Fatalf("cleanContext(%q) = %q, want empty", in, got)
+		}
+	}
+	if got := cleanPrompt("explain what a commandem automatic note is"); got == "" {
+		t.Fatal("an ordinary prompt mentioning the words must survive")
 	}
 }

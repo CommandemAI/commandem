@@ -380,7 +380,7 @@ defect the check does not cover. It produces findings and a per-claim opinion. I
 Mission, including a verified one. It can produce the grade `judges`. It can never produce `verified`, and it
 never gates a merge or a run on its own.
 
-Change to existing behaviour: the autopilot evaluator's `Pass` currently opens the completion gate (F9). Under
+Change to existing behavior: the autopilot evaluator's `Pass` currently opens the completion gate (F9). Under
 this design its result is recorded as `judge.evaluated` and shown; it may still be used as loop FEEDBACK
 ("the reviewer says X is missing"), like the in-loop verify, but it does not set a verdict.
 
@@ -444,7 +444,7 @@ Author and judge can be wrong in the same way. Guards, with what each does and d
 5. The judge is told nothing about which techniques to look for (PRIOR: an enumerated prompt was an answer key;
    capstone-results.md R4a).
 6. The grade word is "reviewed by judges", ranked below the owner's acceptance.
-What none of these buys: a defect class no model in the panel recognises and no corpus item represents.
+What none of these buys: a defect class no model in the panel recognizes and no corpus item represents.
 
 ## 7. The accuracy test (pre-registration DRAFT for owner approval; nothing has run)
 
@@ -498,7 +498,7 @@ about 170 items, 160 of them judge-eligible. Realistically some Missions will no
 pre-registration records the achieved n and every exclusion with its reason before any judge call.
 
 What is NOT usable: today's persona live checks (docs/data-persona-live-checks.md). They tested engine
-behaviour with real provider turns and cannot be replayed as completion items without new spend. They are the
+behavior with real provider turns and cannot be replayed as completion items without new spend. They are the
 model for the control design here, nothing more.
 
 Labelling. H/N/P/T/S/X: by construction, then confirmed mechanically (the item's own check must come out the
@@ -770,7 +770,7 @@ Each slice lands alone. "Needs" names the architecture stage in 03 section 6; "n
 | V0 Honest batteries | record prereg sha256 on first unit; `--pin-binary` copies and hashes the binary for long runs; receipts and records stamp binary version and commit | edit the prereg after start: finding raised; swap the installed binary mid-run: pinned run unaffected | nothing yet | none (03 stage 0) |
 | V1 Receipts say what was proven | the `verification` record and vocabulary (1.2), written by every existing path from what it already knows (`runner: in_place`, no base arm = at best "passed without a baseline"); `legacy_basis` projection; Receipts and Debrief wording; `reason = verified` displayed as "verify command passed" | table test per 1.2 row and per losing case; the 503-receipt fixture classes yield 0 `verified`; vocab fixture both sides | "verified" disappears from old runs; each run says what was and was not checked | none |
 | V2 Runs tied to Missions | `COMMANDEM_RUN_ID` for children; launch surfaces require a Mission or an explicit "no Mission"; the `default` gate fallback never grades; `roadmap --status done` from an agent run records actor `agent` | unattended child cannot write owner facts; no marker yields `unknown`, never `owner`; unlinked receipts counted, never dropped | runs appear under their Mission; "Not linked" count shrinks | actor record needs 03 stage 4; the rest none |
-| V3 One verifier | section 9 corpus, then `I/verifier` extracted from `operationintegrate` and `chatchecks`; both become callers | corpus red against an accept-all stub; goldens prove op and chat outcomes unchanged except the artifact rule | nothing (behaviour-preserving), plus `docs/verifier-escape-rate.md` | none |
+| V3 One verifier | section 9 corpus, then `I/verifier` extracted from `operationintegrate` and `chatchecks`; both become callers | corpus red against an accept-all stub; goldens prove op and chat outcomes unchanged except the artifact rule | nothing (behavior-preserving), plus `docs/verifier-escape-rate.md` | none |
 | V4 Fails-first everywhere | approve, runner, autopilot, fan-outs, Squadrons call `Verify` at the end; base arm at launch; in-loop check kept as feedback; protected overlay | e2e per path with a fake engine: no-op run + generic gate = `not_discriminating`, never `verified`; tampered test earns nothing; infra failure = `could_not_run` | launch card warns or refuses (decision 1) before spending; finished runs read fails-first outcomes | none |
 | V5 Check authoring | `gate prove-red`, `gate accept`, `check-draft` run kind, approval screen; `provenance.reviewed` no longer trusted alone | a check green on trunk cannot be accepted; an edit voids acceptance; agent cannot accept | "Draft a check", "Review check" | acceptance record: stage 4 for full actor basis; lands before it as self-declared with basis shown |
 | V6 Accuracy test | section 7: corpus, free arms, sample, owner go, full | controls 1 to 5 are the red-first tests | a verdict table and a ship / do-not-ship line | none; uses V0 and V3 |
@@ -832,7 +832,7 @@ Assumptions.
 Not verified.
 - `/tmp/architecture/01-current-state.md` never appeared. 02 and 03 were read; 03 only in the sections on
   storage choice, experiments and staging.
-- No build, test or paid call. Every verifier behaviour in sections 2, 5 and 9 is DESIGN. The Wilson and
+- No build, test or paid call. Every verifier behavior in sections 2, 5 and 9 is DESIGN. The Wilson and
   cost figures are arithmetic and estimates.
 - Why 21 of 23 gates read `stale`. Which commits turned each gate green (the H class depends on it).
 - Whether the two 2026-09-05 no-op branches still exist.

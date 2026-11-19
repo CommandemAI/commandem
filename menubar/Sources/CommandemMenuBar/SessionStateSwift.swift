@@ -45,7 +45,7 @@ enum ContinuationHalt: String {
     static func classify(_ tail: String) -> ContinuationHalt? {
         let raw = tail.trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.isEmpty { return nil }
-        if raw.contains("```options") { return .options }
+        if raw.contains("```options") || InferredOptionChips.infer(raw, role: "assistant") != nil { return .options }
         let low = raw.lowercased()
         if donePhrases.contains(where: low.contains) { return .donePhrase }
         if decisionPhrases.contains(where: low.contains) || endsWithQuestion(raw) {
@@ -123,7 +123,11 @@ enum SessionStateSwift: String {
     /// MinStallWindow is rules.MinStallWindow() -- stallWindow()/2, i.e. 15
     /// minutes at the 30-minute default (POLARIS_STALL_WINDOW tunes the base).
     static let minStallWindowSec: TimeInterval = 15 * 60
+    /// Test seam for the your-day flows only (they cannot wait minutes): when this preference is set the idle
+    /// window is exactly that many seconds. Never set in production.
+    static let idleWindowTestKey = "commandem.chat.autoContinueIdleWindowTestSec"
     static func idleWindow(autoContinueDelaySec: Double) -> TimeInterval {
-        max(autoContinueDelaySec, minStallWindowSec / 2)
+        if let t = TestPrefsOverride.defaults.object(forKey: idleWindowTestKey) as? Double, t > 0 { return t }
+        return max(autoContinueDelaySec, minStallWindowSec / 2)
     }
 }

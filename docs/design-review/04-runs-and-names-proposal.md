@@ -133,7 +133,7 @@ Invariants for every step: `WorkPane.command` strings (SuperPane.swift:128-152),
 9. **Swarms segment** (after decision 2). "fleet:swarms" and `commandem://swarm/` route to it; Fleet window drops the tab.
 10. **Deletes:** RunMonitorView, the News roadmap strip, duplicate loaders in #6/#7/#8.
 
-Steps 1-5 change no behaviour and can ship in one build. Steps 6-9 each need their own live capture.
+Steps 1-5 change no behavior and can ship in one build. Steps 6-9 each need their own live capture.
 
 ## 5. What this proposal does not establish
 - No probe was run; "Runs hosting three segments stays cheap" is a HYPOTHESIS until step 7's RenderWatch and soak numbers exist.

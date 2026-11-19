@@ -550,7 +550,7 @@ func TestRecallScopeStderrLineTheaterIsFlat(t *testing.T) {
 	res := recallScopeResolution{
 		Scope:           memory.ScopeTheater,
 		Theaters:        []string{"web-presence"},
-		allowedProjects: map[string]bool{"tester-project": true},
+		allowedProjects: map[string]bool{"demo.tech": true},
 		Reason:          `--scope=theater:web-presence (theater "web-presence", 1 project(s))`,
 	}
 	got := recallScopeStderrLine(res)

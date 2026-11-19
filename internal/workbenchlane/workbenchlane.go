@@ -4,7 +4,7 @@
 //
 // Trigger: the pre-demo audit found `op plan --theater` and `recall
 // --scope theater:<name>` counting a theater's agent-workbench copies
-// (e.g. "tester-project-codex-card-baselines") as separate theater members,
+// (e.g. "demo.tech-codex-card-baselines") as separate theater members,
 // while `roadmap --json`'s theater_progress correctly excludes them --
 // three surfaces disagreeing on the same registry state. roadmap already
 // excludes lanes via internal/roadmap's Options.IncludeWorkbenches, which

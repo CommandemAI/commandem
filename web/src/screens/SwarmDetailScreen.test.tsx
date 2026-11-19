@@ -119,7 +119,7 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
       deviceScope: "dispatch",
     }),
   );
-  assert.match(bothAllowed, /Stop swarm/);
+  assert.match(bothAllowed, /Stop squadron/);
 
   const serverDisallows = renderToStaticMarkup(
     React.createElement(SwarmDetailScreen, {
@@ -130,7 +130,7 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
       deviceScope: "dispatch",
     }),
   );
-  assert.doesNotMatch(serverDisallows, /Stop swarm/);
+  assert.doesNotMatch(serverDisallows, /Stop squadron/);
 
   const deviceReadOnly = renderToStaticMarkup(
     React.createElement(SwarmDetailScreen, {
@@ -141,7 +141,7 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
       deviceScope: "read",
     }),
   );
-  assert.doesNotMatch(deviceReadOnly, /Stop swarm/);
+  assert.doesNotMatch(deviceReadOnly, /Stop squadron/);
 });
 
 test("SwarmDetailScreen: a swarm already finished/stopped/abandoned never offers Stop (nothing left to stop)", () => {
@@ -156,6 +156,6 @@ test("SwarmDetailScreen: a swarm already finished/stopped/abandoned never offers
         deviceScope: "dispatch",
       }),
     );
-    assert.doesNotMatch(html, /Stop swarm/, `status=${status} should not offer Stop`);
+    assert.doesNotMatch(html, /Stop squadron/, `status=${status} should not offer Stop`);
   }
 });

@@ -10,18 +10,22 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/debrief"
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/launch"
 	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/probes"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/Scarcrux/commandem/internal/squadron"
 	"github.com/Scarcrux/commandem/internal/stream"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
@@ -59,6 +63,15 @@ type wireVocab struct {
 	LaunchHistory             []string `json:"launch_history_states"`
 	OutcomeCheck              []string `json:"agentdef_outcome_check_states"`
 	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
+	ActivityKinds             []string `json:"activity_kinds"`
+	InstructionWriters        []string `json:"instruction_change_writers"`
+	ProbeKinds                []string `json:"probe_kinds"`
+	ProbeNoun                 struct {
+		Feature  string `json:"feature"`
+		Singular string `json:"singular"`
+		Plural   string `json:"plural"`
+	} `json:"probe_noun"`
+	DefaultRegistryURL string `json:"default_registry_url"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -104,6 +117,19 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "run_failure_kinds", runreview.FailureKinds(), v.RunFailureKinds)
 	assertSetEqual(t, "receipt_branch_states", agents.ReceiptBranchStates(), v.ReceiptBranchStates)
 	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
+
+	assertSetEqual(t, "activity_kinds", activity.ValidKinds, v.ActivityKinds)
+	assertSetEqual(t, "probe_kinds", probes.Kinds(), v.ProbeKinds)
+	if v.ProbeNoun.Feature != probes.Feature || v.ProbeNoun.Singular != probes.Singular || v.ProbeNoun.Plural != probes.Plural {
+		t.Errorf("probe_noun drift: fixture %+v vs Go %q/%q/%q", v.ProbeNoun, probes.Feature, probes.Singular, probes.Plural)
+	}
+	if probes.Count(1) != "1 "+v.ProbeNoun.Singular || probes.Count(2) != "2 "+v.ProbeNoun.Plural {
+		t.Errorf("Count does not use the fixture forms: %q %q", probes.Count(1), probes.Count(2))
+	}
+	assertSetEqual(t, "instruction_change_writers", []string{
+		string(instructions.WriterOwnerCommit), string(instructions.WriterThirdPartyCommit), string(instructions.WriterAgentRun),
+		string(instructions.WriterDependencyInstall), string(instructions.WriterChat), string(instructions.WriterOwnerPresumed),
+		string(instructions.WriterUnknown)}, v.InstructionWriters)
 
 	assertSetEqual(t, "buckets",
 		[]string{rules.BucketAttention, rules.BucketActive, rules.BucketQuiet},
@@ -473,6 +499,34 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 	// The named state behind the card's trust word (missiongrade.Trust, the
 	// one rule). Additive block: mission_trust itself is unchanged.
 	assertSetEqual(t, "mission_trust_states", missiongrade.AllTrustStates(), v.MissionTrustStates)
+}
+
+// TestSquadronVocabMatchesContract pins internal/squadron's closed vocabularies
+// (member statuses, staleness overlay, event kinds) against contract/vocab.json.
+// The Swift mirror is asserted by WireVocabTests.testSquadronVocab.
+func TestSquadronVocabMatchesContract(t *testing.T) {
+	var v struct {
+		Statuses  []string `json:"squadron_member_statuses"`
+		Staleness []string `json:"squadron_staleness"`
+		Events    []string `json:"squadron_events"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	var statuses, stale []string
+	for _, s := range squadron.Statuses {
+		statuses = append(statuses, string(s))
+	}
+	for _, s := range squadron.Stalenesses {
+		stale = append(stale, string(s))
+	}
+	assertSetEqual(t, "squadron_member_statuses", statuses, v.Statuses)
+	assertSetEqual(t, "squadron_staleness", stale, v.Staleness)
+	assertSetEqual(t, "squadron_events", squadron.EventKinds, v.Events)
 }
 
 // TestDebriefVocabMatchesContract pins internal/debrief's closed vocabularies

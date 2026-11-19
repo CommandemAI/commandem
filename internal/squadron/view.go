@@ -1,0 +1,426 @@
+package squadron
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// StaleThreshold turns the Settings preference (minutes; 0 or less means the
+// default) into a duration.
+func StaleThreshold(minutes int) time.Duration {
+	if minutes <= 0 {
+		minutes = DefaultStaleMins
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+// Liveness is what Commandem can observe about a member besides its own beats.
+type Liveness struct {
+	// PID is the recorded process (0 when none: an in-process subagent).
+	PID      int
+	PIDAlive bool
+	// Other is any other sign of life: a process with its cwd in the member's
+	// workbench, a held build slot, or a busy chat lane.
+	Other bool
+	// Restarted is true when the recorded pid is gone but the member's session
+	// identity has a live process: the lane carried on after a relaunch.
+	Restarted bool
+}
+
+// Alive reports whether anything shows the member is still running.
+func (l Liveness) Alive() bool {
+	if l.PID > 0 {
+		return l.PIDAlive || l.Other || l.Restarted
+	}
+	return l.Other
+}
+
+// ComputeStaleness is the pure staleness overlay (design 2.3). now and the
+// threshold are injected so tests need no clock. A member that already left has
+// no staleness (empty).
+//
+//	pid recorded and dead                  -> dead
+//	age < threshold                        -> fresh
+//	age < 3*threshold, liveness seen       -> quiet
+//	age < 3*threshold, none seen           -> stale
+//	age >= 3*threshold                     -> stale (alive or not)
+func ComputeStaleness(m Member, now time.Time, threshold time.Duration, l Liveness) Staleness {
+	if !m.Live() {
+		return ""
+	}
+	if l.PID > 0 && !l.PIDAlive && !l.Other && !l.Restarted {
+		return StalenessDead
+	}
+	age := now.Sub(m.HeartbeatAt)
+	if age < threshold {
+		return StalenessFresh
+	}
+	if age < staleCeilingTimes*threshold && l.Alive() {
+		return StalenessQuiet
+	}
+	return StalenessStale
+}
+
+// Commit is the last commit on a member's branch.
+type Commit struct {
+	SHA     string    `json:"sha"`
+	Subject string    `json:"subject,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+}
+
+// GitState is the observed git state of a member's workbench.
+type GitState struct {
+	Branch  string
+	Dirty   bool
+	Ahead   int
+	Commit  *Commit
+	Touched []string // changed against trunk, plus dirty files
+}
+
+// Grade is the evidence a member's work carries. State uses the
+// missiongrade trust vocabulary; a receipt alone never yields "verified".
+type Grade struct {
+	State         string  `json:"state"`
+	Label         string  `json:"label"`
+	KnownBy       string  `json:"known_by,omitempty"`
+	FailFirstSeen bool    `json:"fail_first_seen"`
+	Receipts      int     `json:"receipts,omitempty"`
+	CostUSD       float64 `json:"cost_usd,omitempty"`
+}
+
+// Deps injects every observation View needs, so derivation is testable without
+// a process table, git or the receipts file. A nil hook means "not observable":
+// the member's reported value stands and no derived field is filled.
+type Deps struct {
+	StaleMinutes int
+	PIDAlive     func(pid int, started string) bool
+	// SessionAlive finds a live process for the member's stable session
+	// identity (SessionID or ChatAddress) and returns its pid. Called only when
+	// the recorded pid is gone and the member recorded an identity.
+	SessionAlive func(m Member) (pid int, ok bool)
+	DirBusy      func(dir string) bool
+	Git          func(dir string) (GitState, bool)
+	SlotWait     func(m Member) (position, of int, ok bool)
+	Receipts     func(m Member) (Grade, bool)
+}
+
+// MemberView is a member with its derived fields. Derived values are never
+// stored in the file.
+type MemberView struct {
+	Member
+	ReportedStatus Status `json:"reported_status"`
+	// Restarted is set when the recorded pid ended but the same session is
+	// running in a new process (NewPID); the member is not stopped.
+	Restarted     bool      `json:"restarted,omitempty"`
+	NewPID        int       `json:"new_pid,omitempty"`
+	Status        Status    `json:"status"` // effective: a dead pid reads stopped
+	Staleness     Staleness `json:"staleness,omitempty"`
+	SilentSeconds int       `json:"silent_seconds"`
+	// Why is the self-describing line a surface shows ("silent 22m, last: ...").
+	Why string `json:"why,omitempty"`
+
+	WaitPosition  int      `json:"wait_position,omitempty"`
+	WaitOf        int      `json:"wait_of,omitempty"`
+	GitBranch     string   `json:"git_branch,omitempty"`
+	Dirty         bool     `json:"dirty,omitempty"`
+	Ahead         int      `json:"ahead,omitempty"`
+	LastCommit    *Commit  `json:"last_commit,omitempty"`
+	TouchedPaths  []string `json:"touched_paths,omitempty"`
+	TouchedSource string   `json:"touched_source,omitempty"` // git | reported
+	Grade         *Grade   `json:"grade,omitempty"`
+	FailFirst     string   `json:"fail_first,omitempty"` // seen | claimed | none
+	ClaimedDone   bool     `json:"claimed_done,omitempty"`
+	TokensSource  string   `json:"usage_source,omitempty"` // receipts | reported
+}
+
+// Overlap names members touching the same files or claiming the same unit.
+type Overlap struct {
+	Members  []string `json:"members"`
+	Claims   []string `json:"claims,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
+	Reserved []string `json:"reserved,omitempty"`
+}
+
+// Summary counts the live members by effective status and overlay.
+type Summary struct {
+	Members int `json:"members"`
+	Live    int `json:"live"`
+	Running int `json:"running"`
+	Waiting int `json:"waiting_build_slot"`
+	Owner   int `json:"waiting_owner"`
+	Blocked int `json:"blocked"`
+	Done    int `json:"done"`
+	Stopped int `json:"stopped"`
+	Stale   int `json:"stale"`
+	Dead    int `json:"dead"`
+	Overlap int `json:"overlaps"`
+}
+
+// View is the single derivation every surface reads (design 5.0).
+type View struct {
+	SchemaVersion int           `json:"schema_version"`
+	ID            string        `json:"id"`
+	Title         string        `json:"title"`
+	Project       string        `json:"project"`
+	MissionRef    string        `json:"mission_ref,omitempty"`
+	SwarmID       string        `json:"swarm_id,omitempty"`
+	Coordinator   string        `json:"coordinator,omitempty"`
+	CreatedAt     time.Time     `json:"created_at"`
+	ClosedAt      *time.Time    `json:"closed_at,omitempty"`
+	Open          bool          `json:"open"`
+	StaleMinutes  int           `json:"stale_minutes"`
+	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
+	Members       []MemberView  `json:"members"`
+	Overlaps      []Overlap     `json:"overlaps"`
+	Summary       Summary       `json:"summary"`
+	Events        []Event       `json:"events,omitempty"`
+	// CoordinatorSilent is set when the coordinator member is stale or dead.
+	CoordinatorSilent string `json:"coordinator_silent,omitempty"`
+}
+
+// ReservedFiles are one-lane-at-a-time files (CLAUDE.md). A path equal to one
+// of these, or under a directory ending in "/", is reserved.
+var ReservedFiles = []string{
+	"cmd/commandem/agentq.go", "cmd/commandem/runner.go", "cmd/commandem/autopilot.go",
+	"cmd/commandem/orchestrate.go", "internal/agents/",
+}
+
+func isReserved(p string) bool {
+	p = strings.TrimPrefix(p, "./")
+	for _, r := range ReservedFiles {
+		if p == r || (strings.HasSuffix(r, "/") && strings.HasPrefix(p, r)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Derive computes the View of s at now. It never mutates s.
+func Derive(s *Squadron, now time.Time, d Deps) View {
+	thr := StaleThreshold(d.StaleMinutes)
+	mins := int(thr / time.Minute)
+	v := View{
+		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
+		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator,
+		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, Open: !s.Closed(), StaleMinutes: mins,
+		PlannedTasks: s.PlannedTasks, Events: s.Events,
+		Members: []MemberView{}, Overlaps: []Overlap{},
+	}
+	for _, m := range s.Members {
+		v.Members = append(v.Members, deriveMember(m, now, thr, d))
+	}
+	v.Overlaps = overlaps(v.Members)
+	for _, mv := range v.Members {
+		v.Summary.Members++
+		if mv.Dismissed {
+			continue
+		}
+		if mv.Live() {
+			v.Summary.Live++
+		}
+		switch mv.Status {
+		case StatusRunning:
+			v.Summary.Running++
+		case StatusWaitingBuildSlot:
+			v.Summary.Waiting++
+		case StatusWaitingOwner:
+			v.Summary.Owner++
+		case StatusBlocked:
+			v.Summary.Blocked++
+		case StatusDone:
+			v.Summary.Done++
+		case StatusStopped:
+			v.Summary.Stopped++
+		}
+		switch mv.Staleness {
+		case StalenessStale:
+			v.Summary.Stale++
+		case StalenessDead:
+			v.Summary.Dead++
+		}
+		if mv.ID == s.Coordinator && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead) {
+			v.CoordinatorSilent = fmt.Sprintf("coordinator silent since %s", mv.HeartbeatAt.UTC().Format(time.RFC3339))
+		}
+	}
+	v.Summary.Overlap = len(v.Overlaps)
+	return v
+}
+
+func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView {
+	mv := MemberView{Member: m, ReportedStatus: m.Status, Status: m.Status}
+	if age := now.Sub(m.HeartbeatAt); age > 0 {
+		mv.SilentSeconds = int(age.Seconds())
+	}
+	l := Liveness{PID: m.PID}
+	if m.PID > 0 && d.PIDAlive != nil {
+		l.PIDAlive = d.PIDAlive(m.PID, m.PIDStarted)
+	} else if m.PID > 0 {
+		l.PIDAlive = true // not observable: do not call a lane dead on no evidence
+	}
+	if m.PID > 0 && !l.PIDAlive && d.SessionAlive != nil && (m.SessionID != "" || m.ChatAddress != "") {
+		if np, ok := d.SessionAlive(m); ok {
+			l.Restarted, mv.Restarted, mv.NewPID = true, true, np
+		}
+	}
+	if m.WorkbenchDir != "" && d.DirBusy != nil {
+		l.Other = d.DirBusy(m.WorkbenchDir)
+	}
+	mv.Staleness = ComputeStaleness(m, now, thr, l)
+	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped {
+		mv.Status = StatusStopped
+	}
+	mv.Why = why(m, mv.Staleness, now)
+	if mv.Restarted {
+		mv.Why = fmt.Sprintf("restarted: process %d replaced %d, same session", mv.NewPID, m.PID)
+		if mv.Staleness == StalenessStale {
+			mv.Why += ", silent " + humanAge(now.Sub(m.HeartbeatAt))
+		}
+	}
+
+	if d.SlotWait != nil && m.Status == StatusWaitingBuildSlot {
+		if pos, of, ok := d.SlotWait(m); ok {
+			mv.WaitPosition, mv.WaitOf = pos, of
+		}
+	}
+	// Touched paths: git wins when observable, else what the lane reported.
+	mv.TouchedPaths, mv.TouchedSource = append([]string(nil), m.Paths...), "reported"
+	if len(m.Paths) == 0 {
+		mv.TouchedSource = ""
+	}
+	if m.WorkbenchDir != "" && d.Git != nil {
+		if g, ok := d.Git(m.WorkbenchDir); ok {
+			mv.GitBranch, mv.Dirty, mv.Ahead, mv.LastCommit = g.Branch, g.Dirty, g.Ahead, g.Commit
+			seen := map[string]bool{}
+			var merged []string
+			for _, p := range append(append([]string(nil), g.Touched...), m.Paths...) {
+				if !seen[p] {
+					seen[p] = true
+					merged = append(merged, p)
+				}
+			}
+			sort.Strings(merged)
+			if len(merged) > MaxPaths {
+				merged = merged[:MaxPaths]
+			}
+			mv.TouchedPaths, mv.TouchedSource = merged, "git"
+		}
+	}
+	mv.FailFirst = "none"
+	if m.FailFirstClaimed != "" {
+		mv.FailFirst = "claimed"
+	}
+	if d.Receipts != nil {
+		if g, ok := d.Receipts(m); ok {
+			gc := g
+			mv.Grade = &gc
+			mv.TokensSource = "receipts"
+			if g.FailFirstSeen {
+				mv.FailFirst = "seen"
+			}
+		}
+	}
+	if m.Status == StatusDone {
+		mv.ClaimedDone = true
+		if mv.Grade == nil {
+			// No record of a check: a claim of done, never plain "done".
+			mv.Grade = &Grade{State: "claimed", Label: "done (claimed)", KnownBy: "the lane reported done; no check is linked"}
+		}
+	}
+	if mv.TokensSource == "" && (m.Tokens > 0 || m.CostUSD > 0) {
+		mv.TokensSource = "reported"
+	}
+	return mv
+}
+
+func why(m Member, s Staleness, now time.Time) string {
+	age := humanAge(now.Sub(m.HeartbeatAt))
+	last := ""
+	if m.Task != "" {
+		last = ", last: " + m.Task
+	}
+	switch s {
+	case StalenessQuiet:
+		return fmt.Sprintf("quiet %s, process alive%s", age, last)
+	case StalenessStale:
+		return fmt.Sprintf("silent %s%s", age, last)
+	case StalenessDead:
+		return fmt.Sprintf("process ended, did not leave (last beat %s ago)%s", age, last)
+	}
+	return ""
+}
+
+// overlaps intersects the live members' touched paths and claims, and flags
+// reserved files touched by two or more lanes.
+func overlaps(ms []MemberView) []Overlap {
+	var live []MemberView
+	for _, m := range ms {
+		if m.Live() && !m.Dismissed {
+			live = append(live, m)
+		}
+	}
+	var out []Overlap
+	for i := 0; i < len(live); i++ {
+		for j := i + 1; j < len(live); j++ {
+			a, b := live[i], live[j]
+			o := Overlap{Members: []string{a.ID, b.ID}}
+			for _, ca := range a.Claims {
+				for _, cb := range b.Claims {
+					if strings.EqualFold(ca, cb) {
+						o.Claims = append(o.Claims, ca)
+					}
+				}
+			}
+			seen := map[string]bool{}
+			for _, pa := range a.TouchedPaths {
+				for _, pb := range b.TouchedPaths {
+					if PathsOverlap(pa, pb) {
+						p := pa
+						if len(pb) > len(pa) {
+							p = pb
+						}
+						if !seen[p] {
+							seen[p] = true
+							o.Paths = append(o.Paths, p)
+						}
+					}
+				}
+			}
+			ra, rb := reservedOf(a.TouchedPaths), reservedOf(b.TouchedPaths)
+			if len(ra) > 0 && len(rb) > 0 {
+				o.Reserved = unionSorted(ra, rb)
+			}
+			if len(o.Claims) > 0 || len(o.Paths) > 0 || len(o.Reserved) > 0 {
+				sort.Strings(o.Paths)
+				out = append(out, o)
+			}
+		}
+	}
+	return out
+}
+
+func reservedOf(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if isReserved(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// unionSorted merges two path lists. Reserved files are one lane at a time, so
+// two lanes touching ANY reserved file overlap even on different files.
+func unionSorted(a, b []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range append(append([]string(nil), a...), b...) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

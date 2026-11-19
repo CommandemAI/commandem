@@ -221,7 +221,7 @@ SEEN RED on the current tree before the fix.
 1. **Refuse `local` (toolless) on every execute seam; correct the docs.** Tests: `enqueue --agent local` +
    `runner --auto-execute`, `approve --run`, `orchestrate --execute --agent local`, op lane, swarm worker
    each exit non-zero with the autopilot wording and the fake binary's argv log is EMPTY. Red today
-   (H8, by code reading). Also fix CLAUDE.md:3786-3791/:3835 and the `:39` adapter list. Tiny, no behaviour
+   (H8, by code reading). Also fix CLAUDE.md:3786-3791/:3835 and the `:39` adapter list. Tiny, no behavior
    change for working engines.
 2. **Truthful record.** `registerFleetRun` stamps the real mode; confirm text and spawn line derive from
    the resolved agent. Test: fan-out with fake codex; `queue --json` mode is not `bypassPermissions`;

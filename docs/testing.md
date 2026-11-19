@@ -3,6 +3,27 @@
 > Historical sections moved from root CLAUDE.md (original line ranges: 4542,4870).
 > Current native cohort requirements are below; historical evidence is preserved.
 
+## Go state isolation
+
+Run repository Go tests through `scripts/git-hooks/go-test-capped.sh`, or the
+Make test targets that use it. The entry pins the selected Go tool's cache
+paths before creating a private `HOME` and `COMMANDEM_HOME`, clears inherited
+support-directory aliases, and runs the child with umask `022`. It preserves
+the requested test arguments and failure exit code. An individual fixture still
+needs its own temporary state when it shares a package process with other tests.
+Set `COMMANDEM_GO_JOBS` to change the package cap; build `-p` flags in the
+explicit test arguments are refused so they cannot override it silently.
+The check conservatively refuses cap-shaped tokens before `-args` / `--args`;
+write a regex such as `-run=-p` as one argument when that literal is needed.
+
+In a test binary, support path resolution refuses the startup home's default
+support and log directories before inspecting or migrating them. This also
+protects raw writers that bypass `store.WriteAtomic`. Use a temporary `HOME`
+or an explicit private `COMMANDEM_HOME` / `COMMANDEM_SUPPORT_DIR`; returning an
+empty path would merely turn an unsafe absolute write into a relative one.
+Go and Swift both give `COMMANDEM_SUPPORT_DIR` priority over `COMMANDEM_HOME`,
+with the corresponding legacy `POLARIS_*` alias after each canonical name.
+
 ## Current native qualification entry
 
 Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact
@@ -19,7 +40,7 @@ and boundedly requires actual awake before native execution. Already-asleep to
 observed-awake is valid; persistent asleep/unknown fails without native work.
 
 SnapshotTests owns its renderer through an independent watchdog with a finite
-600-second renderer budget, caller-lifetime pipe, retained same-group identity,
+1500-second renderer budget (the ~950-PNG cohort took 642 s alone on 2026-11-18), caller-lifetime pipe, retained same-group identity,
 bounded receiving wait and explicit UNKNOWN cleanup outcomes. This covers only
 same-group descendants. Signal errors retain their phase/errno/message; closure
 requires independent child waits and group absence, not successful signal calls.
@@ -31,7 +52,7 @@ execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
 assertions alone are not readiness. Fake-tool Go controls inject display
 readings into the real policy and do not manipulate the owner's display.
 
-## Sidebar stream lifecycle test catalogue
+## Sidebar stream lifecycle test catalog
 
 `SidebarStreamLifecycleReceivingTests` launches a fresh owned XCTest worker with
 a fake CLI, private home/support/provider directories and finite fixture safety.
@@ -45,7 +66,7 @@ No provider, owner credential or real support directory is used.
 | `test01HealthyTermActuallyClosesReadersAndRequester` | Actual TERM receipt, exit 0, both real EOFs and reader/original-requester return. |
 | `test02WrongGuardianBirthRefusesBeforeTermResistance` | Wrong-birth refusal before arming; no signal-resistant behavior admitted. |
 | `test03OffMainByteReceiptPrecedesMainActorProcessing` | Received bytes and parsed lines advance during an actual main-actor hold; processing resumes afterward. Bounds use the same-process measured hold interval. |
-| `test04WatchdogTermIgnoringPeerRequiresActualJoin` | Actual TERM survival followed by termination and joined readers/requester, rather than a cancelled waiter called complete. |
+| `test04WatchdogTermIgnoringPeerRequiresActualJoin` | Actual TERM survival followed by termination and joined readers/requester, rather than a canceled waiter called complete. |
 | `test05ExitedLeaderWithHeldStdoutRequiresActualJoin` | Actual leader exit and retained inherited writer; reader retirement is distinct from stdout EOF. |
 | `test06ExitedLeaderWithContinuouslyWritingStdoutRequiresBoundedReaderRetirement` | Actual leader exit with continuing received bytes cannot defer retirement forever. A writer/observer gap is instrument-invalid, not a false GREEN. |
 
@@ -301,6 +322,43 @@ future `make live-snapshots` CAPTURE SUMMARY reports an INCOMPLETE state
 again -- the log will name the source used (`composited` vs
 `cacheDisplay`) and the exact fraction for that state.
 
+## How the owner's everyday flows are tested (`make your-day`)
+
+`make your-day` drives the REAL assembled app (the signed debug executable,
+as in `make live-snapshots`) through scripted flows with FAKE agents, no paid
+calls. Mission 1125. Pieces:
+
+- `scripts/your-day.sh` builds the app and the Go CLI, signs the debug binary
+  (`menubar/sign-debug.sh`), runs the `YourDayTests` XCTest target, and merges
+  per-flow fragments into `menubar/.build/your-day/report-<timestamp>.json`
+  (`flows[{name,pass,evidence,failure}]`, `build`, `signed_identity`,
+  `screen_recording`). Exit 0 only when every flow passed.
+- `menubar/Tests/YourDay/YourDayApp.swift` launches the app with an isolated
+  environment built from scratch: private HOME, a support dir seeded with the
+  fixture registry, a throwaway prefs domain (the live-harness marker),
+  Midnight theme, and `COMMANDEM_CLAUDE_BIN` and its codex, gemini and
+  antigravity siblings pointed at `test/fakeagents`. Methods: `launch`,
+  `relaunchPlanned`, `killHard`, `quit`, `waitFor(logLine:)`, `perform`,
+  `capture`. The class skips unless `YOUR_DAY_RUN=1`, and `swift-test-full`
+  skips the target.
+- `YourDayHook.swift` (DEBUG only, inert unless `COMMANDEM_YOUR_DAY=1` with the
+  live-harness marker) takes JSON commands from `<support>/your-day/inbox` and
+  writes results and a `state.json` (chats, messages with times, busy, session
+  ids, approval cards ever shown, windows) to `outbox`. No Accessibility and no
+  URL routing, so it can never reach the owner's running app. Built-in actions:
+  ping, state, selectProject, addTab, selectTab, sendMessage, setDefault,
+  capture, quit. Flow lanes register more with `YourDayHook.register`.
+- Fake agents speak each provider's stream protocol. `FAKE_AGENT_SCRIPT`
+  selects reply, slow-reply, tool-calls, never-result, resume; a prompt that
+  starts `fake:<name> ` overrides per turn. Claude's fake writes a session
+  transcript and asks the real PreToolUse hook about each tool command. The
+  codex, gemini and antigravity fakes do not write transcripts yet.
+  `test/fakeagents/selftest.sh` checks them.
+- Red controls: `make your-day-control CONTROL=<name>` reads
+  `scripts/your-day-controls/<name>.conf` (env overrides, or a commit to revert
+  in the working tree and restore afterwards), runs the named flow and requires
+  it to FAIL. A flow is not done until its control was seen failing.
+
 ## How the app is tested under interaction (`make soak`)
 
 The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
@@ -391,3 +449,18 @@ profile, per-view eval counts, remount tallies) held up, while everything
 timing-derived did not.
 
 
+
+## Debug-build signing and the Screen Recording grant
+
+`make live-snapshots` (and the your-day harness) sign the debug binary through
+`scripts/sign-debug.sh`, which uses the Developer ID Application identity when
+the keychain has one (selection order in `menubar/signing-identity.sh`), prints
+the authority it got, and exits non-zero if a Developer ID was available but not
+used. `scripts/sign-debug-test.sh` checks that, including a control that forces
+ad-hoc and must be refused. `package-app.sh` and the installed app are
+unchanged.
+
+One-time owner step: after the first signed debug run, grant Screen Recording to
+`CommandemMenuBar` (identifier `com.scarcrux.commandem.menubar.debug`) in
+System Settings > Privacy & Security > Screen & System Audio Recording. The
+grant then persists across rebuilds. Never Accessibility.

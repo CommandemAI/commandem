@@ -210,7 +210,7 @@ func geminiDepCheck() depCheck {
 	if ineligible, at := agents.GeminiIneligibleObservation(); ineligible {
 		return dep("gemini", depWarn, false,
 			"observed IneligibleTierError at "+at.UTC().Format(time.RFC3339)+" (consumer Google OAuth rejected for this CLI's free tier)",
-			"migrate to Antigravity, or set GEMINI_API_KEY (Commandem selects it for its own turns without changing your Gemini CLI settings)")
+			"migrate to Antigravity, or set GEMINI_API_KEY (Commandem selects it for its own turns without changing your Gemini settings)")
 	}
 	if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
 		return dep("gemini", depWarn, false,
@@ -744,7 +744,7 @@ type hooksPathFinding struct {
 // that does not exist -- the case where git silently runs NO hooks AT ALL.
 //
 // WHY THIS CHECK EXISTS (2026-09-06). Three repos in this fleet -- Commandem,
-// Cardem and McBotem -- each carried a core.hooksPath left behind by a FOLDER
+// Exampleapp and Samplebot -- each carried a core.hooksPath left behind by a FOLDER
 // RENAME, still pointing at its pre-rename path. Git does not warn when the
 // hooks directory is missing; it simply runs nothing. So each repo had no
 // pre-commit gofmt/vet, NO SECRET-SCAN GATE, no pre-push test gate and no

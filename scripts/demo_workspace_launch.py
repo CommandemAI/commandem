@@ -105,26 +105,6 @@ def _copy_private_bundle_directory(source, destination, source_root):
                 parts = restart
             finally:
                 if fd >= 0: os.close(fd)
-    def is_documented_resource_selfalias(parts, identity):
-        # CodeEditLanguages 0.1.20 queryURL appends exactly ONE Resources
-        # component to Bundle.module.resourceURL (build.sh documents this).
-        # Permit only that exact literal selfalias, not arbitrary cycles.
-        expected = ("Resources", "CodeEditLanguages_CodeEditLanguages.bundle", "Resources", "Resources")
-        if parts != expected: return False
-        parent = opened(parts[:-1])
-        try:
-            parent_info = os.fstat(parent)
-            if (parent_info.st_dev, parent_info.st_ino) != identity: return False
-            before = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
-            if before.st_uid != os.getuid() or not stat.S_ISLNK(before.st_mode): return False
-            literal_target = os.readlink(parts[-1], dir_fd=parent)
-            after = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
-            def stamp(info):
-                return (info.st_dev, info.st_ino, info.st_mode, info.st_mtime_ns, info.st_ctime_ns)
-            if stamp(before) != stamp(after): raise ValueError("bundle resource selfalias changed during copy")
-            return literal_target == "."
-        finally: os.close(parent)
-
     def copy(parts, target, active):
         budget[0] += 1
         if budget[0] > 5000: raise ValueError("private bundle entry bound exceeded")
@@ -133,14 +113,10 @@ def _copy_private_bundle_directory(source, destination, source_root):
             info = os.fstat(fd)
             identity = (info.st_dev, info.st_ino)
             if stat.S_ISDIR(info.st_mode):
-                one_level_resources = identity in active and is_documented_resource_selfalias(parts, identity)
-                if identity in active and not one_level_resources:
+                if identity in active:
                     raise ValueError("bundle directory alias cycle refused")
                 target.mkdir(mode=0o700)
                 for name in sorted(os.listdir(fd)):
-                    # One finite physical duplicate only. Omitting the exact
-                    # selfalias from this duplicate prevents Resources^N.
-                    if one_level_resources and name == "Resources": continue
                     copy(parts + (name,), target / name, active | {identity})
                 after = os.fstat(fd)
                 if (info.st_mtime_ns, info.st_ctime_ns) != (after.st_mtime_ns, after.st_ctime_ns):

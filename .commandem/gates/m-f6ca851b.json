@@ -1,0 +1,126 @@
+{
+  "aggregation": "all",
+  "claims": [
+    {
+      "checks": [
+        {
+          "command": "if [ -n \"${COMMANDEM_GATE_FIXTURE:-}\" ]; then R=$PWD; d=$(mktemp -d) || exit 2; trap 'rm -rf \"$d\"' EXIT; tar -xf \"$COMMANDEM_GATE_FIXTURE\" -C \"$d\" \u0026\u0026 cd \"$d\" \u0026\u0026 sh \"$R/scripts/capstone/check_op_american_spelling.sh\"; else sh scripts/capstone/check_op_american_spelling.sh; fi",
+          "evidence_ids": [
+            "proof"
+          ],
+          "expected": {
+            "exit_code": 0
+          },
+          "id": "verify",
+          "kind": "command",
+          "negative_control": {
+            "expected": "red",
+            "fixture": ".commandem/gates/fixtures/t1-spelling-base.tar",
+            "fixture_sha256": "4d29376e0870253a69cbee95ed21ac5873032b9d552e3778049bb7d2c97b4577"
+          },
+          "positive_control": {
+            "expected": "green",
+            "fixture": ".commandem/gates/fixtures/t1-spelling-fixed.tar",
+            "fixture_sha256": "066d688eb0167485c583b07554449f91528bc10e44c34eb76375716a2b2f6bae"
+          },
+          "timeout_seconds": 30,
+          "working_directory": "."
+        }
+      ],
+      "evidence": [
+        {
+          "description": "The check script exits 0 only on the corrected prose with the identifier and sentence intact.",
+          "id": "proof",
+          "kind": "test",
+          "path": "scripts/capstone/check_op_american_spelling.sh"
+        }
+      ],
+      "id": "completion",
+      "statement": "No British spelling remains in the four docs, the make licence-guard identifier is untouched, and no sentence or catalog line was deleted to get there."
+    }
+  ],
+  "failure_policy": "stop-honestly",
+  "format": "commandem.gate.contract",
+  "goal": "CHANGELOG.md, docs/contract-resilience.md, docs/dependencies-and-migrations.md and docs/attention-precision.md use American spelling in prose, while the frozen identifier licence-guard and the changelog sentence are kept.",
+  "id": "m-f6ca851b",
+  "limitations": [
+    "A pass proves the listed British spellings are gone and the identifier, changelog sentence and catalog lines survive; it does not prove every prose word in the four docs is American, only the words in the check's list.",
+    "The negative and positive controls run the check against content-addressed copies of the four docs (with a one-line Makefile stub), not against the live tree; the live tree is checked at gate time."
+  ],
+  "mission_ref": "Commandem@m-f6ca851b",
+  "mutation_policy": {
+    "change": [
+      "CHANGELOG.md",
+      "docs/contract-resilience.md",
+      "docs/dependencies-and-migrations.md",
+      "docs/attention-precision.md"
+    ]
+  },
+  "preflight": {
+    "check_set_hash": "sha256:c6a2e069feb9f6f2012ed9baa5be53c7496157076ba8df1cdb727efa573b79b2",
+    "checks": [
+      {
+        "check_hash": "sha256:cee651b23cd208c3918c07172b98e6ff48effdab6f90f24db2de717eb8161591",
+        "check_id": "verify",
+        "claim_id": "completion",
+        "execution": {
+          "duration_ms": 21,
+          "exit_code": 1,
+          "output_excerpt": "FAIL: 7 British-spelling line(s) remain\n",
+          "output_sha256": "90420a56d80fd7f7d3fe1feb81a9a26115ea30b14b00a5abcba8349ed01de57c"
+        },
+        "negative": {
+          "duration_ms": 57,
+          "exit_code": 1,
+          "expected": "red",
+          "fixture": ".commandem/gates/fixtures/t1-spelling-base.tar",
+          "fixture_sha256": "4d29376e0870253a69cbee95ed21ac5873032b9d552e3778049bb7d2c97b4577",
+          "observed": "red",
+          "output_excerpt": "FAIL: 7 British-spelling line(s) remain\n",
+          "output_sha256": "90420a56d80fd7f7d3fe1feb81a9a26115ea30b14b00a5abcba8349ed01de57c"
+        },
+        "positive": {
+          "duration_ms": 49,
+          "exit_code": 0,
+          "expected": "green",
+          "fixture": ".commandem/gates/fixtures/t1-spelling-fixed.tar",
+          "fixture_sha256": "066d688eb0167485c583b07554449f91528bc10e44c34eb76375716a2b2f6bae",
+          "observed": "green",
+          "output_excerpt": "PASS\n",
+          "output_sha256": "c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431"
+        }
+      }
+    ],
+    "contract_id": "m-f6ca851b",
+    "contract_revision": "sha256:bd8d1428a6cc0ea5673f083aba4f8f6a864123a17ca091a0e7128007633a822c",
+    "finished_at": "2026-11-19T04:26:42.878386Z",
+    "protected_inputs": [
+      {
+        "expected_sha256": "5e79873116be2faf2ed5414172e520c6fc4499e965771e9e7ca8de9689cad23e",
+        "kind": "verifier",
+        "path": "scripts/capstone/check_op_american_spelling.sh",
+        "sha256": "5e79873116be2faf2ed5414172e520c6fc4499e965771e9e7ca8de9689cad23e",
+        "status": "unchanged"
+      }
+    ],
+    "schema_version": 1,
+    "started_at": "2026-11-19T04:26:42.749072Z",
+    "status": "passed"
+  },
+  "project": "Commandem",
+  "protected_inputs": [
+    {
+      "kind": "verifier",
+      "path": "scripts/capstone/check_op_american_spelling.sh",
+      "sha256": "5e79873116be2faf2ed5414172e520c6fc4499e965771e9e7ca8de9689cad23e"
+    }
+  ],
+  "provenance": {
+    "reviewed": true,
+    "reviewed_at": "2026-11-18T22:45:00Z",
+    "source": "user-authored"
+  },
+  "revision": "sha256:bd8d1428a6cc0ea5673f083aba4f8f6a864123a17ca091a0e7128007633a822c",
+  "schema_version": 1,
+  "title": "Mission 1140: American spelling in four prose docs"
+}

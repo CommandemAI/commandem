@@ -114,7 +114,7 @@ func newRepo(t *testing.T) string {
 // TestDirs is the lightweight sibling of TestTargetedWorkbenchMatchesFullListing:
 // it must report the same set of directories as List, without paying List's
 // per-entry git status/rev-list cost -- the resume-ownership guard (the
-// Kinemeter incident fix) calls this once per chat open and only needs "which
+// Samplemeter incident fix) calls this once per chat open and only needs "which
 // dirs are P's workbenches," never ahead/behind/dirty.
 func TestDirs(t *testing.T) {
 	repo, target := targetedFixture(t)

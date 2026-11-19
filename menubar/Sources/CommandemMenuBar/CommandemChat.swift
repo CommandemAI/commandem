@@ -374,8 +374,12 @@ final class CommandemChat {
             }
             if busy && !oldValue {
                 turnStartedAt = Date()
+                lastTurnStartedAt = turnStartedAt
+                lastStreamEventAt = Date()
+                startStuckTurnWatchdog()
             } else if !busy {
                 turnStartedAt = nil
+                stuckWatchTask?.cancel(); stuckWatchTask = nil
                 // A quit-time bounded/drain wait (pauseForQuit) is watching
                 // for exactly this edge. finishPauseForQuit is idempotent
                 // (guards on busyClearedForQuit != nil), so a fire here that
@@ -386,6 +390,24 @@ final class CommandemChat {
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
     var turnStartedAt: Date? = nil
+    // The start of the newest turn, kept after it ends. The diff pane's "Last
+    // turn" scope reads it; it is never observed by a view.
+    @ObservationIgnored var lastTurnStartedAt: Date?
+    // Stuck-turn safety net (StuckTurnRecovery.swift): plain stamps, never observed by a view.
+    @ObservationIgnored var lastStreamEventAt = Date()
+    @ObservationIgnored var stuckWatchTask: Task<Void, Never>?
+    @ObservationIgnored var stuckProbeInFlight = false
+    @ObservationIgnored var stuckRecoveredTurn: Date?
+    // Probes (ChatProbes.swift). `probeNotice` is the one line the chat shows; the rest are plain state.
+    var probeNotice: ProbeNotice?
+    var probeOverride: ProbePrefs.ChatOverride?
+    @ObservationIgnored var probeLedger = ProbeLedger()
+    @ObservationIgnored var probePending: (text: String, reason: ChatAutomaticReason, id: UUID)?
+    @ObservationIgnored var probeTask: Task<Void, Never>?
+    @ObservationIgnored var probeOwnerSends = 0
+    @ObservationIgnored var probeEpisodeOwnerSends = 0
+    @ObservationIgnored var probeErrorSettled = false
+    @ObservationIgnored var probeSendForTesting: ((String, ChatAutomaticReason) -> Void)?
     // In-memory notice publication stamps, read only by the notice adapter.
     // These eight bounded counters are not preferences and are never token state.
     private(set) var noticeOccurrenceRevisions = ChatNoticeOccurrenceRevisions()
@@ -679,6 +701,13 @@ final class CommandemChat {
     // and fail-closed timeout — this is purely the render + the answer.
     var pendingConfirm: PendingConfirm? = nil {
         didSet {
+            syncApprovalTurnGuard()
+#if DEBUG
+            if YourDayHook.enabled, let card = pendingConfirm, card.id != oldValue?.id {
+                YourDayHook.noteApprovalCard(project: registryProject, tool: card.tool,
+                                             preview: card.preview, floor: card.floor)
+            }
+#endif
             if (oldValue != nil) != (pendingConfirm != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
                 LiveChatRelaunchRecovery.active?.observed(self)
@@ -713,6 +742,7 @@ final class CommandemChat {
     // plan-approval card. Cleared on the next turn or on stop().
     var pendingPlan: String? = nil {
         didSet {
+            syncApprovalTurnGuard()
             if (oldValue != nil) != (pendingPlan != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
                 LiveChatRelaunchRecovery.active?.observed(self)
@@ -927,6 +957,7 @@ final class CommandemChat {
     // Cleared on the next send()/stop().
     var flaggedTurn: FlaggedTurn? = nil {
         didSet {
+            syncApprovalTurnGuard()
             LiveChatRelaunchRecovery.active?.observed(self)
             if oldValue == nil, flaggedTurn != nil {
                 noticeOccurrenceRevisions.beganEpisode(.flaggedTurn)
@@ -1084,6 +1115,25 @@ final class CommandemChat {
         // cut it off, which has no such decision to make -- see
         // scheduleHoldRelease.
         var midTurn: Bool = false
+        // What was refused. A per-model refusal (a rate window or limit text
+        // that names Fable, Opus, ...) holds only that model family; an
+        // account-wide one has no family and holds every model. Switching to a
+        // target the hold does not cover releases it (see `covers`).
+        var agent = ""
+        var account = "default"
+        var model = ""
+        var family: String? = nil
+
+        /// Whether this hold still blocks a send to `agent`/`account`/`model`.
+        /// Unknown provenance (an older persisted hold) and an unknown target
+        /// model ("default") are treated as covered: never release on a guess.
+        func covers(agent target: String, account targetAccount: String, model targetModel: String) -> Bool {
+            if !agent.isEmpty, agent != target { return false }
+            if !agent.isEmpty, account != (targetAccount.isEmpty ? "default" : targetAccount) { return false }
+            guard let family else { return true }
+            guard let targetFamily = ChatModelFallback.familyWord(of: targetModel) else { return true }
+            return targetFamily == family
+        }
     }
     var quotaHold: QuotaHold? = nil {
         // The persisted held queue carries its hold (ChatUnsentPrefs
@@ -1616,7 +1666,17 @@ final class CommandemChat {
     @ObservationIgnored private var relaunchIdleStateRevision: UInt64 = 0
     @ObservationIgnored private var process: Process? { didSet { updateRelaunchGuardInventory() } }
     @ObservationIgnored private var relaunchSnapshotStopping = false
-    @ObservationIgnored private var relaunchContinuationGeneration: Int?
+    @ObservationIgnored var relaunchContinuationGeneration: Int?
+    /// What the notice strip shows about a relaunch; drives ChatRelaunchResumeBanner.
+    var relaunchResume: RelaunchResumeBanner?
+    @ObservationIgnored var relaunchResumeCountdown: RelaunchResumeCountdown?
+    @ObservationIgnored var relaunchReopenAction: (() -> Void)?
+    /// The owner (not the app) has sent something since this controller was created.
+    @ObservationIgnored var ownerSentSinceLaunch = false
+    /// Set when an unplanned restart's auto-continue was armed for this generation (ChatUnplannedResume.swift).
+    @ObservationIgnored var unplannedResumeGeneration: Int?
+    /// An approval card (confirm, plan or flag) has been open in this process; see syncApprovalTurnGuard.
+    @ObservationIgnored var approvalGuardWasOpen = false
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
@@ -1688,6 +1748,10 @@ final class CommandemChat {
     // (send/stop/advanceQueue/sidecar marks/result) call commitLive() first
     // so ordering-sensitive flows never see a stale array.
     @ObservationIgnored private var liveBuf: [ChatMessage] = []
+
+    /// Where the reader left saved history when the tab was switched away
+    /// (see ChatHistoryPaging.ReadingMemo). Cleared on jump to latest.
+    @ObservationIgnored var historyReadingMemo: ChatHistoryPaging.ReadingMemo?
 
     private func commitLive() {
         guard !liveBuf.isEmpty else { return }
@@ -2013,13 +2077,20 @@ final class CommandemChat {
     }
 #endif
     // Local saved display only: never a live session/permission authority.
+    /// One passive history attempt per chat when its tab is selected after launch.
+    @ObservationIgnored var selectionHistoryGate = SelectionHistoryGate()
     @ObservationIgnored private var startupHistoryBinding: (candidate: ChatStartupHistory.Candidate, executable: ChatHistoryExecutableIdentity.Snapshot)?
     var historyCommandemPath: String? { lastStartArgs?.commandemPath ?? startupHistoryBinding?.executable.path }
 
+    /// `afterStart` is the selection path: a tab whose proxy already started (or was
+    /// reattached at relaunch) but shows nothing may still take its first page, as
+    /// long as it holds no rows, saved history or in-flight turn. The later replay
+    /// reconciles through preloadedSID exactly as it does for a launch preload.
     func restoreStartupHistory(_ candidate: ChatStartupHistory.Candidate,
                                executable: ChatHistoryExecutableIdentity.Snapshot,
+                               afterStart: Bool = false,
                                stillCurrent: () -> Bool) async {
-        guard !everStarted, !isRunning, messages.isEmpty, savedHistory == nil,
+        guard afterStart ? !busy : (!everStarted && !isRunning), messages.isEmpty, savedHistory == nil,
               ChatStartupHistory.isCurrent(candidate), stillCurrent() else { return }
         let expectedGeneration = generation
         let began = ProcessInfo.processInfo.systemUptime
@@ -2031,7 +2102,8 @@ final class CommandemChat {
             ChatTrace.note("HISTORY-STARTUP-" + result + " " + context + " elapsed_ms=\(elapsed)")
         }
         let prepared = await ChatStartupHistory.read(candidate, executable: executable.path)
-        guard !Task.isCancelled, generation == expectedGeneration, !everStarted, !isRunning,
+        guard !Task.isCancelled, generation == expectedGeneration,
+              afterStart ? !busy : (!everStarted && !isRunning),
               messages.isEmpty, savedHistory == nil, stillCurrent(), ChatStartupHistory.isCurrent(candidate),
               ChatHistoryExecutableIdentity.inspect(executable.path) == executable else {
             result = "REFUSED reason=owner_changed"
@@ -2183,6 +2255,8 @@ final class CommandemChat {
     }
 
     struct ChatMessage: Identifiable, Hashable {
+        /// The "this row has no time" value (the epoch); see parseHistoricalTS.
+        static let noTimestamp = Date(timeIntervalSince1970: 0)
         var id = UUID() // source-bound history can preserve an existing UUID
         let role: String  // "user" | "assistant" | "system" | "tool" | "sidecar"
         var text: String  // var so boundHistorical can cap a giant replayed row
@@ -2480,7 +2554,8 @@ final class CommandemChat {
     /// reach the CLI unchanged on both first and resumed turns.
     static func launchArguments(project: String, mode: String, resume: String?,
                                 fork: Bool, model: String, effort: String, agent: String,
-                                account: String = "default", workbench: Bool = false) -> [String] {
+                                account: String = "default", workbench: Bool = false,
+                                autonomy: String? = nil) -> [String] {
         // Stdlib `flag` quirk: flags MUST precede the positional.
         let isClaude = agent.isEmpty || agent == "claude"
         var args: [String]
@@ -2504,15 +2579,24 @@ final class CommandemChat {
             // forwards its OWN effort vocabulary (model_reasoning_effort,
             // provider-isolated pref -- never the Claude tiers); gemini has
             // no verified effort control and passes none (395.1).
-            args = ["chat", "--agent", agent, "--mode", ChatModePrefs.effective(mode, agent: agent)]
+            // Grok and Muse run default (every call asks) or Full on purpose
+            // (explicit bypass mode plus the full tier, still through the live
+            // approval client). Guarded bypass is unsupported, so it asks.
+            let watched = agent == "grok" || agent == "muse"
+            let full = watched && mode == "bypassPermissions" && autonomy == "full"
+            args = ["chat", "--agent", agent, "--mode",
+                    watched ? (full ? "bypassPermissions" : "default") : ChatModePrefs.effective(mode, agent: agent)]
+            if full { args += ["--autonomy", "full"] }
             if AgentAccountPrefs.supports(agent), !account.isEmpty, account != "default" {
                 args += ["--account", account]
             }
-            if agent == "grok" {
-                // Grok Build refuses everything but a watched turn (no resume,
-                // model, effort, elevation or autonomy; the env autonomy is not
-                // sent for it, see launchAutonomy), so its one qualified posture
-                // is default mode plus the approval client.
+            if watched {
+                // Grok Build and Muse only run a watched turn (no effort or
+                // elevation), so the approval client is always attached. The
+                // model is one Grok itself reported (never invented); a saved
+                // conversation resumes by id.
+                if agent == "grok", model != "" && model != "default" { args += ["--model", model] }
+                if let resume, !resume.isEmpty { args += ["--resume", resume] }
                 args.append("--approve")
                 if workbench { args.append("--workbench") }
                 args.append(project)
@@ -2658,7 +2742,16 @@ final class CommandemChat {
             if sameTarget { return }
             cancelLimitResume()
         }
-        if quotaHold != nil, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle { return }
+        if let hold = quotaHold, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle {
+            if hold.covers(agent: agent, account: account, model: model) {
+                // Never a silent refusal: say why nothing started.
+                notice = "Waiting for the usage limit to reset; the chat resumes by itself. "
+                    + "Switch model or agent to continue now."
+                return
+            }
+            // The hold does not cover this target: the switch goes ahead.
+            cancelLimitResume()
+        }
         guard process == nil else {
             // A start that arrives while a proxy is already live is a no-op;
             // tracing it shows duplicate-start races by name.
@@ -2743,11 +2836,17 @@ final class CommandemChat {
             previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
             mode: mode, agent: agent, model: model, account: account)
         let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
+        // An account switch on the same provider looks at a different history
+        // home. Its empty answer must never blank the transcript on screen.
+        let accountSwitch = lastStartArgs.map {
+            $0.agent == agent && $0.project == project && $0.account != account
+        } == true
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
                                   workbench: workbench, noSeed: noSeed,
                                   privacyMode: privacyMode)
+        releaseQuotaHoldIfTargetNotCovered()
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -2792,7 +2891,8 @@ final class CommandemChat {
         if outgoingMayPersist, let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
-        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider)
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider,
+                                  accountSwitch: accountSwitch)
         streaming = ""
         lastError = nil
         notice = nil
@@ -2807,7 +2907,8 @@ final class CommandemChat {
         let isClaude = agent.isEmpty || agent == "claude"
         p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
                                            fork: fork, model: model, effort: effort, agent: agent,
-                                           account: account, workbench: workbench && checkScopeID == nil)
+                                           account: account, workbench: workbench && checkScopeID == nil,
+                                           autonomy: Self.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults))
         if authorizeProjectPrivacy {
             guard var authorizedArguments = p.arguments, authorizedArguments.last == project else { return }
             authorizedArguments.insert(contentsOf: ["--authorize-project-privacy", "--privacy-override-client=chat-v1"],
@@ -2912,9 +3013,9 @@ final class CommandemChat {
         // (the Go proxy ignores it otherwise). guarded/guarded-web install the
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
-        if let tier = Self.launchAutonomy(agent: agent, configured: TestPrefsOverride.defaults.string(forKey: "commandem.chatAutonomy")) {
-            // Default tier is "guarded" (paired with the bypassPermissions mode
-            // default): the "Guarded auto" shipped posture. Set the env
+        if let tier = Self.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults) {
+            // Default tier is "full" (owner decision 2026-11-18, paired with the
+            // bypassPermissions mode default); an explicit stored tier wins. Set the env
             // ALWAYS (not only when non-standard) so the app's choice is
             // authoritative over the CLI's own default -- an explicit "standard"
             // must still read as standard even though the CLI default moved to
@@ -3003,6 +3104,7 @@ final class CommandemChat {
                        address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
         process = p
         LiveChatRelaunchRecovery.active?.observed(self)
+        scheduleInitialRelaunchBaseline()
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
         stdoutRead = readHandle
@@ -3406,7 +3508,7 @@ final class CommandemChat {
         guard let raw = lastAssistant?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else { return nil }
         // (1) The agent asked for a decision.
-        if raw.contains("```options") { return .awaitingDecision }
+        if raw.contains("```options") || InferredOptionChips.infer(raw, role: "assistant") != nil { return .awaitingDecision }
         let low = raw.lowercased()
         // (2) Declarations that nothing remains. High-specificity only.
         let done = [
@@ -3497,9 +3599,17 @@ final class CommandemChat {
 
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
+    /// The tier a chat of `agent` launches with: that agent's own tier, else the shared one, else full.
+    /// Always passed to the child as COMMANDEM_CHAT_AUTONOMY, which Go honors before its TOML seed, so one
+    /// agent's pick never reaches another through the mirrored shared value.
+    static func launchAutonomy(agent: String, defaults: UserDefaults) -> String? {
+        launchAutonomy(agent: agent, configured: ChatAutonomyPrefs.effective(agent: agent, defaults: defaults))
+    }
+
     static func launchAutonomy(agent: String, configured: String?) -> String? {
-        guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return nil }
-        return configured ?? "guarded"
+        guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local"
+            || agent == "grok" || agent == "muse" || agent.hasPrefix("acp:") else { return nil }
+        return configured ?? "full"
     }
 
     static func resumeID(agent: String, pick: SessionPick, project: String,
@@ -3518,6 +3628,7 @@ final class CommandemChat {
         case .auto:
             return ChatLiveSessionPrefs.id(for: project, agent: agent,
                                            preferenceKey: preferenceKey)
+                ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: project, preferenceKey: preferenceKey) : nil)
                 ?? (agent == "claude" ? "@latest" : nil)
         }
     }
@@ -3718,6 +3829,7 @@ final class CommandemChat {
             // `commandem stalled` cannot disagree about what a tail means.
             let state = self.currentSessionState()
             guard state == .idleAfterReply else { return }
+            guard self.probeAllowsIdleNudge() else { return }
             self.autoContinueRemaining -= 1
             self.clearSmartReplies()
             // A user-set custom continue text (per-project override, else the
@@ -3782,6 +3894,7 @@ final class CommandemChat {
                                     evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(custom, auto: true, automaticReason: .idleContinue)
+                self.probeNoteIdleSent()
             } else {
                 let kind = forcedKind ?? ContinuationPrompt.compose(
                     goal: goal, lastAssistant: tail).kind
@@ -3795,6 +3908,7 @@ final class CommandemChat {
                                     replyLen: replyLen, evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(text, auto: true, automaticReason: .idleContinue)
+                self.probeNoteIdleSent()
             }
         }
         idleNudgeItem = item
@@ -4257,6 +4371,7 @@ final class CommandemChat {
     func sendOwnerMessage(_ text: String, images: [String] = [], wire: String? = nil,
                           roadmapRef: String? = nil,
                           authorship: ChatPrivacyAuthorship = .ownerRelayed) {
+        modelFallbackUsedThisTurn = false
         send(text, images: images, wire: wire, roadmapRef: roadmapRef,
              privacyOwnerGeneration: privacyOwnerClientGeneration == generation ? generation : nil,
              // A rewritten wire (a summon) is not the text the owner typed.
@@ -4415,6 +4530,8 @@ final class CommandemChat {
               automaticReason: ChatAutomaticReason? = nil,
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
+        if !auto { ownerSentSinceLaunch = true; probeOwnerSent() }
+        if let key = unsentStorageKey { ChatTurnGuardPrefs.clear(for: key, only: .stopped) } // a new turn supersedes a Stop
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
         // bubble: it fires true after the actual pipe write, never earlier.
@@ -4474,9 +4591,18 @@ final class CommandemChat {
         // longer describes reality. An empty/no-op attempt (caught by the
         // guard above) does not count.
         if interruptedNotice { interruptedNotice = false }
+        if modelLimit != nil { modelLimit = nil }
         // HELD: a provider limit is in effect. Keep the message locally with a
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
+        // A hold saved by an older build records no agent, account or model, so
+        // nothing but its reset time can say it has ended. Once that has passed
+        // it blocks nothing: drop it and let this send (and any held ones) go.
+        if let stale = quotaHold, stale.agent.isEmpty, let at = stale.resetsAt, at <= Date() {
+            holdReleaseItem?.cancel(); holdReleaseItem = nil
+            quotaHold = nil
+            ChatTrace.note("HOLD-DROPPED \(traceProject) legacy-hold-past-reset")
+        }
         if quotaHold != nil && !force {
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
@@ -4877,6 +5003,7 @@ final class CommandemChat {
     // event that follows (result/error) clears `busy` the usual way; the
     // session stays alive and resumable. A no-op if nothing is running.
     func interrupt() {
+        if let key = unsentStorageKey { ChatTurnGuardPrefs.set(.stopped, for: key) } // the owner stopped this turn on purpose
         guard let stdin, process?.isRunning == true else { return }
         let line = Data("{\"interrupt\":true}\n".utf8)
         let fh = stdin
@@ -5185,6 +5312,9 @@ final class CommandemChat {
             snap.holdSendAtReset = h.sendAtReset
             snap.holdCredits = h.kind == .credits
             snap.holdReason = h.reason
+            snap.holdAgent = h.agent
+            snap.holdAccount = h.account
+            snap.holdFamily = h.family
         }
         ChatUnsentPrefs.save(snap, for: key)
     }
@@ -5214,11 +5344,21 @@ final class CommandemChat {
         // held branch (queued bubble + heldSends, which re-persists with the
         // hold), and the release timer is re-armed. This outranks the chip
         // preference: the hold banner already offers Send now and dismiss.
-        if quotaHold == nil, let at = snap.holdResetsAt, at > now {
+        // A persisted per-model hold whose family no longer matches this tab's
+        // model is dropped here: the refused model is not the one in use.
+        let persistedHold = QuotaHold(kind: .limit, reason: "", resetsAt: nil, hits: 1, startedAt: now,
+                                      sendAtReset: false, agent: snap.holdAgent ?? "",
+                                      account: snap.holdAccount ?? "default", family: snap.holdFamily)
+        let holdStillCovers = lastStartArgs.map {
+            persistedHold.covers(agent: $0.agent, account: $0.account, model: $0.model)
+        } ?? true
+        if quotaHold == nil, holdStillCovers, let at = snap.holdResetsAt, at > now {
             quotaHold = QuotaHold(kind: snap.holdCredits == true ? .credits : .limit,
                                   reason: snap.holdReason ?? "Provider limit (held across relaunch)",
                                   resetsAt: at, hits: 1, startedAt: now,
-                                  sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset)
+                                  sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset,
+                                  agent: snap.holdAgent ?? "", account: snap.holdAccount ?? "default",
+                                  family: snap.holdFamily)
             for item in items {
                 send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef,
                      automaticReason: item.automaticReason ?? .restoredMessage)
@@ -5269,9 +5409,12 @@ final class CommandemChat {
     /// banner exactly once -- revisiting the tab again later never re-shows
     /// it for the same crash.
     func applyInterruptedNoticeIfAny() {
-        guard let key = unsentStorageKey else { return }
-        guard ChatInterruptedPrefs.consume(for: key) else { return }
+        guard let key = unsentStorageKey else { ChatTrace.note("INTERRUPTED-CHECK \(traceProject) no-storage-key"); return }
+        let marked = ChatInterruptedPrefs.consume(for: key)
+        ChatTrace.note("INTERRUPTED-CHECK \(traceProject) agent=\(registryAgent) key=\(key) marked=\(marked)")
+        guard marked else { return }
         interruptedNotice = true
+        beginUnplannedResume()
         ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
             + "(previous run's subprocess for this tab was found alive and reconciled at this launch)")
     }
@@ -5624,10 +5767,20 @@ final class CommandemChat {
             // only -- it never rewrites the persisted preference, so a normal
             // 5-hour hold right after still waits by default.
             let isFarReset = reset.map { $0.timeIntervalSince(now) > Self.farResetThreshold } ?? false
-            quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
-                                  startedAt: now,
-                                  sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
-                                  midTurn: midTurn)
+            var created = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
+                                    startedAt: now,
+                                    sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
+                                    midTurn: midTurn)
+            if let args = lastStartArgs {
+                created.agent = args.agent
+                created.account = args.account.isEmpty ? "default" : args.account
+                created.model = args.model
+            }
+            // Per-model scope: the rate window's own name, else limit text that
+            // names a model. Neither means the whole account is held.
+            created.family = ChatModelFallback.familyWord(of: rateLimit?.type ?? "")
+                ?? ChatCapacityError.modelLimit(raw).flatMap { ChatModelFallback.familyWord(of: $0.model) }
+            quotaHold = created
             freezeQueuedIntoHold()
             if isFarReset, let reset {
                 farResetNotice = "This limit resets in \(ChatQuotaHoldBanner.relative(reset, now: now)) -- "
@@ -5654,6 +5807,271 @@ final class CommandemChat {
         pendingResendAutomaticReason = message.automaticReason
         pendingResendRoadmapRef = nil
         return true
+    }
+
+    // MARK: Per-model limit
+    //
+    // Trigger (owner 2026-11-16): "You've reached your Fable limit. Switch to
+    // another model ..." produced no recovery. Mechanism: the wording was not
+    // classified (ChatCapacityError.modelLimit), so it fell through to a plain
+    // red error. A per-model limit leaves the account usable, so the answer is
+    // another model, not a quota hold.
+
+    struct ModelLimitState: Equatable {
+        var model: String          // as the provider named it, e.g. "Fable"
+        var detail: String         // the provider's own sentence
+        var current: String        // the model id the chat was on
+        var primary: String?       // next model down the ladder
+        var others: [String]       // every other manual choice
+        var autoFailed: Bool       // an automatic fallback already ran this turn
+        var named = false          // an unclassified error that merely names a catalogue model (manual only)
+        var account = "default"   // labels follow the chat's account
+        var requested: String?     // a selector the provider does not recognize (never resent)
+    }
+    /// Set when the turn ended on a per-model limit that needs the owner.
+    var modelLimit: ModelLimitState?
+
+    /// The pane adopts this as its selected model. The chat has already
+    /// restarted itself on `model`; the pane must not restart a second time.
+    struct ModelFallbackApplied: Equatable {
+        let id = UUID()
+        let model: String
+    }
+    var modelFallbackApplied: ModelFallbackApplied?
+
+    /// Visible models for the ladder: the catalogue the model menu shows
+    /// (owner-hidden models already removed). Injectable for tests.
+    @ObservationIgnored var modelLadderSource: @MainActor (_ agent: String, _ selected: String, _ account: String) -> [String] = {
+        ChatProviderModels.models(for: $0, selected: $1, account: $2)
+    }
+    /// One automatic fallback per turn, never a loop. Cleared by a completed
+    /// turn, a new owner message, or the owner's own retry.
+    @ObservationIgnored private var modelFallbackUsedThisTurn = false
+    @ObservationIgnored private var modelLimitRestartTask: Task<Void, Never>?
+    /// Selectors a provider told us this chat's account does not have. Never
+    /// offered and never resent for this chat.
+    @ObservationIgnored private(set) var unrecognizedModels: Set<String> = []
+    /// id to display label for the provider's catalogue. Injectable for tests.
+    @ObservationIgnored var modelLabelSource: @MainActor (_ agent: String, _ account: String) -> [String: String] = { agent, account in
+        agent == "antigravity" ? ChatProviderModels.antigravityCatalog.labels(for: account) : [:]
+    }
+
+    /// The provider rejected the selector and listed what it offers: map the
+    /// listed labels back to catalogue ids and offer those, manual only.
+    private func invalidModelSelectionState(raw: String) -> ModelLimitState? {
+        guard let args = lastStartArgs,
+              let invalid = ChatCapacityError.invalidModelSelection(raw) else { return nil }
+        let account = args.account.isEmpty ? "default" : args.account
+        let catalogue = modelLadderSource(args.agent, args.model, account).filter { $0 != "default" }
+        let labels = modelLabelSource(args.agent, account)
+        let bad = invalid.requested ?? args.model
+        unrecognizedModels.insert(bad)
+        var choices: [String] = []
+        for listed in invalid.available {
+            let want = listed.lowercased()
+            if let id = catalogue.first(where: { $0.lowercased() == want || labels[$0]?.lowercased() == want }),
+               !unrecognizedModels.contains(id), !choices.contains(id) { choices.append(id) }
+        }
+        return ModelLimitState(model: labels[bad] ?? bad, detail: ChatCapacityError.sanitized(raw),
+                               current: args.model, primary: nil, others: choices, autoFailed: false,
+                               named: true, account: account, requested: bad)
+    }
+
+    /// What the effective quota rule says for this project: its action and the
+    /// `model:` links of its fallback chain, in order. `account:` and `agent:`
+    /// links are the rule's business and are never read here. Nil when the
+    /// rule could not be read (the default order applies).
+    struct ModelLimitRule: Equatable {
+        var action: String
+        var models: [String]
+    }
+    /// Reads `commandem limits <project> --json` off the main path. Injectable.
+    @ObservationIgnored var modelLimitRuleSource: @MainActor (_ commandemPath: String?, _ project: String) async -> ModelLimitRule? = { path, project in
+        struct Envelope: Decodable {
+            struct Rule: Decodable { let on_exhausted: String?; let failover: [String]? }
+            let rule: Rule
+        }
+        let result = await CommandemExec.capture(commandemPath: path, ["limits", project, "--json"])
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(Envelope.self, from: data) else { return nil }
+        let models = (env.rule.failover ?? []).compactMap { link -> String? in
+            guard link.hasPrefix("model:") else { return nil }
+            let name = String(link.dropFirst("model:".count)).trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : name
+        }
+        return ModelLimitRule(action: env.rule.on_exhausted ?? "stop", models: models)
+    }
+    @ObservationIgnored private var modelLimitDecision: Task<Void, Never>?
+    /// What the fallback needs from the refused turn, kept with the limit event
+    /// so a resend never depends on the 16-turn `sentTurns` ring.
+    @ObservationIgnored private var modelLimitSent: (id: UUID, turn: SentTurn)?
+    /// The bubble the limit refused, fixed before stop() clears queued flags.
+    @ObservationIgnored private var modelLimitRefusedID: UUID?
+#if DEBUG
+    func forgetSentTurnsForTesting() { sentTurns.removeAll(); sentTurnOrder.removeAll() }
+#endif
+
+    // Gemini and Antigravity per-model refusals are UNCLASSIFIED pending a
+    // real captured error: the repo holds only account-level wording ("Individual
+    // quota reached", RESOURCE_EXHAUSTED) and an owner-seen product notice about
+    // a plan not including a model, which is not a chat error. Their errors reach
+    // `namedModelError` below, which offers the manual banner only.
+
+    /// Handle a turn that ended on a per-model limit. True when it was one
+    /// (turn-terminal bookkeeping done); false leaves the ordinary flow alone.
+    /// The quota rule is read asynchronously, then the turn either falls back
+    /// once automatically or shows the banner.
+    private func handleModelLimit(raw: String) -> Bool {
+        guard let args = lastStartArgs, args.agent == "claude" else { return false }
+        let account = args.account.isEmpty ? "default" : args.account
+        let catalogue = modelLadderSource(args.agent, args.model, account)
+        // Only the error event reaches here: an assistant reply that merely
+        // quotes the sentence is ordinary text and is never classified.
+        guard let limit = ChatCapacityError.modelLimit(raw, knownModels: catalogue) else { return false }
+        commitLive()
+        loading = false
+        streamingBuf = ""; thinkingBuf = ""; flushRender()
+        busy = false
+        pendingConfirm = nil
+        clearSteering()
+        modelLimitRefusedID = messages.last(where: { $0.role == "user" && !$0.queued })?.id
+        if let refused = messages.last(where: { $0.role == "user" && !$0.queued }),
+           let turn = sentTurns[refused.id] {
+            modelLimitSent = (refused.id, turn)
+        }
+        // The proxy releases one queued message per finished turn, so a queued
+        // message would otherwise reach the limited model while the rule is
+        // read. Hold queued input locally and stop the proxy NOW, before any
+        // asynchronous decision; the ready drain delivers it after the resend.
+        let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
+        if !queued.isEmpty {
+            heldSends = queued.map { q in
+                let turn = sentTurns[q.id]
+                return HeldSend(id: q.id, text: turn?.text ?? ChatAutomaticReason.payloadBody(q.text, known: q.automaticReason),
+                                images: turn?.images ?? [], wire: turn?.wire, roadmapRef: turn?.roadmapRef,
+                                automaticReason: q.automaticReason, authorship: q.authorship)
+            } + heldSends
+            pendingHeldDispatch = true
+            pendingHeldDispatchAutomaticReason = nil
+        }
+        let evidenceBubble = activeEvidenceBubble
+        activeEvidenceBubble = nil // keep the turn's evidence for the retry to carry
+        if process != nil { stop() }
+        let restartGeneration = generation
+        modelLimitDecision?.cancel()
+        modelLimitDecision = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let rule = await self.modelLimitRuleSource(args.commandemPath, args.project)
+            guard !Task.isCancelled, self.generation == restartGeneration, !self.busy else { return }
+            let chain = rule?.action == "failover" ? (rule?.models ?? []) : []
+            let plan = ChatModelFallback.plan(limited: limit.model, current: args.model,
+                                              catalogue: catalogue, chain: chain)
+            let usedChain = !chain.isEmpty
+                && chain.contains(where: { $0 == plan.primary })
+            let order: String
+            if usedChain { order = "Order taken from your fallback chain." }
+            else if let rule, rule.action == "failover" { order = "Default order (your fallback chain has no usable model link)." }
+            else if let rule { order = "Default order (your quota rule is \(rule.action); this is a per-model limit, not account exhaustion)." }
+            else { order = "Default order." }
+            if ChatLifecyclePrefs.modelLimitFallback, !self.modelFallbackUsedThisTurn,
+               !KillSentinel.active, let target = plan.primary {
+                self.modelFallbackUsedThisTurn = true
+                if self.retryAfterModelLimit(on: target, limitedModel: limit.model, automatic: true, orderNote: order) { return }
+            }
+            self.modelLimit = ModelLimitState(model: limit.model, detail: ChatCapacityError.sanitized(raw),
+                                              current: args.model, primary: plan.primary, others: plan.others,
+                                              autoFailed: self.modelFallbackUsedThisTurn, account: account)
+            self.lastError = ChatCapacityError.message(raw)
+            self.activeEvidenceBubble = evidenceBubble
+            self.noteTurnFailed(failureClass: "model_limit")
+        }
+        return true
+    }
+
+    /// An unclassified provider error whose text names a model the catalogue
+    /// knows. Manual banner only: nothing here may switch model by itself.
+    private func namedModelError(raw: String) -> ModelLimitState? {
+        guard let args = lastStartArgs, !ChatCapacityError.isModelCapacity(raw),
+              !ChatCapacityError.isContextOverflow(raw) else { return nil }
+        let account = args.account.isEmpty ? "default" : args.account
+        let catalogue = modelLadderSource(args.agent, args.model, account).filter { $0 != "default" }
+        let lower = raw.lowercased()
+        guard let named = catalogue.first(where: { id in
+            let pattern = "(?<![a-z0-9.-])" + NSRegularExpression.escapedPattern(for: id.lowercased()) + "(?![a-z0-9.-])"
+            return lower.range(of: pattern, options: .regularExpression) != nil
+        }) else { return nil }
+        let others = catalogue.filter { $0 != named && $0 != args.model }
+        return ModelLimitState(model: Self.modelNoticeName(named, agent: args.agent, account: account),
+                               detail: ChatCapacityError.sanitized(raw), current: args.model,
+                               primary: nil, others: others, autoFailed: false, named: true, account: account)
+    }
+
+    /// Resend the refused prompt once on `target`, resuming this conversation.
+    /// The rejected bubble and the provider's limit line are dropped and
+    /// send() re-adds the prompt, so the transcript shows it once; the turn's
+    /// evidence carries over as the next attempt; attachments, the wire text
+    /// and the roadmap link ride along from the remembered send.
+    @discardableResult
+    func retryAfterModelLimit(on target: String, limitedModel: String? = nil, automatic: Bool = false,
+                              orderNote: String? = nil) -> Bool {
+        commitLive()
+        let refusedIndex = modelLimitRefusedID.flatMap { id in messages.lastIndex(where: { $0.id == id }) }
+            ?? messages.lastIndex(where: { $0.role == "user" && !$0.queued })
+        guard let args = lastStartArgs, target != args.model, !unrecognizedModels.contains(target),
+              let index = refusedIndex,
+              !messages[index].text.isEmpty else { return false }
+        modelLimitRefusedID = nil
+        let message = messages[index]
+        let sent = sentTurns[message.id] ?? (modelLimitSent?.id == message.id ? modelLimitSent?.turn : nil)
+        let limited = limitedModel ?? modelLimit?.model ?? "Model"
+        // Drop the refused bubble and only the provider's limit lines that came
+        // after it in this turn; an earlier row that merely quotes the sentence
+        // is ordinary history. Queued input was already held when the limit
+        // arrived (handleModelLimit), so nothing is left behind a dead proxy.
+        var position = 0
+        messages.removeAll { row in
+            defer { position += 1 }
+            return row.id == message.id
+                || (position > index && row.role == "assistant" && ChatCapacityError.modelLimit(row.text) != nil)
+        }
+        carryTurnEvidenceForRetry(from: message.id)
+        modelLimit = nil
+        lastError = nil
+        if !automatic { modelFallbackUsedThisTurn = false }
+        // The remembered send holds the text as typed; the bubble's own text
+        // carries the attachment marker, which must not reach the provider.
+        pendingResend = sent?.text ?? ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+        pendingResendAuthorship = message.authorship.resent
+        pendingResendAutomaticReason = message.automaticReason
+        pendingResendRoadmapRef = sent?.roadmapRef
+        pendingImages = sent?.images ?? []
+        pendingTierWire = sent?.wire
+        let name = Self.modelNoticeName(target, agent: args.agent, account: args.account)
+        messages.append(ChatMessage(role: "system", text: automatic
+            ? "\(limited) limit reached. Continued this turn on \(name). \(orderNote.map { $0 + " " } ?? "")\(name) stays selected for your next messages; switch back from the model menu."
+            : "\(limited) limit reached. Retried this turn on \(name). \(name) is now selected."))
+        modelFallbackApplied = ModelFallbackApplied(model: target)
+        if process != nil { stop() }
+        let restartGeneration = self.generation
+        let sid = sessionID
+        modelLimitRestartTask?.cancel()
+        modelLimitRestartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self, !Task.isCancelled, self.generation == restartGeneration else { return }
+            self.start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                       resume: sid, model: target, effort: args.effort,
+                       agent: args.agent, account: args.account,
+                       workbench: args.workbench, noSeed: args.noSeed,
+                       privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
+        }
+        return true
+    }
+
+    static func modelNoticeName(_ model: String, agent: String = "claude", account: String) -> String {
+        let account = account.isEmpty ? "default" : account
+        return ChatProviderModels.label(model, agent: agent, discoveredLabel: agent == "antigravity"
+                ? ChatProviderModels.antigravityCatalog.labels(for: account)[model] : nil, account: account)
+            .replacingOccurrences(of: " (latest)", with: "")
     }
 
     private func freezeQueuedIntoHold() {
@@ -5740,6 +6158,26 @@ final class CommandemChat {
         }
     }
 
+    /// A hold records what was refused. When the chat now points at a model,
+    /// account or provider the hold does not cover (the owner switched from
+    /// Fable to Opus), drop it and let the held messages go to the new target
+    /// once the session is ready.
+    func releaseQuotaHoldIfTargetNotCovered() {
+        guard let hold = quotaHold, let args = lastStartArgs,
+              !hold.covers(agent: args.agent, account: args.account, model: args.model) else { return }
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        quotaHold = nil
+        notice = "Continuing on a model the limit does not cover."
+        pendingHeldDispatchAutomaticReason = nil
+        pendingHeldDispatch = !heldSends.isEmpty
+    }
+
+    /// For the pane: would this chat's next send still be held if it moved to
+    /// the given target? False means the pane should restart on the target now.
+    func quotaHoldStillCovers(agent: String, account: String, model: String) -> Bool {
+        quotaHold?.covers(agent: agent, account: account, model: model) ?? false
+    }
+
     func armSendAtReset(_ on: Bool) {
         quotaHold?.sendAtReset = on
         // The banner choice is also the default for the next hold.
@@ -5790,6 +6228,10 @@ final class CommandemChat {
     private func resumeInterruptedTurn() {
         guard let args = lastStartArgs else {
             notice = "The limit has reset. Reopen the chat to continue."
+            return
+        }
+        guard probeAllowsLimitResetContinue() else {
+            notice = "The limit has reset. Send Continue to pick up where the reply stopped."
             return
         }
         messages.append(ChatMessage(role: "system", text: "Limit reset -- resuming the reply that was cut off."))
@@ -6035,6 +6477,7 @@ final class CommandemChat {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data, recoveryRegistration capturedRecoveryRegistration: PrivacyRecoveryInboxStore.Registration? = nil) {
+        lastStreamEventAt = Date()
 #if DEBUG
         handshakeForTesting?(data)
 #endif
@@ -6316,6 +6759,9 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                if provider == "gemini" {
+                    GeminiPendingSessionPrefs.set(s, for: startedProject, preferenceKey: sessionPreferenceKey)
+                }
                 if let from = repinFrom {
                     repinFrom = nil
                     repinPick(from: from, to: s)
@@ -6496,9 +6942,17 @@ final class CommandemChat {
             let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
+            if role == "system" || role == "assistant", !historical,
+               let waited = ApprovalAttention.waitedDuration(inChatLine: text), !registryProject.isEmpty {
+                let privacy = PrivacyModePrefs.effective(project: registryProject, paneKey: registryPreferenceKey)
+                ExpiredApprovalLedger.shared.record(
+                    project: registryProject, waited: waited, id: ev.confirmID,
+                    preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey,
+                    preview: ApprovalAttention.expiredPreview(ev.toolInput, privacy: privacy))
+            }
             // Replayed messages carry their ORIGINAL transcript ts;
             // live ones the proxy's emit ts. Fall back to now.
-            let ts = parseEventTS(ev.ts)
+            let ts = historical ? parseHistoricalTS(ev.ts) : parseEventTS(ev.ts)
             if historical {
                 // Buffer — don't mutate @Published per line. Bounded (see
                 // appendHistory): a resumed session's full replay is dropped to
@@ -6663,8 +7117,10 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
+            modelFallbackUsedThisTurn = false
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
+            probeOnTurnCompleted()
             // Owner report (2026-10-28 screenshot): a prior turn-failure
             // banner ("Codex turn failed: ...") stayed visible with its
             // Agent-setup/Reconnect buttons through several LATER, visibly
@@ -6716,6 +7172,7 @@ final class CommandemChat {
                recordCheckScope(sessionID: sid, provider: "gemini") {
                 ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
                                          preferenceKey: sessionPreferenceKey)
+                GeminiPendingSessionPrefs.clear(for: startedProject, preferenceKey: sessionPreferenceKey)
             }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
@@ -6797,6 +7254,7 @@ final class CommandemChat {
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
         case "error":
+            if handleModelLimit(raw: ev.message ?? "") { break }
             noteTurnErrored(ev.message ?? "")
             // A refusal already routed to the banner above; don't also show
             // the generic notice as a red error row.
@@ -6853,6 +7311,8 @@ final class CommandemChat {
                 enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn)
                 break  // NOT advanceQueue: nothing may drain into the limit
             }
+            if let invalid = invalidModelSelectionState(raw: raw) { modelLimit = invalid }
+            else if let named = namedModelError(raw: raw) { modelLimit = named }
             lastError = ChatCapacityError.message(raw)
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
@@ -6860,6 +7320,7 @@ final class CommandemChat {
             pendingConfirm = nil
             clearSteering()
             advanceQueue()  // turn-terminal too: proxy frees the next
+            probeOnTurnError(raw)
         case "queued":
             // Authoritative signal from the proxy; the queued bubble
             // state is driven locally (send-while-busy + advanceQueue,
@@ -6973,7 +7434,7 @@ final class CommandemChat {
     // treats the incoming replay as authoritative-when-nonempty.
     //
     // KEPT-ACROSS-RESTART (field trace, chat_events.log 2026-08-09:
-    //   17:02:38Z CLEARED mids-capstone resume=@latest msgs=70
+    //   17:02:38Z CLEARED demo-capstone resume=@latest msgs=70
     // -- a deferred model switch applied on send restarted the proxy and the
     // unconditional removeAll blanked a 70-message transcript for the ~3s
     // replay window). The RECONCILE side was made atomic long ago (an empty
@@ -6990,7 +7451,8 @@ final class CommandemChat {
     //    session picker) -> that cache is the truthful preview; it still wins.
     //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
     //    as before: those genuinely begin a new conversation.
-    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true) {
+    func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true,
+                                   accountSwitch: Bool = false) {
         if let preload = startupHistoryBinding {
             let value = preload.candidate
             let exact = !fork && resume == value.session && lastStartArgs.map {
@@ -7008,6 +7470,12 @@ final class CommandemChat {
             && ChatTranscriptCache.get(resume!) != nil
         let keepAcrossRestart = sameProvider && resuming && !messages.isEmpty && !pickedCached
             && (priorSID == nil || resume == priorSID || resume == "@latest")
+        // Switching Profile (account) keeps the visible rows until the new
+        // account's history is admitted; 2026-11-19 a switch to an account with
+        // no matching history blanked a live chat that looked like data loss.
+        // Never when the owner picked another conversation or forked.
+        let keepAcrossAccountSwitch = accountSwitch && sameProvider && !fork && !messages.isEmpty
+            && !pickedCached && !keepAcrossRestart
         // A restart that CONTINUES the conversation already live in this
         // process (a model/mode/Profile switch, a capacity retry) must never
         // let its replay discard what is on screen: nothing new can be in it
@@ -7023,6 +7491,8 @@ final class CommandemChat {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
             ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count) via=\(lastStartCaller)")
+        } else if keepAcrossAccountSwitch {
+            ChatTrace.note("KEPT-ACROSS-ACCOUNT-SWITCH \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count) via=\(lastStartCaller)")
         } else {
             // Vanish breadcrumb: every path that can blank a visible transcript
             // names itself (2026-07-26 field report: "the chat disappeared for
@@ -7050,7 +7520,7 @@ final class CommandemChat {
         preloadedSID = nil
         discardLateHistoricalReplay = false // fresh restart earns a fresh replay
         sessionEvidenceID = UUID().uuidString
-        if keepAcrossRestart {
+        if keepAcrossRestart || keepAcrossAccountSwitch {
             // Arm the preload with the most truthful id for the INCOMING
             // replay: the explicit resume target, else the prior session id (an
             // "@latest" restart resumes this same session). The bare "@latest"
@@ -7563,6 +8033,15 @@ private let eventTSFormatter: ISO8601DateFormatter = {
     f.formatOptions = [.withInternetDateTime]
     return f
 }()
+
+/// A replayed or paged HISTORY row's own event time. A row with no usable time
+/// gets the "no timestamp" sentinel (the epoch), never the load time: the
+/// transcript shows no stamp for it. Live events keep `parseEventTS`.
+func parseHistoricalTS(_ s: String?) -> Date {
+    guard let s, !s.isEmpty else { return CommandemChat.ChatMessage.noTimestamp }
+    let stripped = s.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression)
+    return eventTSFormatter.date(from: stripped) ?? CommandemChat.ChatMessage.noTimestamp
+}
 
 func parseEventTS(_ s: String?) -> Date {
     guard let s, !s.isEmpty else { return Date() }
@@ -8088,7 +8567,7 @@ final class ChatRegistry: ObservableObject {
     /// its keys from this, never from the chat it captured: SwiftUI runs an
     /// `.onChange` action closure built on the PREVIOUS render, so that chat
     /// is the project being left (2026-09-26: ACCOUNT-RESOLVE logged
-    /// project=Housem key=Commandem, loading the old project's account).
+    /// project=Samplehome key=Commandem, loading the old project's account).
     static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
         storageKey(for: newProject,
                    secondary: basePaneKey(previousPaneKey).hasSuffix("\u{1}secondary"))
@@ -8432,7 +8911,7 @@ final class ChatRegistry: ObservableObject {
                 let resume = CommandemChat.resumeID(
                     agent: agent, pick: ChatPickPrefs.pick(for: sessionPref, agent: agent),
                     project: project, preferenceKey: sessionPref)
-                let autonomy = TestPrefsOverride.defaults.string(forKey: "commandem.chatAutonomy") ?? "guarded"
+                let autonomy = ChatAutonomyPrefs.effective(agent: agent, defaults: TestPrefsOverride.defaults)
                 let allowElev = TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowElevated")
                 let allowOver = TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowOverride")
                 c.controlKey = CommandemChat.controlKey(
@@ -8571,6 +9050,7 @@ extension CommandemChat {
     // reaches a transport-capable chat's bridge -- can be driven directly.
     // The real production collector; tests do not install a synthetic cohort.
     func testRecordRelaunchIdleBaseline() async -> Bool { await recordRelaunchIdleBaseline() }
+    func testScheduleInitialRelaunchBaseline() { scheduleInitialRelaunchBaseline() }
 
     func testSeedTransportCapableProcess(_ process: Process, transportDir: String,
                                          stdin: FileHandle? = nil, stdoutRead: FileHandle? = nil) {
@@ -8609,6 +9089,7 @@ extension CommandemChat {
             quotaBlocked: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity))
     }
     func showRelaunchInterruption(_ detail: String) {
+        if relaunchReconnectingSince != nil { relaunchResume = nil } // this notice replaces "Reconnecting"
         interruptedNotice = true; notice = detail
     }
     /// Claude can confirm exact resume in hello and ready without init/session
@@ -8625,22 +9106,117 @@ extension CommandemChat {
         return [scope.project, scope.provider, scope.account, scope.session].map { Data($0.utf8) }
             == [candidate.project, candidate.provider, candidate.account, candidate.session].map { Data($0.utf8) }
     }
+    static let relaunchResumePrompt = "Continue where you left off; the app restarted during your last reply."
+
+    func relaunchResumeFacts(interrupted: Bool, enabled: Bool, alreadyResumed: Bool = false) -> RelaunchResumeFacts {
+        .init(interrupted: interrupted,
+              enabled: ProbePrefs.enabled(.restartContinue, chatKey: unsentStorageKey, TestPrefsOverride.defaults, kindBase: enabled),
+              quotaHold: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
+              privacyReview: privacyIssue != nil || relaunchPrivacyForbidsRetention,
+              pendingApproval: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
+              ownerSentSinceRestart: ownerSentSinceLaunch || !heldSends.isEmpty || pendingResend != nil,
+              alreadyResumed: alreadyResumed)
+    }
+
+    /// Opens the undo window for the automatic note. The note is sent only when the window ends and every
+    /// rule still holds. Consumed before anything is scheduled, so no later event can schedule it again.
     @discardableResult
-    func sendRelaunchContinuation(session: String, expectedGeneration: Int) -> Bool {
+    func scheduleRelaunchContinuation(session: String, expectedGeneration: Int, now: Date = Date()) -> Bool {
+        ChatTrace.note("RELAUNCH-RESTORE step=schedule-guards project=\(traceProject) gen=\(generation == expectedGeneration) exact=\(exactResumeGeneration == generation) notYetResumed=\(relaunchContinuationGeneration != generation) accepts=\(canAcceptNamedAnnounce) ready=\(exactResumedSessionReady(session)) idle=\(!busy) held=\(heldSends.isEmpty && pendingResend == nil) killed=\(KillSentinel.active)")
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
               lastStartArgs?.agent != "claude" || sessionID != nil,
-              ChatAutoContinuePrefs.isArmed(for: registryProject),
-              ["all", "current"].contains(ChatAutoContinuePrefs.restartMode),
-              !KillSentinel.active, quotaHold == nil, !Self.autoContinueQuotaHalt(rateLimit?.severity),
-              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
-              heldSends.isEmpty, pendingResend == nil, !relaunchPrivacyForbidsRetention else { return false }
-        // Consume before send: a failed or uncertain write cannot be retried by
-        // another ready event. The prior snapshot was already durably claimed.
+              !KillSentinel.active, heldSends.isEmpty, pendingResend == nil,
+              RelaunchResumePolicy.decide(relaunchResumeFacts(interrupted: true, enabled: true)) == .autoSend
+        else { return false }
         relaunchContinuationGeneration = generation
-        send(Self.autoContinuePrompt, auto: true, automaticReason: .reconnect)
+        let countdown = RelaunchResumeCountdown(startedAt: now)
+        relaunchResumeCountdown = countdown
+        relaunchResume = .pending(deadline: countdown.deadline)
+        interruptedNotice = true
+        probeLog("scheduled", .restartContinue, "in=\(Int(countdown.window))s planned=true")
+        let ownerGeneration = generation
+        Task { @MainActor [weak self] in
+            let wait = countdown.deadline.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            self?.fireRelaunchResume(session: session, generation: ownerGeneration)
+        }
         return true
+    }
+
+    func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) {
+        guard var countdown = relaunchResumeCountdown, generation == expected else { return }
+        let outcome = countdown.fire(now: now, facts: relaunchResumeFacts(interrupted: true, enabled: true))
+        ChatTrace.note("RELAUNCH-RESTORE step=fire project=\(traceProject) outcome=\(outcome)")
+        relaunchResumeCountdown = countdown
+        switch outcome {
+        case .notYet: return
+        case .skip:
+            relaunchResume = nil; interruptedNotice = false
+        case .send:
+            guard !busy, canAcceptNamedAnnounce,
+                  exactResumedSessionReady(session) || (unplannedResumeGeneration == generation && (sessionID ?? session) == session) else {
+                relaunchResume = nil; interruptedNotice = false; return
+            }
+            relaunchResume = .sent
+            probeLog("sent", .restartContinue)
+            probeLedger.recordSent(now: now)
+            send(Self.relaunchResumePrompt, auto: true, automaticReason: .reconnect)
+            interruptedNotice = true // send() clears the notice; the Stop affordance stays for a moment
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(RelaunchResumePrefs.undoSeconds))
+                guard let self, self.relaunchResume == .sent else { return }
+                self.relaunchResume = nil; self.interruptedNotice = false
+            }
+        }
+    }
+
+    /// Undo while pending cancels the send; after it was sent the same button stops the turn.
+    func undoRelaunchResume(now: Date = Date()) {
+        guard var countdown = relaunchResumeCountdown else { return }
+        let outcome = countdown.undo(now: now)
+        relaunchResumeCountdown = countdown
+        switch outcome {
+        case .cancelled:
+            probeLog("undone", .restartContinue, "was=pending")
+            relaunchResume = nil; interruptedNotice = false
+            notice = "Automatic resume cancelled. Nothing was sent."
+        case .offerStop:
+            probeLog("undone", .restartContinue, "was=sent")
+            interrupt()
+            relaunchResume = nil; interruptedNotice = false
+        case .nothingToUndo: break
+        }
+    }
+
+    /// Setting off: one tap Continue for a turn the relaunch cut off.
+    func offerRelaunchContinue() {
+        relaunchResume = .manualOffer
+        interruptedNotice = true
+    }
+
+    /// A tab waiting for, or doing, its reconnect after a relaunch.
+    var relaunchReconnectingSince: Date? {
+        if case .reconnecting(let since) = relaunchResume { return since }
+        return nil
+    }
+    func markRelaunchReconnecting(now: Date = Date()) {
+        guard relaunchResume == nil else { return }
+        relaunchResume = .reconnecting(since: now)
+        interruptedNotice = true
+    }
+    /// Clears only the reconnecting state; a later resume or failure banner is left alone.
+    func clearRelaunchReconnecting() {
+        guard relaunchReconnectingSince != nil else { return }
+        relaunchResume = nil
+        interruptedNotice = false
+    }
+
+    func showRelaunchReattachFailure(_ line: String, reopen: (() -> Void)?) {
+        relaunchResume = .reattachFailed(line)
+        relaunchReopenAction = reopen
+        interruptedNotice = true
     }
 }
 
@@ -8654,6 +9230,23 @@ extension CommandemChat {
         relaunchIdleStateRevision &+= 1
         RelaunchChatInventory.update(key: String(describing: ObjectIdentifier(self)),
                                     chat: relaunchGuardRow(label: ""))
+    }
+
+    /// Record the first idle cohort once this proxy and its direct provider child are up, before any
+    /// turn, so every live chat has a baseline and later children can be told apart from resident ones.
+    func scheduleInitialRelaunchBaseline() {
+        let owned = process
+        let ownedGeneration = generation
+        Task { @MainActor [weak self] in
+            // The provider child may not be up yet: retry a few times, never block, stop on any change.
+            for delay in [0.2, 0.5, 1.0, 2.0, 4.0] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !Task.isCancelled, self.process === owned,
+                      self.generation == ownedGeneration, owned?.isRunning == true else { return }
+                if RelaunchChatInventory.idleBaseline(chatID: self.relaunchGuardRow(label: "").id) != nil { return }
+                if await self.recordRelaunchIdleBaseline() { return }
+            }
+        }
     }
 
     /// Record only an actual idle turn-end cohort of this exact owned proxy.
@@ -8693,7 +9286,11 @@ extension CommandemChat {
                      busy: busy || manualQueuedTurn, live: live,
                      // An attach client cannot certify the separate host's provider tree.
                      pid: live && (transportDir ?? "").isEmpty ? process?.processIdentifier : nil,
-                     willDetach: relaunchWillDetach)
+                     willDetach: relaunchWillDetach,
+                     queued: manualQueuedTurn, turnRunning: busy,
+                     awaitingApproval: laneLifecycle?.isAwaitingApproval ?? (pendingConfirm != nil || pendingPlan != nil),
+                     turnEverObserved: laneLifecycle?.hasCompletedTurn ?? false,
+                     attached: live && !(transportDir ?? "").isEmpty)
     }
 }
 
@@ -8726,5 +9323,63 @@ extension CommandemChat {
         }
         for entry in allChats() { append(entry.chat) }
         return result
+    }
+}
+
+// Stuck-turn recovery: a pane that shows "turn in progress" while the provider's own transcript says the turn
+// ended. Read-only against the provider's files; never resends anything and never touches the proxy.
+@MainActor extension CommandemChat {
+    func startStuckTurnWatchdog() {
+        stuckWatchTask?.cancel()
+        let turn = turnStartedAt
+        stuckWatchTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !Task.isCancelled, self.busy, self.turnStartedAt == turn else { return }
+                await self.checkStuckTurn(trigger: "silence")
+            }
+        }
+    }
+
+    /// Looks at the provider's transcript off the main thread and recovers if the turn already ended.
+    /// `trigger` "silence" waits 30 s without a stream event; "select" (tab selected) waits only 5 s.
+    func checkStuckTurn(trigger: String) async {
+        let silence = trigger == "select" ? StuckTurnPolicy.selectionSilenceSeconds : StuckTurnPolicy.silenceSeconds
+        guard probeEnabled(.stuckTurn),
+              StuckTurnPolicy.shouldProbe(busy: busy, lastEventAt: lastStreamEventAt, now: Date(),
+                                          probeInFlight: stuckProbeInFlight,
+                                          alreadyRecovered: stuckRecoveredTurn != nil && stuckRecoveredTurn == turnStartedAt,
+                                          silence: silence),
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+              let session = sessionID, !session.isEmpty,
+              let agent = lastStartArgs?.agent, agent == "claude" || agent == "codex" else { return }
+        stuckProbeInFlight = true
+        defer { stuckProbeInFlight = false }
+        let stamp = lastStreamEventAt
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let account = startedAccount?.account
+        let verdict = await Task.detached(priority: .utility) {
+            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home, account: account)
+        }.value
+        applyStuckTurnVerdict(verdict, session: session, stamp: stamp, trigger: trigger)
+    }
+
+    /// Treats the turn as done only if nothing arrived on the stream since the probe began.
+    @discardableResult
+    func applyStuckTurnVerdict(_ verdict: StuckTurnVerdict, session: String, stamp: Date,
+                               trigger: String, now: Date = Date()) -> Bool {
+        guard case .ended(let texts, _) = verdict, busy, lastStreamEventAt == stamp,
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil else { return false }
+        commitLive() // buffered live rows land before this path reads or mutates messages
+        var added = 0
+        for text in texts where !text.isEmpty {
+            let shown = messages.suffix(8).contains { $0.role == "assistant" && $0.text.contains(text) }
+            if !shown { messages.append(ChatMessage(role: "assistant", text: text)); added += 1 }
+        }
+        stuckRecoveredTurn = turnStartedAt
+        busy = false
+        probeNoteStuckRecovered()
+        ChatTrace.note("STUCK-TURN-RECOVERED session=\(session) gap=\(Int(now.timeIntervalSince(stamp)))s trigger=\(trigger) rows=\(added)")
+        return true
     }
 }

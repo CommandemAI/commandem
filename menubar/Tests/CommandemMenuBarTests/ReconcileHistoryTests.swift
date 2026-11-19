@@ -91,7 +91,7 @@ final class ReconcileHistoryTests: XCTestCase {
     // ---- START/RESTART side (KEPT-ACROSS-RESTART) ----------------------------
     // The reconcile side above was made atomic long ago; the SAME symptom
     // shipped again through the start() door (chat_events.log field trace:
-    //   17:02:38Z CLEARED mids-capstone resume=@latest msgs=70
+    //   17:02:38Z CLEARED demo-capstone resume=@latest msgs=70
     // -- a deferred model switch applied on send restarted the proxy and
     // start() blanked a 70-message transcript for the ~3s replay). These pin
     // the fix: a RESUME restart keeps the transcript and hands it to

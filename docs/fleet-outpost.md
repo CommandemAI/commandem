@@ -1,6 +1,6 @@
 # Outpost fleet aggregation and the mobile read+converse flow
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 3344,3540). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3344,3540). Unedited.
 
 ## How Outpost fleet aggregation works (phase 3)
 

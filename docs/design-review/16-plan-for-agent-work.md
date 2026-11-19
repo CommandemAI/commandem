@@ -202,7 +202,7 @@ only for Needs your review ("12 waiting on you") and for Now if decision 1 sets 
 **Timeline.** Question: what actually happened. X-axis = real time, default last 14 days,
 day columns; zoom 24 h / 14 d / 90 d (90 d buckets by week). Rows = Missions with at least
 one event in the window, newest activity first, capped 60 + "N more". Marks: run (bar from
-start to end, coloured by verdict), check result, commit naming the id, merge, status
+start to end, colored by verdict), check result, commit naming the id, merge, status
 change, approval. Dense cells collapse to a count ("9 commits") that opens a list. Events
 with no Mission link (measured: most receipts) go in a bottom "Not linked to a Mission"
 row per project, so the view is never empty and the gap is visible, not hidden. Planned
