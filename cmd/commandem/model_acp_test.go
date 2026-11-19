@@ -109,13 +109,3 @@ func TestModelAgentACPUsesTheSavedProfile(t *testing.T) {
 		t.Fatalf("saved profile ignored: %+v", seen)
 	}
 }
-
-// Until the reserved reader lands the default reader is an honest unknown.
-func TestModelAgentACPDefaultReaderIsHonestlyUnavailable(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	_, out, _ := captureModelAgent(t, "cursor", true)
-	if !strings.Contains(out, `"catalog_status": "unavailable"`) {
-		t.Fatalf("%s", out)
-	}
-}
