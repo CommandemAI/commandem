@@ -1881,6 +1881,78 @@ enum LiveSnapshot {
         }
     }
 
+    /// The three website clickable-window screens (Chat, Bridge, Review) through
+    /// the real entry points: the project Chat tab and the hosted work panes.
+    @MainActor
+    private static func captureClickWindow(model: CommandemModel) async {
+        func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        // Midnight, dark, set explicitly on the prefs and on the window itself
+        // (the earlier run rendered light content inside dark chrome).
+        HarnessPrefs.store.set("midnight", forKey: ThemePrefs.presetKey)
+        HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
+        ClickWindowCapture.install()
+        if let w = mainWindow() {
+            w.appearance = NSAppearance(named: .darkAqua)
+            NSWindow.allowsAutomaticWindowTabbing = false
+            w.tabbingMode = .disallowed
+            w.setContentSize(NSSize(width: 1701, height: 836))
+            w.contentView?.layoutSubtreeIfNeeded()
+        }
+        model.pendingWindowCommand = "overview"
+        await settle(2.0)
+        let name = model.projects.first(where: { $0.name == "Harbor Desk" })?.name ?? model.projects.first?.name
+        guard let name else { log("clickwindow: no project loaded"); return }
+        model.navigate(to: name)
+        model.pendingWindowCommand = "clickwindowCapture:single"   // one pane, one toolbar
+        await settle(1.5)
+        let state = ChatRegistry.shared.viewState(for: name)
+        // Chat: three short exchanges with a code block and a check line.
+        let now = Date()
+        let chat = ChatRegistry.shared.chat(for: name)
+        chat.connected = true
+        chat.lastError = nil
+        chat.messages = [
+            .init(role: "user", text: "Show the return date on the desk checkout screen.",
+                  timestamp: now.addingTimeInterval(-900)),
+            .init(role: "assistant", text: "Done. The checkout note now ends with the return-date label:\n\n```python\nRETURN_NOTE = \"Check the case, accessories, and return-date label.\"\n```\n\nI ran the offline rule checks: `python3 -I checks.py` passed, 2 tests.",
+                  timestamp: now.addingTimeInterval(-840)),
+            .init(role: "user", text: "Does an overdue borrower still get a loan?",
+                  timestamp: now.addingTimeInterval(-300)),
+            .init(role: "assistant", text: "No. `can_checkout` returns false when the borrower is overdue, and the second check covers that case.",
+                  timestamp: now.addingTimeInterval(-240)),
+            .init(role: "user", text: "Good. Queue the Pocket pickup link next.",
+                  timestamp: now.addingTimeInterval(-60)),
+            .init(role: "assistant", text: "Queued as the next Mission, with the same check as its gate: failing before the change, passing after.",
+                  timestamp: now.addingTimeInterval(-30)),
+        ]
+        state.tab = .overview
+        await settle(3.0)
+        model.pendingWindowCommand = "clickwindowCapture:single"
+        await settle(1.5)
+        capture("cw-overview")
+        HarnessPrefs.store.set("board", forKey: "commandem.roadmapPhaseView")   // the Now/Next/Later/Done board
+        state.tab = ProjectSectionNav.navigate(to: .roadmap(.missions), project: name)
+        await settle(3.0)
+        model.pendingWindowCommand = "clickwindowCapture:single"
+        await settle(1.5)
+        capture("cw-plan")
+        state.tab = .chat
+        await settle(3.0)
+        model.pendingWindowCommand = "clickwindowCapture:single"
+        await settle(1.5)
+        capture("cw-chat")
+        model.pendingWindowCommand = WorkPane.bridge.command
+        await settle(3.0)
+        capture("cw-bridge")
+        model.pendingWindowCommand = WorkPane.closeCommand
+        await settle(1.0)
+        model.pendingWindowCommand = WorkPane.review.command
+        await settle(3.0)
+        capture("cw-review")
+        model.pendingWindowCommand = WorkPane.closeCommand
+        await settle(0.5)
+    }
+
     /// Drives only the real read-only preview. Save is deliberately never pressed.
     @MainActor
     private static func captureOperationPlan(model: CommandemModel) async throws {
@@ -2343,6 +2415,13 @@ enum LiveSnapshot {
             // so the assembled OverviewView renders inline, and seed fixture
             // chats so the chat-dependent sections are in frame.
             seedFixtureChats(model: model)
+            // Website clickable window: only the Chat, Bridge and Review captures,
+            // at the fixed window size, with fixture projects. Harness-only.
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "clickwindow" {
+                await captureClickWindow(model: model)
+                NSApp.terminate(nil)
+                return
+            }
             model.pendingWindowCommand = "overview"
             await settle(2.5) // fleet-feed first poll + the flow's 2s tick
             capture("live-00-home")
