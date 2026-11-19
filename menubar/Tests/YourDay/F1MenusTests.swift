@@ -22,15 +22,17 @@ final class F1MenusTests: YourDayTestCase {
             try app.perform(.raw("addTab", ["project": "soak-alpha"])) // two tabs, so "Move right" is possible
             Thread.sleep(forTimeInterval: 2.5) // let the strip lay out
 
-            // 1. Agent pill: choose "Default" (the model submenu entry every agent has) -> label may stay
-            //    "Default"; the proof is the MENU-ACTION breadcrumb for the chosen item.
+            // 1. Agent pill: toggle "Show thinking updates" (a pill-menu item every agent has);
+            //    proof is the MENU-ACTION breadcrumb plus the pref flipping in menuState.
             try openAndCheck(app, "agent pill", .openMenu("pill"))
             let pillBefore = try menuState(app)
             let offset = app.logOffset
-            let pillItem = ProcessInfo.processInfo.environment["F1_PILL_ITEM"] ?? "Default"
-            XCTAssertTrue(try app.perform(.chooseMenuItem(pillItem)).ok, "pill item '\(pillItem)' not found")
+            let pillItem = ProcessInfo.processInfo.environment["F1_PILL_ITEM"] ?? "Show thinking updates"
+            let picked = try app.perform(.chooseMenuItem(pillItem))
+            XCTAssertTrue(picked.ok, "pill item '\(pillItem)' not found: \(picked.detail)")
             _ = try app.waitFor(logLine: "MENU-ACTION \(NSRegularExpression.escapedPattern(for: pillItem))", timeout: 8, since: offset)
-            evidence.append("agent pill: '\(pillItem)' fired (MENU-ACTION); pill was \"\(pillBefore["pill"] ?? "")\"")
+            let pillAfter = try pollState(app) { ($0["showThinking"] as? Bool) != (pillBefore["showThinking"] as? Bool) }
+            evidence.append("agent pill: '\(pillItem)' fired (MENU-ACTION), showThinking \(pillBefore["showThinking"] ?? "?") -> \(pillAfter["showThinking"] ?? "?")")
 
             // 2. Sidebar row right-click: Dismiss flashes "Dismissed <project>".
             try openAndCheck(app, "sidebar row", .openMenu("row", index: 0))
