@@ -941,3 +941,89 @@ instrument, not a fix.
   select text; read it with the `hostconstraints` counters and menu state.
 - **Drag state is inferred** from mouse-down plus drag events, not from an
   `NSDraggingSession` hook.
+
+### Suspect review (Mission 1150, source reading only, nothing reproduced)
+
+Ranked. Every grade is a hypothesis; no suspect is convicted. No test was
+written because none could be shown red without the live event.
+
+1. **Codex resume and stuck-turn path on a named account: acquitted as a loop
+   (confidence it is NOT the cause: medium-high).** At `147f724db`,
+   `ChatUnplannedResume.beginUnplannedResume` runs once per ready event,
+   reads one rollout off the main thread and applies a pure decision.
+   `StuckTurnLocator.codexRollout` looked only under `~/.codex`, so a named
+   account read `.unknown`; `unknown` mutates no state and schedules nothing
+   (`CommandemChat.swift` `checkStuckTurn`, `applyStuckTurnVerdict` act only on
+   `.ended`). The 5 s watchdog (`startStuckTurnWatchdog`) does repeat a
+   detached directory walk while the chat stays busy, but off the main thread
+   and without publishing state. No sheet, popover or modal is involved. The
+   account-switch blanking (fixed in 9d55a1491) is a state-loss bug, not a
+   loop. What it does explain: a Codex chat that looked busy and did not
+   resume, which is the owner's context. To convict or clear: `ChatTrace`
+   lines `UNPLANNED-RESUME`, `STUCK-TURN-RECOVERED`, `KEPT-ACROSS-*` in
+   `chat_events.log` around the freeze time (a loop would show repeats).
+2. **Cmd+Q waiting on a busy chat (`Snapshot.swift` `applicationShouldTerminate`
+   returns `.terminateLater`; `CommandemChat.swift` `pauseForQuit`).**
+   Mechanism: a chat stuck "busy" (the sushopapi chat) holds the quit open.
+   The default is bounded at 8 s (`ChatPrefs.swift` `pauseOnQuit`), so only
+   the owner's `drain` setting (unbounded) or a `terminateLater` reply that
+   never fires would look like a dead Cmd+Q. It cannot explain dead mouse.
+   Convict: read `commandem.chatPauseOnQuit` in the app defaults and look for
+   `RELAUNCH-STEP should-terminate-entered` with no later exit. Confidence
+   low-medium, only for the Cmd+Q half.
+3. **Sidebar group header drag (`SidebarGroupOrder.swift` 119-146,
+   `CommandemWindow.swift` 3738-3762).** Header HStack has `.dropDestination
+   (for: String.self)` and `.contextMenu`; a child handle has `.draggable`;
+   the enclosing List has `.onDrop(of: [.fileURL])` that returns true
+   (`CommandemWindow.swift` 3816) and an outer window `.onDrop` (4255). There
+   is no `onDrag` versus `.draggable` mix and no nested `.draggable`; the
+   plain-string payload cannot be accepted by the fileURL handlers. A stuck
+   drag session is the right SHAPE for dead mouse and menus (a drag runs in
+   event-tracking mode), but it conflicts with the evidence that composer
+   typing still worked: during a drag session or a menu or modal loop, key
+   events do not reach a first responder. Timing is a correlation only (the
+   merge is the build under test; the owner was not reordering groups per the
+   report). Convict: the `INPUT-STATE` line must show a drag begun without
+   end, and a `sample` of the process showing a nested
+   `_NSDraggingSession` or `NSMenu` loop above `nextEventMatchingMask`
+   (note: plain idle also shows `nextEventMatchingMask`, so the stack alone
+   does not discriminate). Confidence 15 percent.
+4. **Constraint counter is not evidence of a layout loop in the header.**
+   `hostconstraints=swallowed` counts `needsUpdateConstraints = true` sets
+   that the existing constraint-quiet cut absorbs by design
+   (`AXQueryCounter.swift` 226-245). 135 to 37,600 in 15 minutes is about 40
+   per second, the rate of some invalidation source (a busy chat's streaming
+   or spinner, `dropTargeted` overlay toggling), and the plateau means the
+   source stopped, which fits a frozen input state or a chat going idle. The
+   group header has no size-dependent state of its own (fixed 18x14 handle,
+   no preference or GeometryReader), so a self-feeding loop there is not
+   supported by the source. Convict: a `RenderWatch` wedge line naming the
+   region (`side:` versus chat) at the time of the climb. Confidence 10
+   percent that the header is involved.
+5. **Local event monitors (all enumerated).** None can swallow
+   `.leftMouseDown`: `DesktopExtraButtonGestures.swift` 163 returns nil only
+   for `otherMouse*` events; `ChatTabCycleController.swift` 71,
+   `ProjectSwitcher.swift` 150 and `ThemePicker.swift` 100 return nil only
+   for specific `keyDown`/`flagsChanged` (Option+Tab, the switcher binding,
+   keys addressed to the theme panel); `MenuTrackingObserver.swift` 31 and
+   `MouseHitLogger.swift` 80 and `InputDiagnostics.swift` 126 always return
+   the event. `ProjectSwitcher` can eat Escape and a held-modifier release
+   while `state.isActive`; a stuck-active switcher would swallow keys, which
+   is the opposite of the symptom.
+6. **Modal and sheet paths.** `runModal` (alerts and open panels in
+   `LinkOpen.swift`, `CloudDispatch.swift`, `CLIInstall.swift`,
+   `ACPPresetAgents.swift`, `AppUpdateWatch.swift` 273) and `beginSheetModal`
+   (`ChatTabBarAppKit.swift`, `MissionDoneEvidence.swift` 161,
+   `DirectoryPicker.swift` 42) would block ALL windows, including the
+   composer, and normally show a window; "No overlay window was present"
+   and working typing argue against them. `MouseHitLogger` already logs
+   `sheet=` and `modal=` on every mouse-down, so `MOUSE-HIT` lines in
+   `chat_events.log` convict or clear this class cheaply. Confidence 5
+   percent.
+
+Evidence still missing: a real `INPUT-STATE` capture, the `MOUSE-HIT` lines
+(`modal=`, `mode=`, `beatAge=`) from the freeze window, and a process
+`sample`. Prior from Apple behavior (unverified, from memory): an NSTableView
+backed `List` with SwiftUI drag and drop has had stuck-highlight and
+lost-mouse-up reports, and a lost `mouseUp` after a drag leaves AppKit in
+event-tracking mode; neither is confirmed for this build.
