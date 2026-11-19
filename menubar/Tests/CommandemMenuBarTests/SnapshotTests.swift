@@ -118,6 +118,7 @@ final class SnapshotTests: XCTestCase {
             "00q-matrix-feedback-guide.png",
             "00j-chat-notice-row-collapsed.png",
             "00i-project-saved-views.png",
+            "00z-edit-workspace-sheet.png",
             "00j-collaboration-recovery.png",
             "00j-recovery-inbox-retry.png",
             "00j-recovery-inbox-conflict.png",

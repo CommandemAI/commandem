@@ -129,6 +129,8 @@ struct WorkspacePopoverButton: View {
     @State private var loadFailed = false
     @State private var pendingSelection: UUID?
     @State private var selectionTask: Task<Void, Never>?
+    @State private var editing: WorkspaceInfo?
+    @State private var deleting: WorkspaceInfo?
     #if DEBUG
     @State private var lifecycleOwner = UUID()
 
@@ -173,6 +175,33 @@ struct WorkspacePopoverButton: View {
         .popover(isPresented: $show, arrowEdge: .bottom) {
             popoverBody.frame(width: 300)
         }
+        .sheet(item: $editing) { w in
+            EditWorkspaceSheet(model: model, original: w) { Task { await reload() } }
+        }
+        .confirmationDialog("Delete workspace \(deleting?.name ?? "")?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { w in
+            Button("Delete workspace", role: .destructive) { delete(w) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The projects stay registered. If this workspace is active, the sidebar goes back to all projects.")
+        }
+    }
+
+    private func delete(_ w: WorkspaceInfo) {
+        let path = model.commandemPath
+        Task { @MainActor in
+            let r = await CommandemExec.capture(commandemPath: path, ["workspace", "rm", w.name])
+            if r.ok {
+                // `workspace rm` clears the persisted active pointer when it
+                // pointed here; mirror that locally before the reload lands.
+                if active.caseInsensitiveCompare(w.name) == .orderedSame { active = "" }
+                model.flash("Deleted workspace \(w.name)")
+            } else {
+                model.flash("Couldn't delete workspace. Try again.")
+            }
+            await reload()
+        }
     }
 
     @ViewBuilder private var popoverBody: some View {
@@ -191,9 +220,18 @@ struct WorkspacePopoverButton: View {
             }
             if hasCurrentListing && !items.isEmpty { Divider() }
             ForEach(hasCurrentListing ? items : []) { w in
-                row(label: "\(w.name)  (\(w.count))",
-                    checked: active.caseInsensitiveCompare(w.name) == .orderedSame) {
-                    selectWorkspace(w.name, from: listingID, path: listingPath)
+                HStack(spacing: 4) {
+                    row(label: "\(w.name)  (\(w.count))",
+                        checked: active.caseInsensitiveCompare(w.name) == .orderedSame) {
+                        selectWorkspace(w.name, from: listingID, path: listingPath)
+                    }
+                    Menu {
+                        Button("Edit workspace…") { show = false; editing = w }
+                        Button("Delete workspace…", role: .destructive) { show = false; deleting = w }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("Workspace actions for \(w.name)")
+                    .disabled(pendingSelection != nil)
                 }
             }
             Divider()
@@ -313,6 +351,8 @@ struct WorkspacePopoverButton: View {
         items = listing.items
         active = listing.active
         loadedPath = path
+        WorkspaceDirectory.shared.items = listing.items
+        WorkspaceDirectory.shared.active = listing.active
     }
 }
 

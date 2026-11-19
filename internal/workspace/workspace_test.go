@@ -128,6 +128,60 @@ func names(ps []project.Project) []string {
 	return out
 }
 
+func TestRenameKeepsMembersAndActivePointer(t *testing.T) {
+	iso(t)
+	if err := Create(Workspace{Name: "old", Projects: []string{"alpha"}, ScopeMemory: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(Workspace{Name: "other", Projects: []string{"beta"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetActive("old"); err != nil {
+		t.Fatal(err)
+	}
+	was, err := Rename("OLD", "fresh")
+	if err != nil || !was {
+		t.Fatalf("rename = (%v, %v), want active true", was, err)
+	}
+	if _, ok := Get("old"); ok {
+		t.Error("old name should be gone")
+	}
+	w, ok := Get("fresh")
+	if !ok || len(w.Projects) != 1 || w.Projects[0] != "alpha" || !w.ScopeMemory {
+		t.Errorf("renamed workspace lost fields: %+v", w)
+	}
+	if _, active, _ := List(); active != "fresh" {
+		t.Errorf("active pointer = %q, want fresh", active)
+	}
+	// Renaming a non-active workspace leaves the pointer alone.
+	was, err = Rename("other", "other2")
+	if err != nil || was {
+		t.Fatalf("rename other = (%v, %v)", was, err)
+	}
+	if _, active, _ := List(); active != "fresh" {
+		t.Errorf("active pointer moved to %q", active)
+	}
+}
+
+func TestRenameRefusals(t *testing.T) {
+	iso(t)
+	_ = Create(Workspace{Name: "a", Projects: []string{"x"}})
+	_ = Create(Workspace{Name: "b", Projects: []string{"y"}})
+	if _, err := Rename("a", "B"); err == nil {
+		t.Error("renaming onto an existing name (case-insensitive) must be refused")
+	}
+	if _, err := Rename("missing", "z"); err == nil {
+		t.Error("renaming an unknown workspace must be refused")
+	}
+	if _, err := Rename("a", "  "); err == nil {
+		t.Error("empty new name must be refused")
+	}
+	// Case-only change of its own name is allowed.
+	if _, err := Rename("a", "A"); err != nil {
+		t.Errorf("case-only rename refused: %v", err)
+	}
+}
+
 func TestRenameProjectCarriesMembership(t *testing.T) {
 	iso(t)
 	_ = Create(Workspace{Name: "demo", Projects: []string{"McBotem", "zeta"}})

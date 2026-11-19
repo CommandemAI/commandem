@@ -259,6 +259,39 @@ func Delete(name string) error {
 	return save(f)
 }
 
+// Rename changes a workspace's name in place (membership and isolation fields
+// are untouched) and reports whether it was the active workspace, in which
+// case the persisted active pointer follows the new name. A new name that
+// another workspace already uses (case-insensitive) is refused; a case-only
+// change of the workspace's own name is allowed.
+func Rename(oldName, newName string) (wasActive bool, err error) {
+	newName = strings.TrimSpace(newName)
+	if newName == "" {
+		return false, errors.New("workspace: new name is empty")
+	}
+	f, err := load()
+	if err != nil {
+		return false, err
+	}
+	idx := -1
+	for i, w := range f.Workspaces {
+		if strings.EqualFold(w.Name, oldName) {
+			idx = i
+		} else if strings.EqualFold(w.Name, newName) {
+			return false, errors.New("workspace " + w.Name + " already exists")
+		}
+	}
+	if idx < 0 {
+		return false, errors.New("no workspace named " + oldName)
+	}
+	wasActive = strings.EqualFold(f.Active, f.Workspaces[idx].Name)
+	f.Workspaces[idx].Name = newName
+	if wasActive {
+		f.Active = newName
+	}
+	return wasActive, save(f)
+}
+
 // mutate applies fn to the named workspace and saves.
 func mutate(name string, fn func(*Workspace)) error {
 	f, err := load()
