@@ -40,8 +40,7 @@ def transcript_path(sid):
 
 def append_transcript(path, sid, role, content, stop=None):
     rec = {"parentUuid": None, "isSidechain": False, "type": role,
-           "message": dict({"role": role, "content": content},
-                           **({"stop_reason": "end_turn"} if role == "assistant" else {})),
+           "message": {"role": role, "content": content},
            "uuid": new_id(), "timestamp": now_iso(), "cwd": os.getcwd(),
            "sessionId": sid, "version": "2.1.322", "userType": "external"}
     if stop:
