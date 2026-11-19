@@ -58,4 +58,66 @@ final class CredentialRoutesPresentationTests: XCTestCase {
         XCTAssertTrue(copy.contains("not enforced yet"))
         XCTAssertFalse(copy.contains("grant an exact project, then check"))
     }
+
+    func testEveryReasonCodeHasItsOwnUserMessageWithoutEmDashes() {
+        let fallback = CredentialRoutePresentation.accessMessage(status: "denied", reason: "unknown_code", ok: false)
+        var seen = Set<String>()
+        for reason in ["project_not_granted", "agent_not_granted", "grant_expired", "grant_changed", "presence_required_unattended",
+                       "presence_denied", "presence_helper_missing", "missing_cli", "reader_timeout", "reader_refused_or_locked",
+                       "empty_response", "oversized_response", "receipt_write_failed"] {
+            let message = CredentialRoutePresentation.accessMessage(status: "denied", reason: reason, ok: false)
+            XCTAssertNotEqual(message, fallback, reason)
+            XCTAssertFalse(message.contains("\u{2014}"), reason)
+            XCTAssertTrue(seen.insert(message).inserted, "duplicate message for \(reason)")
+        }
+    }
+
+    func testGrantArgumentsCarryAgentsExpiryAndPresence() {
+        XCTAssertEqual(CredentialRoutePresentation.arguments("grant", name: "fixture", project: "P", agents: ["claude", "codex"], span: "1h"),
+                       ["provider", "credential-grant", "fixture", "--for-project", "P", "--agent", "claude", "--agent", "codex", "--for", "1h", "--json"])
+        XCTAssertEqual(CredentialRoutePresentation.arguments("check", name: "fixture", project: "P", agents: ["codex", "claude"]),
+                       ["provider", "credential-check", "fixture", "--for-project", "P", "--agent", "codex", "--json"])
+        XCTAssertEqual(CredentialRoutePresentation.arguments("revoke", name: "fixture", project: "P", agents: ["claude"], span: "1h"),
+                       ["provider", "credential-revoke", "fixture", "--for-project", "P", "--json"])
+        XCTAssertEqual(CredentialRoutePresentation.arguments("add", name: "fixture", reference: "keychain:a", presenceRequired: true),
+                       ["provider", "credential-add", "fixture", "--credential-ref", "keychain:a", "--presence", "required", "--json"])
+        XCTAssertEqual(CredentialRoutePresentation.arguments("audit"), ["provider", "credential-audit", "--since", "7d", "--json"])
+    }
+
+    func testInventoryDecodesAdditiveFieldsAndStillDecodesLegacyGrants() throws {
+        let json = #"[{"name":"a","reference":"keychain:x","presence":"required","grants":[{"project":"P","root":"/r","agents":["claude"],"expires_at":"2026-11-19T13:00:00Z"},{"project":"Q","root":"/q"}]}]"#
+        let routes = try JSONDecoder().decode([CredentialRoutePresentation].self, from: Data(json.utf8))
+        XCTAssertEqual(routes[0].grants[0].agents, ["claude"])
+        XCTAssertNil(routes[0].grants[1].agents)
+        let text = CredentialRoutesDocument.text(routes: routes, available: true)
+        XCTAssertTrue(text.contains("Touch ID on every read"))
+        XCTAssertTrue(text.contains("for claude, expires 2026-11-19T13:00:00Z"))
+        XCTAssertTrue(text.contains("for any agent"))
+    }
+
+    func testActivityTextIsOneDocumentNewestFirstAndCapped() {
+        XCTAssertTrue(CredentialActivityDocument.text(reads: [], available: true).hasPrefix("No credential reads"))
+        XCTAssertTrue(CredentialActivityDocument.text(reads: [], available: false).hasPrefix("Activity unavailable"))
+        let reads = (0..<250).map { CredentialRoutePresentation.Read(at: "t\($0)", name: "n", project: "P", agent: $0 == 249 ? "" : "claude", outcome: "resolved", reason: "access_resolved") }
+        let text = CredentialActivityDocument.text(reads: reads, available: true)
+        XCTAssertTrue(text.hasPrefix("Showing the newest 200 of 250 reads."))
+        XCTAssertEqual(text.split(separator: "\n").count, 201)
+        XCTAssertTrue(text.contains("t249  n  project P  agent owner"))
+        XCTAssertFalse(text.contains("t49  "))
+    }
+
+    @MainActor func testActivityDocumentFixtureRender() throws {
+        let reads = [CredentialRoutePresentation.Read(at: "2026-11-19T12:00:00Z", name: "build-key", project: "Fixture", agent: "claude", outcome: "resolved", reason: "access_resolved"),
+                     CredentialRoutePresentation.Read(at: "2026-11-19T12:05:00Z", name: "build-key", project: "Fixture", agent: "gemini", outcome: "denied", reason: "agent_not_granted"),
+                     CredentialRoutePresentation.Read(at: "2026-11-19T12:09:00Z", name: "deploy-key", project: "Fixture", agent: "codex", outcome: "denied", reason: "presence_required_unattended")]
+        let host = NSHostingView(rootView: CredentialActivityDocument(reads: reads).frame(width: 760, height: 200).background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = NSRect(x: 0, y: 0, width: 760, height: 200)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 760, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host; window.setIsVisible(true)
+        defer { window.orderOut(nil); window.contentView = nil }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8)); host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds)); host.cacheDisplay(in: host.bounds, to: bitmap)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:])); XCTAssertGreaterThan(png.count, 4000)
+        if let root = ProcessInfo.processInfo.environment["COMMANDEM_POST_TALK_RENDER_DIR"] { try png.write(to: URL(fileURLWithPath: root).appendingPathComponent("credential-activity.png")) }
+    }
 }
