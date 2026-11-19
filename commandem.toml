@@ -28916,6 +28916,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-18 owner added Muse (Meta Muse Code) to scope: same long-lived-session work as ACP (museengine.go per-turn serve, explicit-id resume only, no history), plus a fake Muse agent in the your-day suite."
     at = "2026-11-19T03:28:56Z"
 
+  [[mission.comment]]
+    text = "2026-11-18 slice 1 of Commandem AS an ACP agent (editors drive Commandem): design docs/design-commandem-acp-agent.md; commandem acp serve (stdio, --dry-run plan) with initialize, session/new, session/prompt streaming, session/cancel, permission forwarding. Owner deny precheck refuses without asking the editor; tests red-first and mutation-checked (skip deny, auto-allow). Not done: session/load, real-editor and real-provider run, registry submission (needs approval). Owner decisions listed in the design doc."
+    at = "2026-11-19T03:38:31Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"

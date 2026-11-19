@@ -95,6 +95,9 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 		args = []string{"ls"}
 	}
 	action := args[0]
+	if action == "serve" {
+		return cmdAcpServe(cmd, args)
+	}
 
 	if cmd.Flags().Changed("presets") {
 		selected, _ := cmd.Flags().GetBool("presets")
@@ -223,6 +226,6 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 		}
 		return emit("removed", name)
 	default:
-		return fail(fmt.Errorf("unknown acp action %q (ls|add|rm)", action))
+		return fail(fmt.Errorf("unknown acp action %q (ls|add|rm|serve)", action))
 	}
 }
