@@ -265,7 +265,8 @@ func GeminiKeyReady() bool {
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
-	if _, ok := agent.(*acpCustomAgent); ok {
+	switch agent.(type) {
+	case *acpCustomAgent, grokTurnAgent:
 		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
 		defer opts.acpPeerOwner.close()
 	}
@@ -485,11 +486,23 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 
 	// History precedes ready, which drains the desktop's queued message.
-	if custom, ok := agent.(*acpCustomAgent); ok && resumeID != "" && opts.Mode != "plan" {
-		profile, err := acpagent.Get(custom.profile)
+	if opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
+		var cfg acpConfig
+		var err error
+		switch a := agent.(type) {
+		case *acpCustomAgent:
+			var profile acpagent.Profile
+			profile, err = acpagent.Get(a.profile)
+			if err == nil {
+				cfg = customACPConfig(profile)
+			}
+		case grokTurnAgent:
+			err = grokACPAdmission(opts)
+			cfg = grokACPConfig()
+		}
 		if err == nil {
 			var loaded string
-			loaded, err = loadACPChatHistory(ctx, customACPConfig(profile), opts, resumeID, emit)
+			loaded, err = loadACPChatHistory(ctx, cfg, opts, resumeID, emit)
 			if err == nil {
 				resumeID = loaded
 			}
