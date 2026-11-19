@@ -157,7 +157,7 @@ func loadACPChatHistory(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		return resume, err
 	}
 	defer closeSlot()
-	peer, err := openACPPeer(ctx, cfg, opts)
+	peer, err := openACPPeer(ctx, cfg, opts, false)
 	if err != nil {
 		return resume, err
 	}
@@ -166,6 +166,10 @@ func loadACPChatHistory(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		peer.close()
 		return resume, err
 	}
-	opts.acpPeerOwner.peer = peer
+	if childCredentialsBound(ctx) {
+		peer.close()
+	} else {
+		opts.acpPeerOwner.peer = peer
+	}
 	return sid, nil
 }

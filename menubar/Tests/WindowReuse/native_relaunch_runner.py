@@ -9,7 +9,7 @@ fixture directly (subprocess.Popen of the executable), waits for it to be
 running, already-registered process. That proves reuse while the app is
 continuously running. It never exercises the actual field trigger: Dock
 menu / Shortcuts / a clicked or typed commandem:// link when the app is
-NOT running, which is exactly how the study-repo demo's two overlapping
+NOT running, which is exactly how the demo-study demo's two overlapping
 windows happened per prior comment, and the posture the owner specifically
 flagged as unverified "after a relaunch".
 

@@ -2693,7 +2693,7 @@ enum LiveSnapshot {
                 // OVERVIEW of the three projects the redesign was judged on, at
                 // single-pane and two-pane widths, over the real registry; plus an
                 // idle render census on the first one (nothing changing).
-                for (i, name) in ["Commandem", "a tester-3D-Portfolio", "beacon"].enumerated()
+                for (i, name) in ["Commandem", "example-portfolio", "beacon"].enumerated()
                 where model.projects.contains(where: { $0.name == name }) {
                     ChatRegistry.shared.viewState(for: name).tab = .chat
                     await settle(0.5)

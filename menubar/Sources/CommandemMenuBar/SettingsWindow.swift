@@ -1042,6 +1042,10 @@ struct SettingsWindowView: View {
                 DependenciesSettingsSection(commandemPath: model.commandemPath)
             }
             }
+            if showsTab("system") { Section("Command-line tool") {
+                CLIInstallSettingsSection()
+            }
+            }
             if showsTab("agents") { Section("Agent setup") {
                 AgentInstallSettingsSection(commandemPath: model.commandemPath)
             }

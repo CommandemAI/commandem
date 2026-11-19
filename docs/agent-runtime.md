@@ -1,6 +1,6 @@
 # How the agent runtime works
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 3071,3343). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3071,3343). Unedited.
 
 ## How the agent runtime works (phase 15b)
 
@@ -36,14 +36,14 @@ and **no silent execution**:
   THE REAL SANDBOX NOW EXISTS as an opt-in (phase 347): `autopilot
   --sandbox` runs the agent under one seatbelt profile confining writes to
   its run dir AND egress to a loopback model-API proxy -- the wrapper class
-  dies at the KERNEL there (measured, docs/sandbox-spike.md; behaviorally
+  dies at the KERNEL there (measured, `sandbox-spike` (internal, not in this repo); behaviorally
   proven against an agent-shaped escape attempt). Fail-closed without
   sandbox-exec; honest caveat: it confines the agent's directly-spawned
   tools, not claude's own detached transcript helper.
   That leak is now MEASURED, not just asserted: `internal/redteam` scores a
   labelled adversarial corpus against the REAL matcher (read-only, no
   execution) into a published ESCAPE RATE per evasion technique
-  (docs/guardrail-escape-rate.md; regression-gated by
+  (`guardrail-escape-rate` (internal, not in this repo); regression-gated by
   TestGuardrailEscapeRate). Roadmap B5 -- the direct forms block at 0%, the
   wrapper/flag classes leak as expected, and the hard-floor unsafe_allow
   invariant holds at 0%.
@@ -154,7 +154,7 @@ and **no silent execution**:
   from the current process env, but autopilot is the parent that SETS it on
   its child, so an env read there would see it unset and let full access
   through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
-  ENGINE SEAM (2026-11-12, Mission m-90238485; docs/design-agent-agnostic-runtime.md):
+  ENGINE SEAM (2026-11-12, Mission m-90238485; `design-agent-agnostic-runtime` (internal, not in this repo)):
   the runner, `approve --run`, orchestrate, conduct, swarm, recipe fan-out and
   op dispatch no longer carry private claude-or-adapter branches. They call
   `admitEngine` (pre-spawn, before any worktree, run record or spend) and
@@ -183,7 +183,7 @@ and **no silent execution**:
   fleet workers recorded for every engine. Fan-out confirmations name the
   engine's real mechanism instead of the claude deny-list floor. Verified
   with fake engine binaries only; the paid real-engine check is planned in
-  docs/plan-real-engine-canary.md and has NOT run, so call this
+  `plan-real-engine-canary` (internal, not in this repo) and has NOT run, so call this
   "fake-engine verified".
 > Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
 
