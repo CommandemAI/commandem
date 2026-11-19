@@ -752,7 +752,7 @@
     },
     {
       "name": "provider",
-      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
