@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -296,6 +297,97 @@ func RemoveProject(name, proj string) error {
 		}
 		w.Projects = out
 	})
+}
+
+// RenameProject carries a project rename into every workspace's explicit
+// member list, in one atomic write of workspaces.json. Membership is keyed by
+// project NAME, so without this a renamed member silently drops out of the
+// active workspace and the project vanishes from every surface (owner report
+// 2026-11-19). Matching is case-insensitive (the registry's own rule); a
+// workspace that already lists the new name does not get it twice. Returns the
+// names of the workspaces it changed. A missing store is a no-op.
+func RenameProject(oldName, newName string) ([]string, error) {
+	if oldName == "" || newName == "" || oldName == newName {
+		return nil, nil
+	}
+	f, err := load()
+	if err != nil {
+		return nil, err
+	}
+	var changed []string
+	for i := range f.Workspaces {
+		w := &f.Workspaces[i]
+		hit := false
+		seen := map[string]bool{}
+		out := make([]string, 0, len(w.Projects))
+		for _, p := range w.Projects {
+			if strings.EqualFold(p, oldName) {
+				p, hit = newName, true
+			}
+			if seen[p] {
+				continue
+			}
+			seen[p] = true
+			out = append(out, p)
+		}
+		if hit {
+			sort.Strings(out)
+			w.Projects = out
+			changed = append(changed, w.Name)
+		}
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	return changed, save(f)
+}
+
+// StaleMember is an explicit workspace member whose name no registered project
+// carries, with the registered project(s) that sit at the member's remembered
+// path when one is known. Report-only: doctor shows it, never rewrites.
+type StaleMember struct {
+	Workspace string `json:"workspace"`
+	Member    string `json:"member"`
+	Candidate string `json:"candidate,omitempty"` // registered project likely renamed from Member
+}
+
+// StaleMembers lists explicit members that match no registered project name.
+// A candidate is a registered project that is NOT itself a member and whose
+// working directory base name or recorded former name equals the member name
+// (the rename left the folder as it was; see cmd doctor for the report).
+func StaleMembers(projects []project.Project) []StaleMember {
+	f, err := loadWithQuarantine(false)
+	if err != nil {
+		return nil
+	}
+	names := map[string]bool{}
+	for _, p := range projects {
+		names[strings.ToLower(p.Name)] = true
+	}
+	var out []StaleMember
+	for _, w := range f.Workspaces {
+		member := map[string]bool{}
+		for _, m := range w.Projects {
+			member[strings.ToLower(m)] = true
+		}
+		for _, m := range w.Projects {
+			if names[strings.ToLower(m)] {
+				continue
+			}
+			s := StaleMember{Workspace: w.Name, Member: m}
+			for _, p := range projects {
+				if member[strings.ToLower(p.Name)] {
+					continue
+				}
+				if strings.EqualFold(filepath.Base(p.WorkingDir), m) {
+					s.Candidate = p.Name
+					break
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // theaterMemberSet resolves theater (empty = no theater, returns nil) to its
