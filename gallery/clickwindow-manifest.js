@@ -3,7 +3,7 @@
  * transparent buttons over the app's own toolbar/sidebar in each capture.
  * Loaded before clickwindow.js.
  *
- * Each screen is a FULL real window capture (the app's own toolbar included).
+ * Each screen is a FULL window capture of the app (the app's own toolbar included).
  * The page adds no frame or controls of its own, except the narrow-screen picker.
  *
  * screen fields
@@ -26,21 +26,58 @@
  */
 window.COMMANDEM_CLICKWINDOW = {
   stage: { width: 1701, height: 836 },
-  caption: "Captures of the Commandem app with example data and cost figures hidden. This is a set of screenshots, not a live app.",
+  caption: "Example data in every screenshot, with cost figures hidden. This is a set of screenshots, not a live app.",
   screens: [
     { id: "overview", label: "Overview",
-      alt: "Overview: the Commandem window showing projects, running work and what needs attention.",
-      src: "./shots/01-command-center-current.png", webp: "./shots/01-command-center-current.webp", width: 1707, height: 794,
+      alt: "Overview: the Commandem window on a project Overview with Missions and checks, using example data.",
+      src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1701, height: 836,
       hotspots: [
-        { target: "overview", label: "Overview", x: 28.06, y: 5.79, w: 5.39, h: 3.78 },
-        { target: "plan", label: "Plan", x: 33.80, y: 5.79, w: 3.28, h: 3.78 }
+        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
       ] },
     { id: "plan", label: "Plan",
-      alt: "Plan: the Commandem window on the roadmap board with Missions grouped by Now, Next, Later and Done.",
-      src: "./shots/23-plan-current.png", webp: "./shots/23-plan-current.webp", width: 1701, height: 836,
+      alt: "Plan: the Commandem window on the roadmap board, with example Missions grouped by Now, Next, Later and Done.",
+      src: "./shots/cw-plan.png", webp: "./shots/cw-plan.webp", width: 1701, height: 836,
       hotspots: [
-        { target: "overview", label: "Overview", x: 24.57, y: 5.14, w: 5.06, h: 3.59 },
-        { target: "plan", label: "Plan", x: 29.92, y: 5.14, w: 3.64, h: 3.59 }
+        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
+      ] },
+    { id: "chat", label: "Chat",
+      alt: "Chat: the Commandem window on a project chat with example messages and a check result.",
+      src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1701, height: 836,
+      hotspots: [
+        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
+        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
+      ] },
+    { id: "bridge", label: "Bridge",
+      alt: "Bridge: the Commandem window showing example running work, a waiting approval and a squadron.",
+      src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1701, height: 836,
+      hotspots: [
+        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "overview", label: "Harbor Desk", x: 0.65, y: 16.39, w: 17.40, h: 4.78 }
+      ] },
+    { id: "review", label: "Review",
+      alt: "Review: the Commandem window showing two example runs to decide, with Diff, Merge, Reject and Debrief actions.",
+      src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1701, height: 836,
+      hotspots: [
+        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 },
+        { target: "overview", label: "Harbor Desk", x: 0.65, y: 16.39, w: 17.40, h: 4.78 }
       ] }
   ]
 };
