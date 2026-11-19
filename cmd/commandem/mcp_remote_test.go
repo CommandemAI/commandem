@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/mcp"
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/mcp"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 // remoteFixture registers alpha and beta (each with a lesson), mints one token

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/bridgefeedback"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/bridgefeedback"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const matrixUsefulnessInspectionBudget = 100 * time.Millisecond

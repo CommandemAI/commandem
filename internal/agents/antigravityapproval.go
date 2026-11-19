@@ -26,7 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/childenv"
 	"net"
 	"os"
 	"os/exec"
@@ -35,10 +35,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
-	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // antigravityApprovalSockEnv is the env var naming this turn's gate socket,

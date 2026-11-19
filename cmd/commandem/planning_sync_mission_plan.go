@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/roadmapsource"
 )
 
 // missionPlanningPlanRequest reuses the Mission preview read seam but routes the

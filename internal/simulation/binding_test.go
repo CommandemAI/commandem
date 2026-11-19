@@ -9,10 +9,10 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/geminibin"
-	"github.com/Scarcrux/commandem/internal/simulation"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/simulation"
 )
 
 func hexDigest(data []byte) string { v := sha256.Sum256(data); return hex.EncodeToString(v[:]) }

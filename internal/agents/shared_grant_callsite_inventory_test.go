@@ -26,7 +26,7 @@ func restrictedBRawMatcherReferences(filename string, source []byte, central boo
 		if err != nil {
 			return nil, 0, 0, err
 		}
-		if path != "github.com/Scarcrux/commandem/internal/policy" {
+		if path != "github.com/CommandemAI/commandem/internal/policy" {
 			continue
 		}
 		alias := "policy"
@@ -141,14 +141,14 @@ func TestRawMatcherAliasInventoryDiscriminates(t *testing.T) {
 		name, source string
 		central, bad bool
 	}{
-		{"direct_alias_import", `package agents; import p "github.com/Scarcrux/commandem/internal/policy"; func executor(){_,_=p.GrantsAllow("p","c",nil,false)}`, false, true},
-		{"local_function_alias", `package agents; import grant "github.com/Scarcrux/commandem/internal/policy"; func executor(){raw:=grant.GrantsAllow;_,_=raw("p","c",nil,false)}`, false, true},
-		{"package_function_alias", `package agents; import p "github.com/Scarcrux/commandem/internal/policy"; var raw=p.GrantsAllow`, false, true},
-		{"direct_filtered_bypass", `package agents; import p "github.com/Scarcrux/commandem/internal/policy"; func executor(){_,_=p.GrantsAllowFiltered("p","c",nil,false,nil)}`, false, true},
-		{"dot_import", `package agents; import . "github.com/Scarcrux/commandem/internal/policy"; func executor(){_,_=GrantsAllow("p","c",nil,false)}`, false, true},
-		{"central_filter_removed", `package agents; import p "github.com/Scarcrux/commandem/internal/policy"; func sharedGrantsAllow(){_,_=p.GrantsAllowFiltered("p","c",nil,false,nil)}`, true, true},
+		{"direct_alias_import", `package agents; import p "github.com/CommandemAI/commandem/internal/policy"; func executor(){_,_=p.GrantsAllow("p","c",nil,false)}`, false, true},
+		{"local_function_alias", `package agents; import grant "github.com/CommandemAI/commandem/internal/policy"; func executor(){raw:=grant.GrantsAllow;_,_=raw("p","c",nil,false)}`, false, true},
+		{"package_function_alias", `package agents; import p "github.com/CommandemAI/commandem/internal/policy"; var raw=p.GrantsAllow`, false, true},
+		{"direct_filtered_bypass", `package agents; import p "github.com/CommandemAI/commandem/internal/policy"; func executor(){_,_=p.GrantsAllowFiltered("p","c",nil,false,nil)}`, false, true},
+		{"dot_import", `package agents; import . "github.com/CommandemAI/commandem/internal/policy"; func executor(){_,_=GrantsAllow("p","c",nil,false)}`, false, true},
+		{"central_filter_removed", `package agents; import p "github.com/CommandemAI/commandem/internal/policy"; func sharedGrantsAllow(){_,_=p.GrantsAllowFiltered("p","c",nil,false,nil)}`, true, true},
 		{"normal_wrapper_call", `package agents; func executor(){_,_=sharedGrantsAllow("p","c",nil)}`, false, false},
-		{"central_filter_present", `package agents; import p "github.com/Scarcrux/commandem/internal/policy"; func sharedGrantsAllow(){_,_=p.GrantsAllowFiltered("p","c",nil,false,eligible)}`, true, false},
+		{"central_filter_present", `package agents; import p "github.com/CommandemAI/commandem/internal/policy"; func sharedGrantsAllow(){_,_=p.GrantsAllowFiltered("p","c",nil,false,eligible)}`, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			issues, _, _, err := restrictedBRawMatcherReferences("synthetic.go", []byte(tc.source), tc.central)

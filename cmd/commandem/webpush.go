@@ -34,11 +34,11 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/Scarcrux/commandem/internal/deployalert"
-	"github.com/Scarcrux/commandem/internal/rules"
-	"github.com/Scarcrux/commandem/internal/snapshot"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/deployalert"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const (

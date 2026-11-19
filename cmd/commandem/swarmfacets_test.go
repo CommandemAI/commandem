@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 func facetSwarm(t *testing.T, name string) *swarm.Swarm {

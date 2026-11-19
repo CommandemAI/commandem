@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 var installedCommandemInfoPath = "/Applications/Commandem.app/Contents/Info.plist"

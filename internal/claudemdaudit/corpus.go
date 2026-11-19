@@ -1,6 +1,6 @@
 package claudemdaudit
 
-import "github.com/Scarcrux/commandem/internal/brief"
+import "github.com/CommandemAI/commandem/internal/brief"
 
 // Corpus is the labelled precision/recall corpus for the three
 // fuzzy-matching heuristics (stale_path, dead_link, contradiction) --

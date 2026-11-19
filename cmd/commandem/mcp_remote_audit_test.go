@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 func TestRemoteMCPTokenWithOnlyInvalidToolsFailsClosed(t *testing.T) {

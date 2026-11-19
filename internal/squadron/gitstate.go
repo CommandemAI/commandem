@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitro"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 func gitOut(dir string, args ...string) (string, error) {

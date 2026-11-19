@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // ---- gitignoreCovers ----------------------------------------------------

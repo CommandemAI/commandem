@@ -15,16 +15,16 @@ package main
 //     keeps the newest 500.
 
 import (
-	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/CommandemAI/commandem/internal/codexprice"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // receiptLogCap mirrors agents.AppendReceipt's retention.

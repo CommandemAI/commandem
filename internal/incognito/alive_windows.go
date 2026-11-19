@@ -2,6 +2,6 @@
 
 package incognito
 
-import "github.com/Scarcrux/commandem/internal/process"
+import "github.com/CommandemAI/commandem/internal/process"
 
 func processAlive(pid int) bool { return process.Alive(pid) }

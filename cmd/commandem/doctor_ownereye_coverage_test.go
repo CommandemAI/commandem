@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/ownereye"
 )
 
 // The actual gatherer self-execs os.Executable. A marked test child substitutes

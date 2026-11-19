@@ -15,17 +15,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/provider"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roles"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
-	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roles"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
+	codexsrc "github.com/CommandemAI/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 type opFrozenRuntime struct {

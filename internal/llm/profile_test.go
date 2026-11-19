@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 func TestProfileRouting(t *testing.T) {

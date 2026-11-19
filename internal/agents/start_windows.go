@@ -5,7 +5,7 @@ package agents
 import (
 	"context"
 
-	"github.com/Scarcrux/commandem/internal/process"
+	"github.com/CommandemAI/commandem/internal/process"
 )
 
 func ProcLstart(pid int) string { return process.StartTime(pid) }

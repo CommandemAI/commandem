@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
 )
 
 func TestPlanningLossIntegrityCobraAcceptsHealthyAndAdvisoryProjectPreflights(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/nextitem"
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/nextitem"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 // The real Inbox failure row must stay visible through Next while the named

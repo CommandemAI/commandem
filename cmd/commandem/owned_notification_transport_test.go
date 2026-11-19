@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 )
 
 type ownedNotificationFixtureReceipt struct {

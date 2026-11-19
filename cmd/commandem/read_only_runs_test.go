@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 func TestReadOnlyFlagParity(t *testing.T) {

@@ -26,10 +26,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 type agentFile struct {

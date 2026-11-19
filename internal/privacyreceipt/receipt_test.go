@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // skipIfRoot skips a permission-based negative test when running as root

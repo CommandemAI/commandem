@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
 )
 
 // CLIIssueReader has no mutation method. Account must name the expected login;

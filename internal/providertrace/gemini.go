@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/providerparity"
-	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/sources/gemini"
 )
 
 const geminiTraceEvents = 2000

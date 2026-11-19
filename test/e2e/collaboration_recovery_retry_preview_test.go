@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 func seedRecoveryPreviewOperation(t *testing.T, store *collabsync.OperationsStore, directory, sourceID string, fail bool) collabsync.RecoveryRetrySelection {

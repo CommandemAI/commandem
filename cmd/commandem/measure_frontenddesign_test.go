@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
 )
 
 // TestFrontendDesignSkillResolvesAndLoads proves the builtin skill package

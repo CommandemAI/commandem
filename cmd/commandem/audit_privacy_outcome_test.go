@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func auditPrivacyFixture(t *testing.T, sensitive bool) (project, marker, canary string) {

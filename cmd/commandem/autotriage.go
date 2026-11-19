@@ -19,12 +19,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/privacygate"
-	"github.com/Scarcrux/commandem/internal/rules"
-	"github.com/Scarcrux/commandem/internal/snapshot"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // triageCandidate is a project eligible for auto-triage.

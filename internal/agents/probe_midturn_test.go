@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 	"os"
 	"os/exec"
 	"strings"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // TestProbeMidTurnStdin answers the empirical premise chat steering

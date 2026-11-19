@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 type deploymentTestTransport func(*http.Request) (*http.Response, error)

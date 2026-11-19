@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const policyVersion = "registered-claude-same-fd-v1"

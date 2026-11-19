@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // One bounded native fixture, not a shell read that might fail because a child

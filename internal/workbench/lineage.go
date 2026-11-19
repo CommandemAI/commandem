@@ -3,7 +3,7 @@ package workbench
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Base says which registered project owns a project's Missions and, when the

@@ -1,7 +1,7 @@
 package agents
 
 import (
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"strings"
 )
 

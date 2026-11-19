@@ -3,7 +3,7 @@ package journal
 import (
 	"context"
 	"errors"
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 	"os"
 	"path/filepath"
 	"sync"

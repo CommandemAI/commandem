@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/localchat"
 )
 
 func TestInspectLocalToolGateUsesLiveValidationAndMatchers(t *testing.T) {

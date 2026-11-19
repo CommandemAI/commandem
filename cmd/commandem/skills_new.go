@@ -45,9 +45,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/skill"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/skill"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // skillNewFile is one scaffolded file, in both the dry-run preview and the

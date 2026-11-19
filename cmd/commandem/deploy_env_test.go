@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestResolveEnvironment_NoneDeclared(t *testing.T) {

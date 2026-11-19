@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/steer"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/steer"
 	"github.com/spf13/cobra"
 )
 

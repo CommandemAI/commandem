@@ -6,7 +6,7 @@ import (
 	"os"
 	"reflect"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 // ArchiveOperationInspection records one stable, read-only observation. Historical

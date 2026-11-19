@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 func TestAPIProviderAgentUsesStdinAndNeverSynthesizesSession(t *testing.T) {

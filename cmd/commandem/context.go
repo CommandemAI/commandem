@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/coderag"
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/coderag"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdContext is commandem's RAG retrieval: given a question, it returns the most

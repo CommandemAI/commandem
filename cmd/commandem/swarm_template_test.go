@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/swarm"
-	"github.com/Scarcrux/commandem/internal/swarmtemplate"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/swarmtemplate"
 )
 
 type templateCLIFixture struct {

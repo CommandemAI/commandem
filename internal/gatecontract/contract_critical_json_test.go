@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	gc "github.com/Scarcrux/commandem/internal/gatecontract"
+	gc "github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 func criticalSelectorContract() gc.GateContract {

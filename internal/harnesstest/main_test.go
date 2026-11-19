@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testBin = filepath.Join(dir, "commandem")
-	build := exec.Command("go", "build", "-o", testBin, "github.com/Scarcrux/commandem/cmd/commandem")
+	build := exec.Command("go", "build", "-o", testBin, "github.com/CommandemAI/commandem/cmd/commandem")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "harnesstest: build failed:", err)

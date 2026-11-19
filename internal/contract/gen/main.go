@@ -29,7 +29,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 func main() {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 // Direct retirement controls complement the sibling actual held-child probe.

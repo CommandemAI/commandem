@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/outbox"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // authAlertCooldown bounds repeat alerts: a queue of runs failing on the same

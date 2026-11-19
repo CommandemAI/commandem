@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/recipehub"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // userSkillFixture builds a source package and a private HOME.

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 type engineFixture struct {

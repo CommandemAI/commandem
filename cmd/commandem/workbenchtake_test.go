@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 func takeJSON(t *testing.T, provider, project string) (int, map[string]any) {

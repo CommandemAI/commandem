@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Captured before any test changes HOME, just like support's test-write guard.

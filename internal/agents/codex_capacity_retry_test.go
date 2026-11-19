@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
 )
 
 const capacityAdmissionContradictoryDiagnostic = "server_overloaded: Selected model is at capacity."

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // HistoryEntry is one event in the append-only history.jsonl. Mirrors

@@ -15,15 +15,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/activity"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/chatchecks"
-	"github.com/Scarcrux/commandem/internal/chatlanes"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/runhistory"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/activity"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/runhistory"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const sourceByteLimit = 8 << 20

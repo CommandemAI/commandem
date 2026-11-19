@@ -5,13 +5,13 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/reseed"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func TestClaudePagedReplayKeepsEarlierHistoryReachable(t *testing.T) {

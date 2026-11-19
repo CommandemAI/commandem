@@ -3,7 +3,7 @@ package swarm
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Lookup returns the live phase of a run id (agents.Phase as a string) and

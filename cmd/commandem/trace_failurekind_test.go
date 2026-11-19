@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/providertrace"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/providertrace"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // TestTraceDistinguishesOrdinaryExitsFromRealFailures is the RED/GREEN pair

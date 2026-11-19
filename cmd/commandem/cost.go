@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/tokens"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // costRow is one project's estimated cost, derived from Claude transcript

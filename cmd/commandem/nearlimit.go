@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
 )
 
 type quotaSignalReader struct {

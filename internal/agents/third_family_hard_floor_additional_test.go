@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 type thirdFloorAdditionalCase struct {

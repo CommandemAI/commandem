@@ -8,9 +8,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/musebin"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/musebin"
 )
 
 // museAccountStatus runs `muse usage --json` (no model turn) and classifies it

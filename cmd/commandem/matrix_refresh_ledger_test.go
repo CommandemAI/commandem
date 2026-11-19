@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/matrixrefreshjournal"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/matrixrefreshjournal"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // Join both the injected writer and its adapter's final slot release before

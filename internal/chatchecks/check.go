@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/missiongrade"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/verifier"
-	"github.com/Scarcrux/commandem/internal/verifyguard"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/missiongrade"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 type Attempt struct {

@@ -12,8 +12,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/injectscan"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/injectscan"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Verdict is the evaluator's decision. Reasoning is deliberately retained for

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // TestResolveChatArm pins the env-wins / pref-fallback contract for the chat

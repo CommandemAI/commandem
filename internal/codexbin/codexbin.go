@@ -4,14 +4,14 @@ package codexbin
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/simulation"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/simulation"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/stashguard"
+	"github.com/CommandemAI/commandem/internal/stashguard"
 )
 
 const NotFoundMsg = "Codex CLI not found in $PATH, /opt/homebrew/bin, /usr/local/bin, or ~/.local/bin; install with npm install -g @openai/codex, or set COMMANDEM_CODEX_BIN to its absolute executable path"

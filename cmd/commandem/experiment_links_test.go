@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/experiment"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/CommandemAI/commandem/internal/experiment"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
 func experimentLinkTestRoadmap() registry.ProjectConfig {

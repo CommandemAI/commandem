@@ -28,7 +28,7 @@ func TestClassifyToolFailure(t *testing.T) {
 		},
 		{
 			name: "ordinary go test red",
-			text: "Exit code 1\nFAIL\tgithub.com/Scarcrux/commandem/internal/agents\t0.412s",
+			text: "Exit code 1\nFAIL\tgithub.com/CommandemAI/commandem/internal/agents\t0.412s",
 			want: FailureExit,
 		},
 		{

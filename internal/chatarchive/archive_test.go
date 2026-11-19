@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 type fixture struct {

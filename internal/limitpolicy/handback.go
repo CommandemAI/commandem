@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // HandbackDecision is the content-free proof that the original provider

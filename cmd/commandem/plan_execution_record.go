@@ -8,9 +8,9 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // The same expected stored revision owns both the project transition and

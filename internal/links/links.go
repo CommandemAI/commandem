@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // runTimeout bounds one hook. A real site link-check (crawl + HTTP HEADs)

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // attentionProject builds a project that rules.Bucket sorts into the

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 )
 
 // fakeAttachClient is an in-memory stand-in for *chattransport.Client, so

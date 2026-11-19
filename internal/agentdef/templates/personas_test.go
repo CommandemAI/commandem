@@ -3,7 +3,7 @@ package templates
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // TestPersonaTemplatesAreSelfConsistent: each of the seven primary persona

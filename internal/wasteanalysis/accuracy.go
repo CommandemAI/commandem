@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // Waste-detector accuracy benchmark (Mission 673.4). This is the MEASURED-not-

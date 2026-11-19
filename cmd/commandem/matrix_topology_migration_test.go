@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 func TestMatrixTopologyMigrationExactRevisionOnly(t *testing.T) {

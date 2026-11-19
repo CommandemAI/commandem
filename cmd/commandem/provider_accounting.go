@@ -6,14 +6,14 @@ package main
 // with run telemetry or mistaken for a provider invoice.
 
 import (
-	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/CommandemAI/commandem/internal/codexprice"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 type providerRunAccounting struct {

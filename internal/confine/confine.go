@@ -15,9 +15,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
-	"github.com/Scarcrux/commandem/internal/sandbox"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // ErrCannotConfine means no kernel sandbox is available here: nothing is run.

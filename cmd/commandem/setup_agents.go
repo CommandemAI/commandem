@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agentinstall"
-	"github.com/Scarcrux/commandem/internal/agentsignin"
-	"github.com/Scarcrux/commandem/internal/clitracking"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentinstall"
+	"github.com/CommandemAI/commandem/internal/agentsignin"
+	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
 

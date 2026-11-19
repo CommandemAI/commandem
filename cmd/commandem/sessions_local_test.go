@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestLocalSessionsListingAndViewContract(t *testing.T) {

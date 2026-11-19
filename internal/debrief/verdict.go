@@ -3,8 +3,8 @@ package debrief
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/missionstep"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/missionstep"
 )
 
 // Verdict is the one reading of a finished run's receipt that every compact

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 // GenericGitProvider replaces Mission 610's prior spike skeleton

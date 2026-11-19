@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
 type grokPrepR1Fixture struct{ root, home, support string }

@@ -5,7 +5,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	"github.com/spf13/cobra"
 )
 

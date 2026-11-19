@@ -19,10 +19,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/launchd"
 )
 
 // announceWhenAvailablePattern matches `--when <agent>-available`, built

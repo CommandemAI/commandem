@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // ChatPrivacyPhase is a closed wire value shared with contract/vocab.json.

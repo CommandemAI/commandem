@@ -3,8 +3,8 @@ package privacygate
 import (
 	"sort"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // The owner-message rule (contract/vocab.json privacy_owner_messages_rules).

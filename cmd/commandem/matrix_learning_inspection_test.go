@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func matrixCaptureInspectionRegistrations(t *testing.T, state string, configs []registry.ProjectConfig) {

@@ -8,7 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // geminiFrontmatter is the YAML frontmatter gemini's subagent loader reads.

@@ -23,9 +23,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/operationintegrate"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/operationintegrate"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // opIntegratableLanes partitions stage idx's lanes into those the integrator

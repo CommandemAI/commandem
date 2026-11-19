@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/localchat"
 )
 
 // An edit_file call without new_text must be refused as invalid, never run as a

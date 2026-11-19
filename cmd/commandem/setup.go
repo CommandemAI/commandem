@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 	"github.com/spf13/cobra"
 )
 

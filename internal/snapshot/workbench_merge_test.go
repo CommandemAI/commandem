@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // --- small real-git fixture, mirroring internal/workbench's own test helpers ---

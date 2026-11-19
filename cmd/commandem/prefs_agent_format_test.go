@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 	"testing"
 )
 

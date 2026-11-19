@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 )
 
 // Receipts contain authored state/reason codes and exact package-manager argv,

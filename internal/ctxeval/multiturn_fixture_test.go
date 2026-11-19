@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // The live two-turn pilot must measure the shipped directive, not a paraphrase.

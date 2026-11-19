@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/a2a"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/a2a"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // queueTimeline renders run OBSERVABILITY (phase 382, the CLI/SSH twin of the

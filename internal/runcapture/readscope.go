@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // One immutable tuple per Capture. Config, argv, PATH and alternates files

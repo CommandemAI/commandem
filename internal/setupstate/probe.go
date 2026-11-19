@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
 )
 
 const DefaultProbeTimeout = 3 * time.Second

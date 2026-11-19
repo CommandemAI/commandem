@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/vulnscan"
+	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/vulnscan"
 )
 
 // minimalPATH points PATH at real /usr/bin:/bin only (pgrep lives there) so

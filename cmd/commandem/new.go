@@ -19,11 +19,11 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/health"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/registry"
 
-	"github.com/Scarcrux/commandem/internal/scaffold"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/scaffold"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // templateNames is the ordered list of available templates.

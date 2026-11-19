@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 // Follow-ups to the 2026-11-13 re-audit (opt-in ask and block modes).

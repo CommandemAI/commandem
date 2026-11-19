@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 func TestProjectSameStageOutcomeAndSourceConflictsAreOrderIndependent(t *testing.T) {

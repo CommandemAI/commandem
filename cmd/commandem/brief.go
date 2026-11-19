@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/lowpri"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/lowpri"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // briefEdit opens the directives SOURCE (directives.md) in $VISUAL/$EDITOR

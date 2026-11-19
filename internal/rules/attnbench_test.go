@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // reasonBaseline is the measured per-reason precision/recall floor the fixture

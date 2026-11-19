@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // This is a declaration-only projection of the Definition the command already

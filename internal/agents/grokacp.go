@@ -25,8 +25,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/grokbin"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 var grokModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)

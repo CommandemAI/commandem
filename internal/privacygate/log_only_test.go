@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 // Owner decision 2026-11-13: "Log-only everywhere for personal data; refuse

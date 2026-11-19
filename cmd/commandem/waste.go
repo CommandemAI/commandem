@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/tokens"
-	"github.com/Scarcrux/commandem/internal/wasteanalysis"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/wasteanalysis"
 )
 
 // wasteSummary is the always-present aggregate, so a consumer gets the totals

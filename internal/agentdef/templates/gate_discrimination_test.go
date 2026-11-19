@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // TestRemainingTemplateGateControls closes the rest of T1 (Mission 778,

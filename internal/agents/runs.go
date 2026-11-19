@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // ErrTerminalRun is returned by PutRun when it refuses to overwrite a run

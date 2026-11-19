@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 	"testing"
 )
 

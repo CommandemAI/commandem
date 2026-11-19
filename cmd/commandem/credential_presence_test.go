@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
 )
 
 func TestCredentialAddPresenceRefusesWhenHelperSelfCheckFails(t *testing.T) {

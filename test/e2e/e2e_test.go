@@ -32,11 +32,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 var binPath string
@@ -81,7 +81,7 @@ func TestMain(m *testing.M) {
 		binName += ".exe"
 	}
 	binPath = filepath.Join(dir, binName)
-	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/commandem/cmd/commandem")
+	build := exec.Command("go", "build", "-o", binPath, "github.com/CommandemAI/commandem/cmd/commandem")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: build failed:", err)

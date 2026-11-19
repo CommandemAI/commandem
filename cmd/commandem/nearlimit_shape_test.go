@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
 )
 
 // A signal without a not-applicable claim must hash exactly as it did before

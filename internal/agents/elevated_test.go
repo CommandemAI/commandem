@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // ChatDenylist(false) must be the full RiskyToolDenylist (prior behavior, a

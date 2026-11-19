@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/recipe"
 )
 
 // TestTemplateRecipeReceivesTaskInput: 19 of 25 builtin recipes take their

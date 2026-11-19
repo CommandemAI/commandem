@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 func newApprovalEvidence(id, project, session, provider, account, actionClass string, incognito bool) *interactionevents.ApprovalLifecycle {

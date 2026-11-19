@@ -19,9 +19,9 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/tomledit"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/tomledit"
 )
 
 var (

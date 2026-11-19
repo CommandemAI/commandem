@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
 )
 
 func TestPlanningGitHubCLIRejectsPartialProjectEvidenceWithoutLosingMilestones(t *testing.T) {

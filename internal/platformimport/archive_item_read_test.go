@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func archiveItemReadHealthy(t *testing.T, root string, store *ArchiveStore, plan Plan, index int, owner string) ArchiveItemRead {

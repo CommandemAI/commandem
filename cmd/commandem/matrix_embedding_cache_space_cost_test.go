@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 // Optional bounded synthetic observation, not a throughput benchmark or a

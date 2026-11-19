@@ -2,7 +2,7 @@ package operationintegrate
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 	"testing"
 )
 

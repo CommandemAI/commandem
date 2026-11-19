@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func fixtureLines(t *testing.T, root, path string, rows ...any) {

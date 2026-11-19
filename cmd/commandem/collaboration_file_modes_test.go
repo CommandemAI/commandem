@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 func TestCollaborationFileModesCobraCatalogIsAdditiveAndReadOnly(t *testing.T) {

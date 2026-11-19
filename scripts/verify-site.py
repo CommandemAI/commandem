@@ -248,7 +248,7 @@ def main():
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
         "local-first orchestration layer for coding agents",
-        "One command center for", "Chat", "Plan", "Review",
+        "Command 'em. ", "Then check 'em.", "Chat", "Plan", "Review",
         "Works with the agents you already use", "Runs on your Mac",
     ]
     for phrase in required_copy:

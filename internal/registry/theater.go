@@ -28,7 +28,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/workbenchlane"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // ProjectCampaigns returns p's Campaigns, falling back to a fresh

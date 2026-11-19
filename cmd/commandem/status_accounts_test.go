@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 )
 
 func TestAccountsNeedYouBannerLineEmpty(t *testing.T) {

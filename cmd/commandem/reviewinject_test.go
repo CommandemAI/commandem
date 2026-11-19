@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/injectscan"
+	"github.com/CommandemAI/commandem/internal/injectscan"
 )
 
 // The gate must be seen RED and GREEN: a high-severity signal blocks only the

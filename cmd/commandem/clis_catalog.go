@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentspec"
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/agentspec"
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/spf13/pflag"
 )
 

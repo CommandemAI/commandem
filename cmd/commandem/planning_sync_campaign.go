@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/roadmapsource"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Like the Mission seam, this request supplies provider mapping evidence but

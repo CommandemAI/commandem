@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestResolveMemLimit_ProjectOverridesAll(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 type providerApprovalOp struct {

@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
 )
 
 const (

@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func archiveInspectionFixture(t *testing.T) (string, *ArchiveStore, PreviewInput, Plan) {

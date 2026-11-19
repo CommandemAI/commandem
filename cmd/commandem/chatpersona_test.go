@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef/compile"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agentdef/compile"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func TestResolveChatPersonaBuiltinTemplate(t *testing.T) {

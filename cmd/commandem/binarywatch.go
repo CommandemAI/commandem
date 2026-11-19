@@ -28,7 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/binwatch"
+	"github.com/CommandemAI/commandem/internal/binwatch"
 )
 
 // binaryWatchDefaultTick is the cadence a binary-watch goroutine polls

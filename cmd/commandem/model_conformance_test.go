@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/redteam"
+	"github.com/CommandemAI/commandem/internal/redteam"
 )
 
 func TestLocalConformanceRunsApplicableCorpusWithoutExecuting(t *testing.T) {

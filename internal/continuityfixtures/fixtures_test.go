@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/store"
-	tp "github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/store"
+	tp "github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 var fixtureNow = time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)

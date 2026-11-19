@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/childenv"
 )
 
 // overlayEntries are the paths a managed Antigravity home links back to the

@@ -5,19 +5,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/evaluator"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/evaluator"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // resolveEvaluatorLLM is injectable so the Profile/model/effort handoff is

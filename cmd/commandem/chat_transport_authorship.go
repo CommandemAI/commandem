@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 // nonStdioAuthorship filters the chat input of a session whose client is NOT

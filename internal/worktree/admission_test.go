@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/runcapture"
+	"github.com/CommandemAI/commandem/internal/runcapture"
 )
 
 func TestCaptureAdmissionRefusesWithoutSandboxBeforeAnyWork(t *testing.T) {

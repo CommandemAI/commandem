@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/journal"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/journal"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
 

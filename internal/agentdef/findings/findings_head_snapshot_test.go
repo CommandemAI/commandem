@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentdef/findings"
+	"github.com/CommandemAI/commandem/internal/agentdef/findings"
 )
 
 // A and B cannot both support the mixed pair. The shim delegates every blob

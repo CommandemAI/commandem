@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 )
 
 // trusted runs git in the owner's repository: cwd and GIT_DIR are the anchored

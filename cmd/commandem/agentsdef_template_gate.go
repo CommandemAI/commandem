@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"path/filepath"
 
-	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
-	"github.com/Scarcrux/commandem/internal/match"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	agentdeftemplates "github.com/CommandemAI/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

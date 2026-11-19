@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/orchestrate"
-	"github.com/Scarcrux/commandem/internal/steer"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/steer"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 func swarmTestHome(t *testing.T) {

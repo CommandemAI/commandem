@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 // GitSelection is the exact destination tuple reviewed and retained by Git

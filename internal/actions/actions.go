@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentcli"
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/geminibin"
-	"github.com/Scarcrux/commandem/internal/grokbin"
-	"github.com/Scarcrux/commandem/internal/musebin"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/musebin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a

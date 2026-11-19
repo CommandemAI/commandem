@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/watermarkhook"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/watermarkhook"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )

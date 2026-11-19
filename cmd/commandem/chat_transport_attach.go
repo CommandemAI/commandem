@@ -15,7 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 )
 
 // chatTransportAttachOptions is the CLIENT half of unix-v1 (see

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 func identities() (transitionplan.Identity, transitionplan.Identity) {

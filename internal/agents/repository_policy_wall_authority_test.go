@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // A floor exception is not an exception to an explicit repository restriction.

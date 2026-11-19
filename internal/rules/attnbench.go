@@ -15,8 +15,8 @@ package rules
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // Reason is the attention reason a project fires -- the SAME set the Urgency

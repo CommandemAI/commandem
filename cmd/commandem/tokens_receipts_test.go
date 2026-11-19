@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Receipts with no tokens or cost are unknown, never zero; a run with no

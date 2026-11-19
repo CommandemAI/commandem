@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/swarm"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // RepositoryBinding selects ONE exact local project/common directory. These

@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // TestWebStatusServesPersistedSnapshotInstantlyOnColdCache: with a snapshot

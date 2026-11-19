@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chatlanes"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestFleetFrozenLaneSourceStatusSurvivesIncompleteCoverage(t *testing.T) {

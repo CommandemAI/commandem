@@ -12,10 +12,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agentattribution"
-	"github.com/Scarcrux/commandem/internal/agentcli"
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentattribution"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

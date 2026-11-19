@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/announce"
 )
 
 const (

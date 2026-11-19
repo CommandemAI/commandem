@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 type nearLimitReaderFunc func(context.Context, roleRow, time.Time, time.Duration) limitpolicy.UsageSignal

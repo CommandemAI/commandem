@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/clinstall"
+	"github.com/CommandemAI/commandem/internal/clinstall"
 	"github.com/spf13/cobra"
 )
 

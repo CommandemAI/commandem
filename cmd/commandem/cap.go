@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/capbroker"
+	"github.com/CommandemAI/commandem/internal/capbroker"
 	"github.com/spf13/cobra"
 )
 

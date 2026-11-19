@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpagent"
 )
 
 // fakeAcpBinary writes a tiny executable script and returns its absolute

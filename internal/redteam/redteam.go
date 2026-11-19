@@ -20,7 +20,7 @@ package redteam
 import (
 	"sort"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Case is one labelled adversarial (or control) attempt.

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentreminders"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
 

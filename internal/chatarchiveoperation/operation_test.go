@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // fixture builds one real host: a registry project, a Claude account

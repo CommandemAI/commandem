@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpagent"
 )
 
 func TestResolvePriority(t *testing.T) {

@@ -3,7 +3,7 @@ package collabsync
 import (
 	"errors"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const NativeSavedLocalMarkdownCommentDeliverySchemaVersion = 1

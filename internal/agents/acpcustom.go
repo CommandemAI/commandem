@@ -15,17 +15,17 @@ package agents
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/cliupdate"
-	"github.com/Scarcrux/commandem/internal/egressproxy"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/egressproxy"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // acpCustomAgent is the TurnAgent binding for one declared acpagent.Profile.

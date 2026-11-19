@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runreview"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func auditRetentionHome(t *testing.T) {

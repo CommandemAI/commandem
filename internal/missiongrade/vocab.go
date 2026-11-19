@@ -1,6 +1,6 @@
 package missiongrade
 
-import "github.com/Scarcrux/commandem/internal/verifier"
+import "github.com/CommandemAI/commandem/internal/verifier"
 
 // The All* lists are the wire vocabulary (contract/vocab.json blocks
 // mission_stages, stage_reasons, stage_drifts, done_bases, done_confirmations,

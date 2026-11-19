@@ -1,8 +1,8 @@
 package activity
 
 import (
-	"github.com/Scarcrux/commandem/internal/instructions"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/instructions"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // instructionChangeEvents turns recorded instruction-file changes into Log

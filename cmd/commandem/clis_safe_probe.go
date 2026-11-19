@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
 const (

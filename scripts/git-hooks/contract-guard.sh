@@ -97,7 +97,7 @@ depset="$(mktemp "${TMPDIR:-/tmp}/commandem-contract-deps.XXXXXX")" || run_check
 trap 'rm -f "$depset"' EXIT
 
 go list -p "$go_jobs" -deps ./internal/contract/gen 2>/dev/null \
-    | grep '^github.com/Scarcrux/commandem/' > "$depset"
+    | grep '^github.com/CommandemAI/commandem/' > "$depset"
 [ -s "$depset" ] || run_checks "could not resolve the contract generator's dependency graph"
 sort -u -o "$depset" "$depset"
 

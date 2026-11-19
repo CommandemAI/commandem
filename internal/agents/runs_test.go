@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/runreview"
 )
 
 // TestPutRunRefusesTerminalResurrection is the kill/runner race: one

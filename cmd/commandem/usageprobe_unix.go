@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // refreshClaudeUsageForAccount is the legacy PTY fallback for one exact

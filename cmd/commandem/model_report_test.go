@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 func TestRenderLocalModelReportKeepsUnknownsHonest(t *testing.T) {

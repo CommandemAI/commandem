@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 // GuardEvidence is an observation of two exact committed trees. Valid does not

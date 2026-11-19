@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
 )
 
 func TestPlanningGitHubDiscoveryAccountSelectionThroughRealBinary(t *testing.T) {

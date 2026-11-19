@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/reseed"
 )
 
 type automaticPendingReceipt struct {

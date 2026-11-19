@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
 )
 
 type cliFixtureStep struct {

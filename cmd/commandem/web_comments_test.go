@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestWebLocalCommentsReadProjectionIsBoundedAndOmitsRevisionBodies(t *testing.T) {

@@ -12,17 +12,17 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/a2a"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/continuationrelay"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/ownereye"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
-	"github.com/Scarcrux/commandem/internal/providerparity"
-	"github.com/Scarcrux/commandem/internal/providertrace"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/a2a"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/continuationrelay"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/providertrace"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 type replaySource struct {

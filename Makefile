@@ -829,7 +829,7 @@ android-test: generate-contract-kotlin
 #
 # DEV-TIME ONLY, never a `go install` dependency: every target below runs
 # `npx` against the CHECKED-IN contract/schema/*.json files, never against
-# a live server, and `go install github.com/Scarcrux/commandem/cmd/commandem@latest`
+# a live server, and `go install github.com/CommandemAI/commandem/cmd/commandem@latest`
 # never touches npx/node (verify with `go list -deps ./cmd/commandem` --
 # internal/contract/gen, the Go schema generator, is its own `package main`
 # invoked by `go generate`/`contract-schema` below and is likewise never

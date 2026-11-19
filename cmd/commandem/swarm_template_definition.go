@@ -7,9 +7,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/swarmtemplate"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/swarmtemplate"
 )
 
 // Preview-only wiring for per-worker Agent Builder definitions

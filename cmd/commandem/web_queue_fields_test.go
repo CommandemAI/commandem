@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // TestRunToWebJSONCarriesAgentMissionAndEnqueueTime pins the three additive

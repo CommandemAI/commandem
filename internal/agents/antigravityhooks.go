@@ -18,13 +18,13 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // antigravityHookKey is the one key Commandem owns in hooks.json. Specific

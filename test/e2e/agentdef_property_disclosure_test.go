@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 func propertyDisclosureProject(t *testing.T) (*cli, string) {

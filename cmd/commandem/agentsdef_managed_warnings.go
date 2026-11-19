@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 func printManagedExportWarnings(def agentdef.Definition) {

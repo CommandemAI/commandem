@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/continuation"
 )
 
 const AutoResumeSchemaVersion = 2

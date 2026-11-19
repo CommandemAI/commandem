@@ -1,9 +1,9 @@
 package contract
 
 import (
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/mcpelicitation"
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/mcpelicitation"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 // ChatEvent mirrors internal/agents.ChatEvent (chat.go): one

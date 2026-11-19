@@ -3,9 +3,9 @@ package debrief
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func passedGate(claims ...gatecontract.ClaimResult) *gatecontract.GateResult {

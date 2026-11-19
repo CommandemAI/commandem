@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/managedagents"
 )
 
 // testManagedClient builds a managedagents.Client pointed at srv with a

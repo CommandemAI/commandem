@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // latestTwoSuccessful returns the two most recent SUCCESSFUL receipts from

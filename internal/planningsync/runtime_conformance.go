@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // RuntimeConformanceAdapter is the provider test boundary. A provider fixture

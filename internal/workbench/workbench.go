@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/workbenchlane"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // BranchPrefix namespaces agent branches so `git branch --list agent/*`

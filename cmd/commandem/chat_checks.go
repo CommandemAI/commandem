@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/missiongrade"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/missiongrade"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/ownereye"
 )
 
 // This exercises the actual notification gatherer, not the full doctor CLI.

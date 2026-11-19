@@ -6,19 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/worktree"
 	"io"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/mcpelicitation"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/mcpelicitation"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // CodexApprovalEnabled requires a watching client. Plan retains its

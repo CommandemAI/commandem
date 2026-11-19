@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
 )
 
 type githubDiscoveryResponse struct {

@@ -446,5 +446,41 @@ class RetiredRealDataShotsTests(unittest.TestCase):
         self.assertTrue(release_public.allowed("gallery/shots/44-replay-current.png", rules))
 
 
+class ModulePathTests(unittest.TestCase):
+    """The Go module moved to CommandemAI (Mission m-6346af26). The old private
+    path must not appear in anything the public export would ship."""
+
+    OLD = b"Scarcrux/commandem"
+    # Deliberately kept: data about the old repository, not the module path.
+    EXEMPT = {
+        "internal/ghurl/ghurl_test.go": "parser fixtures: URL shapes of any GitHub remote",
+        "cmd/commandem/webhook_test.go": "parser fixtures: URL shapes of any GitHub remote",
+        "contract/fixtures/inbox/oversized_string.json": "frozen contract fixture URL",
+        "contract/fixtures/inbox/zero_time.json": "frozen contract fixture URL",
+        "menubar/Sources/CommandemMenuBar/Snapshot.swift": "snapshot sample commit URL",
+        "scripts/test_site_content.py": "asserts the old path is absent from site HTML",
+        "scripts/test_release_public.py": "this guard names the old path",
+        ".commandem/gates/fixtures/t1-spelling-base.tar": "hash-pinned binary gate fixture",
+        ".commandem/gates/fixtures/t1-spelling-fixed.tar": "hash-pinned binary gate fixture",
+    }
+
+    def test_old_module_path_absent_from_exported_files(self):
+        import sys
+        sys.path.append(str(ROOT / "scripts"))
+        import release_public
+        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                                 capture_output=True, check=True).stdout.split(b"\0")
+        hits = []
+        for raw in filter(None, tracked):
+            name = raw.decode()
+            if name in self.EXEMPT or not release_public.allowed(name, rules):
+                continue
+            path = ROOT / name
+            if path.is_file() and not path.is_symlink() and self.OLD in path.read_bytes():
+                hits.append(name)
+        self.assertFalse(hits, "old module path in %d exported files, first: %s" % (len(hits), hits[:5]))
+
+
 if __name__ == "__main__":
     unittest.main()

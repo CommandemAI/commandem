@@ -3,8 +3,8 @@ package projectdashboard
 import (
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"os"
 	"os/exec"
 	"path/filepath"

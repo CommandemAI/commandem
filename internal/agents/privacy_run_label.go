@@ -4,8 +4,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 // An unattended run has no chat to show a label in. When the gate admits a

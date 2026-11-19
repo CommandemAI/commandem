@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
 )
 
 func transitionSimilarityRecordedFixture() *contextmanifest.MatrixSimilarityObservation {

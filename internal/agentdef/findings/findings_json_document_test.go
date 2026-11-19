@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef/findings"
+	"github.com/CommandemAI/commandem/internal/agentdef/findings"
 )
 
 // Exercise the exported boundary, not a copied JSON decoder. A successful

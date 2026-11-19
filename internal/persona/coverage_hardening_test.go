@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // Active-preset recognition is a security disclosure: every changed directive

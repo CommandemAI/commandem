@@ -242,7 +242,7 @@ No old runtime, omission or false-acceptance control was replayed.
 The preserved first site attempt refused an inherited external registry override;
 the successful remaining chain removed both override variables only in its
 subprocess environment. The product builder and global environment are unchanged.
-Successful package terminals: `ok  	github.com/Scarcrux/commandem/cmd/commandem	46.664s`; `ok  	github.com/Scarcrux/commandem/test/e2e	92.652s`.
+Successful package terminals: `ok  	github.com/CommandemAI/commandem/cmd/commandem	46.664s`; `ok  	github.com/CommandemAI/commandem/test/e2e	92.652s`.
 The site aggregate also ran deterministic site-control and reference-search
 JavaScript checks. All frozen authored/source/test output bytes stayed exact
 through both local chains.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 )
 
 // This is Go projection-to-declaration parity, not Swift producer parity or a

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/vulnscan"
+	"github.com/CommandemAI/commandem/internal/vulnscan"
 )
 
 func TestAuditEmptyScannerOutputDoesNotResolveKnownVulnerabilities(t *testing.T) {

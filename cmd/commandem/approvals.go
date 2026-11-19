@@ -14,7 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 // cmdApprovals lists pending tool approvals across every live chat

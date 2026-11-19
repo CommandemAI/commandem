@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func debriefNow() time.Time { return time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC) }

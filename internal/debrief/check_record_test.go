@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func gateOf(t *testing.T, mut func(*agents.Receipt), run func(*agents.AgentRun)) Gate {

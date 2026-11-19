@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/mcp"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/mcp"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestMCPParseRequest verifies that JSON-RPC 2.0 requests parse

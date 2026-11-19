@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
 	"testing"
 )
 

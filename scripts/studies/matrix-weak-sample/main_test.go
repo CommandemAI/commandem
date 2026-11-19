@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/extract"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/report"
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/extract"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/report"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 func inputFixture(t *testing.T) frozenInput {

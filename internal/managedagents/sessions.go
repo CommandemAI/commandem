@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // Session status values (session-operations.md "Session statuses").

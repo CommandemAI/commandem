@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdIcon sets a project's avatar emoji: `commandem icon <project> <emoji>`

@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runcapture"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/runcapture"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // RunBranchLeaf ends every throwaway run branch: polaris/<name>/work. The run

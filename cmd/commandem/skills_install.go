@@ -25,10 +25,10 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/Scarcrux/commandem/internal/recipehub"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/skill"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/skill"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func cmdSkillsInstall(cmd *cobra.Command, args []string) int {

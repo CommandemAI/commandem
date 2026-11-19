@@ -25,7 +25,7 @@ package rules
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // SmartMatch reports whether p satisfies the filter expression.

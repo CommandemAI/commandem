@@ -22,7 +22,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/sysmon"
+	"github.com/CommandemAI/commandem/internal/sysmon"
 )
 
 func cmdPressure(cmd *cobra.Command, _ []string) int {

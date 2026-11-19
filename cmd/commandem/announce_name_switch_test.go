@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/announce"
 )
 
 const (

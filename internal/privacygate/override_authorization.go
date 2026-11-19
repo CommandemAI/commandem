@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const OverrideClientV1 = "chat-v1"

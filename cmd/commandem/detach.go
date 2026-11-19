@@ -16,7 +16,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 

@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/agentspec"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agentspec"
 )
 
 // acpModelCatalog is what an ACP agent's own session/new reply lists. It

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ghurl"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/ghurl"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 type projectGit struct {

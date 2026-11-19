@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"os"
 	"strings"
 	"testing"

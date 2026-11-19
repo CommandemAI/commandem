@@ -4,9 +4,9 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // maxSwarmWorkerLen bounds a node-supplied worker label (local ids are "w<N>").

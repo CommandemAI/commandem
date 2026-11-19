@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/runreview"
 )
 
 // Stalled-session tiers. These MIRROR rules.Urgency (stalled 90, idle after

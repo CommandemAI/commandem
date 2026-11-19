@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 const backlogFixtureStderrCanary = "RPC_BACKLOG_PRIVATE_STDERR_CANARY_NOT_FOR_OPERATOR"

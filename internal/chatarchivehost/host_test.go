@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/chatarchiveauthority"
-	"github.com/Scarcrux/commandem/internal/chatarchivepolicy"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/chatarchiveauthority"
+	"github.com/CommandemAI/commandem/internal/chatarchivepolicy"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 type fixture struct {

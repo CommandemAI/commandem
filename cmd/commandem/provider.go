@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/provider"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/spf13/cobra"
 )
 

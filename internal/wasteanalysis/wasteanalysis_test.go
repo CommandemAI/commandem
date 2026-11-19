@@ -3,7 +3,7 @@ package wasteanalysis
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // row is a test helper building a session Row with a cost priced at its actual

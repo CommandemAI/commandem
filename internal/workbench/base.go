@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/Scarcrux/commandem/internal/workbenchlane"
+import "github.com/CommandemAI/commandem/internal/workbenchlane"
 
 // This file re-exports internal/workbenchlane's pure lane-detection
 // primitive under the workbench package's existing names, so every

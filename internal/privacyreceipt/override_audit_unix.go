@@ -6,7 +6,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 func defaultOverrideAuditOps() overrideAuditOps {

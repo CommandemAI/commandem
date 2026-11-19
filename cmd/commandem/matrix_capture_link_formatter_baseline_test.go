@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
 )
 
 // The old formatter and real old inspector are exercised together. All capture

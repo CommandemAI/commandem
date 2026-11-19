@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/lastaction"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/lastaction"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // mergeLastAction stamps each project's "last performed action" (LastAction +

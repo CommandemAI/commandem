@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 // handleInbox projects the canonical CLI/MCP review queue to paired clients.

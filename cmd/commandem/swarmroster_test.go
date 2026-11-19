@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/orchestrate"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 func TestSwarmLaunchNextPullsAddedPendingWorker(t *testing.T) {

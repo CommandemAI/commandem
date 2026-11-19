@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentattribution"
+	"github.com/CommandemAI/commandem/internal/agentattribution"
 )
 
 type attributionCLIFixture struct {
