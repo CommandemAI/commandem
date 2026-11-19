@@ -202,6 +202,8 @@ class PackageAppTests(unittest.TestCase):
                 git(Path(folder), "clone", "-q", *extra, f"file://{origin}", str(clone))
                 (clone / "scripts").mkdir()
                 (clone / "scripts/package-app.sh").write_text(SCRIPT.read_text())
+                (clone / "scripts/release-version.sh").write_text((ROOT / "scripts/release-version.sh").read_text())
+                (clone / "scripts/release-version.sh").chmod(0o755)
                 (clone / "scripts/check_no_codeedit_languages.py").write_text(
                     (ROOT / "scripts/check_no_codeedit_languages.py").read_text())
                 p = self.run_script("--dry-run", script=clone / "scripts/package-app.sh",
