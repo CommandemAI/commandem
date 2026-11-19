@@ -1,0 +1,183 @@
+import SwiftUI
+
+// The Squadrons section of the Bridge document (docs/design-squadron-view.md
+// sections 3.1 to 3.4). It adds attributed runs to the same one document; no
+// view per row. Every derived fact (staleness, overlap, grade, wait position)
+// comes from Go through SquadronJSON; this file only words and lays it out.
+//
+// Caps: task text 120 characters, reasons 200, 64 members per squadron (the
+// write bound), the whole-document byte budget in BridgeDoc.build.
+extension BridgeDoc {
+    static let squadronMemberCap = 64
+
+    // MARK: wording (pure, tested)
+
+    /// The status words for a member, through the vocab enums and never literals.
+    /// Staleness overrides: a stale lane keeps its last reported status in the
+    /// data, but the row must not read as plain "running".
+    static func memberStatusWord(_ m: SquadronMemberJSON) -> String {
+        switch m.stalenessVocab {
+        case .stale?: return "STALE"
+        case .dead?: return "stopped (process ended)"
+        default: break
+        }
+        switch m.statusVocab {
+        case .running: return "running"
+        case .waitingBuildSlot:
+            if let p = m.wait_position, let of = m.wait_of, p > 0, of > 0 { return "waiting slot \(p) of \(of)" }
+            return "waiting build slot"
+        case .waitingOwner: return "waiting on you"
+        case .blocked: return "blocked"
+        case .done: return "done"
+        case .stopped: return "stopped"
+        }
+    }
+
+    /// "9 members: 5 running, 2 waiting build slot, 1 blocked, 1 stale".
+    static func squadronCountsLine(_ sq: BridgeSquadron) -> String {
+        let s = sq.summary
+        let total = max(s.members, sq.members.count)
+        var parts: [String] = []
+        func add(_ n: Int, _ word: String) { if n > 0 { parts.append("\(n) \(word)") } }
+        add(s.running, "running")
+        add(s.waiting_build_slot, "waiting build slot")
+        add(s.waiting_owner, "waiting on you")
+        add(s.blocked, "blocked")
+        add(s.stale, "stale")
+        add(s.dead + s.stopped, "stopped")
+        let head = "\(total) \(total == 1 ? "member" : "members")"
+        return parts.isEmpty ? head : head + ": " + parts.joined(separator: ", ")
+    }
+
+    /// "3 claimed done, 1 verified": done members graded through the trust vocab.
+    static func squadronGradeLine(_ sq: BridgeSquadron) -> String? {
+        let done = sq.members.filter { $0.member.statusVocab == .done }
+        guard !done.isEmpty else { return nil }
+        let verified = done.filter { MissionTrustStateVocab.from($0.member.grade?.state) == .verified }.count
+        let claimed = done.count - verified
+        var parts: [String] = []
+        if claimed > 0 { parts.append("\(claimed) claimed done") }
+        if verified > 0 { parts.append("\(verified) verified") }
+        return parts.joined(separator: ", ")
+    }
+
+    static func overlapLine(_ o: SquadronOverlapJSON) -> String {
+        let who = o.members.joined(separator: " and ")
+        var what: [String] = []
+        if let paths = o.paths, !paths.isEmpty { what.append("both touch " + clip(paths.prefix(4).joined(separator: ", "), 120)) }
+        if let reserved = o.reserved, !reserved.isEmpty { what.append("reserved files " + clip(reserved.prefix(3).joined(separator: ", "), 100)) }
+        if let claims = o.claims, !claims.isEmpty { what.append("both claim " + claims.prefix(3).map { "\"\($0)\"" }.joined(separator: ", ")) }
+        return "! OVERLAP  \(who): " + what.joined(separator: "; ")
+    }
+
+    // MARK: attributed text
+
+    private static func piece(_ text: String, _ font: Font, _ color: Color? = nil) -> AttributedString {
+        var a = AttributedString(text)
+        a.font = font
+        if let color { a.foregroundColor = color }
+        return a
+    }
+
+    private static func link(_ action: BridgeAction) -> AttributedString {
+        var run = AttributedString(action.label)
+        run.link = url(for: action)
+        run.font = .caption
+        run.foregroundColor = action.verb == .stopMember || action.verb == .stopSquadron ? StatusPalette.bad : .accentColor
+        return run
+    }
+
+    static func squadronText(_ sq: BridgeSquadron, now: Date, columns: Int, expanded: Bool) -> AttributedString {
+        let taskLimit = min(taskCap, max(40, columns * 2))
+        var out = AttributedString()
+        // Header: the whole line toggles expansion.
+        var head = AttributedString((expanded ? "v " : "> ") + clip(sq.title, 80))
+        head.font = .subheadline
+        head.link = squadronURL(sq.id)
+        out += head
+        var facts: [String] = [sq.project]
+        facts.append(sq.missionRef.flatMap { $0.isEmpty ? nil : $0 } ?? "(no Mission)")
+        if let c = sq.coordinator, !c.isEmpty { facts.append("coordinator: " + clip(c, 40)) }
+        if let at = sq.createdAt, !at.isEmpty {
+            let age = monitorAgo(at, now: now)
+            if age != "?" { facts.append("started " + age) }
+        }
+        out += piece("   " + facts.joined(separator: "  ") + "\n", .caption, .secondary)
+        if let silent = sq.coordinatorSilent, !silent.isEmpty {
+            out += piece("  " + clip(silent, 100) + "\n", .caption, StatusPalette.warn)
+        }
+        var counts = "  " + squadronCountsLine(sq)
+        if let g = squadronGradeLine(sq) { counts += "   " + g }
+        out += piece(counts + "\n", .caption, .secondary)
+        if !sq.overlaps.isEmpty {
+            let n = sq.overlaps.count
+            out += piece("  ! \(n) overlap\(n == 1 ? "" : "s")\n", .caption, StatusPalette.warn)
+        }
+        guard expanded else {
+            if let stop = sq.stopAll {
+                out += AttributedString("  ") + link(stop) + AttributedString("\n")
+            }
+            out += AttributedString("\n")
+            return out
+        }
+
+        var sawInProcess = false
+        for entry in sq.members.prefix(squadronMemberCap) {
+            let m = entry.member
+            let who = [m.agent, m.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "/")
+            let star = m.in_process == true ? "*" : ""
+            if m.in_process == true { sawInProcess = true }
+            let word = memberStatusWord(m)
+            let task = m.task.flatMap { $0.isEmpty ? nil : $0 } ?? entry.run?.task ?? "no task reported"
+            let tone: Color = {
+                switch m.stalenessVocab {
+                case .stale?: return StatusPalette.warn
+                case .dead?: return StatusPalette.bad
+                default: break
+                }
+                switch m.statusVocab {
+                case .blocked, .waitingOwner: return StatusPalette.warn
+                case .stopped: return StatusPalette.bad
+                default: return .primary
+                }
+            }()
+            let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who.isEmpty ? "agent unknown" : who)\(star)  \(word)  \(clip(task, taskLimit))\n"
+            out += piece(line1, .system(.caption, design: .monospaced), tone)
+            var notes: [String] = []
+            if let why = m.why, !why.isEmpty { notes.append(clip(why, 120)) }
+            if m.statusVocab == .blocked, let r = m.blocked_reason, !r.isEmpty { notes.append("blocked: " + clip(r, detailCap)) }
+            if let c = m.last_commit, !c.sha.isEmpty {
+                var s = "last commit " + String(c.sha.prefix(7))
+                if let at = c.at, !at.isEmpty, monitorAgo(at, now: now) != "?" { s += " " + monitorAgo(at, now: now) }
+                notes.append(s)
+            } else if m.statusVocab == .done || m.stalenessVocab == .dead {
+                notes.append("no commit seen")
+            }
+            if let g = m.grade, !g.label.isEmpty {
+                var s = "grade: " + clip(g.label, 120)
+                if let ff = m.fail_first, ff != "none" { s += " · fail-first: " + (ff == "seen" ? "seen" : "claimed, not seen") }
+                notes.append(s)
+            }
+            if let run = entry.run { notes.append("run \(run.phase)" + ((run.live ?? "").isEmpty ? "" : ": " + clip(run.live ?? "", 80))) }
+            if !notes.isEmpty { out += piece("    " + notes.joined(separator: " · ") + "\n", .caption, .secondary) }
+            var line = AttributedString("    ")
+            for (i, a) in entry.actions.enumerated() {
+                if i > 0 { line += AttributedString("  ") }
+                line += link(a)
+            }
+            out += line + AttributedString("\n")
+        }
+        if sq.members.count > squadronMemberCap {
+            out += piece("  \(sq.members.count - squadronMemberCap) more members not shown here.\n", .caption, .secondary)
+        }
+        for o in sq.overlaps {
+            out += piece("  " + overlapLine(o) + "\n", .caption, StatusPalette.warn)
+        }
+        if sawInProcess {
+            out += piece("  * runs inside the coordinator's process; usage is not split per member\n", .caption2, .secondary)
+        }
+        if let stop = sq.stopAll { out += AttributedString("  ") + link(stop) + AttributedString("\n") }
+        out += AttributedString("\n")
+        return out
+    }
+}

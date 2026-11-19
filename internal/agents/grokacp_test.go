@@ -124,12 +124,20 @@ func TestGrokACPFixture(t *testing.T) {
 				continue
 			}
 			if strings.HasPrefix(scenario, "permission-") {
+				call := map[string]any{"toolCallId": "synthetic-tool-1", "title": "owned synthetic edit", "kind": "edit", "locations": []any{map[string]string{"path": filepath.Join(root, "project", "effect.txt")}}}
+				if strings.HasPrefix(scenario, "permission-full-") {
+					command := "git status"
+					if scenario == "permission-full-floor" {
+						command = "claude -p fixture"
+					}
+					call = map[string]any{"toolCallId": "synthetic-tool-1", "title": command, "kind": "execute"}
+				}
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "synthetic-permission-1", "method": "session/request_permission", "params": map[string]any{"sessionId": func() string {
 					if scenario == "permission-foreign" {
 						return "foreign"
 					}
 					return "grok-synthetic-owned"
-				}(), "toolCall": map[string]any{"toolCallId": "synthetic-tool-1", "title": "owned synthetic edit", "kind": "edit", "locations": []any{map[string]string{"path": filepath.Join(root, "project", "effect.txt")}}}, "options": []any{map[string]string{"optionId": "allow", "kind": "allow_once"}, map[string]string{"optionId": "deny", "kind": "reject_once"}}}})
+				}(), "toolCall": call, "options": []any{map[string]string{"optionId": "allow", "kind": "allow_once"}, map[string]string{"optionId": "deny", "kind": "reject_once"}}}})
 			} else if scenario != "hold" {
 				send(m.ID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 7, "outputTokens": 2}})
 			}
@@ -153,7 +161,7 @@ func TestGrokACPFixture(t *testing.T) {
 			}
 			_ = json.Unmarshal(m.Result, &r)
 			record(map[string]string{"event": "permission-consumed", "option": r.Outcome.OptionID, "outcome": r.Outcome.Outcome})
-			if r.Outcome.OptionID == "allow" {
+			if r.Outcome.OptionID == "allow" && !strings.HasPrefix(scenario, "permission-full-") {
 				_ = os.WriteFile(filepath.Join(root, "project", "effect.txt"), []byte("synthetic\n"), 0600)
 			}
 			send(promptID, map[string]string{"stopReason": "end_turn"})
@@ -176,7 +184,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		}
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
-	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +205,17 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	decisions := make(chan decisionLine, 1)
 	var events []ChatEvent
 	opts := ChatOpts{Project: "grok-qualification", AgentHome: filepath.Join(root, "grok-home"), WorkingDir: filepath.Join(root, "project"), InteractiveApproval: true, approvalDecisions: decisions}
+	if strings.HasPrefix(scenario, "permission-full-") {
+		opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
+		switch scenario {
+		case "permission-full-deny", "permission-full-ask":
+			rule := strings.TrimPrefix(scenario, "permission-full-")
+			manifest := "[policy]\n" + rule + " = [\"git status\"]\n"
+			if err := os.WriteFile(filepath.Join(opts.WorkingDir, "commandem.toml"), []byte(manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if scenario == "multi-turn" || scenario == "resume" {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
 		if scenario == "resume" {
@@ -229,7 +248,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl"))
 	if readErr != nil {
-		t.Fatal(readErr)
+		t.Fatalf("peer did not leave a receipt: %v (turn: %v)", readErr, err)
 	}
 	var records []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
@@ -480,7 +499,7 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 		{"autonomy", func(o *ChatOpts) { o.Autonomy = AutonomyFull }, ""},
 		{"elevated", func(o *ChatOpts) { o.AllowElevated = true }, ""},
 		{"override", func(o *ChatOpts) { o.AllowOverride = true }, ""},
-		{"model", func(o *ChatOpts) { o.Model = "grok-synthetic" }, ""},
+		{"model", func(o *ChatOpts) { o.Model = "--always-approve" }, ""},
 		{"effort", func(o *ChatOpts) { o.Effort = "high" }, ""},
 		{"steer", func(o *ChatOpts) { o.codexSteers = make(chan codexSteerRequest) }, ""},
 		{"unattended", func(o *ChatOpts) { o.Unattended = true }, ""},
@@ -505,4 +524,49 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 			t.Fatal("unattended env admitted")
 		}
 	})
+}
+
+func TestGrokACPFullWatchedPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		option string
+		cards  int
+		floor  bool
+	}{
+		{"ordinary", "allow", 0, false},
+		{"deny", "deny", 0, false},
+		{"ask", "deny", 1, false},
+		{"floor", "deny", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err, records, events, _ := grokQualificationRun(t, "permission-full-"+tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			choices := 0
+			for _, r := range records {
+				if r["event"] == "started" && r["args"] != "--sandbox workspace agent --no-leader stdio" {
+					t.Fatalf("unexpected peer args: %v", r)
+				}
+				if r["event"] == "permission-consumed" {
+					choices++
+					if r["option"] != tc.option {
+						t.Fatalf("choice = %v, want %s", r["option"], tc.option)
+					}
+				}
+			}
+			cards := 0
+			for _, ev := range events {
+				if ev.Event == "confirm" {
+					cards++
+					if ev.Floor != tc.floor {
+						t.Fatalf("floor = %v, want %v", ev.Floor, tc.floor)
+					}
+				}
+			}
+			if choices != 1 || cards != tc.cards {
+				t.Fatalf("peer choices = %d, cards = %d, want 1 and %d", choices, cards, tc.cards)
+			}
+		})
+	}
 }
