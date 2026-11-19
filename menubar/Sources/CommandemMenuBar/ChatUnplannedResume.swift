@@ -134,9 +134,16 @@ enum UnplannedResumePolicy {
     /// the owner from one that was running.
     func syncApprovalTurnGuard() {
         guard let key = unsentStorageKey else { return }
-        if pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil {
+        let open = pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil
+        if open {
+            approvalGuardWasOpen = true
             ChatTurnGuardPrefs.set(.approval, for: key)
-        } else {
+        } else if approvalGuardWasOpen {
+            // Only a card that was open IN THIS PROCESS and closed clears the mark. Trigger (your-day F3, 2026-11-19,
+            // TURN-GUARD log): a fresh controller after a restart assigns nil to these properties while it starts,
+            // which wiped the previous run's mark before the unplanned-resume decision read it, so an
+            // approval-pending turn was auto-continued.
+            approvalGuardWasOpen = false
             ChatTurnGuardPrefs.clear(for: key, only: .approval)
         }
     }
@@ -174,6 +181,8 @@ enum UnplannedResumePolicy {
         let outcome = UnplannedResumePolicy.decide(
             agent: agent, session: session, state: state, mark: ChatTurnGuardPrefs.mark(for: key),
             facts: relaunchResumeFacts(interrupted: true, enabled: enabled))
+        // The mark was this launch's to read; consumed, so it cannot veto an unrelated later restart.
+        ChatTurnGuardPrefs.clear(for: key, only: .approval)
         ChatTrace.note("UNPLANNED-RESUME \(traceProject) agent=\(agent) state=\(state) outcome=\(outcome)")
         guard case .policy(.autoSend) = outcome, let session, !busy, canAcceptNamedAnnounce,
               sessionID == nil || sessionID == session,
