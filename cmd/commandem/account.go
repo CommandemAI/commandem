@@ -77,7 +77,7 @@ func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 
 func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON bool) int {
 	if !agentaccount.Supports(agent) {
-		fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini, antigravity; grok state-profile metadata only)\n", agent)
+		fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini, antigravity; grok too)\n", agent)
 		return 2
 	}
 	sub := "list"
@@ -89,12 +89,12 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 	if strings.EqualFold(strings.TrimSpace(agent), "grok") {
 		agent = "grok"
 		switch sub {
-		case "status", "login", "logout", "privacy":
-			fmt.Fprintln(os.Stderr, "commandem: Grok native account operations are qualification-pending; only state-profile list, add and remove are available")
+		case "logout", "privacy":
+			fmt.Fprintln(os.Stderr, "commandem: Grok logout and privacy posture are not qualified; use list, add, remove, status or login")
 			return 2
-		case "list", "add", "remove":
+		case "list", "add", "remove", "status", "login":
 		default:
-			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent grok [list|add|remove] [name]")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent grok [list|add|remove|status|login] [name]")
 			return 2
 		}
 	}
@@ -184,7 +184,7 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			return emitJSON(map[string]any{"agent": agent, "name": p.Name, "managed": true})
 		}
 		if agent == "grok" {
-			fmt.Printf("commandem: prepared Grok state profile %q; native use is qualification-pending.\n", p.Name)
+			fmt.Printf("commandem: created Grok account %q (its own GROK_HOME); sign in with `commandem account --agent grok login %s`. Sign-in is not verified by Commandem: Grok has no status command.\n", p.Name, p.Name)
 			return 0
 		}
 		if agent == "antigravity" {
