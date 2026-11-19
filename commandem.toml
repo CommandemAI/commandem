@@ -28972,4 +28972,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Capstone-final app-loop demo task. Gate: scripts/capstone/check_demo_emdash.sh (fails on base, 9 lines). Launched from the app queue or chat, not op. Cap USD 2, 15 turns."
   issue = 0
+
+[[mission]]
+  id = "m-65f0dd9c"
+  title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
+    at = "2026-11-19T04:06:23Z"
 # <<< commandem roadmap <<<
