@@ -526,8 +526,11 @@ func runMuseScenario(e scenarioEnv) {
 	case "message-without-delta":
 		say("whole message", false)
 		finish("completed", "")
-	case "full-ordinary", "full-deny", "full-ask", "full-floor":
+	case "full-ordinary", "full-quoted-grep", "full-deny", "full-ask", "full-floor":
 		command := "git status"
+		if e.name == "full-quoted-grep" {
+			command = `grep "a|b" notes.txt`
+		}
 		if e.name == "full-floor" {
 			command = "claude -p fixture"
 		}

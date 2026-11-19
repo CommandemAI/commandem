@@ -626,6 +626,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	// A run with its own cap (enqueue --max-budget-usd) charges every turn
 	// below -- plan, execute, ESCALATE, resumes -- to one persisted ledger.
 	ctx = withRunBudget(ctx, run)
+	ctx = withProjectChildCredentials(ctx, cfg, true, logf)
 
 	binding := runnerRole(*cfg, run, autoExec)
 	binding = executionRole(binding)

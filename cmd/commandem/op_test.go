@@ -365,7 +365,7 @@ func TestOpPlanTheaterScopesCandidates(t *testing.T) {
 
 // TestOpPlanTheaterExcludesWorkbenchLane is the pre-demo audit fix
 // (2026-10-29): `op plan --theater web-presence` counted an
-// agent-workbench lane (e.g. "tester-project-codex-card-baselines") as a
+// agent-workbench lane (e.g. "demo.tech-codex-card-baselines") as a
 // SECOND candidate project, because a workbench is a COPY of its base
 // project's manifest -- Campaign/theater and all -- and opCandidates had
 // no lane exclusion. `roadmap --json`'s theater_progress already excluded
@@ -379,11 +379,11 @@ func TestOpPlanTheaterExcludesWorkbenchLane(t *testing.T) {
 
 	campaignAndMission := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n\n" +
 		"[[mission]]\nid = \"m-0000000e\"\ntitle = \"Ship the site\"\nstatus = \"now\"\ncampaign = \"Web Presence\"\n"
-	opWriteProject(t, "tester-project", nil, []string{"m-0000000e"}, campaignAndMission)
+	opWriteProject(t, "demo.tech", nil, []string{"m-0000000e"}, campaignAndMission)
 	// Same op-eligible Mission id, same Campaign/theater, tagged as a
 	// workbench lane -- exactly what `commandem workbench new` produces
 	// (a registered project whose commandem.toml is a copy of its base's).
-	opWriteProject(t, "tester-project-codex-card-baselines", []string{"agent-worktree"}, []string{"m-0000000e"}, campaignAndMission)
+	opWriteProject(t, "demo.tech-codex-card-baselines", []string{"agent-worktree"}, []string{"m-0000000e"}, campaignAndMission)
 
 	code, out := execVerb(t, "op", "plan", "--theater", "web-presence", "--json")
 	if code != 0 {
@@ -410,7 +410,7 @@ func TestOpPlanTheaterExcludesWorkbenchLane(t *testing.T) {
 		}
 	}
 	sort.Strings(projects)
-	want := []string{"tester-project"}
+	want := []string{"demo.tech"}
 	if !reflect.DeepEqual(projects, want) {
 		t.Fatalf("--theater web-presence candidates = %v, want %v (the workbench lane must be excluded)", projects, want)
 	}

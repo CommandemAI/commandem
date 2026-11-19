@@ -232,7 +232,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("setup [agents]", "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
+		leafCobra("setup [agents|cli]", "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the selected read-only setup inventory as JSON.")
 				fs.Bool("check", false, "Exit 1 if any selected item is not confirmed ready.")
@@ -240,8 +240,12 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse).")
 				fs.Bool("install", false, "With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once).")
 				fs.Bool("yes", false, "With --install: skip the confirmation (required with --json).")
-				fs.Bool("plan", false, "With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
+				fs.Bool("plan", false, "With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
 				fs.String("sha256", "", "With --install of a script installer: refuse unless the downloaded file has this sha256.")
+				fs.Bool("uninstall", false, "With setup cli: remove the commandem link, only if it points into a Commandem app.")
+				fs.Bool("status", false, "With setup cli: show whether the command is installed, and whether another commandem shadows it.")
+				fs.String("dir", "", "With setup cli: use this directory instead of choosing one (tests and manual control).")
+				fs.String("source", "", "With setup cli --install: link this Contents/Helpers/commandem instead of the running binary.")
 			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {
@@ -422,7 +426,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdVersion),
-		leafCobra("update", "Explicit self-update via go install @latest (never automatic).",
+		leafCobra("update", "Show how to update: the Mac app updater or GitHub Releases (never automatic).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also run launchctl kickstart -k on the commandem daemon.")
 			}, cmdUpdate),
@@ -1036,7 +1040,8 @@ func subcommands() []*cobra.Command {
 				fs.String("build-label", "", "With join/beat: the heavy.sh label of the build this member waits on or runs.")
 				fs.StringArray("claim", nil, "With join/beat: claim a unit of work (repeatable), e.g. signing. A duplicate warns and proceeds.")
 				fs.StringArray("paths", nil, "With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench.")
-				fs.Int("pid", 0, "With join: the lane's own process id (its start time is recorded so stop can verify it). Omit for a lane inside the coordinator's process.")
+				fs.Int("pid", 0, "With join/beat: the lane's own process id (its start time is recorded so stop can verify it); a beat from a restarted lane replaces the old pid. Omit for a lane inside the coordinator's process.")
+				fs.String("session", "", "With join/beat: a stable session identity (chat session id or address). If the pid ends but this session has a live chat process, the member reads restarted, not stopped.")
 				fs.Bool("in-process", false, "With join: the lane runs inside the coordinator's process.")
 				fs.Int64("tokens", 0, "With beat: tokens used so far (reported, not measured).")
 				fs.Float64("cost", 0, "With beat: dollars spent so far (reported, not measured).")

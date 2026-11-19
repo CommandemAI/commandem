@@ -292,15 +292,15 @@ func TestTheaterPrimitivesExcludeWorkbenchLane(t *testing.T) {
 	t.Setenv("POLARIS_HOME", "")
 
 	campaignTOML := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n"
-	baseDir := theaterWriteProject(t, "tester-project", campaignTOML)
-	laneDir := theaterWriteLaneProject(t, "tester-project-codex-card-baselines", campaignTOML)
+	baseDir := theaterWriteProject(t, "demo.tech", campaignTOML)
+	laneDir := theaterWriteLaneProject(t, "demo.tech-codex-card-baselines", campaignTOML)
 
 	members, err := ProjectsInTheater("web-presence")
 	if err != nil {
 		t.Fatalf("ProjectsInTheater: %v", err)
 	}
-	if !reflect.DeepEqual(members, []string{"tester-project"}) {
-		t.Fatalf("ProjectsInTheater(web-presence) = %v, want [tester-project] (the workbench lane must be excluded)", members)
+	if !reflect.DeepEqual(members, []string{"demo.tech"}) {
+		t.Fatalf("ProjectsInTheater(web-presence) = %v, want [demo.tech] (the workbench lane must be excluded)", members)
 	}
 
 	known, err := KnownTheaters()
@@ -314,14 +314,14 @@ func TestTheaterPrimitivesExcludeWorkbenchLane(t *testing.T) {
 	// TheaterOfProject called directly on the lane's own ProjectConfig
 	// (Tags set, Campaigns falling back to its own copied manifest at
 	// laneDir) must report no membership at all.
-	laneCfg := ProjectConfig{Name: "tester-project-codex-card-baselines", WorkingDir: laneDir, Tags: []string{workbenchlane.Tag}}
+	laneCfg := ProjectConfig{Name: "demo.tech-codex-card-baselines", WorkingDir: laneDir, Tags: []string{workbenchlane.Tag}}
 	if got := TheaterOfProject(laneCfg); len(got) != 0 {
 		t.Fatalf("TheaterOfProject(lane) = %v, want empty (a workbench lane is never a theater member)", got)
 	}
 
 	// The base project's own membership is unaffected by the lane's
 	// existence.
-	baseCfg := ProjectConfig{Name: "tester-project", WorkingDir: baseDir}
+	baseCfg := ProjectConfig{Name: "demo.tech", WorkingDir: baseDir}
 	if got := TheaterOfProject(baseCfg); !reflect.DeepEqual(got, []string{"web-presence"}) {
 		t.Fatalf("TheaterOfProject(base) = %v, want [web-presence]", got)
 	}

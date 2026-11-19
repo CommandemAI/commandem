@@ -11,7 +11,7 @@ parity (covers Android and any browser)".
 ## Causal chain
 
 - **Trigger.** The owner compared Commandem's `commandem web` page against
-  Paseo (`docs/paseo-analysis-2026-10-13.md`), whose single Expo/React
+  Paseo (`paseo-analysis-2026-10-13` (internal, not in this repo)), whose single Expo/React
   Native codebase reaches iOS, Android, web, and an Electron desktop shell.
   Commandem answers Android with nothing today: iOS is native, the web
   page is a 2026-07 "status-only" de-scope. Commit `1c8eee95` ("docs:
@@ -1047,7 +1047,7 @@ instructions for iOS Safari, which doesn't support
   prompt and receives a Web Push notification on an attention-enter
   event — the Android-parity claim this whole Mission exists to make,
   verified physically, matching the discipline
-  `docs/design-508-ios-pairing-deep-link.md` used for iOS's own Camera
+  `design-508-ios-pairing-deep-link` (internal, not in this repo) used for iOS's own Camera
   deep link ("phase 349 remains open until a real iPhone...").
 
 ## Open questions for the owner

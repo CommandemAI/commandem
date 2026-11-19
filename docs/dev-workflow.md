@@ -117,7 +117,7 @@ slow builds and the app".
 
 ## Moved from CLAUDE.md (2026-11-12)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited.
 
 # Commandem
 
@@ -133,9 +133,9 @@ See `docs/known-limitations.md` for a living catalog of structural gaps (best-ef
 
 Commandem is a Go binary. No interpreter, no venv.
 
-To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
+To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH` by itself. To run the CLI from a terminal, choose **Install Command-Line Tool…** in the app's Help menu (or run `commandem setup cli --install` from the embedded binary). It links a user-writable folder on your `PATH` (`/opt/homebrew/bin`, `/usr/local/bin`, else `~/.local/bin`) to the copy in the app, never needs administrator rights, and refuses to overwrite a `commandem` you put there yourself.
 
-For contributors, build from source (the source repo is private):
+For contributors, build from source (clone the public repo, github.com/CommandemAI/commandem):
 
 ```bash
 # Local development, version-stamped from `git describe` (preferred):
@@ -154,14 +154,13 @@ Version + update surface (no auto-update — notify only):
 ```bash
 commandem version             # resolved version + go/os/arch
 commandem version --check     # query GitHub tags; report if newer (no apply)
-commandem update              # explicit: go install ...@latest
-commandem update --restart-daemon   # also launchctl kickstart the daemon
+commandem update              # prints how to update: the Mac app updater or GitHub Releases
+commandem update --restart-daemon   # accepted for old scripts; nothing to restart
 ```
 
 `version --check` / the tag lookup go through the authenticated `gh`
-CLI first (the repo is private; an unauthenticated GitHub API request
-404s), falling back to an unauthenticated API GET for a public repo or
-when `gh` is absent.
+CLI first (it reuses your sign-in and avoids the unauthenticated rate
+limit), falling back to an unauthenticated API GET when `gh` is absent.
 
 The language choice (Go, not Python) is deliberate: commandem is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
@@ -403,7 +402,7 @@ Commandem and beacon both follow [Conventional Commits 1.0](https://www.conventi
 | `install`| install path, distribution, packaging |
 | `claude` | Claude Code integration, CLAUDE.md, claude session handling |
 
-Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump version`).
+Omit the scope for cross-cutting commits (`docs: add `ROADMAP` (internal, not in this repo), `chore: bump version`).
 
 **Body:** wrap paragraphs at ~72 chars. Explain *why*, not *what* — the diff shows what.
 

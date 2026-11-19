@@ -421,7 +421,7 @@ func SessionPathAt(configDir, workingDir, id string) (string, bool) {
 // caller has no way to tell "doesn't exist anywhere" (safe; claude rejects
 // it) apart from "exists under a DIFFERENT project" (dangerous; claude
 // happily loads the foreign conversation while running with this project's
-// cwd, which is exactly what resumed Samplemeter's pane into mids-capstone's
+// cwd, which is exactly what resumed Samplemeter's pane into demo-capstone's
 // session). CheckOwnership is the check that distinguishes the three.
 type Ownership int
 

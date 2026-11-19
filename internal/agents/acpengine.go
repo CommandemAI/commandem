@@ -348,7 +348,7 @@ type acpPeer struct {
 	nextID   int
 }
 
-func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts) (*acpPeer, error) {
+func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn bool) (*acpPeer, error) {
 	cmd, closeProxy, err := cfg.buildCommand(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -370,6 +370,9 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts) (*acpPeer, e
 	if err != nil {
 		_ = stdin.Close()
 		return nil, err
+	}
+	if liveTurn {
+		applyChildCredentials(ctx, cmd, cfg.provider, opts.Unattended)
 	}
 	if err = cmd.Start(); err != nil {
 		_ = stdin.Close()
@@ -646,7 +649,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}
 	if peer == nil {
 		var err error
-		peer, err = openACPPeer(processCtx, cfg, opts)
+		peer, err = openACPPeer(processCtx, cfg, opts, true)
 		if err != nil {
 			return sid, err
 		}
