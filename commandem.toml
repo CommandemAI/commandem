@@ -29197,4 +29197,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Residual after the security suite (2026-11-19): a process that detaches from the proxy's tree can still answer an approval, and with chat transport on (off by default) approval cards cannot resolve over attach. Needs a decision channel that proves the owner, not lineage. Post-beta."
   issue = 0
+
+[[mission]]
+  id = "m-ae4734b1"
+  title = "Attach Operation lane verdicts to their run receipts"
+  status = "next"
+  note = "Trigger: 2026-11-19, from the mids-capstone lane. Overview showed both 'Capstone op T1' runs as Unverified, but op report --json for op-1795062427 has lane_verdicts[0].base_failed=true (base gate rejected at 7089e1510) and branch_passed=true, so the narrow Verified definition is met at the Operation level. Mechanism: the run receipts (1795062437-7422a159d6f0, 1795061102-ec7769e69989) carry no verdict or trust_state, and Overview reads only the receipt (ProjectOverviewModel.swift:61-71). Change: write the Operation's base and branch evidence into each lane's run receipt (additive fields) so trust_state becomes verified when both are observed. Test red first with a fixture op where base_failed and branch_passed are true. Coordinator's first answer (label correct by design) was wrong."
+  issue = 0
 # <<< commandem roadmap <<<
