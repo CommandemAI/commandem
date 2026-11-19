@@ -115,6 +115,9 @@ class LaunchSectionTests(unittest.TestCase):
     def test_home_page_download_section_is_built_from_one_repo_constant(self):
         html = (self.ROOT / "gallery/index.html").read_text()
         for token, url in content.PUBLIC_SITE_TOKENS.items():
+            if token == "__REPO_URL__":
+                self.assertEqual(url, content.PUBLIC_REPO_URL)
+                continue
             self.assertIn(token, html)
             self.assertTrue(url.startswith(content.PUBLIC_REPO_URL + "/"))
         for label in ("Download for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
@@ -137,6 +140,8 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertNotIn("<!--LAUNCH", pre)
         live = content.apply_launch_state(html, live=True)
         for token in content.PUBLIC_SITE_TOKENS:
+            if token == "__REPO_URL__":
+                continue  # used by the research source note, not the home page
             self.assertIn(token, live)
         self.assertIn("Download for Mac (Apple silicon)", live)
         self.assertNotIn("Public beta coming", live)
@@ -149,6 +154,16 @@ class LaunchSectionTests(unittest.TestCase):
             for tok in content.PUBLIC_SITE_TOKENS:
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
+
+    def test_research_source_note_follows_launch_state(self):
+        html = (self.ROOT / "gallery/research-completion-integrity.html").read_text()
+        pre = content.apply_launch_state(html, live=False)
+        live = content.apply_launch_state(html, live=True)
+        self.assertIn("private until the public beta", pre)
+        self.assertNotIn("is public", pre)
+        self.assertIn("__REPO_URL__", live)
+        self.assertNotIn("private until", live)
+        self.assertNotIn("github.com/Scarcrux/commandem", html)
 
     def test_headers_pin_hsts_six_months_without_preload(self):
         text = (self.ROOT / "gallery/_headers").read_text()
