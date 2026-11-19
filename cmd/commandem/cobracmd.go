@@ -1099,9 +1099,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan). A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
+				fs.Bool("auto-register", false, "prefs: always register new folders opened from an editor (saved).")
+				fs.Bool("editor-buffers", true, "prefs: let the agent read open editor files, including unsaved changes, read-only (saved).")
+				fs.Bool("forget-declined", false, "prefs: forget folders you declined to register.")
 				fs.Bool("dry-run", false, "Print the resolved session plan without starting anything (serve).")
 				fs.String("agent", "", "Underlying agent engine for editor sessions; empty uses the project's default (serve).")
 				fs.String("cwd", "", "Folder to resolve to a registered project; default is the current folder (serve).")
