@@ -64,7 +64,7 @@ func TestModelAgentMissingCacheIsEmptyJSONNotError(t *testing.T) {
 func TestModelAgentUnsupportedProviderTeaches(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	_, errb, code := c.run("model", "--agent", "gemini")
+	_, errb, code := c.run("model", "--agent", "no-such-agent")
 	if code == 0 {
 		t.Fatal("unsupported provider must be a clear error, not a silent empty")
 	}

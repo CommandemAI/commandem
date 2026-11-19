@@ -1,7 +1,7 @@
 target: claude
-=== file: .claude/agents/deep-researcher.md (hash 5d1889aabafa) ===
+=== file: .claude/agents/deep-researcher.md (hash f25490685968) ===
 ---
-# commandem:agent deep-researcher rev 5d1889aabafa (generated; edit .commandem/agents/deep-researcher.toml)
+# commandem:agent deep-researcher rev f25490685968 (generated; edit .commandem/agents/deep-researcher.toml)
 # allow_web: true -- WebFetch (and the curl/wget shell clients, where this engine has one) is permitted; see permissions.allow_web
 # advisor: roles.super, consulted on ESCALATE at runtime (not expressible in this file)
 name: deep-researcher
@@ -16,11 +16,15 @@ tools:
   - Bash(git log:*)
   - Agent(sub-question-worker)
 disallowedTools:
+  - Bash(agy:*)
+  - Bash(aider:*)
   - Bash(aws:*)
   - Bash(az:*)
   - Bash(cargo publish:*)
   - Bash(claude:*)
   - Bash(codex:*)
+  - Bash(copilot:*)
+  - Bash(cursor-agent:*)
   - Bash(gcloud:*)
   - Bash(gem push:*)
   - Bash(gemini:*)
@@ -32,9 +36,12 @@ disallowedTools:
   - Bash(git remote:*)
   - Bash(git reset:*)
   - Bash(git tag:*)
+  - Bash(goose:*)
+  - Bash(grok:*)
   - Bash(nc:*)
   - Bash(ncat:*)
   - Bash(npm publish:*)
+  - Bash(opencode:*)
   - Bash(pnpm publish:*)
   - Bash(rsync:*)
   - Bash(scp:*)
