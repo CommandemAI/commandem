@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Fake Antigravity `agy` (--output-format stream-json ... [--conversation ID]
+-p PROMPT). One process per turn. No native conversation store is simulated
+(F5 lane)."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+
+AGENT = "antigravity"
+
+
+def main():
+    argv = sys.argv[1:]
+    if "-p" not in argv:
+        print("0.0.0-fake")
+        return 0
+    prompt = argv[argv.index("-p") + 1]
+    resumed = "--conversation" in argv
+    cid = argv[argv.index("--conversation") + 1] if resumed else new_id()
+    script, prompt = pick_script(prompt)
+    log(AGENT, "turn", session=cid, resumed=resumed, script=script, prompt=prompt[:200])
+    emit({"event": "init", "conversation_id": cid})
+    if script == "slow-reply":
+        emit({"event": "step_update", "step_update": {"conversation_id": cid, "step_index": 0, "state": "RUNNING",
+                                                      "step_type": "agent_response", "text_delta": "working on it..."}})
+        time.sleep(slow_seconds())
+    if script == "tool-calls":
+        for n, c in enumerate(tool_commands()):
+            emit({"event": "step_update", "step_update": {
+                "conversation_id": cid, "step_index": n + 1, "state": "DONE", "step_type": "tool",
+                "tool_name": "run_command",
+                "tool_info": {"name": "run_command", "parameters": {"command": c}, "output": "fake ok"}}})
+    if script != "never-result":
+        emit({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS",
+                                            "response": reply_text(AGENT, prompt)}})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

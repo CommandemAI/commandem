@@ -688,6 +688,12 @@ final class CommandemChat {
     var pendingConfirm: PendingConfirm? = nil {
         didSet {
             syncApprovalTurnGuard()
+#if DEBUG
+            if YourDayHook.enabled, let card = pendingConfirm, card.id != oldValue?.id {
+                YourDayHook.noteApprovalCard(project: registryProject, tool: card.tool,
+                                             preview: card.preview, floor: card.floor)
+            }
+#endif
             if (oldValue != nil) != (pendingConfirm != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
                 LiveChatRelaunchRecovery.active?.observed(self)
