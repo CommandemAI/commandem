@@ -45,9 +45,18 @@ enum InstanceGuard {
         // own window). SNAPSHOT renders off-screen; LIVE_SNAPSHOT drives the real
         // on-screen window (LiveSnapshot.swift). Neither acquires the lock, so the
         // primary's lock is undisturbed.
-        guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("SOAK") == nil else { return }
+        // The your-day suite runs the app beside the owner's and in a PRIVATE support dir (the lock lives there,
+        // so it cannot collide), and its restart flow needs the app to act as the primary: only the primary
+        // reconciles a crashed predecessor's chat processes, which is exactly what F3 exercises.
+        #if DEBUG
+        let yourDay = YourDayHook.enabled
+        #else
+        let yourDay = false
+        #endif
+        guard yourDay
+                || (ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("SOAK") == nil) else { return }
         // Bulletproof singleton via an exclusive advisory file lock. Every prior
         // approach was fragile at init(): NSWorkspace.runningApplications didn't
         // list the primary; `pgrep -f` matched shells mentioning the path; even

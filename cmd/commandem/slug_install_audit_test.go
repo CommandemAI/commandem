@@ -30,7 +30,7 @@ func TestAuditSkillRegistrySlugCannotEscapeOrRename(t *testing.T) {
 			defer cleanup()
 			if err == nil {
 				t.Errorf("untrusted slug %q accepted as %q", slug, name)
-				installSkillUserLevel(dir, name)
+				installSkillUserLevel(dir, name, skillInstallOpts{})
 			}
 			if b, err := os.ReadFile(sentinel); err != nil || string(b) != "owner data" {
 				t.Fatalf("owner data deleted by slug: %q %v", b, err)
