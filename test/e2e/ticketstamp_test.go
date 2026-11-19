@@ -79,7 +79,7 @@ func TestTicketStampHook(t *testing.T) {
 	}
 
 	// The stamped trailer satisfies the pre-push gate (issue 12 is a
-	// promoted phase) -- the mids-capstone loop closed end to end.
+	// promoted phase) -- the demo-capstone loop closed end to end.
 	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
 		t.Fatalf("push of auto-stamped commit refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
 	}

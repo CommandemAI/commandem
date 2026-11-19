@@ -17,8 +17,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-
-	"github.com/Scarcrux/commandem/internal/launchd"
 )
 
 // version is injected at build time via -ldflags "-X main.version=...".
@@ -122,39 +120,17 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 	return 0
 }
 
-// cmdUpdate self-updates via `go install ...@latest` - explicit, never
-// automatic. It tracks released tags; for a divergent local checkout,
-// iterate with `go install ./cmd/commandem` from the repo instead (this
-// installs the released module version, by design). Prints the
-// daemon-restart command; --restart-daemon runs it.
-func cmdUpdate(cmd *cobra.Command, _ []string) int {
-	restart, _ := cmd.Flags().GetBool("restart-daemon")
-	if _, err := exec.LookPath("go"); err != nil {
-		fmt.Fprintln(os.Stderr, "commandem: `go` toolchain not on PATH - cannot self-update.")
-		return 1
-	}
-	before := resolveVersion()
-	const mod = "github.com/Scarcrux/commandem/cmd/commandem@latest"
-	fmt.Printf("commandem: go install %s ...\n", mod)
-	goCmd := exec.Command("go", "install", mod)
-	goCmd.Stdout, goCmd.Stderr = os.Stderr, os.Stderr
-	if err := goCmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: update failed: %v\n", err)
-		return 1
-	}
-	fmt.Printf("commandem: installed (was %s). New binary is on GOBIN.\n", before)
-	label := launchd.Label // single source of truth; never re-type the literal
-	kick := fmt.Sprintf("launchctl kickstart -k gui/%d/%s", os.Getuid(), label)
-	if restart {
-		if err := exec.Command("launchctl", "kickstart", "-k",
-			fmt.Sprintf("gui/%d/%s", os.Getuid(), label)).Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: daemon restart failed: %v\n  run manually: %s\n", err, kick)
-			return 1
-		}
-		fmt.Println("commandem: daemon restarted on the new binary.")
-	} else {
-		fmt.Printf("commandem: restart the daemon to run the new binary:\n  %s\n", kick)
-	}
+// updateNotice is what `commandem update` prints. The module path is not
+// the public repo's path, so `go install <module>@latest` cannot fetch a
+// release; updates ship as the Mac app's built-in updater and as GitHub
+// Releases downloads.
+const updateNotice = "Update the Mac app via its built-in updater, or download from https://github.com/CommandemAI/commandem/releases"
+
+// cmdUpdate points at the supported update paths. It never installs
+// anything itself and never runs automatically. --restart-daemon is kept
+// so existing scripts do not break; it has nothing to restart now.
+func cmdUpdate(_ *cobra.Command, _ []string) int {
+	fmt.Println(updateNotice)
 	return 0
 }
 
@@ -206,12 +182,10 @@ func parseSemver(s string) []int {
 
 // latestTag returns the highest semver tag for the commandem repo.
 //
-// It tries the authenticated `gh` CLI first: the repo is PRIVATE, so
-// an unauthenticated GitHub API request 404s. gh is already a commandem
-// dependency (internal/sources/gh) and reuses the user's existing
-// auth. If gh is absent / not logged in, it falls back to an
-// unauthenticated GitHub API GET so a public repo (or a fork) still
-// works. Read-only; failure is surfaced, never fatal to anything but
+// It tries the `gh` CLI first (internal/sources/gh, already a commandem
+// dependency), which reuses the user's existing auth and avoids the
+// unauthenticated API rate limit. If gh is absent / not logged in, it
+// falls back to an unauthenticated GitHub API GET against the public repo. Read-only; failure is surfaced, never fatal to anything but
 // `version --check`.
 func latestTag(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -243,25 +217,24 @@ func bestSemverTag(names []string) string {
 	return best
 }
 
-// tagsViaGH lists tag names through the authenticated gh CLI, which
-// works for a private repo. Errors (gh missing, not logged in, network)
+// tagsViaGH lists tag names through the authenticated gh CLI. Errors (gh missing, not logged in, network)
 // are returned so the caller can fall back.
 func tagsViaGH(ctx context.Context) ([]string, error) {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return nil, err
 	}
 	out, err := exec.CommandContext(ctx, "gh", "api",
-		"repos/Scarcrux/polaris/tags?per_page=100").Output()
+		"repos/CommandemAI/commandem/tags?per_page=100").Output()
 	if err != nil {
 		return nil, err
 	}
 	return decodeTagNames(bytes.NewReader(out))
 }
 
-// tagsViaHTTP is the unauthenticated fallback (public repos / no gh).
+// tagsViaHTTP is the unauthenticated fallback (no gh).
 func tagsViaHTTP(ctx context.Context) ([]string, error) {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		"https://api.github.com/repos/Scarcrux/polaris/tags?per_page=100", nil)
+		"https://api.github.com/repos/CommandemAI/commandem/tags?per_page=100", nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

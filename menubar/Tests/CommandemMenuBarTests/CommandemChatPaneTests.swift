@@ -34,8 +34,8 @@ final class CommandemChatPaneTests: XCTestCase {
 
     func testHeaderProfileValueStaysReadableAndBounded() {
         XCTAssertEqual(ChatPaneView.compactHeaderValue("default"), "default")
-        let compact = ChatPaneView.compactHeaderValue("reg-at-scarcrux-com")
-        XCTAssertEqual(compact, "reg-at-scarcrux-c…")
+        let compact = ChatPaneView.compactHeaderValue("reg-at-example-corp")
+        XCTAssertEqual(compact, "reg-at-example-co…")
         XCTAssertEqual(compact.count, 18)
     }
 

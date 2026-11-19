@@ -139,7 +139,7 @@ a label from a crash.
 
 Four independent judges (codex gpt-5.6-sol; opus-4.6, gemini-3.1-pro,
 gpt-oss-120b via Antigravity) audited the design (summary in
-docs/experiment-committee-audit-2026-09-15.md). Changes adopted:
+`experiment-committee-audit-2026-09-15` (internal, not in this repo)). Changes adopted:
 
 1. **No selection on the outcome** (codex): the calibration rule no
    longer DROPS a row. Every row runs every cell; a model that cannot

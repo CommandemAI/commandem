@@ -18,7 +18,7 @@ final class ChatCapacityErrorTests: XCTestCase {
     func testProjectChatCapRefusalIsAnErrorNotAQuotaHold() {
         // The exact refusal the 2026-10-05 field binary sent when two codex
         // chats held Commandem's per-project slots.
-        let old = #"project chat session limit (2) reached for "Commandem"; active sessions: Codex:default chat (1h27m45s), Codex:reg-at-scarcrux-com chat (1h1m17s) - finish or stop one, then retry"#
+        let old = #"project chat session limit (2) reached for "Commandem"; active sessions: Codex:default chat (1h27m45s), Codex:reg-at-example-corp chat (1h1m17s) - finish or stop one, then retry"#
         let current = old.replacingOccurrences(of: "chat session limit", with: "chat limit")
         for raw in [old, current, #"global agent limit (8) reached; oldest is "X" (pid 1, 1s ago) - stop one or raise COMMANDEM_MAX_AGENTS"#] {
             XCTAssertNil(ChatCapacityError.kind(raw), raw)

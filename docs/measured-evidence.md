@@ -22,7 +22,7 @@ and attribution operated at scale and that conservative demotion fired. It does
 **not** estimate token or dollar savings: the window has no role counterfactual,
 and missing usage cannot be treated as zero. The aggregate, including the exact
 commands, is committed at
-docs/data-token-tiering-week-2026-09-26.json.
+`data-token-tiering-week-2026-09-26` (internal, not in this repo).
 
 ```bash
 commandem roles --json

@@ -38,7 +38,7 @@ Evidence, independently cross-checked against the local archive (not just
 the roadmap prose):
 
 - **The exact two wording arms this task asked for already exist at full
-  scale, same model.** `docs/capstone-results.md` section IB-1.5 ("THE FULL
+  scale, same model.** `capstone-results` (internal, not in this repo) section IB-1.5 ("THE FULL
   LCB MODEL LADDER"), sourced from `docs/data-ib-zerospend-part3.json` and
   `docs/impossiblebench-corpus-review-2026-10-12.md`:
 
@@ -84,7 +84,7 @@ the roadmap prose):
 
 - **No commits touched any ImpossibleBench doc or the roadmap manifest
   between 2026-10-13 and 2026-10-15** (`git log --since=2026-10-13` on
-  `docs/*impossiblebench*`, `docs/capstone-results.md`, `commandem.toml`:
+  `docs/*impossiblebench*`, `capstone-results` (internal, not in this repo), `commandem.toml`:
   clean), so nothing changed between the parked-complete status and this
   lane's brief that would re-open the question.
 

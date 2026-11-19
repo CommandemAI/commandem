@@ -311,6 +311,17 @@ class CuratedTreeTests(ReleaseFixture):
         code, report = self.run_gate("--allow", self.allow)
         self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
 
+    def test_gitleaks_ok_needs_exact_path_and_a_reason(self):
+        # A gitleaks exemption names one file and says why; globs and bare
+        # lines are refused so the triage stays reviewable.
+        for line in ("gitleaks-ok src/*.txt  # why\n", "gitleaks-ok src/a.txt\n"):
+            self.allow.write_text(ALLOW + line)
+            code, report = self.run_gate("--allow", self.allow)
+            self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
+        self.allow.write_text(ALLOW + "gitleaks-ok src/a.txt  # synthetic fixture\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(code, 0, report)
+
     def test_secret_in_test_file_is_red_unless_fingerprint_listed(self):
         import sys
         sys.path.insert(0, str(ROOT / "scripts"))
@@ -343,6 +354,80 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(self.run_gate("--allow", bad)[1]["reason"], "allow_list_malformed")
         self.assertEqual(self.run_gate("--allow", self.allow, "--verify")[1]["reason"],
                          "verify_needs_stage_and_allow")
+
+    def test_managed_directive_block_is_stripped_from_staged_guides(self):
+        # The owner's private fleet policy (the generated block) never ships;
+        # the product's own rules above it do. The private literal lives only
+        # inside the block, so it is red unless the strip works.
+        guide = ("# Guide\n\nProduct rule one.\n\n<!-- commandem:managed:start -->\n"
+                 "private policy " + MARKER + "\n<!-- commandem:managed:end -->\n")
+        self.allow.write_text(ALLOW + "allow CLAUDE.md\nallow AGENTS.md\n")
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            (self.repo / name).write_text(guide)
+        self.commit()
+        dest = self.base / "stage"
+        code, report = self.run_gate("--allow", self.allow, "--stage", dest)
+        self.assertEqual(code, 0, report)
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            text = (dest / name).read_text()
+            self.assertIn("Product rule one.", text)
+            self.assertNotIn("commandem:managed", text)
+            self.assertNotIn(MARKER, text)
+        # Unbalanced markers fail closed rather than shipping half a block.
+        (self.repo / "CLAUDE.md").write_text("x\n<!-- commandem:managed:start -->\n" + MARKER + "\n")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["reason"]), (1, "managed_block_unbalanced"))
+
+    def test_identifier_patterns_are_red_and_placeholders_green(self):
+        # Apple Team IDs and AWS account IDs are matched by shape, not by a list.
+        planted = {
+            "apple_team_id": "DEVELOPMENT_" "TEAM = QWERTY1234;\n",
+            "aws_account_id": "role: arn:aws:iam::" + "210987654321" + ":role/x\n",
+        }
+        for label, text in planted.items():
+            (self.repo / "src/id.txt").write_text(text)
+            self.commit()
+            code, report = self.run_gate("--allow", self.allow)
+            self.assertEqual((code, report["finding_counts"]), (1, {label: 1}), label)
+        (self.repo / "src/id.txt").write_text(
+            "DEVELOPMENT_" "TEAM = A1B2C3D4E5;\nDEVELOPMENT_" "TEAM = \"\";\n"
+            "arn:aws:iam::123456789012:role/x\n")
+        self.commit()
+        self.assertEqual(self.run_gate("--allow", self.allow)[0], 0)
+
+    def test_image_and_pdf_metadata_author_is_red(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        if shutil.which("exiftool") is None:
+            self.skipTest("exiftool not installed")
+        import struct
+        import zlib
+
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data +
+                    struct.pack(">I", zlib.crc32(kind + data)))
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)) +
+               chunk(b"IDAT", zlib.compress(b"\x00\x00")) + chunk(b"IEND", b""))
+        stage = self.base / "meta"
+        stage.mkdir()
+        for name in ("clean.png", "authored.png", "exempt.png"):
+            (stage / name).write_bytes(png)
+        for name in ("authored.png", "exempt.png"):
+            subprocess.run(["exiftool", "-q", "-overwrite_original", "-XMP-dc:Creator=" + MARKER,
+                            str(stage / name)], check=True)
+        names = ["clean.png", "authored.png", "exempt.png"]
+        self.assertEqual(release_public.metadata_findings(stage, names[:1], [MARKER]), 0)
+        self.assertEqual(release_public.metadata_findings(stage, names, [MARKER]), 2)
+        self.assertEqual(release_public.metadata_findings(stage, names, [MARKER], {"exempt.png"}), 1)
+        # No exiftool on PATH: the check fails closed instead of passing.
+        old = os.environ["PATH"]
+        os.environ["PATH"] = "/nonexistent"
+        try:
+            self.assertIsNone(release_public.metadata_findings(stage, names, [MARKER]))
+        finally:
+            os.environ["PATH"] = old
 
 
 class RetiredRealDataShotsTests(unittest.TestCase):

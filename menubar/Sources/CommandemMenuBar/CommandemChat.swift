@@ -7427,7 +7427,7 @@ final class CommandemChat {
     // treats the incoming replay as authoritative-when-nonempty.
     //
     // KEPT-ACROSS-RESTART (field trace, chat_events.log 2026-08-09:
-    //   17:02:38Z CLEARED mids-capstone resume=@latest msgs=70
+    //   17:02:38Z CLEARED demo-capstone resume=@latest msgs=70
     // -- a deferred model switch applied on send restarted the proxy and the
     // unconditional removeAll blanked a 70-message transcript for the ~3s
     // replay window). The RECONCILE side was made atomic long ago (an empty

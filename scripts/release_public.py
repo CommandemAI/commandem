@@ -42,6 +42,24 @@ SECRET_PATTERN = re.compile(
     rb"AIza[0-9A-Za-z_-]{35}|sk-(ant|proj|live)-?[A-Za-z0-9_-]{16,}|"
     rb"ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|"
     rb"-----BEGIN [A-Z ]*PRIVATE KEY")
+# Content patterns for identifiers that must never ship, whoever they belong to.
+# Fixtures use the documented placeholder values. Matches report only a count.
+IDENTIFIER_PATTERNS = (
+    ("apple_team_id", re.compile(rb"DEVELOPMENT_TEAM\s*=\s*\"?(?!A1B2C3D4E5\b)[A-Z0-9]{10}\b")),
+    ("aws_account_id", re.compile(
+        rb"arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:(?!123456789012\b|000000000000\b)[0-9]{12}\b|"
+        rb"(?<![0-9])(?!123456789012\b|000000000000\b)[0-9]{12}\.dkr\.ecr\.|"
+        rb"(?i:aws[_ -]?account[_ -]?id)\"?\s*[:=]\s*\"?(?!123456789012\b|000000000000\b)[0-9]{12}\b")),
+)
+# The generated directive block is the owner's private fleet policy. It never
+# ships: the public guides keep only the product's own rules above it.
+MANAGED_GUIDES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
+MANAGED_START = b"<!-- commandem:managed:start -->"
+MANAGED_END = b"<!-- commandem:managed:end -->"
+# Image and document metadata fields that carry an author or owner name.
+METADATA_FIELDS = ("Author", "Creator", "Artist", "Copyright", "Producer", "Owner",
+                   "Writer", "By-line", "Rights", "LastModifiedBy", "Manager", "Company")
+METADATA_SUFFIXES = (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".webp", ".heic", ".svg")
 PUBLISH_REFUSAL_BANNER = """
 REFUSED: this script can never publish or change repository visibility, and
 --i-know-this-publishes-full-history will never make it do so.
@@ -107,6 +125,50 @@ def identity_rules(path):
     return rules
 
 
+def strip_managed_block(entries):
+    """Remove the managed directive block (markers included) from the root guides."""
+    out = []
+    for name, body, executable in entries:
+        if name in MANAGED_GUIDES and (MANAGED_START in body or MANAGED_END in body):
+            start = body.find(MANAGED_START)
+            end = body.find(MANAGED_END)
+            if start < 0 or end < start or body.count(MANAGED_START) != 1 or body.count(MANAGED_END) != 1:
+                raise Refusal("managed_block_unbalanced")
+            tail = body[end + len(MANAGED_END):].lstrip(b"\n")
+            head = body[:start].rstrip(b"\n")
+            body = head + (b"\n" + (b"\n" + tail if tail else b"") if head else tail)
+        out.append((name, body, executable))
+    return out
+
+
+def metadata_findings(root, names, rules, exempt=frozenset()):
+    """Count staged images and PDFs whose author-type metadata holds an identity literal.
+
+    Fails closed (returns None) when exiftool is unavailable. Content-free."""
+    tool = shutil.which("exiftool")
+    if tool is None:
+        return None
+    files = [n for n in names if n.lower().endswith(METADATA_SUFFIXES) and n not in exempt]
+    folded = [r.casefold() for r in rules]
+    bad = 0
+    for i in range(0, len(files), 100):
+        chunk = files[i:i + 100]
+        try:
+            done = subprocess.run([tool, "-j", "-G0", "-a", "-u", *chunk], cwd=root,
+                                  capture_output=True, timeout=300)
+            records = json.loads(done.stdout or b"[]")
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        for record in records:
+            hit = False
+            for key, value in record.items():
+                if key.split(":")[-1] in METADATA_FIELDS and isinstance(value, (str, list)):
+                    text = " ".join(map(str, value if isinstance(value, list) else [value])).casefold()
+                    hit = hit or any(r in text for r in folded)
+            bad += hit
+    return bad
+
+
 # ---- Curated public tree (Mission 1035) -------------------------------------
 # Opt-in via --allow. Without it the legacy whole-archive behavior is unchanged.
 ABS_PATH = re.compile(rb"/Users/([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -149,8 +211,15 @@ def load_allow(path):
         parts = body.split()
         if not parts:
             continue
-        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp", "identity-ok"}:
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp", "identity-ok", "gitleaks-ok"}:
             raise Refusal("allow_list_malformed")
+        if parts[0] == "gitleaks-ok":
+            # One exact file whose gitleaks hits were triaged as synthetic
+            # fixtures or hashes (reason required on the line). No globs.
+            if any(c in parts[1] for c in "*?[]") or not reason.strip():
+                raise Refusal("allow_list_malformed")
+            fixtures.add("gitleaks-ok " + parts[1])
+            continue
         if parts[0] == "identity-ok":
             # One exact path whose identity match is an owner-authorized byline.
             # No globs: an exemption must name each file.
@@ -185,7 +254,7 @@ def outside_allow(tracked, rules):
 
 
 UNSHIPPED_DOC_REF = re.compile(
-    rb"(?<![\w./-])(docs/[\w./-]*[\w-]\.(?:md|toml|json|csv|jsonl)|STALE\.md|ROADMAP\.md|RENAME\.md)")
+    rb"(?<![\w./-])(docs/[\w./-]*[\w-]\.(?:md|toml|jsonl|json|csv)(?![\w])|STALE\.md|ROADMAP\.md|RENAME\.md)")
 ENTRY_DOCS = {"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
 
 
@@ -293,6 +362,9 @@ def inspect(entries, rules, fingerprints=None):
         if not exempt and (any(rule in lowered for rule in byte_rules) or
                            any(rule in folded for rule in folded_rules)):
             findings["identity"] += 1
+        for label, pattern in IDENTIFIER_PATTERNS:
+            if pattern.search(body):
+                findings[label] += 1
         if never_ship(name):
             findings["credential_file"] += 1
         if fingerprints is None:
@@ -311,7 +383,7 @@ def inspect(entries, rules, fingerprints=None):
     return dict(findings), excluded
 
 
-def verify_staged(target, rules, fixtures, swift):
+def verify_staged(target, rules, fixtures, swift, identity):
     """Verify the staged tree itself: allow-list closure, Go build/vet, secret gate."""
     results = {}
     tracked = [n for n in git(target, "ls-files", "-z").decode("utf-8").split("\0") if n]
@@ -347,6 +419,33 @@ def verify_staged(target, rules, fixtures, swift):
     else:
         results["redact_gate"] = False
     shutil.rmtree(scratch, ignore_errors=True)
+    # The release-version e2e reads release/version.env from the staged tree.
+    run("release_version_test", ["go", "test", "./test/e2e", "-count=1", "-run", "TestReleaseVersion"],
+        target, 3600)
+    # gitleaks over the staged files. Synthetic fixtures listed by fingerprint
+    # in the allow-list are covered by the pattern gate; a gitleaks hit outside
+    # them still fails.
+    leaks = shutil.which("gitleaks")
+    if leaks is None:
+        results["gitleaks"] = False
+    else:
+        cfg = target / ".gitleaks-allow.toml"
+        listed = sorted({f.rsplit(":", 1)[0] for f in fixtures if not f.startswith(("identity-ok ", "gitleaks-ok "))} |
+                        {f[len("gitleaks-ok "):] for f in fixtures if f.startswith("gitleaks-ok ")})
+        # gitleaks matches the scanned path (absolute for `dir`), so anchor on a
+        # path boundary rather than the start of the string.
+        cfg.write_text('[extend]\nuseDefault = true\n\n[allowlist]\npaths = [' +
+                       ", ".join(json.dumps("(^|/)" + re.escape(n) + "$") for n in listed) + "]\n")
+        try:
+            done = subprocess.run([leaks, "dir", "--no-banner", "--redact", "-c", str(cfg), str(target)],
+                                  cwd=target, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
+            results["gitleaks"] = done.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            results["gitleaks"] = False
+        cfg.unlink(missing_ok=True)
+    exempt = {f[len("identity-ok "):] for f in fixtures if f.startswith("identity-ok ")}
+    bad = metadata_findings(target, tracked, identity, exempt)
+    results["metadata_check"] = bad == 0
     if swift != "skip":
         lock = ["lockf", "-k", "/tmp/commandem-swift-build.lock"]
         senv = dict(env, COMMANDEM_SWIFT_JOBS="4")
@@ -451,6 +550,7 @@ def main():
             if not entries:
                 raise Refusal("empty_export")
             report["allow_list_withheld_files"] = total - len(entries)
+        entries = strip_managed_block(entries)
         findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else None)
         if allow_rules is not None:
             findings.update(tree_findings(entries, placeholders))
@@ -467,7 +567,7 @@ def main():
             report["staged_commit"] = stage(args.stage, entries)
             report["staged"] = True
             if args.verify:
-                checks = verify_staged(args.stage, allow_rules, fixtures, args.swift)
+                checks = verify_staged(args.stage, allow_rules, fixtures, args.swift, rules)
                 report["verify"] = checks
                 if checks["outside_allow_list"] or not all(
                         v for k, v in checks.items() if k != "outside_allow_list"):

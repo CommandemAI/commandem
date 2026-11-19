@@ -13,7 +13,7 @@ commandem --help
 commandem experiment --list --json # cross-project lifecycle metadata plus compatible local statistical suites
 commandem experiment --show Project::NAME --json # exact study status, documented approvals, spend/cap and findings; no execution
 commandem experiment --name NAME --manifest commandem.toml --json # ingest declared binary experiment results; docs/experiments.md
-commandem experiment --seal STUDY [--apply] [--json] # SEAL an old study tree into <support>/sealed/ (hash manifest, per-attempt unit ledger incl. failures, checkout capture as remote+commit+patches, anchor copy under docs/seals); dry run by default, writes only new files, deletes NOTHING; credential-shaped names are never opened; docs/design-experiment-seal.md
+commandem experiment --seal STUDY [--apply] [--json] # SEAL an old study tree into <support>/sealed/ (hash manifest, per-attempt unit ledger incl. failures, checkout capture as remote+commit+patches, anchor copy under docs/seals); dry run by default, writes only new files, deletes NOTHING; credential-shaped names are never opened; `design-experiment-seal` (internal, not in this repo)
 commandem experiment --seal-verify ID [--json] # read-only re-proof of a seal (tampered file, missing unit row, erased failure, anchor mismatch -> exit 1)
 commandem experiment --seal-drop ID # hard-refusing stub: the deletion step is not enabled until the owner approves a drop list
 commandem status                # attention-grouped view across all known projects
@@ -452,7 +452,7 @@ commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
                               #   available.
 commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   READINESS: commandem.toml present + a
-                              #   roadmap ([[mission]] or ROADMAP.md); plus
+                              #   roadmap ([[mission]] or `ROADMAP` (internal, not in this repo)); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
                               #   dry-run. CLAUDE.MD CONTENT QUALITY
@@ -476,7 +476,7 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   fuzzy-matching heuristics, scored against
                               #   a labelled corpus GROUNDED in real
                               #   CLAUDE.md/AGENTS.md across the registered
-                              #   fleet (docs/claudemd-quality-precision.md,
+                              #   fleet (`claudemd-quality-precision` (internal, not in this repo),
                               #   TestClaudemdQualityPrecision). Measured
                               #   real-world precision: stale_path 7.1%,
                               #   dead_link 50.0%, contradiction 25.0% --
@@ -653,13 +653,13 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
 
 > Superseded (2026-11-12): the user-facing names are Squadron (was Swarm) and Crew (was Team); the CLI verb name `swarm` is unchanged.
 
-- `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove are bounded worker controls. `swarm template ls|show|history` reads immutable template versions without quarantining malformed records; `save <name> --file <path>` creates a version; alternatively `save <name> --from <full-swarm-id>` captures the supported local roster as an editable template, refusing future/negative schemas and surviving remote surfaces or per-worker loadouts it cannot represent. Capture preserves ordered duplicate workers and declared caps/routing, not live state or launch authorization. `rm <name> --yes` removes a template (mutations refuse unattended agents and plugins). `swarm run <name> [--version N] [--param k=v] --json` previews selected project tasks and declared routing without dispatch. Explicit `--execute` enables confirmed foreground local workers; JSON/non-interactive execution requires `--yes`, and unattended agents/plugins refuse. The selected template version and project/task snapshot stay pinned across confirmation; omitted runtime defaults still resolve at dispatch. Preview routing stays unvalidated; execution uses the existing whole-roster dispatch preflight and verifier guard, not a provider-readiness certificate. Caps are per worker; budget zero is uncapped, with no hard aggregate dollar bound. Loadout execution, detach, decomposition and public merge execution remain unavailable. A template worker (or `[routing]`) may carry `definition = "project:<slug>"` or `"library:<slug>[@N]"`; `swarm run` preview then resolves it READ-ONLY (no quarantine, nothing written) and shows per worker the definition pin (ref, sha256), the applied engine/model/effort, honored fields and unhonoured fields classed safety or quality, plus a `plan_revision` hash (stable across runs, changes on a 1-byte definition edit) and `execution_available`. Preview only in this release: `--execute` on a template where any worker resolves a definition refuses before any run record, swarm record or worktree exists ("definition execution is not built yet"); a definition is never silently ignored. A declared `definition` slot that is empty, literally or after parameter substitution, is refused at preview and execute ("definition slot is empty"). Preview wording is conditional ("would honour", "would apply (not executable in this release)"); an engine that no field names is shown as "engine not determined", never guessed; role and account (which selects spend) are shown. An unpinned `library:x` refuses when a newer version is quarantined; load errors report file and line only, never file content. A template with no definition is byte-identical to before (golden). `plan_revision` and the per-worker fields appear only when a definition resolves. See docs/design-swarm-agent-teams.md.
-- `commandem squadron new|join|beat|leave|ls|show|stop|close [<project>] [<id>]` (Mission 1125, design `docs/design-squadron-view.md`) is the record of a group of agent lanes working one job, whether or not Commandem launched them: a Claude subagent with only Bash can write itself in. One file per squadron, `<support>/squadrons/<id>.json` (schema 1, additive, `store.WriteAtomic` under a per-file lock; a corrupt file is quarantined to `.corrupt` and read as empty; a newer-schema file is refused and left byte-identical). `new <project> --title T [--mission M] [--swarm ID] [--as COORDINATOR]` prints only the id on stdout; with `--mission` the Mission's OPEN tasks become `planned_tasks` and `join --task-ref N` fills a member's task from one. Identity is `--squadron` plus `--as` (or `COMMANDEM_SQUADRON` / `COMMANDEM_SQUADRON_MEMBER`, or the workbench slot of the cwd), never the cwd. `join` is idempotent and takes `--role --agent --model --account --dir --task --claim KEY... --paths P... --pid N --in-process --status`; `beat` updates `--task --status --blocked REASON --fail-first-seen CHECK --claim --tokens --cost --build-label` and is a no-op (no write) when nothing changed within 60 seconds; `beat --auto-join` joins first (used by `heavy.sh`); `leave --done` or `--stopped REASON`. A member's status is `running`, `waiting_build_slot`, `waiting_owner`, `blocked`, `done` or `stopped` (`contract/vocab.json` `squadron_member_statuses`). A duplicate claim (same unit key, or overlapping path) WARNS on stderr (`commandem: warning: unit "signing" is already claimed by claude-1 (running, 2m)`), records a `claim_overlap` event and exits 0; `--always` saves `squadron_claim_overlap_proceed` so it stops warning. Staleness is computed on read, never stored: `fresh`, `quiet`, `stale` (silent over `squadron_stale_minutes`, default 10, with no sign of life, or over three times that), `dead` (a recorded pid that ended; reads status `stopped`). A stale or dead member is never dropped. `ls [<project>] [--all] --json` is `{"squadrons":[...]}` and `show <id> --json` is `{"squadron":{...}}`, both from one derivation (`internal/squadron.Derive`): per member the git branch, dirty flag, commits ahead, last commit and touched paths (git wins over reported paths), build-slot wait position (`waiting slot N of M`, from the ticket files `heavy.sh` writes under `/tmp/commandem-heavy-waiters`, `COMMANDEM_HEAVY_WAITERS_DIR` overrides), receipts matched by run id or branch, and a grade that reads `done (claimed)` until a check is linked: a receipt gate never yields "verified" and a reported `--fail-first-seen` is a claim, never "seen". Overlaps intersect members' claims and touched paths and flag two lanes touching any reserved file. `stop <id> --member NAME` ends a recorded pid's process tree only after checking the pid's start time (a reused pid is refused) and never pattern-kills; a member with no process of its own (`--in-process`) gets a stop note to the coordinator (delivered through `announce` when the coordinator recorded a chat address, otherwise recorded in the squadron only, and the output says which). `stop <id> --all` stops every live member, then closes, after ONE confirmation (`--yes` skips it; `--always` or `squadron_stop_without_asking` remembers it). `stop` is refused inside `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN`; every other action is allowed there because lanes must report. `close` ends the squadron and keeps its file. With `COMMANDEM_SQUADRON` set, `workbench take` joins the taker as a member named after the slot. `--json` errors go to stderr as `commandem: ...`.
+- `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove are bounded worker controls. `swarm template ls|show|history` reads immutable template versions without quarantining malformed records; `save <name> --file <path>` creates a version; alternatively `save <name> --from <full-swarm-id>` captures the supported local roster as an editable template, refusing future/negative schemas and surviving remote surfaces or per-worker loadouts it cannot represent. Capture preserves ordered duplicate workers and declared caps/routing, not live state or launch authorization. `rm <name> --yes` removes a template (mutations refuse unattended agents and plugins). `swarm run <name> [--version N] [--param k=v] --json` previews selected project tasks and declared routing without dispatch. Explicit `--execute` enables confirmed foreground local workers; JSON/non-interactive execution requires `--yes`, and unattended agents/plugins refuse. The selected template version and project/task snapshot stay pinned across confirmation; omitted runtime defaults still resolve at dispatch. Preview routing stays unvalidated; execution uses the existing whole-roster dispatch preflight and verifier guard, not a provider-readiness certificate. Caps are per worker; budget zero is uncapped, with no hard aggregate dollar bound. Loadout execution, detach, decomposition and public merge execution remain unavailable. A template worker (or `[routing]`) may carry `definition = "project:<slug>"` or `"library:<slug>[@N]"`; `swarm run` preview then resolves it READ-ONLY (no quarantine, nothing written) and shows per worker the definition pin (ref, sha256), the applied engine/model/effort, honored fields and unhonoured fields classed safety or quality, plus a `plan_revision` hash (stable across runs, changes on a 1-byte definition edit) and `execution_available`. Preview only in this release: `--execute` on a template where any worker resolves a definition refuses before any run record, swarm record or worktree exists ("definition execution is not built yet"); a definition is never silently ignored. A declared `definition` slot that is empty, literally or after parameter substitution, is refused at preview and execute ("definition slot is empty"). Preview wording is conditional ("would honour", "would apply (not executable in this release)"); an engine that no field names is shown as "engine not determined", never guessed; role and account (which selects spend) are shown. An unpinned `library:x` refuses when a newer version is quarantined; load errors report file and line only, never file content. A template with no definition is byte-identical to before (golden). `plan_revision` and the per-worker fields appear only when a definition resolves. See `design-swarm-agent-teams` (internal, not in this repo).
+- `commandem squadron new|join|beat|leave|ls|show|stop|close [<project>] [<id>]` (Mission 1125, design `design-squadron-view` (internal, not in this repo)) is the record of a group of agent lanes working one job, whether or not Commandem launched them: a Claude subagent with only Bash can write itself in. One file per squadron, `<support>/squadrons/<id>.json` (schema 1, additive, `store.WriteAtomic` under a per-file lock; a corrupt file is quarantined to `.corrupt` and read as empty; a newer-schema file is refused and left byte-identical). `new <project> --title T [--mission M] [--swarm ID] [--as COORDINATOR]` prints only the id on stdout; with `--mission` the Mission's OPEN tasks become `planned_tasks` and `join --task-ref N` fills a member's task from one. Identity is `--squadron` plus `--as` (or `COMMANDEM_SQUADRON` / `COMMANDEM_SQUADRON_MEMBER`, or the workbench slot of the cwd), never the cwd. `join` is idempotent and takes `--role --agent --model --account --dir --task --claim KEY... --paths P... --pid N --in-process --status`; `beat` updates `--task --status --blocked REASON --fail-first-seen CHECK --claim --tokens --cost --build-label` and is a no-op (no write) when nothing changed within 60 seconds; `beat --auto-join` joins first (used by `heavy.sh`); `leave --done` or `--stopped REASON`. A member's status is `running`, `waiting_build_slot`, `waiting_owner`, `blocked`, `done` or `stopped` (`contract/vocab.json` `squadron_member_statuses`). A duplicate claim (same unit key, or overlapping path) WARNS on stderr (`commandem: warning: unit "signing" is already claimed by claude-1 (running, 2m)`), records a `claim_overlap` event and exits 0; `--always` saves `squadron_claim_overlap_proceed` so it stops warning. Staleness is computed on read, never stored: `fresh`, `quiet`, `stale` (silent over `squadron_stale_minutes`, default 10, with no sign of life, or over three times that), `dead` (a recorded pid that ended; reads status `stopped`). A stale or dead member is never dropped. `ls [<project>] [--all] --json` is `{"squadrons":[...]}` and `show <id> --json` is `{"squadron":{...}}`, both from one derivation (`internal/squadron.Derive`): per member the git branch, dirty flag, commits ahead, last commit and touched paths (git wins over reported paths), build-slot wait position (`waiting slot N of M`, from the ticket files `heavy.sh` writes under `/tmp/commandem-heavy-waiters`, `COMMANDEM_HEAVY_WAITERS_DIR` overrides), receipts matched by run id or branch, and a grade that reads `done (claimed)` until a check is linked: a receipt gate never yields "verified" and a reported `--fail-first-seen` is a claim, never "seen". Overlaps intersect members' claims and touched paths and flag two lanes touching any reserved file. `stop <id> --member NAME` ends a recorded pid's process tree only after checking the pid's start time (a reused pid is refused) and never pattern-kills; a member with no process of its own (`--in-process`) gets a stop note to the coordinator (delivered through `announce` when the coordinator recorded a chat address, otherwise recorded in the squadron only, and the output says which). `stop <id> --all` stops every live member, then closes, after ONE confirmation (`--yes` skips it; `--always` or `squadron_stop_without_asking` remembers it). `stop` is refused inside `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN`; every other action is allowed there because lanes must report. `close` ends the squadron and keeps its file. With `COMMANDEM_SQUADRON` set, `workbench take` joins the taker as a member named after the slot. `--json` errors go to stderr as `commandem: ...`.
 - `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate]`
   (Mission 850, "the weekly planner") -- an ORDERED, quota-sized, dependency-
   aware OPERATION over roadmap work: a STAGE is a dependency group, a LANE is
   one agent working one Mission (`internal/operation`; was named "campaign"
-  during P1, renamed per owner decision -- see docs/design-operation-runner.md
+  during P1, renamed per owner decision -- see `design-operation-runner` (internal, not in this repo)
   section "Owner decisions, resolved" for the full trigger/evidence record).
   App surface today: only `op plan` / `op plan --stage` (the plan sheet); the web `/api/dispatch` has `op-start` for a fleet node; `op start/status/report/integrate/pause/resume/adjust/stop` are CLI-only.
   `op plan` is a dry-run preview built from REAL data: eligible Missions
@@ -715,7 +715,7 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
   stage that has not dispatched yet -- both refuse outright once a lane/stage
   has moved past planned/pending, so adjust can never discard dispatch or
   integration evidence. Honest, recorded scope reductions versus the full
-  design (docs/design-operation-runner.md): a stage dispatches UNSTAMPED
+  design (`design-operation-runner` (internal, not in this repo)): a stage dispatches UNSTAMPED
   (no `internal/swarm` record per stage) rather than each stage becoming one
   swarm; lanes run in THROWAWAY `internal/worktree` isolation (the existing
   `runAcrossProjects` default) rather than durable `internal/workbench`
@@ -751,8 +751,8 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
   verifier security boundary. Schema-3 binaries with the shipped ceiling refuse
   schema-4 execution/writes; current execution likewise refuses future schemas
   before provider/gate/merge effects. Older pre-Unit2 binaries cannot acquire
-  that protection retroactively. See docs/design-op-mission-gates.md and
-  docs/design-op-brakes-verifyguard.md for measured fixture evidence and limits.
+  that protection retroactively. See `design-op-mission-gates` (internal, not in this repo) and
+  `design-op-brakes-verifyguard` (internal, not in this repo) for measured fixture evidence and limits.
   Auto-merge is reachable with a reviewed/preflighted Mission outcome gate
   rejected on unchanged trunk and passed on its changed lane, an admitted
   stack and a passing suite; missing/vacuous evidence remains review-only.
@@ -777,7 +777,7 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
 - `commandem slot run [--label X] -- <cmd...>` / `commandem slot status [--json]` limit heavy builds per machine (Mission m-d5a7034b; trigger: eight parallel Swift builds drove load ~400 on 16 cores). `run` holds one of N flock slot files under `<support>/slots/` for the life of the command (waits with a visible stderr line when all are busy, passes the exit code through, the child inherits the lock so a killed wrapper cannot free the slot early; a nested `slot run` inside a held slot runs directly). N resolves as `COMMANDEM_BUILD_SLOTS` env > `build_slots` pref (`prefs --set build_slots 3`) > derived default: 1 under 24 GB RAM or under 10 performance cores, else 2 (a 128 GB / 12-performance-core Mac resolves to 2). `swift-test-focused.sh` and `menubar/build.sh` run their swift invocations through it when the binary supports `slot`, else directly. Cooperative: it bounds only callers that use it.
 - `commandem workbench take <provider> [<project>] [--json]` and `commandem workbench take --release <slot> [<project>]` (Missions m-d5a7034b, "workbench take hands one slot to one lane") hands out a free slot from a small per-provider pool (`<provider>-1..N`, N = `workbench_pool_size` pref, default 4, max 16) instead of one workbench per task. A slot is free when it has no uncommitted changes, no commits missing from trunk and no running process with its cwd inside; a free slot is brought to trunk with `merge --ff-only` (never a reset) and its path is printed alone on stdout (details on stderr; `--json` key `take`). A new slot is created only while fewer than N exist; otherwise it refuses and names why each slot is busy. The whole decision runs under a per-project lock (bounded 60s wait, then a plain refusal) and writes a RESERVATION (`<support>/workbench-reservations/<project>.json`, schema 1: slot, owner pid + start time of the nearest agent ancestor else the caller, time) that makes the slot busy for other takers and shows in `workbench ls` as "reserved by pid N since T" (`--json` `reserved`); `take --json` adds `reserved_until`. The owner is the nearest agent ancestor process (matched on comm and args; `COMMANDEM_TAKE_OWNER_PID` overrides); when none is identified the reservation is held by TTL alone. A reservation lapses when an identified owner is gone and the slot is untouched after 2 minutes, or after 30 minutes with the slot untouched, and is dropped the moment the slot has uncommitted changes or unlanded commits; `take --release <slot>` clears one now and `workbench rm`/`prune --apply` clear removed slots'. A corrupt file is quarantined and read as empty; a newer-schema file is never rewritten. A slot whose folder was deleted is cleaned and recreated. `workbench prune`/`doctor` (with `--apply`) and `workbench rm` also remove registry entries whose folder is gone plus prunable git worktree records (branches kept); counts under `dead_workbenches` in `--json`.
 - `commandem acp ls|add|rm` manages `acp_agents.toml`, the declared-custom-ACP-CLI registry Mission 806 shipped (`internal/acpagent`): a saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and now `open` (`internal/agentcli.Lookup` resolves `acp:<name>` dynamically against the registry, so no built-in dispatch-registry entry is needed per declared CLI). `acp ls [--json]` lists every profile plus a live `available` (PATH-resolves) readout; `acp add <name> --command <path> --sandbox confined|none [--label L] [--arg A]... [--env K=V]... [--egress-host H]...` validates the command exists (refuses an entry whose binary can't be found) and refuses a `--command` containing a shell metacharacter (a hygiene check at the input surface -- the profile's own launch never shells out); `acp rm <name>` removes one. Per the CLI conventions below, these are registry-noun edits and act directly, like `tag add` -- no `--apply`/confirmation. `acp add` is refused inside an unattended agent run or a plugin-invoked commandem (the same self-escalation class as `agents --create --template`/`fleet add --kind managed-agents`): a run must not register new agent executables for itself. See docs/acp-agents.md for the full design, mode-mapping table, and sandbox-posture honesty caveats.
-- `commandem acp serve [--dry-run] [--agent A] [--cwd DIR] [--json]` runs Commandem as an ACP agent over stdio for editors (Zed, JetBrains). Each editor session is a Commandem chat on the registered project containing the editor's cwd; permission asks go to the editor, owner deny always refuses without asking. Refused inside an unattended run or a plugin. `commandem acp prefs [--auto-register=B] [--editor-buffers=B] [--forget-declined]` reads or sets the saved editor-session answers (acp_serve.json). Design: docs/design-commandem-acp-agent.md.
+- `commandem acp serve [--dry-run] [--agent A] [--cwd DIR] [--json]` runs Commandem as an ACP agent over stdio for editors (Zed, JetBrains). Each editor session is a Commandem chat on the registered project containing the editor's cwd; permission asks go to the editor, owner deny always refuses without asking. Refused inside an unattended run or a plugin. `commandem acp prefs [--auto-register=B] [--editor-buffers=B] [--forget-declined]` reads or sets the saved editor-session answers (acp_serve.json). Design: `design-commandem-acp-agent` (internal, not in this repo).
 
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
 section above or in `commandem <verb> -h`.
@@ -859,7 +859,7 @@ section above or in `commandem <verb> -h`.
   `--diff` (scope to uncommitted changes); a critical/high finding raises
   attention (rules.codeScanHighSeverity), never auto-acts; per-rule
   precision/recall is measured against a labelled corpus
-  (docs/code-content-security-precision.md, gated by
+  (`code-content-security-precision` (internal, not in this repo), gated by
   `TestCodeScanPrecision`). ALSO rides the existing `commandem hooks`
   PreToolUse mechanism as an ADVISORY (never blocking): the same
   already-installed tier hook now also names a critical/high
@@ -935,7 +935,7 @@ section above or in `commandem <verb> -h`.
   already encode) would pick for its task -- read off `tokens.Build`'s
   per-session rows + their first-message title, so it compares REAL usage
   against the EXISTING routing policy, inventing no heuristic
-  (docs/waste-detector-accuracy.md -- the honest headline is overall
+  (`waste-detector-accuracy` (internal, not in this repo) -- the honest headline is overall
   precision ~69% but high-confidence precision 100%, which is WHY the
   default shows only the clean signal). Detector #2: a session's prompt-cache
   hit rate (`tokens.Row.CacheHitRate`) falls well below a derived
@@ -951,7 +951,7 @@ section above or in `commandem <verb> -h`.
   corpus scores the real detector and gates its accuracy before it ships;
   `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
-  ones to analyze; detection is folder (fast) + Spotlight (`kMDItemIsScreenCapture`, other folders/renames) deduped by path; `prefs screenshot_sources`; see docs/screenshot-detection.md; `gitguard` watch registered repos' git METADATA (the
+  ones to analyze; detection is folder (fast) + Spotlight (`kMDItemIsScreenCapture`, other folders/renames) deduped by path; `prefs screenshot_sources`; see `screenshot-detection` (internal, not in this repo); `gitguard` watch registered repos' git METADATA (the
   shared config + every index, worktrees included) for out-of-band
   changes -- each change durably logged with a config key diff + a
   process snapshot (`internal/gitguard`; the sentinel from the
@@ -1109,7 +1109,7 @@ section above or in `commandem <verb> -h`.
   (e2e-pinned: a directive inside a question is echoed in the audit, never
   executed); `a2a log` reads the append-only audit
   ledger (asks land as correlated asked/answered pairs); `cap` the HARD-FLOOR
-  AUTHORIZATION BROKER (phase 136, docs/cap-broker-design.md): the floor never
+  AUTHORIZATION BROKER (phase 136, `cap-broker-design` (internal, not in this repo)): the floor never
   leaves --disallowedTools -- `cap exec -- <argv>` is the MEDIATED path an
   unattended run takes to a floor capability, authorized by an IN-MEMORY grant
   a live human minted at spawn (`autopilot --cap '<pattern>' --cap-uses N
@@ -1221,7 +1221,7 @@ section above or in `commandem <verb> -h`.
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents (+ `agents
   <project> --rename <old> --to <new>` renames a subagent, e.g. the
-  Commander orchestrator). AGENT BUILDER (docs/design-agent-builder.md, A4):
+  Commander orchestrator). AGENT BUILDER (`design-agent-builder` (internal, not in this repo), A4):
   the same verb also drives portable `commandem.agent` v1 definitions
   (`.commandem/agents/<slug>.toml|yaml|json`, `internal/agentdef`) --
   `agents --templates [--json]` lists the built-in templates (no project
@@ -1234,7 +1234,7 @@ section above or in `commandem <verb> -h`.
   with a 1 MiB input ceiling and no definition writes or ordinary startup
   cleanup/migration. It reports location validity, not bug truth or submitted
   grades. Only `--json` may accompany this mode; stdin duration and helper
-  descendant supervision are not guaranteed (docs/design-778-findings-cli.md).
+  descendant supervision are not guaranteed (`design-778-findings-cli` (internal, not in this repo)).
   `--compile <name> [--engine claude,codex,gemini,antigravity,local|all]
   [--apply] [--force] [--json]` previews (default) or writes each engine's
   compiled file, refusing a hand-authored (unmarked) target without
@@ -1361,7 +1361,7 @@ section above or in `commandem <verb> -h`.
   availability/cost table (deterministic, no model call) and scores
   pass-rate + REGRET (over/underspend) + the cost-quality frontier
   (internal/llm/router_accuracy.go, gate in TestRouterAccuracy, baseline
-  table in docs/router-accuracy.md) -- the honest finding is that the
+  table in `router-accuracy` (internal, not in this repo)) -- the honest finding is that the
   router saves money but underspends borderline tasks. `measure` the context-effectiveness
   harness (roadmap phase 51, the "measured, not stockpiled" defensive
   claim): a with/without A/B over the context commandem INJECTS -- each
@@ -1394,7 +1394,7 @@ section above or in `commandem <verb> -h`.
   gated (benchmark-roadmap B3, phase 107): a labelled corpus scores the
   term-overlap ranker with precision@k / MRR / nDCG (metrics in
   internal/ctxeval/retrieval.go, gate in internal/ctxeval's
-  retrieval_corpus_test.go, baseline table in docs/retrieval-quality.md);
+  retrieval_corpus_test.go, baseline table in `retrieval-quality` (internal, not in this repo));
   embedding variants are opt-in behind COMMANDEM_EMBED_MODEL. `model` show/switch the LOCAL model
   the way you'd switch it inside the service that serves it -- it
   AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
@@ -1742,13 +1742,13 @@ section above or in `commandem <verb> -h`.
   flagged in the text roadmap + board card) -- the tracker-interop +
   task-authoring halves of the roadmap-PM scope evolution). The single-project
   `--json` (and the app's per-project Roadmap view) ALSO surfaces the project's
-  `ROADMAP.md` read-only alongside the structured Missions -- the "bridge both" so
-  a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
+  `ROADMAP` (internal, not in this repo) read-only alongside the structured Missions -- the "bridge both" so
+  a markdown-roadmap edit (a `ROADMAP` (internal, not in this repo) an agent updates) shows in the app
   without touching, or being clobbered by, the `[[mission]]` entries. The doc is
   resolved by an explicit `roadmap_doc` (a commandem.toml / registry-entry field,
-  so a project with a non-standard doc name like `docs/ENGINE_ROADMAP.md` or no
+  so a project with a non-standard doc name like `ENGINE_ROADMAP` (internal, not in this repo) or no
   in-repo commandem.toml at all can still point at one), else by convention
-  (`ROADMAP.md`, then `docs/ROADMAP.md`); findRoadmapDoc + roadmapDocOverride.
+  (`ROADMAP` (internal, not in this repo), then `ROADMAP` (internal, not in this repo)); findRoadmapDoc + roadmapDocOverride.
   `manifest` show/edit a
   project's commandem.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
@@ -1771,7 +1771,7 @@ section above or in `commandem <verb> -h`.
   per-device REVOCABLE token (devices.json, hash-only; `--list`/`--revoke`),
   so pairing is a scan not a 64-char paste and a lost device is killed
   individually (the static `--token-file` token still works). SCOPED
-  per-device (phase 803, docs/paseo-analysis-2026-10-13.md's separated
+  per-device (phase 803, `paseo-analysis-2026-10-13` (internal, not in this repo)'s separated
   principal/credential/grant was the design input): `pair --scope read|
   dispatch` sets what THIS device can do once dispatch is enabled --
   `read` (the default for a NEW pairing) sees status/data only, `dispatch`
@@ -1881,12 +1881,12 @@ section above or in `commandem <verb> -h`.
   side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
   timer; `reminders` lists snoozes and the active focus session by default;
   `--include-owned` includes every project-agent reminder state (owner decision
-  D6, 2026-10-15, `docs/design-agent-builder.md` section 9). Create one with
+  D6, 2026-10-15, `design-agent-builder` (internal, not in this repo) section 9). Create one with
   `Project --add TEXT --owner SLUG [--mission m-id] --at RFC3339`; delivery uses
   an existing user-started `notify` or `daemon --notify` watcher. Each row is
   cancellable with `--disable <id>` (`snooze:<project>`, `focus`, or `owned:ID`).
   Agent-reminder native panel and Inbox integration remain open; legacy panel
-  rows retain their existing shape. See `docs/design-778-owned-reminders.md`.
+  rows retain their existing shape. See `design-778-owned-reminders` (internal, not in this repo).
   `env` manages per-directory trust for a cwd
   `.env` (direnv-style): commandem auto-loads provider keys from a `.env`,
   but a `./.env` loads ONLY after you `env --allow` this dir (trust is

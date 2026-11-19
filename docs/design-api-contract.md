@@ -8,7 +8,7 @@ and a conformance suite"). Deliverable 2 (a first Go-only slice covering
 
 ## Causal chain
 
-- **Trigger.** `docs/design-client-architecture.md` (owner-decided
+- **Trigger.** `design-client-architecture` (internal, not in this repo) (owner-decided
   2026-10-14): every platform gets a native UI, held together by "one
   versioned contract that every client is generated from and tested
   against." That doc names the contract as the thing to build FIRST,
@@ -32,7 +32,7 @@ and a conformance suite"). Deliverable 2 (a first Go-only slice covering
 - **Mechanism.** A hand-copied type drifts the moment one side changes and
   the other does not. The web dashboard (the plain-JS page in
   `web_ui.go`) already fell the furthest behind, exactly the pattern
-  `docs/design-client-architecture.md` names as the failure this contract
+  `design-client-architecture` (internal, not in this repo) names as the failure this contract
   exists to close.
 - **Decision.** Generate every client's wire types from the Go types that
   already define the payload, via a checked-in, versioned JSON Schema
@@ -147,13 +147,13 @@ Go struct (internal/contract, or wherever a payload's type lives)
 
 The design doc's brief asks these be prioritized "by how many clients
 read each." Counting both TODAY's real consumers and the planned ones
-from `docs/design-client-architecture.md`:
+from `design-client-architecture` (internal, not in this repo):
 
 | Surface | Today's consumers | Planned consumers | Priority |
 |---|---|---|---|
 | `GET /api/status` (`webStatusResponse`) | iOS app (`Models.swift`), the existing plain-JS web dashboard (`web_ui.go`) | React web client, Android, Windows | **1** -- every network client reads it; it is the core attention view every surface opens to |
 | `GET /api/inbox` (anonymous map today; `contract.InboxResponse` after this unit) | iOS app (`ChatModels.swift`'s `InboxResponse`/`RemoteInboxItem`) | React web client, Android, Windows; also the MCP `commandem_inbox` tool and `commandem inbox --json`, both already Go-native and covered for free once the Go TYPE is canonical | **2** -- it is the literal "needs-you" surface Mission `m-2427e81f` ("One canonical needs-you count") depends on being identical across clients, and it was the one payload with NO backing Go type at all before this unit |
-| Stream protocol (`internal/stream`: `hello` / `snapshot` / `attention_enter` / `attention_leave` / `approvals` / `error`) | macOS menubar (the ONLY consumer -- it reads `commandem stream`'s NDJSON over a subprocess pipe, never HTTP) | None currently planned to add a second stream consumer (iOS/web/Android/Windows all read `/api/*` HTTP instead, per `docs/design-client-architecture.md`'s surface table) | **3** -- one real consumer today, but the biggest client (macOS, the flagship) and the schema-ceiling doctrine already governs its evolution (section on versioning) |
+| Stream protocol (`internal/stream`: `hello` / `snapshot` / `attention_enter` / `attention_leave` / `approvals` / `error`) | macOS menubar (the ONLY consumer -- it reads `commandem stream`'s NDJSON over a subprocess pipe, never HTTP) | None currently planned to add a second stream consumer (iOS/web/Android/Windows all read `/api/*` HTTP instead, per `design-client-architecture` (internal, not in this repo)'s surface table) | **3** -- one real consumer today, but the biggest client (macOS, the flagship) and the schema-ceiling doctrine already governs its evolution (section on versioning) |
 | `agents.ChatEvent` (NDJSON, served by `POST /api/chat` and the native claude proxy) | macOS (native proxy), iOS (`CommandemAPI+Chat.swift` over `/api/chat`) | React web client, Android, Windows (chat is a planned surface on every client) | **3** -- tied with the stream protocol; highest growth surface (every future client needs it), deferred behind status/inbox only because it is the most structurally complex payload (streaming NDJSON, a dozen-plus optional fields, confirm/tool round-trips) and should follow the pattern once proven, not pioneer it |
 | Other `/api/*` routes (`/api/project`, `/api/queue`, `/api/roadmap`, `/api/sessions`, `/api/session`, `/api/groups`, `/api/themes`, `/api/health`, ...) | iOS (partial), the plain-JS dashboard (partial) | React web, Android, Windows (eventually all) | **4, long tail** -- migrate opportunistically as each client needs the route, same registry-entry mechanism, no new process |
 | `commandem <verb> --json` outputs the Mac app shells (`status --json`, `queue --json`, `roadmap --json`, ...) | macOS menubar only (subprocess, not HTTP) | None planned -- iOS/web/Android/Windows all go over HTTP, never subprocess | **5, Mac-only** -- in scope per the brief ("the `--json` verb outputs the Mac app reads") but lowest urgency: single consumer, and several of these shapes already partially overlap the HTTP payloads above (e.g. `status --json`'s per-project fields vs `webProjectJSON`) and would benefit from CONVERGING onto the same `internal/contract` types rather than getting a parallel schema -- a design question for whichever unit covers this tier, not resolved here |
