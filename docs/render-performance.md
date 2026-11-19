@@ -34,7 +34,7 @@ failure caches the existing monochrome glyph rather than a gradient drawing
 handler. Usage bars remain in the existing single Canvas, with prepared gradient
 shading and no layer per bar or per frame.
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited.
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
 timing in both the Go chat proxy and the Swift PolarisChat client.

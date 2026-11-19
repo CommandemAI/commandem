@@ -1,6 +1,6 @@
 # Positioning, power-user test and scope boundary/evolution
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 3541,4364). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3541,4364). Unedited.
 
 ## Positioning (the thesis every feature is tested against)
 
@@ -598,8 +598,9 @@ standard `brief` was held to):
   drifted far behind (a 2026-10-14 headless capture over real data measured a
   ~25s first paint from unguarded overlapping polls, raw CLI strings and
   shell commands as row text, unlabeled icon buttons, and a 227-run queue
-  dump), while Paseo (React Native web + Electron) showed the value of one
-  client on any browser. The web becomes a proper MOBILE-FIRST client that
+  dump), and a single client that runs in any browser (the approach taken
+  by the Paseo project, which uses React Native web and Electron) has the
+  advantage of one code path. The web becomes a proper MOBILE-FIRST client that
   also stands in for Android until the native client ships (Mission 799, revised 2026-10-14): it renders the same Go endpoints the
   iOS app uses, with the same dispatch gate (--allow-dispatch, >=32-char
   tokens) and still no free-form shell. CLIENT ARCHITECTURE (owner decision
