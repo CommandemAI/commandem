@@ -97,9 +97,9 @@ Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-wi
   that replaces a running bundle and relaunches it, and a consent flow. Those
   are the "do not hand-roll update and crypto code" cases the doctrine allows
   (the same reasoning as SwiftTerm and webpush).
-- Owner decision, 2026-11-16: "Yes, add Sparkle; host the feed and downloads
-  on my own site." The feed and archives are hosted by the owner; nothing
-  here uploads or publishes.
+- Owner decision, 2026-11-16: add Sparkle. The first hosting plan (the
+  owner's own site) was superseded on 2026-11-19 by the GitHub Releases feed
+  below. Nothing here uploads or publishes.
 - Feed (owner decision, 2026-11-19): `https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`,
   the `scripts/beta-package.sh` default; `COMMANDEM_APPCAST_URL` overrides it.
 - Off unless packaged: the updater is created only when Info.plist carries

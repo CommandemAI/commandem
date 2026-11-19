@@ -274,7 +274,7 @@ sort below every build already installed. The scheme:
 
 ### Updates (Sparkle 2)
 
-Packaged builds check an appcast the owner hosts; developer builds never do.
+Packaged builds check the appcast published as a GitHub Releases asset; developer builds never do.
 The updater exists only when Info.plist has both `SUFeedURL` and
 `SUPublicEDKey`; `menubar/build.sh` embeds the framework (the binary links it)
 but never writes those keys, so a local build has no updater, no network check
@@ -295,9 +295,9 @@ touched.
 Owner-only steps, in order (this tooling never does 3 to 6 for you):
 
 1. Once: `menubar/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It stores
-   the private EdDSA key in your login Keychain and prints the public key.
-   Never copy the private key anywhere. (`generate_keys -x file` exports it; do
-   not.)
+   the private EdDSA key in your login Keychain and prints the public key. The
+   public key is committed as `release/sparkle-public-ed-key`. Never copy the
+   private key anywhere. (`generate_keys -x file` exports it; do not.)
 2. `export COMMANDEM_SPARKLE_PUBLIC_KEY=<printed public key>` and
    `export COMMANDEM_APPCAST_URL=https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`
    (the feed Commandem ships; `scripts/beta-package.sh` defaults to it, while
@@ -313,8 +313,9 @@ Owner-only steps, in order (this tooling never does 3 to 6 for you):
    with the Keychain key; the script never reads, prints or passes the key and
    uploads nothing.
 5. Review `menubar/.build/appcast/appcast.xml`.
-6. Upload the zip and `appcast.xml` to your site. Uploading and publishing are
-   separate, owner-approved actions outside this tooling.
+6. Upload the zip and `appcast.xml` as assets of the GitHub release (the feed
+   URL in step 2 resolves to the latest release's `appcast.xml`). Uploading and
+   publishing are separate, owner-approved actions outside this tooling.
 
 Double prompt. In a packaged build Sparkle's install-and-relaunch is the update
 path. `AppUpdateWatch` ignores the bundle-changed signal while Sparkle reports
@@ -333,15 +334,18 @@ way to skip it without a launch crash. It is re-signed by build.sh's existing
 
 Not automated, and not yet true:
 
-- The app does not look inside its own bundle for the CLI. Until the lookup
-  change (bundled `Contents/Helpers/commandem` first, then the existing
-  locations) ships, an embedded binary is present but unused, and a clean Mac
-  shows "commandem binary not found". The specification is recorded in the
-  release package Mission.
-- The update channel is built but has not run end to end: no real key pair,
-  appcast, notarised archive or signed-helper launch has been exercised.
-  "Relaunch to update" still reacts to a replaced bundle on disk only (the
-  developer path). The Sparkle relaunch guard is tested with fakes only.
+- CLI lookup. The app finds the CLI in its own bundle first
+  (`Contents/Helpers/commandem`, `CLIInstaller.bundledCLI` in `CLIInstall.swift`,
+  staged by `scripts/package-app.sh`), then in `~/go/bin`, `/opt/homebrew/bin`,
+  `/usr/local/bin` and `~/.local/bin`. A developer build has no bundled helper
+  and uses the existing locations.
+- The update channel is wired (Sparkle, appcast on GitHub Releases, public key
+  in `release/sparkle-public-ed-key`, private key in the owner's Keychain) but
+  a full release has not been exercised end to end from a public tag: no
+  published appcast, notarized archive or signed-helper launch has been run
+  through a real update. "Relaunch to update" for a developer build still
+  reacts to a replaced bundle on disk only. The Sparkle relaunch guard is
+  tested with fakes only.
 - Version numbers: the zip name uses `CFBundleShortVersionString` from
   `menubar/Resources/Info.plist` (currently 0.1.0) unless `--version` is given,
   plus `-b<build>` (see Updates).
