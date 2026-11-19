@@ -643,3 +643,31 @@ B: optional --ttl at mint time (safer default for a credential leaving the machi
 - `cmd/commandem/web.go`, `cmd/commandem/httpauth.go`,
   `cmd/commandem/devices.go`, `cmd/commandem/pair.go` (web auth model,
   rate limiting, per-device token precedent)
+
+## 10. Build notes (2026-11-18, Mission 1125)
+
+The endpoint is built in `cmd/commandem/mcp_remote.go` and
+`internal/mcp.HandleRequest`. Choices where this document left a door open,
+each taken in the more restrictive direction:
+
+- **8.1 verb:** option A, `commandem mcp remote add|ls|revoke`, plus `serve`.
+- **8.2 wildcard:** option B. `--projects "*"` is refused at mint, ignored if
+  hand-written into the store, and a token with no usable scope is refused.
+- **8.4 lifetime:** optional `--ttl` at mint (option B); default never expires.
+- **Listener (differs from 3.1/3.3/3.4):** a separate listener started by
+  `mcp remote serve`, not a route on `commandem web`, so enabling it never
+  exposes the web surface. It binds `127.0.0.1:7376`; any other host needs
+  `--allow-external`. `--allow-dispatch` is required to start it (the 3.4
+  gate, kept as an explicit acknowledgement); the handler also refuses every
+  request with its own 403 when the gate is off.
+- **Origin:** a request carrying an `Origin` header is refused unless it
+  equals `--origin`; with no `--origin` configured, any Origin is refused.
+- **Limits:** 64 KiB request body (413), 120 requests/min per source IP
+  applied before authentication, `Content-Type: application/json` required.
+- **Scope bridge:** tool bodies read the process-global `activeMCPAllowlist`,
+  so the per-token policy is installed for one request under a mutex and
+  restored after. Safe because the server process never runs the stdio server.
+- **Secret handling:** the raw token prints once at mint (stdout, or `--json`
+  key `remote_token.token`), is stored hash-only at 0600, and is never logged.
+- **Not built:** a last-seen file; the PI1 red corpus (the existing tool
+  `content_notice` framing is kept and asserted); TLS (owner terminates it).
