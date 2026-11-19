@@ -17,14 +17,36 @@
 package appprefs
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+	"testing"
 )
 
 // Domain is the menubar's bundle identifier, which is also its defaults domain.
 // Kept in lockstep with contract/vocab.json by TestProjectNamePrefsMatchContract.
 const Domain = "com.scarcrux.commandem.menubar"
+
+// domain returns the defaults domain to read and write, and whether touching
+// it is allowed. CFPreferences ignores $HOME, so a private HOME does NOT
+// isolate a test from the owner's real menubar preferences. Therefore:
+//   - COMMANDEM_APPPREFS_DOMAIN redirects every read and write (the e2e harness
+//     sets a throwaway domain);
+//   - the REAL domain is refused whenever the code runs under `go test`
+//     (testing.Testing) or the e2e marker COMMANDEM_E2E=1 is set, unless the
+//     opt-in live test sets COMMANDEM_APPPREFS_ALLOW_REAL=1.
+func domain() (string, bool) {
+	d := os.Getenv("COMMANDEM_APPPREFS_DOMAIN")
+	if d == "" {
+		d = Domain
+	}
+	if d == Domain && os.Getenv("COMMANDEM_APPPREFS_ALLOW_REAL") != "1" &&
+		(testing.Testing() || os.Getenv("COMMANDEM_E2E") == "1") {
+		return d, false
+	}
+	return d, true
+}
 
 // ListKeys hold newline-delimited lists of project names.
 var ListKeys = []string{
@@ -99,7 +121,11 @@ func ReadString(key string) (string, bool) {
 }
 
 func readDefault(key string) (string, bool) {
-	out, err := exec.Command("defaults", "read", Domain, key).Output()
+	d, ok := domain()
+	if !ok {
+		return "", false
+	}
+	out, err := exec.Command("defaults", "read", d, key).Output()
 	if err != nil {
 		return "", false // absent key or domain: nothing to migrate
 	}
@@ -107,5 +133,9 @@ func readDefault(key string) (string, bool) {
 }
 
 func writeDefault(key, val string) bool {
-	return exec.Command("defaults", "write", Domain, key, "-string", val).Run() == nil
+	d, ok := domain()
+	if !ok {
+		return false
+	}
+	return exec.Command("defaults", "write", d, key, "-string", val).Run() == nil
 }
