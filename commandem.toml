@@ -28951,6 +28951,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
     at = "2026-11-19T03:21:18Z"
 
+  [[mission.comment]]
+    text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
+    at = "2026-11-19T04:02:47Z"
+
 [[mission]]
   id = "m-f6ca851b"
   title = "Capstone op T1: American spelling in four prose docs"
