@@ -53,10 +53,12 @@ import (
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/icloud"
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/setupstate"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 // dependency-check status values. "ok" = present + usable. "warn" = an
@@ -521,6 +523,18 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	linkRep, linkErr := computeLinkCoverage()
 	archFail := archivedFailureCoverage()
 
+	// Workspace members naming no registered project: the shape a rename left
+	// behind before rename carried workspaces (the project vanishes from the
+	// active workspace). Report-only; the fix is `workspace add/drop`.
+	wsProjects := make([]project.Project, 0, len(projects))
+	for _, p := range projects {
+		wsProjects = append(wsProjects, project.Project{Name: p.Name, WorkingDir: p.WorkingDir})
+	}
+	staleMembers := workspace.StaleMembers(wsProjects)
+	if staleMembers == nil {
+		staleMembers = []workspace.StaleMember{}
+	}
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
@@ -545,11 +559,12 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 				"bytes":   idleWB.IdleBytes,
 				"checked": idleWB.Checked,
 			},
-			"stale_fleet_nodes": staleFleetNodes,
-			"push_audit":        pushAuditResults,
-			"dead_workbenches":  deadWB,
-			"links":             linkJSON(linkRep, linkErr),
-			"archived_failures": archFail,
+			"stale_fleet_nodes":       staleFleetNodes,
+			"push_audit":              pushAuditResults,
+			"dead_workbenches":        deadWB,
+			"links":                   linkJSON(linkRep, linkErr),
+			"archived_failures":       archFail,
+			"stale_workspace_members": staleMembers,
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -564,6 +579,15 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	fmt.Printf("commandem: %d project(s) checked  --  %d ok, %d fixable, %d unfixable\n\n",
 		total, okCount, len(issues), len(unfixable))
 
+	for _, m := range staleMembers {
+		fmt.Printf("[!]  workspace %q lists %q, which is not a registered project\n", m.Workspace, m.Member)
+		if m.Candidate != "" {
+			fmt.Printf("   likely renamed to %q (same folder name). Fix: commandem workspace add %s %q && commandem workspace drop %s %q\n",
+				m.Candidate, m.Workspace, m.Candidate, m.Workspace, m.Member)
+		} else {
+			fmt.Printf("   Fix: commandem workspace drop %s %q (or re-register the project)\n", m.Workspace, m.Member)
+		}
+	}
 	for _, i := range issues {
 		fmt.Printf("[!]  %-26s  [%s]\n", i.Name, i.Kind)
 		fmt.Printf("   current:    %s\n", i.Current)

@@ -1820,6 +1820,38 @@ func TestWorkspaceScoping(t *testing.T) {
 	}
 }
 
+// A renamed project must stay in its workspace and group (owner report
+// 2026-11-19: it vanished from the active workspace after a rename).
+func TestRenameKeepsWorkspaceAndGroupMembership(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+	if _, _, code := c.run("workspace", "new", "demo", "alpha"); code != 0 {
+		t.Fatalf("workspace new exit %d", code)
+	}
+	if _, _, code := c.run("workspace", "use", "demo"); code != 0 {
+		t.Fatalf("workspace use exit %d", code)
+	}
+	_ = os.MkdirAll(supportPath(c.home, "groups"), 0o755)
+	writeF(t, supportPath(c.home, "groups", "grp.toml"), "name = \"grp\"\nmembers = [\"alpha\"]\n")
+	if out, errOut, code := c.run("rename", "alpha", "alpha2"); code != 0 {
+		t.Fatalf("rename exit %d: %s %s", code, out, errOut)
+	}
+	out, _, _ := c.run("status")
+	if !strings.Contains(out, "alpha2") || strings.Contains(out, "beta") {
+		t.Errorf("active workspace must still show the renamed project:\n%s", out)
+	}
+	ws, _ := os.ReadFile(supportPath(c.home, "workspaces.json"))
+	if !strings.Contains(string(ws), "alpha2") || strings.Contains(string(ws), "\"alpha\"") {
+		t.Errorf("workspaces.json not migrated: %s", ws)
+	}
+	g, _ := os.ReadFile(supportPath(c.home, "groups", "grp.toml"))
+	if !strings.Contains(string(g), "alpha2") {
+		t.Errorf("group not migrated: %s", g)
+	}
+}
+
 func TestMemoryRoundTrip(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
