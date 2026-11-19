@@ -65,6 +65,7 @@ func Watch(ctx context.Context, c WatchConfig) int {
 	events := make(chan spotEvent, 1)
 	gen := 0
 	var stopSpot context.CancelFunc
+	var spotDone chan struct{}
 	lastKind := ""
 	startSpot := func() {
 		if stopSpot != nil {
@@ -73,12 +74,22 @@ func Watch(ctx context.Context, c WatchConfig) int {
 		gen++
 		sctx, cancel := context.WithCancel(ctx)
 		stopSpot = cancel
-		go spotlightLoop(sctx, c, gen, settings.Dir, events)
+		done := make(chan struct{})
+		spotDone = done
+		go func() {
+			defer close(done)
+			spotlightLoop(sctx, c, gen, settings.Dir, events)
+		}()
 	}
+	// stop cancels the Spotlight loop and waits for it to exit, so no query
+	// can start after Watch reports it stopped (a loop between its ticker and
+	// its next query used to launch one more mdfind after cancel).
 	stop := func() {
 		if stopSpot != nil {
 			stopSpot()
 			stopSpot = nil
+			<-spotDone
+			spotDone = nil
 		}
 	}
 	defer stop()
@@ -164,6 +175,9 @@ func spotlightLoop(ctx context.Context, c WatchConfig, gen int, dir string, out 
 	defer t.Stop()
 	first := true
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		qctx, cancel := context.WithTimeout(ctx, c.SpotlightTimeout)
 		shots, err := SpotlightSince(qctx, c.Run, c.Start.Add(-2*time.Second))
 		ev := spotEvent{gen: gen, shots: shots, err: err}
