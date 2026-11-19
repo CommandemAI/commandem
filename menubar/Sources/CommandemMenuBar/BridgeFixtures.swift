@@ -7,7 +7,9 @@ import SwiftUI
 enum BridgeFixtures {
     /// Fixed clock so snapshot ages are stable.
     static let nowString = "2026-11-12T20:00:00Z"
-    static var now: Date { ISODateCache.parse(nowString) ?? Date(timeIntervalSince1970: 1_794_000_000) }
+    /// Harness-only: the website capture sets the real clock so ages read as minutes, not days.
+    nonisolated(unsafe) static var nowOverride: Date?
+    static var now: Date { nowOverride ?? ISODateCache.parse(nowString) ?? Date(timeIntervalSince1970: 1_794_000_000) }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T? {
         try? JSONDecoder().decode(T.self, from: Data(json.utf8))
