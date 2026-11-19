@@ -28,6 +28,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/recipehub"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/skill"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
@@ -246,7 +247,7 @@ func installSkillUserLevel(srcDir, name string, o skillInstallOpts) int {
 		fmt.Fprintf(o.Out, "Integrity: the registry published no sha256 for this skill, so the content is UNVERIFIED (local hash %s).\n", srcHash[:12])
 	}
 	if exists {
-		fmt.Fprintf(o.Out, "WARNING: %s exists and differs; it will be REPLACED. The old copy is kept as %s.bak-<timestamp>.\n", dest, name)
+		fmt.Fprintf(o.Out, "WARNING: %s exists and differs; it will be REPLACED. The old copy is moved to %s/skill-backups/%s.bak-<timestamp>.\n", dest, support.Dir(), name)
 	}
 	if !o.Yes {
 		if !o.IsTTY() {
@@ -261,14 +262,21 @@ func installSkillUserLevel(srcDir, name string, o skillInstallOpts) int {
 		}
 	}
 	if exists {
-		bak := dest + ".bak-" + o.Now().Format("20060102-150405")
+		// Outside ~/.claude/skills: a backup there would load as a second skill.
+		backups := filepath.Join(support.Dir(), "skill-backups")
+		stamp := o.Now().Format("20060102-150405")
+		bak := filepath.Join(backups, name+".bak-"+stamp)
 		for i := 2; ; i++ {
 			if _, e := os.Lstat(bak); e != nil {
 				break
 			}
-			bak = fmt.Sprintf("%s.bak-%s-%d", dest, o.Now().Format("20060102-150405"), i)
+			bak = filepath.Join(backups, fmt.Sprintf("%s.bak-%s-%d", name, stamp, i))
 		}
-		if err := os.Rename(dest, bak); err != nil {
+		if err := os.MkdirAll(backups, 0o700); err != nil {
+			fmt.Fprintf(o.Err, "commandem: back up existing skill: %v\n", err)
+			return 1
+		}
+		if err := moveDir(dest, bak); err != nil {
 			fmt.Fprintf(o.Err, "commandem: back up existing skill: %v\n", err)
 			return 1
 		}
@@ -470,4 +478,15 @@ func skillRegistryBase() string {
 		return env
 	}
 	return defaultRegistryURL
+}
+
+// moveDir renames, falling back to copy + remove across filesystems.
+func moveDir(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+	if err := copySkillDir(src, dst); err != nil {
+		return err
+	}
+	return os.RemoveAll(src)
 }

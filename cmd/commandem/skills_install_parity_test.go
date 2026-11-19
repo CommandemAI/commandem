@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/recipehub"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // userSkillFixture builds a source package and a private HOME.
@@ -89,12 +92,44 @@ func TestSkillInstallOverwriteBacksUp(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "REPLACED") {
 		t.Fatalf("code %d, no replace warning:\n%s", code, out)
 	}
-	bak, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "demo.bak-20261119-120000", "SKILL.md"))
+	bakDir := filepath.Join(support.Dir(), "skill-backups", "demo.bak-20261119-120000")
+	bak, err := os.ReadFile(filepath.Join(bakDir, "SKILL.md"))
 	if err != nil || string(bak) != "# old\n" {
 		t.Fatalf("backup missing or wrong: %q %v", bak, err)
 	}
+	if !strings.Contains(out, bakDir) {
+		t.Errorf("backup path not printed:\n%s", out)
+	}
+	// A backup inside the skills dir would load as a second skill.
+	if strings.HasPrefix(bakDir, filepath.Join(home, ".claude", "skills")) {
+		t.Fatalf("backup is under the skills directory: %s", bakDir)
+	}
+	if m, _ := filepath.Glob(dest + ".bak-*"); len(m) != 0 {
+		t.Fatalf("stray backup beside the skill: %v", m)
+	}
 	if b, _ := os.ReadFile(filepath.Join(dest, "SKILL.md")); string(b) != "# new\n" {
 		t.Fatalf("new content not installed: %q", b)
+	}
+}
+
+// The real registry handler and the CLI must agree on the package hash.
+func TestSkillInstallVerifiesRealRegistrySHA(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	st, _ := recipehub.Open(t.TempDir())
+	md := "---\nname: demo\ndescription: d\n---\n# demo\n"
+	if _, err := st.SubmitSkill("demo", md, "[[case]]\nprompt = \"x\"\nexpect_contains = [\"y\"]\n", "t", true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ModerateSkill("demo", true, true, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(recipehub.Handler(st, "admin", 100, false, nil))
+	defer srv.Close()
+	t.Setenv("COMMANDEM_RECIPE_REGISTRY", srv.URL)
+	_, _, cleanup, info, err := resolveSkillSourceInfo("demo")
+	defer cleanup()
+	if err != nil || !info.SHAChecked {
+		t.Fatalf("real registry sha not verified: %v %+v", err, info)
 	}
 }
 

@@ -1601,8 +1601,10 @@ echo "hello from plugin"
 	}
 
 	// Hidden from search until moderated.
-	if out, _, _ := c.run("plugins", "search", "--registry", reg); !strings.Contains(out, "No published plugins") {
-		t.Errorf("unmoderated plugin leaked into search:\n%s", out)
+	// The featured official entry (watermark-remover) is always listed; the
+	// unmoderated registry plugin must not be.
+	if out, _, _ := c.run("plugins", "search", "--registry", reg); strings.Contains(out, "hello") || !strings.Contains(out, "watermark-remover") {
+		t.Errorf("search must show the official entry and hide the unmoderated plugin:\n%s", out)
 	}
 	// Install of an unapproved plugin fails.
 	if _, _, code := c.run("plugins", "install", "hello", "--yes", "--registry", reg); code == 0 {
@@ -3231,9 +3233,12 @@ func TestSkillsInstallUserLevelConfirmAndBackup(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "REPLACED") || !strings.Contains(out, "Backed up") {
 		t.Fatalf("overwrite not disclosed (code %d): %s%s", code, out, errOut)
 	}
-	baks, _ := filepath.Glob(dest + ".bak-*")
-	if len(baks) != 1 {
-		t.Fatalf("want one backup, got %v", baks)
+	baks, _ := filepath.Glob(supportPath(c.home, "skill-backups", "guarded.bak-*"))
+	if len(baks) != 1 || !strings.Contains(out, baks[0]) {
+		t.Fatalf("want one printed backup outside the skills dir, got %v\n%s", baks, out)
+	}
+	if stray, _ := filepath.Glob(dest + ".bak-*"); len(stray) != 0 {
+		t.Fatalf("backup left beside the skill: %v", stray)
 	}
 	if b, _ := os.ReadFile(filepath.Join(baks[0], "SKILL.md")); !strings.Contains(string(b), "v1") {
 		t.Errorf("backup lacks old content: %q", b)

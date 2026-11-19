@@ -63,6 +63,24 @@ func TestSkillHandlerLoop(t *testing.T) {
 		t.Fatalf("install must carry skill_md + eval: %d %s", inst.Code, inst.Body)
 	}
 
+	// The install response attests the package content: sha256 over the
+	// served files, so a client can refuse tampered or truncated content.
+	var instBody struct {
+		SkillMD string `json:"skill_md"`
+		Eval    string `json:"eval"`
+		SHA256  string `json:"sha256"`
+	}
+	if err := json.Unmarshal(inst.Body.Bytes(), &instBody); err != nil || len(instBody.SHA256) != 64 {
+		t.Fatalf("install must carry a sha256: %v %s", err, inst.Body)
+	}
+	served := SkillEntry{SkillMD: instBody.SkillMD, Eval: instBody.Eval}
+	if instBody.SHA256 != served.PackageSHA256() {
+		t.Errorf("sha256 does not match the served content")
+	}
+	if (SkillEntry{SkillMD: instBody.SkillMD + "x", Eval: instBody.Eval}).PackageSHA256() == instBody.SHA256 {
+		t.Error("sha256 must change with content")
+	}
+
 	// Measured verdict: admin-only, additive, and it flows into the entry.
 	if do(h, "POST", "/v1/skills/demo-skill/verdict", "", []byte(`{"verdict":"HELPS"}`)).Code != http.StatusUnauthorized {
 		t.Error("verdict must require admin")
