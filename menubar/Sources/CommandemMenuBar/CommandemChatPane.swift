@@ -2186,7 +2186,7 @@ struct ChatPaneView: View {
             // fails, and accounts(for:) returns just the [default] placeholder.
             // Every relaunch silently reset a project's saved account
             // (owner report 2026-09-26: Commandem's Codex account read
-            // reg-at-scarcrux-com earlier, then default). The saved choice is
+            // acct-b earlier, then default). The saved choice is
             // the owner's; a missing profile is shown, never written over.
             if AgentAccountProfiles.isLoaded(chatAgent),
                !agentAccounts.contains(where: { $0.name == agentAccount }) {

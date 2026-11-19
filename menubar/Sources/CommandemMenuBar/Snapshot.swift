@@ -3837,8 +3837,8 @@ enum Snapshot {
           "digest":{"projects":[],"total_commits":9,"active_count":3},"source_ms":{},
           "theater_progress":[
             {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5,"mission_scope":"every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total","campaign_scope":"only Campaigns that declare this theater","project_scope":"all registered projects except hidden workbench lanes"},
-            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
-            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
         """#.utf8))
