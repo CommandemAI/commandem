@@ -4,4 +4,5 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 routes = [
   { pattern = "commandem.app/*", zone_name = "commandem.app" },
+  { pattern = "www.commandem.ai/*", zone_name = "commandem.ai" },
 ]
