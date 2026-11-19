@@ -526,6 +526,16 @@ func runMuseScenario(e scenarioEnv) {
 	case "message-without-delta":
 		say("whole message", false)
 		finish("completed", "")
+	case "full-ordinary", "full-deny", "full-ask", "full-floor":
+		command := "git status"
+		if e.name == "full-floor" {
+			command = "claude -p fixture"
+		}
+		subjectShell["command"] = command
+		tool("tool-1")
+		choice, id := request("appr-1", "tool-1", subjectShell, false, 0)
+		settle("appr-1", "tool-1", id, choice, true, nil)
+		finish("completed", "")
 	case "approval-shell":
 		tool("tool-1")
 		choice, id := request("appr-1", "tool-1", subjectShell, false, 0)
