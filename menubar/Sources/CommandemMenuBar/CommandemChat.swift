@@ -9076,6 +9076,7 @@ extension CommandemChat {
     /// rule still holds. Consumed before anything is scheduled, so no later event can schedule it again.
     @discardableResult
     func scheduleRelaunchContinuation(session: String, expectedGeneration: Int, now: Date = Date()) -> Bool {
+        ChatTrace.note("RELAUNCH-RESTORE step=schedule-guards project=\(traceProject) gen=\(generation == expectedGeneration) exact=\(exactResumeGeneration == generation) notYetResumed=\(relaunchContinuationGeneration != generation) accepts=\(canAcceptNamedAnnounce) ready=\(exactResumedSessionReady(session)) idle=\(!busy) held=\(heldSends.isEmpty && pendingResend == nil) killed=\(KillSentinel.active)")
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
@@ -9100,6 +9101,7 @@ extension CommandemChat {
     func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) {
         guard var countdown = relaunchResumeCountdown, generation == expected else { return }
         let outcome = countdown.fire(now: now, facts: relaunchResumeFacts(interrupted: true, enabled: true))
+        ChatTrace.note("RELAUNCH-RESTORE step=fire project=\(traceProject) outcome=\(outcome)")
         relaunchResumeCountdown = countdown
         switch outcome {
         case .notYet: return
