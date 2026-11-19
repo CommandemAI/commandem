@@ -161,6 +161,20 @@ final class LiveChatRelaunchRecovery {
                     journal.discard(project: tab.project, namespace: tab.namespace)
                     publish()
                     note("CHAT-RELAUNCH project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=existing_process_preserved")
+                    // Convicted (your-day F3, RELAUNCH-RESTORE log 2026-11-19): the pane had already restarted this
+                    // lane, so a journaled mid-turn tab was dropped here with no resume decision and the cut-off
+                    // turn was never continued. The provider transcript, not the journal, then decides, through the
+                    // same checked path an unplanned restart uses (turn state, approval and Stop marks, policy,
+                    // 10-second Undo).
+                    if tab.midTurn, tab.awaitingDecision != true {
+                        Task { @MainActor [weak chat] in
+                            for _ in 0..<150 {
+                                guard let chat else { return }
+                                if chat.canAcceptNamedAnnounce, !chat.busy { chat.beginUnplannedResume(); return }
+                                try? await Task.sleep(for: .milliseconds(200))
+                            }
+                        }
+                    }
                     continue
                 }
                 configurations[tab.identity] = (chat, config)
