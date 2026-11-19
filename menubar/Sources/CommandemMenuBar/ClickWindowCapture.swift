@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Harness-only inputs for the website's clickable-window captures
@@ -7,9 +8,76 @@ enum ClickWindowCapture {
     nonisolated(unsafe) static var bridge: BridgeInput?
     nonisolated(unsafe) static var review: ReviewInput?
 
+    /// Content size in points; the capture reports the pixel size it actually got.
+    /// Points scrolled down on the Overview so the activity chart is in frame.
+    static var overviewScroll: CGFloat {
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 256)
+    }
+    static let windowSize = CGSize(width: 1440, height: 900)
+
     static var active: Bool {
         ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "clickwindow"
             && LiveSnapshot.enabled
+    }
+
+    /// Owner profile and Codex quota, decoded from the files scripts/demo_fleet.py
+    /// writes under COMMANDEM_SUPPORT_DIR/demo_fleet. The real footer, composer
+    /// meter and reader decoders render them; nothing here is typed into a view.
+    static func installOwnerProfile() {
+        let env = ProcessInfo.processInfo.environment
+        guard let support = env["COMMANDEM_SUPPORT_DIR"], !support.isEmpty else { return }
+        let dir = URL(fileURLWithPath: support).appendingPathComponent("demo_fleet")
+        if let data = try? Data(contentsOf: dir.appendingPathComponent("profile.json")),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String], let name = obj["name"] {
+            HarnessPrefs.store.set(name, forKey: UserProfilePrefs.nameKey)
+            HarnessPrefs.store.set("", forKey: UserProfilePrefs.emojiKey)
+            OwnerMacProfile.nameOverride = name
+        }
+        OwnerMacProfile.setForTesting(NSImage(contentsOf: dir.appendingPathComponent("profile.png")))
+        if let data = try? Data(contentsOf: dir.appendingPathComponent("codex_quota.json")),
+           let report = try? JSONDecoder().decode(CodexQuotaReport.self, from: data) {
+            CodexQuotaReader.fixture = { _ in report }
+        }
+    }
+
+    /// Fictional per-agent conversations about the Harbor lending desk.
+    static func conversation(agent: String, now: Date) -> [CommandemChat.ChatMessage] {
+        func m(_ role: String, _ text: String, _ secondsAgo: Double) -> CommandemChat.ChatMessage {
+            .init(role: role, text: text, timestamp: now.addingTimeInterval(-secondsAgo))
+        }
+        func tool(_ name: String, _ input: String, _ result: String, _ id: String) -> CommandemChat.ChatMessage {
+            var t = CommandemChat.ChatMessage(role: "tool", text: "", toolID: id, toolName: name)
+            t.toolInput = input
+            t.toolResult = result
+            return t
+        }
+        switch agent {
+        case "codex":
+            return [
+                m("user", "Draft the pickup-window rule for Harbor API so Pocket can show it.", 2400),
+                m("assistant", "Drafted `pickup_window(opens, closes, now)`. It returns the remaining minutes, or 0 once the window has closed. The edge case is a window that closes exactly at `now`, which counts as closed.", 2300),
+                tool("Bash", "python3 -I checks.py", "ok: 2 tests", "cx-1"),
+                m("assistant", "Both offline checks pass. Pocket can call it without knowing about time zones.", 2280),
+            ]
+        case "gemini":
+            return [
+                m("user", "Is the return-note wording clear to someone picking up a tripod for the first time?", 5200),
+                m("assistant", "Mostly. \"Check the case, accessories, and return-date label\" is clear, but \"accessories\" is vague for a tripod. I would name the usual parts: legs, quick-release plate and bag.\n\nSuggested wording:\n\n> Check the bag, the legs and the quick-release plate, then the return-date label.", 5100),
+            ]
+        default:
+            return [
+                m("user", "Show the return date on the desk checkout screen.", 3300),
+                tool("Read", "harbor.py", "reviewed", "cl-1"),
+                m("assistant", "Done. The checkout note now ends with the return-date label:\n\n```python\nRETURN_NOTE = \"Check the case, accessories, and return-date label.\"\n```\n\nI ran the offline rule checks: `python3 -I checks.py` passed, 2 tests.", 3200),
+                m("user", "Does an overdue borrower still get a loan?", 1500),
+                m("assistant", "No. `can_checkout` returns false when the borrower is overdue, and the second check covers that case. I did not change the rule, only the note.", 1440),
+                m("user", "What happens if the API reports zero available units?", 1100),
+                tool("Bash", "python3 -I -c \"from harbor import can_checkout; print(can_checkout(0, False))\"", "False", "cl-2"),
+                m("assistant", "The desk refuses the checkout and keeps the item on the shelf list. Three things matter here:\n\n- **Zero units:** `can_checkout(0, False)` is `False`, so no loan is created.\n- **Overdue:** `can_checkout(2, True)` is also `False`.\n- **Neither:** the borrower gets the return-date label, which is the new text.", 1050),
+                m("user", "Good. Have Codex draft the pickup window in Harbor API, and ask Gemini to review the wording.", 400),
+                m("assistant", "Both are started and tracked as separate runs, so neither can touch your checkout change:\n\n- **Codex:** Link the Pocket pickup (Harbor Desk)\n- **Gemini:** Review the pickup wording (Harbor Desk)\n\nQueued as the next Mission, with the same check as its gate: failing before the change, passing after.", 340),
+            ]
+        }
     }
 
     /// Builds the fixtures against the real clock so ages read as minutes.
@@ -17,29 +85,45 @@ enum ClickWindowCapture {
         seedMidnightTheme()
         BridgeFixtures.nowOverride = Date()
         typealias F = BridgeFixtures
+        // Consistent with the fixture fleet (scripts/demo_fleet.py): the same
+        // approval, stalled session and failing check the status pipeline reports.
         var input = BridgeInput(
-            needsYou: [NeedsYouItem(id: "appr-h1", kind: .approval, project: "Harbor Desk",
-                                    reason: "Run command: python3 -I checks.py", age: "2m", ref: "appr-h1")],
-            signals: [F.signal(id: "quota:claude", kind: "capacity", state: "ok", severity: "healthy",
-                               summary: "weekly window", provider: "claude", usedPct: 34)].compactMap { $0 },
+            needsYou: [
+                NeedsYouItem(id: "appr-h1", kind: .approval, project: "Harbor Pocket",
+                             reason: "Run command: python3 -I checks.py", age: "2m", ref: "appr-h1"),
+                NeedsYouItem(id: "stall-t1", kind: .stalled, project: "Tideline Auth",
+                             reason: "Session went quiet 48m after your last message", age: "48m", ref: "stall-t1"),
+                NeedsYouItem(id: "check-l1", kind: .check, project: "Lighthouse Metrics",
+                             reason: "Check failing: test_healthy", age: "11m", ref: "check-l1"),
+            ],
+            signals: [
+                F.signal(id: "quota:claude", kind: "capacity", state: "ok", severity: "healthy",
+                         summary: "weekly window", provider: "claude", usedPct: 41),
+                F.signal(id: "quota:codex", kind: "capacity", state: "ok", severity: "healthy",
+                         summary: "weekly window", provider: "codex", usedPct: 27),
+                F.signal(id: "service:harbor-api", kind: "service", state: "up", severity: "healthy",
+                         summary: "Harbor API staging is up", project: "Harbor API"),
+            ].compactMap { $0 },
             bridgeSchema: 1,
-            finished: BridgeFinished(count: 3, failed: 0, withBranch: 2, since: "today", project: nil),
+            finished: BridgeFinished(count: 6, failed: 1, withBranch: 4, since: "today", project: nil),
             stopInForce: false, runnerUp: true)
         input.runs = [
-            F.run(id: "run-h1", project: "Harbor API", task: "Reject overbooked requests", phase: "executing",
+            F.run(id: "run-h1", project: "Harbor Desk", task: "Show the return date on checkout", phase: "executing",
                   live: "editing harbor.py", minutesAgo: 18),
-            F.run(id: "run-h2", project: "Harbor Pocket", task: "Keep unsent notes ordered", phase: "executing",
-                  live: "running checks.py", minutesAgo: 7),
-            F.run(id: "run-h3", project: "Harbor Desk", task: "Show the return date on checkout", phase: "awaiting-approval",
-                  minutesAgo: 3),
-            F.run(id: "run-h4", project: "Harbor Guide", task: "List the case contents for a return", phase: "queued"),
+            F.run(id: "run-h2", project: "Harbor Desk", task: "Link the Pocket pickup", phase: "executing",
+                  live: "running checks.py", minutesAgo: 9),
+            F.run(id: "run-h5", project: "Harbor Desk", task: "Review the pickup wording", phase: "executing",
+                  live: "reading the Guide wording", minutesAgo: 4),
+            F.run(id: "run-h3", project: "Mooring Sync", task: "Resume interrupted syncs", phase: "executing",
+                  live: "reading sync.py", minutesAgo: 6),
+            F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued"),
         ].compactMap { $0 }
         input.squadrons = [F.squadron(
-            id: "sq-harbor01", title: "Harbor launch readiness", project: "Harbor Ops", mission: nil,
+            id: "sq-harbor01", title: "Harbor launch readiness", project: "Harbor Desk", mission: nil,
             coordinator: "claude (main chat)",
             members: [
-                F.squadronMember(id: "claude-1", task: "Reject overbooked requests", commit: "a1b2c3d"),
-                F.squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Keep unsent notes ordered"),
+                F.squadronMember(id: "claude-1", task: "Show the return date on checkout", commit: "a1b2c3d"),
+                F.squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Link the Pocket pickup"),
                 F.squadronMember(id: "claude-2", task: "Document the expiry boundary", status: "done", commit: "0a9b8c7",
                                  commitMinutesAgo: 15, gradeState: "verified",
                                  gradeLabel: "Verified by check (failed on base 1a88, passed on work 0a9b)", failFirst: "seen"),
@@ -48,15 +132,21 @@ enum ClickWindowCapture {
         bridge = input
         review = ReviewInput(
             receipts: [
-                F.receipt(id: "run-h5", project: "Harbor API", task: "Compute available equipment", reason: "done",
+                F.receipt(id: "rc-h5", project: "Harbor API", task: "Compute available equipment", reason: "done",
                           branch: "agent/available-equipment", branchState: "open",
                           diffStat: "3 files changed, 84 insertions(+)", minutesAgo: 35),
-                F.receipt(id: "run-h6", project: "Harbor Ops", task: "Document the expiry boundary", reason: "done",
+                F.receipt(id: "rc-h6", project: "Harbor Ops", task: "Document the expiry boundary", reason: "done",
                           branch: "agent/expiry-boundary", branchState: "open",
                           diffStat: "2 files changed, 41 insertions(+)", minutesAgo: 80),
+                F.receipt(id: "rc-h7", project: "Tideline Auth", task: "Cap the lockout at fifteen minutes", reason: "done",
+                          branch: "agent/lockout-cap", branchState: "open",
+                          diffStat: "2 files changed, 27 insertions(+)", minutesAgo: 190),
+                F.receipt(id: "rc-h8", project: "Lighthouse Metrics", task: "Add a checkout-time percentile", reason: "done",
+                          branch: "agent/checkout-percentile", branchState: "open",
+                          diffStat: "3 files changed, 52 insertions(+)", minutesAgo: 75),
             ].compactMap { $0 },
             pullRequests: [],
-            decided: ReviewDecided(period: "7 days", count: 5, merged: 4, rejected: 1, estimatedCostUSD: nil))
+            decided: ReviewDecided(period: "7 days", count: 11, merged: 9, rejected: 2, estimatedCostUSD: nil))
     }
 
     /// A capture that forgets the active-theme marker renders the default
@@ -83,12 +173,13 @@ enum ClickWindowCapture {
                   current: "Show the return date on checkout", run: "run-h1"),
             D.row(kind: "run", id: "run-h2", agent: "codex", state: "executing", live: true,
                   current: "Link the Pocket pickup", run: "run-h2"),
+            D.row(kind: "run", id: "run-h5", agent: "gemini", state: "executing", live: true,
+                  current: "Review the pickup wording", run: "run-h5"),
         ].joined(separator: ",") + "]"
         let missions = """
         [{"id":"m-h2","title":"Explain a desk checkout","status":"now","done":2,"total":3},
          {"id":"m-h7","title":"Link the Pocket pickup","status":"now","done":2,"total":3},
-         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3},
-         {"id":"m-h8","title":"Print return labels","status":"next","done":0,"total":3}]
+         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3}]
         """
         func newsRow(_ i: Int, _ t: String, _ h: Double) -> String {
             "{\"id\":\"commit:H:\(i)\",\"kind\":\"commit\",\"project\":\"Harbor Desk\",\"ts\":\"\(D.iso(now.addingTimeInterval(-h * 3600)))\",\"title\":\"\(t)\",\"significance\":\"feature\"}"
@@ -99,6 +190,7 @@ enum ClickWindowCapture {
                                    missions: missions, news: news, workbenches: 2)
         json = json.replacingOccurrences(of: "\"dirty\":true", with: "\"dirty\":false")
             .replacingOccurrences(of: "\"ahead\":1", with: "\"ahead\":0")
+            .replacingOccurrences(of: "\"branch\":\"main\"", with: "\"branch\":\"feature/return-date\"")
         var out = base
         if let snap = try? ProjectDashboardSnapshot.decode(Data(json.utf8), expectedProject: "Harbor Desk") {
             out.dashboard = .ok(snap)
@@ -121,7 +213,7 @@ enum ClickWindowCapture {
         let rj = "[" + plan.enumerated().map { rc($0.offset, $0.element.0, $0.element.1, $0.element.2) }.joined(separator: ",") + "]"
         if let rs = try? JSONDecoder().decode([OverviewReceipt].self, from: Data(rj.utf8)) { out.receipts = .ok(rs) }
         out.commitDates = .ok(D.commitDates(now: now))
-        let usage = UsageFixtures.report(now: now, days: 30)
+        let usage = UsageFixtures.report(now: now, days: 30, scale: 0.0055, weekendDip: true)
         let activity = OverviewActivity.make(usage, now: now)
         out.agentActivity = activity
         if let days = activity.value?.days {

@@ -14,6 +14,11 @@
  *   dark         optional { src, webp } served when prefers-color-scheme: dark
  *   width,height intrinsic pixel size of src (avoids layout shift)
  *   placeholder  true while the image is a stand-in; the page then says so
+ *   variants     { expanded, collapsed } sidebar views of the same screen, each with its own
+ *                alt, src, webp, width, height and hotspots (toolbar buttons shift with the sidebar).
+ *                The top-level src and hotspots are the expanded view (the no-JS image).
+ *                A hotspot with target "@sidebar" is the real sidebar toggle: it switches every
+ *                screen between the two variants and keeps the current screen.
  *   hotspots[]   clickable areas over buttons pictured IN this image:
  *                { target: <screen id>, label, x, y, w, h } where x,y,w,h are
  *                PERCENT of this image (0-100). A hotspot whose target is not a
@@ -25,59 +30,182 @@
  * and must match the no-JS <img> in index.html.
  */
 window.COMMANDEM_CLICKWINDOW = {
-  stage: { width: 1280, height: 800 },
+  stage: { width: 1440, height: 900 },
+  defaultSidebar: "expanded",
   caption: "Example data. Screenshots, not a live app.",
   screens: [
     { id: "chat", label: "Chat",
-      alt: "Chat: the Commandem window on a project chat with example messages and a check result.",
-      src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1280, height: 800,
+      alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open, a conversation about showing the return date at checkout, and the composer showing Claude Sonnet with weekly use at 34%. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 1440, height: 900,
+      variants: {
+      expanded: {
+        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open, a conversation about showing the return date at checkout, and the composer showing Claude Sonnet with weekly use at 34%. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
+        ] },
+      collapsed: {
+        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open, a conversation about showing the return date at checkout, and the composer showing Claude Sonnet with weekly use at 34%. The sidebar is collapsed to project icons with status badges. Example data.",
+        src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 12.92, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 15.76, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 18.61, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
+        ] } },
       hotspots: [
-        { target: "chat", label: "Chat", x: 34.84, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "overview", label: "Overview", x: 38.13, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "plan", label: "Plan", x: 41.25, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 }
+        { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
       ] },
     { id: "overview", label: "Overview",
-      alt: "Overview: the Commandem window on a project Overview with Missions and checks, using example data.",
-      src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1280, height: 800,
+      alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      src: "./shots/cw-overview-expanded.png", webp: "./shots/cw-overview-expanded.webp", width: 1440, height: 900,
+      variants: {
+      expanded: {
+        alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        src: "./shots/cw-overview-expanded.png", webp: "./shots/cw-overview-expanded.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
+        ] },
+      collapsed: {
+        alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. The sidebar is collapsed to project icons with status badges. Example data.",
+        src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 12.92, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 15.76, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 18.61, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
+        ] } },
       hotspots: [
-        { target: "chat", label: "Chat", x: 34.84, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "overview", label: "Overview", x: 38.13, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "plan", label: "Plan", x: 41.25, y: 5.37, w: 2.81, h: 3.75 },
-        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 }
+        { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
       ] },
     { id: "plan", label: "Plan",
-      alt: "Plan: the Commandem window on the roadmap board, with example Missions grouped by Now, Next, Later and Done.",
-      src: "./shots/cw-plan.png", webp: "./shots/cw-plan.webp", width: 1701, height: 836,
+      alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      src: "./shots/cw-plan-expanded.png", webp: "./shots/cw-plan-expanded.webp", width: 1440, height: 900,
+      variants: {
+      expanded: {
+        alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        src: "./shots/cw-plan-expanded.png", webp: "./shots/cw-plan-expanded.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
+        ] },
+      collapsed: {
+        alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. The sidebar is collapsed to project icons with status badges. Example data.",
+        src: "./shots/cw-plan.png", webp: "./shots/cw-plan.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "chat", label: "Chat", x: 12.92, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 15.76, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 18.61, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
+        ] } },
       hotspots: [
-        { target: "chat", label: "Chat", x: 26.22, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Overview", x: 28.69, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "plan", label: "Plan", x: 31.04, y: 5.14, w: 2.12, h: 3.59 },
-        { target: "overview", label: "Home", x: 34.16, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "bridge", label: "Bridge", x: 37.74, y: 0.84, w: 1.53, h: 2.87 },
-        { target: "review", label: "Review", x: 39.39, y: 0.84, w: 1.53, h: 2.87 }
+        { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+        { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 }
       ] },
     { id: "bridge", label: "Bridge",
-      alt: "Bridge: the Commandem window showing example running work, a waiting approval and a squadron.",
-      src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1280, height: 800,
+      alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
+      variants: {
+      expanded: {
+        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
+        ] },
+      collapsed: {
+        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. The sidebar is collapsed to project icons with status badges. Example data.",
+        src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.28, y: 29.11, w: 3.33, h: 4.44 }
+        ] } },
       hotspots: [
-        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "overview", label: "Harbor Desk", x: 0.86, y: 17.13, w: 23.13, h: 5.00 }
+        { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
+        { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
       ] },
     { id: "review", label: "Review",
-      alt: "Review: the Commandem window showing two example runs to decide, with Diff, Merge, Reject and Debrief actions.",
-      src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1280, height: 800,
+      alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 1440, height: 900,
+      variants: {
+      expanded: {
+        alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
+        ] },
+      collapsed: {
+        alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. The sidebar is collapsed to project icons with status badges. Example data.",
+        src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1440, height: 900,
+        hotspots: [
+          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.28, y: 29.11, w: 3.33, h: 4.44 }
+        ] } },
       hotspots: [
-        { target: "overview", label: "Home", x: 28.91, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "bridge", label: "Bridge", x: 33.67, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "review", label: "Review", x: 35.86, y: 0.88, w: 2.03, h: 3.00 },
-        { target: "overview", label: "Harbor Desk", x: 0.86, y: 17.13, w: 23.13, h: 5.00 }
+        { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+        { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
+        { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
       ] }
   ]
 };
