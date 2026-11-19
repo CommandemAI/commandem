@@ -8,7 +8,13 @@ user text starts with "fake:<name> ". Scripts:
   tool-calls     asks the agent's own PreToolUse hook about each command in
                  FAKE_AGENT_TOOL_COMMANDS (JSON list or a path to a JSON file)
                  and reports the hook decision; never executes anything
-  never-result   a reply with no terminal event (stuck turn)
+  never-result   a reply with no terminal event (stuck turn); the transcript does
+                 not record the turn as ended, so nothing can recover it
+  never-result-ended  like never-result, but the agent's own transcript records the
+                 turn as ended (what stuck-turn recovery reads); the per-turn
+                 agents (codex, gemini, antigravity) also stay alive forever
+  never-result-hang  per-turn agents only: reply, no terminal event, no ended record,
+                 and the process never exits (claude's process always stays alive)
   resume         like reply, and honors a resumed session id (replays it)
 Every call is recorded as one JSON line in $FAKE_AGENT_LOG (default
 $HOME/fakeagent.log) so a flow can prove what the agent was sent.
@@ -80,3 +86,24 @@ def slow_seconds():
 
 def new_id():
     return str(uuid.uuid4())
+
+
+def records_end(script):
+    """Does the agent's own transcript record this turn as ended?"""
+    return script not in ("never-result", "never-result-hang")
+
+
+def hangs(script):
+    """Per-turn agents: stay alive after the reply instead of exiting."""
+    return script in ("never-result-ended", "never-result-hang")
+
+
+def hang():
+    while True:
+        time.sleep(60)
+
+
+def append_jsonl(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a") as f:
+        f.write(json.dumps(obj) + "\n")
