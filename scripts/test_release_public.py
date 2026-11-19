@@ -311,6 +311,17 @@ class CuratedTreeTests(ReleaseFixture):
         code, report = self.run_gate("--allow", self.allow)
         self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
 
+    def test_gitleaks_ok_needs_exact_path_and_a_reason(self):
+        # A gitleaks exemption names one file and says why; globs and bare
+        # lines are refused so the triage stays reviewable.
+        for line in ("gitleaks-ok src/*.txt  # why\n", "gitleaks-ok src/a.txt\n"):
+            self.allow.write_text(ALLOW + line)
+            code, report = self.run_gate("--allow", self.allow)
+            self.assertEqual((code, report.get("reason")), (1, "allow_list_malformed"))
+        self.allow.write_text(ALLOW + "gitleaks-ok src/a.txt  # synthetic fixture\n")
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual(code, 0, report)
+
     def test_secret_in_test_file_is_red_unless_fingerprint_listed(self):
         import sys
         sys.path.insert(0, str(ROOT / "scripts"))

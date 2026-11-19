@@ -245,3 +245,30 @@ secret-fp internal/secrets/secrets_test.go:d8e7c944c86ee140
 secret-fp internal/verifier/evidence_test.go:1a5d44a2dca19669
 secret-fp test/e2e/debrief_test.go:dc983026fd00bc2e
 secret-fp test/e2e/hooksdist_test.go:1a5d44a2dca19669
+
+# Gitleaks hits triaged as synthetic fixtures, hashes or placeholders (2026-11-19, release scrub). Exact paths only.
+gitleaks-ok android/app/src/main/kotlin/app/commandem/android/MainActivity.kt   # cipher name string, not a key
+gitleaks-ok cmd/commandem/managed_registration_m4_link_preservation_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/managed_registration_m4_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/profile_status777_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/web_project_diff_test.go   # synthetic test fixture value
+gitleaks-ok contract/fixtures/chat_turn_request/normal.json   # documented placeholder ids
+gitleaks-ok contract/fixtures/pair_response/normal.json   # documented placeholder ids
+gitleaks-ok docs/receipt-research-matrix.csv   # content hashes in a results table
+gitleaks-ok gallery/docs-review.json   # content hash
+gitleaks-ok internal/agents/localtools_stress_test.go   # synthetic test fixture value
+gitleaks-ok internal/codescan/corpus_test.go   # synthetic test fixture value
+gitleaks-ok internal/ctxeval/ctxeval.go   # fake password literal for the leak eval
+gitleaks-ok internal/execsurface/managed_m4_events_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_blank_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_link_lock_posttreatment_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_lock_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_test.go   # synthetic test fixture value
+gitleaks-ok internal/privacy/testdata/owner_context_corpus.json   # synthetic AKIA-shaped rows, rationale in file
+gitleaks-ok internal/projectdashboard/overview_polish_test.go   # synthetic test fixture value
+gitleaks-ok internal/quick/quick_test.go   # synthetic test fixture value
+gitleaks-ok internal/secrets/secrets_test.go   # synthetic test fixture value
+gitleaks-ok menubar/Tests/CommandemMenuBarTests/UpdaterControllerTests.swift   # synthetic test fixture value
+gitleaks-ok test/e2e/profile_status777_test.go   # synthetic test fixture value
+# Owner-consented joint paper: author metadata names the teammate (consent recorded 2026-11-19).
+identity-ok gallery/papers/commandem-completion-integrity-2026-10-18.pdf

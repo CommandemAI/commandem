@@ -211,8 +211,15 @@ def load_allow(path):
         parts = body.split()
         if not parts:
             continue
-        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp", "identity-ok"}:
+        if len(parts) != 2 or parts[0] not in {"allow", "deny", "placeholder", "secret-fp", "identity-ok", "gitleaks-ok"}:
             raise Refusal("allow_list_malformed")
+        if parts[0] == "gitleaks-ok":
+            # One exact file whose gitleaks hits were triaged as synthetic
+            # fixtures or hashes (reason required on the line). No globs.
+            if any(c in parts[1] for c in "*?[]") or not reason.strip():
+                raise Refusal("allow_list_malformed")
+            fixtures.add("gitleaks-ok " + parts[1])
+            continue
         if parts[0] == "identity-ok":
             # One exact path whose identity match is an owner-authorized byline.
             # No globs: an exemption must name each file.
@@ -423,9 +430,12 @@ def verify_staged(target, rules, fixtures, swift, identity):
         results["gitleaks"] = False
     else:
         cfg = target / ".gitleaks-allow.toml"
-        listed = sorted({f.rsplit(":", 1)[0] for f in fixtures if not f.startswith("identity-ok ")})
+        listed = sorted({f.rsplit(":", 1)[0] for f in fixtures if not f.startswith(("identity-ok ", "gitleaks-ok "))} |
+                        {f[len("gitleaks-ok "):] for f in fixtures if f.startswith("gitleaks-ok ")})
+        # gitleaks matches the scanned path (absolute for `dir`), so anchor on a
+        # path boundary rather than the start of the string.
         cfg.write_text('[extend]\nuseDefault = true\n\n[allowlist]\npaths = [' +
-                       ", ".join(json.dumps("^" + re.escape(n) + "$") for n in listed) + "]\n")
+                       ", ".join(json.dumps("(^|/)" + re.escape(n) + "$") for n in listed) + "]\n")
         try:
             done = subprocess.run([leaks, "dir", "--no-banner", "--redact", "-c", str(cfg), str(target)],
                                   cwd=target, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
