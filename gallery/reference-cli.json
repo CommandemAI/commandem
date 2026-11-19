@@ -864,7 +864,7 @@
     },
     {
       "name": "review",
-      "short": "AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
+      "short": "AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true

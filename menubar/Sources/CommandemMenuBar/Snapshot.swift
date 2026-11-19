@@ -4004,6 +4004,13 @@ enum Snapshot {
                          model: m)
         }
 
+        // Diff line comments: pending comments inline (current + outdated) and
+        // the Send bar above the diff document.
+        trace("10a-diff-comments")
+        shot("10a-diff-comments", into: dir, size: CGSize(width: 860, height: 420)) {
+            DiffCommentsPreview().preferredColorScheme(.dark)
+        }
+
         // Split (side-by-side) diff: the one-Text columns (mission 146; the
         // per-cell row grid was the 2026-08-13 detail:Diff wedge class).
         trace("10b-diff-split")
