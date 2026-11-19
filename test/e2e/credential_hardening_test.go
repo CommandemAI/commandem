@@ -21,7 +21,7 @@ func TestCredentialHardeningVerbs(t *testing.T) {
 	dir := t.TempDir()
 	stored := filepath.Join(dir, "stored")
 	helper := filepath.Join(dir, "helper")
-	script := "#!/bin/sh\ncase \"$1\" in\n read) printf '" + credentialE2EValue + "\\n';;\n write) cat > '" + stored + "';;\nesac\n"
+	script := "#!/bin/sh\ncase \"$1\" in\n selfcheck) [ -z \"$E2E_SELFCHECK_FAIL\" ];;\n read) printf '" + credentialE2EValue + "\\n';;\n write) cat > '" + stored + "';;\nesac\n"
 	if err := os.WriteFile(helper, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +36,20 @@ func TestCredentialHardeningVerbs(t *testing.T) {
 			t.Fatalf("%v: value escaped", args)
 		}
 		return out
+	}
+	// A failing self-check hides the option: add refuses, capabilities says so.
+	failEnv := append([]string{"E2E_SELFCHECK_FAIL=1"}, env...)
+	if _, stderr, code := c.runEnv(failEnv, "provider", "credential-add", "vault-key", "--credential-ref", "keychain:e2e-fixture", "--presence", "required", "--json"); code == 0 || !strings.Contains(stderr, "presence_helper_unavailable") {
+		t.Fatalf("add with a failing self-check: exit %d %q", code, stderr)
+	}
+	if out, _, _ := c.runEnv(failEnv, "provider", "credential-capabilities", "--json"); !strings.Contains(out, `"available": false`) {
+		t.Fatalf("capabilities with a failing self-check: %s", out)
+	}
+	if out := run(0, "provider", "credential-capabilities", "--json"); !strings.Contains(out, `"available": true`) {
+		t.Fatalf("capabilities with a healthy helper: %s", out)
+	}
+	if out := run(0, "provider", "credential-list"); strings.Contains(out, "vault-key") {
+		t.Fatalf("a refused add left state: %s", out)
 	}
 	run(0, "provider", "credential-add", "vault-key", "--credential-ref", "keychain:e2e-fixture", "--presence", "required", "--json")
 	run(1, "provider", "credential-add", "bad", "--credential-ref", "op://v/i/f", "--presence", "required", "--json")

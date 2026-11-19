@@ -30,6 +30,9 @@ func parseSpan(v string) (time.Duration, error) {
 	return d, nil
 }
 
+// presenceAvailable is the helper self-check; tests replace it.
+var presenceAvailable = credentialroute.PresenceAvailable
+
 func cmdCredentialRoutes(cmd *cobra.Command, args []string) int {
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
 		fmt.Fprintln(os.Stderr, "commandem: credential route management is an owner action")
@@ -47,6 +50,19 @@ func cmdCredentialRoutes(cmd *cobra.Command, args []string) int {
 			return fail(e)
 		}
 		return emitJSON(routes)
+	}
+	if action == "credential-capabilities" {
+		if len(args) != 1 {
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
+		defer cancel()
+		available := presenceAvailable(ctx) == nil
+		reason := ""
+		if !available {
+			reason = "presence_helper_unavailable"
+		}
+		return emitJSON(map[string]any{"presence": map[string]any{"available": available, "reason": reason}})
 	}
 	if action == "credential-audit" {
 		if len(args) != 1 {
@@ -93,6 +109,13 @@ func cmdCredentialRoutes(cmd *cobra.Command, args []string) int {
 		presence, _ := cmd.Flags().GetString("presence")
 		if presence != "" && presence != credentialroute.PresenceNeeded {
 			return fail(fmt.Errorf("--presence takes only \"required\""))
+		}
+		if presence != "" {
+			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
+			defer cancel()
+			if presenceAvailable(ctx) != nil {
+				return fail(fmt.Errorf("presence_helper_unavailable: Touch ID per read is not available here (the Keychain helper is missing, or this build is not signed to store protected items); nothing was saved"))
+			}
 		}
 		if e := s.AddRoute(name, ref, presence); e != nil {
 			return fail(e)

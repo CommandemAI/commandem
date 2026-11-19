@@ -12,6 +12,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/commandem/internal/credentialroute"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -232,6 +233,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		Memory:            tp.Memory,
 		Limits:            tp.Limits,
 		Privacy:           tp.Privacy,
+		Credentials:       tp.Credentials,
 		ConfigPath:        mp,
 	}
 	if err := Validate(cfg); err != nil {
@@ -848,6 +850,9 @@ func Validate(c ProjectConfig) error {
 	if err := privacydata.ValidateProjectPolicy(c.Privacy); err != nil {
 		return err
 	}
+	if _, err := credentialroute.ParseEnvList(c.Credentials.Env); err != nil {
+		return fmt.Errorf("[credentials] env: %w", err)
+	}
 	return nil
 }
 
@@ -923,6 +928,7 @@ func Register(c ProjectConfig) (string, error) {
 		Attention:            c.Attention,
 		Limits:               c.Limits,
 		Privacy:              c.Privacy,
+		Credentials:          c.Credentials,
 		Memory:               c.Memory,
 	}
 	var buf bytes.Buffer

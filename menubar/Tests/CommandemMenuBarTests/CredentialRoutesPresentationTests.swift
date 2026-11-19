@@ -63,7 +63,7 @@ final class CredentialRoutesPresentationTests: XCTestCase {
         let fallback = CredentialRoutePresentation.accessMessage(status: "denied", reason: "unknown_code", ok: false)
         var seen = Set<String>()
         for reason in ["project_not_granted", "agent_not_granted", "grant_expired", "grant_changed", "presence_required_unattended",
-                       "presence_denied", "presence_helper_missing", "missing_cli", "reader_timeout", "reader_refused_or_locked",
+                       "presence_denied", "presence_helper_missing", "presence_helper_unavailable", "missing_cli", "reader_timeout", "reader_refused_or_locked",
                        "empty_response", "oversized_response", "receipt_write_failed"] {
             let message = CredentialRoutePresentation.accessMessage(status: "denied", reason: reason, ok: false)
             XCTAssertNotEqual(message, fallback, reason)
@@ -119,5 +119,13 @@ final class CredentialRoutesPresentationTests: XCTestCase {
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds)); host.cacheDisplay(in: host.bounds, to: bitmap)
         let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:])); XCTAssertGreaterThan(png.count, 4000)
         if let root = ProcessInfo.processInfo.environment["COMMANDEM_POST_TALK_RENDER_DIR"] { try png.write(to: URL(fileURLWithPath: root).appendingPathComponent("credential-activity.png")) }
+    }
+
+    func testPresenceOptionIsOfferedOnlyWhenTheHelperSelfCheckPassed() {
+        XCTAssertEqual(CredentialRoutePresentation.arguments("capabilities"), ["provider", "credential-capabilities", "--json"])
+        XCTAssertTrue(CredentialRoutePresentation.presenceOffered(#"{"presence":{"available":true,"reason":""}}"#))
+        XCTAssertFalse(CredentialRoutePresentation.presenceOffered(#"{"presence":{"available":false,"reason":"presence_helper_unavailable"}}"#))
+        XCTAssertFalse(CredentialRoutePresentation.presenceOffered("not json"))
+        XCTAssertFalse(CredentialRoutePresentation.presenceOffered(nil))
     }
 }

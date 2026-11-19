@@ -26,6 +26,7 @@ struct CredentialRoutePresentation: Decodable, Equatable, Identifiable {
         case "grant_expired": return "The grant has expired. Grant the project again to allow reads. No credential was read."
         case "presence_required_unattended": return "This credential needs you present (Touch ID or password), so an unattended run cannot read it. No credential was read."
         case "presence_denied": return "Touch ID or the password was declined or timed out. No credential was read."
+        case "presence_helper_unavailable": return "Touch ID per read is not available in this build (the Keychain helper is missing or not signed to store protected items). Nothing was saved."
         case "presence_helper_missing": return "The Touch ID helper is missing from the app. Reinstall Commandem; no fallback read was attempted."
         case "grant_changed": return "The project grant changed during the read. No value was passed to a consumer."
         case "missing_cli": return "The credential manager CLI is missing. Set it up separately; this pane installs nothing."
@@ -40,7 +41,7 @@ struct CredentialRoutePresentation: Decodable, Equatable, Identifiable {
     static func arguments(_ action: String, name: String = "", reference: String = "", project: String = "",
                           agents: [String] = [], span: String = "", presenceRequired: Bool = false, since: String = "7d") -> [String] {
         var args = ["provider", "credential-" + action]
-        if action != "list" && action != "audit" { args += [name] }
+        if action != "list" && action != "audit" && action != "capabilities" { args += [name] }
         if action == "add" { args += ["--credential-ref", reference] }
         if action == "add" && presenceRequired { args += ["--presence", "required"] }
         if ["grant", "revoke", "check"].contains(action) { args += ["--for-project", project] }
@@ -60,6 +61,17 @@ struct CredentialRoutePresentation: Decodable, Equatable, Identifiable {
         let reason: String
     }
     struct AuditEnvelope: Decodable { let reads: [Read] }
+    /// What this build can do. The presence option is offered only when the
+    /// helper's self-check passed, so nobody can pick a setting that fails.
+    struct Capabilities: Decodable, Equatable {
+        struct Presence: Decodable, Equatable { let available: Bool }
+        let presence: Presence
+    }
+    static func presenceOffered(_ output: String?) -> Bool {
+        guard let data = output?.data(using: .utf8),
+              let caps = try? JSONDecoder().decode(Capabilities.self, from: data) else { return false }
+        return caps.presence.available
+    }
 
     /// Grant summary shared by the inventory document.
     static func grantSummary(_ g: Grant) -> String {
@@ -127,6 +139,7 @@ struct CredentialRoutesPane: View {
     @State private var newName = ""
     @State private var newReference = ""
     @State private var presenceRequired = false
+    @State private var presenceAvailable = false
     @State private var agents: Set<String> = []
     @State private var span = ""
     @State private var reads: [CredentialRoutePresentation.Read] = []
@@ -148,9 +161,11 @@ struct CredentialRoutesPane: View {
                 TextField("keychain:item, bitwarden:item-UUID, op://vault/item/field", text: $newReference).disabled(busy)
                 Button("Add reference") { start("add") }.disabled(busy || newName.isEmpty || newReference.isEmpty)
             }
-            Toggle("Require Touch ID or password on every read (keychain: references only)", isOn: $presenceRequired)
-                .disabled(busy || !newReference.hasPrefix("keychain:"))
-                .accessibilityIdentifier("credentials.presence")
+            if presenceAvailable {
+                Toggle("Require Touch ID or password on every read (keychain: references only)", isOn: $presenceRequired)
+                    .disabled(busy || !newReference.hasPrefix("keychain:"))
+                    .accessibilityIdentifier("credentials.presence")
+            }
             HStack {
                 Picker("Reference", selection: $selected) {
                     Text("Choose reference").tag("")
@@ -209,6 +224,11 @@ struct CredentialRoutesPane: View {
         if routes != loaded { routes = loaded }
         if !routes.contains(where: { $0.name == selected }) { selected = routes.first?.name ?? "" }
         await loadActivity()
+        let caps = await CommandemExec.capture(commandemPath: model.commandemPath,
+            CredentialRoutePresentation.arguments("capabilities"), timeout: 20)
+        guard !Task.isCancelled else { return }
+        presenceAvailable = caps.ok && CredentialRoutePresentation.presenceOffered(caps.output)
+        if !presenceAvailable { presenceRequired = false }
     }
     @MainActor private func loadActivity() async {
         let result = await CommandemExec.capture(commandemPath: model.commandemPath,
@@ -225,7 +245,7 @@ struct CredentialRoutesPane: View {
         guard !busy else { return }; busy = true
         let name = action == "add" ? newName : selected
         let args = CredentialRoutePresentation.arguments(action, name: name, reference: newReference, project: project,
-            agents: CredentialRoutePresentation.agentChoices.filter { agents.contains($0) }, span: span, presenceRequired: presenceRequired)
+            agents: CredentialRoutePresentation.agentChoices.filter { agents.contains($0) }, span: span, presenceRequired: presenceAvailable && presenceRequired)
         operation = Task { @MainActor in
             defer { busy = false }
             if action == "list" { await load(); return }

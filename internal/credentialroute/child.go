@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -137,5 +138,37 @@ func (s Store) Audit(since time.Time) ([]AuditEntry, error) {
 		out = append(out, AuditEntry{At: a.At, Name: a.Name, Project: a.Project, Agent: a.Agent, RunID: a.RunID, Outcome: a.Status, Reason: a.Reason})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out, nil
+}
+
+// ParseEnvList validates a project's [credentials] env entries, each
+// "ENV_NAME=route", and returns them as ChildEnvSpecs. It is also the
+// manifest validator: an entry with a bad variable name, a reserved one, a
+// bad route name or a duplicate variable is refused with a message that names
+// the entry's position, never a value.
+func ParseEnvList(entries []string) ([]ChildEnvSpec, error) {
+	if len(entries) > 32 {
+		return nil, errors.New("at most 32 credential entries")
+	}
+	seen := map[string]bool{}
+	out := make([]ChildEnvSpec, 0, len(entries))
+	for i, entry := range entries {
+		env, route, ok := strings.Cut(entry, "=")
+		pos := "entry " + strconv.Itoa(i+1)
+		switch {
+		case !ok:
+			return nil, errors.New(pos + " must look like ENV_NAME=route")
+		case !envNamePattern.MatchString(env):
+			return nil, errors.New(pos + ": environment name must be upper case letters, digits and underscores")
+		case reservedEnv(env):
+			return nil, errors.New(pos + ": environment name is reserved")
+		case !namePattern.MatchString(route):
+			return nil, errors.New(pos + ": route must be a credential route name")
+		case seen[env]:
+			return nil, errors.New(pos + ": environment name used twice")
+		}
+		seen[env] = true
+		out = append(out, ChildEnvSpec{Name: route, Env: env})
+	}
 	return out, nil
 }
