@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func policyFixture(t *testing.T, global, project string) string {

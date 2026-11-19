@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/audit"
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/audit"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // Secondary providers retain exact panel-seat identity. A failed/skipped

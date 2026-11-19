@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/autopilot"
-	"github.com/Scarcrux/commandem/internal/orchestrate"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // TestAgentWrittenCapsOverrideCannotRaise pins audit finding 1: a

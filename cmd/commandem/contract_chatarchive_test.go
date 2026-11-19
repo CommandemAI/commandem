@@ -13,8 +13,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 func assertMirrorsFields(t *testing.T, sourceName string, source reflect.Type, mirrorName string, mirror reflect.Type) {

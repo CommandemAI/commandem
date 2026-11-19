@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/suggest"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/suggest"
 )
 
 func TestReplyEnvelopePreservesUnknownUpstreamGeneration(t *testing.T) {

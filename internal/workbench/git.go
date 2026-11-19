@@ -2,12 +2,12 @@ package workbench
 
 import (
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/gitro"
 )
 
 // git runs a git command in dir and returns trimmed stdout. Errors carry

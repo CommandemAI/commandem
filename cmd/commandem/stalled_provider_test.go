@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 func TestStalledProviderProfilesPreserveAccountIdentity(t *testing.T) {

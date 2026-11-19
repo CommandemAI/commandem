@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/reseed"
 )
 
 func TestCodexResumeReplaysBeforeReadyWithoutVendorTurn(t *testing.T) {

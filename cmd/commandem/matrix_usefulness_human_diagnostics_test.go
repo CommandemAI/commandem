@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
 )
 
 func bundleUsefulnessHumanSupported(t *testing.T) {

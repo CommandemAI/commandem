@@ -15,8 +15,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Theme is commandem's normalized palette (what the app consumes).

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/instructions"
+	"github.com/CommandemAI/commandem/internal/instructions"
 )
 
 // The stream-tick pass baselines silently, then records a later outside edit.

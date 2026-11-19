@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/Scarcrux/commandem/main/schema/commandem.agent.v1.json",
+  "$id": "https://raw.githubusercontent.com/CommandemAI/commandem/main/schema/commandem.agent.v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Portable Commandem agent definition (schema \"commandem.agent\", version 1). Generated from internal/agentdef Go types by `go generate ./internal/agentdef/...`; do not hand-edit.",
   "properties": {

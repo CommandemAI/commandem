@@ -11,7 +11,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/injectscan"
+	"github.com/CommandemAI/commandem/internal/injectscan"
 	"os"
 	"os/exec"
 	"strings"
@@ -19,9 +19,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // confirmYes reads a line from stdin and reports whether it's an affirmative

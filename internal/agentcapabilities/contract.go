@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 const SchemaVersion = 1

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcli"
-	"github.com/Scarcrux/commandem/internal/agentspec"
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/agentspec"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
 func TestRegistryCoversDispatchAndModelDeclarations(t *testing.T) {

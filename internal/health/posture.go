@@ -12,8 +12,8 @@ package health
 // every hook defaults enabled. Only an explicit "none" / false changes a check.
 
 import (
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Skip-reason messages (the disclosed opt-out surface). Kept as consts so the

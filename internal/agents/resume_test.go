@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // pickResumable has no size test: a huge newest session is still picked.

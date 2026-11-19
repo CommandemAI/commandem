@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 // A finite test-binary peer. Its only filesystem changes are the private

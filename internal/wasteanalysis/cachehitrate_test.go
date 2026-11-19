@@ -3,7 +3,7 @@ package wasteanalysis
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // cacheRow builds a session Row with a given turn count and cache-hit-rate

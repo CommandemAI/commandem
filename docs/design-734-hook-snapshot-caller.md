@@ -111,11 +111,11 @@ separate completion receipts.
       "receipt_sha256": "deb78156bc5a074db69d879f24ff13c6554c5aa125084175e5d0af3fff1a5b21",
       "failures": [
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestWorkbenchLandRelaysInstallHookOutput"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": null
         }
       ]
@@ -129,47 +129,47 @@ separate completion receipts.
       },
       "failures": [
         {
-          "package": "github.com/Scarcrux/commandem/cmd/commandem",
+          "package": "github.com/CommandemAI/commandem/cmd/commandem",
           "test": "TestGetRangeDiffForReviewNormalizesToThreeDot"
         },
         {
-          "package": "github.com/Scarcrux/commandem/cmd/commandem",
+          "package": "github.com/CommandemAI/commandem/cmd/commandem",
           "test": null
         },
         {
-          "package": "github.com/Scarcrux/commandem/internal/platformimport",
+          "package": "github.com/CommandemAI/commandem/internal/platformimport",
           "test": "TestArchiveSetupUnsafeObjectsRemainUnchanged/parent_setgid"
         },
         {
-          "package": "github.com/Scarcrux/commandem/internal/platformimport",
+          "package": "github.com/CommandemAI/commandem/internal/platformimport",
           "test": "TestArchiveSetupUnsafeObjectsRemainUnchanged"
         },
         {
-          "package": "github.com/Scarcrux/commandem/internal/platformimport",
+          "package": "github.com/CommandemAI/commandem/internal/platformimport",
           "test": null
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestRouteDeterministic"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestRoadmapGuardRejectsIDDrop"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestRoadmapGuardRejectsCampaignIDDrop"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestRoadmapGuardAllowsOrdinaryEdit"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": "TestRoadmapGuardIDDropEscapeHatch"
         },
         {
-          "package": "github.com/Scarcrux/commandem/test/e2e",
+          "package": "github.com/CommandemAI/commandem/test/e2e",
           "test": null
         }
       ],
@@ -185,15 +185,15 @@ separate completion receipts.
           "exit": 1,
           "failures": [
             {
-              "package": "github.com/Scarcrux/commandem/internal/platformimport",
+              "package": "github.com/CommandemAI/commandem/internal/platformimport",
               "test": "TestArchiveSetupUnsafeObjectsRemainUnchanged/parent_setgid"
             },
             {
-              "package": "github.com/Scarcrux/commandem/internal/platformimport",
+              "package": "github.com/CommandemAI/commandem/internal/platformimport",
               "test": "TestArchiveSetupUnsafeObjectsRemainUnchanged"
             },
             {
-              "package": "github.com/Scarcrux/commandem/internal/platformimport",
+              "package": "github.com/CommandemAI/commandem/internal/platformimport",
               "test": null
             }
           ],
@@ -205,11 +205,11 @@ separate completion receipts.
           "exit": 1,
           "failures": [
             {
-              "package": "github.com/Scarcrux/commandem/test/e2e",
+              "package": "github.com/CommandemAI/commandem/test/e2e",
               "test": "TestRouteDeterministic"
             },
             {
-              "package": "github.com/Scarcrux/commandem/test/e2e",
+              "package": "github.com/CommandemAI/commandem/test/e2e",
               "test": null
             }
           ],

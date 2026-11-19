@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/match"
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 type matrixCaptureStatusReport struct {

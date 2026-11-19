@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef/templates"
 )
 
 func TestOwnerEyeDoctorClaudeModelMismatchIsExplicit(t *testing.T) {

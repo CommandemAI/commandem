@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // render.go produces the three receipt-arm presentations of one scenario. All

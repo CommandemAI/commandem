@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // The plugins -> MCP bridge (phase 294, hardened by the 2026-10-13 MCP

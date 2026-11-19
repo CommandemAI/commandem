@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // All state belongs to this test. Owner policy and repository declarations are

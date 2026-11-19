@@ -3,7 +3,7 @@ package missiongrade
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 // hasSpec is the default "has a spec" rule (spec 14 section 1.4 and 16's

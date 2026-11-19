@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	basestore "github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const DestinationDefaultsSchemaVersion = 1

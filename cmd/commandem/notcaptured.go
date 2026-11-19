@@ -2,12 +2,12 @@ package main
 
 import (
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/runcapture"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/runcapture"
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // A nested repository the run created is NOT captured (the confined capture

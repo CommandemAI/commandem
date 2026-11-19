@@ -23,11 +23,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/roadmapsyncstate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // roadmapSyncMode selects the engine's direction.

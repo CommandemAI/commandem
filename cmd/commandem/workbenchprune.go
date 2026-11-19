@@ -23,9 +23,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // sizeScanBudget bounds the TOTAL wall time `workbench prune` spends sizing

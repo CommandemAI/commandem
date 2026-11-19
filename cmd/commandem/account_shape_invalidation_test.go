@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/actions"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func shapeTestEnv(t *testing.T, logoutOK bool, statusJSON string) {

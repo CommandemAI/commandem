@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/rules"
-	"github.com/Scarcrux/commandem/internal/smartgroup"
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/smartgroup"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // cmdSmartgroup manages filter-defined "smart groups" (roadmap phase 148):

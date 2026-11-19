@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcli"
-	"github.com/Scarcrux/commandem/internal/agentspec"
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/agentspec"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // Every supported agent must follow every chat-facing directive. An agent

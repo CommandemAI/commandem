@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // run shells out and fails the test on error -- the fixture git helper.

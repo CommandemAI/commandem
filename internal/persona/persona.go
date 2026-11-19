@@ -7,7 +7,7 @@
 // maintainer); the apply/list logic lives in the `commandem persona` verb.
 package persona
 
-import "github.com/Scarcrux/commandem/internal/brief"
+import "github.com/CommandemAI/commandem/internal/brief"
 
 // Persona is one named posture. It is data only; the verb applies it.
 type Persona struct {

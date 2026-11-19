@@ -10,10 +10,10 @@
 package agentcli
 
 import (
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/geminibin"
-	"github.com/Scarcrux/commandem/internal/grokbin"
-	"github.com/Scarcrux/commandem/internal/musebin"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/musebin"
 	"os/exec"
 	"strings"
 )

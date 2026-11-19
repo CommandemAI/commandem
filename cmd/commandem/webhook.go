@@ -32,10 +32,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/ghurl"
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/ghurl"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 const webhookDefaultListen = "127.0.0.1:7376"

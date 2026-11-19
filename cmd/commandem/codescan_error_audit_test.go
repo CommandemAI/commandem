@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/codescan"
+	"github.com/CommandemAI/commandem/internal/codescan"
 )
 
 func TestAuditCodescanGitFailurePreservesFindings(t *testing.T) {

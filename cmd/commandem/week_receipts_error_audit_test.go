@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestAuditWeekReceiptReadErrorsDoNotClaimUnverified(t *testing.T) {

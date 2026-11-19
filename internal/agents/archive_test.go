@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/runreview"
 )
 
 // TestCapTerminalRunsArchivesDroppedRuns pins the no-information-loss

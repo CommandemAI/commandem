@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/reseed"
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 )
 
 func codexHistoryPageStartup(t *testing.T, paged bool) []map[string]any {

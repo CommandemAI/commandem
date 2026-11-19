@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/gitenvtest"
+	"github.com/CommandemAI/commandem/internal/gitenvtest"
 )
 
 // TestMain scrubs git's hook-exported repo pins (GIT_DIR et al.) so this

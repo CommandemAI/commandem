@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 func TestRoadmapDesignHealthNote(t *testing.T) {

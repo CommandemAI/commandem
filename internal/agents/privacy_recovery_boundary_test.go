@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 // These controls exercise the real queued send and RPC-result/final-emitter

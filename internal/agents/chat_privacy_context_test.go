@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/reseed"
 )
 
 // The receiving process stores digests only, after reading the actual SDK

@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 const maxPreflightOutput = 4096

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/health"
-	"github.com/Scarcrux/commandem/internal/monitor"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 func groundworkHome(t *testing.T) {

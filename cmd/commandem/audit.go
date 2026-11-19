@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/audit"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/roles"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/audit"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/roles"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
 

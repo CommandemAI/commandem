@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 func namespaceTestSpace(t *testing.T, model string) memory.EmbeddingSpace {

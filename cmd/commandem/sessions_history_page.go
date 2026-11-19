@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

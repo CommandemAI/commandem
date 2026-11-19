@@ -17,11 +17,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Scarcrux/commandem/internal/acpserver"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agentcli"
-	"github.com/Scarcrux/commandem/internal/policy"
-	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
+	"github.com/CommandemAI/commandem/internal/acpserver"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/policy"
+	registrySrc "github.com/CommandemAI/commandem/internal/sources/registrysrc"
 	"github.com/spf13/cobra"
 )
 

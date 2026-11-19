@@ -13,7 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 // Row is one project as the TUI needs it — pre-rendered by the caller

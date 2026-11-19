@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 func TestClaudeGrantMatchesCodexRequest(t *testing.T) {

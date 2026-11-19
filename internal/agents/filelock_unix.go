@@ -5,7 +5,7 @@ package agents
 import (
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 // withFileLock runs fn while holding an exclusive advisory lock on a

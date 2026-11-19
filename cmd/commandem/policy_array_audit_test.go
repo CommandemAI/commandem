@@ -2,8 +2,8 @@ package main
 
 import (
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"os"
 	"strings"
 	"testing"

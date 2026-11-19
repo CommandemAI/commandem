@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 // acceptChatChecks records an acceptance for every gate revision, so tests

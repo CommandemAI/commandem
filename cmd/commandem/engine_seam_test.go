@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // fakeEngineBin puts a recording stand-in for an engine CLI first on PATH.

@@ -22,8 +22,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runreview"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // StatusProject is one project row in a StatusResponse (GET /api/status).

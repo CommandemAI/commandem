@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/audit"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/audit"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestFilterVerdictsForSynthesisDropsHiddenFindings is the Mission-841

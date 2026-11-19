@@ -26,10 +26,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/polarisignore"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/polarisignore"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const (

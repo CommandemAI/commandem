@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // maxLedgerLines bounds the accumulated ledger so injecting it every turn stays

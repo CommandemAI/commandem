@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 var fixtureNow = time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC)

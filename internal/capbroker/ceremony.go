@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/term"
 )

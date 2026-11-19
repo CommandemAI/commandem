@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 )
 
 // Separate from attention diffing: due reminders are explicit subscribed events,

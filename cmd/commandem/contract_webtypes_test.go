@@ -12,11 +12,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/missionstep"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/missionstep"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 // assertBidirectionalJSONParity is the two-way check TestChatEventMirrorsAgentsType

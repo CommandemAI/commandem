@@ -18,11 +18,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/redteam"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/redteam"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 type localConformanceCase struct {

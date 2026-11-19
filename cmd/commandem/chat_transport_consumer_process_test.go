@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 )
 
 // Darwin is required by the real authenticated kernel process-identity boundary.

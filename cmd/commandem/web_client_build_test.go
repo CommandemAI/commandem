@@ -11,7 +11,7 @@ import (
 // which web/gen/main.go uses to build web/dist/ at `go generate` time.
 // cmd/commandem must only ever import web.FS (the embedded, already-built
 // bytes) -- never the generator -- so `go install
-// github.com/Scarcrux/commandem/cmd/commandem@latest` stays Node-free and
+// github.com/CommandemAI/commandem/cmd/commandem@latest` stays Node-free and
 // esbuild-free by construction, not by convention (docs/design-web-client.md
 // section 1.3). Mirrors the same proof internal/agentdef/gen already
 // established for go.yaml.in/yaml/v3 + the schema generator.

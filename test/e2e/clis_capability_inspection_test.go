@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcapabilities"
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/agentcapabilities"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 	"golang.org/x/sys/unix"
 )
 

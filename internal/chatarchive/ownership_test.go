@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // Baseline uses the existing public Reader with its documented caller-authority

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
-	"github.com/Scarcrux/commandem/internal/missiongrade"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/missiongrade"
 )
 
 type recordConsistencyReading struct {

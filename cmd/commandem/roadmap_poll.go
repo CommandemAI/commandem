@@ -21,11 +21,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/launchd"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/roadmapsyncstate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // roadmapPollDispatch handles the poll + conflict flags at the TOP of cmdRoadmap

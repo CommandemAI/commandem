@@ -20,9 +20,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // workbenchIdleMinAge mirrors `workbench prune`'s own default --older-than,

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/webshot"
+	"github.com/CommandemAI/commandem/internal/webshot"
 )
 
 // Only opt-in site QA uses this launcher. A controlled fresh-profile contrast

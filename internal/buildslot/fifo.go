@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 // The queue mutex serializes ticket registration and admission, never a build.

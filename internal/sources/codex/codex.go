@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const parseCapLines = 2000 // bound per-file scanning on a long transcript

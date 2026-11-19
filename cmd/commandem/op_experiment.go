@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/experiment"
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/experiment"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 type opExperimentSource struct {

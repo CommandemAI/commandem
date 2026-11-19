@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // Start/Wait are deliberately separate so root can bind owned kernel denials

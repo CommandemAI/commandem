@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // These controls target the production wrapCapture seam, rather than the

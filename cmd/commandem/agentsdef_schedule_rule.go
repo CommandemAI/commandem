@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

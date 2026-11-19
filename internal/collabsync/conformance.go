@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // ConformanceAdapter is the provider boundary exercised by the reusable

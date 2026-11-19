@@ -25,7 +25,7 @@ const (
 	// reach it degrades to no completion, never an error (Taplo and yaml-language-server both treat
 	// an unreachable schema URL as "skip validation", not "reject the
 	// file" -- confirmed against their directive docs 2026-10-13).
-	SchemaURL = "https://raw.githubusercontent.com/Scarcrux/commandem/main/schema/commandem.agent.v1.json"
+	SchemaURL = "https://raw.githubusercontent.com/CommandemAI/commandem/main/schema/commandem.agent.v1.json"
 
 	// yamlSchemaDirective and tomlSchemaDirective are the exact magic-comment
 	// forms yaml-language-server (the Red Hat YAML VS Code extension /

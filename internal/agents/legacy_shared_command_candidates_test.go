@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 func legacyCandidatePolicyFixture(t *testing.T, owner, project string) (string, map[string][]byte) {

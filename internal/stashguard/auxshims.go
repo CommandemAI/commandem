@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // Auxiliary PATH shims (UNIT 2, 2026-10-13 evidence note): macOS ships

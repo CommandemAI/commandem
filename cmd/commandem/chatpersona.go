@@ -16,10 +16,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentdef/compile"
-	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef/compile"
+	agentdeftemplates "github.com/CommandemAI/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 const chatPersonaEnv = "COMMANDEM_CHAT_PERSONA"

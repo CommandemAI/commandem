@@ -49,12 +49,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/outbox"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/managedagents"
 )
 
 // defaultDeploymentEnforceInterval is the default poll cadence; see the

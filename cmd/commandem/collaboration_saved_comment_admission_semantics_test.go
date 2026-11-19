@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/spf13/cobra"
 	"strings"
 	"testing"

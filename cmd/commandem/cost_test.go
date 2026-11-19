@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // rowFromTokens maps the tokens engine row into the frozen costRow shape.

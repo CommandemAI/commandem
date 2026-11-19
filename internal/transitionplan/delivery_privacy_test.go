@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
 )
 
 // Resolve a supported private destination and explicitly review its bridge;

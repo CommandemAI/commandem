@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/announce"
 )
 
 func autoResumeCancelStoreBytes(t *testing.T) map[string]string {

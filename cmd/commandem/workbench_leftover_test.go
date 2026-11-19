@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workbench"
 	"os"
 	"os/exec"
 	"path/filepath"

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // The test parent retains an open descriptor to a regular marker file in S.

@@ -13,8 +13,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/match"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema

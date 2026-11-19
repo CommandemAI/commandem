@@ -28,7 +28,7 @@ package templates
 import (
 	"embed"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // FS holds every built-in template at its root (slug.toml), matching the

@@ -15,20 +15,20 @@ package debrief
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/CommandemAI/commandem/internal/codexprice"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/missionstep"
-	"github.com/Scarcrux/commandem/internal/receiptstudy"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/missionstep"
+	"github.com/CommandemAI/commandem/internal/receiptstudy"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // SchemaVersion is the additive-only version of the JSON contract.

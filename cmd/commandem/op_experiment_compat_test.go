@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestOpUnboundStartPreservesMissingMetadataCompatibility(t *testing.T) {

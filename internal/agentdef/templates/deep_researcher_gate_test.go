@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 func deepResearcherRuntime(t *testing.T) {

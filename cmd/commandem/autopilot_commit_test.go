@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // The capture commit is the tool's own commit of agent output, so repository

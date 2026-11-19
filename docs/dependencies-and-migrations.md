@@ -44,7 +44,7 @@ old claim was wrong):
   per-platform native-binary fetch. GUARANTEE, made a test rather than an
   assertion: `cmd/commandem` never imports it — `web/gen/main.go` is a
   separate `package main` the shipped binary's import graph never reaches,
-  so `go install github.com/Scarcrux/commandem/cmd/commandem@latest` never
+  so `go install github.com/CommandemAI/commandem/cmd/commandem@latest` never
   links or downloads it (`TestGoInstallExcludesWebBuildTooling`, shown
   failing when the import was moved into `cmd/commandem` on purpose, then
   passing once reverted). The built `web/dist/` output is committed, so

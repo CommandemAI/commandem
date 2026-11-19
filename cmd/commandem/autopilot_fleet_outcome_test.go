@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
 	"path/filepath"
 	"testing"
 )

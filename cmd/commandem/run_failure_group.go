@@ -7,9 +7,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/notifications"
-	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/notifications"
+	"github.com/CommandemAI/commandem/internal/runreview"
 )
 
 func reportedRunFailure(r *agents.AgentRun) (*runreview.Failure, string) {

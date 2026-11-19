@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	agentcompile "github.com/Scarcrux/commandem/internal/agentdef/compile"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	agentcompile "github.com/CommandemAI/commandem/internal/agentdef/compile"
 )
 
 type checkTruthContractError778 struct {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func fakeAntigravityModelCatalog(t *testing.T, stdout, stderr, exit string) {

@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 )
 
 // This is a read-time explanation, not a durable outcome or a permission to

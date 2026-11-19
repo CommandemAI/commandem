@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // Identity (plan, auth stamp) reaches the window-shape evidence ONLY from the

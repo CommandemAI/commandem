@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 // APIProviderToolEnabled is fail-closed. A profile must explicitly advertise

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 func TestRecordSessionIdentityMeasuresWithoutMutatingInput(t *testing.T) {

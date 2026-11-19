@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/debrief"
+	"github.com/CommandemAI/commandem/internal/debrief"
 )
 
 // The new_task argv (without the task text a person adds) must parse through

@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	claudesource "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // opRouteFixturePrivateClaudeCatalog is opt-in admission for older scheduler

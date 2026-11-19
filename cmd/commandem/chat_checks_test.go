@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/chatchecks"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 	"os"
 	"path/filepath"
 	"sort"

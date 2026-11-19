@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 // repoRoot walks up from the test's working dir until it finds go.mod.

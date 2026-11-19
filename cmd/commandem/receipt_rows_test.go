@@ -2,14 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func TestReceiptRowsAddVerdictAndKeepStoredFields(t *testing.T) {

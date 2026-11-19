@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"io"
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 // These bounds apply only to this Git/source inspection adapter, not the

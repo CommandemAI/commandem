@@ -218,7 +218,7 @@ per-payload schema rather than one hand-maintained constant:
 
 **Common rule for all four: generation is a DEV-TIME step, never a
 `go install` dependency.** `go install
-github.com/Scarcrux/commandem/cmd/commandem@latest` must keep working
+github.com/CommandemAI/commandem/cmd/commandem@latest` must keep working
 with zero external toolchain, exactly as CLAUDE.md's Install section
 promises. Every generator below runs via a `make generate-*` target (or
 the relevant client's own build script) against the CHECKED-IN schema

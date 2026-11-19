@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 type Source string

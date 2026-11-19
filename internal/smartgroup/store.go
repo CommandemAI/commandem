@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Rule is one named smart group: a display name + a filter expression. Order

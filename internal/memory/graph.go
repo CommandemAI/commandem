@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // graphSimilarThreshold is the cosine floor for a "similar" (semantic) edge.

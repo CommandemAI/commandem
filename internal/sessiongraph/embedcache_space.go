@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 const EmbeddingCacheSpaceSchemaVersion = 2

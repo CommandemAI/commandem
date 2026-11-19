@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // Urgency must rank by the same priority Suggest walks: a blocked-on-approval

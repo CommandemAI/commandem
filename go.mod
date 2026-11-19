@@ -1,4 +1,4 @@
-module github.com/Scarcrux/commandem
+module github.com/CommandemAI/commandem
 
 go 1.26.0
 

@@ -30,7 +30,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/ownereye"
 )
 
 func TestGatherOwnerEyeCountClaims_ReviewTotalVsInboxTotal(t *testing.T) {

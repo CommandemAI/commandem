@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 const webDAVCredentialEnvironment610 = "LOCAL_DAV_FIXTURE_CREDENTIAL_610"

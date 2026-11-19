@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/health"
-	"github.com/Scarcrux/commandem/internal/ownereye"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Exercise the real Cobra -> cmdHealth -> inbox -> scorer -> output path.

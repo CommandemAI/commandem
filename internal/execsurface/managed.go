@@ -4,9 +4,9 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/managedagents"
 )
 
 // MetadataRunIDKey is the session metadata key Commandem stamps at session

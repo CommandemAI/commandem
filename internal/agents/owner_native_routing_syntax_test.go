@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // These are native-wall routing and literal-policy controls, not shell

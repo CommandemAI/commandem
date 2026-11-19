@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 const codexTraceBytes = 8 * 1024 * 1024

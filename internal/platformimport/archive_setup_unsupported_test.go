@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestArchiveSetupUnsupportedPlatformRefuses(t *testing.T) {

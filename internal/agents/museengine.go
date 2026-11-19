@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"io"
 	"os"
 	"os/exec"
@@ -28,11 +28,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/cliupdate"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/musebin"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/musebin"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 const museProvider = "muse"

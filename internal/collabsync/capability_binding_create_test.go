@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 var capabilityBindingCreateTime = time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)

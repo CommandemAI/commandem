@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // The --enable help once listed only the four core modules while bundled

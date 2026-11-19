@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 // This separate current-API supplement keeps the first Cobra baseline frozen.

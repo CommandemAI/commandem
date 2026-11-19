@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentspec"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentspec"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // claudePinDrift compares the exact claude model IDs pinned in

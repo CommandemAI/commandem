@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func queuedRecovery(t *testing.T) (*OperationsStore, *fakeClock, OutboxOperation, LocalMarkdownWritePlan) {

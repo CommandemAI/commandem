@@ -3,8 +3,8 @@ package debrief
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // Shapes copied from key combinations in the real receipts.jsonl (keys and

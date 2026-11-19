@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/sources/antigravity"
+	"github.com/CommandemAI/commandem/internal/sources/antigravity"
 )
 
 // cmdAntigravitySessions serves `sessions --agent antigravity --view

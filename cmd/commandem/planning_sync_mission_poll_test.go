@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func missionPollFixture(t *testing.T) (string, *collabsync.OperationsStore, registry.Mission, collabsync.CapabilityBinding, missionPollRequest) {

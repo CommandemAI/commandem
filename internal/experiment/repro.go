@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const (

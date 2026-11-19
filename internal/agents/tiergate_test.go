@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/roles"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/roles"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestTierDecision(t *testing.T) {

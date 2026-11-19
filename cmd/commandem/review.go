@@ -19,11 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/audit"
-	"github.com/Scarcrux/commandem/internal/injectscan"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/CommandemAI/commandem/internal/audit"
+	"github.com/CommandemAI/commandem/internal/injectscan"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 )

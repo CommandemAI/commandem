@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpagent"
 )
 
 func TestReadCustomACPModels(t *testing.T) {

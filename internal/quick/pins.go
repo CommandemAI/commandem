@@ -11,8 +11,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // PinsSchemaVersion is the quick_pins.json schema this binary writes. A file

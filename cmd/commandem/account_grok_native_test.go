@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/actions"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 // Named Grok accounts: each profile is its own GROK_HOME, sign-in opens

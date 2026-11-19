@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 const namedPolicyCapabilityNotice = "not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies"

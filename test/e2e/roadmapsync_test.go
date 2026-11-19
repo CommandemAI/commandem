@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // fakeGH installs a fake `gh` into its own PATH dir. It appends every

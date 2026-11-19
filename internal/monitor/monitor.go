@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/CommandemAI/commandem/internal/sources"
 )
 
 // Status is the outcome of a single health check.

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/bridgefeedback"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/relationshipfeedback"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/bridgefeedback"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/relationshipfeedback"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func writeDeliveredBridgeManifest(t *testing.T, owner string, delivered bool) {

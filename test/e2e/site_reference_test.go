@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/webshot"
+	"github.com/CommandemAI/commandem/internal/webshot"
 )
 
 // Uses the same production man JSON consumed by the app. No indexed command

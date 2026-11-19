@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/roadmapsource"
 )
 
 func TestPlanningLegacyIssueRevisionMissionCLIRejectsStaleSourceWithoutRetargeting(t *testing.T) {

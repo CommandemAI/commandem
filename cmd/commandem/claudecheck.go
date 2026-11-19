@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/outbox"
 	"net/http"
 	"os"
 	"strconv"
@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/launchd"
 )
 
 // claudeNPMLatestURL is the authoritative, unauthenticated source for

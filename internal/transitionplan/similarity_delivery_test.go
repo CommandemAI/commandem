@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
 )
 
 func transitionSimilarityDeliveryFixture(t *testing.T) (Plan, BridgePreview, BridgeReview, CurrentBridgeEvidence, ReviewedBridge, BridgeDeliveryAcceptance) {

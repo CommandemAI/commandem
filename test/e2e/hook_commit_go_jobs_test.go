@@ -61,7 +61,7 @@ if args[0] == os.environ.get('COMMANDEM_OWNED_GO_FAIL'):
     raise SystemExit(61)
 if args[0] == 'list':
     if '-deps' in args:
-        print('github.com/Scarcrux/commandem/internal/contract/gen')
+        print('github.com/CommandemAI/commandem/internal/contract/gen')
         print('example.invalid/owned/a')
     elif args[-1] == './...':
         print('example.invalid/owned/a')
@@ -74,7 +74,7 @@ if args[0] == 'list':
 `
 	// Contract guard filters its dependency graph to the real module prefix.
 	// Use that same prefix for all three graph rows and package resolutions.
-	fake = strings.ReplaceAll(fake, "example.invalid/owned/", "github.com/Scarcrux/commandem/")
+	fake = strings.ReplaceAll(fake, "example.invalid/owned/", "github.com/CommandemAI/commandem/")
 	if err := os.WriteFile(filepath.Join(root, "bin", "go"), []byte(fake), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func commitGoJobsTargets(calls [][]string, verb string) []string {
 			continue
 		}
 		for _, arg := range call[1:] {
-			if strings.HasPrefix(arg, "github.com/Scarcrux/commandem/") || arg == "./..." || arg == "./internal/contract/..." {
+			if strings.HasPrefix(arg, "github.com/CommandemAI/commandem/") || arg == "./..." || arg == "./internal/contract/..." {
 				targets = append(targets, arg)
 			}
 		}
@@ -175,7 +175,7 @@ func TestHookCommitGoJobsBindPackageJobsWithoutChangingSelection(t *testing.T) {
 		targets          []string
 		client           bool
 	}{
-		{"vet_scoped", "go-vet-changed.sh", "vet", []string{"a/a.go"}, []string{"github.com/Scarcrux/commandem/a", "github.com/Scarcrux/commandem/b"}, false},
+		{"vet_scoped", "go-vet-changed.sh", "vet", []string{"a/a.go"}, []string{"github.com/CommandemAI/commandem/a", "github.com/CommandemAI/commandem/b"}, false},
 		{"vet_full_fallback", "go-vet-changed.sh", "vet", nil, []string{"./..."}, false},
 		{"contract_scoped", "contract-guard.sh", "test", []string{"a/a.go"}, []string{"./internal/contract/..."}, true},
 		{"contract_full_fallback", "contract-guard.sh", "test", nil, []string{"./internal/contract/..."}, true},

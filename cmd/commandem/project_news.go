@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/activity"
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/activity"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 const (

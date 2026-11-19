@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/platformimport"
 )
 
 type cursorApplyResponse struct {

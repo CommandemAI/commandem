@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // cmdRoute is commandem's model router surfaced as a verb: given a task, it picks

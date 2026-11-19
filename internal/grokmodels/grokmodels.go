@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/grokbin"
 )
 
 const (

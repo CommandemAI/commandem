@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/ownereye"
-	"github.com/Scarcrux/commandem/internal/providerparity"
-	"github.com/Scarcrux/commandem/internal/providertrace"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/providertrace"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func writeReplayClaudeSession(t *testing.T, workingDir, id, prompt string) {

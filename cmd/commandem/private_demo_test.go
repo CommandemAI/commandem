@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privatedemo"
+	"github.com/CommandemAI/commandem/internal/privatedemo"
 )
 
 func privateFixture(t *testing.T) (privatedemo.Config, map[string]string) {

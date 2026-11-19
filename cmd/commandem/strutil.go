@@ -1,6 +1,6 @@
 package main
 
-import "github.com/Scarcrux/commandem/internal/strutil"
+import "github.com/CommandemAI/commandem/internal/strutil"
 
 // truncate cuts a string to at most n runes, appending "..." when it trims.
 // Rune-safe (strutil.Ellipsis) so a multi-byte rune is never split into invalid

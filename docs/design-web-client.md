@@ -107,7 +107,7 @@ parity (covers Android and any browser)".
    works over Tailscale/LAN with zero external network calls.
 3. The build must be **reproducible**: the same source produces
    byte-identical output on any machine/architecture.
-4. **`go install github.com/Scarcrux/commandem/cmd/commandem@latest`
+4. **`go install github.com/CommandemAI/commandem/cmd/commandem@latest`
    must never require Node**, npm, or any JS runtime. This is the line
    CLAUDE.md's Install section already promises ("No interpreter, no
    venv") and it must hold for the web client too.
@@ -185,7 +185,7 @@ web/
 web-client-build` wraps `go generate ./web/...` as the documented entry
 point (matching `make gallery`, `make snapshots` — a human or agent
 runs it deliberately, it is not part of `make install`). `cmd/commandem`
-imports `github.com/Scarcrux/commandem/web` and serves `web.FS` in place
+imports `github.com/CommandemAI/commandem/web` and serves `web.FS` in place
 of `webDashboardHTML`.
 
 **Why this stays out of `go install`'s build graph, concretely:** Go's
@@ -1002,7 +1002,7 @@ already shared with the push flow, no reason to rewrite them.
 - `make web-e2e`: status/inbox render correctly over real endpoints in
   a hermetic HOME.
 - `check_web_a11y.cjs` passes on the Needs You and Projects screens.
-- Manual: `go install github.com/Scarcrux/commandem/cmd/commandem@latest`
+- Manual: `go install github.com/CommandemAI/commandem/cmd/commandem@latest`
   from a clean `$GOPATH` with Node **not installed** still succeeds and
   serves the new page.
 

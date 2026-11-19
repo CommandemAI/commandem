@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 )
 
 type maintenanceFenceAgent struct {

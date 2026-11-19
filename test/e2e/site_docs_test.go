@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/webshot"
-	"github.com/Scarcrux/commandem/internal/webverify"
+	"github.com/CommandemAI/commandem/internal/webshot"
+	"github.com/CommandemAI/commandem/internal/webverify"
 )
 
 // Opt-in browser evidence complements the dependency-free static checker.

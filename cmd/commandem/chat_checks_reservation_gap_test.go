@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
 )
 
 func TestChatCheckAbandonedReservationDoesNotRestoreOldPassOrBreakRecovery(t *testing.T) {

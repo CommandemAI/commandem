@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 // A caller whose lineage does NOT reach the run supervisor is denied over the

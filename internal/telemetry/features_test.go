@@ -3,7 +3,7 @@ package telemetry
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sessiontrace"
+	"github.com/CommandemAI/commandem/internal/sessiontrace"
 )
 
 func ev(kind, role, tool, detail string, isErr bool, durMS int64) sessiontrace.Event {

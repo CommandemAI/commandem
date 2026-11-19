@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/actions"
 )
 
 // TestAccountLoginConsoleArgv asserts the native argv the Terminal hand-off

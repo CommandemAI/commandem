@@ -3,7 +3,7 @@ package missiongrade
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 // Stage is where a Mission is in its life (closed vocabulary, seven values).

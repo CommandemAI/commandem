@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // Binding says how a check came to be attached to the work.

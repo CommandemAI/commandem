@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestMeasurePrivacyPreflightCoversContextAndStaticStepsWithoutPayloads(t *testing.T) {

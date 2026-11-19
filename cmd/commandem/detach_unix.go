@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // detachSelf re-execs this exact commandem command as a background daemon in its

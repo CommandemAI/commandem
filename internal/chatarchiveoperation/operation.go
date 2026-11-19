@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/chatarchivehost"
-	"github.com/Scarcrux/commandem/internal/chatarchivepolicy"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/chatarchivehost"
+	"github.com/CommandemAI/commandem/internal/chatarchivepolicy"
 )
 
 // errUnavailable is the one categorical error this package ever returns.

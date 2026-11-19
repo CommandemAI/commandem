@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 )
 
 func TestCaptureExecutableAdmissionRejectsUntrustedForms(t *testing.T) {

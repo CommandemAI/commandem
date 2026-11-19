@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	ghsource "github.com/Scarcrux/commandem/internal/sources/gh"
+	ghsource "github.com/CommandemAI/commandem/internal/sources/gh"
 )
 
 // Re-exec the real package TestMain with synthetic ambient GitHub settings.

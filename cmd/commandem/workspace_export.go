@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
 // A workspace bundle is a portable, self-describing snapshot of ONE workspace's

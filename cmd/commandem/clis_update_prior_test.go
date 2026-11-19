@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 )
 
 func TestCLIAutoUpdatePriorFailureSurvivesIdentityRefusal(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvalexplain"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/approvalexplain"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 func explanationFixtureSnapshot(t *testing.T, root string) map[string]string {

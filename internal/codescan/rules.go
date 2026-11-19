@@ -46,7 +46,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Severity classifies a finding's risk. Only Critical/High ever raise

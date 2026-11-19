@@ -81,7 +81,7 @@ func buildSecurityFake(t *testing.T) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		build := exec.CommandContext(ctx, "go", "build", "-p", "4", "-o", bin,
-			"github.com/Scarcrux/commandem/test/e2e/securityfake")
+			"github.com/CommandemAI/commandem/test/e2e/securityfake")
 		build.WaitDelay = 5 * time.Second
 		if out, err := build.CombinedOutput(); err != nil {
 			os.RemoveAll(dir)

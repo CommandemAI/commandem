@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 const escapeDoc = "../../docs/verifier-escape-rate.md"

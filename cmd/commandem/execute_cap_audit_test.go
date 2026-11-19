@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"os"
 	"path/filepath"
 	"strings"

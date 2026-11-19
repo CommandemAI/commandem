@@ -38,7 +38,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func cmdAntigravityPermissionHook(args []string) int {

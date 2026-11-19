@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
 // ReviewMaintenanceHistory reads the last receipt without repairing, clearing,

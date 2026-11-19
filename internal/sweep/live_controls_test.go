@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // TestLiveControls spends real tokens (apple/local are free; the claude leg

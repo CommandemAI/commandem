@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/mcpelicitation"
+	"github.com/CommandemAI/commandem/internal/mcpelicitation"
 )
 
 func TestCodexMCPElicitationRejectsStaleInvalidAndStandingAnswers(t *testing.T) {

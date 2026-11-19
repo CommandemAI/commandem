@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/localchat"
 )
 
 // A failing rg can print valid matches before reporting an unreadable path.

@@ -19,7 +19,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // QuotaWindow is a past rolling window in which commandem observed the

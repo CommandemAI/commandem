@@ -3,7 +3,7 @@ package persona
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 func TestBuiltinsWellFormed(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 func matrixCacheSpaceFixture() memory.EmbeddingSpace {

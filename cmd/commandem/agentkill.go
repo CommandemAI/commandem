@@ -9,11 +9,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/i18n"
-	"github.com/Scarcrux/commandem/internal/process"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/process"
+	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 

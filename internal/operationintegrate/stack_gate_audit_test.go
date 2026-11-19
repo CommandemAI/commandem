@@ -2,7 +2,7 @@ package operationintegrate
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 	"os"
 	"path/filepath"
 	"testing"

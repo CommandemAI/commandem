@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )

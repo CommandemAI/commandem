@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestPlanRunUsesComputeKeepsWaitingAndReviewSlotsFree(t *testing.T) {

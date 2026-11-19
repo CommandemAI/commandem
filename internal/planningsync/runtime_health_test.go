@@ -2,7 +2,7 @@ package planningsync
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 	"path/filepath"
 	"reflect"
 	"testing"

@@ -3,7 +3,7 @@ package agents
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // ReceiptTitleMax bounds a stored receipt title, in runes.

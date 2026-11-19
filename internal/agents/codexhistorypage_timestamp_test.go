@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 )
 
 // The display rows sent to the app carry the rollout's own event time. An

@@ -33,7 +33,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Surface kinds (Kind()). Stable identifiers a consumer can branch on; today

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/journal"
+	"github.com/CommandemAI/commandem/internal/journal"
 )
 
 // Explicit fake command-boundary result: package/admin persistence is not being

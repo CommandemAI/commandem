@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
 type Resolution struct {

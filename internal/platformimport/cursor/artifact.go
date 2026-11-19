@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 const ArtifactMapperVersion = "cursor-portable-mapping-v1"

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // UsageWindow is one provider/Profile-bound quota observation. ResetAt is

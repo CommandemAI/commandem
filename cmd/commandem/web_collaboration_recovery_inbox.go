@@ -3,8 +3,8 @@ package main
 import (
 	"net/http"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // ServeHTTP owns authentication and rate admission. This reader reuses the

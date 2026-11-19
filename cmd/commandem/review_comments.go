@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/diffcomments"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/diffcomments"
 	"github.com/spf13/cobra"
 )
 

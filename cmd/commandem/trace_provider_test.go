@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/providertrace"
-	"github.com/Scarcrux/commandem/internal/registry"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/providertrace"
+	"github.com/CommandemAI/commandem/internal/registry"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 type traceEnvelope struct {

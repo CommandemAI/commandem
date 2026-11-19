@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/watermarkhook"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/watermarkhook"
 )
 
 func TestWatermarkChatExcludedContextsDoNotInspectConfiguration(t *testing.T) {

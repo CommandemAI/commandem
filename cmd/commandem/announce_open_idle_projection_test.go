@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 )
 
 func TestAnnounceWaitingExplanationDoesNotReclassifyTerminalReceipts(t *testing.T) {

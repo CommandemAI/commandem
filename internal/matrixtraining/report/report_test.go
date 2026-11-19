@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
 func testHash(value string) string { return "sha256:" + strings.Repeat(value, 64) }
