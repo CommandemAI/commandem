@@ -155,7 +155,7 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		preflight := gatecontract.Preflight(ctx, resolved, project.WorkingDir, time.Now(), nil)
+		preflight := gatecontract.PreflightWithExecution(ctx, resolved, project.WorkingDir, time.Now(), nil)
 		resolved.Preflight = &preflight
 		result.Contract = &resolved
 		result.Preflight = &preflight

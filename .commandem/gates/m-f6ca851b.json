@@ -4,7 +4,7 @@
     {
       "checks": [
         {
-          "command": "if [ -n \"${COMMANDEM_GATE_CONTROL:-}\" ]; then R=$PWD; d=$(mktemp -d) || exit 2; trap 'rm -rf \"$d\"' EXIT; tar -xf \"$COMMANDEM_GATE_FIXTURE\" -C \"$d\" \u0026\u0026 cd \"$d\" \u0026\u0026 sh \"$R/scripts/capstone/check_op_american_spelling.sh\"; else sh scripts/capstone/check_op_american_spelling.sh; fi",
+          "command": "if [ -n \"${COMMANDEM_GATE_FIXTURE:-}\" ]; then R=$PWD; d=$(mktemp -d) || exit 2; trap 'rm -rf \"$d\"' EXIT; tar -xf \"$COMMANDEM_GATE_FIXTURE\" -C \"$d\" \u0026\u0026 cd \"$d\" \u0026\u0026 sh \"$R/scripts/capstone/check_op_american_spelling.sh\"; else sh scripts/capstone/check_op_american_spelling.sh; fi",
           "evidence_ids": [
             "proof"
           ],
@@ -57,14 +57,20 @@
     ]
   },
   "preflight": {
-    "check_set_hash": "sha256:422430ace6dae0d951448c574127308a95f4789a870d38679c2365a4bef1f09b",
+    "check_set_hash": "sha256:c6a2e069feb9f6f2012ed9baa5be53c7496157076ba8df1cdb727efa573b79b2",
     "checks": [
       {
-        "check_hash": "sha256:6d1b83f0f3597caf36cce08056dc8c6e4bd3d9003e3bc064a5d89527a8999a57",
+        "check_hash": "sha256:cee651b23cd208c3918c07172b98e6ff48effdab6f90f24db2de717eb8161591",
         "check_id": "verify",
         "claim_id": "completion",
+        "execution": {
+          "duration_ms": 22,
+          "exit_code": 1,
+          "output_excerpt": "FAIL: 7 British-spelling line(s) remain\n",
+          "output_sha256": "90420a56d80fd7f7d3fe1feb81a9a26115ea30b14b00a5abcba8349ed01de57c"
+        },
         "negative": {
-          "duration_ms": 32,
+          "duration_ms": 30,
           "exit_code": 1,
           "expected": "red",
           "fixture": ".commandem/gates/fixtures/t1-spelling-base.tar",
@@ -74,7 +80,7 @@
           "output_sha256": "90420a56d80fd7f7d3fe1feb81a9a26115ea30b14b00a5abcba8349ed01de57c"
         },
         "positive": {
-          "duration_ms": 37,
+          "duration_ms": 40,
           "exit_code": 0,
           "expected": "green",
           "fixture": ".commandem/gates/fixtures/t1-spelling-fixed.tar",
@@ -86,8 +92,8 @@
       }
     ],
     "contract_id": "m-f6ca851b",
-    "contract_revision": "sha256:73b3ff7e5d943fe0277785046c4c5ab22dd733228ea234a63a0608f65570a66e",
-    "finished_at": "2026-11-19T04:04:38.427824Z",
+    "contract_revision": "sha256:bd8d1428a6cc0ea5673f083aba4f8f6a864123a17ca091a0e7128007633a822c",
+    "finished_at": "2026-11-19T04:24:43.185855Z",
     "protected_inputs": [
       {
         "expected_sha256": "5e79873116be2faf2ed5414172e520c6fc4499e965771e9e7ca8de9689cad23e",
@@ -98,7 +104,7 @@
       }
     ],
     "schema_version": 1,
-    "started_at": "2026-11-19T04:04:38.356856Z",
+    "started_at": "2026-11-19T04:24:43.092157Z",
     "status": "passed"
   },
   "project": "Commandem",
@@ -114,7 +120,7 @@
     "reviewed_at": "2026-11-18T22:45:00Z",
     "source": "user-authored"
   },
-  "revision": "sha256:73b3ff7e5d943fe0277785046c4c5ab22dd733228ea234a63a0608f65570a66e",
+  "revision": "sha256:bd8d1428a6cc0ea5673f083aba4f8f6a864123a17ca091a0e7128007633a822c",
   "schema_version": 1,
   "title": "Mission 1140: American spelling in four prose docs"
 }

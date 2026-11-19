@@ -51,6 +51,17 @@ expectation. Control fixtures are content-addressed. A passed preflight is only
 coherent when its recorded negative and positive observations equal the
 outcomes frozen in the contract.
 
+Real execution (the verifier, `Evaluate`) also sets `COMMANDEM_GATE_CONTROL`,
+to `execution`, with an empty `COMMANDEM_GATE_FIXTURE`. A command that must
+behave differently under a control therefore branches on a non-empty
+`COMMANDEM_GATE_FIXTURE`; a `-n "$COMMANDEM_GATE_CONTROL"` test is rejected by
+validation (`ambiguous-control`). The `gate preflight` verb additionally runs
+each controlled check once against the real checkout with no fixture and
+records it as `execution` evidence; output reporting a missing path fails
+preflight (`execution-missing-input`). The RED or GREEN of that run is not
+judged. (Mission 1140: a `-n` test sent the real run into the fixture branch
+with an empty fixture, so both arms read an empty tree.)
+
 During preflight an executable check receives `COMMANDEM_GATE_CONTROL`
 (`negative` or `positive`), `COMMANDEM_GATE_FIXTURE` (the verified local
 fixture path), and `COMMANDEM_GATE_CHECK_ID`. Output is secret-redacted,

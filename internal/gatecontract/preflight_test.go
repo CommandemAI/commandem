@@ -248,3 +248,68 @@ func TestPreflightRefusesUnreviewedContract(t *testing.T) {
 		t.Fatalf("unreviewed preflight = %#v", result)
 	}
 }
+
+// A check that only reads its inputs from a fixture passes both controls yet
+// reads missing files when the verifier runs it in the real checkout (Mission
+// 1140). Preflight must run it there too and refuse.
+func missingInputContract(t *testing.T, fixtureHash string) GateContract {
+	t.Helper()
+	c := preflightContract(fixtureHash)
+	c.Claims[0].Checks[0].Command = `if [ -n "${COMMANDEM_GATE_FIXTURE:-}" ]; then [ "$COMMANDEM_GATE_CONTROL" = positive ]; else cat docs/input.md >/dev/null; fi`
+	c, err := c.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestPreflightFailsWhenCheckReadsPathMissingFromRealCheckout(t *testing.T) {
+	root := t.TempDir()
+	fixture := []byte("fixture\n")
+	sum := sha256.Sum256(fixture)
+	writeTestFile(t, filepath.Join(root, "fixtures", "case.txt"), fixture)
+	contract := missingInputContract(t, hex.EncodeToString(sum[:]))
+
+	result := PreflightWithExecution(context.Background(), contract, root, time.Now(), nil)
+	if result.Status != PreflightFailed {
+		t.Fatalf("status = %q, want failed; diagnostics = %#v", result.Status, result.Diagnostics)
+	}
+	if result.Checks[0].Negative.Observed != ControlRed || result.Checks[0].Positive.Observed != ControlGreen {
+		t.Fatalf("the fixture controls must still pass, proving the fixtures hid the defect: %#v", result.Checks[0])
+	}
+	ex := result.Checks[0].Execution
+	if ex == nil || !ex.MissingInput {
+		t.Fatalf("execution evidence = %#v", ex)
+	}
+	found := false
+	for _, d := range result.Diagnostics {
+		found = found || d.Code == "execution-missing-input"
+	}
+	if !found {
+		t.Fatalf("no execution-missing-input diagnostic: %#v", result.Diagnostics)
+	}
+
+	writeTestFile(t, filepath.Join(root, "docs", "input.md"), []byte("x\n"))
+	fixed := PreflightWithExecution(context.Background(), contract, root, time.Now(), nil)
+	if fixed.Status != PreflightPassed || fixed.Checks[0].Execution == nil || fixed.Checks[0].Execution.MissingInput {
+		t.Fatalf("with the input present: %q %#v", fixed.Status, fixed.Diagnostics)
+	}
+}
+
+func TestValidateRejectsControlOnlyBranch(t *testing.T) {
+	c := preflightContract(strings.Repeat("a", 64))
+	c.Claims[0].Checks[0].Command = `if [ -n "${COMMANDEM_GATE_CONTROL:-}" ]; then echo control; else echo live; fi`
+	var got bool
+	for _, i := range ValidateContract(c) {
+		got = got || i.Code == "ambiguous-control"
+	}
+	if !got {
+		t.Fatalf("COMMANDEM_GATE_CONTROL non-empty test not flagged: %v", ValidateContract(c))
+	}
+	c.Claims[0].Checks[0].Command = `if [ -n "${COMMANDEM_GATE_FIXTURE:-}" ]; then echo control; else echo live; fi`
+	for _, i := range ValidateContract(c) {
+		if i.Code == "ambiguous-control" {
+			t.Fatalf("fixture test wrongly flagged: %v", i)
+		}
+	}
+}

@@ -3,6 +3,11 @@
 # self-description. Re-run `polaris add .` after editing.
 
 name = "Commandem"
+# check_command is also what `commandem op integrate` runs once over the
+# stacked lanes as the full suite (an empty one is refused, never a pass).
+# The periodic scheduler would run it too, so the interval is set to a day.
+check_command = "scripts/git-hooks/go-test-capped.sh ./..."
+check_interval_minutes = 1440
 # working_dir is intentionally omitted: it defaults to this manifest's own
 # directory (the checkout path), so the committed manifest is portable
 # across machines/clones instead of pinning one author's absolute path.
