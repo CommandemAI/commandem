@@ -12,7 +12,7 @@ pass on the agent's work. Anything less is labeled as less.
 Beta 1.2.0-beta.1. Site: [commandem.ai](https://commandem.ai). Community:
 [Discord](https://commandem.ai/discord).
 
-![Overview: real window capture of Commandem on real project data](docs/img/command-center.png)
+![Overview: the Commandem window with the project list, attention counts and Missions](docs/img/command-center.png)
 
 ## What it does
 

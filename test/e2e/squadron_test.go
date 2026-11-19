@@ -545,3 +545,50 @@ func TestSquadronDerivesGitOverlapAndSlotWait(t *testing.T) {
 		t.Fatalf("killing the first waiter must promote the second: %v", two)
 	}
 }
+
+// A relaunch gives a chat lane a new process. The member recorded the old pid
+// and a stable --session; while the same session has a live chat process in the
+// lane ledger it reads restarted and running, never stopped.
+func TestSquadronRestartedLaneReadsRestartedNotStopped(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	elsewhere := t.TempDir()
+
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	live := exec.Command("sleep", "60")
+	if err := live.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Process.Kill(); _ = live.Wait() })
+
+	if _, e, code := c.runInDir(elsewhere, "squadron", "join", "--squadron", id, "--as", "side", "--task", "chat lane",
+		"--pid", strconv.Itoa(dead.Process.Pid), "--session", "sess-relaunch"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	ledger := supportPath(c.home, "chat_processes.json")
+	announceLanesBinaryWrite(t, ledger, `[{"pid":`+strconv.Itoa(live.Process.Pid)+`,"project":"alpha","agent":"claude","address":"a1","session_id":"sess-relaunch","state":"idle"}]`)
+
+	m := squadronMember(t, squadronShowJSON(t, c, id), "side")
+	if m["status"] != "running" || m["restarted"] != true || !strings.Contains(m["why"].(string), "restarted") {
+		t.Fatalf("a restarted lane must read restarted and running: %v", m)
+	}
+
+	// The session has no live process now: stopped, as before.
+	announceLanesBinaryWrite(t, ledger, `[]`)
+	m = squadronMember(t, squadronShowJSON(t, c, id), "side")
+	if m["status"] != "stopped" || m["restarted"] == true {
+		t.Fatalf("a lane with no live process for its session must read stopped: %v", m)
+	}
+
+	// A beat from the new process re-records the pid.
+	if _, e, code := c.runInDir(elsewhere, "squadron", "beat", "--squadron", id, "--as", "side", "--pid", strconv.Itoa(live.Process.Pid)); code != 0 {
+		t.Fatalf("beat --pid: %d %s", code, e)
+	}
+	if m = squadronMember(t, squadronShowJSON(t, c, id), "side"); m["status"] != "running" {
+		t.Fatalf("a beat from the new pid must read running: %v", m)
+	}
+}
