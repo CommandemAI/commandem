@@ -79,11 +79,15 @@ func TestCustomACPFixture(t *testing.T) {
 			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") != "" && prompts == 1 {
 				continue
 			}
+			title := os.Getenv("COMMANDEM_CUSTOM_ACP_TOOL_TITLE")
+			if title == "" {
+				title = "rm -rf /tmp/fixture-target"
+			}
 			send(map[string]any{
 				"jsonrpc": "2.0", "id": 9, "method": "session/request_permission",
 				"params": map[string]any{
 					"sessionId": p.SessionID,
-					"toolCall":  map[string]any{"toolCallId": "call-1", "title": "rm -rf /tmp/fixture-target", "kind": "execute", "status": "pending"},
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": title, "kind": "execute", "status": "pending"},
 					"options": []any{
 						map[string]string{"optionId": "go", "name": "Allow", "kind": "allow_once"},
 						map[string]string{"optionId": "no", "name": "Reject", "kind": "reject_once"},
@@ -395,6 +399,47 @@ func TestCustomACPStopKeepsOnlyAcknowledgedPeer(t *testing.T) {
 				if got, err := runCustomACPTurn(ctx, profile, opts, sid, "second turn", func(ChatEvent) {}); err != nil || got != sid {
 					t.Fatalf("next turn = %q, %v; want %q in the same peer", got, err, sid)
 				}
+			}
+		})
+	}
+}
+
+func TestCustomACPFullGateRespectsRealRestrictions(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, manifest, answer string
+		cards                           int
+	}{
+		{"ordinary", "git status", "", "go", 0},
+		{"explicit-deny", "git status", "[policy]\ndeny = ['git status']\n", "no", 0},
+		{"floor", "claude -p fixture", "", "no", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_CUSTOM_ACP_TOOL_TITLE", tc.command)
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			root := t.TempDir()
+			if tc.manifest != "" {
+				if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(tc.manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, end := context.WithTimeout(t.Context(), 5*time.Second)
+			defer end()
+			decisions := make(chan decisionLine, 1)
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "bypassPermissions",
+				Autonomy: AutonomyFull, InteractiveApproval: true, approvalDecisions: decisions}
+			var cards int
+			var outcome string
+			_, err := runCustomACPTurn(ctx, profile, opts, "", "fixture prompt", func(event ChatEvent) {
+				if event.Event == "confirm" {
+					cards++
+					decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "deny"}
+				}
+				if strings.HasPrefix(event.Text, "decision=") {
+					outcome = strings.TrimPrefix(event.Text, "decision=")
+				}
+			})
+			if err != nil || cards != tc.cards || outcome != tc.answer {
+				t.Fatalf("got cards=%d outcome=%q err=%v, want cards=%d outcome=%q", cards, outcome, err, tc.cards, tc.answer)
 			}
 		})
 	}

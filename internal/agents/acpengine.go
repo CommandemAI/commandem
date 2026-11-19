@@ -322,31 +322,6 @@ func acpResultText(call acpToolCall) string {
 	return strings.Join(parts, "\n")
 }
 
-// runACPApprovalTurn owns one ACP process and one prompt for any
-// acpConfig-described agent. The provider's transcript remains provider-
-// owned; each turn reconnects with session/load (or session/new for a fresh
-// one), matching the resume-per-turn adapter contract every other agent
-// uses.
-//
-// UNATTENDED / no-watching-client fold-to-deny (new in the generic engine;
-// a no-op for Gemini's existing callers -- see below): Gemini only ever
-// reaches this function when GeminiApprovalEnabled(opts) is true, which
-// requires opts.InteractiveApproval, so for Gemini opts.InteractiveApproval
-// is always true here and the branch below never fires -- Gemini's
-// observable behavior is unchanged. A custom acpagent.Profile has no
-// alternate one-way "auto-approve within a vendor-verified sandbox"
-// transport the way Gemini's plain -s/--yolo headless mode does (Commandem
-// has not independently verified any arbitrary CLI's own sandbox the way it
-// verified Gemini's), so it always speaks ACP, including when driven
-// unattended (autopilot) or from a chat session with no live approval
-// channel. Commandem does not invent trust in an unverified CLI's
-// self-reported posture: when no one is listening for a decision
-// (!opts.InteractiveApproval), a request that would otherwise need a NEW
-// card is answered with the request's own reject option immediately --
-// "ask folds into deny", the same vocabulary the policy ask-tier already
-// uses for unattended runs. Grants/policy still resolve first exactly as in
-// the interactive path, so a standing allowance still auto-allows without a
-// human either way.
 // acpPeerOwner belongs to the chat proxy. Turns are serialized by its owner
 // loop, which waits for the active turn before releasing the process.
 type acpPeerOwner struct {
@@ -630,6 +605,9 @@ func acpStopAcknowledged(ctx context.Context, incoming <-chan acpRPC, id []byte,
 	}
 }
 
+// runACPApprovalTurn sends one prompt to the chat-owned peer when present.
+// Other callers own a peer only for this turn. An unwatched permission request
+// with no applicable policy or grant is refused without a card.
 func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
 	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
@@ -804,6 +782,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				} else if d.Scope == "" {
 					optionID, cancelled = allowID, false
 					approved = true
+				} else if p.card.Floor {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This command requires a one-time approval."})
 				} else if len(p.actions) == 0 {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This " + cfg.display + " request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
 				} else if grantsRestricted(p.actions) && d.Scope != "session" {
@@ -916,12 +896,36 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true, FailureKind: classifyToolFailure("Permission denied by project policy", nil)})
 				continue
 			}
-			grantMatch, grantErr := sharedGrantsAllow(opts.Project, opts.approvalConversation, actions)
+			fullCustom := strings.HasPrefix(cfg.provider, "acp:") && codexFullAuto(opts)
+			unliftedFloor := false
+			guarded := opts
+			if fullCustom {
+				effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
+				_, unliftedFloor = sharedUnliftedFloorMatch(effective, card.Tool, call.Title)
+				// A generic ACP peer does not inherit Codex's native Full
+				// escalation policy. Only classified local actions auto-allow.
+				guarded.Autonomy = AutonomyGuarded
+				ordinary := !unliftedFloor && effective.ReadError() == nil &&
+					codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
+				if once := acpOption(permission, "allow_once"); ordinary && once != "" {
+					if err := replyPermission(acpPending{request: msg, options: permission}, once, false); err != nil {
+						return sid, err
+					}
+					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+					continue
+				}
+			}
+			var grantMatch sharedGrantMatch
+			var grantErr error
+			if !unliftedFloor {
+				grantMatch, grantErr = sharedGrantsAllow(opts.Project, opts.approvalConversation, actions)
+			}
 			if grantErr != nil {
 				recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if grantMatch.allowed || (grantMatch.inactiveReason == "" && (legacySharedCommandAllowed(opts.WorkingDir, actions) || codexGuardedAllows(opts, card.Tool, call.Title, actions, false))) {
+			if !unliftedFloor && (grantMatch.allowed || (grantMatch.inactiveReason == "" &&
+				(legacySharedCommandAllowed(opts.WorkingDir, actions) || !fullCustom && codexGuardedAllows(opts, card.Tool, call.Title, actions, false)))) {
 				optionID := acpOption(permission, "allow_once", "allow_always")
 				if optionID == "" {
 					return sid, fmt.Errorf("%s offered no supported allow option", cfg.display)
@@ -944,7 +948,9 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			// rather than block forever or silently trust the vendor. See the
 			// function doc comment: this branch is unreachable for Gemini's
 			// existing callers (InteractiveApproval is always true there).
-			if !opts.InteractiveApproval || (grantMatch.inactiveReason != "" && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil)) {
+			if !opts.InteractiveApproval ||
+				unliftedFloor && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil) ||
+				(grantMatch.inactiveReason != "" && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil)) {
 				optionID := acpOption(permission, "reject_once", "reject_always")
 				p := acpPending{request: msg, options: permission}
 				if err := replyPermission(p, optionID, optionID == ""); err != nil {
@@ -962,7 +968,10 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
 			}
 			card.ConfirmID = approvalID
-			card.Pattern = suggestAllowPattern(card.Tool, call.Title)
+			card.Floor = unliftedFloor
+			if !unliftedFloor {
+				card.Pattern = suggestAllowPattern(card.Tool, call.Title)
+			}
 			pending = append(pending, acpPending{actions: actions, request: msg, card: card, options: permission, expires: time.Now().Add(approvalTimeout), evidence: evidence})
 			if len(pending) == 1 {
 				present(0)
