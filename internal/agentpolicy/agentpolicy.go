@@ -62,9 +62,16 @@ var HardFloor = map[string]bool{
 	"Bash(git tag:*)":           true,
 	// Nested BARE agents launder the floor: a spawned agent inherits none of
 	// this run's --disallowedTools wall (CapBroker phase 0, design row 10).
-	"Bash(claude:*)": true,
-	"Bash(codex:*)":  true,
-	"Bash(gemini:*)": true,
+	"Bash(claude:*)":       true,
+	"Bash(codex:*)":        true,
+	"Bash(gemini:*)":       true,
+	"Bash(agy:*)":          true,
+	"Bash(grok:*)":         true,
+	"Bash(goose:*)":        true,
+	"Bash(opencode:*)":     true,
+	"Bash(cursor-agent:*)": true,
+	"Bash(copilot:*)":      true,
+	"Bash(aider:*)":        true,
 	// Remote shells + bulk copy (max exfiltration / lateral movement).
 	"Bash(ssh:*)":    true,
 	"Bash(scp:*)":    true,
