@@ -139,6 +139,18 @@ class GalleryFrontmatterTests(unittest.TestCase):
         r = self.parse_recipe_md("x", raw)
         self.assertEqual(r["stack"], "go")
 
+    def test_example_plugin_install_is_a_working_command(self):
+        # Example plugins are not in the registry: `plugins install <name>`
+        # 404s. The emitted command must be the README's copy + chmod.
+        cmd = _load_gallery("example_plugin_install")["example_plugin_install"]("commandem-deploy")
+        self.assertNotIn("plugins install", cmd)
+        self.assertEqual(
+            cmd,
+            "cp examples/plugins/commandem-deploy ~/.config/commandem/plugins/commandem-deploy"
+            " && chmod +x ~/.config/commandem/plugins/commandem-deploy",
+        )
+        self.assertTrue((Path(__file__).parent.parent / "examples" / "plugins" / "commandem-deploy").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

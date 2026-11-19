@@ -516,6 +516,20 @@ func targetFor(root string, p payload) (string, error) {
 	default:
 		return "", ErrUnavailable
 	}
+	target, err := admitPath(root, target)
+	if err != nil {
+		return "", err
+	}
+	if responseFailed(p.Response, true) {
+		return "", ErrUnavailable
+	}
+	return target, nil
+}
+
+// admitPath is the one path-security gate every agent shape passes through:
+// no NUL, no "..", no "~", already clean, no symlinks, inside the project root,
+// an existing regular file within the size cap.
+func admitPath(root, target string) (string, error) {
 	if target == "" || strings.ContainsRune(target, 0) || hasDotDot(target) || strings.HasPrefix(target, "~") || filepath.Clean(target) != target {
 		return "", ErrUnavailable
 	}
@@ -533,24 +547,33 @@ func targetFor(root string, p payload) (string, error) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxTarget {
 		return "", ErrUnavailable
 	}
-	if len(p.Response) == 0 || string(p.Response) == "null" {
-		return "", ErrUnavailable
+	return target, nil
+}
+
+// responseFailed reports a failed or unusable tool response. When required is
+// false an absent response is accepted (some agents send none), but a present
+// object still may not report an error.
+func responseFailed(resp json.RawMessage, required bool) bool {
+	if len(resp) == 0 || string(resp) == "null" {
+		return required
 	}
 	var response map[string]json.RawMessage
-	if json.Unmarshal(p.Response, &response) != nil {
-		return "", ErrUnavailable
+	if json.Unmarshal(resp, &response) != nil {
+		// A non-object response (for example plain text) is only tolerated
+		// where a response is optional.
+		return required
 	}
 	for _, key := range []string{"is_error", "isError", "error"} {
 		if value, ok := response[key]; ok && string(value) != "false" && string(value) != "null" && string(value) != "\"\"" {
-			return "", ErrUnavailable
+			return true
 		}
 	}
 	for _, key := range []string{"success", "ok"} {
 		if value, ok := response[key]; ok && string(value) == "false" {
-			return "", ErrUnavailable
+			return true
 		}
 	}
-	return target, nil
+	return false
 }
 
 // backupOriginal keeps the pre-clean bytes under the support dir
@@ -611,30 +634,59 @@ func Handle(ctx context.Context, projectRoot, providedPath, generation string, i
 	if rejectAmbiguousPayloadSecurity(rawPayload) != nil {
 		return refused("payload is malformed or has ambiguous security fields")
 	}
-	var p payload
-	decoder := json.NewDecoder(strings.NewReader(string(rawPayload)))
-	if decoder.Decode(&p) != nil || decoder.Decode(new(any)) != io.EOF {
-		return refused("payload is malformed")
-	}
-	target, err := targetFor(projectRoot, p)
+	adm, err := admitPayload(projectRoot, rawPayload)
 	if err != nil {
 		return refused("event or physical target is not admitted")
 	}
+	var messages []string
+	for _, target := range adm.targets {
+		one, failed, ok := handleTarget(ctx, c, projectRoot, path, generation, target, adm.tool)
+		if !ok {
+			return failed
+		}
+		if !contains(messages, one) {
+			messages = append(messages, one)
+		}
+	}
+	message := strings.Join(messages, " ")
+	if adm.shape == shapeAntigravity {
+		// Antigravity's PostToolUse reply is an empty object; the fixed
+		// summary is not forwarded to it.
+		return Result{ExitCode: 0, Stdout: "{}\n"}
+	}
+	// Provider output is Commandem-owned fixed text. Never forward upstream
+	// additionalContext, original file bytes or raw tool output.
+	response, _ := json.Marshal(map[string]any{"systemMessage": message, "hookSpecificOutput": map[string]string{"hookEventName": adm.event, "additionalContext": message}})
+	return Result{ExitCode: 0, Stdout: string(response) + "\n"}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// handleTarget runs the pinned scanner on one admitted target and returns the
+// fixed summary. ok is false when the Result is a refusal.
+func handleTarget(ctx context.Context, c configuration, projectRoot, path, generation, target, tool string) (string, Result, bool) {
 	before, err := os.Lstat(target)
 	if err != nil {
-		return refused("target disappeared")
+		return "", refused("target disappeared"), false
 	}
 	// Re-read frozen config and pins after payload admission. This is a
 	// best-effort race fence, not an OS-enforced immutable source boundary.
 	_, current, _, err := readConfig(projectRoot)
 	after, statErr := os.Lstat(target)
 	if err != nil || digest(current) != generation || verify(c) != nil || statErr != nil || !os.SameFile(before, after) || before.ModTime() != after.ModTime() || before.Size() != after.Size() {
-		return refused("binding or target changed before execution")
+		return "", refused("binding or target changed before execution"), false
 	}
-	sanitized := map[string]any{"hook_event_name": "PostToolUse", "tool_name": p.Tool, "cwd": projectRoot, "tool_input": map[string]string{"file_path": target, "notebook_path": target}}
+	sanitized := map[string]any{"hook_event_name": "PostToolUse", "tool_name": tool, "cwd": projectRoot, "tool_input": map[string]string{"file_path": target, "notebook_path": target}}
 	admitted, _ := json.Marshal(sanitized)
 	if ctx.Err() != nil {
-		return refused("deadline has expired")
+		return "", refused("deadline has expired"), false
 	}
 	var restoreMode os.FileMode
 	if c.Mode == "clean" {
@@ -643,13 +695,13 @@ func Handle(ctx context.Context, projectRoot, providedPath, generation string, i
 		// corrupting emoji ZWJ sequences or Persian/Indic ZWNJ text.
 		original, readErr := os.ReadFile(target)
 		if readErr != nil {
-			return refused("target could not be read for backup")
+			return "", refused("target could not be read for backup"), false
 		}
 		if bytes.Contains(original, []byte("\u200d")) || bytes.Contains(original, []byte("\u200c")) {
-			return refused("Clean is refused for files containing ZWJ/ZWNJ (emoji sequences, Persian text); use Check mode")
+			return "", refused("Clean is refused for files containing ZWJ/ZWNJ (emoji sequences, Persian text); use Check mode"), false
 		}
 		if backupOriginal(path, projectRoot, target, original) != nil {
-			return refused("could not keep a recoverable copy of the original")
+			return "", refused("could not keep a recoverable copy of the original"), false
 		}
 		restoreMode = before.Mode().Perm()
 	}
@@ -661,15 +713,15 @@ func Handle(ctx context.Context, projectRoot, providedPath, generation string, i
 		}
 	}
 	if outcome.err != nil {
-		return refused(outcome.reason)
+		return "", refused(outcome.reason), false
 	}
 	_, completedConfig, _, configErr := readConfig(projectRoot)
 	if configErr != nil || digest(completedConfig) != generation || verify(c) != nil {
-		return refused("binding changed during execution")
+		return "", refused("binding changed during execution"), false
 	}
 	report, decodeErr := decodeReport(outcome.stdout)
 	if decodeErr != nil {
-		return refused("runtime returned an invalid completion witness")
+		return "", refused("runtime returned an invalid completion witness"), false
 	}
 	var message string
 	switch report.Outcome {
@@ -677,29 +729,26 @@ func Handle(ctx context.Context, projectRoot, providedPath, generation string, i
 		message = "Watermark check skipped: the pinned scanner does not support this file."
 	case "checked_clear":
 		if c.Mode != "check" {
-			return refused("runtime returned an inconsistent completion witness")
+			return "", refused("runtime returned an inconsistent completion witness"), false
 		}
 		message = "Watermark check completed: no actionable findings in this scanner's supported checks."
 	case "findings":
 		if c.Mode != "check" {
-			return refused("runtime returned an inconsistent completion witness")
+			return "", refused("runtime returned an inconsistent completion witness"), false
 		}
 		message = "Watermark check completed: actionable findings were detected. The file was not modified."
 	case "clean_attempted":
 		if c.Mode != "clean" {
-			return refused("runtime returned an inconsistent completion witness")
+			return "", refused("runtime returned an inconsistent completion witness"), false
 		}
 		message = "Watermark clean attempt completed. Re-read the file before further edits; removal of every mark is not guaranteed."
 		if report.Residual {
 			message += " The pinned scanner still reports actionable findings."
 		}
 	default:
-		return refused("runtime did not confirm a supported outcome")
+		return "", refused("runtime did not confirm a supported outcome"), false
 	}
-	// Provider output is Commandem-owned fixed text. Never forward upstream
-	// additionalContext, original file bytes or raw tool output.
-	response, _ := json.Marshal(map[string]any{"systemMessage": message, "hookSpecificOutput": map[string]string{"hookEventName": "PostToolUse", "additionalContext": message}})
-	return Result{ExitCode: 0, Stdout: string(response) + "\n"}
+	return message, Result{}, true
 }
 
 // CLI stdin is closeable, so cancellation releases a blocked reader. A custom
