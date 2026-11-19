@@ -19,7 +19,8 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertEqual(Set(commands).count, commands.count)
         XCTAssertFalse(commands.contains(WorkPane.closeCommand))
         for pane in WorkPane.presentable {
-            XCTAssertEqual(WorkPane.forCommand(pane.command), pane)
+            // "agents" is the one alias: its frozen command lands on the Bridge.
+            XCTAssertEqual(WorkPane.forCommand(pane.command), pane == .agents ? .bridge : pane)
             XCTAssertFalse(pane.title.isEmpty)
             XCTAssertFalse(pane.icon.isEmpty)
         }
@@ -237,7 +238,9 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertEqual(WorkPane.automations.command, "automations")
         XCTAssertEqual(WorkPane.experiments.command, "experiments")
         XCTAssertEqual(WorkPane.runner.command, "runner")
-        for pane in group { XCTAssertEqual(WorkPane.forCommand(pane.command), pane) }
+        // "agents" is a frozen command string that now lands on the Bridge (R04/R11/R18).
+        XCTAssertEqual(WorkPane.forCommand("agents"), .bridge)
+        for pane in group where pane != .agents { XCTAssertEqual(WorkPane.forCommand(pane.command), pane) }
     }
 
     /// The five sheets and their @State are gone; every entry point reaches the one opener.
@@ -250,14 +253,14 @@ final class WorkPaneRoutingTests: XCTestCase {
                   "ExperimentsView(model: model", "ReviewsDialog(model: model"] {
             XCTAssertEqual(w.components(separatedBy: v).count - 1, 1, "\(v) mounted exactly once")
         }
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Agent runs") { openWorkPane(.agents) }"#), "palette agents")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Runner control") { openWorkPane(.runner) }"#), "palette runner")
+        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) }"), "palette bridge")
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Runner settings") { openWorkPane(.runner) }"#), "palette runner")
         XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) }"), "palette automations")
         XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.experiments.title) { openWorkPane(.experiments) }"), "palette experiments")
-        XCTAssertTrue(w.contains("Button { openWorkPane(.agents) } label: { Label(\"Agents\""), "toolbar agents")
-        XCTAssertTrue(w.contains("Button { openWorkPane(.runner) } label"), "toolbar runner")
+        XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"), "toolbar bridge")
+        XCTAssertFalse(w.contains("Button { openWorkPane(.runner) } label"), "toolbar runner is a Bridge header button now (R19)")
         XCTAssertTrue(w.contains("Button { openWorkPane(.automations) } label"), "toolbar automations")
-        XCTAssertTrue(w.contains("SidebarAgentRunsPanel(model: model) { openWorkPane(.agents) }"), "sidebar panel")
+        XCTAssertTrue(w.contains("SidebarAgentRunsPanel(model: model) { openWorkPane(.bridge) }"), "sidebar panel")
         XCTAssertTrue(w.contains("case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))"))
         XCTAssertTrue(w.contains("case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))"))
         XCTAssertTrue(w.contains("case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))"))
@@ -337,7 +340,10 @@ final class WorkPaneRoutingTests: XCTestCase {
         // Each arm hands the view the STABLE host reference, never a closure.
         // At least group C's six; other groups' arms share the same reference.
         XCTAssertGreaterThanOrEqual(w.components(separatedBy: "paneHost: workPaneHost").count - 1, 6)
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) }"#))
+        // Review & Merge is reached from the Review screen's Merge/Reject links and the
+        // frozen "reviewMerge" command (Home deep links focus a branch); its own palette
+        // and toolbar entries were replaced by Review (R07/R20/R24).
+        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) }"))
         XCTAssertEqual(ProductPaneName.gitAcrossProjects, "Git across projects")
         XCTAssertEqual(ProductPaneName.standingDirectives, "Standing Directives")
         XCTAssertTrue(w.contains(#"PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) }"#))
