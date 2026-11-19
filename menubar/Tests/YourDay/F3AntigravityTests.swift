@@ -11,6 +11,7 @@ final class F3AntigravityTests: YourDayTestCase {
         defer { app.quit() }
         app.extraEnvironment["FAKE_AGENT_SLOW_SECONDS"] = "150"
         try app.launch()
+        try app.perform(.raw("setDefault", ["key": "commandem.chatAgent.soak-alpha", "value": "antigravity"]))
         try app.perform(.selectProject("soak-alpha"))
         let sent = try app.perform(.sendMessage(project: "soak-alpha", agent: "antigravity", text: "fake:slow-reply long thing"), timeout: 90)
         XCTAssertTrue(sent.ok, "send failed: \(sent.detail)")

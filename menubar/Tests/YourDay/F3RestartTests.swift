@@ -51,6 +51,9 @@ final class F3RestartTests: YourDayTestCase {
         app = try YourDayApp(name: name)
         app.extraEnvironment["FAKE_AGENT_SLOW_SECONDS"] = "150"   // far beyond any assertion window
         try app.launch()
+        // The owner picks the agent in the pane's picker; that per-project choice persists, which is what makes the
+        // relaunched app reopen THIS agent's lane (a lane created only through the registry is not reopened).
+        try app.perform(.raw("setDefault", ["key": "commandem.chatAgent.\(project)", "value": agent]))
         try app.perform(.selectProject(project))
         let sent = try app.perform(.sendMessage(project: project, agent: agent, text: "fake:\(script) \(prompt)"), timeout: 90)
         XCTAssertTrue(sent.ok, "send failed: \(sent.detail)")
