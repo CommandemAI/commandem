@@ -1153,8 +1153,9 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Credentials") { openWorkPane(.credentials) },
             PaletteCommand(title: "Fleet terminal (⌥⌘T)") { openWorkPane(.fleetTerminal) },
             PaletteCommand(title: "Plan") { openWorkPane(.plan) },
-            PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
-            PaletteCommand(title: "Runner control") { openWorkPane(.runner) },
+            PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) },
+            PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) },
+            PaletteCommand(title: "Runner settings") { openWorkPane(.runner) },
             PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
@@ -1164,7 +1165,6 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Announce to active chats") {
                 openHome(inlet: "announce")
             },
-            PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) },
             PaletteCommand(title: "Run signals") { openMonitor(.runs) },
             PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) },
             PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) },
@@ -2825,6 +2825,8 @@ struct CommandemWindowView: View {
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
+        case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost))
+        case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
         case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))
@@ -3424,14 +3426,10 @@ struct CommandemWindowView: View {
                 .disabled(selection == nil)
                 Button { openWorkPane(.activity) } label: { Label("Log", systemImage: "clock.arrow.circlepath") }
                 Divider()
-                Button { openWorkPane(.agents) } label: { Label("Agents", systemImage: "brain") }
-                Button { openWorkPane(.runner) } label: { Label("Runner", systemImage: "play.circle") }
+                Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title, systemImage: ProductWorkspace.bridge.systemImage) }
+                Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title, systemImage: ProductWorkspace.review.systemImage) }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
-                Button { openWorkPane(.branchReview) } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
-                Button { openMonitor(.runs) } label: { Label("Run signals", systemImage: "gauge.with.dots.needle.67percent") }
-                Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
-                    .accessibilityIdentifier("commandcenter.toolbar.receipts")
                 Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { openWorkPane(.brief) } label: { Label(ProductPaneName.standingDirectives, systemImage: "doc.text.magnifyingglass") }
                 Divider()
@@ -3558,6 +3556,8 @@ struct CommandemWindowView: View {
                 isActive: { destination in
                     switch destination {
                     case .plan: workPane == .plan
+                    case .bridge: workPane == .bridge
+                    case .review: workPane == .review
                     case .monitor: workPane == .monitor
                     case .week: weekActive
                     }
@@ -3722,7 +3722,7 @@ struct CommandemWindowView: View {
                 sidebarNeedsProject("Changes")
             }
         case .agents:
-            SidebarAgentRunsPanel(model: model) { openWorkPane(.agents) }
+            SidebarAgentRunsPanel(model: model) { openWorkPane(.bridge) }
         }
     }
 

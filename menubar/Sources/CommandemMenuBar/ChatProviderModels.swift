@@ -36,15 +36,21 @@ final class AntigravityCatalogState: ObservableObject {
     /// One state object per agent that reports a catalog through `model --agent <id> --json`
     /// (Antigravity: its `models` TSV; Gemini: the models its ACP session reports).
     let agent: String
-    private var label: String { agent == "gemini" ? "Gemini" : "Antigravity" }
+    /// ACP presets (`model --agent opencode|copilot|cursor`) read their list from the agent's own
+    /// ACP session, so they share Gemini's looser model-id shape and skip the `clis --catalog` lookup.
+    private var acpPreset: ACPPresetAgents.Preset? { ACPPresetAgents.lookup(presetID: agent) }
+    private var label: String { acpPreset?.shortName ?? (agent == "gemini" ? "Gemini" : "Antigravity") }
     private var slugPattern: String {
-        agent == "gemini" ? "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" : "^[a-z0-9][a-z0-9._:-]{0,127}$"
+        agent == "gemini" || acpPreset != nil ? "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" : "^[a-z0-9][a-z0-9._:-]{0,127}$"
     }
     init(agent: String = "antigravity") { self.agent = agent }
     enum State: Equatable { case notChecked, available, empty, unrecognized, unavailable }
     typealias Runner = @MainActor (String?, [String]) async -> CommandemExec.Result
     static let shared = AntigravityCatalogState()
     static let gemini = AntigravityCatalogState(agent: "gemini")
+    /// One state per ACP preset, keyed by the preset id the Go verb reports.
+    static let acpPresets: [String: AntigravityCatalogState] = Dictionary(
+        uniqueKeysWithValues: ACPPresetAgents.all.map { ($0.preset, AntigravityCatalogState(agent: $0.preset)) })
     static let defaultAccount = "default"
 
     /// One account's last-good discovery. A named profile can have a different
@@ -175,14 +181,22 @@ final class AntigravityCatalogState: ObservableObject {
         let capture: Runner = runner ?? { path, arguments in
             await CommandemExec.capture(commandemPath: path, arguments, timeout: 35)
         }
-        let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
-        guard isCurrent(ticket, account: account) else { return }
-        guard !Task.isCancelled else { clear(.unavailable, account: account); return }
-        guard declaration.ok,
-              var arguments = AgentCatalogDiscovery.arguments(
-                from: Data(declaration.output.utf8), selectedID: agent) else {
-            clear(.unavailable, account: account)
-            return
+        var arguments: [String]
+        if acpPreset != nil {
+            // Presets are not in `clis --catalog` (that listing is frozen); the one fixed,
+            // read-only discovery argv is validated by construction.
+            arguments = ["model", "--agent", agent, "--json"]
+        } else {
+            let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
+            guard isCurrent(ticket, account: account) else { return }
+            guard !Task.isCancelled else { clear(.unavailable, account: account); return }
+            guard declaration.ok,
+                  let declared = AgentCatalogDiscovery.arguments(
+                    from: Data(declaration.output.utf8), selectedID: agent) else {
+                clear(.unavailable, account: account)
+                return
+            }
+            arguments = declared
         }
         // The declared shape is validated first; a named profile then adds only
         // the flag the Go verb already accepts.
@@ -629,6 +643,8 @@ enum ChatProviderModels {
         case "local": await refreshLocal(commandemPath: commandemPath)
         case "antigravity": await refreshAntigravity(commandemPath: commandemPath, account: account, force: force)
         case "gemini": await refreshGemini(commandemPath: commandemPath, account: account, force: force)
+        case _ where ACPPresetAgents.isPreset(agent):
+            await discoveredCatalog(for: agent)?.refresh(commandemPath: commandemPath, account: account, force: force)
         case "grok": await refreshGrok(commandemPath: commandemPath, account: account, force: force)
         default: break
         }
@@ -641,7 +657,9 @@ enum ChatProviderModels {
         switch agent {
         case "antigravity": return antigravityCatalog
         case "gemini": return geminiCatalog
-        default: return nil
+        default:
+            guard let preset = ACPPresetAgents.lookup(agent) else { return nil }
+            return AntigravityCatalogState.acpPresets[preset.preset]
         }
     }
     @MainActor static func refreshGemini(commandemPath: String?, account: String = "default", force: Bool = false,
@@ -697,6 +715,8 @@ enum ChatProviderModels {
         case "antigravity": return ["default"] + antigravityCatalog.models(for: account)
         case "gemini": return ["default"] + geminiCatalog.models(for: account)
         case "grok": return ["default"] + grokModels(for: account)
+        case _ where ACPPresetAgents.isPreset(agent):
+            return ["default"] + (discoveredCatalog(for: agent)?.models(for: account) ?? [])
         default: return ["default"]
         }
     }
@@ -719,7 +739,7 @@ enum ChatProviderModels {
                       discoveredLabel: String? = nil, account: String = "default") -> String {
         let fallback: String
         if agent == "claude" { fallback = ChatModelPrefs.label(model, account: account) }
-        else if agent == "antigravity" || agent == "gemini", model != "default", let discoveredLabel { fallback = discoveredLabel }
+        else if agent == "antigravity" || agent == "gemini" || ACPPresetAgents.isPreset(agent), model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
         else if agent == "grok", model == "default" { fallback = "Grok's default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
@@ -754,6 +774,7 @@ struct ChatProviderPicker: View {
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @State private var editingModel = false
     @State private var customModel = ""

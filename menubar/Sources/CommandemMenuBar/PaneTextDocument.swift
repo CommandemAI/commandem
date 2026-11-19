@@ -21,7 +21,74 @@ struct PaneTextDocument: NSViewRepresentable {
     }
     var contextMenuConfiguration: ContextMenuConfiguration? = nil
     var onLink: (URL) -> Void = { _ in }
+    /// Opt-in hover "+" gutter: a line whose run carries `commentAttribute`
+    /// shows a "+" in the left inset while hovered; clicking it calls
+    /// `onComment` with that attribute's value. nil = no gutter (default).
+    var onComment: ((Any) -> Void)? = nil
+    static let commentGutterWidth: CGFloat = 16
     final class DocumentTextView: NSTextView {
+        var commentAttribute: NSAttributedString.Key?
+        var onComment: ((Any) -> Void)?
+        private var hoverRect: NSRect?
+        private var hoverValue: Any?
+        private var tracking: NSTrackingArea?
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            guard commentAttribute != nil else { tracking = nil; return }
+            let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area); tracking = area
+        }
+        private func lineHit(at point: NSPoint) -> (NSRect, Any)? {
+            guard let key = commentAttribute, let layout = layoutManager, let container = textContainer,
+                  let storage = textStorage, storage.length > 0 else { return nil }
+            let local = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+            let glyph = layout.glyphIndex(for: local, in: container)
+            let index = layout.characterIndexForGlyph(at: glyph)
+            guard index < storage.length,
+                  let value = storage.attribute(key, at: index, effectiveRange: nil) else { return nil }
+            var range = NSRange(location: 0, length: 0)
+            let rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &range)
+            let shifted = rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            guard point.y >= shifted.minY, point.y <= shifted.maxY else { return nil }
+            return (shifted, value)
+        }
+        private func plusRect(_ line: NSRect) -> NSRect {
+            NSRect(x: 0, y: line.minY, width: PaneTextDocument.commentGutterWidth, height: line.height)
+        }
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            guard commentAttribute != nil else { return }
+            let hit = lineHit(at: convert(event.locationInWindow, from: nil))
+            let next = hit.map { plusRect($0.0) }
+            if next != hoverRect { setNeedsDisplay(hoverRect ?? .zero); setNeedsDisplay(next ?? .zero) }
+            hoverRect = next; hoverValue = hit?.1
+        }
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            if let r = hoverRect { setNeedsDisplay(r) }
+            hoverRect = nil; hoverValue = nil
+        }
+        override func mouseDown(with event: NSEvent) {
+            if let r = hoverRect, let value = hoverValue, let onComment,
+               r.contains(convert(event.locationInWindow, from: nil)) {
+                onComment(value); return
+            }
+            super.mouseDown(with: event)
+        }
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard let r = hoverRect, r.intersects(dirtyRect) else { return }
+            let side = min(r.height - 2, PaneTextDocument.commentGutterWidth - 4)
+            let box = NSRect(x: 2, y: r.midY - side / 2, width: side, height: side)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
+            let plus = NSAttributedString(string: "+", attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white])
+            let size = plus.size()
+            plus.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
+        }
         var localFind: (() -> Void)?
         var linkMenuTarget: ((URL) -> LinkOpen.Target?)?
         override func menu(for event: NSEvent) -> NSMenu? {
@@ -187,6 +254,11 @@ struct PaneTextDocument: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSTextView else { return }
         context.coordinator.onLink = onLink
+        if let doc = view as? DocumentTextView {
+            let armed: NSAttributedString.Key? = onComment == nil ? nil : DiffDoc.commentAnchorAttribute
+            if doc.commentAttribute != armed { doc.commentAttribute = armed; doc.updateTrackingAreas() }
+            doc.onComment = onComment
+        }
         view.setAccessibilityIdentifier(identifier)
         let changed = view.textStorage?.isEqual(to: text) != true
         context.coordinator.refreshContextMenu(contextMenuConfiguration, textChanged: changed)

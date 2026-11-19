@@ -189,7 +189,7 @@ func setupAgentRowFor(ctx context.Context, e agentinstall.Entry, knownBinary str
 	case agentinstall.MethodManual:
 		row.InstallSource = e.ManualHint
 	}
-	if claim, ok := agentsignin.For(e.ID); ok && claim.SignIn == agentsignin.Supported {
+	if claim, ok := agentsignin.For(e.ID); ok && (claim.SignIn == agentsignin.Supported || claim.SignIn == agentsignin.Degraded) {
 		row.SignInCommand = "commandem model --agent " + e.ID + " --sign-in"
 	}
 	bin, onPath := resolveSetupAgentBinary(e, knownBinary)
@@ -256,6 +256,17 @@ func setupAgentAccount(ctx context.Context, id string) (string, string) {
 			return "credential_cache_present", "experimental: credential file exists; content never read"
 		}
 		return "unknown", "experimental: no credential cache found or status unavailable"
+	}
+	return setupAgentAccountFallback(id)
+}
+
+// setupAgentAccountFallback is the honest answer for an agent with no free
+// status signal. The ACP preview agents have a sign-in but no status command,
+// so the state is "unverified" (never "signed_in"): the UI says the sign-in is
+// not verified and offers the sign-in button instead.
+func setupAgentAccountFallback(id string) (string, string) {
+	if c, ok := agentsignin.For(id); ok && c.SignIn == agentsignin.Supported && c.AccountCheck == agentsignin.Unavailable {
+		return "unverified", "sign-in not verified: " + c.AccountCheckDetail
 	}
 	return "unknown", "no free account status for this agent"
 }

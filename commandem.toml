@@ -27488,6 +27488,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
     at = "2026-11-13T01:58:29Z"
 
+  [[mission.comment]]
+    text = "Entry-point slice (branch agent/claude-7-bridge-entry): Bridge and Review are reachable from the toolbar, overflow menu, palette, Agents menu and keys (Cmd-Opt-B, Cmd-Opt-R); BridgePaneView and ReviewPaneView host the documents with live queue, squadron, observe, receipts and reviews data; squadron Stop uses SquadronStopCommand. Trigger: documents had no entry point, so Squadrons was invisible. Hidden until real: Fix with an agent (slice 7), Allow runs again (no stop-state read), Outposts strip (slice 9). Evidence: 143 focused tests green after one guard fix, new tests seen red, release build ok, snapshots 85-88 render. Not done: make live-snapshots skipped (load 52), hosted snapshots not re-rendered after the last change, no soak."
+    at = "2026-11-19T11:18:24Z"
+
 [[mission]]
   id = "m-f9931d15"
   title = "Bound Swift qualification and isolate ambient desktop changes"
@@ -29053,6 +29057,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4637214e"
+  title = "Diff line comments and Last turn scope"
+  status = "next"
+  note = "Trigger: competitor report improvement 1 (comments sent to the agent; Superset 9894, comments vanish after edits). Change: line comments anchored to file+line+neighbors, outdated never moved, one Send message; Last turn diff scope; CLI parity review comment|comments|send."
+  issue = 0
+
+[[mission]]
   id = "m-094cbb9d"
   title = "Allow and Deny from notifications; needs-you clears on decision"
   status = "next"
@@ -29078,6 +29089,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Marketplace 2: pinned MCP presets, install links, Will install pane"
   status = "done"
   note = "Landed 829fe9247. Every MCP preset pinned (TestMCPCatalogCommandsArePinned seen red), the broken fetch preset moved to uvx mcp-server-fetch, commandem:// install links open review only (InstallLinkTests seen red), Will install pane replaces one-sentence confirms. Not done: live click-through of an install link in the running app."
+  issue = 0
+
+[[mission]]
+  id = "m-44f64b45"
+  title = "Operations record actual spend per lane"
+  status = "next"
+  note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
   issue = 0
 
 [[mission]]

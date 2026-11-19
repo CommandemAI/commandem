@@ -18,6 +18,8 @@ enum ChatAutonomyPrefs {
     }
     /// Agents whose launch honors the autonomy tier (CommandemChat.launchAutonomy).
     static let tierAgents: Set<String> = ["claude", "codex", "gemini", "local", "grok", "muse"]
+    /// Built-in tier agents plus every ACP agent (`acp:<name>`): their launch honors the tier.
+    static func isTierAgent(_ agent: String) -> Bool { tierAgents.contains(agent) || agent.hasPrefix("acp:") }
 }
 
 /// How much agents may do on their own: the one first-setup question and its Settings twin.
@@ -63,7 +65,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
 
     /// nil = this agent has no exact equivalent, so nothing is written for it.
     func mapping(for agent: String) -> Mapping? {
-        let tiered = ChatAutonomyPrefs.tierAgents.contains(agent)
+        let tiered = ChatAutonomyPrefs.isTierAgent(agent)
         switch self {
         case .askRiskyOnly:
             // Grok and Muse have Full or ask-everything; guarded bypass is unsupported.
