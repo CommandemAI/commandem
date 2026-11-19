@@ -2079,6 +2079,9 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 	// .mcp.json (route-never-rebuild: we hand the agent the whole MCP ecosystem
 	// instead of reimplementing integrations). A bare `mcp` still runs our own
 	// stdio server, so this is back-compatible.
+	if len(args) > 0 && args[0] == "remote" {
+		return cmdMCPRemote(cmd, args[1:])
+	}
 	if handled, code := cmdMCPAttach(cmd, args); handled {
 		return code
 	}
