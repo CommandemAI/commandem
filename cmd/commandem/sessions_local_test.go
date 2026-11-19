@@ -58,7 +58,7 @@ func TestLocalSessionsListingAndViewContract(t *testing.T) {
 
 func TestSessionsRejectsUnknownAgentWithLocalInGuidance(t *testing.T) {
 	code, out := execVerb(t, "sessions", "--agent", "bogus", "anything")
-	if code != 2 || !strings.Contains(out, "gemini, or local") {
+	if code != 2 || !strings.Contains(out, "gemini, antigravity, or local") {
 		t.Fatalf("code=%d out=%q", code, out)
 	}
 }
