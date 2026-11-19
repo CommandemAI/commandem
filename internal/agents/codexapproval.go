@@ -60,6 +60,23 @@ func CodexApprovalEnabled(opts ChatOpts) bool {
 		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier() || opts.Autonomy == AutonomyFull)
 }
 
+// Codex's untrusted policy routes more commands through the watched gate.
+// The native sandbox remains in charge, including Codex's own trusted set.
+func codexNeedsCommandApproval(eff policy.Effective) bool {
+	if eff.ReadError() != nil {
+		return true
+	}
+	explicit := explicitPolicyView(eff)
+	for _, rules := range [][]policy.Rule{explicit.Allow, explicit.Ask, explicit.Deny} {
+		for _, rule := range rules {
+			if strings.HasPrefix(rule.Entry, "Bash(") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type codexRPC struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Method string          `json:"method,omitempty"`
@@ -282,6 +299,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	persona := PersonaDeliveryFor("codex", personaRouteFor("codex", opts, sid), opts.Persona)
 	if persona.ApprovalPolicy != "" {
 		approvalPolicy = persona.ApprovalPolicy
+	}
+	if approvalPolicy == "on-request" && codexNeedsCommandApproval(policy.EffectiveFor(opts.WorkingDir)) {
+		approvalPolicy = "untrusted"
 	}
 	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandbox": threadSandbox}
 	if opts.Model != "" && opts.Model != "default" {

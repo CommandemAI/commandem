@@ -305,7 +305,14 @@ func literalExecPrefixTail(command string) (string, bool) {
 	}
 	skip := 1
 	switch filepath.Base(fields[0]) {
-	case "command", "exec", "nohup", "time":
+	case "command":
+		if fields[skip] == "-p" {
+			skip++
+		}
+		if skip < len(fields) && fields[skip] == "--" {
+			skip++
+		}
+	case "exec", "nohup", "time":
 		if strings.HasPrefix(fields[1], "-") {
 			return "", false
 		}

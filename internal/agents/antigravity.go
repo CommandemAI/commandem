@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"os"
 	"os/exec"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // Antigravity's headless stream has no interactive permission protocol.
@@ -17,6 +18,10 @@ type antigravityAgent struct{}
 
 func (*antigravityAgent) Name() string { return "antigravity" }
 func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
+	if capped := capUnattendedMode(mode); mode != capped {
+		fmt.Fprintln(os.Stderr, "Antigravity: unattended launch keeps the sandbox enabled.")
+		mode = capped
+	}
 	args := []string{"--output-format", "stream-json", "--disable-slash-commands"}
 	if mode == "" || mode == "default" || mode == "plan" || mode == "acceptEdits" {
 		worktree.MarkConfined(dir) // --sandbox: capture git runs confined too
