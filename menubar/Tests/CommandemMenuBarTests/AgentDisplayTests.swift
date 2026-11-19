@@ -151,8 +151,7 @@ final class AgentDisplayTests: XCTestCase {
             XCTAssertEqual(AgentAutonomyChoice.fullAccess.mapping(for: agent),
                            .init(mode: "bypassPermissions", autonomy: "full"), agent)
         }
-        // Agents that never honored a tier still get none.
-        XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", configured: "full"))
+        // An agent that never honored a tier still gets none (grok and muse joined the tiers on main).
         XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", configured: "full"))
     }
 }
