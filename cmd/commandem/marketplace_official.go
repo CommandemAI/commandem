@@ -25,34 +25,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// officialPlugin is a first-party marketplace entry that ships with the
-// binary, so the storefront works offline and on an empty registry. Unlike a
-// registry script plugin it wraps an external bundle that is pinned by the
-// SHA-256 of the exact release archive. Installing it only fetches and
-// verifies files; arming the hook stays the existing owner-confirmed
-// `plugins hook bind/mode` path.
-type officialPlugin struct {
-	Slug        string
-	Title       string
-	Version     string
-	Description string
-	Commit      string // upstream commit the archive is pinned to
-	ArchiveURL  string
-	ArchiveSHA  string // sha256 of the archive bytes
-}
+// officialPlugin and officialPlugins alias the shared catalog in recipehub
+// (the single source of truth for the CLI, the registry server and the site).
+type officialPlugin = recipehub.OfficialPlugin
 
-// officialPlugins is the builtin catalog. The watermark remover pins upstream
-// v0.7.0 by commit; the archive digest is what is actually verified.
-var officialPlugins = []officialPlugin{{
-	Slug:    "watermark-remover",
-	Title:   "Watermark Remover",
-	Version: "0.7.0",
-	Description: "Checks (or cleans) invisible AI watermarks and hidden characters in files an agent writes. " +
-		"Official, pinned upstream bundle; off until you turn it on per project.",
-	Commit:     "321d93d2efd6a8b26915c5eb5193d9d1701e2c4b",
-	ArchiveURL: "https://codeload.github.com/guillaumemeyer/watermarks-remover/tar.gz/321d93d2efd6a8b26915c5eb5193d9d1701e2c4b",
-	ArchiveSHA: "feb26ddd246ac4cf9f46054bf23ae7406d79fae9e7359db2dadfeb35c508f890",
-}}
+var officialPlugins = recipehub.OfficialPlugins
 
 // builtinFeatured is the curated, deterministic featured list that ships with
 // the binary. A registry's own `featured` slugs are appended after it.
@@ -98,10 +75,7 @@ func officialRow(o officialPlugin, featured bool) pluginCatalogRow {
 	return pluginCatalogRow{
 		Slug: o.Slug, Version: o.Version, Official: true, Featured: featured,
 		Installed: officialInstalled(o),
-		Manifest: recipehub.PluginManifest{
-			Schema: 1, Name: o.Slug, Version: o.Version, Description: o.Description,
-			Caps: recipehub.PluginCapabilities{Network: false, ReadProject: true, WriteProject: true},
-		},
+		Manifest:  o.Manifest(),
 		Submitter: "commandem",
 	}
 }

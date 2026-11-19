@@ -186,15 +186,31 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 			return
 		}
 		// Catalog rows: latest approved manifest summary, no raw bodies.
+		// Official is additive: first-party entries that ship with the
+		// binary are listed even on an empty registry, so featured.json
+		// and the app's Discover agree with the website.
 		type row struct {
 			Slug      string         `json:"slug"`
 			Version   string         `json:"version"`
 			Manifest  PluginManifest `json:"manifest"`
 			Submitter string         `json:"submitter,omitempty"`
 			Downloads int            `json:"downloads"`
+			Official  bool           `json:"official,omitempty"`
 		}
-		rows := make([]row, 0, len(list))
+		rows := make([]row, 0, len(list)+len(OfficialPlugins))
+		isOfficial := map[string]bool{}
+		q := r.URL.Query().Get("q")
+		for _, o := range OfficialPlugins {
+			isOfficial[o.Slug] = true
+			if o.Matches(q) {
+				rows = append(rows, row{Slug: o.Slug, Version: o.Version, Manifest: o.Manifest(),
+					Submitter: "commandem", Official: true})
+			}
+		}
 		for _, e := range list {
+			if isOfficial[e.Slug] {
+				continue // the official entry wins a slug clash
+			}
 			v, _ := e.LatestApproved()
 			rows = append(rows, row{Slug: e.Slug, Version: v.Version, Manifest: v.Manifest,
 				Submitter: v.Submitter, Downloads: e.Downloads})

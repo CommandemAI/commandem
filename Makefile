@@ -80,6 +80,7 @@ man: build
 recipes-index: build
 	@mkdir -p dist
 	./commandem recipe export --json > dist/recipes.json
+	./commandem plugins official --json > dist/official-plugins.json
 	@echo "wrote dist/recipes.json ($$(./commandem recipe export --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["count"])') recipes)"
 
 # Build the self-contained recipe gallery (dist/index.html, dist/gallery.html)

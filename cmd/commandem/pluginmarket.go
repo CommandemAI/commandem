@@ -141,6 +141,8 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 		return pluginsSearch(cmd, rest)
 	case "show":
 		return pluginsShow(cmd, rest)
+	case "official":
+		return pluginsOfficial(cmd)
 	case "link":
 		return cmdInstallLink(cmd, "plugin", rest)
 	case "install", "update":
@@ -154,7 +156,7 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 	case "verify":
 		return pluginsVerify()
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (list|search|show|link|install|remove|publish|init|verify|hook).\n", sub)
+		fmt.Fprintf(os.Stderr, "commandem: unknown plugins subcommand %q (list|search|show|official|link|install|remove|publish|init|verify|hook).\n", sub)
 		return 2
 	}
 }
@@ -778,5 +780,37 @@ func pluginsShowOfficial(cmd *cobra.Command, o officialPlugin) int {
 	fmt.Printf("Official plugin %q v%s (by commandem)\n%s\n\nUpstream commit: %s\nArchive: %s\nArchive SHA-256 (pinned): %s\n",
 		o.Slug, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA)
 	fmt.Println("Installing fetches and verifies the bundle only. Turning it on is a separate, owner-confirmed step per project (Off, Check or Clean).")
+	return 0
+}
+
+// pluginsOfficial prints the builtin first-party catalog. It is offline (no
+// registry call) and is what the website build reads, so the storefront and
+// the app list the same pinned entries from one Go source of truth.
+func pluginsOfficial(cmd *cobra.Command) int {
+	type item struct {
+		Slug        string `json:"slug"`
+		Title       string `json:"title"`
+		Version     string `json:"version"`
+		Description string `json:"description"`
+		Commit      string `json:"commit"`
+		ArchiveURL  string `json:"archive_url"`
+		ArchiveSHA  string `json:"archive_sha256"`
+		Featured    bool   `json:"featured"`
+	}
+	feat := map[string]bool{}
+	for _, s := range builtinFeatured {
+		feat[s] = true
+	}
+	items := make([]item, 0, len(officialPlugins))
+	for _, o := range officialPlugins {
+		items = append(items, item{o.Slug, o.Title, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA, feat[o.Slug]})
+	}
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		return emitJSON(map[string]any{"official": items, "count": len(items)})
+	}
+	for _, it := range items {
+		fmt.Printf("  %-22s v%-8s %s\n", it.Slug, it.Version, it.Description)
+	}
+	fmt.Println("\nInstall: commandem plugins install <name>   Details: commandem plugins show <name>")
 	return 0
 }

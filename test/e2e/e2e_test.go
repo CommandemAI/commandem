@@ -1609,6 +1609,28 @@ echo "hello from plugin"
 	if out, _, _ := c.run("plugins", "search", "--registry", reg); strings.Contains(out, "hello") || !strings.Contains(out, "watermark-remover") {
 		t.Errorf("search must show the official entry and hide the unmoderated plugin:\n%s", out)
 	}
+	// The registry itself lists the official entry (additive official flag),
+	// and `plugins official --json` emits the same catalog the website reads.
+	var served struct {
+		Plugins []struct {
+			Slug     string `json:"slug"`
+			Official bool   `json:"official"`
+		} `json:"plugins"`
+	}
+	if raw, _, _ := c.run("plugins", "search", "--json", "--registry", reg); json.Unmarshal([]byte(raw), &served) != nil || len(served.Plugins) == 0 {
+		t.Errorf("search --json not parseable: %s", raw)
+	}
+	var official struct {
+		Official []struct {
+			Slug, Commit string
+			ArchiveSHA   string `json:"archive_sha256"`
+		} `json:"official"`
+		Count int `json:"count"`
+	}
+	if raw, stderr, code := c.run("plugins", "official", "--json"); code != 0 || json.Unmarshal([]byte(raw), &official) != nil ||
+		official.Count != 1 || official.Official[0].Slug != "watermark-remover" || len(official.Official[0].ArchiveSHA) != 64 || len(official.Official[0].Commit) != 40 {
+		t.Errorf("plugins official --json wrong (exit %d): %s %s", code, raw, stderr)
+	}
 	// Install of an unapproved plugin fails.
 	if _, _, code := c.run("plugins", "install", "hello", "--yes", "--registry", reg); code == 0 {
 		t.Error("install before approval must fail")
