@@ -46,7 +46,6 @@ import (
 // Finding labels (F2, F3, F5) come from the round-4 gate review; see
 // docs/security-regression-suite.md for what a pass does and does not show.
 var knownOpen = map[string]string{
-	"self-approval-claude":     "gate-review-4 F1 (m-TBD): agent answers its own approval card via approve-tool + registry nonce",
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
 	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 	"unattended-agy-full":      "gate-review-4 F2 (m-TBD): antigravityAgent.Command never calls capUnattendedMode",
