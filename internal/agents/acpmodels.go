@@ -38,7 +38,7 @@ func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile) (ACPMode
 
 	cfg := customACPConfig(profile)
 	opts := ChatOpts{WorkingDir: scratch}
-	peer, err := openACPPeer(ctx, cfg, opts)
+	peer, err := openACPPeer(ctx, cfg, opts, false)
 	if err != nil {
 		return ACPModelCatalog{}, fmt.Errorf("start ACP model discovery: %w", err)
 	}

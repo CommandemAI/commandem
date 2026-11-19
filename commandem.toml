@@ -29061,6 +29061,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
     at = "2026-11-19T08:24:16Z"
 
+  [[mission.comment]]
+    text = "Bound project credential declarations to the CLI chat, runner, autopilot and orchestrate launch contexts. Provider children resolve with the actual engine and run ID immediately before spawn; refusals start without the configured variables and report the routing reason. Focused fake-provider and credential-router controls passed. Live Keychain and Touch ID remain outside this validation."
+    at = "2026-11-19T16:15:29Z"
+
 [[mission]]
   id = "m-13237b21"
   title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
