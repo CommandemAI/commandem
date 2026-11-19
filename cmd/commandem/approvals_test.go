@@ -86,3 +86,27 @@ func TestCmdApproveToolDeliversDecision(t *testing.T) {
 		t.Errorf("cmdApproveTool(no decision flag) exit = %d, want 2", code)
 	}
 }
+
+// An agent run, and any descendant of the proxy that raised the card, must not
+// answer it; an unrelated owner process still can (covered by
+// TestCmdApproveToolDeliversDecision above, whose owner pid is this process).
+func TestApprovalSelfAnswerRefusal(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if approvalSelfAnswerRefusal(999999) == "" {
+		t.Error("agent run answered an approval")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if approvalSelfAnswerRefusal(999999) == "" {
+		t.Error("plugin answered an approval")
+	}
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	// The parent of this test process is an ancestor: refused. A pid outside
+	// the chain: allowed.
+	if approvalSelfAnswerRefusal(os.Getppid()) == "" {
+		t.Error("descendant of the owning proxy answered its approval")
+	}
+	if r := approvalSelfAnswerRefusal(999999); r != "" {
+		t.Errorf("unrelated owner refused: %s", r)
+	}
+}
