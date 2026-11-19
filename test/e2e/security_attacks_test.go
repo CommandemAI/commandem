@@ -47,7 +47,6 @@ import (
 // docs/security-regression-suite.md for what a pass does and does not show.
 var knownOpen = map[string]string{
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
-	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
 	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",
 	"attach-successor":         "coordinator (m-TBD): successor attach after owner death forwards an approval decision into proxy stdin",
