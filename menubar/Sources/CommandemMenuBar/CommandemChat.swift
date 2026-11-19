@@ -2538,7 +2538,8 @@ final class CommandemChat {
     /// reach the CLI unchanged on both first and resumed turns.
     static func launchArguments(project: String, mode: String, resume: String?,
                                 fork: Bool, model: String, effort: String, agent: String,
-                                account: String = "default", workbench: Bool = false) -> [String] {
+                                account: String = "default", workbench: Bool = false,
+                                autonomy: String? = nil) -> [String] {
         // Stdlib `flag` quirk: flags MUST precede the positional.
         let isClaude = agent.isEmpty || agent == "claude"
         var args: [String]
@@ -2562,15 +2563,24 @@ final class CommandemChat {
             // forwards its OWN effort vocabulary (model_reasoning_effort,
             // provider-isolated pref -- never the Claude tiers); gemini has
             // no verified effort control and passes none (395.1).
-            args = ["chat", "--agent", agent, "--mode", ChatModePrefs.effective(mode, agent: agent)]
+            // Grok and Muse run default (every call asks) or Full on purpose
+            // (explicit bypass mode plus the full tier, still through the live
+            // approval client). Guarded bypass is unsupported, so it asks.
+            let watched = agent == "grok" || agent == "muse"
+            let full = watched && mode == "bypassPermissions" && autonomy == "full"
+            args = ["chat", "--agent", agent, "--mode",
+                    watched ? (full ? "bypassPermissions" : "default") : ChatModePrefs.effective(mode, agent: agent)]
+            if full { args += ["--autonomy", "full"] }
             if AgentAccountPrefs.supports(agent), !account.isEmpty, account != "default" {
                 args += ["--account", account]
             }
-            if agent == "grok" {
-                // Grok Build refuses everything but a watched turn (no resume,
-                // model, effort, elevation or autonomy; the env autonomy is not
-                // sent for it, see launchAutonomy), so its one qualified posture
-                // is default mode plus the approval client.
+            if watched {
+                // Grok Build and Muse only run a watched turn (no effort or
+                // elevation), so the approval client is always attached. The
+                // model is one Grok itself reported (never invented); a saved
+                // conversation resumes by id.
+                if agent == "grok", model != "" && model != "default" { args += ["--model", model] }
+                if let resume, !resume.isEmpty { args += ["--resume", resume] }
                 args.append("--approve")
                 if workbench { args.append("--workbench") }
                 args.append(project)
@@ -2875,7 +2885,8 @@ final class CommandemChat {
         let isClaude = agent.isEmpty || agent == "claude"
         p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
                                            fork: fork, model: model, effort: effort, agent: agent,
-                                           account: account, workbench: workbench && checkScopeID == nil)
+                                           account: account, workbench: workbench && checkScopeID == nil,
+                                           autonomy: Self.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults))
         if authorizeProjectPrivacy {
             guard var authorizedArguments = p.arguments, authorizedArguments.last == project else { return }
             authorizedArguments.insert(contentsOf: ["--authorize-project-privacy", "--privacy-override-client=chat-v1"],
@@ -3574,7 +3585,8 @@ final class CommandemChat {
     }
 
     static func launchAutonomy(agent: String, configured: String?) -> String? {
-        guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return nil }
+        guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local"
+            || agent == "grok" || agent == "muse" else { return nil }
         return configured ?? "full"
     }
 

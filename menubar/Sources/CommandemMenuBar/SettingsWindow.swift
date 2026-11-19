@@ -188,7 +188,7 @@ struct SettingsWindowView: View {
     // with --approve; this section keeps its separate native sign-in route.
     // Named account profiles and a discovered model catalog remain unavailable.
     @State private var showGrokSetup = false
-    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Sign in natively, then check status. No model catalog or named account profiles."
+    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Pick a model from the list Grok reports, keep named account profiles, and resume saved conversations. Sign in natively; Commandem can only say sign-in is not verified."
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
