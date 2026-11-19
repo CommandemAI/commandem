@@ -687,6 +687,7 @@ final class CommandemChat {
     // and fail-closed timeout — this is purely the render + the answer.
     var pendingConfirm: PendingConfirm? = nil {
         didSet {
+            syncApprovalTurnGuard()
             if (oldValue != nil) != (pendingConfirm != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
                 LiveChatRelaunchRecovery.active?.observed(self)
@@ -721,6 +722,7 @@ final class CommandemChat {
     // plan-approval card. Cleared on the next turn or on stop().
     var pendingPlan: String? = nil {
         didSet {
+            syncApprovalTurnGuard()
             if (oldValue != nil) != (pendingPlan != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
                 LiveChatRelaunchRecovery.active?.observed(self)
@@ -935,6 +937,7 @@ final class CommandemChat {
     // Cleared on the next send()/stop().
     var flaggedTurn: FlaggedTurn? = nil {
         didSet {
+            syncApprovalTurnGuard()
             LiveChatRelaunchRecovery.active?.observed(self)
             if oldValue == nil, flaggedTurn != nil {
                 noticeOccurrenceRevisions.beganEpisode(.flaggedTurn)
@@ -1643,13 +1646,15 @@ final class CommandemChat {
     @ObservationIgnored private var relaunchIdleStateRevision: UInt64 = 0
     @ObservationIgnored private var process: Process? { didSet { updateRelaunchGuardInventory() } }
     @ObservationIgnored private var relaunchSnapshotStopping = false
-    @ObservationIgnored private var relaunchContinuationGeneration: Int?
+    @ObservationIgnored var relaunchContinuationGeneration: Int?
     /// What the notice strip shows about a relaunch; drives ChatRelaunchResumeBanner.
     var relaunchResume: RelaunchResumeBanner?
     @ObservationIgnored var relaunchResumeCountdown: RelaunchResumeCountdown?
     @ObservationIgnored var relaunchReopenAction: (() -> Void)?
     /// The owner (not the app) has sent something since this controller was created.
     @ObservationIgnored var ownerSentSinceLaunch = false
+    /// Set when an unplanned restart's auto-continue was armed for this generation (ChatUnplannedResume.swift).
+    @ObservationIgnored var unplannedResumeGeneration: Int?
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
@@ -4480,6 +4485,7 @@ final class CommandemChat {
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
         if !auto { ownerSentSinceLaunch = true }
+        if let key = unsentStorageKey { ChatTurnGuardPrefs.clear(for: key, only: .stopped) } // a new turn supersedes a Stop
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
         // bubble: it fires true after the actual pipe write, never earlier.
@@ -4951,6 +4957,7 @@ final class CommandemChat {
     // event that follows (result/error) clears `busy` the usual way; the
     // session stays alive and resumable. A no-op if nothing is running.
     func interrupt() {
+        if let key = unsentStorageKey { ChatTurnGuardPrefs.set(.stopped, for: key) } // the owner stopped this turn on purpose
         guard let stdin, process?.isRunning == true else { return }
         let line = Data("{\"interrupt\":true}\n".utf8)
         let fh = stdin
@@ -5359,6 +5366,7 @@ final class CommandemChat {
         guard let key = unsentStorageKey else { return }
         guard ChatInterruptedPrefs.consume(for: key) else { return }
         interruptedNotice = true
+        beginUnplannedResume()
         ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
             + "(previous run's subprocess for this tab was found alive and reconciled at this launch)")
     }
@@ -9067,7 +9075,8 @@ extension CommandemChat {
         case .skip:
             relaunchResume = nil; interruptedNotice = false
         case .send:
-            guard !busy, canAcceptNamedAnnounce, exactResumedSessionReady(session) else {
+            guard !busy, canAcceptNamedAnnounce,
+                  exactResumedSessionReady(session) || (unplannedResumeGeneration == generation && (sessionID ?? session) == session) else {
                 relaunchResume = nil; interruptedNotice = false; return
             }
             relaunchResume = .sent
