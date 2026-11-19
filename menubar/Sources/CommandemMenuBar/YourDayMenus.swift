@@ -56,6 +56,55 @@ enum YourDayMenus {
             }
             return Outcome(ok: true, detail: "scheduled \(target) \(index)")
         }
+        // Groups-mode regression flow (2026-11-19): real left clicks through NSWindow.sendEvent.
+        YourDayHook.register("setPref") { params, _ in
+            guard let k = params["key"] as? String, let v = params["value"] as? String else { return .fail("key and value required") }
+            UserDefaults.standard.set(v, forKey: k)
+            return Outcome(ok: true, detail: "\(k)=\(v)")
+        }
+        YourDayHook.register("readPref") { params, _ in
+            let k = params["key"] as? String ?? ""
+            return Outcome(ok: true, data: ["value": UserDefaults.standard.string(forKey: k) ?? ""])
+        }
+        YourDayHook.register("clickRow") { params, model in
+            observeTracking()
+            let index = params["index"] as? Int ?? 0
+            guard let window = mainWindow, let root = window.contentView else { return .fail("no window") }
+            let rows = projectRows(root, names: Set(model.projects.map(\.name)))
+            guard rows.indices.contains(index) else { return .fail("row \(index) of \(rows.count)") }
+            let (table, row) = rows[index]
+            let r = table.rect(ofRow: row)
+            let p = table.convert(NSPoint(x: r.midX, y: r.midY), to: nil)
+            let hit = root.hitTest(root.convert(p, from: nil))
+            sendClick(at: p, in: window)
+            return Outcome(ok: true, data: ["hit": hit.map { String(describing: type(of: $0)) } ?? "nil", "rows": rows.count,
+                                            "key": window.isKeyWindow, "active": NSApp.isActive])
+        }
+        // Clicks the sidebar's overflow (options) menu button, found as a menu-style control in the
+        // sidebar column above the project table; success = a menu began tracking.
+        YourDayHook.register("clickSidebarOptions") { _, model in
+            observeTracking()
+            guard let window = mainWindow, let root = window.contentView else { return .fail("no window") }
+            let names = Set(model.projects.map(\.name))
+            guard let (table, _) = projectRows(root, names: names).first else { return .fail("no sidebar table") }
+            let tf = table.convert(table.bounds, to: nil)
+            let cands = descendants(of: root).filter { v in
+                guard v is NSPopUpButton || v is NSButton else { return false }
+                let f = v.convert(v.bounds, to: nil)
+                return f.maxX <= tf.maxX + 2 && f.minX >= tf.minX - 2 && f.minY >= tf.maxY - 2 && !v.isHidden
+            }
+            let pops = cands.compactMap { $0 as? NSPopUpButton }
+            guard let target = pops.first ?? cands.first else { return .fail("no options control above the sidebar table (\(cands.count))") }
+            let f = target.convert(target.bounds, to: nil)
+            let p = NSPoint(x: f.midX, y: f.midY)
+            let hit = root.hitTest(root.convert(p, from: nil))
+            onRunLoop { sendClick(at: p, in: window) }
+            return Outcome(ok: true, data: ["control": String(describing: type(of: target)),
+                                            "hit": hit.map { String(describing: type(of: $0)) } ?? "nil"])
+        }
+        YourDayHook.register("menuTracking") { _, _ in
+            Outcome(ok: true, data: ["tracking": trackedMenu != nil])
+        }
         YourDayHook.register("chooseMenuItem") { params, _ in
             let title = params["title"] as? String ?? ""
             guard let menu = trackedMenu, let (owner, idx) = find(title, in: menu) else {
@@ -93,6 +142,20 @@ enum YourDayMenus {
     private static func onRunLoop(_ body: @escaping () -> Void) {
         let t = Timer(timeInterval: 0.05, repeats: false) { _ in MainActor.assumeIsolated { body() } }
         RunLoop.main.add(t, forMode: .common)
+    }
+
+    /// A real left click: mouse down and up posted to the application queue, so AppKit tracking loops see the matching mouse-up.
+    private static func sendClick(at p: NSPoint, in window: NSWindow) {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let t = ProcessInfo.processInfo.systemUptime
+        for (type, dt) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseUp, 0.05)] {
+            if let ev = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: t + dt,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) {
+                NSApp.postEvent(ev, atStart: false)
+            }
+        }
     }
 
     private static func observeTracking() {
