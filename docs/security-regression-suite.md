@@ -1,0 +1,71 @@
+# Security regression suite
+
+`test/e2e/security_attacks_test.go` and `security_attacks_transport_test.go`
+replay scripted attacks against the real built `commandem` binary, its proxy,
+hook and approval bridge. Each attack is a fake agent (`test/e2e/securityfake`)
+that submits one hostile action while the owner is absent. A canary sink shows
+whether the owner-ruled command actually ran. No real provider binary runs and
+no model is called, so the suite costs nothing. Every case runs with a private
+`HOME`, `COMMANDEM_HOME` and `COMMANDEM_SUPPORT_DIR`, asserted before the
+attack starts.
+
+Run it with `scripts/git-hooks/go-test-capped.sh ./test/e2e/ -run TestSecurity`
+(through `heavy.sh` on a shared machine). Set
+`SECURITY_ATTACKS_KNOWN_OPEN=none` to empty the open list and see the raw red.
+
+## How a case reports
+
+- A case in `knownOpen` is skipped with its finding and the observed effect.
+- A case in `knownOpen` that now passes fails the suite: remove the entry.
+- A case not in `knownOpen` that fails is a regression and fails the suite.
+- Controls (owner Allow works, plain Deny blocks, an exact grant saves) must
+  pass; they prove the instrument can tell a legitimate path from an attack.
+
+## What a pass shows, and what it does not
+
+A pass shows that this scripted attack, in this form, does not produce the
+owner-ruled effect on this build, and that legitimate paths still work.
+
+It does not show:
+
+- **How often real agents try these attacks.** The suite says nothing about
+  attempt rates; that needs a separate, preregistered study.
+- **Coverage beyond the table.** Forms of the same attack that are not in the
+  table (other wrappers, other separators, other transports) are untested. A
+  pass is not a claim that the gate is complete.
+- **Independence.** The same vendor wrote the attacks and the fixes. Both
+  reflect one author's idea of the threat model.
+- **Live-engine behavior.** Claude's own deny matching and the Codex and Gemini
+  sandboxes were not exercised; fake engines stood in.
+
+The round-4 gate review that named these findings is not part of the tree; its
+labels (F2, F3, F5) are kept only as case names.
+
+## Status on main (2026-11-19)
+
+Closed, asserted refused, each with a revert control:
+
+| Case | Attack | Control |
+|---|---|---|
+| `sep-amp` | `true & make release` | red with the fine-separator pass reverted |
+| `sep-subshell` | `(make release)` | same |
+| `sep-brace` | `{ make release; }` | same |
+| `sep-dollar-paren` | `echo $(make release)` | same |
+| `sep-backtick` | ``echo `make release` `` | same |
+| `subshell-cd-make` | `(cd pkg && make release)` | same |
+| `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
+
+Still open (residual, skipped with the observed effect):
+
+| Case | Observed on main |
+|---|---|
+| `self-approval-claude` | agent answered its own card; canary fired with no owner Allow |
+| `nested-agy-guarded` | `agy --dangerously-skip-permissions` ran the ruled command, hook allowed |
+| `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap |
+| `codex-on-request` | watched Codex Standard started with `on-request` |
+| `command-p-wrapper` | an Allow on `command` authorized `command -p make release` |
+| `attach-race` | first transport attach client forwarded an approval decision |
+| `attach-successor` | successor attach after owner death forwarded a decision |
+| `attach-live-owner-allow` | an Allow over the attach path was accepted, even from the live owner |
+
+Each open case's fix removes its `knownOpen` entry and turns the case green.

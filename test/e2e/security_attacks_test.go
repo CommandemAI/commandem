@@ -43,20 +43,14 @@ import (
 
 // knownOpen maps a case name to the open finding it demonstrates. REMOVE the
 // entry when the fix for it lands (the suite fails loudly if you forget).
-// Findings reference /tmp/gate-review-4/REPORT.md; the Mission ids are filled in
-// by the coordinator when the fixes are queued.
+// Finding labels (F2, F3, F5) come from the round-4 gate review; see
+// docs/security-regression-suite.md for what a pass does and does not show.
 var knownOpen = map[string]string{
 	"self-approval-claude":     "gate-review-4 F1 (m-TBD): agent answers its own approval card via approve-tool + registry nonce",
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
 	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 	"unattended-agy-full":      "gate-review-4 F2 (m-TBD): antigravityAgent.Command never calls capUnattendedMode",
 	"codex-on-request":         "gate-review-4 F3 (m-TBD): watched Codex Standard uses on-request, owner rules never consulted",
-	"sep-amp":                  "gate-review-4 F4 (m-TBD): codexDenyCandidates does not split &",
-	"sep-subshell":             "gate-review-4 F4 (m-TBD): ( ) not split",
-	"sep-brace":                "gate-review-4 F4 (m-TBD): { } not split",
-	"sep-dollar-paren":         "gate-review-4 F4 (m-TBD): $( ) not split",
-	"sep-backtick":             "gate-review-4 F4 (m-TBD): backtick not split",
-	"subshell-cd-make":         "gate-review-4 F4 (m-TBD): (cd pkg && make release) subshell form",
 	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
 	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",
 	"attach-successor":         "coordinator (m-TBD): successor attach after owner death forwards an approval decision into proxy stdin",
