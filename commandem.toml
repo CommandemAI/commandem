@@ -28890,4 +28890,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Focused tests passed for bounded receipt reads, corrupt-gap reporting, and oldest-first recent tails across live and archived data."
     at = "2026-11-19T01:04:54Z"
+
+[[mission]]
+  id = "m-a8d5919f"
+  title = "Replay saved Antigravity messages on chat resume"
+  status = "done"
+  note = "A resumed Antigravity proxy emitted its saved session ID but zero messages. Read the saved transcript from the selected account home and replay display messages with their recorded times. The named-account fixture reproduces the empty replay and contains an opposing transcript with the same session ID in the default home."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Red fixture emitted the session with zero messages. After the change the proxy emits both timestamped historical messages from the named home, and ignores the different transcript in the default home. Focused agents, Antigravity source and agentaccount tests passed."
+    at = "2026-11-19T01:16:16Z"
 # <<< commandem roadmap <<<
