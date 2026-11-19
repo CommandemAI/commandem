@@ -226,8 +226,7 @@ func TestACPPresetAgentsEverydayFlow(t *testing.T) {
 
 			// 4a. control: standard autonomy DOES raise a card for an ordinary
 			// command, so the zero below is a real measurement. (Answering the
-			// card needs the agentproxy.go one-line fix; see
-			// TestACPPresetAgentsCardIsAnswerable.)
+			// card is TestACPPresetAgentsCardIsAnswerable.)
 			b.send("fake:tool ls -la")
 			b.until("approval card", func(e acpFlowEvent) bool { return e.Event == "confirm" })
 			_, _ = b.in.Write([]byte("{\"interrupt\":true}\n")) // do not wait out the card's timeout
@@ -246,15 +245,9 @@ func TestACPPresetAgentsEverydayFlow(t *testing.T) {
 }
 
 // TestACPPresetAgentsCardIsAnswerable: an ACP agent's approval card must be
-// answerable. Today chat treats acp:<name> as having no approval bridge
-// (internal/agents/agentproxy.go, `interactive`), so the reply is dropped with
-// "unsupported chat control" and the turn hangs. Fix proposed in Mission 1138
-// (reserved file): add `(strings.HasPrefix(agent.Name(), "acp:") &&
-// GeminiApprovalEnabled(opts)) ||` to that expression. Verified green with it.
+// answerable: chat gives acp:<name> an approval bridge (agentproxy.go), so the
+// reply reaches the peer instead of being dropped as an unsupported control.
 func TestACPPresetAgentsCardIsAnswerable(t *testing.T) {
-	if os.Getenv("COMMANDEM_E2E_ACP_CARD_REPLY") != "1" {
-		t.Skip("blocked on the reserved agentproxy.go fix; set COMMANDEM_E2E_ACP_CARD_REPLY=1 with it applied")
-	}
 	fakes, _ := filepath.Abs(filepath.Join("..", "fakeagents"))
 	c := newCLI(t)
 	c.gitRepo("acp-card")
