@@ -474,8 +474,10 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .opacity(0.5)
             }
-            Text(Self.chatTimestamp(message.timestamp))
-                .font(.caption2).foregroundStyle(metaColor)
+            if message.timestamp != CommandemChat.ChatMessage.noTimestamp {
+                Text(Self.chatTimestamp(message.timestamp))
+                    .font(.caption2).foregroundStyle(metaColor)
+            }
         }
         .padding(.horizontal, Space.xs)
     }
@@ -982,7 +984,7 @@ struct ChatMessageRow: View, Equatable {
             } else if message.queued {
                 Label("queued", systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary)
-            } else if !isSystem {
+            } else if !isSystem, message.timestamp != CommandemChat.ChatMessage.noTimestamp {
                 Text(Self.chatTimestamp(message.timestamp))
                     .font(.caption2).foregroundStyle(metaColor)
             }
@@ -1037,7 +1039,8 @@ struct ChatMessageRow: View, Equatable {
     // older (resumed transcripts span days). Internal: the TextKit settled
     // document (TranscriptDoc) renders the same stamps.
     static func chatTimestamp(_ d: Date) -> String {
-        Calendar.current.isDateInToday(d)
+        if d == CommandemChat.ChatMessage.noTimestamp { return "" } // no recorded time: show none
+        return Calendar.current.isDateInToday(d)
             ? d.formatted(date: .omitted, time: .shortened)
             : d.formatted(date: .abbreviated, time: .shortened)
     }

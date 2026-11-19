@@ -2233,6 +2233,8 @@ final class CommandemChat {
     }
 
     struct ChatMessage: Identifiable, Hashable {
+        /// The "this row has no time" value (the epoch); see parseHistoricalTS.
+        static let noTimestamp = Date(timeIntervalSince1970: 0)
         var id = UUID() // source-bound history can preserve an existing UUID
         let role: String  // "user" | "assistant" | "system" | "tool" | "sidecar"
         var text: String  // var so boundHistorical can cap a giant replayed row
@@ -6897,7 +6899,7 @@ final class CommandemChat {
             }
             // Replayed messages carry their ORIGINAL transcript ts;
             // live ones the proxy's emit ts. Fall back to now.
-            let ts = parseEventTS(ev.ts)
+            let ts = historical ? parseHistoricalTS(ev.ts) : parseEventTS(ev.ts)
             if historical {
                 // Buffer — don't mutate @Published per line. Bounded (see
                 // appendHistory): a resumed session's full replay is dropped to
@@ -7966,6 +7968,15 @@ private let eventTSFormatter: ISO8601DateFormatter = {
     f.formatOptions = [.withInternetDateTime]
     return f
 }()
+
+/// A replayed or paged HISTORY row's own event time. A row with no usable time
+/// gets the "no timestamp" sentinel (the epoch), never the load time: the
+/// transcript shows no stamp for it. Live events keep `parseEventTS`.
+func parseHistoricalTS(_ s: String?) -> Date {
+    guard let s, !s.isEmpty else { return CommandemChat.ChatMessage.noTimestamp }
+    let stripped = s.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression)
+    return eventTSFormatter.date(from: stripped) ?? CommandemChat.ChatMessage.noTimestamp
+}
 
 func parseEventTS(_ s: String?) -> Date {
     guard let s, !s.isEmpty else { return Date() }
