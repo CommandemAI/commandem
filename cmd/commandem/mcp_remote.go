@@ -169,6 +169,11 @@ func (t RemoteMCPToken) allowlist() *mcpAllowlist {
 	al := &mcpAllowlist{tools: map[string]bool{}, projects: map[string]bool{}}
 	tools, _ := normalizeRemoteTools(t.Tools)
 	if len(tools) == 0 {
+		if len(t.Tools) > 0 {
+			// A hand-edited record that names tools but none survive
+			// normalization must not widen to the full default set: fail closed.
+			return nil
+		}
 		for name := range mcpRemoteDefaultTools {
 			tools = append(tools, name)
 		}
