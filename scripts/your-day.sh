@@ -58,6 +58,7 @@ restore() {
   fi
 }
 trap restore EXIT
+trap "exit 130" INT TERM HUP
 
 # --- red control: break the thing the flow guards -----------------------------
 env_overrides=""
@@ -70,6 +71,11 @@ if [ -n "${control}" ]; then
   [ -n "${FLOW_FILTER}" ] && filter="${FLOW_FILTER}"
   env_overrides="${ENV_OVERRIDES}"
   if [ -n "${REVERT_COMMIT}" ]; then
+    # In-place reverts are only safe in a workbench with a clean tree.
+    case "$(cd "${repo}" && pwd -P)" in
+      /Users/*/Code/Commandem) echo "your-day: refusing an in-place --control revert in the primary checkout" >&2; exit 2 ;;
+    esac
+    git diff --quiet && git diff --cached --quiet || { echo "your-day: refusing an in-place --control revert with a dirty tree" >&2; exit 2; }
     git diff --quiet -- ${REVERT_PATHS} || { echo "your-day: ${REVERT_PATHS} has uncommitted edits; commit first so the control can restore them" >&2; exit 2; }
     git diff "${REVERT_COMMIT}^" "${REVERT_COMMIT}" -- ${REVERT_PATHS} | git apply -R
     restore_paths="${REVERT_PATHS}"
@@ -86,13 +92,9 @@ fi
 run go build -o "${cli}" ./cmd/commandem
 
 signed="persistent"
-sign_status=0
-(cd menubar && ./sign-debug.sh .build/debug/CommandemMenuBar) || sign_status=$?
-if [ "${sign_status}" = 3 ]; then
-  signed="adhoc"
-elif [ "${sign_status}" != 0 ]; then
-  echo "your-day: signing failed" >&2; exit 1
-fi
+sign_out="$(./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar 2>&1)" || { echo "${sign_out}" >&2; echo "your-day: signing failed" >&2; exit 1; }
+echo "${sign_out}"
+case "${sign_out}" in *"ad-hoc"*) signed="adhoc" ;; esac
 
 # --- run -----------------------------------------------------------------------
 export YOUR_DAY_RUN=1

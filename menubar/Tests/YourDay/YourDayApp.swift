@@ -118,6 +118,10 @@ final class YourDayApp {
             "COMMANDEM_GEMINI_BIN": fake + "/gemini", "COMMANDEM_ANTIGRAVITY_BIN": fake + "/antigravity",
             "FAKE_AGENT_LOG": fakeAgentLog.path,
         ]
+        // Prefs persist across a relaunch inside one run (the interrupted and
+        // approval marks live there). The first launch wipes the throwaway
+        // domain; quit() wipes it again.
+        if launchCount > 1 { e["COMMANDEM_HARNESS_KEEP_PREFS"] = "1" }
         // Fake-agent script selection travels from the test process to the app.
         for (k, v) in ProcessInfo.processInfo.environment where k.hasPrefix("FAKE_AGENT_") && k != "FAKE_AGENT_LOG" { e[k] = v }
         for (k, v) in extraEnvironment { e[k] = v }
@@ -152,8 +156,9 @@ final class YourDayApp {
 
     /// Graceful quit, then launch again with the same support dir and HOME.
     func relaunchPlanned() throws {
-        _ = try? perform(.raw("quit"), timeout: 10)
-        try waitForExit(20)
+        let r = try perform(.raw("relaunchPlanned"), timeout: 15)
+        guard r.ok else { throw YourDayError.setup("relaunch refused: \(r.detail)") }
+        try waitForExit(60)
         try launch()
     }
 
@@ -166,6 +171,12 @@ final class YourDayApp {
     func quit() {
         _ = try? perform(.raw("quit"), timeout: 5)
         if (try? waitForExit(15)) == nil, let p = process, p.isRunning { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
+        // Run end: leave no throwaway prefs behind.
+        let d = Process()
+        d.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        d.arguments = ["delete", "CommandemMenuBar-harness"]
+        d.standardError = FileHandle.nullDevice
+        try? d.run(); d.waitUntilExit()
     }
 
     private func waitForExit(_ seconds: TimeInterval) throws {

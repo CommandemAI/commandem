@@ -97,7 +97,12 @@ def main():
         body = reply_text(AGENT, prompt)
         if script == "slow-reply":
             emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "working on it..."}]}})
-            time.sleep(slow_seconds())
+            # A resumed session (after a relaunch or crash) finishes at once; the
+            # original process keeps sleeping if its app was killed, so a flow can
+            # prove the relaunch reaped it.
+            if not args["resume"]:
+                time.sleep(slow_seconds())
+                log(AGENT, "slow-turn-finished", session=sid)
         elif script == "tool-calls":
             lines = []
             for n, cmd in enumerate(tool_commands()):
