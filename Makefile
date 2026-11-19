@@ -471,12 +471,7 @@ LIVEDIR ?= menubar/.live-snapshots
 LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
-	cd menubar && source ./signing-identity.sh && \
-	IDENTITY="$$(commandem_codesign_identity || echo -)" && \
-	if [ "$$IDENTITY" = "-" ]; then \
-	  echo "commandem: no persistent signing identity (run ./menubar/setup-signing.sh once); signing the debug binary ad-hoc, so a Screen Recording grant will not survive the next rebuild."; \
-	fi && \
-	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
+	@cd menubar && { ./sign-debug.sh .build/debug/CommandemMenuBar || [ $$? -eq 3 ]; }
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
 	rm -rf "$(LIVESUPPORT)" && mkdir -p "$(LIVESUPPORT)"
