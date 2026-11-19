@@ -22,6 +22,9 @@ def manifest():
     return json.loads(out)
 
 
+SPECIAL_TARGETS = {"@sidebar"}  # the sidebar collapse/expand toggle, not a screen
+
+
 class ClickWindowTests(unittest.TestCase):
     def setUp(self):
         self.m = manifest()
@@ -44,7 +47,7 @@ class ClickWindowTests(unittest.TestCase):
         for s in self.screens:
             self.assertTrue(s.get("hotspots"), s["id"] + " has no hotspots")
             for h in s["hotspots"]:
-                self.assertIn(h["target"], ids)
+                self.assertIn(h["target"], ids | SPECIAL_TARGETS)
                 self.assertTrue(h["label"].strip())
                 for k in ("x", "y", "w", "h"):
                     self.assertTrue(0 <= h[k] <= 100, (s["id"], h))
@@ -70,6 +73,47 @@ class ClickWindowTests(unittest.TestCase):
         self.assertIn('src="%s"' % first["src"], mount[0])
         self.assertIn('alt="%s"' % first["alt"], mount[0])
         self.assertIn("not a live app", mount[0])
+
+    def test_every_screen_has_both_sidebar_variants_with_a_toggle(self):
+        ids = {s["id"] for s in self.screens}
+        for s in self.screens:
+            variants = s.get("variants") or {}
+            self.assertEqual(sorted(variants), ["collapsed", "expanded"], s["id"])
+            for name, v in variants.items():
+                suffix = "-expanded" if name == "expanded" else ""
+                self.assertEqual(v["src"], "./shots/cw-%s%s.png" % (s["id"], suffix))
+                self.assertEqual(v["webp"], "./shots/cw-%s%s.webp" % (s["id"], suffix))
+                for key in ("src", "webp"):
+                    shot = v[key].removeprefix("./shots/")
+                    self.assertIn(shot, site_screenshots.SCREENSHOTS, shot)
+                    self.assertTrue((GALLERY / "shots" / shot).is_file(), shot)
+                self.assertGreaterEqual(len(v["alt"].strip()), 20, s["id"] + " " + name + " needs alt text")
+                toggles = [h for h in v["hotspots"] if h["target"] == "@sidebar"]
+                self.assertEqual(len(toggles), 1, "%s/%s needs exactly one sidebar toggle" % (s["id"], name))
+                for h in v["hotspots"]:
+                    self.assertIn(h["target"], ids | SPECIAL_TARGETS, (s["id"], name, h))
+                    for k in ("x", "y", "w", "h"):
+                        self.assertTrue(0 <= h[k] <= 100, (s["id"], name, h))
+                    self.assertLessEqual(h["x"] + h["w"], 100)
+                    self.assertLessEqual(h["y"] + h["h"], 100)
+            # The toolbar buttons shift with the sidebar width, so the two variants
+            # must not share hotspot geometry for the same tab chip.
+            exp = {h["label"]: h["x"] for h in variants["expanded"]["hotspots"]}
+            col = {h["label"]: h["x"] for h in variants["collapsed"]["hotspots"]}
+            for label in set(exp) & set(col):
+                if label in ("Chat", "Overview", "Plan"):
+                    self.assertNotEqual(exp[label], col[label], s["id"] + " " + label)
+
+    def test_default_is_expanded_and_matches_the_no_js_image(self):
+        first = self.screens[0]
+        self.assertEqual(first["src"], first["variants"]["expanded"]["src"])
+        self.assertEqual(self.m.get("defaultSidebar"), "expanded")
+
+    def test_script_keeps_the_toggle_state_and_is_keyboard_reachable(self):
+        js = (GALLERY / "clickwindow.js").read_text()
+        self.assertIn("@sidebar", js)
+        self.assertIn("aria-pressed", js)
+        self.assertIn("cw-sidebar", js)  # a real button beside the tab chips
 
     def test_no_shipped_caption_claims_real_project_data(self):
         """Captures are example data with cost figures hidden; a caption or alt

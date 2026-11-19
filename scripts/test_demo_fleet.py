@@ -1,0 +1,78 @@
+"""The fictional demo fleet seeds the state files the real status pipeline reads.
+
+Run: python3 -I -m pytest -q scripts/test_demo_fleet.py
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+import demo_fleet
+import demo_fleet_art
+
+ROOT = Path(__file__).resolve().parent
+
+
+class DemoFleetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        for key in [k for k in os.environ if k.startswith("GIT_")]:
+            del os.environ[key]
+        cls.base = Path(tempfile.mkdtemp(prefix="c7-fleet-test-", dir="/private/tmp"))
+        cls.support, cls.home = cls.base / "support", cls.base / "home"
+        cls.support.mkdir()
+        cls.home.mkdir()
+        cls.info = demo_fleet.seed(cls.base / "fleet", cls.support, cls.home)
+
+    @classmethod
+    def tearDownClass(cls):
+        pid = cls.support / "demo_fleet_sleeper.pid"
+        if pid.exists():
+            try:
+                os.kill(int(pid.read_text()), 15)
+            except OSError:
+                pass
+        for p in cls.base.rglob("*"):
+            try:
+                p.chmod(0o700)
+            except OSError:
+                pass
+        shutil.rmtree(cls.base, ignore_errors=True)
+
+    def test_ten_projects_in_three_groups_each_with_an_icon(self):
+        self.assertEqual(len(list((self.support / "projects").glob("*.toml"))), 10)
+        self.assertEqual(len(list((self.support / "groups").glob("*.toml"))), 3)
+        self.assertEqual(len(list((self.support / "icons").glob("*.png"))), 10)
+
+    def test_failing_check_is_the_real_result(self):
+        report = json.loads((self.support / "check_state.json").read_text())["reports"]["Lighthouse Metrics"]
+        self.assertEqual(report["exit_code"], 1)
+        self.assertFalse(all(r["ok"] for r in report["results"]))
+        self.assertTrue(any(r["ok"] for r in report["results"]))  # the check can pass too
+
+    def test_live_states_present(self):
+        agents = json.loads((self.support / "agents.json").read_text())
+        phases = sorted(r["phase"] for r in agents["runs"])
+        self.assertEqual(phases.count("executing"), 4)
+        self.assertEqual(phases.count("queued"), 1)
+        self.assertTrue((self.support / "approvals" / "appr-h1.json").exists())
+
+    def test_nothing_real_in_any_fixture(self):
+        banned = (os.path.expanduser("~"), "scarcrux", "@gmail", "@berkeley", "Scarpelli")
+        for path in list(self.support.rglob("*.json")) + list(self.support.rglob("*.toml")):
+            text = path.read_text(errors="ignore")
+            for word in banned:
+                self.assertNotIn(word.lower(), text.lower(), f"{word} in {path.name}")
+
+    def test_art_is_deterministic(self):
+        a = demo_fleet_art.render("indigo", "ring")
+        self.assertEqual(a, demo_fleet_art.render("indigo", "ring"))
+        self.assertNotEqual(a, demo_fleet_art.render("indigo", "diamond"))
+        for name in demo_fleet_art.ICONS:
+            self.assertTrue((ROOT / "fixtures/demo_fleet" / (name.replace(" ", "-").lower() + ".png")).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
