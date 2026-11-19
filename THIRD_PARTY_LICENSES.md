@@ -27,6 +27,7 @@ prior checks and their limits.
 | `golang.org/x/sync` | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
 | `golang.org/x/term` | BSD-3-Clause |
+| `golang.org/x/text` (imported directly by `internal/i18n` and `internal/ownerproof`) | BSD-3-Clause |
 
 ## Go (CLI) transitive dependencies
 
@@ -39,12 +40,11 @@ closure, not merely `go.sum`-pinned). All MIT unless noted:
 `github.com/rivo/uniseg`, `github.com/xo/terminfo`, `github.com/golang-jwt/jwt/v5`
 (pulled in by webpush-go's VAPID signing) — **MIT**.
 
-Four more are pulled in **only on a Windows build** (bubbletea's Windows
+Three more are pulled in **only on a Windows build** (bubbletea's Windows
 input handling and cobra's `mousetrap`; absent from a darwin/linux binary,
 confirmed via `GOOS=windows go list -deps`): `github.com/erikgeiser/coninput`
 (MIT), `github.com/mattn/go-localereader` (MIT),
-`github.com/inconshreveable/mousetrap` (**Apache-2.0**),
-`golang.org/x/text` (BSD-3-Clause).
+`github.com/inconshreveable/mousetrap` (**Apache-2.0**).
 
 ## Apache-2.0 attribution (Go)
 
@@ -114,6 +114,49 @@ packaged app.
 that license their copyright notices are retained in their respective
 package source (`Package.resolved`-pinned); Commandem adds no NOTICE file of
 its own because it includes no Apache-2.0 source directly.
+
+## Web client (bundled in `web/dist/app.js`)
+
+`web/dist/app.js` is built by esbuild from `web/src` and bundles `react` and
+`react-dom` 19.3.1 (**MIT**, Copyright (c) Meta Platforms, Inc. and
+affiliates). The versions are pinned in `web/package-lock.json`. The type
+packages (`@types/react`, `@types/react-dom`) are build-time only and are not
+bundled.
+
+## Android app (`android/`)
+
+Gradle dependencies are pinned in `android/gradle/libs.versions.toml`. The
+AndroidX libraries (core-ktx, lifecycle-runtime-ktx, activity-compose, the
+Compose BOM and UI, material3 and its window-size-class and adaptive
+artifacts, navigation-compose, window) are **Apache-2.0**, as are
+`kotlinx-coroutines-core` and `kotlinx-serialization-json` (JetBrains) and the
+Kotlin compiler plugins. Test-only: `junit` (**EPL-1.0**), AndroidX test
+junit and espresso-core (**Apache-2.0**). `android/gradle/wrapper/gradle-wrapper.jar`
+is the Gradle wrapper (**Apache-2.0**, Gradle Inc.), used to download and run
+Gradle 8.9; it is a build tool and is not part of the shipped app.
+
+## Windows client (`windows/`)
+
+The WinUI client uses `Microsoft.WindowsAppSDK` 1.6.250602001 (Microsoft Windows App SDK;
+see the license terms shipped in the NuGet package, the Microsoft Software
+License Terms for the Windows App SDK) and the packages it pulls in. The
+version is set in the `windows/` project files. These terms are Microsoft's
+own and are not a permissive open-source license; review them before
+redistributing a Windows build.
+
+## Raycast extension (`extensions/raycast/`)
+
+`@raycast/api` (**MIT**) is the extension's runtime dependency. Its
+development-only tooling (`@raycast/eslint-config`, `typescript`,
+`@types/node`) is not distributed with the extension.
+
+## Fixtures from third-party tools
+
+`internal/agents/testdata/muse/schema/msp.schema.json` is the Muse Session
+Protocol schema exported by the Muse Code CLI (`muse schema
+generate-json-schema`, version 1.4.15) and added in commit `7708897cf`. Its
+license terms are not recorded in the repository; treat it as unverified
+third-party material until the vendor's terms are confirmed.
 
 ## Anthropic / external CLIs
 
