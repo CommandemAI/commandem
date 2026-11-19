@@ -29057,6 +29057,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4637214e"
+  title = "Diff line comments and Last turn scope"
+  status = "next"
+  note = "Trigger: competitor report improvement 1 (comments sent to the agent; Superset 9894, comments vanish after edits). Change: line comments anchored to file+line+neighbors, outdated never moved, one Send message; Last turn diff scope; CLI parity review comment|comments|send."
+  issue = 0
+
+[[mission]]
   id = "m-094cbb9d"
   title = "Allow and Deny from notifications; needs-you clears on decision"
   status = "next"

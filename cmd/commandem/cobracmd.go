@@ -2124,8 +2124,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reset", false, "Abort a bisect in progress.")
 			}, cmdBisect)),
 		withProjectCompletion(leafCobra("review [flags] [<pattern>]",
-			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
+			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.",
 			func(fs *pflag.FlagSet) {
+				fs.String("since", "", "With turn-base: the chat turn's start time (RFC 3339).")
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
 				fs.String("model", "", "LLM provider (claude|gemini|openai|local|apple|auto).")
