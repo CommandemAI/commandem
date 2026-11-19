@@ -29083,4 +29083,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Landed 829fe9247. Every MCP preset pinned (TestMCPCatalogCommandsArePinned seen red), the broken fetch preset moved to uvx mcp-server-fetch, commandem:// install links open review only (InstallLinkTests seen red), Will install pane replaces one-sentence confirms. Not done: live click-through of an install link in the running app."
   issue = 0
+
+[[mission]]
+  id = "m-44f64b45"
+  title = "Operations record actual spend per lane"
+  status = "next"
+  note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
+  issue = 0
 # <<< commandem roadmap <<<
