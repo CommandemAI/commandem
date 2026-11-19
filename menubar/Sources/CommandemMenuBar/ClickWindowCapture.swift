@@ -11,7 +11,7 @@ enum ClickWindowCapture {
     /// Content size in points; the capture reports the pixel size it actually got.
     /// Points scrolled down on the Overview so the activity chart is in frame.
     static var overviewScroll: CGFloat {
-        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 305)
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 256)
     }
     static let windowSize = CGSize(width: 1440, height: 900)
 
