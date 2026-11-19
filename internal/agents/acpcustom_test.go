@@ -50,7 +50,20 @@ func TestCustomACPFixture(t *testing.T) {
 		case "initialize":
 			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
-			response(msg.ID, map[string]any{"sessionId": "custom-owned"})
+			result := map[string]any{"sessionId": "custom-owned"}
+			if catalog := os.Getenv("COMMANDEM_CUSTOM_ACP_CATALOG"); catalog != "" {
+				cwd, err := os.Getwd()
+				var params struct{ Cwd string }
+				if err != nil || json.Unmarshal(msg.Params, &params) != nil {
+					os.Exit(10)
+				}
+				real, err := filepath.EvalSymlinks(params.Cwd)
+				if err != nil || real != cwd || !strings.HasPrefix(filepath.Base(cwd), "commandem-acp-models-") {
+					os.Exit(11)
+				}
+				result["models"] = json.RawMessage(catalog)
+			}
+			response(msg.ID, result)
 		case "session/load":
 			if os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == "1" {
 				os.Exit(7)
