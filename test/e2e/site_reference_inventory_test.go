@@ -53,8 +53,14 @@ import (
 // Batch 13: 570 -> 572. The two extra rows come from the merged lanes'
 // reference-cli.html and reference-context.html changes.
 // Journal read/refusal CLI: add journal and the previously missing slot row only.
-const siteReferenceReviewedRowCount = "574"
-const siteReferenceReviewedIdentitySHA256 = "a0eb0080c89b015031e21d71e827ac43d8b2e3848227674a247ca989b4bee1a2"
+// 2026-11-19 (Mission 1150) 574 -> 606, every change reviewed against source: CLI
+// +instructions, +squadron; Bridge and Review workspaces (+2); palette Log, Run
+// signals, Runner settings replace three renamed entries and three removed ones
+// (-3 net); LimitRuleEditor and new Settings controls and defaults; three new
+// conversation styles; six Project news button rows that coverage already
+// declared but the index lacked.
+const siteReferenceReviewedRowCount = "606"
+const siteReferenceReviewedIdentitySHA256 = "af6143f4abe851678878dc4013b648f6852f44700410a14dd5d65007810b2e1b"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
