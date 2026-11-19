@@ -151,10 +151,17 @@ func resolveRegistryURL(cmd *cobra.Command) (string, error) {
 	}
 	u = strings.TrimRight(strings.TrimSpace(u), "/")
 	if u == "" {
-		return "", errors.New("no registry set (pass --registry URL or set COMMANDEM_RECIPE_REGISTRY)")
+		// A fresh install had no registry at all and every search failed with
+		// "no registry set"; the official marketplace is the default, and
+		// --registry or COMMANDEM_RECIPE_REGISTRY still override it.
+		u = defaultRegistryURL
 	}
 	return u, nil
 }
+
+// defaultRegistryURL is the official Commandem marketplace (registry.commandem.app,
+// moved off Azure in July 2026).
+const defaultRegistryURL = "https://registry.commandem.app"
 
 // registryRequest does one JSON request to the registry; decodes into out (may
 // be nil). A non-2xx returns the server's error message.
