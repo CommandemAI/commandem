@@ -9283,6 +9283,33 @@ enum Snapshot {
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
         renderBridgeSquadronSamples(into: dir)
+        // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
+        // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
+        // their preview seam, so the header, the one document and the pane
+        // chrome are what the window shows.
+        let hostModel = CommandemModel()
+        func hostedBridge(_ name: String, _ input: BridgeInput, height: CGFloat = 640) {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 760, height: height)) {
+                SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                    BridgePaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: input)
+                }
+            }
+        }
+        hostedBridge("85-bridge-hosted-busy", BridgeFixtures.busy)
+        hostedBridge("86-bridge-hosted-idle", BridgeFixtures.idle, height: 360)
+        trace("87-review-hosted")
+        shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.review)
+            }
+        }
+        trace("88-review-hosted-empty")
+        shot("88-review-hosted-empty", into: dir, size: CGSize(width: 760, height: 260)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review-empty") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.reviewEmpty)
+            }
+        }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {
