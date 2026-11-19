@@ -6,6 +6,7 @@ extension YourDayHook {
     /// stay trivial. Add the lane's registration call here, for example
     /// `YourDayMenus.register()` (F1).
     static func registerLanes() {
+        YourDayChatHook.register()
     }
 }
 #endif
