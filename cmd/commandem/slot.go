@@ -87,6 +87,12 @@ func slotRun(label string, argv []string) int {
 	child := exec.Command(argv[0], argv[1:]...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	child.Env = os.Environ()
+	// Inside a workbench slot that has a port block, export it.
+	if cwd, err := os.Getwd(); err == nil {
+		if e, ok := workbenchEnvStore().LookupDir(cwd); ok {
+			child.Env = append(child.Env, e.Environ()...)
+		}
+	}
 
 	if os.Getenv(slotHeldEnv) == "" {
 		n, _ := resolveBuildSlots()

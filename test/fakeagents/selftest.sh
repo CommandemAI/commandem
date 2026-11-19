@@ -20,6 +20,13 @@ case "${stuck}" in *'"type": "result"'*) fail "never-result control emitted a re
 
 "${here}/codex" exec --json -- "yo" | grep -q '"turn.completed"' || fail "codex"
 "${here}/gemini" -o stream-json -p "yo" | grep -q '"type": "result"' || fail "gemini"
+gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' 2>/dev/null | head -1)"
+test -n "${gem}" || fail "gemini wrote no session file"
+test "$(tail -n 1 "${gem}" | grep -c '"type": "gemini"')" = 1 || fail "gemini session does not end on the model answer"
+stuckhome="$(mktemp -d "${tmp}/stuck.XXXXXX")"
+HOME="${stuckhome}" "${here}/gemini" -o stream-json -p "fake:never-result yo" >/dev/null
+gem="$(find "${stuckhome}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
+test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
 "${here}/grok" models | grep -q 'Available models' || fail "grok models"
 grokhome="${tmp}/grokhome"; mkdir -p "${grokhome}"
@@ -36,4 +43,32 @@ case "${gout}" in *'"inputTokens": 22'*) ;; *) fail "grok did not report per-res
 relaunch="$(printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"session/load\",\"params\":{\"sessionId\":\"${sid}\"}}" | GROK_HOME="${grokhome}" "${here}/grok" agent --no-leader stdio)"
 case "${relaunch}" in *'"timestamp"'*'first'*) ;; *) fail "grok session/load did not replay timestamped history" ;; esac
 grep -q '"event": "turn"' "${FAKE_AGENT_LOG}" || fail "no turn recorded in the fake log"
+# Muse, goose, generic ACP and the local OpenAI-compatible server.
+for n in muse goose acp local; do
+  python3 "${here}/selftest_protocols.py" "${here}" "${n}" >/dev/null || fail "${n} protocol check"
+done
+
+# Mutations: each check must fail when its fake's key behavior is broken (a
+# check that cannot fail proves nothing). Run against a scratch copy.
+mut() { # <fake-name> <file> <sed-expression>
+  local copy="${tmp}/mut-$1"
+  rm -rf "${copy}"; cp -R "${here}" "${copy}"
+  sed -i.bak "$3" "${copy}/$2"
+  cmp -s "${copy}/$2" "${here}/$2" && fail "mutation for $1 changed nothing"
+  if python3 "${here}/selftest_protocols.py" "${copy}" "$1" >/dev/null 2>&1; then
+    fail "$1 selftest still passed with its key behavior broken ($2)"
+  fi
+}
+mut muse muse 's/if p.get("excludeItems") is not True:/if False:/'
+mut goose goose 's/print("1.51.0")/print("goose version v3.28.0")/'
+mut acp fakeagent_common.py 's/for r in transcript_read(tpath(sid)):/for r in []:/'
+mut local localserver 's/users\[:-1\]/[]/'
+# Transcripts the history flows (F5) and stuck-turn recovery read.
+grep -q '"task_complete"' "${tmp}"/.codex/sessions/*/*/*/rollout-*.jsonl || fail "codex rollout has no task_complete"
+grep -q '"gemini"' "${tmp}"/.gemini/tmp/*/chats/session-*.jsonl || fail "gemini chat file not written"
+grep -q '"end_turn"' "${tmp}"/.claude/projects/*/*.jsonl || fail "claude transcript has no end_turn"
+# Controls: the silent variants record no ended turn (nothing may recover them).
+silent="${tmp}/silent"; mkdir -p "${silent}"
+HOME="${silent}" "${here}/codex" exec --json -- "fake:never-result x" >/dev/null
+if grep -q '"task_complete"' "${silent}"/.codex/sessions/*/*/*/rollout-*.jsonl; then fail "silent codex control recorded an ended turn"; fi
 echo "fakeagents selftest: PASS"
