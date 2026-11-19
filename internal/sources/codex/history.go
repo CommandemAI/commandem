@@ -22,6 +22,7 @@ type History struct {
 }
 type HistoryMessage struct {
 	Role, Text   string
+	Timestamp    string // the record's own event time; empty when absent
 	Details      []HistoryDetail
 	EarlierSteps int // Logical content steps omitted from this message's bounded display.
 }
@@ -163,7 +164,7 @@ func readHistory(r io.Reader) (History, error) {
 		}
 		return text
 	}
-	appendRow := func(rows *[]HistoryMessage, role, text string, details []HistoryDetail, earlierSteps int) {
+	appendRow := func(rows *[]HistoryMessage, role, text, timestamp string, details []HistoryDetail, earlierSteps int) {
 		if (role != "user" && role != "assistant") ||
 			(strings.TrimSpace(text) == "" && len(details) == 0) {
 			return
@@ -173,7 +174,7 @@ func readHistory(r io.Reader) (History, error) {
 			text = string(runes[:historyTextRunes]) + "\n[Message truncated for display]"
 			h.Truncated = true
 		}
-		*rows = append(*rows, HistoryMessage{Role: role, Text: text, Details: details, EarlierSteps: earlierSteps})
+		*rows = append(*rows, HistoryMessage{Role: role, Text: text, Timestamp: timestamp, Details: details, EarlierSteps: earlierSteps})
 		if len(*rows) > historyRows {
 			copy(*rows, (*rows)[1:])
 			*rows = (*rows)[:historyRows]
@@ -184,8 +185,9 @@ func readHistory(r io.Reader) (History, error) {
 	sc.Buffer(make([]byte, 64*1024), historyBytes)
 	for sc.Scan() {
 		var line struct {
-			Type    string
-			Payload struct {
+			Type      string
+			Timestamp string
+			Payload   struct {
 				Type, Role, Message string
 				Model, Effort       string
 				ID                  string `json:"id"`
@@ -264,13 +266,13 @@ func readHistory(r io.Reader) (History, error) {
 				pendingContent, pendingEmpty, pendingEarlier, emptyIndex = 0, 0, 0, -1
 				toolIndex = map[string]int{}
 			}
-			appendRow(&responses, p.Role, strings.Join(parts, "\n"), details, earlierSteps)
+			appendRow(&responses, p.Role, strings.Join(parts, "\n"), line.Timestamp, details, earlierSteps)
 		} else if line.Type == "event_msg" {
 			if p.Type == "user_message" {
-				appendRow(&events, "user", p.Message, nil, 0)
+				appendRow(&events, "user", p.Message, line.Timestamp, nil, 0)
 			}
 			if p.Type == "agent_message" {
-				appendRow(&events, "assistant", p.Message, nil, 0)
+				appendRow(&events, "assistant", p.Message, line.Timestamp, nil, 0)
 			}
 		}
 	}

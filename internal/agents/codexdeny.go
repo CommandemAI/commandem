@@ -132,6 +132,8 @@ func splitCommandCandidates(command string, fine bool) []string {
 	type context struct{ quote, close byte }
 	var stack []context
 	var quote, close byte
+	var documents []literalHeredoc
+	unsupportedHeader, opaqueSyntax, comment := false, false, false
 	marked := []byte(command)
 	for i := 0; i < len(command); i++ {
 		c := command[i]
@@ -172,6 +174,41 @@ func splitCommandCandidates(command string, fine bool) []string {
 			quote = c
 			continue
 		}
+		if c == '#' && (i == 0 || strings.ContainsRune(" \t\n;|&()<>", rune(command[i-1]))) {
+			comment = true
+		}
+		if !comment && (strings.HasPrefix(command[i:], "((") || strings.HasPrefix(command[i:], "[[") ||
+			!fine && (c == '`' || strings.HasPrefix(command[i:], "$("))) {
+			opaqueSyntax = true
+		}
+		if !comment && strings.HasPrefix(command[i:], "<<") {
+			if strings.HasPrefix(command[i:], "<<<") {
+				i += 2 // Here-string, not a document.
+				continue
+			}
+			doc, ok := readLiteralHeredoc(command[i+2:])
+			if !ok || close != 0 {
+				unsupportedHeader = true
+			} else {
+				documents = append(documents, doc)
+			}
+			i++
+			continue
+		}
+		if c == '\n' {
+			if !unsupportedHeader && !opaqueSyntax && len(documents) != 0 {
+				if end := literalHeredocEnd(command, i+1, documents); end >= 0 {
+					// The raw candidate keeps its full action for exact policy
+					// matches. Suppress only the generated body candidates.
+					clear(marked[i:end])
+					i = end - 1
+				}
+			}
+			documents = documents[:0]
+			unsupportedHeader, comment = false, false
+			marked[i] = 0
+			continue
+		}
 		if fine && c == '(' {
 			stack = append(stack, context{quote, close})
 			close, marked[i] = ')', 0
@@ -180,7 +217,7 @@ func splitCommandCandidates(command string, fine bool) []string {
 		if c == '&' && !fine && (i+1 == len(command) || command[i+1] != '&') {
 			continue
 		}
-		if c == '&' || c == '|' || c == ';' || c == '\n' || fine && (c == ')' || c == '{' || c == '}') {
+		if c == '&' || c == '|' || c == ';' || fine && (c == ')' || c == '{' || c == '}') {
 			marked[i] = 0
 			if (c == '&' || c == '|') && i+1 < len(command) && command[i+1] == c {
 				i++
@@ -189,6 +226,72 @@ func splitCommandCandidates(command string, fine bool) []string {
 		}
 	}
 	return strings.Split(string(marked), "\x00")
+}
+
+type literalHeredoc struct {
+	delimiter string
+	quoted    bool
+	stripTabs bool
+}
+
+// readLiteralHeredoc supports simple words with optional whole-word quotes.
+// Leave unfamiliar shell word syntax to the existing candidate scanner.
+func readLiteralHeredoc(tail string) (literalHeredoc, bool) {
+	doc := literalHeredoc{stripTabs: strings.HasPrefix(tail, "-")}
+	if doc.stripTabs {
+		tail = tail[1:]
+	}
+	tail = strings.TrimLeft(tail, " \t")
+	if tail == "" {
+		return doc, false
+	}
+	var quote byte
+	if tail[0] == '\'' || tail[0] == '"' {
+		quote, tail = tail[0], tail[1:]
+		doc.quoted = true
+	}
+	n := 0
+	for n < len(tail) {
+		c := tail[n]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+			c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
+			break
+		}
+		n++
+	}
+	if n == 0 || doc.quoted && (n == len(tail) || tail[n] != quote) {
+		return doc, false
+	}
+	doc.delimiter = tail[:n]
+	if doc.quoted {
+		n++
+	}
+	return doc, n == len(tail) || strings.ContainsRune(" \t\n;|&()<>", rune(tail[n]))
+}
+
+// literalHeredocEnd returns the end of a complete group of literal bodies.
+// For unquoted documents, preserve the existing scanner whenever there may
+// be expansions. Command substitutions in those bodies can execute.
+func literalHeredocEnd(command string, start int, docs []literalHeredoc) int {
+	for _, doc := range docs {
+		for {
+			line, _, hasNewline := strings.Cut(command[start:], "\n")
+			start += len(line)
+			if hasNewline {
+				start++
+			}
+			if doc.stripTabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			if line == doc.delimiter {
+				break
+			}
+			if !hasNewline || !doc.quoted && (strings.ContainsAny(line, "$`") || strings.HasSuffix(line, "\\")) {
+				return -1
+			}
+		}
+	}
+	return start
 }
 
 // literalExecPrefixTail removes one supported literal execution prefix. It

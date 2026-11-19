@@ -10,11 +10,11 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
-// TestChatRefusesForeignResumeEndToEnd reproduces the 2026-10-13 Kinemeter
+// TestChatRefusesForeignResumeEndToEnd reproduces the 2026-10-13 ExampleApp
 // incident through the REAL Chat() pipeline (not just the unit-level
-// verifyResumeOwnership check): a chat for project "Kinemeter" is asked to
+// verifyResumeOwnership check): a chat for project "ExampleApp" is asked to
 // --resume a session id that only exists under a DIFFERENT project's
-// ("mids-capstone") claude session store. Before the ownership guard, that id
+// ("samplebot") claude session store. Before the ownership guard, that id
 // reached chatArgs verbatim and claude -- which resumes an id GLOBALLY,
 // regardless of the cwd it's launched in -- would have happily loaded the
 // foreign conversation. The guard must refuse it before the first spawn.
@@ -24,23 +24,23 @@ func TestChatRefusesForeignResumeEndToEnd(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
 
-	kinemeter := t.TempDir()
-	midsCapstone := t.TempDir()
+	exampleApp := t.TempDir()
+	sampleBot := t.TempDir()
 
 	const foreign = "414bd9db-35fd-41a6-98c5-227363523199" // the real incident's id, shape-only
 	const fresh = "55555555-5555-4555-8555-555555555555"
 
-	foreignDir := filepath.Join(home, ".claude", "projects", claude.EncodePath(midsCapstone))
+	foreignDir := filepath.Join(home, ".claude", "projects", claude.EncodePath(sampleBot))
 	if err := os.MkdirAll(foreignDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(foreignDir, foreign+".jsonl"),
-		[]byte(`{"type":"user","message":{"role":"user","content":"mids-capstone's own conversation"}}`+"\n"), 0o600); err != nil {
+		[]byte(`{"type":"user","message":{"role":"user","content":"samplebot's own conversation"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	kinemeterDir := filepath.Join(home, ".claude", "projects", claude.EncodePath(kinemeter))
-	if err := os.MkdirAll(kinemeterDir, 0o700); err != nil {
+	exampleAppDir := filepath.Join(home, ".claude", "projects", claude.EncodePath(exampleApp))
+	if err := os.MkdirAll(exampleAppDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -51,7 +51,7 @@ func TestChatRefusesForeignResumeEndToEnd(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "claude")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsPath + "'\n" +
 		"printf '%s\\n' '{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}' >> '" +
-		filepath.Join(kinemeterDir, fresh+".jsonl") + "'\n" +
+		filepath.Join(exampleAppDir, fresh+".jsonl") + "'\n" +
 		"cat >/dev/null\n" +
 		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"" + fresh + "\"}'\n" +
 		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"" + fresh + "\"}'\n"
@@ -61,7 +61,7 @@ func TestChatRefusesForeignResumeEndToEnd(t *testing.T) {
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	var out bytes.Buffer
-	err := Chat(t.Context(), ChatOpts{Project: "Kinemeter", WorkingDir: kinemeter, ResumeID: foreign},
+	err := Chat(t.Context(), ChatOpts{Project: "ExampleApp", WorkingDir: exampleApp, ResumeID: foreign},
 		strings.NewReader("{\"text\":\"hi\"}\n"), &out)
 	if err != nil {
 		t.Fatalf("chat: %v\n%s", err, out.String())
@@ -101,6 +101,6 @@ func TestChatRefusesForeignResumeEndToEnd(t *testing.T) {
 	// The foreign project's own transcript must be left completely alone --
 	// this guard refuses a READ-SIDE hazard, it must never touch data.
 	if _, err := os.Stat(filepath.Join(foreignDir, foreign+".jsonl")); err != nil {
-		t.Fatalf("mids-capstone's own transcript must be untouched: %v", err)
+		t.Fatalf("samplebot's own transcript must be untouched: %v", err)
 	}
 }
