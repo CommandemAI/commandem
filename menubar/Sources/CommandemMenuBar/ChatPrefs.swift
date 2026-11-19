@@ -746,6 +746,30 @@ enum ChatLiveSessionPrefs {
     }
 }
 
+/// Gemini's session ID is committed to `ChatLiveSessionPrefs` only at a successful result (a rejected turn
+/// must never become "the last session"). A hard kill mid-turn therefore left no ID to continue. Trigger:
+/// the cut-off Gemini restart flow logged `UNPLANNED-RESUME ... noSession`. This provisional record is written
+/// when the ID is first announced and is trusted only when Gemini's own session file for it exists on disk,
+/// which a rejected turn never writes. A committed ID always wins and clears it.
+enum GeminiPendingSessionPrefs {
+    private static func key(_ project: String, preferenceKey: String?) -> String {
+        "commandem.chatGeminiPendingSession." + ((preferenceKey?.isEmpty == false) ? preferenceKey! : project)
+    }
+    static func set(_ id: String, for project: String, preferenceKey: String?) {
+        TestPrefsOverride.defaults.set(id, forKey: key(project, preferenceKey: preferenceKey))
+    }
+    static func clear(for project: String, preferenceKey: String?) {
+        TestPrefsOverride.defaults.removeObject(forKey: key(project, preferenceKey: preferenceKey))
+    }
+    /// The pending ID, only when Gemini's saved session file for it exists.
+    static func resumable(for project: String, preferenceKey: String?,
+                          home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        guard let id = TestPrefsOverride.defaults.string(forKey: key(project, preferenceKey: preferenceKey)),
+              !id.isEmpty, StuckTurnLocator.geminiSession(sessionID: id, home: home) != nil else { return nil }
+        return id
+    }
+}
+
 // ChatPickPrefs persists which session a pane/provider slot is driving
 // (auto / fresh / resume <id>) in that slot's preference namespace. Without this,
 // closing the window or navigating to another project + back reset

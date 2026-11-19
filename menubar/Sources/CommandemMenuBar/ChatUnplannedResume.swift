@@ -175,8 +175,9 @@ enum UnplannedResumePolicy {
     /// main thread, then applies the same rules, countdown, Undo and disclosure as the planned relaunch.
     func beginUnplannedResume() {
         guard let agent = startedAccount?.agent, let key = unsentStorageKey else { return }
-        let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent,
-                                                           preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey)
+        let prefKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+        let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent, preferenceKey: prefKey)
+            ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: registryProject, preferenceKey: prefKey) : nil)
         let owner = generation
         let home = FileManager.default.homeDirectoryForCurrentUser
         Task { @MainActor [weak self] in
