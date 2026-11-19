@@ -80,7 +80,8 @@ func TestContributorGuideContract(t *testing.T) {
 			t.Fatalf("contributor smoke %v: exit %d: %s", args, code, stderr)
 		}
 	}
-	readme := read("README.md")
+	// The README links out; the limits themselves live in these two docs.
+	readme := read("README.md") + read("docs/known-limitations.md") + read("docs/overview-reference.md")
 	for _, required := range []string{"private AppRelaunch", "COMMANDEM_NO_SANDBOX=1", "Mission 589", "Touch ID", "Cross-compilation does **not**"} {
 		if !strings.Contains(readme, required) {
 			t.Errorf("missing platform/readiness limit: %s", required)
