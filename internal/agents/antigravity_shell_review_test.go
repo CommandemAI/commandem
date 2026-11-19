@@ -31,7 +31,7 @@ func TestAntigravityUnclassifiableShellRequiresOneCall(t *testing.T) {
 	}
 }
 func TestAntigravitySimpleShellHealthyControl(t *testing.T) {
-	for _, cmd := range []string{"printf '%s' 'ssh host true'", "git status --short", "env SAFE=1 printf ok"} {
+	for _, cmd := range []string{"printf '%s' 'ssh host true'", "git status --short", "env SAFE=1 printf ok", "~/go/bin/commandem workbench ls Commandem", `"$HOME/go/bin/commandem" workbench ls Commandem`} {
 		got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "")
 		if got.reply.Decision != "allow" || len(got.confirms) != 0 {
 			t.Errorf("healthy command %q: %s", cmd, got.reply.Decision)
