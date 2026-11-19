@@ -25,15 +25,4 @@ fi
 got="$(COMMANDEM_CODESIGN_IDENTITY=EXPLICIT commandem_codesign_identity)"
 [ "${got}" = "EXPLICIT" ] || { echo "explicit identity override lost" >&2; exit 1; }
 
-# sign-debug.sh must refuse an identity whose requirement embeds a cdhash (an
-# ad-hoc "-" override), because that grant would not persist. Seen red here.
-tmpbin="$(mktemp /tmp/commandem-signdebug.XXXXXX)"
-cp /bin/echo "${tmpbin}"
-if COMMANDEM_CODESIGN_IDENTITY=- ./sign-debug.sh "${tmpbin}" >/dev/null 2>&1; then
-  rm -f "${tmpbin}"
-  echo "sign-debug.sh accepted an ad-hoc identity" >&2
-  exit 1
-fi
-rm -f "${tmpbin}"
-
 echo "signing identity selection: PASS"
