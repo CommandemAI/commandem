@@ -181,6 +181,7 @@ Catalog and preflight Gate contracts, or create isolated Mission chat workspaces
 | `--json` | Emit machine-readable JSON (show preserves unknown additive fields). |
 | `--max-age` | Maximum age of a passed preflight before readiness becomes stale. |
 | `--no-write` | Deprecated: preflight defaults to no writes; overrides --apply. |
+| `--execution` | Also run each controlled check once against the real checkout (runs the real command) and report missing inputs. |
 
 ### `commandem gitguard [<pattern>]`
 
@@ -2253,6 +2254,7 @@ List installed plugins, or browse/install/publish community plugins via a regist
 | `--accept-capabilities` | With install/update: explicitly accept a capability EXPANSION. |
 | `--app-confirmed` | With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it. |
 | `--expect-sha` | With install: pin the reviewed sha256 (refuse a different build). |
+| `--featured` | With list/search: only the featured plugins. |
 | `--json` | Emit machine-readable JSON (list/search/show). |
 | `--path` | Print the plugins directory path and exit. |
 | `--registry` | Registry base URL (or COMMANDEM_RECIPE_REGISTRY). |
