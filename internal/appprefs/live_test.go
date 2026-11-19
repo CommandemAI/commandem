@@ -20,6 +20,7 @@ func TestLiveDefaultsRoundTrip(t *testing.T) {
 	if os.Getenv("COMMANDEM_LIVE_PREFS_TEST") != "1" {
 		t.Skip("set COMMANDEM_LIVE_PREFS_TEST=1 (writes the real defaults domain)")
 	}
+	t.Setenv("COMMANDEM_APPPREFS_ALLOW_REAL", "1")
 	const key = "commandem.homeHidden"
 	if _, exists := readDefault(key); exists {
 		t.Skip("key already in use; refusing to overwrite real state")

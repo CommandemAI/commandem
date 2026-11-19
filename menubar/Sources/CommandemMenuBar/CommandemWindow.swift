@@ -4081,6 +4081,8 @@ struct CommandemWindowView: View {
                         // pin, hide, home order, last selection. Without this the
                         // project comes back unpinned.
                         ProjectPrefs.rename(from: old, to: newName)
+                        // Saved Views and their defaults are name-keyed too.
+                        try? ProjectSavedViewsStore.shared.renameProject(from: old, to: newName)
                         if wasSelected { selection = newName }
                     }
                     renameTarget = nil

@@ -149,7 +149,10 @@ func baseEnv(home string) []string {
 		"GH_TELEMETRY=0",
 		// Fixtures live under the temp HOME; scratch registrations are otherwise
 		// (correctly) excluded from attention, which these cases are not about.
-		"COMMANDEM_TEMP_ATTENTION=1"}
+		"COMMANDEM_TEMP_ATTENTION=1",
+		// CFPreferences ignores HOME: point the menubar-defaults migration at a
+		// throwaway domain, and mark the run so the real domain is refused.
+		"COMMANDEM_APPPREFS_DOMAIN=com.scarcrux.commandem.e2e-throwaway", "COMMANDEM_E2E=1"}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
@@ -1817,6 +1820,38 @@ func TestWorkspaceScoping(t *testing.T) {
 	out, _, code = c.run("exec", "--all", "echo ok", "--yes", "--all-workspaces")
 	if code != 0 || !strings.Contains(out, "alpha") || !strings.Contains(out, "beta") {
 		t.Errorf("exec --all --all-workspaces should target both:\n%s", out)
+	}
+}
+
+// A renamed project must stay in its workspace and group (owner report
+// 2026-11-19: it vanished from the active workspace after a rename).
+func TestRenameKeepsWorkspaceAndGroupMembership(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+	if _, _, code := c.run("workspace", "new", "demo", "alpha"); code != 0 {
+		t.Fatalf("workspace new exit %d", code)
+	}
+	if _, _, code := c.run("workspace", "use", "demo"); code != 0 {
+		t.Fatalf("workspace use exit %d", code)
+	}
+	_ = os.MkdirAll(supportPath(c.home, "groups"), 0o755)
+	writeF(t, supportPath(c.home, "groups", "grp.toml"), "name = \"grp\"\nmembers = [\"alpha\"]\n")
+	if out, errOut, code := c.run("rename", "alpha", "alpha2"); code != 0 {
+		t.Fatalf("rename exit %d: %s %s", code, out, errOut)
+	}
+	out, _, _ := c.run("status")
+	if !strings.Contains(out, "alpha2") || strings.Contains(out, "beta") {
+		t.Errorf("active workspace must still show the renamed project:\n%s", out)
+	}
+	ws, _ := os.ReadFile(supportPath(c.home, "workspaces.json"))
+	if !strings.Contains(string(ws), "alpha2") || strings.Contains(string(ws), "\"alpha\"") {
+		t.Errorf("workspaces.json not migrated: %s", ws)
+	}
+	g, _ := os.ReadFile(supportPath(c.home, "groups", "grp.toml"))
+	if !strings.Contains(string(g), "alpha2") {
+		t.Errorf("group not migrated: %s", g)
 	}
 }
 

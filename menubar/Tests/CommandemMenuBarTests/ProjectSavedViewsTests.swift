@@ -30,6 +30,18 @@ final class ProjectSavedViewsTests: XCTestCase {
         XCTAssertEqual(loaded.defaultView(for: "Demo")?.secondary?.chat?.account, "default")
         XCTAssertEqual(loaded.defaultView(for: "Demo")?.primary.chat?.account, "work")
     }
+    func testRenameProjectCarriesViewsBothPanesAndDefault() throws {
+        let preferences = preferences()
+        let store = ProjectSavedViewsStore(preferences: preferences)
+        let saved = view()
+        try store.save(saved); try store.setDefault(saved, for: "Demo")
+        XCTAssertTrue(try store.renameProject(from: "Demo", to: "Renamed"))
+        let loaded = ProjectSavedViewsStore(preferences: preferences)
+        XCTAssertEqual(loaded.views(for: "Demo"), [])
+        XCTAssertEqual(loaded.views(for: "Renamed").count, 1)
+        XCTAssertEqual(loaded.defaultView(for: "Renamed")?.secondary?.project, "Renamed")
+        XCTAssertFalse(try loaded.renameProject(from: "Demo", to: "Again"))
+    }
     func testResaveKeepsDefaultIdentityAndUpdatesConfiguration() throws {
         let store = ProjectSavedViewsStore(preferences: preferences())
         let original = view()

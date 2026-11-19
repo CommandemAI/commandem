@@ -12,6 +12,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/quick"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
 // cmdRename renames a registered project: `commandem rename <pattern> <new-name>`.
@@ -107,6 +108,15 @@ func cmdRename(args []string) int {
 	}
 
 	fmt.Printf("Renamed %q to %q.\n", oldName, newName)
+
+	// Workspace membership is keyed by project name: without this the renamed
+	// project drops out of the active workspace and every surface (2026-11-19).
+	if ws, werr := workspace.RenameProject(oldName, newName); werr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: renamed, but workspace membership was not migrated: %v\n"+
+			"  fix: commandem workspace add <workspace> %q\n", werr, newName)
+	} else if len(ws) > 0 {
+		fmt.Printf("Migrated workspace membership: %s\n", strings.Join(ws, ", "))
+	}
 
 	// Sync the IN-REPO manifest's name to match. Without this the manifest keeps
 	// the OLD name, so a later `commandem add <folder>` (the app's Repoint, or a
