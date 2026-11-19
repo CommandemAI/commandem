@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+import re
 import unittest
 from xml.etree import ElementTree as ET
 import site_content as content
@@ -182,11 +183,45 @@ class FooterSocialLinkTests(unittest.TestCase):
                 continue
             checked += 1
             footer = text[text.index("<footer"):text.index("</footer>")]
+            self.assertIn('<p class="footer-community">Community: ', footer, page.name)
+            main_row, community = footer.split('<p class="footer-community">')
             for url in SOCIAL_LINKS:
-                self.assertIn('href="%s"' % url, footer, "%s footer lacks %s" % (page.name, url))
+                self.assertIn('href="%s"' % url, community, "%s community line lacks %s" % (page.name, url))
+                self.assertNotIn(url, main_row, "%s main footer row still carries %s" % (page.name, url))
+            labels = re.findall(r">([A-Za-z]+)</a>", community)
+            self.assertEqual(labels, ["Discord", "GitHub", "X", "Bluesky", "LinkedIn"], page.name)
             self.assertNotIn("<script", footer, page.name)
             self.assertNotIn("<iframe", footer, page.name)
         self.assertGreater(checked, 30)
+
+
+class ScreenshotViewerHookTests(unittest.TestCase):
+    ANCHOR = re.compile(r'<a\b[^>]*\bhref="(?:\./|/)?shots/[^"]*"[^>]*>')
+
+    def test_every_screenshot_link_carries_the_viewer_hook_and_page_loads_the_script(self):
+        gallery = Path(__file__).resolve().parent.parent / "gallery"
+        total = 0
+        for page in sorted(gallery.glob("*.html")):
+            text = page.read_text()
+            anchors = self.ANCHOR.findall(text)
+            if not anchors:
+                continue
+            for anchor in anchors:
+                total += 1
+                self.assertIn("data-shot-viewer", anchor, "%s: %s" % (page.name, anchor))
+            self.assertIn('src="./site.js"', text, "%s has screenshot links but no site.js" % page.name)
+        self.assertGreater(total, 10)
+
+    def test_built_dist_ships_the_viewer_on_those_pages(self):
+        dist = Path(__file__).resolve().parent.parent / "dist"
+        if not (dist / "site.js").exists():
+            self.skipTest("dist not built")
+        self.assertIn("createViewer", (dist / "site.js").read_text())
+        for page in dist.glob("*.html"):
+            text = page.read_text()
+            if self.ANCHOR.search(text):
+                self.assertIn("data-shot-viewer", text, page.name)
+                self.assertRegex(text, r'src="\./site\.js[^"]*"', page.name)
 
 
 if __name__ == "__main__":
