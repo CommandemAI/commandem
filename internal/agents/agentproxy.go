@@ -36,6 +36,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/reseed"
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sources/antigravity"
 	"github.com/CommandemAI/commandem/internal/sources/codex"
 	"github.com/CommandemAI/commandem/internal/sources/gemini"
 	"github.com/CommandemAI/commandem/internal/stashguard"
@@ -369,6 +370,16 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+		if history, err := antigravity.ReadHistoryAt(opts.AgentHome, resumeID); err == nil {
+			for _, m := range history.Messages {
+				event, visible := historicalDisplayEvent(ChatEvent{
+					Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
+				})
+				if visible {
+					emit(event)
+				}
+			}
+		}
 	}
 	if agent.Name() == "codex" && resumeID != "" {
 		// This identifies the requested thread; the first vendor turn verifies
