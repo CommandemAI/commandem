@@ -22,6 +22,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/runhistory"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -252,6 +253,19 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 		if !valid {
 			in.Receipts = nil
 			in.ReceiptSource = Source{Status: "invalid", Reason: "Receipt source exceeds record bounds or contains invalid JSON; no partial receipt projection returned."}
+		}
+	}
+	// Archived segments (written when history rolls over) are read-only,
+	// bounded and corrupt-tolerant; a bad one is skipped with a note.
+	if live := paths.Receipts; live != "" && in.ReceiptSource.Status != "invalid" {
+		older, rep := runhistory.Read[agents.Receipt](runhistory.ReceiptPaths(live)[1:], runhistory.Bounds{MaxRecords: 4096})
+		merged := make([]agents.Receipt, 0, len(older)+len(in.Receipts))
+		for i := len(older) - 1; i >= 0; i-- {
+			merged = append(merged, older[i])
+		}
+		in.Receipts = append(merged, in.Receipts...)
+		if n := rep.Note(); n != "" {
+			in.ReceiptSource.Reason = strings.TrimSpace(in.ReceiptSource.Reason + " Archive note: " + n + ".")
 		}
 	}
 	// Reuse the canonical read-only manifest decoder and task state vocabulary.

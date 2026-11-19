@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/runhistory"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -174,7 +175,7 @@ func gatherProject(ctx context.Context, config registry.ProjectConfig, limit int
 		}
 		return nil
 	}
-	if err := budget.file("receipts.jsonl", func(raw []byte) error {
+	visitReceipt := func(raw []byte) error {
 		var r agents.Receipt
 		if err := decode(raw, &r); err != nil {
 			return err
@@ -189,8 +190,22 @@ func gatherProject(ctx context.Context, config registry.ProjectConfig, limit int
 				Title: strings.TrimSpace(r.Kind + " " + r.Reason), Detail: truncate(r.Task, 100), OK: &ok})
 		}
 		return nil
-	}); err != nil {
+	}
+	if err := budget.file("receipts.jsonl", visitReceipt); err != nil {
 		return nil, err
+	}
+	// Archived receipt segments are read-only history; an unreadable or
+	// corrupt one is skipped (read as empty), never fatal and never rewritten.
+	// It reads through runhistory's own byte and record bounds, not the
+	// fail-closed live-store budget, so it cannot starve the other stores.
+	archived, _ := runhistory.Read[agents.Receipt](runhistory.ReceiptPaths(support.Path("receipts.jsonl"))[1:], runhistory.Bounds{MaxRecords: 2000})
+	for _, r := range archived {
+		if r.Project == config.Name && !r.FinishedAt.IsZero() {
+			ok := agents.ReceiptCompleted(r.Reason)
+			add(Event{ID: "run:" + r.Project + ":" + r.FinishedAt.UTC().Format(time.RFC3339Nano),
+				Kind: KindRun, Project: r.Project, TS: r.FinishedAt,
+				Title: strings.TrimSpace(r.Kind + " " + r.Reason), Detail: truncate(r.Task, 100), OK: &ok})
+		}
 	}
 	if err := budget.file("history.jsonl", func(raw []byte) error {
 		var h checks.HistoryEntry
