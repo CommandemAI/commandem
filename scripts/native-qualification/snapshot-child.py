@@ -97,7 +97,7 @@ def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.kill
 
 
 def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0):
-    if not command or not 0.05 <= seconds <= 600 or not 0.01 <= grace <= 5:
+    if not command or not 0.05 <= seconds <= 1800 or not 0.01 <= grace <= 5:
         raise ValueError("bounded child command and timeout required")
     interrupted = []
     previous_handlers = {}

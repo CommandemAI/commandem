@@ -110,6 +110,14 @@ enum StuckTurnLocator {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    /// Antigravity (agy) keeps `<home>/.gemini/antigravity-cli/brain/<session>/.system_generated/logs/transcript.jsonl`.
+    /// Read-only; nil unless the id is a plain identifier and the file exists.
+    static func antigravityTranscript(sessionID: String, home: URL) -> URL? {
+        guard sessionID.range(of: #"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$"#, options: .regularExpression) != nil else { return nil }
+        let url = home.appendingPathComponent(".gemini/antigravity-cli/brain/\(sessionID)/.system_generated/logs/transcript.jsonl")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     /// Codex keeps `<home>/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<session>.jsonl`.
     static func codexRollout(sessionID: String, home: URL) -> URL? {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { return nil }
