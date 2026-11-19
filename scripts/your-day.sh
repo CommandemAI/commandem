@@ -65,7 +65,7 @@ env_overrides=""
 if [ -n "${control}" ]; then
   conf="${here}/your-day-controls/${control}.conf"
   [ -f "${conf}" ] || { echo "your-day: no control named ${control} (${conf})" >&2; exit 2; }
-  FLOW_FILTER=""; REVERT_COMMIT=""; REVERT_PATHS=""; ENV_OVERRIDES=""; DESCRIPTION=""
+  FLOW_FILTER=""; REVERT_COMMIT=""; REVERT_PATHS=""; ENV_OVERRIDES=""; DESCRIPTION=""; SED_FILE=""; SED_EXPR=""
   # shellcheck disable=SC1090
   source "${conf}"
   [ -n "${FLOW_FILTER}" ] && filter="${FLOW_FILTER}"
@@ -79,6 +79,17 @@ if [ -n "${control}" ]; then
     git diff --quiet -- ${REVERT_PATHS} || { echo "your-day: ${REVERT_PATHS} has uncommitted edits; commit first so the control can restore them" >&2; exit 2; }
     git diff "${REVERT_COMMIT}^" "${REVERT_COMMIT}" -- ${REVERT_PATHS} | git apply -R
     restore_paths="${REVERT_PATHS}"
+    build=1
+  fi
+  if [ -n "${SED_FILE}" ]; then
+    # A one-line sabotage of the build (restored by the trap), same guards as a revert.
+    case "$(cd "${repo}" && pwd -P)" in
+      /Users/*/Code/Commandem) echo "your-day: refusing an in-place --control patch in the primary checkout" >&2; exit 2 ;;
+    esac
+    git diff --quiet && git diff --cached --quiet || { echo "your-day: refusing an in-place --control patch with a dirty tree" >&2; exit 2; }
+    restore_paths="${restore_paths} ${SED_FILE}"
+    sed -i.ydbak -E "${SED_EXPR}" "${SED_FILE}"; rm -f "${SED_FILE}.ydbak"
+    git diff --quiet -- "${SED_FILE}" && { echo "your-day: control patch changed nothing in ${SED_FILE}" >&2; exit 2; }
     build=1
   fi
   echo "your-day: CONTROL ${control}: ${DESCRIPTION}"
@@ -113,36 +124,5 @@ tail -5 "${rundir}/swift-test.log"
 
 # --- report ----------------------------------------------------------------------
 build_id="$(git rev-parse --short HEAD)$(git diff --quiet && echo '' || echo '+dirty')"
-python3 - "${parts}" "${report}" "${build_id}" "${signed}" "${control}" "${test_status}" "${rundir}" <<'PY'
-import glob, json, os, sys
-parts, report, build, signed, control, status, rundir = sys.argv[1:8]
-flows, meta = [], {}
-for path in sorted(glob.glob(os.path.join(parts, "*.json"))):
-    data = json.load(open(path))
-    if os.path.basename(path) == "_meta.json":
-        meta = data
-    else:
-        flows.append(data)
-doc = {"flows": flows, "build": build, "signed_identity": signed,
-       "screen_recording": meta.get("screen_recording", "unknown"),
-       "control": control or None, "swift_test_exit": int(status), "run_dir": rundir}
-json.dump(doc, open(report, "w"), indent=2, sort_keys=True)
-print("your-day: report", report)
-for f in flows:
-    print("  %-28s %s%s" % (f["name"], "PASS" if f["pass"] else "FAIL", ("  " + f["failure"][:160]) if f["failure"] else ""))
-if not flows:
-    print("  no flows recorded (build or launch failed); see %s/swift-test.log" % rundir)
-PY
-
-python3 - "${report}" "${control}" <<'PY'
-import json, sys
-doc = json.load(open(sys.argv[1])); control = sys.argv[2]
-flows = doc["flows"]
-all_pass = bool(flows) and all(f["pass"] for f in flows)
-if control:
-    # A red control must be SEEN failing: at least one flow recorded and failed.
-    ok = bool(flows) and any(not f["pass"] for f in flows)
-    print("your-day: control %s: %s" % (control, "SEEN FAILING (good)" if ok else "DID NOT FAIL (the flow cannot catch this)"))
-    sys.exit(0 if ok else 1)
-sys.exit(0 if all_pass and doc["swift_test_exit"] == 0 else 1)
-PY
+python3 "${here}/your-day-report.py" report "${parts}" "${report}" "${build_id}" "${signed}" "${control}" "${test_status}" "${rundir}"
+python3 "${here}/your-day-report.py" verdict "${report}" "${control}"

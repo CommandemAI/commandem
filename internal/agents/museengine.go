@@ -9,7 +9,7 @@ package agents
 // the handshake observed against the offline `echo` provider; nothing here was
 // verified against a signed-in model session (see the design note's
 // "Unverified" table). This is a per-turn engine like the ACP one: one
-// `muse serve` child per user turn, a durable Muse session resumed by id.
+// `muse serve` child owned by the chat, with durable resume by id.
 
 import (
 	"bufio"
@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/musebin"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -50,6 +51,10 @@ var museModelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$`
 // guardrails are not designed and tested. It follows the Grok admission
 // pattern: refuse rather than degrade silently.
 func museAdmission(opts ChatOpts, resume string) error {
+	return museAdmissionFor(opts, resume, false)
+}
+
+func museAdmissionFor(opts ChatOpts, resume string, displayOnly bool) error {
 	info, dirErr := os.Stat(opts.WorkingDir)
 	if !filepath.IsAbs(opts.WorkingDir) || dirErr != nil || !info.IsDir() {
 		return fmt.Errorf("Meta Muse requires an explicit existing absolute working directory")
@@ -86,7 +91,7 @@ func museAdmission(opts ChatOpts, resume string) error {
 	if opts.codexSteers != nil {
 		return fmt.Errorf("Meta Muse active steering is not qualified")
 	}
-	if museMode(opts) == "default" && (!opts.InteractiveApproval || opts.approvalDecisions == nil) {
+	if museMode(opts) == "default" && (!opts.InteractiveApproval || !displayOnly && opts.approvalDecisions == nil) {
 		return fmt.Errorf("Meta Muse default mode requires a watching approval client; use --approve or --mode plan")
 	}
 	return nil
@@ -198,6 +203,7 @@ type museItem struct {
 	Kind          string `json:"kind"`
 	Status        string `json:"status"`
 	Text          string `json:"text"`
+	RecordedAt    string `json:"recordedAt"`
 	Tool          string `json:"tool"`
 	Args          string `json:"args"`
 	CallID        string `json:"callId"`
@@ -352,43 +358,59 @@ func (e *museTurnFailure) Error() string {
 	return "Meta Muse " + e.stage + " failed; raw provider diagnostics suppressed"
 }
 
-func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
-	sid = resume
-	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
-		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+type musePeerOwner struct {
+	ctx  context.Context
+	peer *musePeer
+}
+
+func (o *musePeerOwner) close() {
+	if o.peer != nil {
+		o.peer.close()
+		o.peer = nil
 	}
-	if err := museAdmission(opts, resume); err != nil {
-		return sid, err
-	}
-	mode := museMode(opts)
+}
+
+type musePeer struct {
+	enc      *json.Encoder
+	stdin    io.WriteCloser
+	incoming <-chan museRPC
+	readErr  <-chan error
+	close    func()
+	nextID   int
+	sid      string
+}
+
+func (p *musePeer) send(method string, params any) (string, error) {
+	p.nextID++
+	id := fmt.Sprintf("commandem-%d", p.nextID)
+	return id, p.enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+}
+
+func openMusePeer(ctx context.Context, opts ChatOpts) (*musePeer, error) {
 	cmd, err := museCommand(ctx, opts)
 	if err != nil {
-		return sid, err
+		return nil, err
 	}
 	reapProcessGroup(cmd)
 	cmd.Stderr = io.Discard // provider diagnostics are never echoed
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return sid, err
+		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return sid, err
+		_ = stdin.Close()
+		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return sid, err
-	}
-	defer func() {
 		_ = stdin.Close()
-		_ = cmd.Cancel()
 		_ = stdout.Close()
-		_ = cmd.Wait()
-	}()
+		return nil, err
+	}
 
 	incoming := make(chan museRPC, 32)
 	readErr := make(chan error, 1)
 	readCtx, stop := context.WithCancel(ctx)
-	defer stop()
 	go func() {
 		failure := error(io.EOF)
 		defer func() { readErr <- failure; close(incoming) }()
@@ -410,25 +432,30 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			failure = err
 		}
 	}()
+	return &musePeer{
+		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr,
+		close: func() {
+			stop()
+			_ = stdin.Close()
+			_ = cmd.Cancel()
+			_ = stdout.Close()
+			_ = cmd.Wait()
+		},
+	}, nil
+}
 
-	enc := json.NewEncoder(stdin)
+func initializeMuseSession(ctx context.Context, peer *musePeer, opts ChatOpts, resume string, replay bool, emit func(ChatEvent)) (string, error) {
+	sid := resume
+	mode := museMode(opts)
+	incoming, readErr := peer.incoming, peer.readErr
 	var backlog []museRPC
-	nextID := 0
-	send := func(method string, params any) (string, error) {
-		nextID++
-		id := fmt.Sprintf("commandem-%d", nextID)
-		return id, enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-	}
 	notify := func(method string, params any) error {
-		return enc.Encode(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
-	}
-	reply := func(id json.RawMessage, result any) error {
-		return enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		return peer.enc.Encode(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
 	}
 	// request is the synchronous pre-turn call. Anything else that arrives
 	// meanwhile is kept for the turn loop, bounded.
 	request := func(method string, params any) (json.RawMessage, error) {
-		id, err := send(method, params)
+		id, err := peer.send(method, params)
 		if err != nil {
 			return nil, err
 		}
@@ -481,7 +508,11 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		return sid, fmt.Errorf("Meta Muse reports its sandbox is %q on this host; refusing to run without it", hello.SandboxAvailability)
 	}
 	if resume != "" && hello.SessionDurability != "durable" {
-		return sid, fmt.Errorf("Meta Muse is not persisting sessions here; refusing to replace the requested session with a fresh one")
+		if !replay {
+			return sid, fmt.Errorf("Meta Muse is not persisting sessions here; refusing to replace the requested session with a fresh one")
+		}
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Meta Muse cannot resume the saved session here. Starting a new conversation."})
+		resume, sid = "", ""
 	}
 	if err := notify("initialized", map[string]any{}); err != nil {
 		return sid, err
@@ -496,14 +527,20 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			"commandId": museCommandID(), "workspaceRoot": opts.WorkingDir, "approvalMode": wantMode,
 		})
 	} else {
-		result, err = request("session/resume", map[string]any{
-			"commandId": museCommandID(), "sessionId": sid, "excludeItems": true,
-		})
+		params := map[string]any{"commandId": museCommandID(), "sessionId": sid, "excludeItems": !replay}
+		if replay {
+			params["history"] = "inline"
+		}
+		result, err = request("session/resume", params)
 	}
 	if err != nil {
 		return sid, err
 	}
 	var opened struct {
+		History struct {
+			Mode  string     `json:"mode"`
+			Items []museItem `json:"items"`
+		} `json:"history"`
 		Session struct {
 			SessionID     string `json:"sessionId"`
 			WorkspaceRoot string `json:"workspaceRoot"`
@@ -517,6 +554,9 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	}
 	if resume != "" && opened.Session.SessionID != resume {
 		return sid, fmt.Errorf("Meta Muse resumed a different session than requested; refusing")
+	}
+	if replay && resume != "" && opened.Session.WorkspaceRoot == "" {
+		return sid, fmt.Errorf("Meta Muse did not confirm the saved session's project directory")
 	}
 	if opened.Session.WorkspaceRoot != "" {
 		a, _ := filepath.EvalSymlinks(opened.Session.WorkspaceRoot)
@@ -542,9 +582,130 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			return sid, fmt.Errorf("Meta Muse did not apply the %s approval mode; refusing to run the turn", wantMode)
 		}
 	}
-	// History that preceded the turn was already replayed by Commandem.
-	backlog = nil
+	peer.sid = sid
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if replay && resume != "" {
+		if opened.History.Mode == "inline" {
+			emitMuseHistory(opened.History.Items, emit)
+		} else {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Meta Muse resumed the saved session but did not return inline history."})
+		}
+	}
+	return sid, nil
+}
+
+func emitMuseHistory(items []museItem, emit func(ChatEvent)) {
+	const maxReplayItems = 500
+	if len(items) > maxReplayItems {
+		items = items[len(items)-maxReplayItems:]
+	}
+	for _, row := range items {
+		role := ""
+		switch row.Kind {
+		case "userMessage":
+			role = "user"
+		case "agentMessage":
+			role = "assistant"
+		}
+		if role == "" || row.Status != "completed" || strings.TrimSpace(row.Text) == "" {
+			continue
+		}
+		stamp := ""
+		if _, err := time.Parse(time.RFC3339Nano, row.RecordedAt); err == nil {
+			stamp = row.RecordedAt
+		}
+		if event, visible := historicalDisplayEvent(ChatEvent{Event: "message", Role: role, Text: row.Text, Ts: stamp, Historical: true}); visible {
+			emit(event)
+		}
+	}
+}
+
+// A successful interrupt RPC only means accepted. Keep the peer after the
+// matching MSP turn publishes its terminal cancellation.
+func museStopAcknowledged(ctx context.Context, incoming <-chan museRPC, sid, turnID string, deadline time.Time) bool {
+	if turnID == "" {
+		return false
+	}
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		case msg, ok := <-incoming:
+			if !ok {
+				return false
+			}
+			if msg.Method != "turn/completed" || len(msg.ID) != 0 {
+				continue
+			}
+			var terminal struct {
+				SessionID string `json:"sessionId"`
+				TurnID    string `json:"turnId"`
+				State     string `json:"terminal"`
+			}
+			if json.Unmarshal(msg.Params, &terminal) == nil && terminal.SessionID == sid && terminal.TurnID == turnID {
+				return terminal.State == "cancelled"
+			}
+		}
+	}
+}
+
+func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
+	sid = resume
+	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
+		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+	}
+	if err := museAdmission(opts, resume); err != nil {
+		return sid, err
+	}
+	mode := museMode(opts)
+	owner := opts.musePeerOwner
+	var peer *musePeer
+	processCtx := ctx
+	if owner != nil {
+		peer, processCtx = owner.peer, owner.ctx
+	}
+	if peer == nil {
+		var err error
+		peer, err = openMusePeer(processCtx, opts)
+		if err != nil {
+			return sid, err
+		}
+		if owner != nil {
+			owner.peer = peer
+		}
+	}
+	keepPeerAfterStop := false
+	defer func() {
+		if owner == nil {
+			peer.close()
+		} else if retErr != nil && !keepPeerAfterStop {
+			owner.close()
+		}
+	}()
+	stopWrite := func() {}
+	if owner != nil {
+		stopWrite = interruptPeerWrite(ctx, peer.stdin)
+		defer stopWrite()
+	}
+	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
+	var backlog []museRPC
+	send := peer.send
+	reply := func(id json.RawMessage, result any) error {
+		return enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+	}
+	if peer.sid == "" {
+		var err error
+		sid, err = initializeMuseSession(ctx, peer, opts, sid, false, emit)
+		if err != nil {
+			return sid, err
+		}
+	} else if peer.sid != sid {
+		return sid, fmt.Errorf("Meta Muse peer belongs to a different session")
+	}
 
 	if opts.PrivacyAuthorization != nil {
 		if err := privacyPreflight(opts, museProvider, prompt, true); err != nil {
@@ -744,9 +905,24 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		} else {
 			select {
 			case <-ctx.Done():
-				_, _ = send("turn/interrupt", map[string]any{"commandId": museCommandID(), "sessionId": sid, "turnId": turnID})
+				stopWrite()
+				pipe, deadlineOK := peer.stdin.(interface{ SetWriteDeadline(time.Time) error })
+				deadline := time.Now().Add(ownedPeerStopGrace)
+				if owner != nil && (!deadlineOK || pipe.SetWriteDeadline(deadline) != nil) {
+					return sid, ctx.Err()
+				}
+				_, interruptErr := send("turn/interrupt", map[string]any{"commandId": museCommandID(), "sessionId": sid, "turnId": turnID})
+				var pendingErr error
 				for len(pending) > 0 {
-					_ = resolveCard(pending[0], false, "resolved", "cancelled", "session_end", "")
+					pendingErr = resolveCard(pending[0], false, "resolved", "cancelled", "session_end", "")
+					if pendingErr != nil {
+						break
+					}
+				}
+				if owner != nil && interruptErr == nil && pendingErr == nil &&
+					museStopAcknowledged(owner.ctx, incoming, sid, turnID, deadline) {
+					keepPeerAfterStop = pipe.SetWriteDeadline(time.Time{}) == nil
+					return sid, ctx.Err()
 				}
 				return sid, fmt.Errorf("Meta Muse process cancelled; graceful protocol acknowledgement unverified: %w", ctx.Err())
 			case d := <-opts.approvalDecisions:
@@ -1057,4 +1233,34 @@ func museEOFError(ctx context.Context, readErr <-chan error) error {
 		return fmt.Errorf("Meta Muse process cancelled; graceful protocol acknowledgement unverified: %w", ctx.Err())
 	}
 	return fmt.Errorf("Meta Muse disconnected before turn completion: %w", <-readErr)
+}
+
+func loadMuseChatHistory(ctx context.Context, opts ChatOpts, resume string, emit func(ChatEvent)) (string, error) {
+	if err := museAdmissionFor(opts, resume, true); err != nil {
+		return resume, err
+	}
+	if err := safegit.VerifyDir(opts.WorkingDir); err != nil {
+		return resume, err
+	}
+	release, err := cliupdate.BeginAgentUse(museProvider)
+	if err != nil {
+		return resume, err
+	}
+	defer release()
+	closeSlot, err := acquireAgentTurnSlot(ctx, museProvider, opts, emit)
+	if err != nil {
+		return resume, err
+	}
+	defer closeSlot()
+	peer, err := openMusePeer(ctx, opts)
+	if err != nil {
+		return resume, err
+	}
+	sid, err := initializeMuseSession(ctx, peer, opts, resume, true, emit)
+	if err != nil {
+		peer.close()
+		return resume, err
+	}
+	opts.musePeerOwner.peer = peer
+	return sid, nil
 }

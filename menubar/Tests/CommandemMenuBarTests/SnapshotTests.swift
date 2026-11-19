@@ -44,12 +44,15 @@ final class SnapshotTests: XCTestCase {
         env["POLARIS_SNAPSHOT"] = dir
         let result = try SnapshotChildLifetime.run(executable: URL(fileURLWithPath: bin), environment: env,
             repository: URL(fileURLWithPath: packageRoot()).deletingLastPathComponent(),
-            receiptURL: URL(fileURLWithPath: dir).appendingPathComponent("renderer-lifetime.json"))
+            receiptURL: URL(fileURLWithPath: dir).appendingPathComponent("renderer-lifetime.json"),
+            // The cohort renders ~950 PNGs. Measured alone on 2026-11-18 it took 642 s at load 9-25,
+            // over the old 600 s budget, so it timed out in two consecutive full runs.
+            timeout: 1500)
         XCTAssertTrue(result.receipt.renderer_reaped, "Actual renderer wait must close before assertions")
         XCTAssertTrue(result.receipt.guardian_reaped, "Owned group identity must retire after final signals")
         XCTAssertTrue(result.receipt.owned_group_absent, "An exited renderer leader alone is insufficient")
         XCTAssertEqual(result.receipt.cleanup_status, "closed", "Unknown cleanup fails the cohort")
-        XCTAssertEqual(result.receipt.outcome, "child_exit", "Renderer must finish within its owned 600-second deadline")
+        XCTAssertEqual(result.receipt.outcome, "child_exit", "Renderer must finish within its owned 1500-second deadline")
         XCTAssertEqual(result.watchdogStatus, 0, "Snapshot child failed: \(result.receipt.outcome)")
         XCTAssertEqual(result.receipt.renderer_returncode, 0, "Snapshot renderer must exit zero")
         guard result.watchdogStatus == 0 else { return }

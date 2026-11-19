@@ -796,8 +796,8 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		agent = "claude"
 	}
 	ledger, _ := cmd.Flags().GetBool("ledger")
-	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "local" {
-		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, or local")
+	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "antigravity" && agent != "local" {
+		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, antigravity, or local")
 		return 2
 	}
 	if allAccounts && strings.TrimSpace(accountName) != "" {
@@ -879,6 +879,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		cfg = routed
 	}
 
+	if agent == "antigravity" {
+		return cmdAntigravitySessions(view, sessionID, n, jsonOut, agentHome)
+	}
 	if agent == "gemini" {
 		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
 	}

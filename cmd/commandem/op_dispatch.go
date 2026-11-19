@@ -80,6 +80,11 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 		if lane.State != operation.LanePlanned {
 			continue
 		}
+		if lane.MaxBudgetUSD != 0 {
+			if _, err := validateRunBudgetUSD("lane max_budget_usd", lane.MaxBudgetUSD); err != nil {
+				return nil, nil, fmt.Errorf("lane %s: %w", lane.ID, err)
+			}
+		}
 		proj, err := opResolveRegistryProject(lane.Project)
 		if err != nil {
 			return nil, nil, fmt.Errorf("stage %d lane %s: %w", stageIdx, lane.ID, err)
@@ -93,6 +98,7 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 		// stage can belong to different Missions).
 		expected := lane
 		route := &initialWorkerRoute{missionRef: lane.MissionRef, frozen: lane.AuthorizedRoute, gate: lane.GateContract,
+			maxTurns: lane.MaxTurns, maxBudget: lane.MaxBudgetUSD,
 			onAdmittedRun: func(admitted fleetRunAdmission) error {
 				return opPublishAdmittedRun(o.ID, stageIdx, expected, admitted)
 			},
@@ -149,7 +155,8 @@ func opPublishAdmittedRun(operationID string, stageIdx int, expected operation.L
 				continue
 			}
 			if lane.Project != expected.Project || lane.MissionRef != expected.MissionRef ||
-				lane.Task != expected.Task || lane.RouteRevision != expected.RouteRevision {
+				lane.Task != expected.Task || lane.RouteRevision != expected.RouteRevision ||
+				lane.MaxTurns != expected.MaxTurns || lane.MaxBudgetUSD != expected.MaxBudgetUSD {
 				return fmt.Errorf("op %s stage %d lane %s: admitted lane binding changed", op.ID, stageIdx, expected.ID)
 			}
 			currentRoute, expectedRoute := "", ""

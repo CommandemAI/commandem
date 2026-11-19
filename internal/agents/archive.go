@@ -41,10 +41,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/runhistory"
 	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -262,30 +264,21 @@ func quarantineArchiveLines(path string, damaged []byte) error {
 	return dir.Sync()
 }
 
-// RecentArchivedRuns returns up to n archived runs (oldest-first; n <= 0
-// returns every available entry), the durable record of runs dropped by
-// the terminal-run cap/prune. Missing file = empty; a torn or corrupt
-// trailing line is skipped rather than failing the read, matching
-// RecentReceipts.
+// RecentArchivedRuns returns up to n archived runs, oldest-first. Zero uses
+// the shared default record bound. Missing history is empty and corrupt lines
+// are skipped, with any gap logged when the archive could still be read.
 func RecentArchivedRuns(n int) ([]*AgentRun, error) {
-	data, err := os.ReadFile(archivedRunsPath())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	runs, report := runhistory.Read[AgentRun]([]string{archivedRunsPath()}, runhistory.Bounds{MaxRecords: n})
+	if note := report.Note(); note != "" {
+		if report.Segments == 0 {
+			return nil, fmt.Errorf("archived run history unavailable: %s", note)
 		}
-		return nil, err
+		log.Warnf("archived run history incomplete: %s", note)
 	}
-	lines := store.SplitLines(data)
+	slices.Reverse(runs)
 	var all []*AgentRun
-	for _, line := range lines {
-		var r AgentRun
-		if json.Unmarshal(line, &r) != nil {
-			continue // torn/corrupt line: skip, don't fail the whole read
-		}
-		all = append(all, &r)
-	}
-	if n > 0 && len(all) > n {
-		all = all[len(all)-n:]
+	for i := range runs {
+		all = append(all, &runs[i])
 	}
 	return all, nil
 }

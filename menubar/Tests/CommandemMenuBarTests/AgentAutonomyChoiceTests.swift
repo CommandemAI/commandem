@@ -197,4 +197,16 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", defaults: defaults))
         XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", defaults: defaults))
     }
+
+    func testAntigravityUnsetModeIsFullAccessAndStoredChoiceWins() {
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = nil }
+        XCTAssertEqual(AgentAutonomyChoice.storedMode(agent: "antigravity", defaults: defaults), "bypassPermissions")
+        XCTAssertEqual(ChatModePrefs.globalMode(for: "antigravity"), "bypassPermissions")
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "antigravity", defaults: defaults), .fullAccess)
+        ChatModePrefs.setGlobalMode("default", for: "antigravity")
+        XCTAssertEqual(AgentAutonomyChoice.storedMode(agent: "antigravity", defaults: defaults), "default")
+        XCTAssertEqual(ChatModePrefs.globalMode(for: "antigravity"), "default")
+        XCTAssertEqual(AgentAutonomyChoice.current(agent: "antigravity", defaults: defaults), .askForEverything)
+    }
 }

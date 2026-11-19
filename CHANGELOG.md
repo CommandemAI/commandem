@@ -122,7 +122,7 @@ bundle -- so it stays correct even when this heading lags._
 - **Toolchain.** The `toolchain` line moved to go1.27.4 to clear GO-2026-6809 (crypto/x509) and GO-2026-6859 (net/http).
 - **Docs and site.** Website rebuild and gallery, plus many design and measurement documents.
 
-Known limitations that ship with this release are in `docs/known-limitations.md`, including the unexplained intermittent full-run animation test failures (t-32ca8987) and the weekly-only Claude account behaviour.
+Known limitations that ship with this release are in `docs/known-limitations.md`, including the unexplained intermittent full-run animation test failures (t-32ca8987) and the weekly-only Claude account behavior.
 
 **Proposed appendix (not yet generated).** A full machine list at `docs/changelog-<version>-full.md`, produced from `commandem release Commandem --json` and filtered to feat, fix, perf and refactor only (excluding docs, test, merge, research, `docs(roadmap)` and capstone commits), grouped by scope and linked from this section. The generator's unfiltered `changelog_markdown` is over 5,000 lines and should not be pasted here.
 

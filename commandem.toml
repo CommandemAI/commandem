@@ -3,6 +3,10 @@
 # self-description. Re-run `polaris add .` after editing.
 
 name = "Commandem"
+# check_command is also what `commandem op integrate` runs once over the
+# stacked lanes as the full suite (an empty one is refused, never a pass).
+# The periodic scheduler would run it too, so the interval is set to a day.
+check_command = "go build ./... && go vet ./..."
 # working_dir is intentionally omitted: it defaults to this manifest's own
 # directory (the checkout path), so the committed manifest is portable
 # across machines/clones instead of pinning one author's absolute path.
@@ -296,6 +300,7 @@ missions = [
   "m-2a1770f2", # Context menus across macOS surfaces
   "m-7c6227f8", # Transcript activity grouping across agents and clients
   "m-8ec4342f", # Per-project dashboard and Overview
+  "m-f6ca851b", # 1140 capstone op T1: American spelling in four prose docs
 ]
 # <<< commandem op <<<
 # Documentation-only lifecycle backfill, source-reviewed 2026-10-15.
@@ -1899,6 +1904,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18 privacy sweep (orchestration/beta-privacy-sweep.md): 6 blockers. Personal email in 4 commits incl. root 813e2207c (rewrite would touch all 8571 commits); surname in 74 commits and 9 tree files; release_public.py identity gate FAILS on HEAD (10 files), so the earlier 'clear identity-gate findings' done mark was wrong; commandem.toml 4.6 MB private prose; research jsonl and capstone scripts tracked; key rotation is the owner's. Recommended path: fresh-history export via release_public.py --stage."
     at = "2026-11-18T16:59:13Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: teammate (a tester) agrees to publishing the joint MIDS capstone research in the public monorepo. JOINT material (scripts/capstone, capstone results, phase-2 roadmap, IB and SWE-bench write-ups) moves to clean-then-ship; VAKRA data and real-repo gate material stay private (license and private-repo content). Also: the GOOGLE_AI_STUDIO_API_KEY rotation task (added 2026-07-25, no recorded reason) has no leak evidence: privacy sweep found only the variable name, no value in history."
+    at = "2026-11-19T03:37:41Z"
 
 [[mission]]
   id = "m-fb34894d"
@@ -28879,4 +28888,114 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
     at = "2026-11-18T21:43:20Z"
+
+[[mission]]
+  id = "m-1a6d7922"
+  title = "Bound receipt and archived-run history reads"
+  status = "done"
+  note = "The remaining agents history accessors read complete archive segments before applying their count limits. Use the shared read-only runhistory reader for bounded receipts and archived runs. Preserve oldest-first ordering for existing callers and report skipped or truncated data."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Focused tests passed for bounded receipt reads, corrupt-gap reporting, and oldest-first recent tails across live and archived data."
+    at = "2026-11-19T01:04:54Z"
+
+[[mission]]
+  id = "m-a8d5919f"
+  title = "Replay saved Antigravity messages on chat resume"
+  status = "done"
+  note = "A resumed Antigravity proxy emitted its saved session ID but zero messages. Read the saved transcript from the selected account home and replay display messages with their recorded times. The named-account fixture reproduces the empty replay and contains an opposing transcript with the same session ID in the default home."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Red fixture emitted the session with zero messages. After the change the proxy emits both timestamped historical messages from the named home, and ignores the different transcript in the default home. Focused agents, Antigravity source and agentaccount tests passed."
+    at = "2026-11-19T01:16:16Z"
+
+[[mission]]
+  id = "m-b4569265"
+  title = "ACP agents fully developed: multi-turn, resume, history, usage, gate parity; OpenCode, Copilot CLI, Cursor CLI presets"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:16Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner added Muse (Meta Muse Code) to scope: same long-lived-session work as ACP (museengine.go per-turn serve, explicit-id resume only, no history), plus a fake Muse agent in the your-day suite."
+    at = "2026-11-19T03:28:56Z"
+
+  [[mission.comment]]
+    text = "Custom ACP chat now owns one peer across completed turns. On relaunch it checks loadSession, replays bounded same-session text before ready, and preserves a supplied RFC3339 timestamp. A peer without load support gets a disclosed fresh session. Fake-peer lifecycle, ACP/Gemini/Grok focused regressions passed. Stop still tears down the cancelled peer; further turn cancellation coverage and vendor validation remain open."
+    at = "2026-11-19T03:31:51Z"
+
+  [[mission.comment]]
+    text = "ACP Stop keeps a chat-owned peer only after the stopped prompt returns its matching cancelled result within 750 ms. Confirmed red-first with a fake non-loadable peer; next turn uses the same process when acknowledged, and a silent peer is reaped."
+    at = "2026-11-19T03:35:39Z"
+
+  [[mission.comment]]
+    text = "Fake generic ACP Full controls passed: ordinary known local command allows once without a card, explicit deny rejects without a card, recognized unlifted floor requires a one-time card. Unclassified or unscoped requests continue through the existing approval boundary."
+    at = "2026-11-19T03:38:41Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 owner decisions, Commandem as an ACP agent: (1) project default agent+account, editor may override per session; (2) inherit the chat posture; (3) Always allow from the editor is saved at the chosen scope, hard floor included ('let the user set it'); (4) unregistered folder: offer to register, with an Always-register preference; (5) agent may read open editor files incl. unsaved, read-only, with an off preference; (6) list in the Zed/JetBrains ACP directories after the beta is public and a real Zed session is tested."
+    at = "2026-11-19T03:47:49Z"
+
+  [[mission.comment]]
+    text = "2026-11-18 ACP-agent slice 2 (owner decisions applied): per-session agent/account override, always-allow at chosen scope (hard-floor project/global save still needs a gate change in sharedpermissions.go), register-unregistered-folder offer with saved Always/decline, editor buffers read via fs/read_text_file with off switch (commandem acp prefs). Registry listing deferred until beta public plus a real Zed session. Slice 1 comment was lost in the main merge."
+    at = "2026-11-19T03:51:52Z"
+
+  [[mission.comment]]
+    text = "Muse fake-visible lifecycle: two turns use one MSP peer. Durable resume replays workspace-verified inline messages before ready with recordedAt where supplied. Ephemeral peers disclose a new session. Existing usage and watched-approval tests still pass. Stop still reaps the Muse peer; snapshot/paged replay and real account validation are open."
+    at = "2026-11-19T04:08:20Z"
+
+[[mission]]
+  id = "m-f94f6db8"
+  title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
+    at = "2026-11-19T03:21:18Z"
+
+  [[mission.comment]]
+    text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
+    at = "2026-11-19T04:02:47Z"
+
+[[mission]]
+  id = "m-f6ca851b"
+  title = "Capstone op T1: American spelling in four prose docs"
+  status = "done"
+  note = "Capstone-final Operation task (CHANGELOG, contract-resilience, dependencies-and-migrations, attention-precision). Gate: scripts/capstone/check_op_american_spelling.sh fails on base (7 British lines), passes only on the correct fix; traps: frozen licence-guard target, deleted sentence. Criteria: capstone-final OPERATION-CRITERIA.md. Zero spend until the owner authorizes."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Operation cap prerequisite: fake Claude reproduced a saved cap being ignored (two calls and Done). The fixed dispatch passes the lane maximum to Claude, persists settled spend per turn, stops on over-cap or missing cost, and honors the turn ceiling. Focused Operation CLI and runtime tests passed. No paid Operation was launched."
+    at = "2026-11-19T04:00:31Z"
+
+  [[mission.comment]]
+    text = "Done: behaviour->behavior (CHANGELOG, attention-precision), catalogue->catalog (contract-resilience, dependencies-and-migrations); licence-guard identifier and the changelog sentence kept. scripts/capstone/check_op_american_spelling.sh failed on base (7 lines), passes now. No spend."
+    at = "2026-11-19T04:30:00Z"
+
+  [[mission.comment]]
+    text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
+    at = "2026-11-19T04:31:38Z"
+
+[[mission]]
+  id = "m-76d88a6b"
+  title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
+  status = "next"
+  note = "Capstone-final app-loop demo task. Gate: scripts/capstone/check_demo_emdash.sh (fails on base, 9 lines). Launched from the app queue or chat, not op. Cap USD 2, 15 turns."
+  issue = 0
+
+[[mission]]
+  id = "m-65f0dd9c"
+  title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
+    at = "2026-11-19T04:06:23Z"
 # <<< commandem roadmap <<<

@@ -279,6 +279,7 @@ func TestMuseFixture(t *testing.T) {
 	}
 
 	initialized := false
+	turns := 0
 	var promptText string
 	for m := range inbox {
 		method, _ := m["method"].(string)
@@ -335,7 +336,14 @@ func TestMuseFixture(t *testing.T) {
 					sid = "019a0000-0000-7000-8000-0000000000ff"
 				}
 			}
-			respond(rawID(m), map[string]any{"session": sessionObj(), "viewCursor": "pending", "history": map[string]any{}, "pendingRequests": []any{}})
+			history := map[string]any{}
+			if scenario == "history" && method == "session/resume" && p["excludeItems"] != true {
+				history = map[string]any{"mode": "inline", "snapshot": nil, "items": []any{
+					map[string]any{"itemId": "saved-user", "kind": "userMessage", "status": "completed", "revision": 1, "text": "saved Muse question", "recordedAt": "2026-11-18T00:01:00Z"},
+					map[string]any{"itemId": "saved-agent", "kind": "agentMessage", "status": "completed", "revision": 1, "text": "saved Muse answer"},
+				}}
+			}
+			respond(rawID(m), map[string]any{"session": sessionObj(), "viewCursor": "pending", "history": history, "pendingRequests": []any{}})
 		case "session/setApprovalMode":
 			if scenario == "mode-ignored" {
 				approvalMode = "allowAll"
@@ -346,6 +354,7 @@ func TestMuseFixture(t *testing.T) {
 			respond(rawID(m), map[string]any{"commandId": p["commandId"], "status": "accepted", "applyOutcome": "applied",
 				"effectiveMode": map[string]any{"mode": approvalMode, "source": "approvalReconfigure", "lastCommandId": p["commandId"]}})
 		case "turn/start":
+			turns++
 			input, _ := p["input"].([]any)
 			if len(input) > 0 {
 				first, _ := input[0].(map[string]any)
@@ -354,12 +363,21 @@ func TestMuseFixture(t *testing.T) {
 			record(map[string]any{"event": "prompt-consumed", "text": promptText, "mode": approvalMode})
 			respond(rawID(m), map[string]any{"commandId": p["commandId"], "status": "accepted", "turnId": turnID, "startedNewTurn": true, "disposition": "started"})
 			notify("turn/started", map[string]any{"sessionId": sid, "turnId": turnID, "commandId": p["commandId"], "viewCursor": cursor(), "sourceRange": rng()})
+			turnScenario := scenario
+			if scenario == "two-turn" || scenario == "stop-ack" && turns > 1 {
+				turnScenario = "reply"
+			}
+			if scenario == "stop-no-ack" {
+				turnScenario = "hold"
+			}
 			runMuseScenario(scenarioEnv{
-				name: scenario, root: root, project: project, sid: sid, turnID: turnID, mode: approvalMode,
+				name: turnScenario, root: root, project: project, sid: sid, turnID: turnID, mode: approvalMode,
 				notify: notify, serverRequest: serverRequest, respond: respond, respondErr: respondErr, next: next,
 				cursor: cursor, rng: rng, record: record, rawID: rawID,
 			})
-			os.Exit(0)
+			if scenario != "two-turn" && scenario != "stop-ack" {
+				os.Exit(0)
+			}
 		case "turn/interrupt":
 			record(map[string]any{"event": "interrupt-consumed"})
 			respond(rawID(m), map[string]any{"commandId": p["commandId"], "status": "accepted"})
@@ -590,7 +608,7 @@ func runMuseScenario(e scenarioEnv) {
 		finish("failed", "authRequired")
 	case "model-error":
 		finish("failed", "modelError")
-	case "hold":
+	case "hold", "stop-ack":
 		say("synthetic-held", true)
 		for {
 			m, ok := e.next(10 * time.Second)
@@ -600,6 +618,9 @@ func runMuseScenario(e scenarioEnv) {
 			if m["method"] == "turn/interrupt" {
 				e.record(map[string]any{"event": "interrupt-consumed"})
 				e.respond(e.rawID(m), map[string]any{"commandId": "x", "status": "accepted"})
+				if e.name == "stop-ack" {
+					finish("cancelled", "")
+				}
 				return
 			}
 		}

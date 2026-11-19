@@ -138,7 +138,7 @@ enum ChatModePrefs {
         let storageKey = agent == "claude" ? defaultKey : defaultKey + "." + agent
         if let mode = TestPrefsOverride.defaults.string(forKey: storageKey),
            modes(for: agent).contains(mode) { return mode }
-        if agent == "antigravity" { return "default" }
+        if agent == "antigravity" { return "bypassPermissions" }
         return effective(defaultMode, agent: agent)
     }
     static func setGlobalMode(_ mode: String, for agent: String) {

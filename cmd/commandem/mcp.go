@@ -35,6 +35,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/mcp"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -598,18 +599,90 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 }
 
 func mcpToolStatus(ctx context.Context) mcpToolResult {
-	snap, err := snapshot.Fetch(ctx)
+	out, err := mcpStatusBody(ctx)
 	if err != nil {
-		return mcpErrorResult(fmt.Sprintf("fetch status: %v", err))
-	}
-	projects, gitData, ghData := mcpClampSnapshotProjects(activeMCPAllowlist, snap.Projects, snap.GitData, snap.GHData)
-	out, err := wrapSourcesJSON(projects, gitData, ghData)
-	if err != nil {
-		return mcpErrorResult(fmt.Sprintf("marshal status: %v", err))
+		return mcpErrorResult(err.Error())
 	}
 	// PR titles, commit subjects and agent summaries are not commandem's own
 	// words: label them as data (additive content_notice key).
 	return mcpTextResult(string(mcpWithNotice(out)))
+}
+
+// mcpStatusBody is the status JSON shared by the tool and the resource. A
+// remote policy never reaches snapshot.Fetch: on a cache miss that runs the
+// fleet-wide git/gh/claude/editor fan-out on the owner's machine, which a
+// remote caller must not be able to trigger. It serves the last persisted
+// snapshot instead and says how old it is.
+func mcpStatusBody(ctx context.Context) ([]byte, error) {
+	al := activeMCPAllowlist
+	if al != nil && al.remote {
+		return mcpRemoteStatusBody(al)
+	}
+	snap, err := snapshot.Fetch(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fetch status: %v", err)
+	}
+	projects, gitData, ghData := mcpClampSnapshotProjects(al, snap.Projects, snap.GitData, snap.GHData)
+	out, err := wrapSourcesJSON(projects, gitData, ghData)
+	if err != nil {
+		return nil, fmt.Errorf("marshal status: %v", err)
+	}
+	return out, nil
+}
+
+func mcpRemoteStatusBody(al *mcpAllowlist) ([]byte, error) {
+	projects, gitData, ghData, asOf, ok := snapshot.CachedOnly()
+	if !ok {
+		// Nothing persisted yet: list the granted projects by name only.
+		configs, err := mcpAllowlistConfigs(al)
+		if err != nil {
+			return nil, fmt.Errorf("load registry: %v", err)
+		}
+		for _, c := range configs {
+			projects = append(projects, project.Project{Name: c.Name})
+		}
+	}
+	projects, gitData, ghData = mcpClampSnapshotProjects(al, projects, gitData, ghData)
+	// Redact absolute paths: re-key the per-source maps by project name and
+	// blank working_dir, so a remote caller learns names, not the owner's
+	// directory layout.
+	byDir := map[string]string{}
+	for i := range projects {
+		byDir[projects[i].WorkingDir] = projects[i].Name
+		projects[i].WorkingDir = ""
+	}
+	gitNamed := make(map[string]project.GitStatus, len(gitData))
+	for k, v := range gitData {
+		if n, ok := byDir[k]; ok {
+			gitNamed[n] = v
+		}
+	}
+	ghNamed := make(map[string]project.GHStatus, len(ghData))
+	for k, v := range ghData {
+		if n, ok := byDir[k]; ok {
+			ghNamed[n] = v
+		}
+	}
+	out, err := wrapSourcesJSON(projects, gitNamed, ghNamed)
+	if err != nil {
+		return nil, fmt.Errorf("marshal status: %v", err)
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(out, &m) != nil || m == nil {
+		return out, nil
+	}
+	if ok {
+		m["snapshot_as_of"], _ = json.Marshal(asOf.UTC().Format(time.RFC3339))
+		if age := time.Since(asOf); age > snapshot.FreshTTL {
+			m["stale"] = json.RawMessage("true")
+			m["stale_note"], _ = json.Marshal(fmt.Sprintf("stale as of %s (%s old): the remote endpoint serves the last cached snapshot and never refreshes it",
+				asOf.UTC().Format(time.RFC3339), age.Round(time.Second)))
+		}
+	} else {
+		m["stale"] = json.RawMessage("true")
+		m["stale_note"], _ = json.Marshal("no cached snapshot yet: project names only; the remote endpoint never refreshes status itself")
+	}
+	return json.Marshal(m)
 }
 
 // mcpToolRecall exposes the cross-project memory (P4) to any MCP client: an
@@ -642,7 +715,13 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	if al != nil && !al.allProjects {
 		searchLimit = 0
 	}
-	results, err := memory.Search(args.Query, "", searchLimit)
+	search := memory.Search
+	if al != nil && al.remote {
+		// A remote caller's query must never be sent to the owner's embedding
+		// endpoint (it would spend the owner's key and leak the query there).
+		search = memory.SearchLocal
+	}
+	results, err := search(args.Query, "", searchLimit)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("recall: %v", err))
 	}
@@ -678,6 +757,9 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 // governs independently of the global recall_scope preference since an MCP
 // server process is always spawned FOR a specific agent definition's scope.
 func mcpRecallScopeDescription(al *mcpAllowlist) (memory.Scope, string) {
+	if al != nil && al.remote {
+		return memory.ScopeProject, "a remote token clamps recall to its own projects only (untagged lessons excluded); ranking is local term overlap"
+	}
 	if al == nil || al.allProjects {
 		return memory.ScopeFleet, "no --projects restriction active for this MCP server"
 	}
@@ -1380,6 +1462,18 @@ func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(err.Error())
 	}
+	if al := activeMCPAllowlist; al != nil && al.remote {
+		// A remote token sees only what is tagged with its own projects: a
+		// fleet-wide ("all") post was written for the whole fleet, not for
+		// the projects this token was granted.
+		kept := make([]board.Message, 0, len(msgs))
+		for _, m := range msgs {
+			if m.To != board.ToAll && (mcpProjectAllowed(al, m.To) || mcpProjectAllowed(al, m.From)) {
+				kept = append(kept, m)
+			}
+		}
+		msgs = kept
+	}
 	if msgs == nil {
 		msgs = []board.Message{}
 	}
@@ -1790,12 +1884,7 @@ func mcpSkillsResource() any {
 // mcpStatusResource is the status snapshot as decoded JSON (the resource returns
 // the same body the commandem_status tool wraps in tool-result content).
 func mcpStatusResource() any {
-	snap, err := snapshot.Fetch(context.Background())
-	if err != nil {
-		return map[string]any{"error": err.Error()}
-	}
-	projects, gitData, ghData := mcpClampSnapshotProjects(activeMCPAllowlist, snap.Projects, snap.GitData, snap.GHData)
-	out, err := wrapSourcesJSON(projects, gitData, ghData)
+	out, err := mcpStatusBody(context.Background())
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}
@@ -2079,6 +2168,9 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 	// .mcp.json (route-never-rebuild: we hand the agent the whole MCP ecosystem
 	// instead of reimplementing integrations). A bare `mcp` still runs our own
 	// stdio server, so this is back-compatible.
+	if len(args) > 0 && args[0] == "remote" {
+		return cmdMCPRemote(cmd, args[1:])
+	}
 	if handled, code := cmdMCPAttach(cmd, args); handled {
 		return code
 	}

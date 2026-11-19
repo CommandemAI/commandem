@@ -141,7 +141,7 @@ Agent runtime:
   transition             Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.
 
 Registry & hygiene:
-  acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
+  acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
   add                    Add a project to Commandem's central registry from its commandem.toml.
   adopt                  Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
@@ -180,7 +180,7 @@ Registry & hygiene:
 Channels & servers:
   automations            Versioned triggers, schedules, effects, quota posture, and exact-revision history.
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
-  mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
+  mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
   node                   Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.
   notify                 Watch the attention bucket and send macOS notifications.
   pair                   Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.

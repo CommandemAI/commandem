@@ -440,7 +440,7 @@ func TestLFSRepositoryCapturesWithPointersAndVerifiedObjects(t *testing.T) {
 	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
-		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, `git add requires the clean filter "lfs" to start another process;`)
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, temporaryChildCauses("lfs", lfsAddCause)...)
 		t.Log("TEMPORARY_CAPTURE_CHILD_REFUSAL: external LFS execution unavailable; this is reduced availability, not an LFS fidelity pass")
 		return
 	}

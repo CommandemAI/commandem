@@ -989,6 +989,8 @@ func subcommands() []*cobra.Command {
 				fs.Float64("avg-cost", 0.5, "op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses).")
 				fs.Int("runs-per-week", 40, "op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base).")
 				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling).")
+				fs.Float64("lane-max-usd", 0, "op plan/adjust: enforce a cumulative Claude spend cap for each selected lane (USD, at most the provider backstop).")
+				fs.Int("lane-max-turns", 0, "op plan/adjust: enforce a maximum number of turns for each selected lane (1 to 25).")
 				fs.Float64("budget", 0, "op plan: operation-wide USD budget (0 = none). A planning estimate recorded on the plan, NOT an enforced cap: nothing sums spend across lanes or halts dispatch at this figure. Per-run turn and USD caps still apply to each lane.")
 				fs.String("window", "week", "op plan: planning horizon label -- \"week\" (the current ISO week) or a free-form window like \"2d\".")
 				fs.String("name", "", "op plan: override the proposed operation's display name.")
@@ -1099,9 +1101,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
+				fs.Bool("auto-register", false, "prefs: always register new folders opened from an editor (saved).")
+				fs.Bool("editor-buffers", true, "prefs: let the agent read open editor files, including unsaved changes, read-only (saved).")
+				fs.Bool("forget-declined", false, "prefs: forget folders you declined to register.")
+				fs.Bool("dry-run", false, "Print the resolved session plan without starting anything (serve).")
+				fs.String("agent", "", "Underlying agent engine for editor sessions; empty uses the project's default (serve).")
+				fs.String("cwd", "", "Folder to resolve to a registered project; default is the current folder (serve).")
 				fs.Bool("presets", false, "List passive ACP launch recipes instead of saved profiles (ls); no executable probes or native qualification.")
 				fs.String("preset", "", "Launch recipe: cursor, copilot or opencode (add); requires explicit --sandbox, conflicts with --command/--arg.")
 				fs.String("command", "", "Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add).")
@@ -1710,6 +1718,7 @@ func subcommands() []*cobra.Command {
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
+				fs.Bool("execution", false, "Also run each controlled check once against the real checkout (runs the real command) and report missing inputs.")
 			}, cmdGate),
 		leafCobra("metrics",
 			"Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
@@ -1888,7 +1897,7 @@ func subcommands() []*cobra.Command {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
-		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
 				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
@@ -1905,6 +1914,16 @@ func subcommands() []*cobra.Command {
 				fs.String("bundle", "", "A named starter group of verified presets to add in one call (mcp add <project> --bundle <name>; see mcp catalog).")
 				fs.Bool("apply", false, "Write the bundle's servers (mcp add --bundle); without it, the bundle is previewed only.")
 				fs.IntP("limit", "n", 10, "Max results (mcp search).")
+				fs.String("ttl", "", "Token lifetime such as 720h (mcp remote add); default never expires.")
+				fs.String("listen", "", "Host:port for the remote MCP endpoint (mcp remote serve); default 127.0.0.1:7376 (loopback).")
+				fs.Bool("allow-dispatch", false, "Required to start the remote MCP endpoint (mcp remote serve); acknowledges that status, memory and board text leave this process.")
+				fs.Bool("allow-external", false, "Allow a non-loopback --listen address (mcp remote serve); also needs --tls-cert/--tls-key or --insecure-http.")
+				fs.String("tls-cert", "", "TLS certificate file for the remote MCP endpoint (mcp remote serve); give with --tls-key.")
+				fs.String("tls-key", "", "TLS private key file for the remote MCP endpoint (mcp remote serve); give with --tls-cert.")
+				fs.Bool("insecure-http", false, "Allow --allow-external over plain HTTP (mcp remote serve); the bearer token crosses the network in the clear. Only behind a TLS-terminating tunnel you control.")
+				fs.String("origin", "", "The one Origin header value the remote MCP endpoint accepts (mcp remote serve); default refuses any Origin header.")
+				fs.Bool("dry-run", false, "Preview without writing or binding (mcp remote add|revoke|serve).")
+				fs.Bool("yes", false, "Skip the confirmation prompt (mcp remote revoke).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",

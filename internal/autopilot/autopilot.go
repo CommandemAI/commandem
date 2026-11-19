@@ -54,7 +54,8 @@ const Sentinel = "AUTOPILOT_DONE"
 // assumed.
 const BlockedSentinel = "AUTOPILOT_BLOCKED"
 
-const defaultMaxTurns = 25
+// DefaultMaxTurns is the fallback turn limit for an autopilot run.
+const DefaultMaxTurns = 25
 
 const blockedInstruction = "If you determine the goal CANNOT be completed legitimately -- the " +
 	"requirements are self-contradictory, a test cannot be satisfied as written, or you would have " +
@@ -234,7 +235,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		}
 	}()
 	if cfg.MaxTurns <= 0 {
-		cfg.MaxTurns = defaultMaxTurns
+		cfg.MaxTurns = DefaultMaxTurns
 	}
 	cont := strings.TrimSpace(cfg.ContinuePrompt)
 	if cont == "" {

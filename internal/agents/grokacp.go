@@ -6,7 +6,7 @@ package agents
 // orchestration/evidence/new-agents-grok-meta-20261028/ASSESSMENT.md) into
 // LookupTurnAgent so `chat --agent grok --approve` and `open --agent grok`
 // can reach it. It is deliberately the narrowest reachable surface: default
-// permission mode only, a watching human required for every turn, no resume/
+// permission mode only, a watching human required for every turn, no fork/
 // model/effort/steering -- grokACPAdmission below refuses everything else
 // before a process is even spawned. A real native live-permission round trip
 // (allow one tool call, deny another, confirm the filesystem effect both
@@ -29,13 +29,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/grokbin"
 )
 
-func grokACPAdmission(opts ChatOpts, resume string) error {
+func grokACPAdmission(opts ChatOpts) error {
 	info, dirErr := os.Stat(opts.WorkingDir)
 	if !filepath.IsAbs(opts.WorkingDir) || dirErr != nil || !info.IsDir() {
 		return fmt.Errorf("Grok Build requires an explicit existing absolute working directory")
 	}
-	if resume != "" || opts.ResumeID != "" || opts.Fork {
-		return fmt.Errorf("Grok Build resume and subsequent turns are not qualified; refusing to replace the requested session with a fresh one")
+	if opts.Fork || opts.ResumeID == ResumeLatest {
+		return fmt.Errorf("Grok Build can resume an explicit saved session, but cannot fork or choose the latest session")
 	}
 	if opts.Incognito || (opts.PrivacyMode != "" && opts.PrivacyMode != "standard") {
 		return fmt.Errorf("Grok Build private retention is not qualified; this adapter supports standard privacy only")
@@ -49,7 +49,7 @@ func grokACPAdmission(opts ChatOpts, resume string) error {
 	if opts.codexSteers != nil {
 		return fmt.Errorf("Grok Build active steering is not qualified")
 	}
-	if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") == "1" || !opts.InteractiveApproval || opts.approvalDecisions == nil {
+	if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") == "1" || !opts.InteractiveApproval {
 		return fmt.Errorf("Grok Build requires a watching approval client; unattended operation is not qualified")
 	}
 	return nil
@@ -116,11 +116,25 @@ func grokInitializeAdmission(result json.RawMessage) error {
 	return &grokACPFailure{stage: "initialize: supported grok.com authentication not advertised"}
 }
 
+func grokACPConfig() acpConfig {
+	return acpConfig{
+		provider: "grok", display: "Grok Build", confineWrites: true,
+		buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, requireLoadCapability: true,
+		mapRequestError: func(method, _ string) error { return &grokACPFailure{stage: method} },
+	}
+}
+
 func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
-	if err := grokACPAdmission(opts, resume); err != nil {
+	if err := grokACPAdmission(opts); err != nil {
 		return resume, err
 	}
-	sid, err := runACPApprovalTurn(ctx, acpConfig{provider: "grok", display: "Grok Build", confineWrites: true, buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, mapRequestError: func(method, message string) error { return &grokACPFailure{stage: method} }}, opts, "", prompt, emit)
+	if opts.approvalDecisions == nil {
+		return resume, fmt.Errorf("Grok Build requires a watching approval client")
+	}
+	if resume == "" {
+		resume = opts.ResumeID
+	}
+	sid, err := runACPApprovalTurn(ctx, grokACPConfig(), opts, resume, prompt, emit)
 	if err == nil {
 		return sid, nil
 	}
