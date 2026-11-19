@@ -70,3 +70,68 @@ final class DiffDocTests: XCTestCase {
                           DiffDoc.docKey(hunks: b, staged: false))
     }
 }
+
+/// Diff line comments: anchors on the right lines, inline markers, wire decode.
+final class DiffLineCommentsTests: XCTestCase {
+    private let hunk = DiffLineCommentsTests.makeHunk()
+    private static func makeHunk() -> CommandemDiff.Hunk {
+        CommandemDiff.Hunk(filePath: "a.go",
+            fileHeader: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go",
+            header: "@@ -10,3 +20,4 @@ func x()",
+            body: " ctx\n-gone\n+added\n+added2")
+    }
+
+    private func anchors(_ doc: NSAttributedString) -> [(Int, String)] {
+        var out: [(Int, String)] = []
+        doc.enumerateAttribute(DiffDoc.commentAnchorAttribute, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
+            if let a = v as? DiffCommentAnchor { out.append((a.line, a.text)) }
+        }
+        return out
+    }
+
+    func testNewStartLine() {
+        XCTAssertEqual(DiffDoc.newStartLine("@@ -10,3 +20,4 @@ f"), 20)
+        XCTAssertEqual(DiffDoc.newStartLine("@@ -0,0 +1 @@"), 1)
+        XCTAssertNil(DiffDoc.newStartLine("not a header"))
+    }
+
+    func testAnchorsUseNewSideNumbersAndSkipRemovedLines() {
+        let doc = DiffDoc.build(hunks: [hunk], staged: false, linkable: 0, commentable: true)
+        let got = anchors(doc)
+        XCTAssertEqual(got.map(\.0), [20, 21, 22], "context, +added, +added2; the removed line has no anchor")
+        XCTAssertEqual(got.map(\.1), ["ctx", "added", "added2"])
+    }
+
+    func testNotCommentableWithoutTheFlag() {
+        XCTAssertTrue(anchors(DiffDoc.build(hunks: [hunk], staged: false, linkable: 0)).isEmpty)
+    }
+
+    func testInlineCommentsAppearUnderTheirLineAndOutdatedSaysSo() {
+        let current = DiffLineComment(id: "1", file: "a.go", line: 21, quote: "added", text: "why", status: "current")
+        let stale = DiffLineComment(id: "2", file: "a.go", line: 22, quote: "added2", text: "old note", status: "outdated")
+        let other = DiffLineComment(id: "3", file: "b.go", line: 21, quote: "x", text: "elsewhere", status: "current")
+        let s = DiffDoc.build(hunks: [hunk], staged: false, linkable: 0, commentable: true,
+                              comments: [current, stale, other]).string
+        XCTAssertTrue(s.contains("+added\n    \u{25B8} why\n+added2\n    \u{25B8} old note  [outdated]\n"), s)
+        XCTAssertFalse(s.contains("elsewhere"), "a comment on another file never renders here")
+    }
+
+    func testWireDecodeAndTitles() {
+        let json = #"{"project":"p","comments":[{"id":"c1","file":"a.go","line":3,"quote":"q","text":"t","status":"outdated","created_at":"2026-01-01T00:00:00Z"}]}"#
+        let list = DiffLineCommentWire.decodeList(json)
+        XCTAssertEqual(list?.count, 1)
+        XCTAssertEqual(list?.first?.isOutdated, true)
+        XCTAssertNil(DiffLineCommentWire.decodeList("nope"))
+        XCTAssertEqual(DiffLineCommentStore.sendTitle(count: 1), "Send 1 comment")
+        XCTAssertEqual(DiffLineCommentStore.sendTitle(count: 3), "Send 3 comments")
+    }
+
+    func testLastTurnIsReadOnlyHistoryButCommentable() {
+        XCTAssertFalse(CommandemDiff.Mode.lastTurn.allowsHunkActions)
+        XCTAssertTrue(CommandemDiff.Mode.lastTurn.allowsLineComments)
+        XCTAssertTrue(CommandemDiff.Mode.worktree.allowsLineComments)
+        XCTAssertFalse(CommandemDiff.Mode.staged.allowsLineComments,
+                       "a staged diff's new side is the index, not the file a comment anchors to")
+        XCTAssertEqual(CommandemDiff.Mode.lastTurn.rawValue, "Last turn")
+    }
+}

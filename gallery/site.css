@@ -116,3 +116,6 @@ a,button{ -webkit-tap-highlight-color:transparent }
 .btn.kill:active:not(:disabled){background:color-mix(in srgb,var(--err) 84%,var(--fg))}
 a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+footer .footer-community{flex:0 0 100%;margin:0;font-size:12.5px;line-height:1.6;color:color-mix(in srgb,var(--muted) 82%,var(--bg))}
+footer .footer-community a{font-size:inherit;color:inherit;text-decoration:none}
+footer .footer-community a:hover,footer .footer-community a:focus-visible{color:var(--fg);text-decoration:underline}

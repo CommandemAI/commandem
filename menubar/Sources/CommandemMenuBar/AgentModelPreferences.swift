@@ -176,6 +176,7 @@ struct AgentModelSettingsView: View {
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 

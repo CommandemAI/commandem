@@ -51,8 +51,12 @@ final class AgentInstallCache: @unchecked Sendable {
 
     func isInstalled(_ agent: String) -> Bool? {
         lock.lock(); defer { lock.unlock() }
-        return installed[agent]
+        return ACPPresetAgents.installed(agent, cache: { installed[$0] })
     }
+
+    /// The Commandem path of the latest refresh, for the picker's actions.
+    private var lastPath: String?
+    var commandemPath: String? { lock.lock(); defer { lock.unlock() }; return lastPath }
 
     func replace(_ values: [String: Bool]) {
         lock.lock(); installed = values; lastRefresh = Date(); lock.unlock()
@@ -73,6 +77,7 @@ final class AgentInstallCache: @unchecked Sendable {
     func refreshIfStale(commandemPath: String?, force: Bool = false) async {
         guard let commandemPath, !commandemPath.isEmpty else { return }
         lock.lock()
+        lastPath = commandemPath
         if refreshing || (!force && lastRefresh.map({ Date().timeIntervalSince($0) < 300 }) == true) {
             lock.unlock(); return
         }
@@ -96,9 +101,9 @@ enum AgentPickerMenu {
     }
 
     static func subtitle(for agent: String, installed: Bool?) -> String? {
-        let summary = agent == "local"
+        let summary = ACPPresetAgents.summary(for: agent) ?? (agent == "local"
             ? LocalModelTabCache.shared.identity(configured: ChatModelPrefs.globalModel(for: "local")).pickerSubtitle ?? AgentDisplay.summary(for: agent)
-            : AgentDisplay.summary(for: agent)
+            : AgentDisplay.summary(for: agent))
         if installed == false { return ["Not installed.", summary].compactMap { $0 }.joined(separator: " ") }
         return summary
     }
@@ -117,7 +122,10 @@ enum AgentPickerMenu {
                       pick: @escaping (String) -> Void) -> [DeferredMenu.Item] {
         let candidates = AgentModelPreferences.visibleAgents(raw: preferencesRaw, selected: selected)
         var rows = visible(candidates, selected: selected, showAll: showAll, installed: installed).map { agent -> DeferredMenu.Item in
-            var item = DeferredMenu.Item(title: ChatAgentPrefs.label(agent), checked: agent == selected) { pick(agent) }
+            var item = DeferredMenu.Item(title: ChatAgentPrefs.label(agent), checked: agent == selected) {
+                // An ACP preset registers itself on first pick (asked once).
+                ACPPresetAgents.choose(agent, commandemPath: AgentInstallCache.shared.commandemPath, then: pick)
+            }
             item.subtitle = subtitle(for: agent, installed: installed(agent))
             return item
         }
