@@ -222,7 +222,9 @@ enum YourDayHook {
             chats.append(["key": entry.id, "project": entry.project, "agent": c.registryAgent,
                           "running": c.isRunning, "busy": c.busy, "session": c.sessionID ?? "",
                           "messageCount": c.messages.count, "messages": msgs,
-                          "pendingApproval": c.pendingConfirm != nil, "lastError": c.lastError ?? ""])
+                          "pendingApproval": c.pendingConfirm != nil, "lastError": c.lastError ?? "",
+                          "promptTokens": c.promptTokens, "outputTokens": c.outputTokens,
+                          "tokenUsageReported": c.tokenUsageReported])
         }
         let windows = NSApp.windows.map { w -> [String: Any] in
             ["class": String(describing: type(of: w)), "level": w.level.rawValue, "visible": w.isVisible,
@@ -241,5 +243,17 @@ enum YourDayHook {
         guard let data = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else { return }
         try? data.write(to: url, options: .atomic)
     }
+}
+#endif
+
+#if !DEBUG
+/// Release builds compile the your-day harness out. This inert stub keeps the
+/// few production call sites (CommandemWindow's yourDay: command guard,
+/// LiveSnapshot's start hook) compiling; `enabled` is always false, so none of
+/// them can run.
+enum YourDayHook {
+    nonisolated static let enabled: Bool = false
+    static func noteApprovalCard(project: String, tool: String, preview: String, floor: Bool) {}
+    @MainActor static func start(model: CommandemModel) {}
 }
 #endif

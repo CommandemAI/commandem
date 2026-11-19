@@ -188,7 +188,7 @@ struct SettingsWindowView: View {
     // with --approve; this section keeps its separate native sign-in route.
     // Named account profiles and a discovered model catalog remain unavailable.
     @State private var showGrokSetup = false
-    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Sign in natively, then check status. No model catalog or named account profiles."
+    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Pick a model from the list Grok reports, keep named account profiles, and resume saved conversations. Sign in natively; Commandem can only say sign-in is not verified."
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -1033,8 +1033,8 @@ struct SettingsWindowView: View {
                     Button(desktopConnected ? "Disconnect" : "Connect") { toggleDesktop() }
                         .disabled(desktopBusy)
                 }
-                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text("https://recipes.example.com"))
-                Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `commandem registry serve`.")
+                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text(MarketplaceDefaults.registryURL))
+                Text("The registry that Discover browses and `recipe`, `plugins` and `skills` search/install use. Leave empty for the official one, or run your own with `commandem registry serve`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }

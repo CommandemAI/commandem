@@ -9,16 +9,31 @@ import (
 // Before typed payload decoding, unknown fields/values remain opaque. Only
 // these named authority/verdict fields acquire uniqueness/canonical-spelling checks.
 func rejectAmbiguousPayloadSecurity(raw []byte) error {
-	root, err := payloadSecurityObject(raw, []string{"hook_event_name", "tool_name", "tool_input", "tool_response"}, true)
+	root, err := payloadSecurityObject(raw, []string{"hook_event_name", "tool_name", "tool_input", "tool_response", "toolCall"}, true)
 	if err != nil {
 		return err
 	}
 	if input, ok := root["tool_input"]; ok {
-		if _, err = payloadSecurityObject(input, []string{"file_path", "notebook_path"}, true); err != nil {
+		if _, err = payloadSecurityObject(input, []string{"file_path", "notebook_path", "command"}, true); err != nil {
 			return err
 		}
 	}
-	if response, ok := root["tool_response"]; ok {
+	if call, ok := root["toolCall"]; ok {
+		// Antigravity shape: guard the name and the target path against
+		// duplicate or case-aliased keys before typed decoding.
+		inner, err := payloadSecurityObject(call, []string{"name", "args"}, true)
+		if err != nil {
+			return err
+		}
+		if args, ok := inner["args"]; ok {
+			if _, err = payloadSecurityObject(args, []string{"TargetFile"}, true); err != nil {
+				return err
+			}
+		}
+	}
+	// A bare-string response (Codex apply_patch) carries no verdict fields to
+	// protect; only an object is checked for duplicate verdict keys.
+	if response, ok := root["tool_response"]; ok && strings.HasPrefix(strings.TrimSpace(string(response)), "{") {
 		// Map-backed verdict flags do not have Go's case-fold struct aliasing.
 		// Protect duplicates of these exact keys; retain unrelated case-distinct
 		// response metadata. Existing targetFor retains its denial semantics.

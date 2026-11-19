@@ -28,6 +28,10 @@ final class YourDayChatFlowTests: YourDayTestCase {
     /// Normal turn bound. Stuck-turn recovery waits 30 s of silence, checked every 5 s.
     static let turnBound: TimeInterval = 30
     static let recoveryBound: TimeInterval = 50
+    /// Red control bound: tighter than every recovery path. The app restarts a claude pane whose turn is
+    /// silent for ~30 s (CLEARED ... KEPT-ACROSS-RESTART in chat_events.log), so a never-completing turn does
+    /// clear by itself inside recoveryBound; inside this bound nothing may clear it and the flow must fail.
+    static let controlBound: TimeInterval = 15
 
     private let project = "soak-alpha"
 
@@ -111,11 +115,11 @@ final class YourDayChatFlowTests: YourDayTestCase {
     }
 
     /// Red control (F2): a fake that never sends its turn-complete event and records no ended turn.
-    /// The flow must FAIL for every agent; if it passes, it cannot see a stuck spinner.
+    /// The flow must FAIL for every agent inside controlBound; if it passes, it cannot see a stuck spinner.
     func testF2RedControlNeverCompleteFails() throws {
         for agent in Self.agents {
             let script = agent == "claude" ? "never-result" : "never-result-hang"
-            let v = try f2(agent, script: script, bound: agent == "claude" || agent == "codex" ? Self.recoveryBound : 12)
+            let v = try f2(agent, script: script, bound: Self.controlBound)
             record("f2-redcontrol-\(agent)", YourDayFlowVerdict(pass: !v.pass, evidence: v.evidence,
                 failure: v.pass ? "red control did not fail: the flow passed with a turn that never completes" : nil))
             XCTAssertFalse(v.pass, "red control \(agent): the flow passed although the turn never completed")
