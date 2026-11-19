@@ -72,6 +72,9 @@ type HistoryPageRow struct {
 	BodyTruncated  bool           `json:"body_truncated"`
 	Detail         *HistoryDetail `json:"detail,omitempty"`
 	Partial        bool           `json:"partial,omitempty"`
+	// Timestamp is the record's own event time from the rollout file, never the
+	// time of loading. Empty when the record carries none.
+	Timestamp string `json:"timestamp,omitempty"`
 }
 
 type HistoryPageLimit struct {
@@ -519,8 +522,9 @@ func previewHistoryPage(text string) (string, bool) {
 
 func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pageFileIdentity, mode string) (*HistoryPageRow, string, error) {
 	var record struct {
-		Type    string
-		Payload struct {
+		Type      string
+		Timestamp string
+		Payload   struct {
 			Type, Role, Message, ID, Name, Input, Arguments string
 			CallID                                          string `json:"call_id"`
 			Content                                         []struct{ Type, Text string }
@@ -535,7 +539,7 @@ func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pa
 	if mode == HistoryPageEvents && record.Type == HistoryPageResponseItems && p.Type == "message" && (p.Role == "user" || p.Role == "assistant") {
 		return nil, "", pageError("unsupported_representation", "response messages encountered in legacy event mode")
 	}
-	row := HistoryPageRow{Offset: offset, Kind: "message", Role: p.Role}
+	row := HistoryPageRow{Offset: offset, Kind: "message", Role: p.Role, Timestamp: record.Timestamp}
 	if record.Type == HistoryPageResponseItems && mode == HistoryPageResponseItems {
 		switch p.Type {
 		case "message":
