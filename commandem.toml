@@ -28879,4 +28879,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18: proposed by the anthropic-fellows-security lane at the owner's request (write-up: anthropic-fellows-security repo commit 2810e16, documents/commandem-applicability-2026-11-17/, 'Five concrete next experiments'). Not approved or run. Before any run: criteria written first, positive and negative controls through the real pipeline, small sample, owner approval for paid runs. Caveats: the sandbagging +72pt result stays retracted; early 80-100% gaming rates came from an older autopilot build and are not pooled with current runs."
     at = "2026-11-18T21:43:20Z"
+
+[[mission]]
+  id = "m-1a6d7922"
+  title = "Bound receipt and archived-run history reads"
+  status = "done"
+  note = "The remaining agents history accessors read complete archive segments before applying their count limits. Use the shared read-only runhistory reader for bounded receipts and archived runs. Preserve oldest-first ordering for existing callers and report skipped or truncated data."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Focused tests passed for bounded receipt reads, corrupt-gap reporting, and oldest-first recent tails across live and archived data."
+    at = "2026-11-19T01:04:54Z"
 # <<< commandem roadmap <<<
