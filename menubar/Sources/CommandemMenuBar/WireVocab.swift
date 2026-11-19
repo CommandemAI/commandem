@@ -425,6 +425,42 @@ enum MissionTrustStateVocab: String, CaseIterable {
     }
 }
 
+/// Mirrors internal/squadron `Statuses` (contract/vocab.json
+/// `squadron_member_statuses`). Go reports and derives the status; the app only
+/// lays it out. A future value reads `running` (the least alarming real state),
+/// and Go's own `why` text still explains it.
+enum SquadronMemberStatusVocab: String, CaseIterable {
+    case running
+    case waitingBuildSlot = "waiting_build_slot"
+    case waitingOwner = "waiting_owner"
+    case blocked
+    case done
+    case stopped
+
+    static func from(_ raw: String?) -> SquadronMemberStatusVocab {
+        raw.flatMap(SquadronMemberStatusVocab.init(rawValue:)) ?? .running
+    }
+}
+
+/// Mirrors internal/squadron `Stalenesses` (`squadron_staleness`). Computed in
+/// Go on read; never derive it in a view.
+enum SquadronStalenessVocab: String, CaseIterable {
+    case fresh, quiet, stale, dead
+}
+
+/// Mirrors internal/squadron `EventKinds` (`squadron_events`).
+enum SquadronEventVocab: String, CaseIterable {
+    case created, joined
+    case taskChanged = "task_changed"
+    case statusChanged = "status_changed"
+    case stale
+    case claimOverlap = "claim_overlap"
+    case stopped
+    case leftDone = "left_done"
+    case leftStopped = "left_stopped"
+    case closed
+}
+
 /// Mirrors contract/vocab.json `week_review_statuses` (cmd/commandem/week.go).
 /// Frozen wire values. `linkedRun` is spelled "verified" on the wire and
 /// only means a done commitment has a linked run. It is NOT a grade: what

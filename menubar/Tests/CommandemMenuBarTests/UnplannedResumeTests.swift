@@ -99,6 +99,7 @@ final class UnplannedResumeTests: XCTestCase {
         XCTAssertEqual(state([gemUser, gemSet]), .cutOff)
         XCTAssertEqual(state([gemUser, gemSet, gemTool, gemSet]), .cutOff, "a tool step is not the answer")
         XCTAssertEqual(state([gemUser, gemTool, gemAnswer, gemSet]), .finished)
+        XCTAssertEqual(state([gemUser, #"{"id":"g9","type":"gemini","content":[{"text":"done"}]}"#]), .finished, "a parts list is an answer too")
         XCTAssertEqual(state([gemUser, gemAnswer, gemInfo]), .finished, "an info note does not reopen the turn")
         XCTAssertEqual(state([gemUser, gemEmpty]), .unknown, "an empty reply proves nothing")
         XCTAssertEqual(state([gemUser, gemAnswer, #"{"$rewindTo":"u1"}"#]), .unknown, "a rewind makes the tail unreliable")
