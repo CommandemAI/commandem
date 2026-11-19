@@ -1,0 +1,174 @@
+import Foundation
+
+// Auto-continue after ANY restart (Cmd-Q and reopen, crash, force quit, OS kill), not only the planned
+// "Relaunch to update" handoff. Trigger: owner 2026-11-18, "chats don't continue after relaunching". The
+// unplanned path only knew "the previous proxy was alive" (ChatInterruptedPrefs, liveness not turn state), so
+// it could only show a manual Continue banner. Mechanism of the fix: the provider's own transcript says whether
+// the turn was cut off, and two small durable marks say what the transcript cannot (an approval card was open,
+// the owner pressed Stop). Everything else reuses the planned path's policy, countdown, Undo and disclosure.
+
+/// Durable, per-lane marks written as things happen, read only at the next launch. Absent means neither.
+enum ChatTurnGuardPrefs {
+    enum Mark: String { case approval, stopped }
+    private static func key(_ storageKey: String) -> String { "commandem.chatTurnGuard.\(storageKey)" }
+    static func mark(for storageKey: String) -> Mark? {
+        TestPrefsOverride.defaults.string(forKey: key(storageKey)).flatMap(Mark.init(rawValue:))
+    }
+    static func set(_ mark: Mark, for storageKey: String) {
+        guard self.mark(for: storageKey) != mark else { return }
+        TestPrefsOverride.defaults.set(mark.rawValue, forKey: key(storageKey))
+    }
+    static func clear(for storageKey: String, only mark: Mark? = nil) {
+        if let mark, self.mark(for: storageKey) != mark { return }
+        TestPrefsOverride.defaults.removeObject(forKey: key(storageKey))
+    }
+}
+
+enum UnplannedTurnState: Equatable {
+    /// The transcript shows a turn that began and did not finish.
+    case cutOff
+    /// The last turn ended (Claude end_turn, Codex task_complete): nothing to continue.
+    case finished
+    /// The transcript itself records an owner interruption.
+    case ownerStopped
+    case unknown
+}
+
+enum UnplannedTurnProbe {
+    private static func object(_ line: String) -> [String: Any]? {
+        guard line.hasPrefix("{"), let data = line.data(using: .utf8) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// `lines` are the transcript's trailing JSONL lines, oldest first.
+    static func state(agent: String, lines: [String]) -> UnplannedTurnState {
+        switch agent {
+        case "claude":
+            switch StuckTurnProbe.claude(lines: lines) {
+            case .ended: return .finished
+            case .unknown: return .unknown
+            case .running:
+                // Claude records an owner Stop as a trailing human-role "[Request interrupted by user...]".
+                for line in lines.reversed() {
+                    guard let o = object(line), o["type"] as? String == "user" || o["type"] as? String == "assistant",
+                          let message = o["message"] as? [String: Any] else { continue }
+                    guard o["type"] as? String == "user" else { break }
+                    var text = message["content"] as? String ?? ""
+                    if text.isEmpty {
+                        text = (message["content"] as? [[String: Any]] ?? [])
+                            .compactMap { $0["text"] as? String }.joined(separator: " ")
+                    }
+                    if text.hasPrefix("[Request interrupted by user") { return .ownerStopped }
+                    break
+                }
+                return .cutOff
+            }
+        case "codex":
+            switch StuckTurnProbe.codex(lines: lines) {
+            case .ended: return .finished
+            case .unknown: return .unknown
+            case .running:
+                var started = -1, aborted = -1
+                for (i, line) in lines.enumerated() {
+                    guard let o = object(line), o["type"] as? String == "event_msg",
+                          let kind = (o["payload"] as? [String: Any])?["type"] as? String else { continue }
+                    if kind == "task_started" { started = i }
+                    if kind == "turn_aborted" { aborted = i }
+                }
+                return aborted > started ? .ownerStopped : .cutOff
+            }
+        default: return .unknown
+        }
+    }
+}
+
+enum UnplannedResumePolicy {
+    enum Skip: String, Equatable {
+        case turnFinished, ownerStopped, approvalPending, transcriptUnknown, unsupportedAgent, noSession
+    }
+    enum Outcome: Equatable {
+        case none(Skip)
+        /// The planned path's own decision (auto send after the undo window, or the setting-off offer).
+        case policy(RelaunchResumeDecision)
+    }
+
+    /// First "never" wins. The planned-path policy decides the rest, so the setting, quota, privacy,
+    /// owner-sent and already-resumed rules are one set of rules for both paths.
+    static func decide(agent: String, session: String?, state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark?,
+                       facts: RelaunchResumeFacts) -> Outcome {
+        guard agent == "claude" || agent == "codex" else { return .none(.unsupportedAgent) }
+        guard let session, !session.isEmpty else { return .none(.noSession) }
+        if mark == .stopped { return .none(.ownerStopped) }
+        if mark == .approval { return .none(.approvalPending) }
+        switch state {
+        case .finished: return .none(.turnFinished)
+        case .ownerStopped: return .none(.ownerStopped)
+        case .unknown: return .none(.transcriptUnknown)
+        case .cutOff: break
+        }
+        var f = facts
+        f.interrupted = true
+        return .policy(RelaunchResumePolicy.decide(f))
+    }
+}
+
+@MainActor extension CommandemChat {
+    /// Mirrors "an approval card is open" into a durable mark, so a restart can tell a turn that was waiting on
+    /// the owner from one that was running.
+    func syncApprovalTurnGuard() {
+        guard let key = unsentStorageKey else { return }
+        if pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil {
+            ChatTurnGuardPrefs.set(.approval, for: key)
+        } else {
+            ChatTurnGuardPrefs.clear(for: key, only: .approval)
+        }
+    }
+
+    /// Called once per marked lane when its session is live again after a restart. Reads the transcript off the
+    /// main thread, then applies the same rules, countdown, Undo and disclosure as the planned relaunch.
+    func beginUnplannedResume() {
+        guard let agent = startedAccount?.agent, let key = unsentStorageKey else { return }
+        let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent,
+                                                           preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey)
+        let owner = generation
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        Task { @MainActor [weak self] in
+            var state = UnplannedTurnState.unknown
+            if let session, !session.isEmpty, agent == "claude" || agent == "codex" {
+                state = await Task.detached(priority: .utility) {
+                    let url = agent == "claude" ? StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
+                                                : StuckTurnLocator.codexRollout(sessionID: session, home: home)
+                    return url.map { UnplannedTurnProbe.state(agent: agent, lines: StuckTurnProbe.tail(of: $0)) } ?? .unknown
+                }.value
+            }
+            self?.applyUnplannedResume(state: state, session: session, key: key, generation: owner)
+        }
+    }
+
+    @discardableResult
+    func applyUnplannedResume(state: UnplannedTurnState, session: String?, key: String, generation owner: Int,
+                              now: Date = Date()) -> UnplannedResumePolicy.Outcome? {
+        guard generation == owner, let agent = startedAccount?.agent else { return nil }
+        let enabled = RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
+        let outcome = UnplannedResumePolicy.decide(
+            agent: agent, session: session, state: state, mark: ChatTurnGuardPrefs.mark(for: key),
+            facts: relaunchResumeFacts(interrupted: true, enabled: enabled))
+        ChatTrace.note("UNPLANNED-RESUME \(traceProject) agent=\(agent) state=\(state) outcome=\(outcome)")
+        guard case .policy(.autoSend) = outcome, let session, !busy, canAcceptNamedAnnounce,
+              sessionID == nil || sessionID == session,
+              !KillSentinel.active, relaunchContinuationGeneration != generation else { return outcome }
+        relaunchContinuationGeneration = generation
+        unplannedResumeGeneration = generation
+        let countdown = RelaunchResumeCountdown(startedAt: now)
+        relaunchResumeCountdown = countdown
+        relaunchResume = .pending(deadline: countdown.deadline)
+        interruptedNotice = true
+        let ownerGeneration = generation
+        Task { @MainActor [weak self] in
+            let wait = countdown.deadline.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            self?.fireRelaunchResume(session: session, generation: ownerGeneration)
+        }
+        return outcome
+    }
+}
