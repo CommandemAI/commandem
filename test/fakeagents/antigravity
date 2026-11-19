@@ -33,6 +33,10 @@ def main():
                 "conversation_id": cid, "step_index": n + 1, "state": "DONE", "step_type": "tool",
                 "tool_name": "run_command",
                 "tool_info": {"name": "run_command", "parameters": {"command": c}, "output": "fake ok"}}})
+    if hangs(script):
+        emit({"event": "step_update", "step_update": {"conversation_id": cid, "step_index": 9, "state": "RUNNING",
+                                                      "step_type": "agent_response", "text_delta": reply_text(AGENT, prompt)}})
+        hang()
     if script != "never-result":
         emit({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS",
                                             "response": reply_text(AGENT, prompt)}})
