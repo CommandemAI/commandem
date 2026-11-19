@@ -54,7 +54,7 @@ import (
 // reference-cli.html and reference-context.html changes.
 // Journal read/refusal CLI: add journal and the previously missing slot row only.
 const siteReferenceReviewedRowCount = "574"
-const siteReferenceReviewedIdentitySHA256 = "a0eb0080c89b015031e21d71e827ac43d8b2e3848227674a247ca989b4bee1a2"
+const siteReferenceReviewedIdentitySHA256 = "8cbc507d770f09f5d6ab87dde37f5a15a7ac25019f0b944b3a7a8d51b5616794"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
