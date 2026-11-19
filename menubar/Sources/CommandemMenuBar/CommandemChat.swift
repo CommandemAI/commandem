@@ -374,6 +374,7 @@ final class CommandemChat {
             }
             if busy && !oldValue {
                 turnStartedAt = Date()
+                lastTurnStartedAt = turnStartedAt
                 lastStreamEventAt = Date()
                 startStuckTurnWatchdog()
             } else if !busy {
@@ -389,6 +390,9 @@ final class CommandemChat {
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
     var turnStartedAt: Date? = nil
+    // The start of the newest turn, kept after it ends. The diff pane's "Last
+    // turn" scope reads it; it is never observed by a view.
+    @ObservationIgnored var lastTurnStartedAt: Date?
     // Stuck-turn safety net (StuckTurnRecovery.swift): plain stamps, never observed by a view.
     @ObservationIgnored var lastStreamEventAt = Date()
     @ObservationIgnored var stuckWatchTask: Task<Void, Never>?
