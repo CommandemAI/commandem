@@ -71,4 +71,66 @@ enum ClickWindowCapture {
         try? "commandem-midnight\n".write(to: themes.appendingPathComponent(".active"), atomically: true, encoding: .utf8)
         ThemeStore.reload()
     }
+
+    /// Harness-only: a busy, healthy Harbor Desk Overview (checks passing, agents
+    /// running, known token totals, dated activity). Never runs in the shipped app.
+    static func overviewInputs(_ base: ProjectOverviewInputs) -> ProjectOverviewInputs {
+        typealias D = ProjectOverviewSnapshotData
+        let now = Date()
+        guard base.project == "Harbor Desk" else { return base }
+        let tracker = "[" + [
+            D.row(kind: "run", id: "run-h1", agent: "claude", state: "executing", live: true,
+                  current: "Show the return date on checkout", run: "run-h1"),
+            D.row(kind: "run", id: "run-h2", agent: "codex", state: "executing", live: true,
+                  current: "Link the Pocket pickup", run: "run-h2"),
+        ].joined(separator: ",") + "]"
+        let missions = """
+        [{"id":"m-h2","title":"Explain a desk checkout","status":"now","done":2,"total":3},
+         {"id":"m-h7","title":"Link the Pocket pickup","status":"now","done":2,"total":3},
+         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3},
+         {"id":"m-h8","title":"Print return labels","status":"next","done":0,"total":3}]
+        """
+        func newsRow(_ i: Int, _ t: String, _ h: Double) -> String {
+            "{\"id\":\"commit:H:\(i)\",\"kind\":\"commit\",\"project\":\"Harbor Desk\",\"ts\":\"\(D.iso(now.addingTimeInterval(-h * 3600)))\",\"title\":\"\(t)\",\"significance\":\"feature\"}"
+        }
+        let news = "[" + [newsRow(1, "feat(desk): show the return date at checkout", 1),
+                          newsRow(2, "fix(desk): keep the case contents list ordered", 3)].joined(separator: ",") + "]"
+        var json = D.dashboardJSON(name: "Harbor Desk", now: now, tracker: tracker, needs: "[]",
+                                   missions: missions, news: news, workbenches: 2)
+        json = json.replacingOccurrences(of: "\"dirty\":true", with: "\"dirty\":false")
+            .replacingOccurrences(of: "\"ahead\":1", with: "\"ahead\":0")
+        var out = base
+        if let snap = try? ProjectDashboardSnapshot.decode(Data(json.utf8), expectedProject: "Harbor Desk") {
+            out.dashboard = .ok(snap)
+        }
+        out.checks = .ok([OverviewCheck(name: "rules", ok: true), OverviewCheck(name: "lint", ok: true),
+                          OverviewCheck(name: "types", ok: true)])
+        func rc(_ i: Int, _ days: Double, _ title: String, _ outcome: String) -> String {
+            let at = D.iso(now.addingTimeInterval(-days * 86400))
+            let trust = outcome == "verified"
+                ? ",\"trust_state\":\"verified\",\"trust_label\":\"Verified by check\",\"known_by\":\"check failed on base, passed on work\"" : ""
+            return "{\"project\":\"Harbor Desk\",\"task\":\"\(title)\",\"reason\":\"done\",\"run_id\":\"hr\(i)\",\"finished_at\":\"\(at)\",\"agent\":\"\(i % 3 == 0 ? "codex" : "claude")\",\"kind\":\"autopilot\",\"diff_stat\":\"2 files changed, 40 insertions(+)\",\"title\":\"\(title)\",\"verdict\":{\"outcome\":\"\(outcome)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\"\(trust)}}"
+        }
+        let plan: [(Double, String, String)] = [
+            (0.2, "Show the return date", "verified"), (0.6, "Match Pocket terminology", "verified"),
+            (1.1, "Avoid collecting borrower identity", "verified"), (1.7, "Add return-date labels", "verified"),
+            (2.4, "Describe the equipment catalog", "verified"), (3.3, "Draft the notice wording", "unverified"),
+            (4.2, "Keep borrower identity out", "verified"), (5.1, "Link the desk guide", "verified"),
+            (6.0, "Review quiet hours", "unverified"),
+        ]
+        let rj = "[" + plan.enumerated().map { rc($0.offset, $0.element.0, $0.element.1, $0.element.2) }.joined(separator: ",") + "]"
+        if let rs = try? JSONDecoder().decode([OverviewReceipt].self, from: Data(rj.utf8)) { out.receipts = .ok(rs) }
+        out.commitDates = .ok(D.commitDates(now: now))
+        let usage = UsageFixtures.report(now: now, days: 30)
+        let activity = OverviewActivity.make(usage, now: now)
+        out.agentActivity = activity
+        if let days = activity.value?.days {
+            let agents = UsageChart.agents(in: days).map { p in
+                OverviewTokens.Agent(name: UsageFormat.agent(p), tokens: days.reduce(0) { $0 + ($1.perAgent[p] ?? 0) })
+            }
+            out.tokens = .ok(OverviewTokens(total: days.reduce(0) { $0 + $1.total }, perAgent: agents,
+                                            cacheReadShare: "94%", claudeEstUSD: nil, notRead: [], coverageIncomplete: false))
+        }
+        return out
+    }
 }
