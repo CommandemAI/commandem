@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
 // Owner report 2026-11-19: renaming a workspace member made it vanish from the

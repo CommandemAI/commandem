@@ -61,15 +61,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentdef/compile"
-	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef/compile"
+	agentdeftemplates "github.com/CommandemAI/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // agentsModeFlag describes one of the `agents` verb's top-level, mutually

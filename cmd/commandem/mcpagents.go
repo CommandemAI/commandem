@@ -39,8 +39,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/tomledit"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/tomledit"
 )
 
 // mcpAlreadyWiredReason is the shared, matchable "no-op, not an error"

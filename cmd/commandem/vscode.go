@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // cmdVSCode scaffolds .vscode/tasks.json so commandem's claude capabilities

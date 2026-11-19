@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/support"
 	"os"
 	"strings"
 	"testing"

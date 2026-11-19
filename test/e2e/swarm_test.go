@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // seedSwarmFixture seeds one swarm record (one worker, launched) and its

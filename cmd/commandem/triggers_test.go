@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/triggers"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/triggers"
 )
 
 // TestPhaseStringsPinnedToAgentsPhase guards the deliberate decoupling in

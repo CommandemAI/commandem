@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // These are real command-tree semantic controls against the initial candidate.

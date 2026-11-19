@@ -8,9 +8,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentdef/templates"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // TestFlagshipTemplatesCompileForClaude loads the actual embedded payloads,

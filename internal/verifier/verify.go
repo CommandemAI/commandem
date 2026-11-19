@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 // Verify makes one attempt: one check revision, one base commit, one work

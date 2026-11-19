@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // seedDirectiveSyncProject registers one real Git project with no CLAUDE.md

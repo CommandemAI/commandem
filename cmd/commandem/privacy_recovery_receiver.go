@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 // This receiver is intercepted before normal startup. Invalid invocations stay

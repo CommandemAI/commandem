@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 type DeliveryRetryRequest struct {

@@ -3,7 +3,7 @@ package privacygate
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 var ownerPromptFinding = []privacy.Finding{{Category: "personal_data", Kind: "email_address", Path: "prompt", MatchDigest: "d"}}

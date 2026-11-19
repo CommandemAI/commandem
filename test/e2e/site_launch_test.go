@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/webverify"
+	"github.com/CommandemAI/commandem/internal/webverify"
 )
 
 // Exercises actual built pages, not a second rendering implementation. This

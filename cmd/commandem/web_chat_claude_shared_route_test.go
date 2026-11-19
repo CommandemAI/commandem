@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // This is an already-fine route control. It uses Claude's saved record shape

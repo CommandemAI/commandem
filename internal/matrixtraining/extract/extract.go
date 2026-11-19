@@ -3,10 +3,10 @@
 package extract
 
 import (
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/handoff"
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/handoff"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 const JoinLastOriginFirstTarget = "last_origin_before_first_target_after_v1"

@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
 )
 
 const (

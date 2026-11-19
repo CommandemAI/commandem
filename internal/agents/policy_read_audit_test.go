@@ -2,7 +2,7 @@ package agents
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 	"os"
 	"path/filepath"
 	"strings"

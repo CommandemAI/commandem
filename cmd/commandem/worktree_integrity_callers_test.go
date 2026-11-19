@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // A run that tampers with its worktree's git plumbing must be recorded FAILED

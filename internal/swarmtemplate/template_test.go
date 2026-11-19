@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 const sample = `name = "dep-audit"

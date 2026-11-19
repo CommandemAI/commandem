@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/injectscan"
+	"github.com/CommandemAI/commandem/internal/injectscan"
 )
 
 type injectionWatchCorpus struct {

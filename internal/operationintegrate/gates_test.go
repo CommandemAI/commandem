@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 func missionRefreeze(t *testing.T, c gatecontract.GateContract) *gatecontract.GateContract {

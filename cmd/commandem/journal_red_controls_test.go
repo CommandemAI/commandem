@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/journal"
+	"github.com/CommandemAI/commandem/internal/journal"
 )
 
 // Stronger than matching refusal wording behind the nil default binding: these

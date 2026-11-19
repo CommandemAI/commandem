@@ -3,7 +3,7 @@ package platformimport
 import (
 	"context"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // SelectedFilesBinding identifies the exact explicitly selected physical batch

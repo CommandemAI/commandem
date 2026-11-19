@@ -1,6 +1,6 @@
 package agents
 
-import "github.com/Scarcrux/commandem/internal/localchat"
+import "github.com/CommandemAI/commandem/internal/localchat"
 
 // LocalToolGateInspection is the non-executing receipt used by the local-model
 // conformance battery. It runs a proposal through the same structural decoder

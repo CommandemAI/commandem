@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 // TestTrustRuleTable pins the pure rule: one row per finding shape.

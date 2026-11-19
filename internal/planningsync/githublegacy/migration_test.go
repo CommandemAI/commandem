@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 func TestBuildPlanPreservesLegacyIdentityAndStamp(t *testing.T) {

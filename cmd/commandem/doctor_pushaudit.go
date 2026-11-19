@@ -16,9 +16,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/pushaudit"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/pushaudit"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // pushAuditFinding is one instrumented project's push-audit result.

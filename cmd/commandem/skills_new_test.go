@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestSkillTitleCase(t *testing.T) {

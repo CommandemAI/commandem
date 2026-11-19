@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestStripLeadingComment(t *testing.T) {

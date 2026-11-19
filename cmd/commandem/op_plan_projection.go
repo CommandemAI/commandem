@@ -1,6 +1,6 @@
 package main
 
-import "github.com/Scarcrux/commandem/internal/operation"
+import "github.com/CommandemAI/commandem/internal/operation"
 
 // This is a projection of the actual planner inputs, not a quota refresh or
 // dispatch route resolution. Missing caps are explicit nulls, not zero.

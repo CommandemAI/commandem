@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {

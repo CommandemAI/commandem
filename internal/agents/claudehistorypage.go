@@ -1,9 +1,9 @@
 package agents
 
 import (
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/reseed"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // ClaudeHistoryPageForDisplay is shared by initial replay and the actual local

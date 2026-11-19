@@ -12,9 +12,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/notifications"
-	"github.com/Scarcrux/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/notifications"
+	"github.com/CommandemAI/commandem/internal/ownereye"
 )
 
 // printOwnerEyeHealth projects the same categorical findings and actions as

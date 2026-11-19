@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // dep() must keep the back-compat OK bool in lockstep with the additive Status

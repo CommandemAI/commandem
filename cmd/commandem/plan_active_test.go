@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 func TestBuildActiveNowJoinsRunsToMissionsOneRowEach(t *testing.T) {

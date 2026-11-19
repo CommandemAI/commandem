@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/bridgefeedback"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/matrixlearning"
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/extract"
-	"github.com/Scarcrux/commandem/internal/relationshipfeedback"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/bridgefeedback"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/matrixlearning"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/extract"
+	"github.com/CommandemAI/commandem/internal/relationshipfeedback"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // This file instruments existing protocol boundaries. No runtime joiner,

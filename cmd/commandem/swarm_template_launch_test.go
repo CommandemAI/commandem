@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 func templateLaunchRoster() []swarm.Worker {

@@ -3,7 +3,7 @@ package main
 import (
 	"runtime/debug"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Every receipt records the binary that wrote it (stage 1 Links). The full VCS

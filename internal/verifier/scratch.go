@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // runGit runs git -C dir with the repo-pointing GIT_* variables stripped.

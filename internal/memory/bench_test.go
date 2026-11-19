@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // writeBenchCorpus writes pool directly to the memory.jsonl path, bypassing

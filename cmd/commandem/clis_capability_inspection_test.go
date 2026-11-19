@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcapabilities"
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/agentcapabilities"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 func clisCapabilityFixture(t *testing.T) (agentcapabilities.Declaration, clisCapabilityRequest, string, string) {

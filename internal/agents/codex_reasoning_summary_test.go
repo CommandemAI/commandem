@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 )
 
 func TestCodexRealSequenceFixtureMatchesProductionPagedReplay(t *testing.T) {

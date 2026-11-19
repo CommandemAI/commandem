@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // runInDirStdin is runInDir's stdin-feeding sibling (needed for `manifest

@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/webverify"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/webverify"
 )
 
 // Helpers that describe, for a receipt, which check a run was configured with.

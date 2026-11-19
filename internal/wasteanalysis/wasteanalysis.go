@@ -50,8 +50,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // Kind enumerates the waste classes this package detects. Detector #1

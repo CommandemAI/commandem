@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // The bound only closes invalid/broken helper runs; no elapsed-time assertion

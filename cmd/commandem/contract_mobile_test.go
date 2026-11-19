@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 // The approval success was already {ok,id,decision}, while the dispatch

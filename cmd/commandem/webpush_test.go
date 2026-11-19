@@ -7,7 +7,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 func testSub(ep string) webpush.Subscription {

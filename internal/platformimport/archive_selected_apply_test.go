@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func selectedArchiveFixture(t *testing.T) (selectedSourceFixture, string, *ArchiveStore, PreviewInput, Plan, SelectedSourceBinding) {

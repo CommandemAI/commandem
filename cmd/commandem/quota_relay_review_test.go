@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/autopilot"
-	"github.com/Scarcrux/commandem/internal/continuationrelay"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/continuationrelay"
 )
 
 func TestContextReviewResumeSkipsExhaustedSourceAndUsesExistingFailoverBoundary(t *testing.T) {

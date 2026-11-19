@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // TestRegenerateFrozenInstrument is the env-gated freeze step: with

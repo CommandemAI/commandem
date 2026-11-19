@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 )
 
 // collectSetupGHInventory is admitted only by exact --only gh. It deliberately

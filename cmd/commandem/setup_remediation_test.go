@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func setupRemediationTree(t *testing.T, root, witness string) map[string]string {

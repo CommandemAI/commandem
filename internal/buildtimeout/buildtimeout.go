@@ -34,7 +34,7 @@ package buildtimeout
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // capMultiple bounds how far load can stretch floor. 10x a sane floor (90s

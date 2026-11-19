@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/agentcli"
 )
 
 // displayRow is one row of contract/agent_display.json, the fixture the Swift

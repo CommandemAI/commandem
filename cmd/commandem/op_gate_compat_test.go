@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func opGateCompatOperation(t *testing.T, project string, contract *gatecontract.GateContract) *operation.Operation {

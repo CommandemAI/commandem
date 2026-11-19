@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 func profileEnv() string {

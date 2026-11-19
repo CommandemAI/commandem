@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
+	claudesource "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // opE2EPrivateRouteCatalog supplies evidence only to the two explicitly opted-in

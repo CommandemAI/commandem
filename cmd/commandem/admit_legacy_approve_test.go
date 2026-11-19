@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Audit H3: legacy `approve <project>` must go through admission. An agent

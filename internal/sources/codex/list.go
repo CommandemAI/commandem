@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 // ListedSession is picker metadata, separate from graph filtering. Even a

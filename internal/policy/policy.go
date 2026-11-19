@@ -41,8 +41,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // DefaultFloor is the shipped default deny tier. It moved here from

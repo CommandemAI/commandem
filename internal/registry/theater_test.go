@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/workbenchlane"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // theaterWriteProject registers name in the (per-test, COMMANDEM_HOME-

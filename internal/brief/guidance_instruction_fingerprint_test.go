@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/instructions"
+	"github.com/CommandemAI/commandem/internal/instructions"
 )
 
 // Commandem's own guidance write must refresh the instruction fingerprint so

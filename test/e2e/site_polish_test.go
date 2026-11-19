@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/webverify"
+	"github.com/CommandemAI/commandem/internal/webverify"
 )
 
 // Computed-style checks complement screenshot inspection. The deliberate

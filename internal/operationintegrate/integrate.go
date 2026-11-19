@@ -33,7 +33,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"os/exec"
 	"sort"
@@ -41,10 +41,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/verifier"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // MaxGateOutputBytes bounds a captured gate/suite command's output in

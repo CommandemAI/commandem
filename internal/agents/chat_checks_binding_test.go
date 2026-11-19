@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
 )
 
 func seedChatCheckBinding(t *testing.T, provider string) string {

@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contract"
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/contract"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // claudeAuthHealth is the phone- and startup-visible summary. It rides /api/health.

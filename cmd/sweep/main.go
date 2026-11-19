@@ -23,11 +23,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/sessiontrace"
-	"github.com/Scarcrux/commandem/internal/sweep"
-	"github.com/Scarcrux/commandem/internal/telemetry"
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/sessiontrace"
+	"github.com/CommandemAI/commandem/internal/sweep"
+	"github.com/CommandemAI/commandem/internal/telemetry"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 type matrixRow struct {

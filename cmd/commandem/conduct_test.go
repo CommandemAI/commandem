@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/conductor"
-	"github.com/Scarcrux/commandem/internal/orchestrate"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/board"
+	"github.com/CommandemAI/commandem/internal/conductor"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestParseAssignments(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 // Supplemental existing-API controls. These can also be baselined before

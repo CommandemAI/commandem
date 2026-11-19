@@ -17,7 +17,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 func TestMCPRecallSelfDescribesScope(t *testing.T) {

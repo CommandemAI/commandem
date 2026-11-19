@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func testSetupProfile(agent, name string) AgentProfile {

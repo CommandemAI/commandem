@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/operation"
 	"testing"
 )
 

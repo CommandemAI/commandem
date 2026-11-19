@@ -10,15 +10,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/workbench"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // RunLinks is embedded in AgentRun (flattens into the same JSON object).

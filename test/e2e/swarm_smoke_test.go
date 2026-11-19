@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // TestSwarmSmoke is the S17 acceptance harness for the Swarms workspace

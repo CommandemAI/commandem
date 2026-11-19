@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/providertrace"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/providertrace"
 )
 
 func TestGeminiTraceArchivedOutputsThroughRealCLI(t *testing.T) {

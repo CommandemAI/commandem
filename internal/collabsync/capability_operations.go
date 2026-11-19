@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // CapabilityBinding is the provider-neutral operational identity shared by

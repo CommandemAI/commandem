@@ -9,16 +9,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/autopilot"
-	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
-	codexsource "github.com/Scarcrux/commandem/internal/sources/codex"
-	geminisource "github.com/Scarcrux/commandem/internal/sources/gemini"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	codexsource "github.com/CommandemAI/commandem/internal/sources/codex"
+	geminisource "github.com/CommandemAI/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // defaultNudge keeps a stalled session moving WITHOUT fabricating a decision on

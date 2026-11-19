@@ -12,10 +12,10 @@ import (
 	"os"
 	"sort"
 
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/extract"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/participation"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/report"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/extract"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/participation"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/report"
 )
 
 type frozenInput struct {

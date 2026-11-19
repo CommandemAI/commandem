@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func TestMatrixParserScanBaselineLegacyGlobalCacheRefusesPartial(t *testing.T) {

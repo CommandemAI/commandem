@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const savedCommentPreviewCLIFlag615 = "--preview-saved-local-markdown-comment"

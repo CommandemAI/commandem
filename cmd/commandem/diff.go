@@ -19,10 +19,10 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/commandem/internal/gitro"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/CommandemAI/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/sources"
 )
 
 type diffResult struct {

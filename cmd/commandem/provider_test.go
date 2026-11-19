@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 func runProviderCommand(t *testing.T, args ...string) (string, error) {

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 // Existing APIs only. These fixtures write synthetic judgments/model bytes to

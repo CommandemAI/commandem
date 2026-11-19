@@ -31,7 +31,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/workbenchlane"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // Attribution reasons (wire strings).

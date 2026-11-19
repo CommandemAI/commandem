@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacygate"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 // ChatPrivacyOverride describes an authorized attempt, not provider delivery.

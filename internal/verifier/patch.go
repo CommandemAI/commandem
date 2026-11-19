@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 // prepared is what preparing a subject in a scratch checkout learned.

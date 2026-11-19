@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 const (

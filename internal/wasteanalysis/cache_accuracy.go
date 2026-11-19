@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // Low-cache-hit-rate detector accuracy benchmark (Mission 673.6). This is the

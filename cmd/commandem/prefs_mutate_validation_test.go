@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Audit finding (2026-10-13): MutatePreferences (the route every

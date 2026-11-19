@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 type discoveryRunner struct{}

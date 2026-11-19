@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 // dialAntigravityHook mirrors chatperm_test.go's dialHook (which is typed to

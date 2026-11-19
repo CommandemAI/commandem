@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // The run label record: which finding kinds (email_address, ...; never a

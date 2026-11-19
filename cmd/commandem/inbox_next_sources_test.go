@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/nextitem"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/nextitem"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 func fakeSources(inbox []inboxItem, errs map[string]error, snap *snapshot.Snapshot, snapErr error, st *State) nextSources {

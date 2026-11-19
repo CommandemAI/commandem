@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agents"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func writeSession(t *testing.T, dir, id, text string, mod time.Time) {

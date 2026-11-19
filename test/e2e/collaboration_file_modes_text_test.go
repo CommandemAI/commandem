@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 func TestCollaborationFileModesTextCLIShowsCompleteStaticEvidenceWithoutWrites(t *testing.T) {

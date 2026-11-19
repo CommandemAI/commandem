@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // observeHealthExecutor is a purpose-built fake transport for the

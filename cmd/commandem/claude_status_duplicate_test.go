@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 func claudeCoreFixtureTree(t *testing.T, root, witness string) map[string]string {

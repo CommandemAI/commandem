@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 type measurePrivacyRow struct {

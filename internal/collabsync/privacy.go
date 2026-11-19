@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const OutboundReviewSchemaVersion = 1

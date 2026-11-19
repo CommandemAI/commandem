@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 func approvalConversation() string {

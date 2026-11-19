@@ -3,7 +3,7 @@ package compile
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // TestLocalCompileValidatesButWritesNothing: local has no target file

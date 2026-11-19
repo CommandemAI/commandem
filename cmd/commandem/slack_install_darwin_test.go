@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/launchd"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // TestSlackInstall_PlistCarriesNoWebhookURL drives the real `slack --install`

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func loadLocalConformanceReports() map[string]localConformanceReport {

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func captureResourceAssertRefusal(t *testing.T, phase string, err error) {

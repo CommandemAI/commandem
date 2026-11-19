@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 func TestVoiceAppProducerMetricsKeepIncompleteAndReleaseBoundaries(t *testing.T) {

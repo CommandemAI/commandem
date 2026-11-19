@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 // Privacy guardrail redesign, section 4: authorship is downgraded to unknown

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/runcapture"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/runcapture"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func gateGit(t *testing.T, dir string, args ...string) string {

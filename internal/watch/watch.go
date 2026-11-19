@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/log"
 )
 
 // Watcher monitors .git/index files for mtime changes across

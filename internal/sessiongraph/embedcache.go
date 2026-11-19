@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // EmbeddingCache makes graph refresh incremental: unchanged bounded summaries

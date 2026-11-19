@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/harnesstest"
+	"github.com/CommandemAI/commandem/internal/harnesstest"
 )
 
 // A missed prediction, a fake-arm INFRA, a real-arm harness FAIL or INFRA make

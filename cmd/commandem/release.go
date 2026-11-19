@@ -32,9 +32,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/registry"
-	gitsrc "github.com/Scarcrux/commandem/internal/sources/git"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/registry"
+	gitsrc "github.com/CommandemAI/commandem/internal/sources/git"
 )
 
 // ---------------------------------------------------------------------

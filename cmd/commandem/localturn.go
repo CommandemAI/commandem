@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/localchat"
 )
 
 func cmdLocalTurn(args []string) int {

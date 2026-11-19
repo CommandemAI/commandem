@@ -7,11 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/bridgefeedback"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/relationshipfeedback"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/bridgefeedback"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/relationshipfeedback"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 // cmdTransitionFeedback records (or reports) Mission 600's two independent

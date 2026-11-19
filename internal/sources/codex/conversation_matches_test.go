@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 func TestReadConversationMatchesPreservesModernAuthority(t *testing.T) {

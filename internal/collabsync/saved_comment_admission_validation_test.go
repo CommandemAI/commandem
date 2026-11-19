@@ -3,7 +3,7 @@ package collabsync
 import (
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 	"strings"
 	"testing"
 )

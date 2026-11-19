@@ -1,7 +1,7 @@
 package privacygate
 
 import (
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 	"testing"
 )
 

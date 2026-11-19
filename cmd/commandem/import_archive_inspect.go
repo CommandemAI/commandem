@@ -12,8 +12,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 // This fixture runs the real authenticated transport Session callback, permGate

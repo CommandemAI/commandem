@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // fixtureEnv strips the repo-pointing GIT_* variables so these helpers work

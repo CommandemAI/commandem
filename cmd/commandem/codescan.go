@@ -29,8 +29,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/codescan"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/codescan"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // codescanSchemaVersion is the `commandem codescan --json` envelope version.

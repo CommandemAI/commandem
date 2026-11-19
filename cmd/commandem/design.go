@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/i18n"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // cmdDesign is the design->code intake: hand commandem a DESIGN (a Figma link, a

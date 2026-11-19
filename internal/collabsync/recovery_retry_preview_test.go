@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func pendingRecoverySelection(t *testing.T) (*OperationsStore, *fakeClock, RecoveryRetrySelection, LocalMarkdownWritePlan) {

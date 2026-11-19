@@ -9,8 +9,8 @@ import (
 	"os"
 	"path"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // ArchiveItemOutcome records only generated identity, index and category. A

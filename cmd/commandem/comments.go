@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 var localCommentAuthor = collabsync.AuthorRef{Kind: collabsync.AuthorHuman, ID: "local-owner"}

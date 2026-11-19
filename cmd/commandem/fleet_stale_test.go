@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 // captureStderr runs fn with os.Stderr redirected to a pipe and returns

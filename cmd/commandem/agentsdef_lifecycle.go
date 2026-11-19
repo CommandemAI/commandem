@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentdef/compile"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef/compile"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // sortCompileTargets keeps compile output in the canonical engine order even

@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/orchestrate"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // swarmSpec is what a launch verb (conduct, orchestrate, recipe broadcast,

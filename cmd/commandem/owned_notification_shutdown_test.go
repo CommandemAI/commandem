@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 )
 
 // The real cmdNotify closure routes through runNotifyWithOwnedWatcher. These

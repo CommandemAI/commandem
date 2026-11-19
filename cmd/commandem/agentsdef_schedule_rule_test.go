@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/triggers"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/triggers"
 )
 
 const scheduleRule778Project = "Schedule Draft 778"

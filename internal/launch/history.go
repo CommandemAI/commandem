@@ -3,7 +3,7 @@ package launch
 import (
 	"math"
 
-	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/CommandemAI/commandem/internal/codexprice"
 )
 
 // ReceiptFact is the slice of a run receipt History reads. Keeping it a plain

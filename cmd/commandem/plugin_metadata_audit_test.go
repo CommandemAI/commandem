@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/recipehub"
 	"net/http"
 	"net/http/httptest"
 	"os"

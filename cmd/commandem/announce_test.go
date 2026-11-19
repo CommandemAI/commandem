@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestAnnounceStagesAcrossTargets: `announce --all --json` resolves the

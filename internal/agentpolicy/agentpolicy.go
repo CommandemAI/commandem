@@ -21,7 +21,7 @@ package agentpolicy
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // RiskyToolDenylist is the default egress + history-rewrite floor, sourced from

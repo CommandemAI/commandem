@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Scarcrux/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/outbox"
 	"io"
 	"os"
 	"os/exec"
@@ -16,11 +16,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agentsignin"
-	"github.com/Scarcrux/commandem/internal/clitracking"
-	"github.com/Scarcrux/commandem/internal/cliupdate"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentsignin"
+	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func cliUpdateCallerAllowed() bool {

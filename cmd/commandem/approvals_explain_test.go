@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/incognito"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/incognito"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 // These exercise the actual command tree, not a future projection helper.

@@ -12,9 +12,9 @@ package main
 import (
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/incognito"
-	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/incognito"
+	"github.com/CommandemAI/commandem/internal/log"
 )
 
 func main() {

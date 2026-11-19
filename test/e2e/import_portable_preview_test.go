@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const portablePreviewRequestFormat = "commandem.portable-import-preview-request"

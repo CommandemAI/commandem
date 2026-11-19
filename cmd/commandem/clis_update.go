@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 	"os"
 	"path/filepath"
 	"strings"

@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/coderag"
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/coderag"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 const (

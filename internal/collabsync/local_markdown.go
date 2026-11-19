@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 const (

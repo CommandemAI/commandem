@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/binwatch"
+	"github.com/CommandemAI/commandem/internal/binwatch"
 )
 
 // --- pure env/interval resolution -----------------------------------

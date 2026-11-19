@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 const guardOldTest = "package fixture\nimport \"testing\"\nfunc TestValue(t *testing.T) { if 1 != 2 { t.Fatal(\"wrong\") } }\n"

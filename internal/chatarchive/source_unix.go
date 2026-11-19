@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"syscall"
 
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 const platformSupported = true

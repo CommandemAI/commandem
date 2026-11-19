@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 // TestMCPApprovalsOmitsSocketAndNonce pins the 2026-10-13 MCP-audit fix: the

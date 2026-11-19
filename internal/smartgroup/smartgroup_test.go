@@ -3,7 +3,7 @@ package smartgroup
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 func b(v bool) *bool { return &v }

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 type healthKey struct{ provider, account, profile string }

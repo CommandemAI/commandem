@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // SelectedSourceBinding identifies the explicitly selected physical snapshot

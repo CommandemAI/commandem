@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/watermarkhook"
+	"github.com/CommandemAI/commandem/internal/watermarkhook"
 )
 
 // watermarkChatArgs is called after permission/tier argv construction. The

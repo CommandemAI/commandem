@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 func TestAntigravityUnattendedLaunchKeepsSandbox(t *testing.T) {

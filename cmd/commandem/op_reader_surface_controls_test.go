@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/missionstep"
-	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/missionstep"
+	"github.com/CommandemAI/commandem/internal/operation"
 	"github.com/spf13/cobra"
 )
 

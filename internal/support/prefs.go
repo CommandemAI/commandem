@@ -13,8 +13,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/commandem/internal/clitracking"
-	"github.com/Scarcrux/commandem/internal/tomledit"
+	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/tomledit"
 )
 
 // Preferences holds user-configurable global defaults for commandem.

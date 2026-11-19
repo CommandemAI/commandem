@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestProfilesAreProviderScopedAndEnvironmentIsolated(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 // ConfirmedAuthFailure names one agent profile whose most recent attributed

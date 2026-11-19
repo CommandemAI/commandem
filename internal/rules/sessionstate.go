@@ -3,8 +3,8 @@ package rules
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/continuation"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // The three session states. They answer ONE question -- "does this session

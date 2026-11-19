@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // HeadlessSeeder tracks the last compaction it handled so a given compaction

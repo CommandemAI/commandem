@@ -15,7 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/recipehub"
 )
 
 // skillPublish submits a skill package (a dir with SKILL.md, optional eval.toml)

@@ -1,7 +1,7 @@
 package triggers
 
 import (
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 	"os"
 	"path/filepath"
 	"strings"

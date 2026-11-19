@@ -13,10 +13,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
-	"github.com/Scarcrux/commandem/internal/matrixtraining/participation"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/participation"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const (

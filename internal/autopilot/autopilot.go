@@ -18,8 +18,8 @@
 package autopilot
 
 import (
-	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
-	"github.com/Scarcrux/commandem/internal/quarantine"
+	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/quarantine"
 
 	"context"
 	"errors"

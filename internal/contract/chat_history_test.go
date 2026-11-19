@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
 )
 
 func historyEventSchema(t *testing.T) map[string]any {

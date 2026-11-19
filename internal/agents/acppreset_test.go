@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/agentspec"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/agentspec"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 type acpPresetFixtureSpec struct {

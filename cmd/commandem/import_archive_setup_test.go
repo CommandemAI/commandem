@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/platformimport"
 )
 
 func TestArchiveSetupModeDetector(t *testing.T) {

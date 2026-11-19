@@ -87,8 +87,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/launchd"
-	"github.com/Scarcrux/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/managedagents"
 )
 
 // deploymentSelfGate mirrors agentDefSelfGateRefused's pattern (cmd/

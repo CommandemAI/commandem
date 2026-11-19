@@ -1,8 +1,8 @@
 package receiptstudy
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // Arm is one of the three receipt presentations under test. The wire tokens are

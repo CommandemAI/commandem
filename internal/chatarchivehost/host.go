@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/chatarchiveauthority"
-	"github.com/Scarcrux/commandem/internal/chatarchivepolicy"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/chatarchiveauthority"
+	"github.com/CommandemAI/commandem/internal/chatarchivepolicy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 var errUnavailable = errors.New("chat archive host unavailable")

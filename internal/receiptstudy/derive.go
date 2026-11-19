@@ -1,8 +1,8 @@
 package receiptstudy
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // Reason tokens used on the frozen receipts. These mirror real Commandem stop

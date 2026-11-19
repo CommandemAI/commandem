@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/links"
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/links"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 func TestAuditLinkHookFailureRetainsKnownFinding(t *testing.T) {

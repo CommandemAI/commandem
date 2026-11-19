@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/announce"
 )
 
 // --history output is unchanged by the archive unless --archived is passed;

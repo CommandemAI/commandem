@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/operation"
 )
 
 func TestOpPlanExplicitStudyInvalidCapIsFindingNotAdmissionGate(t *testing.T) {

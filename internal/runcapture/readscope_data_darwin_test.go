@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 type captureDataFixture struct {

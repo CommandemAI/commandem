@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/handoff"
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/handoff"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
 func extractW3(result *Result, evidence HandoffEvidence, inventory []core.Session, rule JoinRule) {

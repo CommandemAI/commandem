@@ -12,10 +12,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/expseal"
-	"github.com/Scarcrux/commandem/internal/safegit"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/expseal"
+	"github.com/CommandemAI/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"io"
 	"io/fs"
 	"os"
@@ -28,11 +28,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/stashguard"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/stashguard"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 func LocalToolEnabled(opts ChatOpts) bool {

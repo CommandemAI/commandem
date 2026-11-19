@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ghurl"
-	"github.com/Scarcrux/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/ghurl"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 )
 
 func gitOut(dir string, args ...string) (string, bool) {

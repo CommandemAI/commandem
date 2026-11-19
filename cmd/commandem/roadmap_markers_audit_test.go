@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 	"os"
 	"path/filepath"
 	"strings"

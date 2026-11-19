@@ -18,7 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/theme"
+	"github.com/CommandemAI/commandem/internal/theme"
 )
 
 func cmdTheme(cmd *cobra.Command, args []string) int {

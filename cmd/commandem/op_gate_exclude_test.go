@@ -46,7 +46,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 // opWriteStaleGate authors a structurally valid, reviewed GateContract for

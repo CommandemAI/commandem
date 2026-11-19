@@ -52,8 +52,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // CurrentSchemaVersion is the record schema this binary writes. Store.Update

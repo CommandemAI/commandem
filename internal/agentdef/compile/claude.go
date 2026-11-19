@@ -9,9 +9,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/agentpolicy"
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // claudeFrontmatter is the YAML frontmatter claude's subagent loader reads.

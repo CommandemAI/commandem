@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/announce"
 )
 
 const namedBaselineProject = "mailbox-fixture"

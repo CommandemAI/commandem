@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/linkcoverage"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/linkcoverage"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // computeLinkCoverage reads receipts and runs (read-only) and builds the

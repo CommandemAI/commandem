@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
 )
 
 func TestChildCredentialLaunchEnvironment(t *testing.T) {

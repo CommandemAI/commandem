@@ -10,8 +10,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 // failedCheckWindow bounds how long a failed verify gate keeps a Mission in

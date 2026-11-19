@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/credentialroute"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func withProjectChildCredentials(ctx context.Context, cfg *registry.ProjectConfig, unattended bool, logf func(string, ...any)) context.Context {

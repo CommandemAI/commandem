@@ -2,7 +2,7 @@ package interactionevents
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 	"os"
 	"path/filepath"
 	"strings"

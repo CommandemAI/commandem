@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 )
 
 func TestCLIUpdatePluginRefusesEffect(t *testing.T) {

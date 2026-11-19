@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	agentdeftemplates "github.com/CommandemAI/commandem/internal/agentdef/templates"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 func templateGateBinaryArgs(path string) []string {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/githublegacy"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/githublegacy"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestGitHubPlanningMigrationPreviewsThenAppliesLocallyAndReplays(t *testing.T) {

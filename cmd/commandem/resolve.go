@@ -12,10 +12,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/match"
-	"github.com/Scarcrux/commandem/internal/project"
-	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/project"
+	registrySrc "github.com/CommandemAI/commandem/internal/sources/registrysrc"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 func matchProject(pattern string, projects []project.Project) *project.Project {

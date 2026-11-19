@@ -8,11 +8,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
-	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/planningsync/roadmapsource"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
 

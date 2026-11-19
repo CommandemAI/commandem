@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/managedagents"
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 )
 
 // Credential-ref defaults for the two vendors that have no configurable ref

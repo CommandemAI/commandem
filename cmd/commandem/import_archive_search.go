@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/platformimport"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

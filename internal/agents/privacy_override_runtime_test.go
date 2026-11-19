@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 // Reflection is a baseline adapter only: this file builds against the shipped

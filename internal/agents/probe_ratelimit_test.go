@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // TestProbeRateLimitEvent answers the empirical premise the ratelimit.go

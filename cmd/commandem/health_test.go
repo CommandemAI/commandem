@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/health"
 )
 
 // The check + fix + state logic moved to internal/health (tested in

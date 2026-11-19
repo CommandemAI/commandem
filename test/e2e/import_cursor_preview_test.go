@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
-	"github.com/Scarcrux/commandem/internal/platformimport/cursor"
+	"github.com/CommandemAI/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/platformimport/cursor"
 )
 
 type cursorPreviewSource struct {

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
 )
 
 func TestChatCheckSummaryRevalidatesCurrentCandidate(t *testing.T) {

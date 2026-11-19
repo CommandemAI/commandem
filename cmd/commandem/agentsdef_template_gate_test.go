@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
+	agentdeftemplates "github.com/CommandemAI/commandem/internal/agentdef/templates"
 	"github.com/spf13/pflag"
 )
 

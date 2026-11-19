@@ -1,8 +1,8 @@
 package agents
 
 import (
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 )
 
 // ChatHistoryPage is a local display page, never model context or a turn.

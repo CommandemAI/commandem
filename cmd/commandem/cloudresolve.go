@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // cmdResolveClaudeBin prints the resolved absolute path to the `claude`

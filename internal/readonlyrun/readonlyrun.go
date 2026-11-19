@@ -5,7 +5,7 @@ package readonlyrun
 import (
 	"bytes"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"sort"
 	"strings"

@@ -23,7 +23,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/webshot"
+	"github.com/CommandemAI/commandem/internal/webshot"
 )
 
 const (

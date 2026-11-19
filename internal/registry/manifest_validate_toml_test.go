@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestValidateManifestTOMLPureCategories(t *testing.T) {

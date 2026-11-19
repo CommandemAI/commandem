@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/platformimport"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/platformimport"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestPortableImportApplyModeDetector(t *testing.T) {

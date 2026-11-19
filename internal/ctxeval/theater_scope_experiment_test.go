@@ -48,8 +48,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 var theaterEvalRefTime = time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)

@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // Env carries everything a pass needs, so the pass itself reads no ambient state.
