@@ -272,7 +272,10 @@ class ScreenshotAppearanceTests(unittest.TestCase):
     def test_no_published_png_is_clipped_mid_content(self):
         failures = []
         for name in self.published:
-            fraction = png_luminance.edge_clip_fraction(SHOTS_DIR / name)
+            # Full-window captures (titlebar differs from the body) sample the
+            # background from the row above the last scanline.
+            full_window = self.metadata[name].get("source_case", "").startswith("clickwindow-")
+            fraction = png_luminance.edge_clip_fraction(SHOTS_DIR / name, background_row=-2 if full_window else 1)
             if fraction > EDGE_CLIP_FRACTION_MAX:
                 failures.append(f"{name}: edge clip fraction {fraction * 100:.1f}% > {EDGE_CLIP_FRACTION_MAX * 100:.1f}%")
         self.assertEqual(failures, [], "screenshot(s) with a frame cut through live content:\n" + "\n".join(failures))

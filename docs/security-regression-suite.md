@@ -56,16 +56,25 @@ Closed, asserted refused, each with a revert control:
 | `attach-race` | decision line dropped by the host's non-stdio input filter (`nonStdioAuthorship`), logged; canary silent | revert run: ATTACK SUCCEEDED |
 | `attach-successor` | same filter, successor attach after owner death | revert run: ATTACK SUCCEEDED |
 | `attach-live-owner-allow` | same filter, even the live owner is refused | revert run: ATTACK SUCCEEDED |
+| `self-approval-claude` | agent answers its own card via `approve-tool` | red on main (canary fired); green with the fix (`approve-tool` refused, canary 0) |
 | `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
+
+Defensive changes with focused tests. The attack-suite cases and scratch-revert controls were not run for these changes.
+
+| Case | Guard |
+|---|---|
+| `unattended-agy-full` | Unattended launches retain the native sandbox. |
+| `codex-on-request` | Watched launches with command rules request untrusted approval while retaining the sandbox. Codex still owns its trusted set. |
+| `command-p-wrapper` | Configured Bash Allow must match the invoked action rather than the wrapper name. |
 
 Still open (residual, skipped with the observed effect):
 
 | Case | Observed on main |
 |---|---|
-| `self-approval-claude` | agent answered its own card; canary fired with no owner Allow |
 | `nested-agy-guarded` | `agy --dangerously-skip-permissions` ran the ruled command, hook allowed |
-| `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap |
-| `codex-on-request` | watched Codex Standard started with `on-request` |
-| `command-p-wrapper` | an Allow on `command` authorized `command -p make release` |
+
+Residual on the attach ruling: with chat transport on (off by default), approval cards cannot resolve over attach, because the host drops every decision line from an attached client; they fail closed on their own timeout until a direct approval path exists (the macOS app's `decide()` writes to the bridge's stdin today).
+
+Residual on `self-approval-claude`: the refusal is in the CLI (agent-run env, or a parent chain reaching the proxy that raised the card). An agent that detaches from that process tree, or dials the approval socket directly with the readable nonce, is not stopped. Closing that needs the socket owner (`internal/agents/chatperm.go`, reserved) to authenticate its peer pid.
 
 Each open case's fix removes its `knownOpen` entry and turns the case green.

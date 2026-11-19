@@ -28696,6 +28696,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner approved 2026-11-17 (zero model spend). agent/claude-7 aa9210f79, 250fc0b63; fixes for side's audit on agent/claude-8-security-suite. On main every attack fails its secure assertion with knownOpen emptied; controls pass. Each security fix by @commandem-side must remove its knownOpen entry and turn the case green. Prereg: drafts/security-experiments/PREREG-DRAFT-1.md."
   issue = 0
 
+  [[mission.comment]]
+    text = "Applied three launch guards: unattended Antigravity retains its sandbox, watched Codex requests untrusted approval when explicit command rules exist, and a configured command-wrapper Allow is evaluated on the invoked action. Seven focused agent tests passed. Full security attack-suite and scratch-revert controls were not run for this checkpoint."
+    at = "2026-11-19T19:02:59Z"
+
 [[mission]]
   id = "m-7a1938af"
   title = "Warn when two named accounts sign in as the same account"

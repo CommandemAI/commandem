@@ -173,6 +173,7 @@ allow docs/shared-permissions.md  # safe product doc, cited from shipped docs
 
 # ---- Release inputs read by the staged tree's own tests ----
 allow release/version.env            # release-version e2e reads it
+allow release/public-export.marker   # written by the export itself; build-number floor switch
 allow release/sparkle-public-ed-key  # public update-verification key (not a secret)
 
 # ---- Fixture placeholder users: not real home directories ----
