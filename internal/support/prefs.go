@@ -274,6 +274,15 @@ type Preferences struct {
 	// RequireMission refuses a run launched with neither --mission nor
 	// --no-mission. Default off: such a launch warns and proceeds.
 	RequireMission bool `json:"require_mission,omitempty" toml:"require_mission,omitzero"`
+	// SquadronStaleMinutes is how long a squadron member may be silent before
+	// it reads as stale. Zero means the built-in default of 10.
+	SquadronStaleMinutes int `json:"squadron_stale_minutes,omitempty" toml:"squadron_stale_minutes,omitzero"`
+	// SquadronClaimOverlapProceed is the remembered answer to a duplicate
+	// squadron claim: proceed without the stderr warning.
+	SquadronClaimOverlapProceed bool `json:"squadron_claim_overlap_proceed,omitempty" toml:"squadron_claim_overlap_proceed,omitzero"`
+	// SquadronStopWithoutAsking is the remembered answer to the one
+	// confirmation of `squadron stop --all`.
+	SquadronStopWithoutAsking bool `json:"squadron_stop_without_asking,omitempty" toml:"squadron_stop_without_asking,omitzero"`
 	// CLIAutoUpdateAgents is an exact comma-separated subset of maintenance
 	// target IDs. Empty means all eligible targets only when CLIAutoUpdate is
 	// true; it never enables maintenance by itself. Per-target manager/activity
@@ -926,6 +935,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
 	setInt("build_slots", p.BuildSlots, cur.BuildSlots)
 	setInt("workbench_pool_size", p.WorkbenchPoolSize, cur.WorkbenchPoolSize)
+	setInt("squadron_stale_minutes", p.SquadronStaleMinutes, cur.SquadronStaleMinutes)
 	// Clearing must also remove a hand-written zero; setInt skips equal values.
 	if p.MaxFanout == 0 {
 		if currentMetadata.IsDefined("max_fanout") {
@@ -1011,6 +1021,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 	setBool("cli_auto_update", p.CLIAutoUpdate, cur.CLIAutoUpdate)
 	setBool("require_mission", p.RequireMission, cur.RequireMission)
+	setBool("squadron_claim_overlap_proceed", p.SquadronClaimOverlapProceed, cur.SquadronClaimOverlapProceed)
+	setBool("squadron_stop_without_asking", p.SquadronStopWithoutAsking, cur.SquadronStopWithoutAsking)
 
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
