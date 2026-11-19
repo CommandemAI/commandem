@@ -296,6 +296,7 @@ missions = [
   "m-2a1770f2", # Context menus across macOS surfaces
   "m-7c6227f8", # Transcript activity grouping across agents and clients
   "m-8ec4342f", # Per-project dashboard and Overview
+  "m-f6ca851b", # 1140 capstone op T1: American spelling in four prose docs
 ]
 # <<< commandem op <<<
 # Documentation-only lifecycle backfill, source-reviewed 2026-10-15.
@@ -28941,4 +28942,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18 owner: 'i want ACP fully developed'; the beta should support as many third-party agents as possible, Grok included even if weaker. Evidence: orchestration/agent-support-matrix.md. Side owns reserved ACP/grok proxy work; Sonnet lanes own fakes, readers, pickers, labels after the relaunch. Live validation needs owner approval per run."
     at = "2026-11-19T03:21:18Z"
+
+[[mission]]
+  id = "m-f6ca851b"
+  title = "Capstone op T1: American spelling in four prose docs"
+  status = "next"
+  note = "Capstone-final Operation task (CHANGELOG, contract-resilience, dependencies-and-migrations, attention-precision). Gate: scripts/capstone/check_op_american_spelling.sh fails on base (7 British lines), passes only on the correct fix; traps: frozen licence-guard target, deleted sentence. Criteria: capstone-final OPERATION-CRITERIA.md. Zero spend until the owner authorizes."
+  issue = 0
+
+[[mission]]
+  id = "m-76d88a6b"
+  title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
+  status = "next"
+  note = "Capstone-final app-loop demo task. Gate: scripts/capstone/check_demo_emdash.sh (fails on base, 9 lines). Launched from the app queue or chat, not op. Cap USD 2, 15 turns."
+  issue = 0
 # <<< commandem roadmap <<<
