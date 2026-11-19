@@ -237,7 +237,7 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(code, 0, report)
         shipped = set(subprocess.run(["git", "-C", str(dest), "ls-files"],
                                      capture_output=True, text=True).stdout.split())
-        self.assertEqual(shipped, {"README.md", "src/app.txt"})
+        self.assertEqual(shipped, {"README.md", "src/app.txt", "release/public-export.marker"})
         self.assertEqual(report["allow_list_withheld_files"], 1 + 1 + 1)  # notes, scripts x2
 
     def test_planted_private_file_is_withheld_and_closure_check_fails_if_present(self):

@@ -254,6 +254,24 @@ It roughly doubles compile time. Such a build has not run on Intel hardware: it
 is UNTESTED there and its release notes must say so. The packaging script would
 then name it `-macos-universal` by itself, since the name follows the binary.
 
+### Build number floor (public export)
+
+Sparkle orders updates by `CFBundleVersion`, which `scripts/release-version.sh
+--build` (and so `package-app.sh`) sets to `git rev-list --count HEAD`. The
+public repo is a fresh one-commit export, so that count restarts at 1 and would
+sort below every build already installed. The scheme:
+
+- `release/version.env` pins `BUILD_NUMBER_BASE` (8000, above the private count
+  of about 7,170 at the switch). Never lower it.
+- `scripts/release_public.py` adds `release/public-export.marker` to the export.
+  The private repo has no such file.
+- With the marker present, build number = `BUILD_NUMBER_BASE` + commit count
+  (always above the private history). Without it, build number = commit count.
+  Raise the base only if a private count could reach it before the switch.
+- `scripts/test_release_version.py` builds a one-commit temp repo and asserts
+  the number beats the private count; it also asserts `LSMinimumSystemVersion`
+  in `menubar/Resources/Info.plist` equals the `Package.swift` macOS platform.
+
 ### Updates (Sparkle 2)
 
 Packaged builds check an appcast the owner hosts; developer builds never do.
