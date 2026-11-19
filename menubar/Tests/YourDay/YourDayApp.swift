@@ -63,6 +63,13 @@ final class YourDayApp {
     let captures: URL
     private(set) var process: Process?
     private var launchCount = 0
+    /// A per-run hard link to the app executable, beside the original so the
+    /// SwiftPM resource bundles still resolve. The harness derives the app's
+    /// preferences domain from the executable's NAME, so a unique name gives
+    /// this run its own domain; concurrent runs (other workbenches) would
+    /// otherwise share, wipe and race on one domain.
+    private var executableLink: URL?
+    private var prefsDomain: String { (executableLink?.lastPathComponent ?? "CommandemMenuBar") + "-harness" }
 
     /// Provider-binary overrides, one per agent. Keys are env names.
     var extraEnvironment: [String: String] = [:]
@@ -134,7 +141,7 @@ final class YourDayApp {
         try? FileManager.default.removeItem(at: hookRoot.appendingPathComponent("ready.json"))
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: try YourDayApp.env("YOUR_DAY_APP"))
+        p.executableURL = try uniqueExecutable()
         p.environment = try environment()
         let log = try FileHandle(forWritingTo: logURL)
         log.seekToEndOfFile()
@@ -152,6 +159,16 @@ final class YourDayApp {
             Thread.sleep(forTimeInterval: 0.25)
         }
         throw YourDayError.timeout("hook did not come up; see \(logURL.path)")
+    }
+
+    private func uniqueExecutable() throws -> URL {
+        if let link = executableLink { return link }
+        let original = URL(fileURLWithPath: try YourDayApp.env("YOUR_DAY_APP")).resolvingSymlinksInPath()
+        let token = UUID().uuidString.prefix(8).lowercased()
+        let link = original.deletingLastPathComponent().appendingPathComponent("\(original.lastPathComponent)-yd\(token)")
+        try FileManager.default.linkItem(at: original, to: link)
+        executableLink = link
+        return link
     }
 
     /// Graceful quit, then launch again with the same support dir and HOME.
@@ -174,9 +191,10 @@ final class YourDayApp {
         // Run end: leave no throwaway prefs behind.
         let d = Process()
         d.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-        d.arguments = ["delete", "CommandemMenuBar-harness"]
+        d.arguments = ["delete", prefsDomain]
         d.standardError = FileHandle.nullDevice
         try? d.run(); d.waitUntilExit()
+        if let link = executableLink { try? FileManager.default.removeItem(at: link); executableLink = nil }
     }
 
     private func waitForExit(_ seconds: TimeInterval) throws {
