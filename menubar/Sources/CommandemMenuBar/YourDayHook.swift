@@ -131,6 +131,13 @@ enum YourDayHook {
             let tab = params["tab"] as? Int ?? 0
             let key = tab == 0 ? ChatRegistry.storageKey(for: p) : ChatRegistry.chatTabKey(paneKey: ChatRegistry.storageKey(for: p), tab: tab)
             let chat = ChatRegistry.shared.chat(project: p, key: key, agent: agent)
+            // The mounted pane owns starting its chat (it also stamps controlKey,
+            // which its reattach guard compares). A chat started behind its back
+            // is treated as a different conversation and restarted once the turn
+            // ends or after 30 s, which would mask the stuck-turn safety net.
+            // Give the pane a chance first; start it ourselves only as a fallback.
+            let paneStart = Date().addingTimeInterval(15)
+            while !chat.isRunning, Date() < paneStart { try? await Task.sleep(nanoseconds: 100_000_000) }
             if !chat.isRunning {
                 chat.start(commandemPath: model.commandemPath, project: p, mode: mode,
                            resume: params["resume"] as? String, agent: agent)
