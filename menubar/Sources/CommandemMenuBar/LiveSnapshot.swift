@@ -1407,14 +1407,38 @@ enum LiveSnapshot {
     }
 #endif
 
+    /// DIAG: why a composited capture was unavailable. Logs the chosen window, the
+    /// screen-capture preflight, every window that passes mainWindow()'s predicate
+    /// and the chosen window's WindowServer row. Read-only.
+    @MainActor
+    private static func diagnoseWindows(chosen win: NSWindow) {
+        log("DIAG chosen window=\(win.windowNumber) preflight=\(CGPreflightScreenCaptureAccess())")
+        for w in NSApp.windows where w.isVisible && !(w is NSPanel)
+            && (w.contentView?.bounds.width ?? 0) > 500 && (w.contentView?.bounds.height ?? 0) > 300 {
+            let row = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(w.windowNumber))
+                as? [[String: Any]])?.first
+            log("DIAG candidate number=\(w.windowNumber) class=\(type(of: w)) visible=\(w.isVisible) key=\(w.isKeyWindow) "
+                + "frame=\(w.frame) occlusionVisible=\(w.occlusionState.contains(.visible)) activeSpace=\(w.isOnActiveSpace) "
+                + "chosen=\(w === win) server=\(String(describing: row))")
+        }
+    }
+
     // The main Commandem document window (the wide split-view window, not a
     // menu-bar popover / panel / dialog sheet).
     private static func mainWindow() -> NSWindow? {
-        NSApp.windows.first { w in
+        let candidates = NSApp.windows.filter { w in
             w.isVisible && !(w is NSPanel)
                 && (w.contentView?.bounds.width ?? 0) > 500
                 && (w.contentView?.bounds.height ?? 0) > 300
         }
+        // Harness mode can hold two same-class windows; only one is composited by the
+        // WindowServer (DIAG 2026-11-19: the first had no server row, the second was on screen).
+        return MainWindowSelection.pick(candidates, serverOnScreen: { w in
+            let row = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(w.windowNumber))
+                as? [[String: Any]])?.first
+            return (row?[kCGWindowIsOnscreen as String] as? Bool) == true
+                || (row?[kCGWindowIsOnscreen as String] as? Int) == 1
+        })
     }
 
     // Render the main window to <dir>/<name>.png.
@@ -1473,8 +1497,12 @@ enum LiveSnapshot {
             log("composited capture for \(name) incomplete (opaque=\(pct(fraction))%); "
                 + "falling back to cacheDisplay")
         } else {
-            log("composited capture for \(name) unavailable (no Screen Recording grant, "
-                + "or an invalid/off-screen window id); falling back to cacheDisplay")
+            let onScreen = ((CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(win.windowNumber))
+                as? [[String: Any]])?.first) != nil
+            log("composited capture for \(name) unavailable ("
+                + (onScreen ? "Screen Recording preflight denied" : "window \(win.windowNumber) is not on screen for the WindowServer")
+                + "); falling back to cacheDisplay")
+            diagnoseWindows(chosen: win)
         }
 
         // Fallback: cacheDisplay (no Screen Recording permission needed).
@@ -1919,6 +1947,13 @@ enum LiveSnapshot {
             w.setContentSize(NSSize(width: ClickWindowCapture.windowSize.width, height: ClickWindowCapture.windowSize.height))
             w.contentView?.layoutSubtreeIfNeeded()
         }
+        // The harness's two same-class windows can group into one native tab strip
+        // ("Commandem | Commandem" under the toolbar). Hide it; it is not the product's UI.
+        if let w = mainWindow(), let group = w.tabGroup, group.windows.count > 1 {
+            for other in group.windows where other !== w { group.removeWindow(other); other.tabbingMode = .disallowed }
+            log("clickwindow: ungrouped \(group.windows.count) tabbed windows")
+        }
+        for w in NSApp.windows where w.tabGroup?.isTabBarVisible == true { w.toggleTabBar(nil) }
         model.pendingWindowCommand = "overview"
         await settle(2.0)
         let name = model.projects.first(where: { $0.name == "Harbor Desk" })?.name ?? model.projects.first?.name
@@ -3814,5 +3849,14 @@ extension AgentEditorFields {
         f.outcomeGoal = "Every finding is cited"
         f.mcpServers = [.init(name: "commandem", commandem: true)]
         return f
+    }
+}
+
+
+/// Pure choice among main-window candidates: the first one the WindowServer reports on
+/// screen, else the first candidate (the old rule). Unit-tested without any window.
+enum MainWindowSelection {
+    static func pick<T>(_ candidates: [T], serverOnScreen: (T) -> Bool) -> T? {
+        candidates.first(where: serverOnScreen) ?? candidates.first
     }
 }
