@@ -35,15 +35,22 @@ enum YourDayMenus {
                 let chips = tabChips(root)
                 guard chips.indices.contains(index) else { return .fail("tab \(index) of \(chips.count)") }
                 let c = chips[index]
-                let p = c.convert(NSPoint(x: c.bounds.midX, y: c.bounds.midY), to: nil)
-                onRunLoop { rightClick(window, at: p) }
+                return present(c, at: c.convert(NSPoint(x: c.bounds.midX, y: c.bounds.midY), from: c), in: window)
             case "row":
                 let names = Set(model.projects.map(\.name))
-                let rows = rowElements(root, names: names)
-                guard rows.indices.contains(index) else { return .fail("row \(index) of \(rows.count)") }
-                let f = rows[index].accessibilityFrame()
-                let p = window.convertPoint(fromScreen: NSPoint(x: f.midX, y: f.midY))
-                onRunLoop { rightClick(window, at: p) }
+                let rows = projectRows(root, names: names)
+                guard rows.indices.contains(index) else {
+                    let tables = descendants(of: root).compactMap { $0 as? NSTableView }
+                    let dump = tables.map { t -> String in
+                        let r0 = t.numberOfRows > 0 ? t.rowView(atRow: 0, makeIfNecessary: true) : nil
+                        let sub = r0.map { descendants(of: $0).prefix(6).map { "\(type(of: $0))[\($0.accessibilityLabel() ?? "-")]" } } ?? []
+                        return "\(type(of: t)) rows=\(t.numberOfRows) row0=\(sub)"
+                    }
+                    return .fail("row \(index) of \(rows.count); tables \(dump)")
+                }
+                let (table, row) = rows[index]
+                let r = table.rect(ofRow: row)
+                return present(table, at: NSPoint(x: r.midX, y: r.midY), in: window)
             default:
                 return .fail("unknown target \(target)")
             }
@@ -101,14 +108,6 @@ enum YourDayMenus {
         NSApp.windows.first { $0.isVisible && $0.contentView != nil && !($0 is NSPanel) && $0.canBecomeMain }
     }
 
-    private static func rightClick(_ window: NSWindow, at p: NSPoint) {
-        guard let ev = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [],
-                                          timestamp: ProcessInfo.processInfo.systemUptime,
-                                          windowNumber: window.windowNumber, context: nil,
-                                          eventNumber: 0, clickCount: 1, pressure: 1) else { return }
-        window.sendEvent(ev)
-    }
-
     private static func descendants(of v: NSView) -> [NSView] { v.subviews.flatMap { [$0] + descendants(of: $0) } }
     private static func buttons(_ root: NSView) -> [NSButton] { descendants(of: root).compactMap { $0 as? NSButton } }
     private static func tabChips(_ root: NSView) -> [ChatTabChipView] {
@@ -116,19 +115,44 @@ enum YourDayMenus {
             .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
     }
 
-    /// Sidebar project rows through the in-process accessibility tree (no TCC
-    /// grant): each row is a button labeled with the project name.
-    private static func rowElements(_ root: NSView, names: Set<String>) -> [AnyObject] {
-        var out: [AnyObject] = []
-        func walk(_ e: AnyObject, depth: Int) {
-            guard depth < 40 else { return }
-            if let label = e.accessibilityLabel?(), names.contains(label), e.accessibilityRole?() == .button {
-                out.append(e)
+    /// Sidebar project rows: (table, row) pairs for rows whose subtree carries a project name as an
+    /// accessibility label, top to bottom. The sidebar is a SwiftUI List (an NSTableView subclass).
+    private static func projectRows(_ root: NSView, names: Set<String>) -> [(NSTableView, Int)] {
+        func labels(_ e: AnyObject, depth: Int) -> Bool {
+            guard depth < 12 else { return false }
+            for l in [e.accessibilityLabel?(), e.accessibilityTitle?(), (e as? NSTextField)?.stringValue] {
+                if let l, names.contains(where: { l == $0 || l.hasPrefix($0 + ",") || l.hasPrefix($0 + " ") }) { return true }
             }
-            for c in e.accessibilityChildren?() ?? [] { walk(c as AnyObject, depth: depth + 1) }
+            if let v = e as? NSView, v.subviews.contains(where: { labels($0, depth: depth + 1) }) { return true }
+            return (e.accessibilityChildren?() ?? []).contains { labels($0 as AnyObject, depth: depth + 1) }
         }
-        walk(root, depth: 0)
-        return out.sorted { $0.accessibilityFrame().maxY > $1.accessibilityFrame().maxY }
+        let tables = descendants(of: root).compactMap { $0 as? NSTableView }
+            .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        guard let table = tables.first(where: { t in (0..<t.numberOfRows).contains { r in
+            t.rowView(atRow: r, makeIfNecessary: true).map { labels($0, depth: 0) } ?? false } }) else { return [] }
+        return (0..<table.numberOfRows).compactMap { r in
+            guard let rv = table.rowView(atRow: r, makeIfNecessary: true), labels(rv, depth: 0) else { return nil }
+            return (table, r)
+        }
+    }
+
+    /// Asks the hit view for the context menu AppKit/SwiftUI would show for a real right-mouse-down
+    /// there, then presents it from a run-loop timer. This bypasses SwiftUI's event delivery on
+    /// purpose: a synthesized rightMouseDown sent to the window did not reach a List row's context
+    /// menu (first run: no menu; roadmap Mission 746 tracks that as a known hard case). The menu
+    /// content, tracking, hover-card hiding and item actions are all the real ones.
+    private static func present(_ view: NSView, at point: NSPoint, in window: NSWindow) -> Outcome {
+        let p = view.convert(point, to: nil)
+        guard let ev = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 1) else { return .fail("no event") }
+        guard let menu = view.menu(for: ev), !menu.items.isEmpty else {
+            return .fail("\(type(of: view)) returned no context menu at \(NSStringFromPoint(point))")
+        }
+        ChatTrace.note("YOUR-DAY present context menu from \(type(of: view)) items=\(menu.items.count)")
+        onRunLoop { NSMenu.popUpContextMenu(menu, with: ev, for: view) }
+        return Outcome(ok: true, detail: "scheduled")
     }
 
     private static func allTitles(_ menu: NSMenu) -> [String] {
