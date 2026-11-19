@@ -227,10 +227,11 @@ struct ProjectOverviewTab: View {
     // MARK: load
 
     private func rebuild(_ snap: ProjectDashboardSnapshot) {
-        let inputs = ProjectOverviewInputs(project: project, dashboard: .ok(snap), receipts: extras.receipts,
+        let raw = ProjectOverviewInputs(project: project, dashboard: .ok(snap), receipts: extras.receipts,
                                            missionCounts: missionCounts, tokens: extras.tokens,
                                            commitDates: extras.commitDates, checks: extras.checks,
                                            newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote, agentActivity: extras.agentActivity)
+        let inputs = ClickWindowCapture.active ? ClickWindowCapture.overviewInputs(raw) : raw
         let made = ProjectOverviewModel.make(inputs, now: Date())
         if built != made { built = made }
     }

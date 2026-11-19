@@ -1895,7 +1895,7 @@ enum LiveSnapshot {
             w.appearance = NSAppearance(named: .darkAqua)
             NSWindow.allowsAutomaticWindowTabbing = false
             w.tabbingMode = .disallowed
-            w.setContentSize(NSSize(width: 1701, height: 836))
+            w.setContentSize(NSSize(width: 1280, height: 800))
             w.contentView?.layoutSubtreeIfNeeded()
         }
         model.pendingWindowCommand = "overview"
