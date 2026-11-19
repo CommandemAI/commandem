@@ -465,6 +465,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
 			ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 		}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+			providerCtx = withProjectChildCredentials(providerCtx, cfg, false, nil)
 			return agents.ChatViaAgent(providerCtx, ta, opts, input, output)
 		})
 		if err != nil && ctx.Err() == nil {
@@ -520,6 +521,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
 		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+		providerCtx = withProjectChildCredentials(providerCtx, cfg, false, nil)
 		return agents.Chat(providerCtx, opts, input, output)
 	})
 	if err != nil && ctx.Err() == nil {
