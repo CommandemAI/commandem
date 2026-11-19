@@ -4759,6 +4759,9 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // Plan > Missions Kanban page rows (owner decision, 2026-11-19).
+        renderPlanRowSamples(model: m, into: dir)
+
         // Campaigns tab (owner, 2026-10-29): the row-based presentation --
         // title/status/why/theater/progress per campaign, plus each
         // campaign's own in-flight missions. "Prove the moat" carries a
