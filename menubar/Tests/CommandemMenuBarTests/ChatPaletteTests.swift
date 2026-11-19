@@ -145,7 +145,7 @@ final class ChatPaletteTests: XCTestCase {
         let p = TranscriptPalette(inputs(dark: true, status: .standard))
         XCTAssertEqual(p.agent(named: "Claude"), .agentClaude)
         XCTAssertEqual(p.agent(named: "Codex"), .agentCodex)
-        XCTAssertEqual(p.agent(named: "Gemini CLI"), .agentGemini)
+        XCTAssertEqual(p.agent(named: "Gemini"), .agentGemini)
         XCTAssertEqual(p.agent(named: "Local"), .agentOther)
     }
 
@@ -173,7 +173,7 @@ final class ChatPaletteTests: XCTestCase {
             terminalBackground: a.terminalBackground, terminalForeground: a.terminalForeground, ansi: a.ansi,
             status: ThemeStatusColors(good: "#00ff00", warn: "#ffff00", bad: "#ff0000", info: "#0000ff"),
             syntax: a.syntax, surfaces: a.surfaces, chrome: nil)
-        XCTAssertNotEqual(key(a), key(status), "status colours")
+        XCTAssertNotEqual(key(a), key(status), "status colors")
         let surf = LoadedTheme(name: a.name, appearance: a.appearance, background: a.background, foreground: a.foreground,
             accent: a.accent, editorBackground: a.editorBackground, editorForeground: a.editorForeground,
             terminalBackground: a.terminalBackground, terminalForeground: a.terminalForeground, ansi: a.ansi,
@@ -198,7 +198,7 @@ final class ChatPaletteTests: XCTestCase {
         ThemeStore.verificationOverride = theme(dark: true)
         XCTAssertNotEqual(k0, TranscriptDoc.fragmentKey(m, style: base), "theme")
         var level = base; level.colour = .vivid
-        XCTAssertNotEqual(k0, TranscriptDoc.fragmentKey(m, style: level), "colour level")
+        XCTAssertNotEqual(k0, TranscriptDoc.fragmentKey(m, style: level), "color level")
     }
 
     func testCodeColoursAreNotStaleAfterAnAppearanceOrThemeSwitch() throws {
@@ -218,7 +218,7 @@ final class ChatPaletteTests: XCTestCase {
 
         ThemeStore.verificationOverride = theme(dark: true, keyword: "#ff00ff")
         let themed = try XCTUnwrap(keywordColour(of: TranscriptDoc.fragment(m, style: dark)))
-        XCTAssertNotEqual(themed, inDark, "an imported theme's keyword colour must reach chat code")
+        XCTAssertNotEqual(themed, inDark, "an imported theme's keyword color must reach chat code")
         XCTAssertGreaterThanOrEqual(TranscriptContrast.ratio(themed, dark.palette.cardBackground), 4.5)
     }
 

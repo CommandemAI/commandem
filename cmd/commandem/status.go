@@ -1463,6 +1463,7 @@ func streamTickOptions(ctx context.Context, enc *stream.Encoder, st streamState,
 // out for the same reason as streamConnOptionsFull (keep the pinned
 // 4-arg signature compiling for existing callers/tests).
 func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamState, includeMonitor, includeWorkbenches bool) (streamState, error) {
+	kickInstructionPoll()
 	next, ferr := snapshot.FetchFreshWithOptions(ctx, snapshot.Options{IncludeWorkbenches: includeWorkbenches})
 	if ferr != nil {
 		if ctx.Err() != nil {

@@ -187,23 +187,24 @@ type StreamErrorEvent struct {
 // comment for the Socket/Nonce rendezvous mechanism this type does not
 // need to know about to describe the wire shape.
 type ApprovalEntry struct {
-	ID          string    `json:"id"`
-	Project     string    `json:"project"`
-	Tool        string    `json:"tool"`
-	Preview     string    `json:"preview"`
-	Diff        string    `json:"diff,omitempty"`
-	Socket      string    `json:"socket"`
-	Nonce       string    `json:"nonce,omitempty"`
-	OwnerPID    int       `json:"owner_pid"`
-	ProcStarted string    `json:"proc_started,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	Pattern     string    `json:"pattern,omitempty"`
-	Kind        string    `json:"kind,omitempty"`
-	ArgsHash    string    `json:"args_hash,omitempty"`
-	Incognito   bool      `json:"incognito,omitempty"`
-	RunID       string    `json:"run_id,omitempty"`
-	ArgvHash    string    `json:"argv_hash,omitempty"`
-	ExpiresAt   time.Time `json:"expires_at,omitempty"`
+	ID            string    `json:"id"`
+	Project       string    `json:"project"`
+	PreferenceKey string    `json:"preference_key,omitempty"` // navigation only
+	Tool          string    `json:"tool"`
+	Preview       string    `json:"preview"`
+	Diff          string    `json:"diff,omitempty"`
+	Socket        string    `json:"socket"`
+	Nonce         string    `json:"nonce,omitempty"`
+	OwnerPID      int       `json:"owner_pid"`
+	ProcStarted   string    `json:"proc_started,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	Pattern       string    `json:"pattern,omitempty"`
+	Kind          string    `json:"kind,omitempty"`
+	ArgsHash      string    `json:"args_hash,omitempty"`
+	Incognito     bool      `json:"incognito,omitempty"`
+	RunID         string    `json:"run_id,omitempty"`
+	ArgvHash      string    `json:"argv_hash,omitempty"`
+	ExpiresAt     time.Time `json:"expires_at,omitempty"`
 }
 
 // MarshalJSON omits ExpiresAt when zero (most approvals never expire) --

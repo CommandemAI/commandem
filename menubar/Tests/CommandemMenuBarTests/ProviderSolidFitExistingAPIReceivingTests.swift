@@ -31,7 +31,7 @@ final class ProviderSolidFitExistingAPIReceivingTests: XCTestCase {
                     for id in [ProviderIdentityPalette.Identity.claude, .codex, .antigravity, .copilot] {
                         let seed = try XCTUnwrap(ProviderIdentityPalette.solidSeed(id, dark: dark))
                         XCTAssertEqual(TranscriptContrast.ratio(seed, seed), 1, accuracy: 0.001,
-                            "Independent raw-colour counterexample must discriminate")
+                            "Independent raw-color counterexample must discriminate")
                         for level in [ChatColourLevel.calm, .balanced, .vivid] {
                             let actual = try self.solid(ProviderIdentityPalette.fill(id.rawValue, dark: dark,
                                 level: level, background: seed))

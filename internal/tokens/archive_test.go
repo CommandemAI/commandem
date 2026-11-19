@@ -375,7 +375,7 @@ func TestAttributionRules(t *testing.T) {
 		}
 	}
 	if r.normalize("Alpha-lane") != "Alpha" {
-		t.Errorf("registered lane must normalise to its base, got %q", r.normalize("Alpha-lane"))
+		t.Errorf("registered lane must normalize to its base, got %q", r.normalize("Alpha-lane"))
 	}
 }
 

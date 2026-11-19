@@ -8,7 +8,7 @@ import (
 
 // brokenHooksPath decides whether a repo's guardrails are silently OFF. The
 // asymmetry is the whole point: a MISSING directory means git runs no hooks at
-// all (the 2026-09-06 rename fallout across Commandem/Cardem/McBotem), while a
+// all (the 2026-09-06 rename fallout across Commandem/Exampleapp/Samplebot), while a
 // path that merely points OUTSIDE the repo is a legitimate setup (.husky/_,
 // shared hook dirs) and must never be touched.
 func TestBrokenHooksPath(t *testing.T) {

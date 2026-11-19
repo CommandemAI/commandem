@@ -29,7 +29,20 @@ func TestTestGuardRefusesRealSupportDir(t *testing.T) {
 	fixture(t)
 	t.Setenv("COMMANDEM_HOME", "")
 	t.Setenv("POLARIS_HOME", "")
-	j := &Journal{Dir: support.InspectionPath("journal")}
+	// The resolver now refuses startup support paths before returning them.
+	// Exercise Journal's independent writer guard with a protected path string,
+	// without resolving, probing or creating anything in that namespace.
+	var protected string
+	for _, candidate := range protectedRootsCapture.Roots {
+		if errors.Is(support.GuardTestWrite(filepath.Join(candidate, "guard-probe.jsonl")), support.ErrTestWritesRealSupportDir) {
+			protected = candidate
+			break
+		}
+	}
+	if protected == "" {
+		t.Fatal("no captured startup support namespace; receiver cannot exercise guard")
+	}
+	j := &Journal{Dir: protected}
 	ops := j.fs()
 	ops.mkdirAll = func(string, os.FileMode) error {
 		t.Fatal("unsafe draft reached filesystem before real-support test guard")
@@ -46,6 +59,9 @@ func TestHarnessEnvRefusedOnDefaultDir(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			j := fixture(t)
 			t.Setenv("COMMANDEM_HOME", "")
+			// fixture already clears POLARIS_HOME. Keep the independent support
+			// resolver in an owned HOME while isolating the harness-only guard.
+			t.Setenv("HOME", t.TempDir())
 			t.Setenv(key, "1")
 			ops := j.fs()
 			ops.guard = func(string) error { return nil }

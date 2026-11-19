@@ -93,7 +93,7 @@ final class FeedFilterTests: XCTestCase {
     /// Every kind the feed can render has a chip, so a hidden kind can always
     /// be brought back. A preference you cannot reach is a trap.
     func testEveryKnownKindIsListedSoAHiddenOneCanBeRestored() {
-        for k in ["commit", "run", "check", "deploy"] {
+        for k in ["commit", "run", "check", "deploy", "instruction_change"] {
             XCTAssertTrue(ActivityFeedView.kindOrder.contains(k),
                           "\(k) has no chip, so hiding it would strand the preference")
         }

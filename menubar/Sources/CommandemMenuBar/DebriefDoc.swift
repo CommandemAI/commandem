@@ -289,7 +289,7 @@ enum DebriefDoc {
         case nil:
             return ("Unverified", "Gate information is missing from this record.", .warn, true)
         default:
-            return ("Unverified (unknown)", "This build does not recognise the gate state \(unknownLabel(g?.state)).", .warn, true)
+            return ("Unverified (unknown)", "This build does not recognize the gate state \(unknownLabel(g?.state)).", .warn, true)
         }
     }
 

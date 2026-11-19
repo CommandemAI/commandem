@@ -52,6 +52,10 @@ func runModelAgentWithAccount(t *testing.T, account agentaccount.Profile) (int, 
 }
 
 func runModelAgentWith(t *testing.T, jsonOut bool, account agentaccount.Profile) (int, string, string) {
+	return runModelAgentNamed(t, "antigravity", jsonOut, account)
+}
+
+func runModelAgentNamed(t *testing.T, agent string, jsonOut bool, account agentaccount.Profile) (int, string, string) {
 	t.Helper()
 	outR, outW, err := os.Pipe()
 	if err != nil {
@@ -67,7 +71,7 @@ func runModelAgentWith(t *testing.T, jsonOut bool, account agentaccount.Profile)
 	outDone, errDone := make(chan []byte, 1), make(chan []byte, 1)
 	go func() { data, _ := io.ReadAll(outR); _ = outR.Close(); outDone <- data }()
 	go func() { data, _ := io.ReadAll(errR); _ = errR.Close(); errDone <- data }()
-	code := cmdModelAgent("antigravity", jsonOut, account)
+	code := cmdModelAgent(agent, jsonOut, account)
 	_ = outW.Close()
 	_ = errW.Close()
 	return code, string(<-outDone), string(<-errDone)

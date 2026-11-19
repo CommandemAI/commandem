@@ -679,7 +679,7 @@ enum LiveSnapshot {
         guard homeURL.lastPathComponent == "home",
               homeURL.resolvingSymlinksInPath().path == home,
               env["COMMANDEM_HOME"] == root.appendingPathComponent("go-state").path,
-              env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("swift-support").path,
+              env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("go-state").path,
               env["COMMANDEM_LIVE_SNAPSHOT"] == root.appendingPathComponent("captures").path,
               HarnessPrefsIsolation.applicationBundle.bundleURL.path == root.appendingPathComponent("ChatTabsFixture.app").path,
               CommandemExec.commandemBinaryPath(home: home, environment: env) == cli,
@@ -2203,6 +2203,12 @@ enum LiveSnapshot {
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 #if DEBUG
+            // `make your-day`: hand the live window to the out-of-process suite
+            // (YourDayHook.swift); it never captures or quits on its own.
+            if YourDayHook.enabled {
+                YourDayHook.start(model: model)
+                return
+            }
             if let demo = SeededDemoWorkspace.context,
                ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" {
                 do { try await captureSeededHero(model: model, demo: demo) }
@@ -2315,6 +2321,10 @@ enum LiveSnapshot {
             let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
             let originalToolbarStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
 
+            // Owner preference for demos and captures: Midnight (throwaway
+            // harness defaults domain; the real preferences are never touched).
+            HarnessPrefs.store.set("midnight", forKey: ThemePrefs.presetKey)
+            HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
             await settle(2.6) // window up + first stream snapshot loaded
 
             // Wait (bounded) for the stream's first snapshot. Every fixed settle
@@ -2683,7 +2693,7 @@ enum LiveSnapshot {
                 // OVERVIEW of the three projects the redesign was judged on, at
                 // single-pane and two-pane widths, over the real registry; plus an
                 // idle render census on the first one (nothing changing).
-                for (i, name) in ["Commandem", "a tester-3D-Portfolio", "beacon"].enumerated()
+                for (i, name) in ["Commandem", "example-portfolio", "beacon"].enumerated()
                 where model.projects.contains(where: { $0.name == name }) {
                     ChatRegistry.shared.viewState(for: name).tab = .chat
                     await settle(0.5)
@@ -2755,7 +2765,7 @@ enum LiveSnapshot {
                     ProjectSectionNav.navigate(to: .roadmap(.campaigns), project: chatty)
                 await settle(1.5)
                 capture("live-15e2-bar7-plan-campaigns-via-strip")
-                pressProjectButton(ProjectNavStrip.Section.monitor.title)       // default: Control
+                pressProjectButton(ProjectNavStrip.Section.monitor.key)       // default: Control
                 await settle(1.5)
                 capture("live-15f-bar7-4-monitor-control")
                 ChatRegistry.shared.viewState(for: chatty).tab =
@@ -2763,7 +2773,7 @@ enum LiveSnapshot {
                 await settle(1.2)
                 pressProjectButton("Overview")
                 await settle(1.2)
-                pressProjectButton(ProjectNavStrip.Section.monitor.title)       // remembered: Log
+                pressProjectButton(ProjectNavStrip.Section.monitor.key)       // remembered: Log
                 await settle(1.5)
                 capture("live-15f2-bar7-monitor-reopens-log")
                 pressProjectButton("Review")        // default: News (same Roadmap tab as Plan)
@@ -2786,11 +2796,11 @@ enum LiveSnapshot {
                 // REVIEW FOLLOW-UP: the cycle route. Control remembered, cycle to Log
                 // (cycleTab only sets the tab), click the LIT Monitor button: the pane
                 // must not change.
-                pressProjectButton(ProjectNavStrip.Section.monitor.title)
+                pressProjectButton(ProjectNavStrip.Section.monitor.key)
                 await settle(0.8)
                 ChatRegistry.shared.viewState(for: chatty).tab = .log
                 await settle(0.6)
-                pressProjectButton(ProjectNavStrip.Section.monitor.title)
+                pressProjectButton(ProjectNavStrip.Section.monitor.key)
                 await settle(0.6)
                 let afterLitClick = ChatRegistry.shared.viewState(for: chatty).tab
                 log("lit-button-click: tab after clicking lit Monitor on Log = \(afterLitClick.rawValue) "
@@ -3077,6 +3087,61 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "approvals"
             await settle(1.0)
             capture("live-09b-needsyou-approvals")
+
+            // Inbox with a LIVE approval card plus EXPIRED rows (4d9cd7713,
+            // 24ce7cedc): the empty-state capture above proves nothing about
+            // either. Fixture rows only; the ledger stays in memory so the
+            // fixture support dir is not written.
+            let priorApprovals = model.pendingApprovals
+            let priorLedgerFile = ExpiredApprovalLedger.shared.fileURL
+            let priorLedgerRows = ExpiredApprovalLedger.shared.items
+            ExpiredApprovalLedger.shared.fileURL = nil
+            ExpiredApprovalLedger.shared.removeAll()
+            ExpiredApprovalLedger.shared.record(project: "Fixture web", waited: "10 min",
+                at: Date().addingTimeInterval(-1800), id: "live-exp-1",
+                preferenceKey: "fixture-pane/1", preview: "npm run lint --fix")
+            ExpiredApprovalLedger.shared.record(project: "Fixture api", waited: "25 min",
+                at: Date().addingTimeInterval(-5400), id: "live-exp-2")
+            model.pendingApprovals = [
+                ApprovalItem(id: "live-ap-1", project: "Fixture api", tool: "Bash",
+                             preview: "go test ./internal/...", pattern: "go test *", kind: "gate")]
+            await settle(1.0)
+            capture("live-09b2-inbox-live-card-and-expired-rows")
+            model.pendingApprovals = priorApprovals
+            ExpiredApprovalLedger.shared.removeAll()
+            for row in priorLedgerRows.reversed() {
+                ExpiredApprovalLedger.shared.record(project: row.project, waited: row.waited, at: row.at,
+                    id: row.id, preferenceKey: row.preferenceKey, preview: row.preview)
+            }
+            ExpiredApprovalLedger.shared.fileURL = priorLedgerFile
+
+            // Hover cards vs menus (fe4897304): with a sidebar card and a tab
+            // card showing in the assembled app, a menu beginning must hide
+            // both, and the card level must sit below menu windows.
+            MenuTrackingObserver.install(logging: false)
+            HoverCardPolicy.clearSuppression()
+            if let main = mainWindow() {
+                let anchor = NSPoint(x: main.frame.minX + 140, y: main.frame.maxY - 160)
+                ChatTabHoverCardController.shared.show(
+                    ChatTabHoverSnapshot(project: "Fixture", agentLabel: ChatAgentPrefs.label("claude"), modelLabel: "Fixture model",
+                                         effortLabel: "medium", stateLabel: "idle"),
+                    owner: UUID(), near: anchor)
+                await settle(0.5)
+                capture("live-09b3-tab-hover-card-shown")
+                let level = ChatTabHoverCardController.shared.debugPanel?.level.rawValue ?? Int.max
+                let shown = ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false
+                NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification,
+                                                object: NSMenu(title: "live-fixture"))
+                let hidden = !(ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false)
+                log("hover-vs-menu: shown=\(shown) level=\(level) menuLevel=\(NSWindow.Level.popUpMenu.rawValue) hiddenAtMenuBegin=\(hidden)")
+                if !(shown && level < NSWindow.Level.popUpMenu.rawValue && hidden) {
+                    log("FAIL hover card must show below menu level and hide when a menu begins")
+                    exit(1)
+                }
+                NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification,
+                                                object: NSMenu(title: "live-fixture"))
+                HoverCardPolicy.clearSuppression()
+            }
 
             // Discover / Review & Merge / Git rollup / Directives / Activity /
             // Matrix are main-window SUPER-PANES (WorkPane), no longer sheets:
@@ -3540,7 +3605,7 @@ enum LiveSnapshot {
             }()
             let runningRecord: SwarmsModel.Record? = {
                 let json = """
-                {"id":"sw-live-13-running","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+                {"id":"sw-live-13-running","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
                 """
                 return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
             }()

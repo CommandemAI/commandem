@@ -1,7 +1,7 @@
 # Commandem
 
 Commandem is a personal command center for coding work across many projects. It
-sits above the agents (Claude, Codex, Gemini CLI, Antigravity, local models):
+sits above the agents (Claude, Codex, Gemini, Antigravity, local models):
 it shows what needs you across every registered project, dispatches work to
 agents under one set of rules, and keeps the evidence of what they did.
 
@@ -21,7 +21,7 @@ make install-native            # Go binary for this Mac -> ~/go/bin/commandem
 make install                   # universal Go binary (distribution)
 ./menubar/build.sh release install   # app -> /Applications/Commandem.app
 go build ./... && go vet ./...
-go test -p 4 ./...             # includes test/e2e (builds the real binary)
+make test                     # capped Go suite with private HOME/support, includes e2e
 make swift-test-batch          # ordinary + mandatory snapshot cohorts; merge batches only
 make ci-local                  # the whole server gate, locally
 make snapshots                 # off-screen render of each view
@@ -75,9 +75,10 @@ Finishing work
 - Update the roadmap in the same session (`commandem roadmap <project>`).
 - Paid or real-provider runs need the owner's approval, written criteria
   first, and a small sample before any full run.
-- Tests must never write the real support directory or the real app
-  preferences. Use a temp `HOME` / `COMMANDEM_SUPPORT_DIR` / a throwaway
-  defaults suite.
+- Tests must never read or write the real support directory or the real app
+  preferences. Go test entry points use a private `HOME` and `COMMANDEM_HOME`;
+  individual fixtures may use `COMMANDEM_SUPPORT_DIR` (also honored by Swift).
+  App preference tests use a throwaway defaults suite.
 
 Asking the owner
 - Decide what you can. When a choice is the owner's, offer tappable options
@@ -106,7 +107,7 @@ Asking the owner
   activity feed. The app follows Plan, then Bridge, then Review.
 - Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review,
   Plan, run, Role. Do not reintroduce Team, Swarm, Runs or Monitor as labels.
-- "Gemini CLI" and "Antigravity" are separate agents; name them exactly.
+- The Google command-line agent is shown as "Gemini"; "Antigravity" is a separate agent. Do not label either with the other's name.
 - Brand is "Commandem"; the binary, verbs and code stay lowercase.
 
 ## Engineering rules that bite
@@ -144,8 +145,8 @@ Asking the owner
   spec, tasks, work, issues and evidence; "done" always says how it is known.
 - Architecture order: Mission links on receipts first, then one verifier and
   a minimal journal, then one file per Mission, then grades and owner proof.
-  No SQLite, socket, or run-event stream before its stage. Decisions are in
-  `docs/architecture/DECISIONS.md`.
+  No SQLite, socket, or run-event stream before its stage. Decisions are kept in the
+  maintainer's private architecture log (not part of the public tree).
 - Grades: a passing check outranks the owner's acceptance, which outranks
   judges. "Verified" means the verifier saw the check fail on the unchanged
   base and pass on the work; approval of the check is an optional stronger
@@ -168,6 +169,4 @@ Asking the owner
 | State files, wire vocabulary, external contracts | `docs/contract-resilience.md` |
 | Positioning, scope boundary, sanctioned extensions | `docs/scope-and-positioning.md` |
 | Dependencies and migration history | `docs/dependencies-and-migrations.md` |
-| Architecture decisions and stage specs | `docs/architecture/` |
-| Screen and Plan designs | `docs/design-review/` |
 | Known gaps and platform limits | `docs/known-limitations.md` |

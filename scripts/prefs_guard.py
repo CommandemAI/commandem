@@ -3,7 +3,7 @@
 must be unchanged after a harness run, however it ended.
 
   prefs_guard.py begin  DIR   # export each guarded domain to DIR/<domain>.plist
-  prefs_guard.py verify DIR   # re-export, diff, restore on change, exit 1 loudly
+  prefs_guard.py verify DIR   # re-export, diff, REPORT changes, exit 1 loudly (never writes)
 
 Trigger (2026-11-12): killed `make snapshots` runs left the owner's chat style
 at vsCode + Green because the harness restored prefs in a `defer`. The harness
@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 DEFAULT = ["CommandemMenuBar", "com.scarcrux.commandem.menubar"]
-LIVE_APP_DOMAIN = "com.scarcrux.commandem.menubar"
+LIVE_APP_DOMAIN = os.environ.get("COMMANDEM_PREFS_GUARD_LIVE_DOMAIN", "com.scarcrux.commandem.menubar")
 
 
 def domains():
@@ -75,11 +75,6 @@ def begin(d):
     print("commandem: prefs-guard: saved %s" % ", ".join(domains()))
 
 
-def app_running():
-    return subprocess.run(["pgrep", "-f", "Commandem.app/Contents/MacOS/"],
-                          capture_output=True).returncode == 0
-
-
 def verify(d):
     bad = False
     for dom in domains():
@@ -91,24 +86,20 @@ def verify(d):
             continue
         b, a = by_key(before), by_key(after)
         changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-        advisory = dom == LIVE_APP_DOMAIN and app_running()
+        # The installed app's domain is the running app's own (window state, last
+        # project): a harness binary has no bundle id and cannot write it, so a change
+        # there is advisory, never a failure. The guard only REPORTS; it never writes a
+        # defaults domain (a restore would overwrite the live app's legitimate writes).
+        advisory = dom == LIVE_APP_DOMAIN
         print("commandem: prefs-guard: %s CHANGED %d key(s)%s: %s" % (
             dom, len(changed),
-            " (installed app is running; not restoring)" if advisory else "",
+            " (installed app's own domain; reported only)" if advisory else "",
             ", ".join(k[:80] for k in changed)))
         if advisory:
             continue
         bad = True
-        if absent:
-            subprocess.run(["defaults", "delete", dom], capture_output=True)
-        else:
-            # `defaults import` MERGES, so drop the domain first to make the
-            # restore exact (keys added by the run must go too).
-            subprocess.run(["defaults", "delete", dom], capture_output=True)
-            subprocess.run(["defaults", "import", dom, plist_path(d, dom)], check=False)
-        print("commandem: prefs-guard: restored %s to its pre-run state" % dom)
     if bad:
-        print("commandem: FAIL -- a harness run changed the real preferences. The domain was restored;")
+        print("commandem: FAIL -- a harness run changed the real preferences. Nothing was restored (report only);")
         print("  the isolation in HarnessPrefsIsolation.swift was bypassed. Fix that before trusting any harness run.")
         sys.exit(1)
 

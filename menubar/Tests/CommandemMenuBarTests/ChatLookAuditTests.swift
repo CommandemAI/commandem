@@ -202,7 +202,7 @@ final class ChatLookAuditTests: XCTestCase {
         for level in [ChatColourLevel.off, .calm, .vivid] {
             let text = build(run, expandAll: true, style: style(colour: level)).text.string
             XCTAssertTrue(text.contains("Saved steps"), "INSTRUMENT_INVALID \(level): \(text)")
-            XCTAssertTrue(text.contains("failed"), "\(level): a failure reads as one without colour: \(text)")
+            XCTAssertTrue(text.contains("failed"), "\(level): a failure reads as one without color: \(text)")
         }
     }
 }

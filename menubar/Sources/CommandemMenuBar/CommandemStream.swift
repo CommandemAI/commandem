@@ -547,7 +547,8 @@ final class CommandemStream {
                         body: copy.body,
                         identifier: "commandem-approval:\(item.project):\(item.id)",
                         destination: "approval", reference: item.id,
-                        project: item.project)
+                        project: item.project,
+                        category: item.kind == "cap" ? ApprovalAttention.capCategory : nil)
                 }
                 // Guard: the approvals event can arrive per tick unchanged; a
                 // wholesale reassign would re-render the badge + inbox each time.
@@ -780,12 +781,7 @@ func approvalNotificationCandidates(notified: Set<String>, incoming: [ApprovalIt
 }
 
 func approvalNotificationCopy(_ item: ApprovalItem) -> (title: String, body: String) {
-    if item.kind == "cap" {
-        return ("Touch ID needed · \(item.project)",
-                "CapBroker is waiting for a fingerprint on this Mac.")
-    }
-    return ("Approval needed · \(item.project)",
-            "\(item.tool) is waiting for your decision.")
+    ApprovalAttention.copy(for: item, privacy: PrivacyModePrefs.effective(project: item.project))
 }
 
 /// Fire a native macOS notification when a project enters the attention

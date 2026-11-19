@@ -59,7 +59,7 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 	}
 	action := args[0]
 	if strings.HasPrefix(action, "chat-") {
-		for _, flag := range []string{"file", "apply", "no-write", "max-age"} {
+		for _, flag := range []string{"file", "apply", "no-write", "max-age", "execution"} {
 			if cmd.Flags().Changed(flag) {
 				fmt.Fprintln(os.Stderr, "commandem: chat checks use their exact Mission attachment and fixed 24-hour preflight ceiling; catalog flags are not accepted")
 				return 2
@@ -155,7 +155,12 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		preflight := gatecontract.Preflight(ctx, resolved, project.WorkingDir, time.Now(), nil)
+		var preflight gatecontract.GatePreflight
+		if withExecution, _ := cmd.Flags().GetBool("execution"); withExecution {
+			preflight = gatecontract.PreflightWithExecution(ctx, resolved, project.WorkingDir, time.Now(), nil)
+		} else {
+			preflight = gatecontract.Preflight(ctx, resolved, project.WorkingDir, time.Now(), nil)
+		}
 		resolved.Preflight = &preflight
 		result.Contract = &resolved
 		result.Preflight = &preflight

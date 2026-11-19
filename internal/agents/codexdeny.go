@@ -28,12 +28,30 @@ import (
 // It returns the raw command, the body of one shell wrapper
 // (`[/path/]zsh|bash|sh` with -c, -lc or -l -c and a single- or
 // double-quoted or bare body), and each segment of that body split on
-// &&, ||, ;, | and newlines. Splitting does not honor quoting; that only adds
-// candidates, so it can make a deny match more often, never less, which is
-// the fail-closed direction for an explicit deny. It is still best-effort
-// against deliberate evasion (nested wrappers, eval, variables), the same
-// documented class as the claude --disallowedTools floor.
+// &&, ||, ;, |, &, grouping braces/parentheses, substitutions and newlines.
+// Quoted and escaped data stays opaque; executable substitutions in double
+// quotes are still inspected. This is best-effort lexical recognition, not a
+// shell parser or a substitute for the native sandbox.
 func codexDenyCandidates(cmd string) []string {
+	// Keep coarse segments first, including exact quoted arguments named by an
+	// existing policy. The fine pass appends executable grouping/substitution
+	// bodies without treating quoted regex or display text as shell operators.
+	out := codexDenyCandidatesWithSeparators(cmd, false)
+	seen := make(map[string]bool, len(out))
+	for _, candidate := range out {
+		seen[candidate] = true
+	}
+	for _, candidate := range codexDenyCandidatesWithSeparators(cmd, true) {
+		if !seen[candidate] {
+			seen[candidate] = true
+			out = append(out, candidate)
+		}
+	}
+	return out
+}
+
+// Both passes use the same bounded prefix/single-shell candidate walker.
+func codexDenyCandidatesWithSeparators(cmd string, fine bool) []string {
 	cmd = strings.TrimSpace(cmd)
 	out := []string{cmd}
 	body, ok := unwrapShellCommand(cmd)
@@ -42,8 +60,7 @@ func codexDenyCandidates(cmd string) []string {
 	} else {
 		out = append(out, body)
 	}
-	seps := strings.NewReplacer("&&", "\x00", "||", "\x00", ";", "\x00", "|", "\x00", "\n", "\x00")
-	for _, seg := range strings.Split(seps.Replace(body), "\x00") {
+	for _, seg := range splitCommandCandidates(body, fine) {
 		if seg = strings.TrimSpace(seg); seg != "" && seg != body {
 			out = append(out, seg)
 		}
@@ -99,13 +116,182 @@ func codexDenyCandidates(cmd string) []string {
 				add(body, steps, shellUsed)
 			}
 		}
-		for _, segment := range strings.Split(seps.Replace(body), "\x00") {
+		for _, segment := range splitCommandCandidates(body, fine) {
 			if segment = strings.TrimSpace(segment); segment != "" && segment != body {
 				add(segment, steps, shellUsed)
 			}
 		}
 	}
 	return out
+}
+
+// splitCommandCandidates recognizes literal shell separators outside quotes.
+// The stack restores an enclosing double quote after an executable substitution;
+// it never evaluates words, expands variables, or starts a shell.
+func splitCommandCandidates(command string, fine bool) []string {
+	type context struct{ quote, close byte }
+	var stack []context
+	var quote, close byte
+	var documents []literalHeredoc
+	unsupportedHeader, opaqueSyntax, comment := false, false, false
+	marked := []byte(command)
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if quote == '\'' {
+			if c == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\\' {
+			i++ // Escaped operators and quote marks are data.
+			continue
+		}
+		if quote == 0 && close != 0 && c == close {
+			marked[i] = 0
+			previous := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			quote, close = previous.quote, previous.close
+			continue
+		}
+		if fine && (c == '`' || c == '$' && i+1 < len(command) && command[i+1] == '(') {
+			stack = append(stack, context{quote, close})
+			quote, close = 0, '`'
+			marked[i] = 0
+			if c == '$' {
+				i++
+				marked[i], close = 0, ')'
+			}
+			continue
+		}
+		if quote == '"' {
+			if c == '"' {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+			continue
+		}
+		if c == '#' && (i == 0 || strings.ContainsRune(" \t\n;|&()<>", rune(command[i-1]))) {
+			comment = true
+		}
+		if !comment && (strings.HasPrefix(command[i:], "((") || strings.HasPrefix(command[i:], "[[") ||
+			!fine && (c == '`' || strings.HasPrefix(command[i:], "$("))) {
+			opaqueSyntax = true
+		}
+		if !comment && strings.HasPrefix(command[i:], "<<") {
+			if strings.HasPrefix(command[i:], "<<<") {
+				i += 2 // Here-string, not a document.
+				continue
+			}
+			doc, ok := readLiteralHeredoc(command[i+2:])
+			if !ok || close != 0 {
+				unsupportedHeader = true
+			} else {
+				documents = append(documents, doc)
+			}
+			i++
+			continue
+		}
+		if c == '\n' {
+			if !unsupportedHeader && !opaqueSyntax && len(documents) != 0 {
+				if end := literalHeredocEnd(command, i+1, documents); end >= 0 {
+					// The raw candidate keeps its full action for exact policy
+					// matches. Suppress only the generated body candidates.
+					clear(marked[i:end])
+					i = end - 1
+				}
+			}
+			documents = documents[:0]
+			unsupportedHeader, comment = false, false
+			marked[i] = 0
+			continue
+		}
+		if fine && c == '(' {
+			stack = append(stack, context{quote, close})
+			close, marked[i] = ')', 0
+			continue
+		}
+		if c == '&' && !fine && (i+1 == len(command) || command[i+1] != '&') {
+			continue
+		}
+		if c == '&' || c == '|' || c == ';' || fine && (c == ')' || c == '{' || c == '}') {
+			marked[i] = 0
+			if (c == '&' || c == '|') && i+1 < len(command) && command[i+1] == c {
+				i++
+				marked[i] = 0
+			}
+		}
+	}
+	return strings.Split(string(marked), "\x00")
+}
+
+type literalHeredoc struct {
+	delimiter string
+	quoted    bool
+	stripTabs bool
+}
+
+// readLiteralHeredoc supports simple words with optional whole-word quotes.
+// Leave unfamiliar shell word syntax to the existing candidate scanner.
+func readLiteralHeredoc(tail string) (literalHeredoc, bool) {
+	doc := literalHeredoc{stripTabs: strings.HasPrefix(tail, "-")}
+	if doc.stripTabs {
+		tail = tail[1:]
+	}
+	tail = strings.TrimLeft(tail, " \t")
+	if tail == "" {
+		return doc, false
+	}
+	var quote byte
+	if tail[0] == '\'' || tail[0] == '"' {
+		quote, tail = tail[0], tail[1:]
+		doc.quoted = true
+	}
+	n := 0
+	for n < len(tail) {
+		c := tail[n]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+			c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
+			break
+		}
+		n++
+	}
+	if n == 0 || doc.quoted && (n == len(tail) || tail[n] != quote) {
+		return doc, false
+	}
+	doc.delimiter = tail[:n]
+	if doc.quoted {
+		n++
+	}
+	return doc, n == len(tail) || strings.ContainsRune(" \t\n;|&()<>", rune(tail[n]))
+}
+
+// literalHeredocEnd returns the end of a complete group of literal bodies.
+// For unquoted documents, preserve the existing scanner whenever there may
+// be expansions. Command substitutions in those bodies can execute.
+func literalHeredocEnd(command string, start int, docs []literalHeredoc) int {
+	for _, doc := range docs {
+		for {
+			line, _, hasNewline := strings.Cut(command[start:], "\n")
+			start += len(line)
+			if hasNewline {
+				start++
+			}
+			if doc.stripTabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			if line == doc.delimiter {
+				break
+			}
+			if !hasNewline || !doc.quoted && (strings.ContainsAny(line, "$`") || strings.HasSuffix(line, "\\")) {
+				return -1
+			}
+		}
+	}
+	return start
 }
 
 // literalExecPrefixTail removes one supported literal execution prefix. It

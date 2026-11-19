@@ -123,9 +123,37 @@ func TestOpPlanDispatchesNothing(t *testing.T) {
 	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
 		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
 
-	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	code, out := execVerb(t, "op", "plan", "--stage", "--json", "--lane-max-usd", "3", "--lane-max-turns", "25")
 	if code != 0 {
 		t.Fatalf("op plan --stage failed: %d %s", code, out)
+	}
+	var planned struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planned); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := operation.Open().Load(planned.Plan.Operation.ID)
+	if err != nil || len(saved.Stages) != 1 || len(saved.Stages[0].Lanes) != 1 {
+		t.Fatalf("saved lane: %v %v", saved, err)
+	}
+	lane := saved.Stages[0].Lanes[0]
+	if lane.MaxBudgetUSD != 3 || lane.MaxTurns != 25 {
+		t.Fatalf("saved cap = $%g / %d turns", lane.MaxBudgetUSD, lane.MaxTurns)
+	}
+	if code, out := execVerb(t, "op", "adjust", saved.ID, "--lane", lane.ID, "--lane-max-usd", "2", "--lane-max-turns", "12"); code != 0 {
+		t.Fatalf("adjust cap: %d %s", code, out)
+	}
+	saved, err = operation.Open().Load(saved.ID)
+	if err != nil || saved.Stages[0].Lanes[0].MaxBudgetUSD != 2 || saved.Stages[0].Lanes[0].MaxTurns != 12 {
+		t.Fatalf("adjusted cap: %v %v", saved, err)
+	}
+	for _, bad := range [][]string{{"--lane-max-usd", "6"}, {"--lane-max-turns", "26"}} {
+		if code, _ := execVerb(t, append([]string{"op", "plan"}, bad...)...); code == 0 {
+			t.Fatalf("cap above backstop accepted: %v", bad)
+		}
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("op plan invoked the fake claude binary -- it must dispatch NOTHING")
@@ -337,7 +365,7 @@ func TestOpPlanTheaterScopesCandidates(t *testing.T) {
 
 // TestOpPlanTheaterExcludesWorkbenchLane is the pre-demo audit fix
 // (2026-10-29): `op plan --theater web-presence` counted an
-// agent-workbench lane (e.g. "tester-project-codex-card-baselines") as a
+// agent-workbench lane (e.g. "demo.tech-codex-card-baselines") as a
 // SECOND candidate project, because a workbench is a COPY of its base
 // project's manifest -- Campaign/theater and all -- and opCandidates had
 // no lane exclusion. `roadmap --json`'s theater_progress already excluded
@@ -351,11 +379,11 @@ func TestOpPlanTheaterExcludesWorkbenchLane(t *testing.T) {
 
 	campaignAndMission := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n\n" +
 		"[[mission]]\nid = \"m-0000000e\"\ntitle = \"Ship the site\"\nstatus = \"now\"\ncampaign = \"Web Presence\"\n"
-	opWriteProject(t, "tester-project", nil, []string{"m-0000000e"}, campaignAndMission)
+	opWriteProject(t, "demo.tech", nil, []string{"m-0000000e"}, campaignAndMission)
 	// Same op-eligible Mission id, same Campaign/theater, tagged as a
 	// workbench lane -- exactly what `commandem workbench new` produces
 	// (a registered project whose commandem.toml is a copy of its base's).
-	opWriteProject(t, "tester-project-codex-card-baselines", []string{"agent-worktree"}, []string{"m-0000000e"}, campaignAndMission)
+	opWriteProject(t, "demo.tech-codex-card-baselines", []string{"agent-worktree"}, []string{"m-0000000e"}, campaignAndMission)
 
 	code, out := execVerb(t, "op", "plan", "--theater", "web-presence", "--json")
 	if code != 0 {
@@ -382,7 +410,7 @@ func TestOpPlanTheaterExcludesWorkbenchLane(t *testing.T) {
 		}
 	}
 	sort.Strings(projects)
-	want := []string{"tester-project"}
+	want := []string{"demo.tech"}
 	if !reflect.DeepEqual(projects, want) {
 		t.Fatalf("--theater web-presence candidates = %v, want %v (the workbench lane must be excluded)", projects, want)
 	}

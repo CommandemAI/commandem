@@ -37,6 +37,7 @@ final class GeminiIntegrationTests: XCTestCase {
         export HOME=\(q(root.path))
         export GEMINI_CLI_HOME=\(q(root.path))
         export COMMANDEM_HOME=\(q(root.appendingPathComponent("state").path))
+        export COMMANDEM_SUPPORT_DIR=\(q(root.appendingPathComponent("state").path))
         export COMMANDEM_GEMINI_BIN=\(q(vendor.path))
         exec \(q(cli)) "$@"
         """.write(to: shim, atomically: true, encoding: .utf8)
@@ -120,6 +121,7 @@ final class GeminiIntegrationTests: XCTestCase {
         export HOME=\(q(root.path))
         export GEMINI_CLI_HOME=\(q(root.path))
         export COMMANDEM_HOME=\(q(root.appendingPathComponent("state").path))
+        export COMMANDEM_SUPPORT_DIR=\(q(root.appendingPathComponent("state").path))
         export COMMANDEM_GEMINI_BIN=\(q(vendor.path))
         unset GEMINI_API_KEY GOOGLE_AI_STUDIO_API_KEY
         exec \(q(cli)) "$@"

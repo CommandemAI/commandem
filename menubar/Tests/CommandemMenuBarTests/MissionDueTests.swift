@@ -47,7 +47,7 @@ final class MissionDueTests: XCTestCase {
     func testAnOverdueChipIsMarkedNotOnlyColoured() {
         let chip = RoadmapView.dueChip("2026-08-10", today: today)
         XCTAssertTrue(chip?.text.contains("\u{26A0}") ?? false,
-                      "overdue carries a glyph too -- colour alone fails anyone who does not "
+                      "overdue carries a glyph too -- color alone fails anyone who does not "
                       + "distinguish red, and fails everyone in a screenshot")
     }
 

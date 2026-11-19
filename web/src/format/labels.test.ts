@@ -46,7 +46,7 @@ function assertNoRawCli(label: string, context: string): void {
 }
 
 test("sanity: the no-raw-CLI check itself can fail (so it is known to work)", () => {
-  assert.throws(() => assertNoRawCli("`commandem nudge Cardem` to continue it", "sanity check"));
+  assert.throws(() => assertNoRawCli("`commandem nudge Exampleapp` to continue it", "sanity check"));
   assert.throws(() => assertNoRawCli("approve --run abc123", "sanity check"));
 });
 

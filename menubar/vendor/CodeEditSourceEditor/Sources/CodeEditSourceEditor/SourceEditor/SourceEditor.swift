@@ -8,7 +8,7 @@
 import AppKit
 import SwiftUI
 import CodeEditTextView
-import CodeEditLanguages
+import CommandemLanguages
 
 /// A SwiftUI View that provides source editing functionality.
 public struct SourceEditor: NSViewControllerRepresentable {
@@ -165,13 +165,11 @@ public struct SourceEditor: NSViewControllerRepresentable {
             controller.setCursorPositions(cursorPositions)
         }
 
-        let scrollView = controller.scrollView
-        if let scrollPosition = state.scrollPosition, scrollPosition != scrollView?.contentView.bounds.origin {
-            controller.scrollView.scroll(controller.scrollView.contentView, to: scrollPosition)
-            controller.scrollView.reflectScrolledClipView(controller.scrollView.contentView)
-            controller.gutterView.needsDisplay = true
-            NotificationCenter.default.post(name: NSView.frameDidChangeNotification, object: controller.textView)
-        }
+        // Commandem: upstream re-applied `state.scrollPosition` on every SwiftUI update. The state
+        // is written back from scroll notifications that arrive on a later turn, so an update that
+        // lands right after a scroll (a jump, or the user) restored a STALE offset and the view
+        // snapped back. Commandem never sets a scroll position from outside, so the restore is
+        // removed (see README.commandem.md).
 
         if let findText = state.findText, findText != controller.findViewController?.viewModel.findText {
             controller.findViewController?.viewModel.findText = findText

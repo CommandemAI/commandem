@@ -25,6 +25,8 @@ enum ProductWorkspace: String, CaseIterable {
     // docs/design-swarms-workspace.md section 1 for why Swarm and Fleet are
     // distinct concepts rendered on one surface.
     case fleet
+    case bridge
+    case review
 
     var title: String {
         switch self {
@@ -35,6 +37,8 @@ enum ProductWorkspace: String, CaseIterable {
         case .experiments: "Experiments"
         case .automations: "Automations"
         case .fleet: "Fleet"
+        case .bridge: "Bridge"
+        case .review: "Review"
         }
     }
 
@@ -47,6 +51,8 @@ enum ProductWorkspace: String, CaseIterable {
         case .experiments: "Test agents, gates, and workflows"
         case .automations: "Why work starts and what it may affect"
         case .fleet: "Capacity across nodes, and bounded fan-outs you launched"
+        case .bridge: "What is waiting, broken, running and queued"
+        case .review: "Finished work to merge, reject or debrief"
         }
     }
 
@@ -59,6 +65,8 @@ enum ProductWorkspace: String, CaseIterable {
         case .experiments: "flask"
         case .automations: "bolt.badge.clock"
         case .fleet: "gauge.with.dots.needle.67percent"
+        case .bridge: "dial.medium"
+        case .review: "checkmark.rectangle.stack"
         }
     }
 }

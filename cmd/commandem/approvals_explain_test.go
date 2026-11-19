@@ -487,9 +487,13 @@ func TestApprovalsExplainMainStartupIsReadOnly(t *testing.T) {
 			child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestApprovalsExplainMainStartupIsReadOnly$")
 			child.Dir = home
 			child.WaitDelay = time.Second
+			// The inspected fixture is a deliberate HOME override in the child,
+			// not its startup owner state. Keep that launch reference separate so
+			// the resolver guard need not be disabled for this read-only control.
+			launchHome := t.TempDir()
 			child.Env = []string{
-				"PATH=" + os.Getenv("PATH"), "HOME=" + home, "CFFIXED_USER_HOME=" + home, "USERPROFILE=" + home,
-				"COMMANDEM_HOME=" + override, "POLARIS_HOME=", "LANG=C", "TMPDIR=" + os.TempDir(),
+				"PATH=" + os.Getenv("PATH"), "HOME=" + launchHome, "CFFIXED_USER_HOME=" + launchHome, "USERPROFILE=" + launchHome,
+				"COMMANDEM_HOME=", "POLARIS_HOME=", "COMMANDEM_SUPPORT_DIR=", "POLARIS_SUPPORT_DIR=", "LANG=C", "TMPDIR=" + os.TempDir(),
 				"COMMANDEM_EXPLAIN_MAIN_CHILD=1", "COMMANDEM_EXPLAIN_TEST_HOME=" + home,
 				"COMMANDEM_EXPLAIN_TEST_STATE=" + override,
 			}
@@ -504,7 +508,8 @@ func TestApprovalsExplainMainStartupIsReadOnly(t *testing.T) {
 				t.Fatal("fixture: child setup failed before main entry")
 			}
 			if err != nil {
-				t.Error("feature: production main-entry explanation failed")
+				t.Errorf("feature: production main-entry explanation failed: %v (startup support refused=%t)", err,
+					strings.Contains(string(output), "TEST_SUPPORT_RESOLUTION_REFUSED"))
 			}
 			requireExplainText(t, 0, string(output), "Recorded Commandem approval timed out and was denied.")
 			if !reflect.DeepEqual(before, explainTreeSnapshot(t, home)) {

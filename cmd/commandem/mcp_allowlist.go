@@ -135,6 +135,11 @@ type mcpAllowlist struct {
 	allTools    bool            // --tools empty: no tool-name restriction (the hard floor still applies)
 	projects    map[string]bool // lowercased registered project names from --projects
 	allProjects bool            // --projects empty, or contains "*": no project restriction
+	// remote marks a policy built for a remote-endpoint token. It is stricter
+	// than stdio in three ways: untagged lessons and fleet-wide ("all") board
+	// posts are excluded, status is served from the cached snapshot only, and
+	// recall never embeds the query.
+	remote bool
 }
 
 // activeMCPAllowlist is the policy for the current `commandem mcp` process.
@@ -250,7 +255,9 @@ func mcpProjectAllowed(al *mcpAllowlist, name string) bool {
 // allowed, because an untagged lesson was never scoped to any one repo.
 func mcpProjectOrUntaggedAllowed(al *mcpAllowlist, name string) bool {
 	if name == "" {
-		return true
+		// A remote token is scoped to named projects only: an untagged lesson
+		// belongs to no project it was granted.
+		return al == nil || !al.remote
 	}
 	return mcpProjectAllowed(al, name)
 }

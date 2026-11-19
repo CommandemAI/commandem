@@ -1,4 +1,4 @@
-Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
+Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.
 
 Usage:
   commandem observe [flags]
@@ -7,5 +7,5 @@ Flags:
   -h, --help                   help for observe
       --include-unregistered   Include health.json entries for names that are not registered projects (removed lanes, renamed or archived projects); hidden by default, never deleted.
       --include-workbenches    Include agent-workbench lanes (commandem workbench new) in the health signals; hidden by default.
-      --json                   Emit the complete machine-readable Monitor snapshot.
+      --json                   Emit the complete machine-readable Bridge snapshot.
   -n, --n int                  Maximum recent receipts (0 = omit receipts). (default 50)

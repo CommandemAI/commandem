@@ -2,9 +2,9 @@
 
 > **Superseded as a live page (2026-10-21):** `gallery/gallery.html` folded
 > into the Commandem Marketplace storefront (`gallery/storefront.html`,
-> `https://commandem.app/storefront`), which shows recipes alongside plugins
+> `https://commandem.ai/storefront`), which shows recipes alongside plugins
 > and skills with a real preview per item (see
-> `docs/design-marketplace-preview.md`). `gallery.html` itself now just
+> `design-marketplace-preview` (internal, not in this repo)). `gallery.html` itself now just
 > redirects there. The **data contract** below (the recipe `.md` format, the
 > PRF bundle) is unchanged and still the source of truth; only the dedicated
 > recipe-only page is retired.
@@ -138,7 +138,7 @@ cross-links work in both layouts, including direct `file://` preview.
 into the storefront. Docs has task primers and local search; scripted
 findability checks are available through `make docs-a11y`. Human task finding
 and live screen-reader acceptance remain open under
-[Mission 637](design-637-website-documentation-guides.md).
+Mission 637.
 
 Before deployment, `make site-verify` also compares `dist/` with an isolated
 build from tracked website inputs and a freshly compiled CLI's builtin recipe

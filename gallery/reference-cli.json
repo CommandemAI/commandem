@@ -10,7 +10,7 @@
     },
     {
       "name": "account",
-      "short": "Manage native login and account profiles; Grok supports state-profile metadata only.",
+      "short": "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
@@ -24,7 +24,7 @@
     },
     {
       "name": "acp",
-      "short": "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:\u003cname\u003e` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+      "short": "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:\u003cname\u003e` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -38,7 +38,7 @@
     },
     {
       "name": "add",
-      "short": "Add a project to polaris's central registry from its commandem.toml.",
+      "short": "Add a project to Commandem's central registry from its commandem.toml.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -164,7 +164,7 @@
     },
     {
       "name": "brief",
-      "short": "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+      "short": "Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -192,7 +192,7 @@
     },
     {
       "name": "chatsearch",
-      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
+      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -444,7 +444,7 @@
     },
     {
       "name": "history",
-      "short": "Tail polaris's check transition log (history.jsonl).",
+      "short": "Tail Commandem's check transition log (history.jsonl).",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -483,6 +483,13 @@
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
+    },
+    {
+      "name": "instructions",
+      "short": "Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": true
     },
     {
       "name": "issue",
@@ -549,7 +556,7 @@
     },
     {
       "name": "mcp",
-      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm \u003cproject\u003e`), search the official MCP registry (`mcp search \u003cquery\u003e`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm \u003cproject\u003e`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search \u003cquery\u003e`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
       "group": "channels",
       "group_title": "Channels \u0026 servers",
       "takes_project": false
@@ -570,7 +577,7 @@
     },
     {
       "name": "migrate",
-      "short": "Import beacon's project registry into polaris's.",
+      "short": "Import beacon's project registry into Commandem's.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -633,7 +640,7 @@
     },
     {
       "name": "observe",
-      "short": "Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
+      "short": "Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -661,7 +668,7 @@
     },
     {
       "name": "orchestrate",
-      "short": "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
+      "short": "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -738,14 +745,14 @@
     },
     {
       "name": "projects",
-      "short": "List all projects in polaris's registry.",
+      "short": "List all projects in Commandem's registry.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "provider",
-      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -822,7 +829,7 @@
     },
     {
       "name": "remove",
-      "short": "Un-track a project from polaris's registry (in-repo commandem.toml kept).",
+      "short": "Un-track a project from Commandem's registry (in-repo commandem.toml kept).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -857,7 +864,7 @@
     },
     {
       "name": "review",
-      "short": "AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
+      "short": "AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -941,14 +948,14 @@
     },
     {
       "name": "sessions",
-      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
+      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "setup",
-      "short": "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
+      "short": "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
@@ -986,6 +993,13 @@
       "short": "Defer a project from the attention bucket for a duration.",
       "group": "dispatch",
       "group_title": "Dispatch",
+      "takes_project": true
+    },
+    {
+      "name": "squadron",
+      "short": "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+      "group": "agent",
+      "group_title": "Agent runtime",
       "takes_project": true
     },
     {
@@ -1053,7 +1067,7 @@
     },
     {
       "name": "swarm",
-      "short": "Inspect and control a bounded swarm of worker runs.",
+      "short": "Inspect and control a bounded squadron of worker runs.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
@@ -1144,7 +1158,7 @@
     },
     {
       "name": "update",
-      "short": "Explicit self-update via go install @latest (never automatic).",
+      "short": "Show how to update: the Mac app updater or GitHub Releases (never automatic).",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
@@ -1165,7 +1179,7 @@
     },
     {
       "name": "vscode",
-      "short": "Scaffold .vscode/tasks.json with polaris/claude tasks.",
+      "short": "Scaffold .vscode/tasks.json with Commandem and claude tasks.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": true

@@ -122,7 +122,7 @@ func TestUpdateManifestNameNoManifestIsNoOp(t *testing.T) {
 }
 
 // Repoint hygiene: a STALE absolute in-repo working_dir (the folder was moved)
-// normalizes to "." (the Housem field bug); a REDUNDANT self-reference also
+// normalizes to "." (the Samplehome field bug); a REDUNDANT self-reference also
 // normalizes; a relative subpath and a LIVE cross-pointer are left untouched.
 func TestNormalizeManifestWorkingDir(t *testing.T) {
 	write := func(dir, wd string) string {

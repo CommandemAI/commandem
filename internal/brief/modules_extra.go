@@ -152,6 +152,25 @@ var extraModules = []extraModule{
 			"Don't call the rename done until the chat history shows up under the new path.",
 	},
 	{
+		ID: "american-spelling", Heading: "Use American spelling", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.AmericanSpelling },
+		Body: "Write American English in everything you produce: code comments, identifiers you create, " +
+			"user-facing text, docs, commit messages and replies (color, behavior, center, license, organize, " +
+			"favorite, gray, canceled). Do not rename existing identifiers, file names or stored keys just to " +
+			"change their spelling; those are frozen.\n\n" +
+			"Why: mixed British and American spelling crept into a product written for American users when " +
+			"agents copied the spelling of their instructions.",
+	},
+	{
+		ID: "reply-headings", Heading: "Format longer replies with headings", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.ReplyHeadings },
+		Body: "When a reply runs more than about 12 lines or covers more than one topic, use markdown ## or ### " +
+			"headings for its sections, one blank line around each; never a plain line ending in a colon as a " +
+			"section title; short replies stay plain. No headings inside code blocks.\n\n" +
+			"Why: headings let the owner scan a long reply, and plain colon lines could not be told apart from " +
+			"ordinary sentences, so the format has to come from the agent.",
+	},
+	{
 		ID: "causal", Heading: "Causal design: every change explains itself",
 		get: func(c *ModuleConfig) *Toggle { return &c.Causal },
 		Body: "Work here is causal: design, code and process changes carry a reconstructable chain -- " +

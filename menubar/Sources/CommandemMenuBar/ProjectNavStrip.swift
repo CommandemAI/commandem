@@ -43,10 +43,21 @@ struct ProjectNavStrip: View, Equatable {
     enum Section: CaseIterable {
         case plan, monitor, review
 
-        var title: String {
+        /// Stable identity: the saved tab-order key, the section-memory key and
+        /// the shortcut id derive from it. Never shown; never renamed.
+        var key: String {
             switch self {
             case .plan: return "Plan"
             case .monitor: return "Monitor"
+            case .review: return "Review"
+            }
+        }
+
+        /// What the owner reads. The live section is the Bridge.
+        var title: String {
+            switch self {
+            case .plan: return "Plan"
+            case .monitor: return "Bridge"
             case .review: return "Review"
             }
         }

@@ -134,14 +134,14 @@ final class WeekViewTests: XCTestCase {
         let notChecked = try baseSnapshot(extra: #","pr_reviews":{"state":"not_checked","note":"PR reviews not checked yet","checked_projects":0}"#)
         XCTAssertTrue(notChecked.needsYouPartial)
         XCTAssertEqual(notChecked.prStatus?.note, "PR reviews not checked yet")
-        let stale = try baseSnapshot(extra: #","pr_reviews":{"state":"stale","note":"PR reviews as of 2h ago","failed_projects":["Cardem"]}"#)
+        let stale = try baseSnapshot(extra: #","pr_reviews":{"state":"stale","note":"PR reviews as of 2h ago","failed_projects":["Exampleapp"]}"#)
         XCTAssertTrue(stale.needsYouPartial)
-        XCTAssertEqual(stale.prStatus?.failedProjects, ["Cardem"])
+        XCTAssertEqual(stale.prStatus?.failedProjects, ["Exampleapp"])
         let current = try baseSnapshot(extra: #","pr_reviews":{"state":"current","note":"PR reviews checked just now"}"#)
         XCTAssertFalse(current.needsYouPartial)
-        let problem = try baseSnapshot(extra: #","pr_reviews":{"state":"current","note":"PR lookup keeps failing for Cardem","problem_projects":["Cardem"]}"#)
+        let problem = try baseSnapshot(extra: #","pr_reviews":{"state":"current","note":"PR lookup keeps failing for Exampleapp","problem_projects":["Exampleapp"]}"#)
         XCTAssertFalse(problem.needsYouPartial, "one broken project must not keep the count marked partial")
-        XCTAssertEqual(problem.prStatus?.problemProjects, ["Cardem"])
+        XCTAssertEqual(problem.prStatus?.problemProjects, ["Exampleapp"])
         XCTAssertTrue(problem.prStatus?.hasProblem == true)
         let newer = try baseSnapshot(extra: #","pr_reviews":{"state":"newer_cache","note":"x","refresh":"newer_cache"}"#)
         XCTAssertTrue(newer.needsYouPartial)
@@ -187,8 +187,8 @@ final class WeekViewTests: XCTestCase {
           "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
           "theater_progress":[
             {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5},
-            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
-            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
         """#.utf8)

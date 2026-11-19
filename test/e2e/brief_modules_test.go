@@ -46,7 +46,7 @@ func TestOnboardBundledModulesFreshHome(t *testing.T) {
 		t.Errorf("toggles not reflected in preview")
 	}
 	list, _, _ := c.run("onboard")
-	for _, id := range []string{"ask-options", "workbench", "roadmap", "board", "no-publish", "background-wait", "rename-folder", "causal", "validate-sample", "lanes"} {
+	for _, id := range []string{"ask-options", "workbench", "roadmap", "board", "no-publish", "background-wait", "rename-folder", "american-spelling", "causal", "validate-sample", "lanes"} {
 		if !strings.Contains(list, id) {
 			t.Errorf("onboard listing missing module %q", id)
 		}

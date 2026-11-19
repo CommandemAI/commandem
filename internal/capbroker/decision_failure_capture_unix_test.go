@@ -56,7 +56,8 @@ func TestDecisionFailureCaptureSurvivesFailedTestProcess(t *testing.T) {
 					cmd.Env = append(cmd.Env, entry)
 				}
 			}
-			cmd.Env = append(cmd.Env, decisionFailureChildEnv+"="+tc.mode, "HOME="+home, "COMMANDEM_HOME="+filepath.Join(home, "support"))
+			cmd.Env = append(cmd.Env, decisionFailureChildEnv+"="+tc.mode, "HOME="+home,
+				"COMMANDEM_HOME="+filepath.Join(home, "support"), "COMMANDEM_SUPPORT_DIR="+filepath.Join(home, "support"))
 			out, err := cmd.CombinedOutput()
 			if ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay) {
 				t.Fatalf("child witness timed out or failed to reap: %s", out)

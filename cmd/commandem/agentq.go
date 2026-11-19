@@ -217,6 +217,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		_ = store.PutRun(r) // best-effort; already returning failure
 		return fmt.Errorf("execute failed: %s", r.Err)
 	}
+	ctx = withProjectChildCredentials(ctx, cfg, true, nil)
 	// Admission runs before any worktree exists: a refused engine must leave
 	// nothing behind (D3: approval does not waive the non-Claude verify gate).
 	binding := runnerRole(*cfg, r, true)
@@ -1932,12 +1933,16 @@ func parseRunBudgetFlag(cmd *cobra.Command) (float64, error) {
 		return 0, nil
 	}
 	v, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	return validateRunBudgetUSD("--max-budget-usd", v)
+}
+
+func validateRunBudgetUSD(flag string, v float64) (float64, error) {
 	backstop, _ := strconv.ParseFloat(agents.MaxBudgetUSD, 64)
 	switch {
 	case math.IsNaN(v) || math.IsInf(v, 0) || v <= 0:
-		return 0, fmt.Errorf("--max-budget-usd %v: must be a positive number (0 is not 'uncapped' here; omit the flag for the default)", v)
+		return 0, fmt.Errorf("%s %v: must be a positive number (0 is not 'uncapped' here; omit the flag for the default)", flag, v)
 	case v > backstop:
-		return 0, fmt.Errorf("--max-budget-usd %v is above the $%s per-invocation backstop; this flag can only lower a run's spend", v, agents.MaxBudgetUSD)
+		return 0, fmt.Errorf("%s %v is above the $%s per-invocation backstop; this flag can only lower a run's spend", flag, v, agents.MaxBudgetUSD)
 	}
 	return v, nil
 }

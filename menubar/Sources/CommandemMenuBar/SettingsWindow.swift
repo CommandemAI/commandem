@@ -188,7 +188,7 @@ struct SettingsWindowView: View {
     // with --approve; this section keeps its separate native sign-in route.
     // Named account profiles and a discovered model catalog remain unavailable.
     @State private var showGrokSetup = false
-    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Sign in natively, then check status. No model catalog or named account profiles."
+    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Pick a model from the list Grok reports, keep named account profiles, and resume saved conversations. Sign in natively; Commandem can only say sign-in is not verified."
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -265,7 +265,9 @@ struct SettingsWindowView: View {
     @AppStorage(BranchMergePrefs.skipConfirmKey) private var skipBranchMergeConfirm = false
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
-    @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
+    @AppStorage(ChatAutonomyPrefs.key) private var chatAutonomy = ChatAutonomyPrefs.defaultTier
+    // Read only so the posture row below refreshes when the default mode changes.
+    @AppStorage(ChatModePrefs.defaultKey) private var storedDefaultChatMode = ""
     @AppStorage(PrivacyModePrefs.globalKey) private var privacyModeRaw = PrivacyMode.standard.rawValue
     // Chat appearance -- previously reachable ONLY from the tray submenu, so the
     // "convenience mirror" claim above had quietly become false. Mirrored here.
@@ -311,9 +313,11 @@ struct SettingsWindowView: View {
     private var detachUnattendedOnQuit = true
     @AppStorage(ChatLifecyclePrefs.sendAtResetKey)
     private var sendAtReset = true
+    @AppStorage(ChatLifecyclePrefs.modelLimitFallbackKey)
+    private var modelLimitFallback = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
-    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "off"
+    @AppStorage(RelaunchResumePrefs.key) private var resumeInterruptedAfterRelaunch = true
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
@@ -579,6 +583,14 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                Toggle("Switch model automatically when one model's limit is reached", isOn: $modelLimitFallback)
+                    .accessibilityHint("When a single model such as Fable is out of allowance, resend the turn once on the next model down.")
+                Text(modelLimitFallback
+                    ? "When one model hits its own limit, the same message is resent once on the next model down (Fable, Opus, Sonnet, Haiku) and the chat says so. Account-wide usage limits still hold your messages instead."
+                    : "When one model hits its own limit, the chat shows a banner and you choose the model to retry on.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 // Wired: RunnerDialog.startRunner reads this and starts the runner
                 // detached (its own session), so it keeps going after a quit.
                 Toggle("Keep the runner going after I quit", isOn: $detachUnattendedOnQuit)
@@ -606,7 +618,7 @@ struct SettingsWindowView: View {
                           systemImage: "checkmark.shield")
                         .font(.caption).foregroundStyle(.green)
                 }
-                Text("Codex, Gemini CLI, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
+                Text("Codex, Gemini, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -645,25 +657,13 @@ struct SettingsWindowView: View {
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
 
-                // SHORT OPTION LABELS. "Resume + continue ALL on launch" did
-                // not fit the row and rendered as "Resume + continue ALL on l…"
-                // -- so the CURRENT VALUE of a security-adjacent setting was
-                // unreadable (live-snapshot 2026-09-08). The caption below
-                // already spells out each mode in full, so the option text does
-                // not have to carry the explanation as well; it only has to
-                // distinguish the three, which it now does at any width.
-                Picker("Send a message after restart", selection: $fullAutoRestartMode) {
-                    Text("Armed chats").tag("all")
-                    Text("Visible armed chats").tag("current")
-                    Text("No message").tag("off")
-                }
-                Text(fullAutoRestartMode == "all"
-                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Only explicitly armed chats interrupted mid-turn may send one continuation, at most once per conversation. Privacy, Stop, account and usage-limit gates still apply."
-                    : (fullAutoRestartMode == "current"
-                        ? "Previously live, still-open tabs reattach to their exact sessions. Only explicitly armed, interrupted chats visible at startup may send a continuation, at most once per conversation; background chats reattach without one."
-                        : "Previously live, still-open tabs reattach to their exact saved sessions without sending a continuation. Idle and closed tabs stay unstarted."))
-                    .font(.caption)
-                    .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
+                autonomyChoiceRow
+
+                Toggle("Resume interrupted chats after relaunch", isOn: $resumeInterruptedAfterRelaunch)
+                Text(resumeInterruptedAfterRelaunch
+                    ? "When the app restarts during a reply, that chat gets one automatic note (\u{201C}Continue where you left off\u{201D}) after ten seconds, with an Undo. It is never sent under a usage hold, a privacy review or a pending approval, or after you send something yourself."
+                    : "Chats cut off by a restart show a Continue button instead. Nothing is sent for you.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             }
             if showsTab("appearance") { Section("Appearance") {
@@ -759,12 +759,12 @@ struct SettingsWindowView: View {
                     set: { transcriptDensityRaw = $0 })) {
                     ForEach(TranscriptLookPrefs.Density.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Picker("Colour in chat", selection: Binding(
+                Picker("Color in chat", selection: Binding(
                     get: { ChatColourLevel.parse(transcriptColourRaw.isEmpty ? nil : transcriptColourRaw).rawValue },
                     set: { transcriptColourRaw = $0 })) {
                     ForEach(ChatColourLevel.selectable, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Text("Vivid is the default. Calm colours who is speaking, code and results. Balanced adds tool-family marks, diff colours, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Text and accent colours are checked against the background in either appearance; bubble fills are not.")
+                Text("Vivid is the default. Calm colors who is speaking, code and results. Balanced adds tool-family marks, diff colors, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Text and accent colors are checked against the background in either appearance; bubble fills are not.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Wrap code in the conversation", isOn: $transcriptWrapCode)
@@ -1033,8 +1033,8 @@ struct SettingsWindowView: View {
                     Button(desktopConnected ? "Disconnect" : "Connect") { toggleDesktop() }
                         .disabled(desktopBusy)
                 }
-                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text("https://recipes.example.com"))
-                Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `commandem registry serve`.")
+                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text(MarketplaceDefaults.registryURL))
+                Text("The registry that Discover browses and `recipe`, `plugins` and `skills` search/install use. Leave empty for the official one, or run your own with `commandem registry serve`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
@@ -1042,8 +1042,16 @@ struct SettingsWindowView: View {
                 DependenciesSettingsSection(commandemPath: model.commandemPath)
             }
             }
+            if showsTab("system") { Section("Command-line tool") {
+                CLIInstallSettingsSection()
+            }
+            }
             if showsTab("agents") { Section("Agent setup") {
                 AgentInstallSettingsSection(commandemPath: model.commandemPath)
+            }
+            }
+            if showsTab("agents") { Section("Probes") {
+                ProbesSettingsSection()
             }
             }
             if showsTab("agents") { Section("Unattended runs") {
@@ -1211,7 +1219,7 @@ struct SettingsWindowView: View {
         "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",
         // Audit quick-win #4: the omitted-from-reset stragglers.
         "commandem.chatSuggestions", "commandem.chatSmartReplies",
-        "commandem.chatAutonomy", "commandem.fullAutoRestartMode",
+        "commandem.chatAutonomy", "commandem.fullAutoRestartMode", RelaunchResumePrefs.key,
         "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
         FileLinkOpen.prefKey, FileLinkOpen.applicationPathKey,
         // Per-link "Always open with" defaults (LinkOpen): view/behavior
@@ -1251,6 +1259,7 @@ struct SettingsWindowView: View {
         // Graceful pause/resume across quit/relaunch (mission m-1066c30f).
         ChatLifecyclePrefs.pauseOnQuitKey, ChatLifecyclePrefs.resumeUnsentKey,
         ChatLifecyclePrefs.detachUnattendedKey, ChatLifecyclePrefs.sendAtResetKey,
+        ChatLifecyclePrefs.modelLimitFallbackKey,
     ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
@@ -1309,7 +1318,8 @@ struct SettingsWindowView: View {
         for key in d.dictionaryRepresentation().keys
             where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
                 || key.hasPrefix(ChatEffortPrefs.defaultKey + ".")
-                || key.hasPrefix(ChatModePrefs.defaultKey + ".") {
+                || key.hasPrefix(ChatModePrefs.defaultKey + ".")
+                || key.hasPrefix(ChatAutonomyPrefs.key + ".") {
             d.removeObject(forKey: key)
         }
     }
@@ -1380,6 +1390,27 @@ struct SettingsWindowView: View {
 
     // autonomyBlurb explains the selected Guarded-auto contract tier. "full" is
     // the disclosed opt-in (orange) -- nothing is walled, so it says so plainly.
+    /// The first-setup question, shown again here with the same wording (AgentAutonomyChoice).
+    private var autonomyChoiceRow: some View {
+        let _ = (chatAutonomy, storedDefaultChatMode) // refresh when either stored value changes
+        let current = AgentAutonomyChoice.current(agent: "claude", defaults: TestPrefsOverride.defaults)
+        return VStack(alignment: .leading, spacing: 4) {
+            Picker("How much agents may do on their own", selection: Binding<String>(
+                get: { current?.rawValue ?? "custom" },
+                set: { raw in
+                    guard let choice = AgentAutonomyChoice(rawValue: raw) else { return }
+                    choice.apply(agent: "claude", to: TestPrefsOverride.defaults)
+                })) {
+                ForEach(AgentAutonomyChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                if current == nil { Text("Custom").tag("custom") }
+            }
+            Text(current?.detail ?? "Custom: your mode and Guarded auto behavior settings do not match one of the three choices.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Applies to new chats of \(ChatAgentPrefs.label("claude")) only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private func autonomyBlurb(_ tier: String) -> String {
         switch tier {
         case "guarded":

@@ -1,13 +1,19 @@
-Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
+Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
 
 Usage:
   commandem acp [flags]
 
 Flags:
+      --agent string              Underlying agent engine for editor sessions; empty uses the project's default (serve).
       --arg stringArray           Launch flag appended verbatim on every turn, e.g. --acp (repeatable, add).
+      --auto-register             prefs: always register new folders opened from an editor (saved).
       --command string            Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add).
+      --cwd string                Folder to resolve to a registered project; default is the current folder (serve).
+      --dry-run                   Print the resolved session plan without starting anything (serve).
+      --editor-buffers            prefs: let the agent read open editor files, including unsaved changes, read-only (saved). (default true)
       --egress-host stringArray   Egress allow-list entry, exact host or a leading "." domain suffix (repeatable, add; sandbox=confined only, empty permits no proxy destinations; loopback remains reachable).
       --env stringArray           Extra NON-SECRET environment entry key=value, merged over the inherited env (repeatable, add; a credential belongs in the CLI's own login/API-key storage, never here).
+      --forget-declined           prefs: forget folders you declined to register.
   -h, --help                      help for acp
       --json                      Emit a JSON object.
       --label string              Display label shown in notices and acp ls (add; defaults to the name).

@@ -39,7 +39,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         } while ProcessInfo.processInfo.systemUptime < end
         return condition()
     }
-    private func fixture(agent: String = "codex", sessionEvent: Bool = true, _ body: @MainActor (Fixture) async throws -> Void) async throws {
+    private func fixture(agent: String = "codex", sessionEvent: Bool = true, tabs: Int = 3, _ body: @MainActor (Fixture) async throws -> Void) async throws {
         guard ProcessInfo.processInfo.environment["COMMANDEM_LIVE_RELAUNCH_TEST"] == "1" else {
             throw XCTSkip("Dedicated private relaunch process fixture only")
         }
@@ -59,13 +59,14 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         InteractionEventJournal.pathOverride = root.appendingPathComponent("journal")
         InteractionEventJournal.resetForTesting()
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
-        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set(false, forKey: RelaunchResumePrefs.key) // fixtures spend no turn unless a test turns it on
+        RelaunchResumePrefs.undoSecondsForTesting = 0
         defaults.set("guarded", forKey: "commandem.chatAutonomy")
         defaults.set(false, forKey: "commandem.dualPaneDefault")
         ChatAutoContinuePrefs.setDefaultOn(false)
         let project = "owned-relaunch-" + UUID().uuidString
-        ChatTabStore.addTab(to: project); ChatTabStore.addTab(to: project)
-        let keys = (0...2).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
+        for _ in 1..<max(1, tabs) { ChatTabStore.addTab(to: project) }
+        let keys = (0..<max(1, tabs)).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
         for (i, key) in keys.enumerated() {
             ChatAgentPrefs.setAgent(agent, for: key)
             ChatLiveSessionPrefs.set("owned-relaunch-\(i)", for: project, agent: agent, preferenceKey: key)
@@ -86,7 +87,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         flag = '--session' if verb == 'sessions' else '--resume'
         if flag not in args: sys.exit(91)
         sid = args[args.index(flag)+1]
-        if sid not in ['owned-relaunch-0','owned-relaunch-1','owned-relaunch-2']: sys.exit(92)
+        if sid not in ['owned-relaunch-%d' % i for i in range(OWNED_TABS)]: sys.exit(92)
         if verb == 'sessions':
             if os.path.exists(root+'/refuse-history'): sys.exit(94)
             rows = [{'event':'message','role':'user','text':'Owned task','historical':True,'source_id':sid+'-user','record_revision':'owned-1'},
@@ -115,6 +116,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 while os.path.exists(root+'/hold-result') and time.monotonic()<end: time.sleep(0.01)
                 print(json.dumps({'event':'result'}),flush=True)
         """#
+        receiver = receiver.replacingOccurrences(of: "OWNED_TABS", with: String(keys.count))
         receiver = receiver.replacingOccurrences(of: "'provider':'codex'", with: "'provider':'" + agent + "'")
         if agent == "claude" { receiver = receiver.replacingOccurrences(of: "response_item", with: "claude_jsonl") }
         if !sessionEvent {
@@ -134,7 +136,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         func restore() {
             LiveChatRelaunchRecovery.active = oldRecovery
             InteractionEventJournal.flushForTesting(); InteractionEventJournal.pathOverride = oldJournal
-            ChatTabStore.resetForTesting(); TestPrefsOverride.active = oldDefaults
+            ChatTabStore.resetForTesting(); TestPrefsOverride.active = oldDefaults; RelaunchResumePrefs.undoSecondsForTesting = nil
             defaults.removePersistentDomain(forName: suite)
             for (name, value) in env { if let value { setenv(name, value, 1) } else { unsetenv(name) } }
         }
@@ -162,7 +164,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
     func testClaudeUnconfirmedPreInputResumeCannotSendAutomaticContinuation() async throws {
         try await fixture(agent: "claude", sessionEvent: false) { f in
             ChatAutoContinuePrefs.setArmed(true, for: f.project)
-            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            f.defaults.set(true, forKey: RelaunchResumePrefs.key)
             var tab = f.observed(0, midTurn: true)
             tab = .init(project: tab.project, namespace: tab.namespace, agent: "claude",
                 account: tab.account, sessionID: tab.sessionID, live: true, midTurn: true, privacy: "standard")
@@ -180,7 +182,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
     func testWindowCloseDuringRecoveryWaitPreservesItsRecord() async throws {
         try await fixture { f in
             ChatAutoContinuePrefs.setArmed(true, for: f.project)
-            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            f.defaults.set(true, forKey: RelaunchResumePrefs.key)
             f.seed([f.observed(0, midTurn: true)])
             XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-ready").path, contents: Data()))
             let recovery = f.recovery()
@@ -308,24 +310,24 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
         }
     }
-    func testInterruptedContinuationIsOnceAndCurrentModeLeavesHiddenTabsReattachedOnly() async throws {
-        for mode in ["all", "current", "off"] {
+    func testInterruptedContinuationIsOnceAndOffReattachesWithAnOfferInstead() async throws {
+        for enabled in [true, false] {
             try await fixture { f in
-                f.defaults.set(mode, forKey: ChatAutoContinuePrefs.restartModeKey)
-                ChatAutoContinuePrefs.setArmed(true, for: f.project)
-                // Tab 1 is open but not the selected visible tab.
+                f.defaults.set(enabled, forKey: RelaunchResumePrefs.key)
                 f.seed([f.observed(1, midTurn: true)])
                 let recovery = f.recovery()
                 recovery.resume(model: f.model)
                 await recovery.waitForCompletion()
                 XCTAssertEqual(f.calls().count, 1)
-                let wanted = mode == "all" ? 1 : 0
+                let wanted = enabled ? 1 : 0
                 if wanted == 1 { let gotTurn = await wait { f.calls("turns").count == 1 }; XCTAssertTrue(gotTurn) }
                 XCTAssertEqual(f.calls("turns").count, wanted)
-                if wanted == 1 {
-                    XCTAssertTrue((f.calls("turns").first?["line"] as? String)?.contains(CommandemChat.autoContinuePrompt) == true)
-                    let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
-                    XCTAssertFalse(chat.sendRelaunchContinuation(session: "owned-relaunch-1", expectedGeneration: chat.generation))
+                let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+                if enabled {
+                    XCTAssertTrue((f.calls("turns").first?["line"] as? String)?.contains(CommandemChat.relaunchResumePrompt) == true)
+                    XCTAssertFalse(chat.scheduleRelaunchContinuation(session: "owned-relaunch-1", expectedGeneration: chat.generation))
+                } else {
+                    XCTAssertEqual(chat.relaunchResume, .manualOffer, "setting off: a one-tap Continue, nothing sent")
                 }
                 recovery.resume(model: f.model)
                 await recovery.waitForCompletion()
@@ -334,18 +336,21 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             }
         }
     }
-
-    func testAtMostTwoStartsWaitForReadinessWithoutHoldingMainActor() async throws {
-        try await fixture { f in
+    // The cap is RelaunchStartPolicy.maxConcurrentReadiness: relaunch-order
+    // raised it from two to four (a relaunch of ~20 tabs serialized into
+    // 60-370 s tails behind slow resumes), so the fixture opens cap + 1 tabs.
+    func testAtMostCapStartsWaitForReadinessWithoutHoldingMainActor() async throws {
+        let cap = RelaunchStartPolicy.maxConcurrentReadiness
+        try await fixture(tabs: cap + 1) { f in
             let gate = f.root.appendingPathComponent("hold-ready")
             XCTAssertTrue(FileManager.default.createFile(atPath: gate.path, contents: Data()))
-            f.seed((0...2).map { f.observed($0) })
+            f.seed((0...cap).map { f.observed($0) })
             let recovery = f.recovery()
             let began = ProcessInfo.processInfo.systemUptime
             recovery.resume(model: f.model)
             let callSeconds = ProcessInfo.processInfo.systemUptime - began
-            let firstPair = await wait { f.calls().count == 2 }
-            XCTAssertTrue(firstPair)
+            let firstBatch = await wait { f.calls().count == cap }
+            XCTAssertTrue(firstBatch)
             let pulse = ProcessInfo.processInfo.systemUptime
             await Task.yield()
             let pulseSeconds = ProcessInfo.processInfo.systemUptime - pulse
@@ -353,10 +358,10 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertLessThan(callSeconds, 0.25)
             XCTAssertLessThan(pulseSeconds, 0.25)
             try await Task.sleep(for: .milliseconds(100))
-            XCTAssertEqual(f.calls().count, 2, "third start must wait until one of the first two is ready")
+            XCTAssertEqual(f.calls().count, cap, "start \(cap + 1) must wait until one of the first \(cap) is ready")
             try FileManager.default.removeItem(at: gate)
             await recovery.waitForCompletion()
-            XCTAssertEqual(f.calls().count, 3)
+            XCTAssertEqual(f.calls().count, cap + 1)
             XCTAssertTrue(f.calls("turns").isEmpty)
         }
     }
@@ -592,22 +597,22 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
-    func testUnarmedInterruptedChatsDoNotSendAfterRestart() async throws {
+    func testUnarmedInterruptedChatsResumeByDefault() async throws {
         try await fixture { f in
-            f.defaults.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
-            XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "off")
-            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            f.defaults.removeObject(forKey: RelaunchResumePrefs.key)
+            XCTAssertTrue(RelaunchResumePrefs.enabled(f.defaults), "default is on")
             ChatAutoContinuePrefs.setArmed(false, for: f.project)
             f.seed([f.observed(1, midTurn: true)])
             let recovery = f.recovery()
             recovery.resume(model: f.model); await recovery.waitForCompletion()
             XCTAssertEqual(f.calls().count, 1)
-            XCTAssertTrue(f.calls("turns").isEmpty, "old All must not grant unarmed spend")
+            let sent = await wait { f.calls("turns").count == 1 }
+            XCTAssertTrue(sent, "an interrupted turn resumes without arming")
         }
     }
     func testTwoFreshLaunchesCannotRepeatAContinuationForTheSameSession() async throws {
         try await fixture { f in
-            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            f.defaults.set(true, forKey: RelaunchResumePrefs.key)
             ChatAutoContinuePrefs.setArmed(true, for: f.project)
             XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-result").path, contents: Data()))
             f.seed([f.observed(1, midTurn: true)])

@@ -53,7 +53,7 @@ enum NotificationDestination {
         /// No item exists for this notification. Click only activates the app.
         case none
 
-        enum Tab: String, Equatable { case diff, board, roadmap }
+        enum Tab: String, Equatable { case diff, board, roadmap, chat }
     }
 
     /// Decode a click's userInfo values into a route. An unknown or malformed
@@ -136,6 +136,7 @@ enum NotificationRouteApplier {
             case .diff: state.tab = .diff
             case .board: state.tab = .board
             case .roadmap: state.tab = .roadmap
+            case .chat: state.tab = .chat
             }
             model.navigate(to: name, reason: "opened from a notification")
         case .windowCommand(let command):

@@ -123,5 +123,5 @@ or security properties exist on another OS. Windows/WSL support is not certified
 Useful first changes: a small regression test, a clear error/empty state, a
 verified guide, or an example plugin. Discuss larger routing, safety, storage
 or provider changes before implementing them. For security issues use the
-private reporting policy in [SECURITY.md](SECURITY.md), not a public exploit
-report. Do not assume an unpublished reporting channel is enabled.
+private reporting policy in [SECURITY.md](SECURITY.md) (security@commandem.ai),
+not a public exploit report. General questions: hello@commandem.ai.

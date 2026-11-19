@@ -64,6 +64,7 @@ struct AgentSetupView: View {
                     if hasNativeSignIn { installationStep }
                     accountStep
                     modelStep
+                    autonomyStep
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -198,6 +199,12 @@ struct AgentSetupView: View {
                 .foregroundStyle(.secondary)
             Button("Models & settings…", action: openAgentSettings)
                 .accessibilityIdentifier("agent.setup.models")
+        }
+    }
+
+    private var autonomyStep: some View {
+        step(hasNativeSignIn ? 5 : 4, "How much agents may do on their own") {
+            AgentAutonomyStepContent(agent: identity.provider)
         }
     }
 

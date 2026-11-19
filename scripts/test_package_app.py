@@ -50,6 +50,9 @@ class PackageAppTests(unittest.TestCase):
                 "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
                 "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"),
                 "COMMANDEM_PACKAGE_LIPO": str(tmp / "lipo.sh"),
+                # No release constant by default: the fixture plist's 9.8.7 is
+                # the version. test_release_constant_names_the_beta overrides.
+                "COMMANDEM_VERSION_ENV": str(tmp / "absent-version.env"),
             }
             if not no_sparkle_env:
                 env.update(SPARKLE_ENV)
@@ -199,6 +202,8 @@ class PackageAppTests(unittest.TestCase):
                 git(Path(folder), "clone", "-q", *extra, f"file://{origin}", str(clone))
                 (clone / "scripts").mkdir()
                 (clone / "scripts/package-app.sh").write_text(SCRIPT.read_text())
+                (clone / "scripts/check_no_codeedit_languages.py").write_text(
+                    (ROOT / "scripts/check_no_codeedit_languages.py").read_text())
                 p = self.run_script("--dry-run", script=clone / "scripts/package-app.sh",
                                     env_extra={"COMMANDEM_BUILD_NUMBER": ""})
                 if ok:
@@ -208,6 +213,17 @@ class PackageAppTests(unittest.TestCase):
                     self.assertNotEqual(p.returncode, 0)
                     self.assertIn("shallow", p.stderr)
                     self.assertNotIn("codesign --force", p.stdout)
+
+    def test_release_constant_names_the_beta(self):
+        with tempfile.TemporaryDirectory(prefix="cm-verenv-") as folder:
+            envfile = Path(folder) / "version.env"
+            envfile.write_text("MARKETING_VERSION=1.2.0-beta.1\n")
+            p = self.run_script("--dry-run", "--build-number", "7000",
+                                env_extra={"COMMANDEM_VERSION_ENV": str(envfile)})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 1.2.0-beta.1 build 7000;", p.stdout)
+        self.assertIn("Commandem-1.2.0-beta.1-b7000-macos-arm64.zip", p.stdout)
+        self.assertIn("plutil -replace CFBundleShortVersionString -string 1.2.0-beta.1", p.stdout)
 
     def test_default_package_number_ignores_a_prior_staged_release(self):
         p = self.run_script("--dry-run", staged_build=4241, inferred_build=4243,
@@ -289,6 +305,17 @@ class PackageAppTests(unittest.TestCase):
             self.assertIn("no Developer ID signing identity", p.stderr)
             self.assertNotIn("codesign --force", p.stdout)
 
+    def test_allow_adhoc_warns_loudly_and_drops_the_timestamp(self):
+        p = self.run_script("--dry-run", "--allow-adhoc", identity=IDENT_NONE)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("AD-HOC", p.stderr)
+        signs = [c for c in self.commands(p) if "codesign --force" in c]
+        self.assertEqual(len(signs), 7)
+        for c in signs:
+            self.assertIn("--options runtime", c)
+            self.assertIn("--timestamp=none", c)
+            self.assertIn("--sign -", c)
+
 
 APPCAST = Path(os.environ.get("COMMANDEM_APPCAST_SCRIPT", ROOT / "scripts/make-appcast.sh"))
 
@@ -338,6 +365,28 @@ class MakeAppcastTests(unittest.TestCase):
         items += '<item><enclosure url="https://example.invalid/' + universal + '"/></item>'
         result = self.run_generated_feed(items, [arm, universal])
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_signs_with_the_commandem_key_account_not_the_shared_default(self):
+        # The owner's keychain also holds Pathem's key under Sparkle's default
+        # account; signing Commandem updates with it would tie the two apps'
+        # update trust together. The command must name the Commandem account.
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--account commandem", p.stdout)
+        q = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED, "COMMANDEM_SPARKLE_ACCOUNT": "other"})
+        self.assertIn("--account other", q.stdout)
+
+    def test_key_file_is_refused_for_a_real_https_feed(self):
+        # --ed-key-file exists only for the update-path negative control on a
+        # loopback feed. A real release must sign from the Keychain, so a key
+        # file with an https prefix is refused before anything runs.
+        p = self.run_appcast("--ed-key-file", "/tmp/throwaway-key", env_extra={"COMMANDEM_APPCAST_URL": FEED})
+        self.assertNotEqual(p.returncode, 0, p.stdout)
+        self.assertIn("loopback", p.stderr)
+        self.assertNotIn("--ed-key-file", p.stdout)
+        q = self.run_appcast("--ed-key-file", "/tmp/throwaway-key", "--download-url-prefix", "http://127.0.0.1:8765/")
+        self.assertEqual(q.returncode, 0, q.stderr)
+        self.assertIn("--ed-key-file", q.stdout)
 
     def test_dry_run_prints_command_without_private_key_arguments(self):
         p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})

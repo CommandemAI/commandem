@@ -154,6 +154,9 @@ public sealed record StreamProject
     [JsonPropertyName("links")]
     public LinksInfo? Links { get; init; }
 
+    [JsonPropertyName("instruction_alerts")]
+    public int? InstructionAlerts { get; init; }
+
     [JsonPropertyName("vuln")]
     public VulnInfo? Vuln { get; init; }
 

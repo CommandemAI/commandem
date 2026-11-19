@@ -12,7 +12,7 @@ import (
 // TestLinearIssueTitle verifies the canonical title format for dedup.
 func TestLinearIssueTitle(t *testing.T) {
 	got := linearIssueTitle("api-server")
-	want := "Polaris: api-server needs attention"
+	want := "Commandem: api-server needs attention"
 	if got != want {
 		t.Errorf("linearIssueTitle = %q, want %q", got, want)
 	}

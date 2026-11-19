@@ -24,9 +24,11 @@ type museRun struct {
 }
 
 type museRunSpec struct {
-	scenario string
-	opts     func(*ChatOpts)
-	resume   string
+	chatInput string
+	ownedStop bool
+	scenario  string
+	opts      func(*ChatOpts)
+	resume    string
 	// decide is the human's answer to a card; nil means "deny".
 	decide func(ChatEvent) decisionLine
 	cancel func(ChatEvent) bool
@@ -105,7 +107,7 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
-	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_WEB_TOKEN", "synthetic-server-token")
 	exe, err := os.Executable()
@@ -134,20 +136,61 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 		spec.opts(&opts)
 	}
 	var events []ChatEvent
-	sid, runErr := runMuseApprovalTurn(ctx, opts, spec.resume, "synthetic prompt", func(e ChatEvent) {
-		events = append(events, e)
-		if e.Event == "confirm" {
-			d := decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
-			if spec.decide != nil {
-				d = spec.decide(e)
-				d.ConfirmID = e.ConfirmID
+	var sid string
+	var runErr error
+	if spec.chatInput != "" {
+		opts.ResumeID = spec.resume
+		var output strings.Builder
+		runErr = ChatViaAgent(ctx, museTurnAgent{}, opts, strings.NewReader(spec.chatInput), &output)
+		for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
+			var event ChatEvent
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				t.Fatal(err)
 			}
-			decisions <- d
+			if event.Session != "" {
+				sid = event.Session
+			}
+			events = append(events, event)
 		}
-		if spec.cancel != nil && spec.cancel(e) {
-			cancel()
+	} else if spec.ownedStop {
+		owner := &musePeerOwner{ctx: ctx}
+		defer owner.close()
+		opts.musePeerOwner = owner
+		turn, stop := context.WithCancel(ctx)
+		defer stop()
+		sid, runErr = runMuseApprovalTurn(turn, opts, "", "first turn", func(e ChatEvent) {
+			if e.Event == "delta" {
+				stop()
+			}
+		})
+		if !errors.Is(runErr, context.Canceled) {
+			t.Fatalf("first turn did not end as cancelled: %v", runErr)
 		}
-	})
+		if (owner.peer != nil) != (spec.scenario == "stop-ack") {
+			t.Fatalf("peer retained=%t for %s", owner.peer != nil, spec.scenario)
+		}
+		if owner.peer != nil {
+			sid, runErr = runMuseApprovalTurn(ctx, opts, sid, "second turn", func(e ChatEvent) {
+				events = append(events, e)
+			})
+		}
+		owner.close()
+	} else {
+		sid, runErr = runMuseApprovalTurn(ctx, opts, spec.resume, "synthetic prompt", func(e ChatEvent) {
+			events = append(events, e)
+			if e.Event == "confirm" {
+				d := decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+				if spec.decide != nil {
+					d = spec.decide(e)
+					d.ConfirmID = e.ConfirmID
+				}
+				decisions <- d
+			}
+			if spec.cancel != nil && spec.cancel(e) {
+				cancel()
+			}
+		})
+	}
 	r := museRun{err: runErr, events: events, root: root, sid: sid}
 	if data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl")); readErr == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
@@ -168,6 +211,59 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 }
 
 func allow(e ChatEvent) decisionLine { return decisionLine{Decision: "allow"} }
+
+func TestMuseChatReusesMSPPeerAcrossTurns(t *testing.T) {
+	run := runMuseFixture(t, museRunSpec{scenario: "two-turn", chatInput: "{\"text\":\"first turn\"}\n{\"text\":\"second turn\"}\n"})
+	methods := run.methods()
+	if run.err != nil || run.count("result") != 2 || methods["initialize"] != 1 || methods["session/start"] != 1 ||
+		methods["session/resume"] != 0 || methods["turn/start"] != 2 {
+		t.Fatalf("Muse did not finish two prompts in one peer: results=%d methods=%v err=%v", run.count("result"), methods, run.err)
+	}
+}
+
+func TestMuseResumedChatReplaysRecordedHistoryBeforeReady(t *testing.T) {
+	saved := "019a0000-0000-7000-8000-000000000001"
+	run := runMuseFixture(t, museRunSpec{scenario: "history", resume: saved, chatInput: "\n"})
+	var history []ChatEvent
+	for _, event := range run.events {
+		if event.Event == "ready" {
+			break
+		}
+		if event.Event == "message" && event.Historical {
+			history = append(history, event)
+		}
+	}
+	if run.err != nil || run.sid != saved || len(history) != 2 ||
+		history[0].Text != "saved Muse question" || history[0].Ts != "2026-11-18T00:01:00Z" ||
+		history[1].Text != "saved Muse answer" || history[1].Ts != "" {
+		t.Fatalf("resume=%q, pre-ready history=%+v, err=%v", run.sid, history, run.err)
+	}
+}
+
+func TestMuseEphemeralPeerDisclosesFreshSessionOnRelaunch(t *testing.T) {
+	saved := "019a0000-0000-7000-8000-0000000000fe"
+	run := runMuseFixture(t, museRunSpec{scenario: "ephemeral", resume: saved, chatInput: "\n"})
+	methods := run.methods()
+	if run.err != nil || run.sid == "" || run.sid == saved || methods["session/resume"] != 0 ||
+		methods["session/start"] != 1 || !strings.Contains(run.notices(), "Starting a new conversation") {
+		t.Fatalf("ephemeral resume = %q, methods=%v, notice=%q, err=%v", run.sid, methods, run.notices(), run.err)
+	}
+}
+
+func TestMuseStopRetainsOnlyTerminallyAcknowledgedPeer(t *testing.T) {
+	for _, scenario := range []string{"stop-ack", "stop-no-ack"} {
+		t.Run(scenario, func(t *testing.T) {
+			run := runMuseFixture(t, museRunSpec{scenario: scenario, ownedStop: true})
+			methods := run.methods()
+			if methods["initialize"] != 1 || methods["turn/interrupt"] != 1 {
+				t.Fatalf("unexpected Stop methods: %v", methods)
+			}
+			if scenario == "stop-ack" && (run.err != nil || run.count("result") != 1 || methods["turn/start"] != 2) {
+				t.Fatalf("second turn after Stop failed: %v, methods=%v", run.err, methods)
+			}
+		})
+	}
+}
 
 func TestMuseReplyAndSessionContract(t *testing.T) {
 	r := runMuseFixture(t, museRunSpec{scenario: "reply"})
@@ -712,5 +808,49 @@ func TestMuseEOFAfterCancelIsReportedAsCancelled(t *testing.T) {
 	live <- io.EOF
 	if err := museEOFError(context.Background(), live); errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "disconnected") {
 		t.Fatalf("an EOF with a live context is a disconnect, got %v", err)
+	}
+}
+
+func TestMuseFullWatchedPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		choice string
+		cards  int
+		floor  bool
+	}{
+		{"ordinary", "allow-once", 0, false},
+		{"quoted-grep", "allow-once", 0, false},
+		{"deny", "deny-once", 0, false},
+		{"ask", "deny-once", 1, false},
+		{"floor", "deny-once", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runMuseFixture(t, museRunSpec{scenario: "full-" + tc.name, opts: func(o *ChatOpts) {
+				o.Mode, o.Autonomy = "bypassPermissions", AutonomyFull
+				if tc.name == "deny" || tc.name == "ask" {
+					manifest := "[policy]\n" + tc.name + " = [\"git status\"]\n"
+					if err := os.WriteFile(filepath.Join(o.WorkingDir, "commandem.toml"), []byte(manifest), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}})
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			if modes := r.find("prompt-consumed"); len(modes) != 1 || modes[0]["mode"] != "promptUnmatched" {
+				t.Fatalf("Full must keep the watched provider posture: %v", modes)
+			}
+			if choices := r.find("decided"); len(choices) != 1 || choices[0]["choice"] != tc.choice {
+				t.Fatalf("peer decisions = %v, want %s", choices, tc.choice)
+			}
+			if cards := r.count("confirm"); cards != tc.cards {
+				t.Fatalf("cards = %d, want %d", cards, tc.cards)
+			}
+			for _, ev := range r.events {
+				if ev.Event == "confirm" && ev.Floor != tc.floor {
+					t.Fatalf("floor = %v, want %v", ev.Floor, tc.floor)
+				}
+			}
+		})
 	}
 }

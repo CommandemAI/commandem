@@ -1,6 +1,6 @@
 # Layout, status/open/ack/stream mechanics, recall scope
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 802,822 2087,2345 2748,2761). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 802,822 2087,2345 2748,2761). Unedited.
 
 ## Project layout (current)
 
@@ -184,7 +184,7 @@ Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolvePro
 `$XDG_DATA_HOME/commandem` or `~/.local/share/commandem`. The old `polaris`
 macOS directory is migrated when the current directory is absent.
 `commandem measure --history` reads `measurements.jsonl` under that base.
-The phase-342 snapshot is `docs/data-measure-history.jsonl`; regenerate its
+The phase-342 snapshot is `data-measure-history` (internal, not in this repo)l`; regenerate its
 audit with `python3 scripts/context_audit.py`.
 
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
@@ -217,7 +217,7 @@ Cross-project memory (`commandem remember`/`commandem recall`, `autopilot
 from any other, the cross-project moat. D10 (owner decision, 2026-10-15)
 made that default a **preference** instead of a hardcoded behavior, with a
 disclosed precedence chain and a privacy opt-out, both measured against
-`internal/ctxeval`'s retrieval-quality corpus (`docs/retrieval-quality.md`).
+`internal/ctxeval`'s retrieval-quality corpus (`retrieval-quality` (internal, not in this repo)).
 
 **Four named scopes** (`internal/memory.Scope`): `fleet` (every project,
 the default), `project` (the caller's own project only), `project+general`
@@ -246,7 +246,7 @@ funnels through.
 2. An **agent definition's own declared project scope** — on the MCP
    surface, a `commandem mcp --projects <names>` restriction (compiled from
    a `commandem.agent`'s `[[mcp_servers]].projects`, see
-   `docs/design-agent-builder.md` section 4.2's "D10" allowlist clamp)
+   `design-agent-builder` (internal, not in this repo) section 4.2's "D10" allowlist clamp)
    governs independently, since that process is always spawned FOR one
    agent definition's scope. `mcpClampRecallResults` is both the project
    clamp AND the enforcement point for layer-4's opt-out on this surface —
@@ -298,6 +298,6 @@ registry all landed as planned or better.
 
 `rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/idle policy (focus-aware: `rules.Focus` promotes a focused project idle→active and `rules.FocusTag` annotates it; ambient only, never attention/notify), `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug; open-in-VS-Code or recent Claude/chat → active (not idle). The package exists for cohesion (several sources feed it: git/gh/claude/agent/vscode); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
 
-This attention policy is MEASURED, not asserted (benchmark-roadmap B7): `internal/rules`' `TestAttentionPrecision` scores a labelled synthetic fixture against the real `Bucket`/`AttentionReason` and computes precision/recall PER REASON (approvals, stalled, monitor-down, links, agent-plan, killed, review, error, failing-checks, finished-run) plus overall, gated so a `Bucket` change can't silently make a reason noisier or blinder. The published table (docs/attention-precision.md, regenerable via `COMMANDEM_UPDATE_ATTENTION_DOC=1`) names `finished-run` (the urgency-45 floor) as the reason most likely to be noise. The benchmark is measurement only -- it never modifies the policy.
+This attention policy is MEASURED, not asserted (benchmark-roadmap B7): `internal/rules`' `TestAttentionPrecision` scores a labelled synthetic fixture against the real `Bucket`/`AttentionReason` and computes precision/recall PER REASON (approvals, stalled, monitor-down, links, agent-plan, killed, review, error, failing-checks, finished-run) plus overall, gated so a `Bucket` change can't silently make a reason noisier or blinder. The published table (`attention-precision` (internal, not in this repo), regenerable via `COMMANDEM_UPDATE_ATTENTION_DOC=1`) names `finished-run` (the urgency-45 floor) as the reason most likely to be noise. The benchmark is measurement only -- it never modifies the policy.
 
 

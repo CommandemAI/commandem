@@ -103,10 +103,10 @@ final class ProjectStatusBadgeReceivingTests: XCTestCase {
 
     func testSemanticIdleHasNoStatusMarkInCompactOrExpandedRows() async throws {
         let rail = try await render(compact(status: "idle"), width: 58, iconSide: 28)
-        XCTAssertNil(rail.red, "Idle must omit the mark, not choose a different colour")
+        XCTAssertNil(rail.red, "Idle must omit the mark, not choose a different color")
         let expanded = try await render(ProjectRow(name: "Owned", detail: "Fixture", dotColor: .red,
                                                    statusText: "idle", avatar: avatar(18)), width: 258, iconSide: 18)
-        XCTAssertNil(expanded.red, "Idle must omit the mark, not choose a different colour")
+        XCTAssertNil(expanded.red, "Idle must omit the mark, not choose a different color")
     }
 
     func testReusedNilStatusUsesTheExistingCanonicalIdleFallback() async throws {

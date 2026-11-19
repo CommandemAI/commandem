@@ -54,8 +54,8 @@ func TestMCPCatalogNewPresetsExist(t *testing.T) {
 		wantSource string
 		wantEnv    []string
 	}{
-		{"playwright", false, "", []string{"npx", "@playwright/mcp@latest"}, "official", nil},
-		{"chrome-devtools", false, "", []string{"npx", "-y", "chrome-devtools-mcp@latest"}, "official", nil},
+		{"playwright", false, "", []string{"npx", "-y", "@playwright/mcp@0.0.86"}, "official", nil},
+		{"chrome-devtools", false, "", []string{"npx", "-y", "chrome-devtools-mcp@1.13.0"}, "official", nil},
 		{"context7", true, "https://mcp.context7.com/mcp", nil, "official", nil},
 		{"github-readonly", true, "https://api.githubcopilot.com/mcp/readonly", nil, "official", nil},
 		{"linear", true, "https://mcp.linear.app/mcp", nil, "official", nil},
@@ -63,7 +63,7 @@ func TestMCPCatalogNewPresetsExist(t *testing.T) {
 		{"gitlab", true, "https://{{host}}/api/v4/mcp", nil, "official", nil},
 		{"supabase", true, "https://mcp.supabase.com/mcp?read_only=true", nil, "official", nil},
 		{"sentry", true, "https://mcp.sentry.dev/mcp", nil, "official", nil},
-		{"slack", false, "", []string{"npx", "-y", "@zencoderai/slack-mcp-server"}, "community", []string{"SLACK_BOT_TOKEN", "SLACK_TEAM_ID"}},
+		{"slack", false, "", []string{"npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"}, "community", []string{"SLACK_BOT_TOKEN", "SLACK_TEAM_ID"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,10 +128,10 @@ func TestMCPCatalogPresetsRenderExactFragment(t *testing.T) {
 		want   map[string]any
 	}{
 		{"playwright", nil, map[string]any{
-			"command": "npx", "args": []any{"@playwright/mcp@latest"},
+			"command": "npx", "args": []any{"-y", "@playwright/mcp@0.0.86"},
 		}},
 		{"chrome-devtools", nil, map[string]any{
-			"command": "npx", "args": []any{"-y", "chrome-devtools-mcp@latest"},
+			"command": "npx", "args": []any{"-y", "chrome-devtools-mcp@1.13.0"},
 		}},
 		{"github-readonly", []string{"--bearer", "ghp_test"}, map[string]any{
 			"type": "http", "url": "https://api.githubcopilot.com/mcp/readonly",
@@ -158,7 +158,7 @@ func TestMCPCatalogPresetsRenderExactFragment(t *testing.T) {
 			"headers": map[string]any{"Authorization": "Bearer glpat_test"},
 		}},
 		{"slack", []string{"--env", "SLACK_BOT_TOKEN", "--env", "SLACK_TEAM_ID"}, map[string]any{
-			"command": "npx", "args": []any{"-y", "@zencoderai/slack-mcp-server"},
+			"command": "npx", "args": []any{"-y", "@zencoderai/slack-mcp-server@0.0.1"},
 			"env": map[string]any{"SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}", "SLACK_TEAM_ID": "${SLACK_TEAM_ID}"},
 		}},
 	}
@@ -529,5 +529,48 @@ func TestMCPBearerShorthandWrongForSentry(t *testing.T) {
 	e := mcpCatalogLookup("sentry")
 	if !strings.Contains(e.TokenHint, "Sentry-Bearer") || !strings.Contains(e.TokenHint, "--header") {
 		t.Error("sentry's TokenHint must steer users to --header, not --bearer")
+	}
+}
+
+// Presets must pin an exact version: `@latest` or an unversioned package runs
+// whatever was published last, on the owner's machine, with their tokens.
+func TestMCPCatalogCommandsArePinned(t *testing.T) {
+	for _, e := range mcpCatalog {
+		if e.Remote {
+			continue
+		}
+		if len(e.Command) == 0 {
+			t.Errorf("%s: stdio preset has no command", e.Name)
+			continue
+		}
+		runner := e.Command[0]
+		if runner != "npx" && runner != "uvx" {
+			continue
+		}
+		pkg := ""
+		for _, a := range e.Command[1:] {
+			if !strings.HasPrefix(a, "-") {
+				pkg = a
+				break
+			}
+		}
+		if pkg == "" {
+			t.Errorf("%s: no package in %v", e.Name, e.Command)
+			continue
+		}
+		if strings.Contains(pkg, "@latest") {
+			t.Errorf("%s: %q uses @latest; pin an exact version", e.Name, pkg)
+		}
+		ver := ""
+		if runner == "uvx" {
+			if i := strings.Index(pkg, "=="); i >= 0 {
+				ver = pkg[i+2:]
+			}
+		} else if i := strings.LastIndex(pkg, "@"); i > 0 {
+			ver = pkg[i+1:]
+		}
+		if ver == "" || ver[0] < '0' || ver[0] > '9' {
+			t.Errorf("%s: %q has no exact version", e.Name, pkg)
+		}
 	}
 }

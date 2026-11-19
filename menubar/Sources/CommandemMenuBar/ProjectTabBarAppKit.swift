@@ -383,6 +383,14 @@ final class ProjectGroupChipBarView: NSStackView {
             chip.bar = self
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.barHeight).isActive = true
+            // Chips keep their natural width. A chip has no intrinsic width,
+            // so hugging alone did nothing and a wider bar stretched the first
+            // chip (220 pt for an 88 pt bar, owner report 2026-11-18). A
+            // "narrowest" constraint below label compression resistance makes
+            // it hug its content; the spare width trails the chips.
+            let hug = chip.widthAnchor.constraint(equalToConstant: 0)
+            hug.priority = NSLayoutConstraint.Priority(749)
+            hug.isActive = true
         }
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
@@ -440,8 +448,26 @@ final class ProjectGroupChipBarView: NSStackView {
     /// raw frame math, matching `ChatTabBarView.layout()`.
     override func layout() {
         super.layout()
-        glassTrack.layoutTrack(in: bounds)
-        hairline.layoutHairline(in: bounds)
+        // The capsule hugs the chips, not the bar: when the parent hands the
+        // bar more width than it asked for, a track spanning `bounds` grew past
+        // the last chip and read as uneven gaps with the selection pinned at
+        // one end (owner report 2026-11-18). The edge insets stay inside it.
+        let hug = trackRect()
+        glassTrack.layoutTrack(in: hug)
+        hairline.layoutHairline(in: hug)
+    }
+
+    /// The chips' union frame plus the edge insets, clamped to `bounds`;
+    /// `bounds` itself when there are no visible chips.
+    func trackRect() -> NSRect {
+        let visible = chipViews.filter { !$0.isHidden }
+        guard let first = visible.first else { return bounds }
+        var union = first.frame
+        for chip in visible.dropFirst() { union = union.union(chip.frame) }
+        let padded = NSRect(x: union.minX - edgeInsets.left, y: bounds.minY,
+                            width: union.width + edgeInsets.left + edgeInsets.right,
+                            height: bounds.height)
+        return padded.intersection(bounds).isEmpty ? bounds : padded.intersection(bounds)
     }
 
     private var chipViews: [ProjectGroupChipView] { arrangedSubviews.compactMap { $0 as? ProjectGroupChipView } }
@@ -597,7 +623,7 @@ final class ProjectGroupChipBarView: NSStackView {
                                           keyEquivalent: "")
             right.target = self
             right.representedObject = group.title
-            let groupItem = menu.addItem(withTitle: group.title, action: nil, keyEquivalent: "")
+            let groupItem = menu.addItem(withTitle: group.label, action: nil, keyEquivalent: "")
             menu.setSubmenu(groupMenu, for: groupItem)
         }
 
@@ -685,12 +711,12 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
                       roadmapSub: RoadmapTab, newsUnread: Int) -> String {
         if group.section != nil {
-            return ProjectNewsBadge.chipLabel(group.title, count: newsUnread, isNews: false)
+            return ProjectNewsBadge.chipLabel(group.label, count: newsUnread, isNews: false)
         }
         if group.tabs.count > 1, group.isActive(activeTab, roadmapSub: roadmapSub) {
             return activeTab.displayName
         }
-        return group.title
+        return group.label
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,

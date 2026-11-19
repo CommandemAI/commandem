@@ -104,7 +104,7 @@ func agentBounds(agent string, in LimitInput) []Limit {
 		return mk(
 			writes,
 			Limit{Value: "network blocked by codex's default", EnforcedBy: AgentSandbox,
-				Note: "this rests on codex's default sandbox behaviour; your codex configuration can change it, and Commandem does not pin it. " + note},
+				Note: "this rests on codex's default sandbox behavior; your codex configuration can change it, and Commandem does not pin it. " + note},
 			Limit{Value: "run inside codex's sandbox", EnforcedBy: AgentSandbox, Note: "no deny-by-name list applies to codex; its sandbox is the only floor"},
 		)
 	case "gemini":

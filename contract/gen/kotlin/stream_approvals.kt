@@ -47,6 +47,10 @@ data class Item (
     val ownerPID: Long? = null,
 
     val pattern: String? = null,
+
+    @SerialName("preference_key")
+    val preferenceKey: String? = null,
+
     val preview: String? = null,
 
     @SerialName("proc_started")

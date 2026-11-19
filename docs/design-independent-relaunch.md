@@ -66,7 +66,7 @@ focused tests pass. Fresh credential-free main dependency resolution passes
 with netrc, keychain, Git credential helpers and shared dependency caches
 disabled. Contributor/structural/design e2e contracts pass. The first full
 native gate failed four existing tests; its snapshot contract passed. See
-[the retained negatives and fixture corrections](design-release-gate-fixture-integrity.md).
+the retained negatives and fixture corrections.
 The corrected combined focused gate passes 38 tests. Both required full native
 commit gates subsequently pass, including the Notes integration. The 196-PNG
 catalog renders; the two new Notes failure states were visually inspected.

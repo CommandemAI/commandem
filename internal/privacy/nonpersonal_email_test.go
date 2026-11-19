@@ -44,7 +44,7 @@ func TestNonPersonalEmailRecognizesReservedTestDomains(t *testing.T) {
 func TestNonPersonalEmailStillFlagsRealAddresses(t *testing.T) {
 	for _, addr := range []string{
 		"jane.doe@gmail.com",
-		"scarcrux@icloud.com",
+		"jane.doe@icloud.com",
 		"employee@acmecorp.com",
 		"reply-to-me@example.com.evil.com", // a reserved domain used as a SUFFIX of an unrelated one -- must not exempt
 	} {

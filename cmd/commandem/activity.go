@@ -102,7 +102,7 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	}
 	// Filter EVERY event kind, not just commits: Gather pulls run/check/deploy
 	// events from stores keyed by project, independent of `configs`, so scoping
-	// configs alone would still leak a non-member's agent runs (the Kinemeter
+	// configs alone would still leak a non-member's agent runs (the Samplemeter
 	// leak the first pass had) -- and the same is true of a lane's own
 	// run/check events.
 	if members != nil {

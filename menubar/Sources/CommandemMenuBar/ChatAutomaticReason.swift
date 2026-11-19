@@ -12,20 +12,40 @@ enum ChatAutomaticReason: String, Codable, Hashable {
     case routedMessage = "routed_message"
     case deferredMessage = "deferred_message"
 
-    var caption: String {
-        let detail: String
+    /// The reasons that are probes (Mission 1142): Commandem's own automatic continues and retries. Their caption
+    /// carries the brand noun from the vocab; the rest keep "Automatic".
+    private var probeDetail: String? {
         switch self {
-        case .operatorNote: detail = "operator note"
-        case .idleContinue: detail = "idle continuation"
-        case .quotaResume: detail = "usage-limit retry"
-        case .contextRetry: detail = "context retry"
-        case .reconnect: detail = "connection retry"
-        case .restoredMessage: detail = "restored queued message"
-        case .providerRetry: detail = "provider retry"
-        case .routedMessage: detail = "routed message"
-        case .deferredMessage: detail = "deferred message"
+        case .idleContinue: return "idle"
+        case .quotaResume: return "limit reset"
+        case .reconnect: return "restart"
+        case .providerRetry: return "retry"
+        default: return nil
         }
-        return "Automatic · " + detail
+    }
+
+    private var plainDetail: String {
+        switch self {
+        case .operatorNote: return "operator note"
+        case .idleContinue: return "idle continuation"
+        case .quotaResume: return "usage-limit retry"
+        case .contextRetry: return "context retry"
+        case .reconnect: return "connection retry"
+        case .restoredMessage: return "restored queued message"
+        case .providerRetry: return "provider retry"
+        case .routedMessage: return "routed message"
+        case .deferredMessage: return "deferred message"
+        }
+    }
+
+    var caption: String {
+        if let detail = probeDetail { return ProbeVocab.singular.capitalized + " \u{00B7} " + detail }
+        return "Automatic \u{00B7} " + plainDetail
+    }
+
+    /// What VoiceOver reads: descriptive, not the compact visible label.
+    var accessibilityCaption: String {
+        probeDetail == nil ? caption : "Automatic message from a \(ProbeVocab.singular): " + plainDetail
     }
 
     var wirePrefix: String { "⟳ commandem automatic v1: " + rawValue + "\n\n" }
@@ -70,6 +90,7 @@ enum ChatAutomaticReason: String, Codable, Hashable {
 
     struct Presentation {
         let caption: String?
+        var accessibilityCaption: String? = nil
         let body: String
         let reportedByReplayMarker: Bool
         /// The recognised reason (known live, or reported by a history marker).
@@ -82,12 +103,13 @@ enum ChatAutomaticReason: String, Codable, Hashable {
             return Presentation(caption: nil, body: text, reportedByReplayMarker: false)
         }
         if let known {
-            return Presentation(caption: known.caption,
+            return Presentation(caption: known.caption, accessibilityCaption: known.accessibilityCaption,
                 body: displayBody(payloadBody(text, known: known), reason: known),
                 reportedByReplayMarker: false, reason: known)
         }
         if historical, let marker = reportedMarker(text) {
             return Presentation(caption: marker.reason.caption + " (reported, unverified)",
+                accessibilityCaption: marker.reason.accessibilityCaption + " (reported, unverified)",
                 body: marker.body, reportedByReplayMarker: true, reason: marker.reason)
         }
         return Presentation(caption: nil, body: text, reportedByReplayMarker: false)
