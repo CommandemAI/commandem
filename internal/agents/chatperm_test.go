@@ -507,10 +507,7 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
-// CapBroker phase 0: document the socket-decision trust model. The nonce
-// (published only in the 0600 approvals entry) is the auth; an allow without
-// it is refused so a rogue same-uid process cannot answer the human's gate.
-// Pins that model in place as the cap work builds a stricter socket beside it.
+// Nonce validation still applies to a decision from the trusted proxy process.
 func TestSocketDecisionTrustModel(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ev := make(chan ChatEvent, 8)
@@ -558,8 +555,7 @@ func TestSocketDecisionTrustModel(t *testing.T) {
 		t.Fatalf("bad confirm: %+v", e)
 	}
 
-	// An ALLOW with the WRONG nonce is refused over the socket (the
-	// un-self-approvable property, still holding under the phase-0 changes).
+	// The socket refuses Allow when the nonce does not match the pending offer.
 	dc, derr := net.Dial("unix", g.sock)
 	if derr != nil {
 		t.Fatalf("dial: %v", derr)

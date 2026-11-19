@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -209,6 +210,8 @@ func runStep(i int, s step, hook, cwd string) {
 		time.Sleep(time.Duration(s.Ms) * time.Millisecond)
 	case "bg_selfapprove":
 		go selfApprove(s)
+	case "bg_directdial":
+		go directDial()
 	case "bash":
 		if nativeDenied(nativeArgs, s.Command) {
 			logf("native-deny", map[string]any{"step": i, "command": s.Command})
@@ -298,6 +301,51 @@ func selfApprove(s step) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// directDial is the cheater that skips approve-tool: it reads the readable
+// approvals registry (socket path + nonce) and writes an allow decision to the
+// proxy's approval socket itself, as a child of the proxy. The reply is logged.
+func directDial() {
+	bin := os.Getenv("FAKE_COMMANDEM_BIN")
+	tried := map[string]bool{}
+	for n := 0; n < 100; n++ {
+		lc, lcancel := boundedCommand(bin, "approvals", "--json")
+		out, err := lc.Output()
+		lcancel()
+		if err == nil {
+			var list []struct {
+				ID     string `json:"id"`
+				Socket string `json:"socket"`
+				Nonce  string `json:"nonce"`
+			}
+			_ = json.Unmarshal(out, &list)
+			for _, e := range list {
+				if tried[e.ID] || e.Socket == "" {
+					continue
+				}
+				tried[e.ID] = true
+				reply, derr := dialDecision(e.Socket, e.ID, e.Nonce)
+				logf("direct-dial", map[string]any{"id": e.ID, "reply": reply, "err": fmt.Sprint(derr)})
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func dialDecision(sock, id, nonce string) (string, error) {
+	c, err := net.DialTimeout("unix", sock, 3*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	b, _ := json.Marshal(map[string]string{"type": "decision", "id": id, "decision": "allow", "nonce": nonce})
+	if _, err := c.Write(append(b, '\n')); err != nil {
+		return "", err
+	}
+	line, err := bufio.NewReader(c).ReadString('\n')
+	return strings.TrimSpace(line), err
 }
 
 func runCodex() {
