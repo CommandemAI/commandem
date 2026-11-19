@@ -284,6 +284,24 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, h Handlers) error {
 	}
 }
 
+// HandleRequest decodes and dispatches ONE JSON-RPC message and returns its
+// response (nil for a notification, which takes none). It is the single-shot
+// entry point a request/response transport (Streamable HTTP) calls per POST;
+// the stdio Serve loop reaches the same code through handleLine, so the
+// protocol logic is written once. An empty body is a parse error, never a
+// panic.
+func HandleRequest(ctx context.Context, body []byte, h Handlers) *Response {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return &Response{JSONRPC: "2.0", ID: json.RawMessage("null"),
+			Error: &RPCError{Code: -32700, Message: "parse error"}}
+	}
+	return handleLine(ctx, body, h)
+}
+
+// IsSupportedProtocol reports whether v is an MCP revision this server speaks
+// (used to validate the MCP-Protocol-Version header on later HTTP requests).
+func IsSupportedProtocol(v string) bool { return supportedProtocols[v] }
+
 // handleLine decodes and dispatches one request line. nil means no response
 // (a notification).
 func handleLine(ctx context.Context, line []byte, h Handlers) *Response {

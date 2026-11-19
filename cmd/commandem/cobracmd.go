@@ -1888,7 +1888,7 @@ func subcommands() []*cobra.Command {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
-		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
 				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
@@ -1905,6 +1905,13 @@ func subcommands() []*cobra.Command {
 				fs.String("bundle", "", "A named starter group of verified presets to add in one call (mcp add <project> --bundle <name>; see mcp catalog).")
 				fs.Bool("apply", false, "Write the bundle's servers (mcp add --bundle); without it, the bundle is previewed only.")
 				fs.IntP("limit", "n", 10, "Max results (mcp search).")
+				fs.String("ttl", "", "Token lifetime such as 720h (mcp remote add); default never expires.")
+				fs.String("listen", "", "Host:port for the remote MCP endpoint (mcp remote serve); default 127.0.0.1:7376 (loopback).")
+				fs.Bool("allow-dispatch", false, "Required to start the remote MCP endpoint (mcp remote serve); acknowledges that status, memory and board text leave this process.")
+				fs.Bool("allow-external", false, "Allow a non-loopback --listen address (mcp remote serve); put TLS in front of it.")
+				fs.String("origin", "", "The one Origin header value the remote MCP endpoint accepts (mcp remote serve); default refuses any Origin header.")
+				fs.Bool("dry-run", false, "Preview without writing or binding (mcp remote add|revoke|serve).")
+				fs.Bool("yes", false, "Skip the confirmation prompt (mcp remote revoke).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
