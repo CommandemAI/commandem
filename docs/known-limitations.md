@@ -9,18 +9,8 @@ SCOPE" / "do not overstate" callouts, not a replacement for them -- pulled
 together here because a limitation buried in a 2000-line doc is easy to
 miss.
 
-## Anthropic account, billing, and cloud sessions
+## Cloud sessions
 
-- **No API or CLI to check Claude Code cloud-session promotional credit
-  balance.** (2026-09-23) The $250 cloud-session credit Anthropic grants is
-  a claude.ai account/usage-page-only figure. Neither the `claude` CLI nor
-  the Anthropic Messages/Admin API exposes it -- the Admin API covers
-  organization/workspace/API-key administration for the Console product,
-  a different surface from this consumer Pro/Max promo. Cloud sessions also
-  share the same rate limits as all other Claude/Claude Code usage (no
-  separate compute-charge line item), so `commandem`'s own
-  `claude_usage.json` tracking (5-hour/7-day windows) has nothing to read
-  even if wired in.
 - **`open --cloud` session CREATION is interactive-only.** (2026-09-23,
   verified empirically) `claude -p --cloud "<task>" --output-format json`
   errors `--cloud cannot be combined with --print`, and a piped/redirected

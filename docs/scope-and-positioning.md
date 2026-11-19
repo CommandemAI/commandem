@@ -740,7 +740,7 @@ that is recorded rather than denied.
   the coding pipeline (remote Figma MCP in .mcp.json, mockups versioned under
   design/); it is NEVER a design EDITOR. Growth channel = OSS/GitHub (v1.0),
   not consumer app stores.
-> Superseded (2026-09-11): iOS publishing goes through the owner's company (Scarcrux LLC, App Store/TestFlight), overriding "personal/self-hosted only".
+> Superseded (2026-09-11): iOS publishing goes through the owner's company account (App Store/TestFlight), overriding "personal/self-hosted only".
 
 - **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
   the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
