@@ -807,6 +807,12 @@ final class CommandemModel {
     // approvals). Auto-cleared once the window dispatches it.
     var pendingWindowCommand: String? = nil
     var pendingReplayRunID: String? = nil
+    /// One-shot: a validated commandem://install link. Discover resolves it and
+    /// shows the Will install pane; opening a link never installs.
+    var pendingInstallLink: InstallLink? = nil
+    /// Why the last install link was rejected (or an item was not found); shown
+    /// as a dismissible banner in Discover until the owner clears it.
+    var installLinkNotice: String? = nil
     /// One-shot: a project to scope the Usage pane to (`commandem://usage/<project>`
     /// or a project's own Usage link). nil opens it for every project.
     var pendingUsageProject: String? = nil
