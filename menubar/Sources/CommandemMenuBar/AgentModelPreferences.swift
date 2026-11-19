@@ -175,6 +175,8 @@ struct AgentModelSettingsView: View {
     @State private var localProfileBusy = false
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
+    @ObservedObject private var geminiCatalog = AntigravityCatalogState.gemini
+    @ObservedObject private var acpCatalogs = ACPPresetCatalogHub.shared
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 
@@ -280,8 +282,8 @@ struct AgentModelSettingsView: View {
                     await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
                                                           account: effectiveAgentAccount)
                 }
-            } else if selectedAgent == "antigravity" {
-                await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
+            } else if selectedAgent == "antigravity" || selectedAgent == "gemini" {
+                await ChatProviderModels.refreshCatalogue(agent: selectedAgent, commandemPath: commandemPath)
             } else if selectedAgent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
                 preferenceRevision += 1
@@ -511,15 +513,15 @@ struct AgentModelSettingsView: View {
     private var modelsSection: some View {
         GroupBox("Models") {
             VStack(alignment: .leading, spacing: 8) {
-                if selectedAgent == "antigravity" {
+                if let catalog = ChatProviderModels.discoveredCatalog(for: selectedAgent) {
                     HStack {
-                        Text(antigravityCatalog.statusText(for: effectiveAgentAccount)).font(.caption).foregroundStyle(.secondary)
+                        Text(catalog.statusText(for: effectiveAgentAccount)).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button("Refresh models") {
-                            Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: effectiveAgentAccount, force: true) }
+                            Task { await ChatProviderModels.refreshCatalogue(agent: selectedAgent, account: effectiveAgentAccount, commandemPath: commandemPath, force: true) }
                         }
-                        .disabled(antigravityCatalog.isRefreshing(for: effectiveAgentAccount) || commandemPath == nil)
+                        .disabled(catalog.isRefreshing(for: effectiveAgentAccount) || commandemPath == nil)
                     }
                 }
                 ForEach(allModels, id: \.self) { model in
@@ -670,7 +672,7 @@ struct AgentModelSettingsView: View {
 
     private func modelLabel(_ model: String) -> String {
         ChatProviderModels.label(model, agent: selectedAgent, preferencesRaw: catalogRaw,
-                                 discoveredLabel: selectedAgent == "antigravity" ? antigravityCatalog.labels(for: effectiveAgentAccount)[model] : nil)
+                                 discoveredLabel: ChatProviderModels.discoveredCatalog(for: selectedAgent)?.labels(for: effectiveAgentAccount)[model])
     }
     private func effortLabel(_ effort: String) -> String {
         effort == "default" ? "Provider default" : effort.capitalized

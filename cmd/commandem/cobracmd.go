@@ -232,7 +232,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("setup [agents]", "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
+		leafCobra("setup [agents|cli]", "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the selected read-only setup inventory as JSON.")
 				fs.Bool("check", false, "Exit 1 if any selected item is not confirmed ready.")
@@ -240,8 +240,12 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse).")
 				fs.Bool("install", false, "With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once).")
 				fs.Bool("yes", false, "With --install: skip the confirmation (required with --json).")
-				fs.Bool("plan", false, "With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
+				fs.Bool("plan", false, "With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
 				fs.String("sha256", "", "With --install of a script installer: refuse unless the downloaded file has this sha256.")
+				fs.Bool("uninstall", false, "With setup cli: remove the commandem link, only if it points into a Commandem app.")
+				fs.Bool("status", false, "With setup cli: show whether the command is installed, and whether another commandem shadows it.")
+				fs.String("dir", "", "With setup cli: use this directory instead of choosing one (tests and manual control).")
+				fs.String("source", "", "With setup cli --install: link this Contents/Helpers/commandem instead of the running binary.")
 			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {
@@ -1123,9 +1127,14 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
+				fs.StringSlice("agent", nil, "credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent.")
+				fs.String("for", "", "credential-grant: expire the grant after this long (for example 1h, 90m, 7d).")
+				fs.String("for-run", "", "credential-grant: bind the grant to one run id; credential-check: present this run id.")
+				fs.String("presence", "", "credential-add: required makes every read of a keychain: reference need Touch ID or the password; refused in unattended runs.")
+				fs.String("since", "", "credential-audit: only reads since this duration ago (24h, 7d) or date (2026-11-19).")
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
@@ -2119,8 +2128,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reset", false, "Abort a bisect in progress.")
 			}, cmdBisect)),
 		withProjectCompletion(leafCobra("review [flags] [<pattern>]",
-			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
+			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default). Also: comment|comments|send|discard|turn-base for diff line comments.",
 			func(fs *pflag.FlagSet) {
+				fs.String("since", "", "With turn-base: the chat turn's start time (RFC 3339).")
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
 				fs.String("model", "", "LLM provider (claude|gemini|openai|local|apple|auto).")

@@ -94,6 +94,29 @@ enum UnplannedTurnProbe {
                 return type == "USER_INPUT" || type == "GENERIC" ? .cutOff : .unknown
             }
             return .unknown
+        case "gemini":
+            // Gemini CLI's saved session (~/.gemini/tmp/<project>/chats/session-*.jsonl): one record per message,
+            // plus $set bookkeeping. A model message with text and no tool call is the finished answer; a user
+            // message or a tool step means work was cut off. The CLI records no owner Stop and no approval, so
+            // the durable marks are the only Stop and approval signals. A rewind, an empty reply or an
+            // unreadable tail proves nothing, so it is unknown and nothing is resent.
+            var decided: UnplannedTurnState?
+            for line in lines.reversed() {
+                guard let o = object(line) else { continue }
+                if o["$rewindTo"] != nil { return .unknown }
+                guard decided == nil, let type = o["type"] as? String else { continue }
+                switch type {
+                case "user": decided = .cutOff
+                case "gemini":
+                    if !((o["toolCalls"] as? [Any]) ?? []).isEmpty { decided = .cutOff; break }
+                    // The CLI writes a string; a list of {"text"} parts is accepted too.
+                    var text = o["content"] as? String ?? ""
+                    if text.isEmpty { text = (o["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined() }
+                    decided = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .unknown : .finished
+                default: continue // info, warning, error notes do not decide
+                }
+            }
+            return decided ?? .unknown
         default: return .unknown
         }
     }
@@ -113,7 +136,7 @@ enum UnplannedResumePolicy {
     /// owner-sent and already-resumed rules are one set of rules for both paths.
     static func decide(agent: String, session: String?, state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark?,
                        facts: RelaunchResumeFacts) -> Outcome {
-        guard ["claude", "codex", "antigravity"].contains(agent) else { return .none(.unsupportedAgent) }
+        guard ["claude", "codex", "antigravity", "gemini"].contains(agent) else { return .none(.unsupportedAgent) }
         guard let session, !session.isEmpty else { return .none(.noSession) }
         if mark == .stopped { return .none(.ownerStopped) }
         if mark == .approval { return .none(.approvalPending) }
@@ -158,12 +181,13 @@ enum UnplannedResumePolicy {
         let home = FileManager.default.homeDirectoryForCurrentUser
         Task { @MainActor [weak self] in
             var state = UnplannedTurnState.unknown
-            if let session, !session.isEmpty, ["claude", "codex", "antigravity"].contains(agent) {
+            if let session, !session.isEmpty, ["claude", "codex", "antigravity", "gemini"].contains(agent) {
                 state = await Task.detached(priority: .utility) {
                     let url: URL?
                     switch agent {
                     case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
                     case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
+                    case "gemini": url = StuckTurnLocator.geminiSession(sessionID: session, home: home)
                     default: url = StuckTurnLocator.codexRollout(sessionID: session, home: home)
                     }
                     return url.map { UnplannedTurnProbe.state(agent: agent, lines: StuckTurnProbe.tail(of: $0)) } ?? .unknown
@@ -193,6 +217,7 @@ enum UnplannedResumePolicy {
         relaunchResumeCountdown = countdown
         relaunchResume = .pending(deadline: countdown.deadline)
         interruptedNotice = true
+        probeLog("scheduled", .restartContinue, "in=\(Int(countdown.window))s planned=false")
         let ownerGeneration = generation
         Task { @MainActor [weak self] in
             let wait = countdown.deadline.timeIntervalSinceNow
