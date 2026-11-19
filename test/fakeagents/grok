@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Fake `grok` for the your-day suite: speaks Grok Build's ACP stdio protocol
+(`grok --sandbox workspace agent --no-leader [-m MODEL] stdio`), one JSON-RPC
+message per line. One process serves a whole chat, as the real adapter keeps one
+peer per chat.
+
+Behavior the flows rely on:
+  * `grok models` prints the model list (FAKE_GROK_MODELS, comma separated).
+  * session/new stores a conversation under $GROK_HOME/fake-sessions/<id>.json.
+  * session/prompt answers with the earlier user messages it remembers, so a
+    second message proves the first was kept; it reports per-result usage
+    (inputTokens 11 * user turns, outputTokens 5).
+  * session/load replays the stored messages with their recorded timestamps
+    (before it answers), so a relaunch shows history with its original times.
+  * tool-calls script: one session/request_permission per command in
+    FAKE_AGENT_TOOL_COMMANDS (kind "execute"), outcome logged, nothing executed.
+  * never-result script: the prompt is never answered (a stuck turn).
+Every call is recorded to $FAKE_AGENT_LOG.
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakeagent_common import *  # noqa: E402,F401,F403
+
+AGENT = "grok"
+
+
+def models():
+    raw = os.environ.get("FAKE_GROK_MODELS", "grok-fake-1,grok-fake-mini")
+    return [m for m in raw.split(",") if m]
+
+
+def sessions_dir():
+    base = os.environ.get("GROK_HOME") or os.path.join(os.path.expanduser("~"), ".grok")
+    d = os.path.join(base, "fake-sessions")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def load_session(sid):
+    try:
+        with open(os.path.join(sessions_dir(), sid + ".json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_session(sid, rows):
+    with open(os.path.join(sessions_dir(), sid + ".json"), "w") as f:
+        json.dump(rows, f)
+
+
+def rpc_result(mid, result):
+    emit({"jsonrpc": "2.0", "id": mid, "result": result})
+
+
+def rpc_notify(method, params):
+    emit({"jsonrpc": "2.0", "method": method, "params": params})
+
+
+def update(sid, kind, text, ts=None):
+    u = {"sessionUpdate": kind, "content": {"type": "text", "text": text}}
+    if ts:
+        u["timestamp"] = ts
+    rpc_notify("session/update", {"sessionId": sid, "update": u})
+
+
+def read_msg():
+    line = sys.stdin.readline()
+    if not line:
+        return None
+    try:
+        return json.loads(line)
+    except ValueError:
+        return {}
+
+
+def ask_permission(sid, n, command):
+    rid = "fake-perm-%d" % n
+    emit({"jsonrpc": "2.0", "id": rid, "method": "session/request_permission", "params": {
+        "sessionId": sid,
+        "toolCall": {"toolCallId": "t%d" % n, "title": command, "kind": "execute",
+                     "rawInput": {"command": command}},
+        "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                    {"optionId": "deny", "name": "Deny", "kind": "reject_once"}]}})
+    while True:
+        m = read_msg()
+        if m is None:
+            return "closed"
+        if m.get("id") == rid:
+            outcome = (m.get("result") or {}).get("outcome") or {}
+            return outcome.get("optionId") or outcome.get("outcome") or "unknown"
+
+
+def serve(argv):
+    model = ""
+    if "-m" in argv:
+        model = argv[argv.index("-m") + 1]
+    if "--model" in argv:
+        model = argv[argv.index("--model") + 1]
+    log(AGENT, "start", model=model, args=" ".join(argv), grok_home=os.environ.get("GROK_HOME", ""))
+    sessions = {}
+    while True:
+        m = read_msg()
+        if m is None:
+            return 0
+        method, mid, params = m.get("method"), m.get("id"), m.get("params") or {}
+        if method == "initialize":
+            rpc_result(mid, {"protocolVersion": 1, "authMethods": [{"id": "grok.com"}],
+                             "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": False}}})
+        elif method == "session/new":
+            sid = "fake-grok-" + new_id()[:8]
+            sessions[sid] = []
+            save_session(sid, [])
+            log(AGENT, "session-new", session=sid)
+            rpc_result(mid, {"sessionId": sid})
+        elif method == "session/load":
+            sid = params.get("sessionId", "")
+            rows = load_session(sid)
+            if rows is None:
+                emit({"jsonrpc": "2.0", "id": mid, "error": {"code": -32002, "message": "session not found"}})
+                continue
+            sessions[sid] = rows
+            log(AGENT, "session-load", session=sid, messages=len(rows))
+            for r in rows:
+                update(sid, "user_message_chunk" if r["role"] == "user" else "agent_message_chunk", r["text"], r["ts"])
+            rpc_result(mid, {})
+        elif method == "session/prompt":
+            sid = params.get("sessionId", "")
+            rows = sessions.setdefault(sid, load_session(sid) or [])
+            text = "".join(p.get("text", "") for p in params.get("prompt", []) if p.get("type") == "text")
+            script, text = pick_script(text)
+            earlier = [r["text"] for r in rows if r["role"] == "user"]
+            rows.append({"role": "user", "text": text, "ts": now_iso()})
+            turns = len(earlier) + 1
+            log(AGENT, "turn", session=sid, script=script, prompt=text[:200], earlier=len(earlier), model=model)
+            if script == "never-result":
+                update(sid, "agent_message_chunk", "FAKE-grok started but never finishes")
+                continue
+            if script == "tool-calls":
+                results = []
+                for n, command in enumerate(tool_commands()):
+                    results.append(ask_permission(sid, n, command))
+                log(AGENT, "tool-outcomes", outcomes=results)
+            reply = reply_text(AGENT, text)
+            if earlier:
+                reply += " (I remember: %s)" % " | ".join(e[:40] for e in earlier)
+            update(sid, "agent_message_chunk", reply)
+            rows.append({"role": "assistant", "text": reply, "ts": now_iso()})
+            save_session(sid, rows)
+            rpc_result(mid, {"stopReason": "end_turn",
+                             "usage": {"inputTokens": 11 * turns, "outputTokens": 5}})
+        elif method == "session/cancel":
+            pass
+        elif mid is not None and method is not None:
+            emit({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "unsupported"}})
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv[:1] == ["models"]:
+        print("You are logged in with grok.com.\n\nDefault model: %s\n\nAvailable models:" % models()[0])
+        for i, name in enumerate(models()):
+            print("  %s %s%s" % ("*" if i == 0 else "-", name, " (default)" if i == 0 else ""))
+        return 0
+    if "stdio" in argv:
+        return serve(argv)
+    print("0.0.0-fake")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
