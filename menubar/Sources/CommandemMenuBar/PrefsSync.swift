@@ -434,7 +434,7 @@ extension PrefsSync {
         }
         if agentChanged {
             let wanted = configured(next.agent)
-            let admitted = ChatAgentPrefs.builtIn + AgentModelPreferences.apiAgentIDs(
+            let admitted = ChatAgentPrefs.builtIn + ACPPresetAgents.ids + AgentModelPreferences.apiAgentIDs(
                 raw: defaults.string(forKey: AgentModelPreferences.key) ?? "")
             // Terminal-only/unknown provider choices do not acquire invented
             // app routing. Existing launch adoption also ignores unsupported IDs.

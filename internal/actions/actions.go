@@ -386,6 +386,12 @@ func providerSignInExecutable(provider string, opts SignInOptions) (string, []st
 		// root Commandem supports, so there is no profile home to isolate.
 		bin = musebin.Path()
 		args = []string{"login"}
+	case "copilot", "opencode", "cursor", "goose":
+		// Mission 1138: the vendor's own sign-in, opened in Terminal and nothing
+		// more. These CLIs have no Commandem-owned profile root, so nothing is
+		// isolated; resolution is a plain PATH lookup, never a guessed path.
+		name, a := acpSignInRecipe(provider)
+		bin, args = lookPathOrEmpty(name), a
 	default:
 		return "", nil, fmt.Errorf("sign-in is unavailable for %s", provider)
 	}
@@ -517,4 +523,28 @@ func OpenProviderSignInWith(provider, profileHome string, opts SignInOptions) in
 	}
 	fmt.Println("Complete sign-in in Terminal and your browser. Follow the native instructions for any code, then return to Commandem to check the connection.")
 	return 0
+}
+
+// acpSignInRecipe is the executable and argv that open each agent's own
+// sign-in. Copilot's is from its --help (copilot 1.0.109); OpenCode's and
+// Cursor's are from vendor documentation (neither is installed on the build
+// machine), and goose's is its multi-provider configure wizard.
+func acpSignInRecipe(provider string) (string, []string) {
+	switch provider {
+	case "copilot":
+		return "copilot", []string{"login"}
+	case "opencode":
+		return "opencode", []string{"auth", "login"}
+	case "cursor":
+		return "cursor-agent", []string{"login"}
+	}
+	return "goose", []string{"configure"}
+}
+
+func lookPathOrEmpty(name string) string {
+	p, err := exec.LookPath(name)
+	if err != nil {
+		return ""
+	}
+	return p
 }
