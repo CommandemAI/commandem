@@ -122,6 +122,7 @@ func newRootCmd() *cobra.Command {
 			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
 			fs.Bool("path", false, "Print the plugins directory path and exit.")
 			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
+			fs.Bool("featured", false, "With list/search: only the featured plugins.")
 			fs.String("submitter", "", "With publish: your name/handle for provenance.")
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
 			fs.Bool("app-confirmed", false, "With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it.")

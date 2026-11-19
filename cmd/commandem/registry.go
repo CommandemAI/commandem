@@ -186,7 +186,9 @@ func registryRequest(method, url, bearer string, body any, out any) error {
 	}
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
-		return err
+		// No HTTP response at all: say so in plain words (not a raw Go dial
+		// error) and let callers fall back to the builtin catalog.
+		return &registryUnreachableError{Base: req.URL.Scheme + "://" + req.URL.Host, Cause: err}
 	}
 	defer resp.Body.Close()
 	// 24 MB: a plugin entry accumulates versions, each carrying raw+script (up
