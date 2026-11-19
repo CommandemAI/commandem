@@ -340,6 +340,43 @@ future `make live-snapshots` CAPTURE SUMMARY reports an INCOMPLETE state
 again -- the log will name the source used (`composited` vs
 `cacheDisplay`) and the exact fraction for that state.
 
+## How the owner's everyday flows are tested (`make your-day`)
+
+`make your-day` drives the REAL assembled app (the signed debug executable,
+as in `make live-snapshots`) through scripted flows with FAKE agents, no paid
+calls. Mission 1125. Pieces:
+
+- `scripts/your-day.sh` builds the app and the Go CLI, signs the debug binary
+  (`menubar/sign-debug.sh`), runs the `YourDayTests` XCTest target, and merges
+  per-flow fragments into `menubar/.build/your-day/report-<timestamp>.json`
+  (`flows[{name,pass,evidence,failure}]`, `build`, `signed_identity`,
+  `screen_recording`). Exit 0 only when every flow passed.
+- `menubar/Tests/YourDay/YourDayApp.swift` launches the app with an isolated
+  environment built from scratch: private HOME, a support dir seeded with the
+  fixture registry, a throwaway prefs domain (the live-harness marker),
+  Midnight theme, and `COMMANDEM_CLAUDE_BIN` and its codex, gemini and
+  antigravity siblings pointed at `test/fakeagents`. Methods: `launch`,
+  `relaunchPlanned`, `killHard`, `quit`, `waitFor(logLine:)`, `perform`,
+  `capture`. The class skips unless `YOUR_DAY_RUN=1`, and `swift-test-full`
+  skips the target.
+- `YourDayHook.swift` (DEBUG only, inert unless `COMMANDEM_YOUR_DAY=1` with the
+  live-harness marker) takes JSON commands from `<support>/your-day/inbox` and
+  writes results and a `state.json` (chats, messages with times, busy, session
+  ids, approval cards ever shown, windows) to `outbox`. No Accessibility and no
+  URL routing, so it can never reach the owner's running app. Built-in actions:
+  ping, state, selectProject, addTab, selectTab, sendMessage, setDefault,
+  capture, quit. Flow lanes register more with `YourDayHook.register`.
+- Fake agents speak each provider's stream protocol. `FAKE_AGENT_SCRIPT`
+  selects reply, slow-reply, tool-calls, never-result, resume; a prompt that
+  starts `fake:<name> ` overrides per turn. Claude's fake writes a session
+  transcript and asks the real PreToolUse hook about each tool command. The
+  codex, gemini and antigravity fakes do not write transcripts yet.
+  `test/fakeagents/selftest.sh` checks them.
+- Red controls: `make your-day-control CONTROL=<name>` reads
+  `scripts/your-day-controls/<name>.conf` (env overrides, or a commit to revert
+  in the working tree and restore afterwards), runs the named flow and requires
+  it to FAIL. A flow is not done until its control was seen failing.
+
 ## How the app is tested under interaction (`make soak`)
 
 The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
