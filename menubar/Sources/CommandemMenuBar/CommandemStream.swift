@@ -547,7 +547,8 @@ final class CommandemStream {
                         body: copy.body,
                         identifier: "commandem-approval:\(item.project):\(item.id)",
                         destination: "approval", reference: item.id,
-                        project: item.project)
+                        project: item.project,
+                        category: item.kind == "cap" ? ApprovalAttention.capCategory : nil)
                 }
                 // Guard: the approvals event can arrive per tick unchanged; a
                 // wholesale reassign would re-render the badge + inbox each time.

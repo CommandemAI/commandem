@@ -281,7 +281,8 @@ final class CommandemModel {
     /// Approvals, reviews, and runs stay unresolved in their work surfaces.
     @discardableResult
     func clearAllNotifications(surface: String = "notification_center") -> Int {
-        let current = notificationCenter.clearableItems(model: self)
+        // A pending approval clears on a decision, never on Clear All or on open.
+        let current = notificationCenter.clearableItems(model: self).filter { $0.kind != .approval }
         guard !current.isEmpty else { return 0 }
         _ = notificationCenter.markSeen(current)
         for item in current {
