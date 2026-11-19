@@ -11,8 +11,11 @@
 # 3. scripts/verify-package.sh on the staged app
 #
 # It never submits to Apple, uploads, publishes or touches /Applications.
-# Update channel: set COMMANDEM_APPCAST_URL and COMMANDEM_SPARKLE_PUBLIC_KEY for
-# a real package. If unset, placeholders are used and the output goes to a
+# Update channel: the appcast defaults to
+# https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml
+# (override with COMMANDEM_APPCAST_URL); the public key comes from
+# release/sparkle-public-ed-key or COMMANDEM_SPARKLE_PUBLIC_KEY. If no key is
+# available, a placeholder is used and the output goes to a
 # "local-check" directory so it cannot be mistaken for a releasable artifact.
 set -euo pipefail
 
@@ -38,8 +41,9 @@ KEYFILE="${ROOT}/release/sparkle-public-ed-key"
 if [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ] && [ -s "${KEYFILE}" ]; then
   export COMMANDEM_SPARKLE_PUBLIC_KEY="$(tr -d '[:space:]' < "${KEYFILE}")"
 fi
-if [ -z "${COMMANDEM_APPCAST_URL:-}" ] || [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ]; then
-  export COMMANDEM_APPCAST_URL="${COMMANDEM_APPCAST_URL:-https://downloads.invalid/appcast.xml}"
+# The default feed is the GitHub Releases appcast; COMMANDEM_APPCAST_URL overrides.
+export COMMANDEM_APPCAST_URL="${COMMANDEM_APPCAST_URL:-https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml}"
+if [ -z "${COMMANDEM_SPARKLE_PUBLIC_KEY:-}" ]; then
   export COMMANDEM_SPARKLE_PUBLIC_KEY="${COMMANDEM_SPARKLE_PUBLIC_KEY:-LOCALCHECKONLYNOTAREALKEY=}"
   OUT="${OUT}-local-check"
   echo "beta-package: NOTE no update channel configured; using placeholders, output ${OUT} is NOT releasable." >&2
