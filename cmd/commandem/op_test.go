@@ -123,9 +123,37 @@ func TestOpPlanDispatchesNothing(t *testing.T) {
 	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
 		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
 
-	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	code, out := execVerb(t, "op", "plan", "--stage", "--json", "--lane-max-usd", "3", "--lane-max-turns", "25")
 	if code != 0 {
 		t.Fatalf("op plan --stage failed: %d %s", code, out)
+	}
+	var planned struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planned); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := operation.Open().Load(planned.Plan.Operation.ID)
+	if err != nil || len(saved.Stages) != 1 || len(saved.Stages[0].Lanes) != 1 {
+		t.Fatalf("saved lane: %v %v", saved, err)
+	}
+	lane := saved.Stages[0].Lanes[0]
+	if lane.MaxBudgetUSD != 3 || lane.MaxTurns != 25 {
+		t.Fatalf("saved cap = $%g / %d turns", lane.MaxBudgetUSD, lane.MaxTurns)
+	}
+	if code, out := execVerb(t, "op", "adjust", saved.ID, "--lane", lane.ID, "--lane-max-usd", "2", "--lane-max-turns", "12"); code != 0 {
+		t.Fatalf("adjust cap: %d %s", code, out)
+	}
+	saved, err = operation.Open().Load(saved.ID)
+	if err != nil || saved.Stages[0].Lanes[0].MaxBudgetUSD != 2 || saved.Stages[0].Lanes[0].MaxTurns != 12 {
+		t.Fatalf("adjusted cap: %v %v", saved, err)
+	}
+	for _, bad := range [][]string{{"--lane-max-usd", "6"}, {"--lane-max-turns", "26"}} {
+		if code, _ := execVerb(t, append([]string{"op", "plan"}, bad...)...); code == 0 {
+			t.Fatalf("cap above backstop accepted: %v", bad)
+		}
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("op plan invoked the fake claude binary -- it must dispatch NOTHING")
