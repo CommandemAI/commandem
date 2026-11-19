@@ -275,3 +275,45 @@ func TestReadPresenceUsesHelperPipeOnly(t *testing.T) {
 		t.Fatal("non-keychain reference sent to the helper")
 	}
 }
+
+func TestParseEnvListValidatesManifestEntries(t *testing.T) {
+	specs, err := ParseEnvList([]string{"ANTHROPIC_API_KEY=anthropic.key", "DEPLOY_TOKEN=deploy-1"})
+	if err != nil || len(specs) != 2 || specs[0] != (ChildEnvSpec{Name: "anthropic.key", Env: "ANTHROPIC_API_KEY"}) {
+		t.Fatalf("valid list: %v %v", specs, err)
+	}
+	if specs, err = ParseEnvList(nil); err != nil || len(specs) != 0 {
+		t.Fatal("empty list must be valid")
+	}
+	for _, bad := range []string{"NOEQUALS", "lower=route", "PATH=route", "DYLD_X=route", "COMMANDEM_HOME=route", "A B=route", "KEY=", "KEY=bad route", "KEY=sk-live-value/with/slash"} {
+		if _, err := ParseEnvList([]string{bad}); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if _, err := ParseEnvList([]string{"A=one", "A=two"}); err == nil {
+		t.Fatal("duplicate variable accepted")
+	}
+	if _, err := ParseEnvList(make([]string, 33)); err == nil {
+		t.Fatal("unbounded list accepted")
+	}
+}
+
+func TestPresenceAvailableRunsTheSelfCheckAndFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	helper := filepath.Join(dir, "helper")
+	script := "#!/bin/sh\n[ \"$1\" = selfcheck ] || exit 9\n[ -z \"$SELFCHECK_FAIL\" ] || exit 1\n"
+	if err := os.WriteFile(helper, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_KEYCHAIN_HELPER", helper)
+	if err := PresenceAvailable(context.Background()); err != nil {
+		t.Fatalf("healthy helper reported unavailable: %v", err)
+	}
+	t.Setenv("SELFCHECK_FAIL", "1")
+	if err := PresenceAvailable(context.Background()); err == nil || !strings.Contains(err.Error(), "presence_helper_unavailable") {
+		t.Fatalf("failing self-check not reported: %v", err)
+	}
+	t.Setenv("COMMANDEM_KEYCHAIN_HELPER", filepath.Join(dir, "absent"))
+	if err := PresenceAvailable(context.Background()); err == nil || !strings.Contains(err.Error(), "presence_helper_unavailable") {
+		t.Fatalf("missing helper not reported: %v", err)
+	}
+}

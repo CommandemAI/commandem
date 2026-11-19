@@ -124,3 +124,24 @@ func StorePresence(ctx context.Context, ref string, r io.Reader) error {
 	}
 	return nil
 }
+
+// PresenceAvailable runs the helper's self-check: it stores and deletes a
+// throwaway presence-protected item under a probe name and never prompts. It
+// fails with presence_helper_unavailable when the helper is missing or this
+// build cannot store protected items (for example, no Keychain entitlement).
+func PresenceAvailable(ctx context.Context) error {
+	unavailable := &ReaderError{Code: "presence_helper_unavailable"}
+	helper, e := HelperPath()
+	if e != nil {
+		return unavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, helper, "selfcheck")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, io.Discard, io.Discard
+	cmd.WaitDelay = time.Second
+	if cmd.Run() != nil {
+		return unavailable
+	}
+	return nil
+}

@@ -1089,7 +1089,7 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
 				fs.StringSlice("agent", nil, "credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent.")

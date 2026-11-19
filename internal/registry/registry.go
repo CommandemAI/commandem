@@ -565,10 +565,20 @@ type ProjectConfig struct {
 	// Memory is the per-project `[memory]` visibility posture (D10): whether
 	// this project's own lessons may be recalled by OTHER projects. Nil Share
 	// means "inherit the derived default"; use MemorySharedOrDefault.
-	Memory     MemoryConfig
-	Limits     support.LimitsConfig
-	Privacy    privacydata.ProjectPolicy
-	ConfigPath string
+	Memory  MemoryConfig
+	Limits  support.LimitsConfig
+	Privacy privacydata.ProjectPolicy
+	// Credentials names, per project, which credential routes become which
+	// environment variables for that project's agent children ([credentials]).
+	Credentials CredentialsConfig
+	ConfigPath  string
+}
+
+// CredentialsConfig is the additive [credentials] table. Env holds entries of
+// the form "ENV_NAME=route" where route is a credential route name. It holds
+// names only, never a value or a reference.
+type CredentialsConfig struct {
+	Env []string `toml:"env"`
 }
 
 // RoadmapValue returns the config's roadmap as a single value (campaigns +
@@ -630,6 +640,7 @@ type tomlProject struct {
 	Memory               MemoryConfig              `toml:"memory"`      // [memory] cross-project recall visibility (D10)
 	Limits               support.LimitsConfig      `toml:"limits"`      // [limits] quota-exhaustion policy
 	Privacy              privacydata.ProjectPolicy `toml:"privacy"`     // [privacy] project data-use policy
+	Credentials          CredentialsConfig         `toml:"credentials"` // [credentials] env = ["NAME=route"]
 }
 
 // Dir returns commandem's project registry directory:
@@ -752,6 +763,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			RolesTasks:           tp.RolesTasks,
 			Limits:               tp.Limits,
 			Privacy:              tp.Privacy,
+			Credentials:          tp.Credentials,
 			Memory:               tp.Memory,
 			ConfigPath:           path,
 		})
