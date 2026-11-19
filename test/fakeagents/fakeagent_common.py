@@ -9,6 +9,8 @@ user text starts with "fake:<name> ". Scripts:
                  FAKE_AGENT_TOOL_COMMANDS (JSON list or a path to a JSON file)
                  and reports the hook decision; never executes anything
   never-result   a reply with no terminal event (stuck turn)
+  error-transient  claude only: the turn ends with a provider overload error (529); use
+                 "fake:error-transient <text>" for one turn, later turns reply normally
   resume         like reply, and honors a resumed session id (replays it)
 Every call is recorded as one JSON line in $FAKE_AGENT_LOG (default
 $HOME/fakeagent.log) so a flow can prove what the agent was sent.

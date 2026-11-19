@@ -110,6 +110,18 @@
     "snooze",
     "kill"
   ],
+  "probe_kinds": [
+    "restart_continue",
+    "stuck_turn",
+    "idle_nudge",
+    "limit_reset",
+    "transient_retry"
+  ],
+  "probe_noun": {
+    "feature": "Probes",
+    "singular": "probe",
+    "plural": "probes"
+  },
   "activity_kinds": [
     "commit",
     "run",
