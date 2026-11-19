@@ -223,6 +223,27 @@ class ScreenshotViewerHookTests(unittest.TestCase):
                 self.assertIn("data-shot-viewer", text, page.name)
                 self.assertRegex(text, r'src="\./site\.js[^"]*"', page.name)
 
+    def test_built_dist_has_no_internal_html_links(self):
+        dist = Path(__file__).resolve().parent.parent / "dist"
+        if not (dist / "index.html").exists():
+            self.skipTest("dist not built")
+        bad = re.compile(r'(?:href="|url=)\./[a-z0-9-]+\.html[#"\s>]')
+        for page in dist.glob("*.html"):
+            self.assertIsNone(bad.search(page.read_text()), page.name)
+        for page in dist.glob("*.html"):
+            for target in re.findall(r'href="(/[a-z0-9-]*)(?:#[^"]*)?"', page.read_text()):
+                name = "index" if target == "/" else target[1:]
+                self.assertTrue((dist / (name + ".html")).is_file() or (dist / name / "index.html").is_file(), page.name + " -> " + target)
+
+    def test_clean_links_rewrites_pages_and_keeps_assets(self):
+        out = content.clean_links('<a href="./docs.html#install">x</a><a href="./index.html">h</a>'
+                                  '<meta content="0; url=./storefront.html"><img src="./shots/a.png"><a href="./site.js">')
+        self.assertIn('href="/docs#install"', out)
+        self.assertIn('href="/"', out)
+        self.assertIn('url=/storefront"', out)
+        self.assertIn('./shots/a.png', out)
+        self.assertIn('href="./site.js"', out)
+
 
 if __name__ == "__main__":
     unittest.main()
