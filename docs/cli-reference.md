@@ -2202,7 +2202,7 @@ Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (
 | `--release` | With take: clear the reservation on this slot (e.g. claude-2) instead of taking one. |
 | `--rm` | With land: also remove the workbench afterward through the same safe path as `rm` (never --force). |
 
-### `commandem workspace [ls|use|new|add|drop|rm|export|import] ...`
+### `commandem workspace [ls|use|new|rename|add|drop|rm|export|import] ...`
 
 Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 

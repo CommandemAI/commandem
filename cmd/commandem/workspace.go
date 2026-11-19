@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -103,6 +104,25 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 		fmt.Printf("Deleted workspace %q.\n", args[1])
 		return 0
 
+	case "rename", "mv":
+		if len(args) != 3 {
+			fmt.Fprintln(os.Stderr, "commandem: workspace rename <old> <new>")
+			return 2
+		}
+		wasActive, err := workspace.Rename(args[1], args[2])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		newName := strings.TrimSpace(args[2])
+		if jsonOut {
+			b, _ := json.Marshal(map[string]any{"renamed": map[string]any{"from": args[1], "to": newName, "active": wasActive}})
+			fmt.Println(string(b))
+			return 0
+		}
+		fmt.Printf("Renamed workspace %q to %q.\n", args[1], newName)
+		return 0
+
 	case "add":
 		if len(args) < 3 {
 			fmt.Fprintln(os.Stderr, "commandem: workspace add <name> <project...>")
@@ -148,7 +168,7 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 		return workspaceImport(args[1], jsonOut)
 
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|add|drop|rm|export|import).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workspace action %q (use ls|use|new|rename|add|drop|rm|export|import).\n", action)
 		return 2
 	}
 }

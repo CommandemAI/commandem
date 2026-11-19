@@ -725,6 +725,16 @@ enum Snapshot {
         }
     }
 
+    /// The Edit workspace sheet: pre-checked members and the current name.
+    static func renderEditWorkspaceSheet(into dir: String) {
+        let ws = WorkspaceInfo(name: "client-x", projects: ["alpha-api", "mobile-app", "site"], smartgroup: nil)
+        shot("00z-edit-workspace-sheet", into: dir, size: CGSize(width: 380, height: 360)) {
+            EditWorkspaceForm(original: ws,
+                              allProjects: ["alpha-api", "billing", "docs", "mobile-app", "site", "tools"],
+                              onApply: { _, _ in }, onCancel: {})
+        }
+    }
+
     static func renderSavedViewPanel(_ saved: ProjectSavedView, into dir: String) {
         shot("00i-project-saved-views", into: dir, size: CGSize(width: 540, height: 310)) {
             ProjectSavedViewsPanel(project: saved.primary.project, views: [saved], defaultID: saved.id,
@@ -2587,6 +2597,7 @@ enum Snapshot {
                 chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default")),
             vertical: false, fraction: 0.55, followsSelection: true)
         renderSavedViewPanel(saved, into: dir)
+        renderEditWorkspaceSheet(into: dir)
         let attn = m.attentionProjects.first
             ?? m.projects.first ?? CommandemProject(
                 name: "Demo", workingDir: "/tmp/demo", isPeriodic: true,
