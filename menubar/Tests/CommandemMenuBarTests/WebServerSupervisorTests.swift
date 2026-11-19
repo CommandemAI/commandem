@@ -87,6 +87,28 @@ final class WebServerSupervisorTests: XCTestCase {
 
     // MARK: bound URL (twin of Go detectWebURL)
 
+    // A blocking host-name lookup must never stall the caller (a 494 s launch
+    // freeze came from ProcessInfo.hostName on the main thread).
+    func testFallbackNeverBlocksOnSlowHostNameThenPicksItUp() {
+        let release = DispatchSemaphore(value: 0)
+        let cache = LocalHostNameCache(provider: {
+            _ = release.wait(timeout: .now() + 5)
+            return "studio"
+        })
+        let t0 = Date()
+        let first = WebBoundURL.fallback(cache: cache)
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 0.1)
+        XCTAssertEqual(first, "http://localhost:7375")
+        release.signal()
+        let deadline = Date().addingTimeInterval(3)
+        var url = first
+        while url == first, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+            url = WebBoundURL.fallback(cache: cache)
+        }
+        XCTAssertEqual(url, "http://studio.local:7375")
+    }
+
     func testDerivePrefersTailscaleAndTrimsDot() {
         XCTAssertEqual(
             WebBoundURL.derive(tailscaleDNSName: "mac.tailnet.ts.net.", hostname: "mac"),
