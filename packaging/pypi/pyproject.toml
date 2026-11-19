@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "commandem"
 version = "0.0.1"
-description = "Commandem is a Go binary. This package reserves the name and points at the real installer (go install github.com/Scarcrux/commandem/cmd/commandem@latest)."
+description = "Commandem is a Go binary. This package reserves the name and points at the real installer (download the Mac app from https://commandem.ai)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }

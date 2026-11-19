@@ -7,10 +7,8 @@ This PyPI entry reserves the `commandem` name and points you at the real tool.
 
 ## Install
 
-```bash
-go install github.com/Scarcrux/commandem/cmd/commandem@latest
-commandem status
-```
+Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases.
+The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
 
 See <https://github.com/CommandemAI/commandem> for the full command surface, the
 macOS menu-bar app, and docs.

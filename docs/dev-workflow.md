@@ -131,15 +131,17 @@ See `docs/known-limitations.md` for a living catalog of structural gaps (best-ef
 
 ## Install
 
-Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
+Commandem is a Go binary. No interpreter, no venv.
+
+To use it, Download the Mac app (Apple silicon) from https://commandem.ai or https://github.com/CommandemAI/commandem/releases. The packaged app embeds the `commandem` CLI at `Contents/Helpers/commandem` and uses it itself; it does not put a `commandem` command on your `PATH`.
+
+For contributors, build from source (the source repo is private):
 
 ```bash
-# One-time (released version — version string comes from the module tag)
-go install github.com/Scarcrux/commandem/cmd/commandem@latest
-
 # Local development, version-stamped from `git describe` (preferred):
-cd commandem                   # your local clone
-make install                 # go install with -ldflags -X main.version=...
+git clone https://github.com/CommandemAI/commandem.git
+cd commandem
+make install-native          # Go binary for this Mac -> ~/go/bin/commandem
 
 # Plain `go install ./cmd/commandem` also works — it just has no ldflags
 # stamp, so the version falls back to the embedded VCS revision
@@ -280,9 +282,11 @@ Owner-only steps, in order (this tooling never does 3 to 6 for you):
    Never copy the private key anywhere. (`generate_keys -x file` exports it; do
    not.)
 2. `export COMMANDEM_SPARKLE_PUBLIC_KEY=<printed public key>` and
-   `export COMMANDEM_APPCAST_URL=https://<your site>/<path>/appcast.xml`. The
-   appcast and the zips live under that same directory (the download URL
-   prefix defaults to the feed's directory). No default exists in the repo.
+   `export COMMANDEM_APPCAST_URL=https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml`
+   (the feed Commandem ships; `scripts/beta-package.sh` defaults to it, while
+   `make package` and `make appcast` still need the variable set). Upload the
+   zip and `appcast.xml` as assets of the GitHub release; set
+   `--download-url-prefix` to the release's asset URL for `make appcast`.
 3. `./menubar/build.sh release`, `make package`, then, with approval,
    `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`.
 4. Copy the notarised zip into `menubar/.build/appcast/` (keep earlier
