@@ -934,3 +934,20 @@ unverified. These checks reduce known admission gaps, not prove confinement.
   a limit that still accepts the observed monitor snapshots of at least
   318 KiB, with a named refusal and retained stale rows rather than truncated
   JSON or fabricated project errors.
+
+## Dead input (menus, sidebar, Cmd+Q ignored while typing works)
+
+Seen once, 2026-11-19 (build 147f724db); cause unknown. The freeze watchdog
+logs no hang because the main thread is idle. Commandem now carries an
+instrument, not a fix.
+
+- **Capture it:** before force quitting, run `open -g commandem://diagnostics/input-state`
+  in Terminal. It needs no menu. It appends one `INPUT-STATE` line to
+  `diagnostics/input-state.log` in the support folder and writes
+  `window-latest.png` beside it.
+- **Passive line:** five mouse-downs within six seconds with no menu, drag,
+  key-window or first-responder change log `INPUT-DEAD-SUSPECT` (same fields,
+  at most one per two minutes). It can false-positive on clicks that only
+  select text; read it with the `hostconstraints` counters and menu state.
+- **Drag state is inferred** from mouse-down plus drag events, not from an
+  `NSDraggingSession` hook.
