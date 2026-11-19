@@ -272,6 +272,56 @@ scaled overnight on a 3-task "validation" whose outcome was guaranteed by
 construction (the agent never saw the impossible test), wasting the full
 run's tokens and time before anyone noticed.
 
+## Anchor the plan before a result goes public
+
+The sample-validation directive already requires pass/fail criteria in a
+`PREREGISTRATION.md` committed before a run. That timestamp is self-attested:
+it lives in a repository you control. When a result will be **published or
+claimed publicly**, anchor the plan with an independent party BEFORE the run.
+
+**Applies to:** the three research projects with public working papers on
+scarpelli.ai -- `Oralbiome`, `Quantem` (`scarpelli-research`, including
+`quantem-checker`), and Commandem research (`mids-capstone` and the study
+docs in `Commandem`). Every other project is out of scope unless the owner
+adds it here; products (Commandem the product, Pathem, AgenticBot/McBotem)
+are not covered.
+
+Pick the tier by where the result is going, not by how much work it was:
+
+| Tier | When | Required |
+|---|---|---|
+| None | Engineering, coursework, exploratory poking | Nothing extra -- and no confirmatory claims |
+| Local | Any experiment, benchmark or evaluation batch | The sample-validation directive (criteria committed before the run) |
+| Anchored | The result will appear in a paper, preprint, public site, public README or other public claim | Local tier PLUS an independent registration, an input manifest, and a runner gate |
+
+For the anchored tier:
+
+- **Register independently.** Submit the frozen plan to OSF Registries
+  (embargo allowed) or an equivalent third-party registry before any
+  outcome-bearing fit. A git commit alone is not an anchor.
+- **Disclose what was already seen.** Any study on existing data includes a
+  "data already observed" section: every result, diagnostic and reviewer probe
+  the authors saw before freezing. Seeing less is fine; hiding it is not.
+- **Pin the inputs.** Commit a manifest with the SHA-256 of the plan and every
+  input file, plus a checker that fails on any drift.
+- **Gate the runner.** The analysis refuses to start until a registration
+  record (URL, DOI, plan hash, manifest hash) exists and the manifest
+  verifies. A gate never seen red is not known to work: test it red once.
+- **Owner submits.** Registering is permanent and public. An agent may prepare
+  the packet and fill a draft; the owner reviews and clicks submit.
+- **Report whatever happens.** Every preregistered primary is reported,
+  including failures and refuted hypotheses. Deviations are listed, not
+  smoothed over.
+
+If a result is already public without an anchor, do not retro-register it
+as if it were prospective: label it exploratory and anchor the next analysis.
+
+Why: on 2026-11-17 Oralbiome's "preregistered" NHANES baseline was challenged
+by two independent reviewers because its only evidence of timing was a
+nine-minute gap between private commits by the same agent. The follow-up was
+registered on OSF (2026-11-19) with a hash manifest and runner gate, which
+closes that gap for anyone checking the claim later.
+
 ## Scope board posts to the project they're about
 
 `commandem tell <target> "<msg>"` posts to one project's thread; `tell all`
@@ -346,8 +396,8 @@ line.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-18; mem-60c2ac4fc738] docs(roadmap): retain main roadmap updates in batch 29 Merge the roadmap-only advancement of main into the qualified batch. This keeps both roadmap histories and ...
-- [2026-11-18; mem-29c12199df66] test(capture): accept either confined LFS refusal phase Batch 29 full Go saw the known LFS phase variance from the differential test. The same helper refusal can occur ...
-- [2026-11-18; mem-7221f56bd96c] fix(soak): seed a fixture registry into the soak's support directory Trigger: batch 29 make soak at 150e5dbb2 stopped before measuring anything: "commandem-soak ...
+- [2026-11-19; mem-319f32c644f3] Merge current main into the ACP approval bridge branch Files changed: commit ff27ba99b67607f95ac6a02d4d6a805ecf28094e Merge: 0d9f819b3 d6c5c40fe Author: Scarcrux ...
+- [2026-11-19; mem-5e58487cb71f] fix(acp): route watched preset approval replies The OpenCode flow emitted a standard-mode card, then discarded its owner reply because the proxy did not bind an ...
+- [2026-11-19; mem-47aea9182714] Merge current main into the Grok admission branch Files changed: commit 10ce095a8a0eea6afd1343f1850896f62c61618b Merge: b36ff1f70 2fb91ca97 Author: Scarcrux ...
 
 <!-- commandem:managed:end -->

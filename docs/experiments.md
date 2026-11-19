@@ -93,23 +93,23 @@ health. For example:
 name = "validation-sample"
 lifecycle_only = true
 status = "done"
-status_source = "docs/sample-results.md:documented completion"
+status_source = "`sample-results` (internal, not in this repo):documented completion"
 mission_id = "m-00000001"
-prereg_path = "docs/sample-preregistration.md"
-results_paths = ["docs/sample-results.md"]
+prereg_path = "`sample-preregistration` (internal, not in this repo)"
+results_paths = ["`sample-results` (internal, not in this repo)"]
 models = ["exact-declared-model-id"]
 model_source = "declared by preregistration; delivery not independently certified"
 billing_route = "api_credits"
 cap_usd = 10.0
 spend_usd = 0.73
 spend_source = "reported"
-spend_evidence = ["docs/sample-results.md:reported total"]
+spend_evidence = ["`sample-results` (internal, not in this repo):reported total"]
 headline = "Validation completed; a discrimination control failed"
 [[experiment.criteria]]
 name = "discrimination"
 requirement = "The planted bad case must be detected"
 verdict = "fail"
-evidence = ["docs/sample-results.md:control outcome"]
+evidence = ["`sample-results` (internal, not in this repo):control outcome"]
 ```
 
 Status is one of `draft`, `preregistered`, `sample_validated`, `approved`,
@@ -192,9 +192,9 @@ the evidence beside the experiment declaration:
 ```toml
 seed = 20260926
 environment = ["requirements.lock"]
-datasheet = "docs/data-card.md"
+datasheet = "`data-card` (internal, not in this repo)"
 regenerate = "python3 scripts/study.py --analyze"
-artifacts = ["docs/adjudication.jsonl"] # results are scanned automatically
+artifacts = ["`adjudication` (internal, not in this repo)l"] # results are scanned automatically
 ```
 
 Environment files and datasheets must be regular project-contained files and
@@ -216,7 +216,7 @@ they do not disappear from the evidence.
 
 ## Moved from CLAUDE.md (2026-11-12)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 2724,2747). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 2724,2747). Unedited.
 
 ## Experiment lifecycle and operation intents
 
@@ -250,4 +250,4 @@ to `<support>/sealed/<id>/`, writes a hash manifest and a per-attempt unit
 ledger (failed, aborted and never-started units are rows of their own), and
 replaces each checkout with its remote URL, base commit and patches only when
 every change is captured. It deletes nothing and `--seal-drop` refuses. See
-`docs/design-experiment-seal.md`.
+`design-experiment-seal` (internal, not in this repo).

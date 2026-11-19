@@ -440,8 +440,8 @@ evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:180 (main 8d5
 [[experiment]]
 name = "benchmark-v2-section1-160-cloud-confirm"
 lifecycle_only = true
-status = "approved"
-status_source = "owner, coordinator chat 2026-10-15; approval recorded only, execution state unknown"
+status = "abandoned"
+status_source = "owner decision 2026-11-19: cut. No preregistration is bound (prereg_path empty) and the local Section-1 sample was a NO-GO on a floor effect. Supersedes the 2026-10-15 approval, which was never executed; not to run."
 mission_id = "m-f3c6fdad"
 prereg_path = ""
 results_paths = []
@@ -453,7 +453,7 @@ billing_route = ""
 cap_usd = 2.0
 spend_source = ""
 spend_evidence = []
-headline = "Owner-approved Benchmark v2 cloud confirmation (<= $2); no run, result, exact model, billing route or actual spend is established by this approval record. Completed local Section-1 NO-GO remains separate."
+headline = "CUT 2026-11-19 (owner): not to run. Reasons: no preregistration, and the local Section-1 sample was a NO-GO on a floor effect. History: owner-approved Benchmark v2 cloud confirmation (<= $2); no run, result, exact model, billing route or actual spend is established by this approval record. Completed local Section-1 NO-GO remains separate."
 evidence = ["owner, coordinator chat 2026-10-15", "docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md:19-25 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c) documents the earlier LOCAL-only approval; it is not bound as a cloud preregistration.", "No provider/run record was supplied for this newly approved phase. Protocol, results, exact model, billing route and actual spend remain unknown."]
 
 [experiment.owner_approval]
@@ -9098,7 +9098,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-448a62f5"
   design = "docs/design-526-receipt-comprehension-experiment.md"
   title = "Test whether evidence receipts improve operator comprehension"
-  status = "next"
+  status = "later"
   note = "Trigger: receipts expose execution metadata but have not been tested as a decision aid, while an agent summary may invite false trust and a denser evidence UI may slow triage. Evidence: current receipts have no claim-level evidence boundary and the Gate Composer result taxonomy is new. Change: preregister a three-arm, nine-scenario randomized comprehension study comparing agent summary, current receipt, and evidence receipt. Effect threshold: at least 15 percentage points better correct triage than the current receipt, lower false trust, no more than 20 percent median time penalty, and no repeated safety-critical misunderstanding; null or negative results are retained and drive redesign."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
@@ -9136,6 +9136,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Built the receipt-comprehension INSTRUMENT (tasks 1-2 done + task-5 analysis half) in internal/receiptstudy. Trigger: 527 needs machinery a human researcher runs; an AI agent cannot recruit/consent/run people, so only the buildable half was attempted. Evidence+mechanism: the phase-525 evidence receipt (arm C) maps field-for-field onto the REAL gatecontract.GateResult + agents.Receipt, so all three arms render the SAME frozen evidence over real types (no mocked receipt). Change: (1) nine sanitized scenarios frozen with per-scenario + manifest sha256 (drift caught by VerifyFreeze) and closed-rubric ground truth DERIVED from the artifact/verifier (DeriveOutcome, test-pinned to each declared outcome), plus preregistered exclusion rules; (2) three arm renderers + a deterministic Latin-square assignment generator whose balance (equal arm/scenario/position counts, full set once, no repeat) is PROVEN by ValidateSchedule; (3) analysis pipeline: deidentification, deterministic scoring, cluster-bootstrap CIs resampling PARTICIPANTS, a within-participant permutation check, the four readiness thresholds, and a reproducible report generator. Effect: full go test ./... green; pipeline validated on SYNTHETIC fixtures only (strong-effect and null arms), stamped DataSource=synthetic with a loud banner, never real data. Confidence: high on the mechanism (unit-tested); the 'one command' report is the repo's env-gated regenerator idiom (no new verb, to avoid churning cobracmd.go/CLAUDE.md while concurrent agents work). BLOCKED, not attempted and NOT faked: task 3 (three-person pilot) and task 4 (18 participants) require real humans; task 5's finding-publication half is blocked on that real data. No participant responses were fabricated."
     at = "2026-09-30T02:16:07Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 HELD until redesigned (owner decision after the 2026-11-19 audit); moved from next to later. No participant is to be recruited or run. Audit findings: (1) arm C prints the answer key; (2) there is no wrong-label scenario, so the study cannot show a receipt misleading a reader; (3) the decision rule rests on a point estimate at about 35 to 45% power; (4) Arm B predates the current receipt, so it no longer tests what ships; (5) it needs an independent OSF anchor before any participant (see the anchored tier in the standing directives). The existing frozen design, hashes and instrument stay as recorded; redesign must be refrozen and re-registered rather than edited in place."
+    at = "2026-11-19T18:00:00Z"
 
 [[mission]]
   id = "m-947cd496"
@@ -28969,6 +28973,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "The OpenCode preset emitted a permission card but the proxy rejected its reply as unsupported chat control. The fixture now sends the same owner reply through a watched custom ACP channel and observes the peer consuming it. Unattended, agent-run and plugin contexts cannot arm the channel. A separate catalog reader opens an ACP session in a scratch directory and returns peer-reported model IDs and labels; the picker and CLI producer are owned by the preset lane."
     at = "2026-11-19T07:07:39Z"
 
+  [[mission.comment]]
+    text = "F6 found a quoted-grep approval card under Muse Full. The focused fake peer reproduced deny-once after a card before the fix. The shared ordinary-candidate fallback now clears it while retaining explicit Deny, Ask, and floor controls. The focused Muse suite passed; the full F6 fake-app flow remains queued."
+    at = "2026-11-19T11:51:54Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
@@ -29006,6 +29014,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
     at = "2026-11-19T04:31:38Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 provenance note: many commits landed today carry the trailer 'Mission: 1140', but they belong to the 1.2.0-beta.1 launch work, not this Mission (capstone op T1 spelling). The coordinator used the wrong id. From 2026-11-19 onward, launch work uses its own Missions (for example the CLI install Mission 1150)."
+    at = "2026-11-19T13:31:26Z"
+
 [[mission]]
   id = "m-76d88a6b"
   title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
@@ -29038,6 +29050,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
     at = "2026-11-19T05:56:40Z"
 
+  [[mission.comment]]
+    text = "claude-3: CLI skills install parity done on agent/claude-3-skills-parity: preview, confirm/--yes, sha verify when registry supplies one, backup on overwrite. Registry publishes no skill sha today (server spec pending)."
+    at = "2026-11-19T16:11:34Z"
+
 [[mission]]
   id = "m-fb120658"
   title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
@@ -29049,12 +29065,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
     at = "2026-11-19T08:24:16Z"
 
+  [[mission.comment]]
+    text = "Bound project credential declarations to the CLI chat, runner, autopilot and orchestrate launch contexts. Provider children resolve with the actual engine and run ID immediately before spawn; refusals start without the configured variables and report the routing reason. Focused fake-provider and credential-router controls passed. Live Keychain and Touch ID remain outside this validation."
+    at = "2026-11-19T16:15:29Z"
+
 [[mission]]
   id = "m-13237b21"
   title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
   status = "now"
   note = "Trigger: 2026-11-18 a coordinator ran 8 to 10 Claude subagent lanes plus one Codex lane; the owner could see none of the Claude lanes, a stuck lane looked like one waiting on the build lock, and lanes collided (two did the same signing work, a broad pkill killed another lane). Owner: make Squadrons part of the beta. Evidence: docs/design-squadron-view.md (sections 0 and 7, owner decisions). Mechanism: Commandem had no record of a lane it did not launch, build-lock waits had no ticket, nothing compared what lanes touched. Change (units 1 and 2 of the build plan): internal/squadron (one file per squadron, additive schema 1, quarantine, newer-schema refusal), verb `commandem squadron new|join|beat|leave|ls|show|stop|close`, vocab squadron_member_statuses/staleness/events with Go and Swift tests, prefs squadron_stale_minutes plus two remembered answers, claim overlap warns and proceeds, stop by recorded pid (start time checked) or stop note, stop --all with one rememberable confirmation, launch from a Mission fills planned tasks from its open tasks; derivation (git state, overlap incl. reserved files, build-slot wait position from heavy.sh ticket files, receipts, claimed-vs-seen fail-first), workbench take auto-join under COMMANDEM_SQUADRON, heavy.sh ticket and beat (edited in the support dir; untracked). Confidence: proven by unit tests and e2e on the real binary (each seen red against a mutated build). Not done: receipt squadron_ref (internal/agents reserved, diff proposed), Bridge/Plan/Review/Log/Inbox surfaces (units 3 to 7)."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
+    at = "2026-11-19T16:15:42Z"
 
 [[mission]]
   id = "m-4637214e"
@@ -29092,9 +29116,23 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4676307d"
+  title = "Install command-line tool: link the app's embedded CLI onto PATH (menu, Settings row, setup cli verb)"
+  status = "next"
+  note = "Trigger: packaged app embeds the CLI but nothing put it on PATH; docs said link or copy by hand. Change: internal/clinstall (pure target choice, symlink install/uninstall, never overwrite a user's binary, no root), setup cli verb, Help menu items, Settings row."
+  issue = 0
+
+[[mission]]
   id = "m-44f64b45"
   title = "Operations record actual spend per lane"
   status = "next"
   note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
+  issue = 0
+
+[[mission]]
+  id = "m-db543f1b"
+  title = "Reorderable sidebar groups and tags"
+  status = "next"
+  note = "Trigger: owner request 2026-11-19, groups were fixed alphabetical. Change: stored order per mode (commandem.sidebarOrder.groups/tags), header drag handle, Move up/down and Reset to alphabetical, pure SidebarGroupOrder helper. Unit, persistence and snapshot tests; verified red first."
   issue = 0
 # <<< commandem roadmap <<<

@@ -97,12 +97,12 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 		}
 	})
 
-	t.Run("cloud-confirmation-is-approval-only-with-unknown-execution", func(t *testing.T) {
+	t.Run("cloud-confirmation-is-cut-and-never-ran", func(t *testing.T) {
 		cloud, found := byName["benchmark-v2-section1-160-cloud-confirm"]
 		if !found {
 			t.Fatal("separate cloud confirmation approval missing")
 		}
-		if !cloud.LifecycleOnly || cloud.Status != "approved" || cloud.MissionID != "m-f3c6fdad" || cloud.CapUSD == nil || *cloud.CapUSD <= 0 || *cloud.CapUSD > 2 {
+		if !cloud.LifecycleOnly || cloud.Status != "abandoned" || cloud.MissionID != "m-f3c6fdad" || cloud.CapUSD == nil || *cloud.CapUSD <= 0 || *cloud.CapUSD > 2 {
 			t.Fatal("cloud approval identity or bounded ceiling differs")
 		}
 		if cloud.SpendUSD != nil || cloud.SpendSource != "" || cloud.BillingRoute != "" || len(cloud.Models) != 0 || cloud.PreregPath != "" || len(cloud.ResultsPaths) != 0 || len(cloud.DataPaths) != 0 || cloud.ExecutionPhase != "" {

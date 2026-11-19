@@ -35,7 +35,7 @@ echo "== score synthetic responses =="
 "$PY" "$HERE/score.py" "$HERE/../../docs/receipt-study/sample-responses.json"
 
 echo "== analyze =="
-"$PY" "$HERE/analyze.py" "$HERE/../../docs/receipt-study/sample-responses.scored.json"
+"$PY" "$HERE/analyze.py" "$HERE/../../docs/receipt-study/sample-responses.scored.json" --synthetic
 
 echo "== done =="
 echo "See docs/receipt-study/ for scenarios.json, assignment.json, runner.html,"

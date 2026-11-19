@@ -1322,7 +1322,7 @@ This is the section to read if you are picking this up cold, or in six months.
 Why an alignment-guide query triggers a full recursive placement pass, and
 what composition avoids it. Every view-level change we can make either does
 nothing or makes it worse. That question is written up for Apple in
-`docs/apple-feedback-swiftui-layout-wedge.md`, ready to file.
+`apple-feedback-swiftui-layout-wedge` (internal, not in this repo), ready to file.
 
 **No recommendation is offered here.** The evidence is above; the next move --
 filing, an AppKit rewrite of the pane, a different UI shape, or something else

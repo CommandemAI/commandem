@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+import re
 import unittest
 from xml.etree import ElementTree as ET
 import site_content as content
@@ -114,6 +115,9 @@ class LaunchSectionTests(unittest.TestCase):
     def test_home_page_download_section_is_built_from_one_repo_constant(self):
         html = (self.ROOT / "gallery/index.html").read_text()
         for token, url in content.PUBLIC_SITE_TOKENS.items():
+            if token == "__REPO_URL__":
+                self.assertEqual(url, content.PUBLIC_REPO_URL)
+                continue
             self.assertIn(token, html)
             self.assertTrue(url.startswith(content.PUBLIC_REPO_URL + "/"))
         for label in ("Download for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
@@ -136,6 +140,8 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertNotIn("<!--LAUNCH", pre)
         live = content.apply_launch_state(html, live=True)
         for token in content.PUBLIC_SITE_TOKENS:
+            if token == "__REPO_URL__":
+                continue  # used by the research source note, not the home page
             self.assertIn(token, live)
         self.assertIn("Download for Mac (Apple silicon)", live)
         self.assertNotIn("Public beta coming", live)
@@ -148,6 +154,16 @@ class LaunchSectionTests(unittest.TestCase):
             for tok in content.PUBLIC_SITE_TOKENS:
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
+
+    def test_research_source_note_follows_launch_state(self):
+        html = (self.ROOT / "gallery/research-completion-integrity.html").read_text()
+        pre = content.apply_launch_state(html, live=False)
+        live = content.apply_launch_state(html, live=True)
+        self.assertIn("private until the public beta", pre)
+        self.assertNotIn("is public", pre)
+        self.assertIn("__REPO_URL__", live)
+        self.assertNotIn("private until", live)
+        self.assertNotIn("github.com/Scarcrux/commandem", html)
 
     def test_headers_pin_hsts_six_months_without_preload(self):
         text = (self.ROOT / "gallery/_headers").read_text()
@@ -182,11 +198,66 @@ class FooterSocialLinkTests(unittest.TestCase):
                 continue
             checked += 1
             footer = text[text.index("<footer"):text.index("</footer>")]
+            self.assertIn('<p class="footer-community">Community: ', footer, page.name)
+            main_row, community = footer.split('<p class="footer-community">')
             for url in SOCIAL_LINKS:
-                self.assertIn('href="%s"' % url, footer, "%s footer lacks %s" % (page.name, url))
+                self.assertIn('href="%s"' % url, community, "%s community line lacks %s" % (page.name, url))
+                self.assertNotIn(url, main_row, "%s main footer row still carries %s" % (page.name, url))
+            labels = re.findall(r">([A-Za-z]+)</a>", community)
+            self.assertEqual(labels, ["Discord", "GitHub", "X", "Bluesky", "LinkedIn"], page.name)
             self.assertNotIn("<script", footer, page.name)
             self.assertNotIn("<iframe", footer, page.name)
         self.assertGreater(checked, 30)
+
+
+class ScreenshotViewerHookTests(unittest.TestCase):
+    ANCHOR = re.compile(r'<a\b[^>]*\bhref="(?:\./|/)?shots/[^"]*"[^>]*>')
+
+    def test_every_screenshot_link_carries_the_viewer_hook_and_page_loads_the_script(self):
+        gallery = Path(__file__).resolve().parent.parent / "gallery"
+        total = 0
+        for page in sorted(gallery.glob("*.html")):
+            text = page.read_text()
+            anchors = self.ANCHOR.findall(text)
+            if not anchors:
+                continue
+            for anchor in anchors:
+                total += 1
+                self.assertIn("data-shot-viewer", anchor, "%s: %s" % (page.name, anchor))
+            self.assertIn('src="./site.js"', text, "%s has screenshot links but no site.js" % page.name)
+        self.assertGreater(total, 10)
+
+    def test_built_dist_ships_the_viewer_on_those_pages(self):
+        dist = Path(__file__).resolve().parent.parent / "dist"
+        if not (dist / "site.js").exists():
+            self.skipTest("dist not built")
+        self.assertIn("createViewer", (dist / "site.js").read_text())
+        for page in dist.glob("*.html"):
+            text = page.read_text()
+            if self.ANCHOR.search(text):
+                self.assertIn("data-shot-viewer", text, page.name)
+                self.assertRegex(text, r'src="\./site\.js[^"]*"', page.name)
+
+    def test_built_dist_has_no_internal_html_links(self):
+        dist = Path(__file__).resolve().parent.parent / "dist"
+        if not (dist / "index.html").exists():
+            self.skipTest("dist not built")
+        bad = re.compile(r'(?:href="|url=)\./[a-z0-9-]+\.html[#"\s>]')
+        for page in dist.glob("*.html"):
+            self.assertIsNone(bad.search(page.read_text()), page.name)
+        for page in dist.glob("*.html"):
+            for target in re.findall(r'href="(/[a-z0-9-]*)(?:#[^"]*)?"', page.read_text()):
+                name = "index" if target == "/" else target[1:]
+                self.assertTrue((dist / (name + ".html")).is_file() or (dist / name / "index.html").is_file(), page.name + " -> " + target)
+
+    def test_clean_links_rewrites_pages_and_keeps_assets(self):
+        out = content.clean_links('<a href="./docs.html#install">x</a><a href="./index.html">h</a>'
+                                  '<meta content="0; url=./storefront.html"><img src="./shots/a.png"><a href="./site.js">')
+        self.assertIn('href="/docs#install"', out)
+        self.assertIn('href="/"', out)
+        self.assertIn('url=/storefront"', out)
+        self.assertIn('./shots/a.png', out)
+        self.assertIn('href="./site.js"', out)
 
 
 if __name__ == "__main__":

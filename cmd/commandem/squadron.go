@@ -27,6 +27,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/process"
@@ -224,6 +225,8 @@ func squadronWarn(cmd *cobra.Command, ws []squadron.ClaimWarning) {
 func squadronDeps() squadron.Deps {
 	prefs, _ := support.LoadPreferences()
 	var (
+		laneOnce sync.Once
+		lanes    []chatlanes.Entry
 		cwdOnce  sync.Once
 		cwds     []string
 		gitMu    sync.Mutex
@@ -262,6 +265,14 @@ func squadronDeps() squadron.Deps {
 				}
 			}
 			return true
+		},
+		SessionAlive: func(m squadron.Member) (int, bool) {
+			laneOnce.Do(func() {
+				if snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
+					lanes = snap.Lanes
+				}
+			})
+			return squadronSessionProcess(lanes, m, agents.PIDAlive, agents.ProcLstart)
 		},
 		DirBusy: func(dir string) bool {
 			cwdOnce.Do(func() {
@@ -410,7 +421,7 @@ func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput
 	inProc, _ := cmd.Flags().GetBool("in-process")
 	in := squadron.JoinInput{
 		ID: member, Role: str("role"), Agent: str("agent"), Model: str("model"), Account: str("account"),
-		Dir: str("dir"), Task: str("task"), TaskRef: str("task-ref"), BuildLabel: str("build-label"),
+		Dir: str("dir"), SessionID: str("session"), Task: str("task"), TaskRef: str("task-ref"), BuildLabel: str("build-label"),
 		Claims: claims, Paths: paths, InProcess: inProc, Status: squadron.Status(str("status")),
 	}
 	if pid > 0 {
@@ -527,6 +538,13 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 	if f.Changed("cost") {
 		v, _ := f.GetFloat64("cost")
 		in.CostUSD = &v
+	}
+	if f.Changed("session") {
+		v, _ := f.GetString("session")
+		in.SessionID = &v
+	}
+	if pid, _ := f.GetInt("pid"); pid > 0 {
+		in.PID, in.PIDStarted = pid, agents.ProcLstart(pid)
 	}
 	in.Claims, _ = f.GetStringArray("claim")
 	in.Paths, _ = f.GetStringArray("paths")
@@ -1067,4 +1085,25 @@ func squadronJoinOnTake(baseName string, r takeResult) {
 	}
 	_ = warns
 	fmt.Fprintf(os.Stderr, "commandem: joined squadron %s as %s.\n", sq.ID, r.Agent)
+}
+
+// squadronSessionProcess finds a live chat process for a member's stable
+// identity in the chat lane ledger (the source `announce --lanes` reads). A
+// row counts only when its pid is alive and, when the ledger recorded a start
+// time, that start time still matches (pid reuse).
+func squadronSessionProcess(lanes []chatlanes.Entry, m squadron.Member, alive func(int) bool, lstart func(int) string) (int, bool) {
+	for _, e := range lanes {
+		match := (m.SessionID != "" && e.SessionID != nil && *e.SessionID == m.SessionID) ||
+			(m.ChatAddress != "" && e.Address != nil && *e.Address == m.ChatAddress) ||
+			(m.SessionID != "" && e.Address != nil && *e.Address == m.SessionID)
+		if !match || e.PID == nil || *e.PID <= 0 {
+			continue
+		}
+		pid := int(*e.PID)
+		if !alive(pid) || (e.Lstart != nil && *e.Lstart != "" && lstart(pid) != *e.Lstart) {
+			continue
+		}
+		return pid, true
+	}
+	return 0, false
 }

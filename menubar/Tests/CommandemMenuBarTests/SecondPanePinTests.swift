@@ -14,11 +14,11 @@ final class SecondPanePinTests: XCTestCase {
     // Encoding round-trip: the persisted form is what the restore reads, so a
     // silent decode failure would look like "my pane vanished".
     func testProjectPaneRoundTrips() throws {
-        let enc = PaneContent.project("mids-capstone").encoded
+        let enc = PaneContent.project("demo-capstone").encoded
         guard case .project(let n)? = PaneContent(encoded: enc) else {
             return XCTFail("project pane did not round-trip: \(enc)")
         }
-        XCTAssertEqual(n, "mids-capstone")
+        XCTAssertEqual(n, "demo-capstone")
     }
 
     // Transient panes must never become the permanent companion. This rule

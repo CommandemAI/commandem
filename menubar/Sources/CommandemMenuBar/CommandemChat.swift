@@ -1675,6 +1675,8 @@ final class CommandemChat {
     @ObservationIgnored var ownerSentSinceLaunch = false
     /// Set when an unplanned restart's auto-continue was armed for this generation (ChatUnplannedResume.swift).
     @ObservationIgnored var unplannedResumeGeneration: Int?
+    /// An approval card (confirm, plan or flag) has been open in this process; see syncApprovalTurnGuard.
+    @ObservationIgnored var approvalGuardWasOpen = false
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
@@ -2834,6 +2836,11 @@ final class CommandemChat {
             previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
             mode: mode, agent: agent, model: model, account: account)
         let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
+        // An account switch on the same provider looks at a different history
+        // home. Its empty answer must never blank the transcript on screen.
+        let accountSwitch = lastStartArgs.map {
+            $0.agent == agent && $0.project == project && $0.account != account
+        } == true
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
@@ -2884,7 +2891,8 @@ final class CommandemChat {
         if outgoingMayPersist, let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
-        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider)
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider,
+                                  accountSwitch: accountSwitch)
         streaming = ""
         lastError = nil
         notice = nil
@@ -3620,6 +3628,7 @@ final class CommandemChat {
         case .auto:
             return ChatLiveSessionPrefs.id(for: project, agent: agent,
                                            preferenceKey: preferenceKey)
+                ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: project, preferenceKey: preferenceKey) : nil)
                 ?? (agent == "claude" ? "@latest" : nil)
         }
     }
@@ -5400,8 +5409,10 @@ final class CommandemChat {
     /// banner exactly once -- revisiting the tab again later never re-shows
     /// it for the same crash.
     func applyInterruptedNoticeIfAny() {
-        guard let key = unsentStorageKey else { return }
-        guard ChatInterruptedPrefs.consume(for: key) else { return }
+        guard let key = unsentStorageKey else { ChatTrace.note("INTERRUPTED-CHECK \(traceProject) no-storage-key"); return }
+        let marked = ChatInterruptedPrefs.consume(for: key)
+        ChatTrace.note("INTERRUPTED-CHECK \(traceProject) agent=\(registryAgent) key=\(key) marked=\(marked)")
+        guard marked else { return }
         interruptedNotice = true
         beginUnplannedResume()
         ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
@@ -6748,6 +6759,9 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                if provider == "gemini" {
+                    GeminiPendingSessionPrefs.set(s, for: startedProject, preferenceKey: sessionPreferenceKey)
+                }
                 if let from = repinFrom {
                     repinFrom = nil
                     repinPick(from: from, to: s)
@@ -7158,6 +7172,7 @@ final class CommandemChat {
                recordCheckScope(sessionID: sid, provider: "gemini") {
                 ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
                                          preferenceKey: sessionPreferenceKey)
+                GeminiPendingSessionPrefs.clear(for: startedProject, preferenceKey: sessionPreferenceKey)
             }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
@@ -7419,7 +7434,7 @@ final class CommandemChat {
     // treats the incoming replay as authoritative-when-nonempty.
     //
     // KEPT-ACROSS-RESTART (field trace, chat_events.log 2026-08-09:
-    //   17:02:38Z CLEARED mids-capstone resume=@latest msgs=70
+    //   17:02:38Z CLEARED demo-capstone resume=@latest msgs=70
     // -- a deferred model switch applied on send restarted the proxy and the
     // unconditional removeAll blanked a 70-message transcript for the ~3s
     // replay window). The RECONCILE side was made atomic long ago (an empty
@@ -7436,7 +7451,8 @@ final class CommandemChat {
     //    session picker) -> that cache is the truthful preview; it still wins.
     //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
     //    as before: those genuinely begin a new conversation.
-    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true) {
+    func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true,
+                                   accountSwitch: Bool = false) {
         if let preload = startupHistoryBinding {
             let value = preload.candidate
             let exact = !fork && resume == value.session && lastStartArgs.map {
@@ -7454,6 +7470,12 @@ final class CommandemChat {
             && ChatTranscriptCache.get(resume!) != nil
         let keepAcrossRestart = sameProvider && resuming && !messages.isEmpty && !pickedCached
             && (priorSID == nil || resume == priorSID || resume == "@latest")
+        // Switching Profile (account) keeps the visible rows until the new
+        // account's history is admitted; 2026-11-19 a switch to an account with
+        // no matching history blanked a live chat that looked like data loss.
+        // Never when the owner picked another conversation or forked.
+        let keepAcrossAccountSwitch = accountSwitch && sameProvider && !fork && !messages.isEmpty
+            && !pickedCached && !keepAcrossRestart
         // A restart that CONTINUES the conversation already live in this
         // process (a model/mode/Profile switch, a capacity retry) must never
         // let its replay discard what is on screen: nothing new can be in it
@@ -7469,6 +7491,8 @@ final class CommandemChat {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
             ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count) via=\(lastStartCaller)")
+        } else if keepAcrossAccountSwitch {
+            ChatTrace.note("KEPT-ACROSS-ACCOUNT-SWITCH \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count) via=\(lastStartCaller)")
         } else {
             // Vanish breadcrumb: every path that can blank a visible transcript
             // names itself (2026-07-26 field report: "the chat disappeared for
@@ -7496,7 +7520,7 @@ final class CommandemChat {
         preloadedSID = nil
         discardLateHistoricalReplay = false // fresh restart earns a fresh replay
         sessionEvidenceID = UUID().uuidString
-        if keepAcrossRestart {
+        if keepAcrossRestart || keepAcrossAccountSwitch {
             // Arm the preload with the most truthful id for the INCOMING
             // replay: the explicit resume target, else the prior session id (an
             // "@latest" restart resumes this same session). The bare "@latest"
@@ -9098,6 +9122,7 @@ extension CommandemChat {
     /// rule still holds. Consumed before anything is scheduled, so no later event can schedule it again.
     @discardableResult
     func scheduleRelaunchContinuation(session: String, expectedGeneration: Int, now: Date = Date()) -> Bool {
+        ChatTrace.note("RELAUNCH-RESTORE step=schedule-guards project=\(traceProject) gen=\(generation == expectedGeneration) exact=\(exactResumeGeneration == generation) notYetResumed=\(relaunchContinuationGeneration != generation) accepts=\(canAcceptNamedAnnounce) ready=\(exactResumedSessionReady(session)) idle=\(!busy) held=\(heldSends.isEmpty && pendingResend == nil) killed=\(KillSentinel.active)")
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
@@ -9123,6 +9148,7 @@ extension CommandemChat {
     func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) {
         guard var countdown = relaunchResumeCountdown, generation == expected else { return }
         let outcome = countdown.fire(now: now, facts: relaunchResumeFacts(interrupted: true, enabled: true))
+        ChatTrace.note("RELAUNCH-RESTORE step=fire project=\(traceProject) outcome=\(outcome)")
         relaunchResumeCountdown = countdown
         switch outcome {
         case .notYet: return
@@ -9331,8 +9357,9 @@ extension CommandemChat {
         defer { stuckProbeInFlight = false }
         let stamp = lastStreamEventAt
         let home = FileManager.default.homeDirectoryForCurrentUser
+        let account = startedAccount?.account
         let verdict = await Task.detached(priority: .utility) {
-            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home)
+            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home, account: account)
         }.value
         applyStuckTurnVerdict(verdict, session: session, stamp: stamp, trigger: trigger)
     }

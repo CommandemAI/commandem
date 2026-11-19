@@ -122,6 +122,53 @@ enum UnplannedTurnProbe {
     }
 }
 
+/// Where a Codex lane's rollouts live: the session's own account's CODEX_HOME, resolved the way the app launches it
+/// (the profile's `home` in `<support>/codex_accounts.json`). The default account uses $CODEX_HOME or ~/.codex.
+/// A named account whose profile or directory is unavailable is `.unavailable`: it never falls back to the default
+/// account's files (a different account's rollout must not decide this lane's turn state).
+enum CodexSessionsRoot {
+    enum Resolution: Equatable { case root(URL), unavailable }
+
+    static func resolve(account: String?, support: URL, home: URL, environment: [String: String]) -> Resolution {
+        let name = (account ?? "").trimmingCharacters(in: .whitespaces)
+        if name.isEmpty || name.caseInsensitiveCompare("default") == .orderedSame {
+            let custom = (environment["CODEX_HOME"] ?? "").trimmingCharacters(in: .whitespaces)
+            let base = custom.isEmpty ? home.appendingPathComponent(".codex", isDirectory: true) : URL(fileURLWithPath: custom, isDirectory: true)
+            return .root(base.appendingPathComponent("sessions", isDirectory: true))
+        }
+        struct Registry: Decodable { struct Profile: Decodable { var name: String; var home: String }; var profiles: [Profile] }
+        guard let data = try? Data(contentsOf: support.appendingPathComponent("codex_accounts.json")),
+              let registry = try? JSONDecoder().decode(Registry.self, from: data),
+              let profile = registry.profiles.first(where: { $0.name == name }),
+              profile.home.hasPrefix("/") else { return .unavailable }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: profile.home, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return .unavailable
+        }
+        return .root(URL(fileURLWithPath: profile.home, isDirectory: true).appendingPathComponent("sessions", isDirectory: true))
+    }
+}
+
+/// Finds the provider transcript for one lane's session and classifies it. Pure over its inputs (no app state),
+/// so the account rules are testable with fixture directories.
+enum UnplannedTurnLocator {
+    static func state(agent: String, account: String?, session: String, support: URL, home: URL,
+                      environment: [String: String]) -> UnplannedTurnState {
+        let url: URL?
+        switch agent {
+        case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
+        case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
+        case "gemini": url = StuckTurnLocator.geminiSession(sessionID: session, home: home)
+        default:
+            switch CodexSessionsRoot.resolve(account: account, support: support, home: home, environment: environment) {
+            case .root(let sessions): url = StuckTurnLocator.codexRollout(sessionID: session, sessionsRoot: sessions)
+            case .unavailable: url = nil   // never fall back to another account's rollouts
+            }
+        }
+        return url.map { UnplannedTurnProbe.state(agent: agent, lines: StuckTurnProbe.tail(of: $0)) } ?? .unknown
+    }
+}
+
 enum UnplannedResumePolicy {
     enum Skip: String, Equatable {
         case turnFinished, ownerStopped, approvalPending, transcriptUnknown, unsupportedAgent, noSession
@@ -157,9 +204,16 @@ enum UnplannedResumePolicy {
     /// the owner from one that was running.
     func syncApprovalTurnGuard() {
         guard let key = unsentStorageKey else { return }
-        if pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil {
+        let open = pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil
+        if open {
+            approvalGuardWasOpen = true
             ChatTurnGuardPrefs.set(.approval, for: key)
-        } else {
+        } else if approvalGuardWasOpen {
+            // Only a card that was open IN THIS PROCESS and closed clears the mark. Trigger (your-day F3, 2026-11-19,
+            // TURN-GUARD log): a fresh controller after a restart assigns nil to these properties while it starts,
+            // which wiped the previous run's mark before the unplanned-resume decision read it, so an
+            // approval-pending turn was auto-continued.
+            approvalGuardWasOpen = false
             ChatTurnGuardPrefs.clear(for: key, only: .approval)
         }
     }
@@ -168,22 +222,20 @@ enum UnplannedResumePolicy {
     /// main thread, then applies the same rules, countdown, Undo and disclosure as the planned relaunch.
     func beginUnplannedResume() {
         guard let agent = startedAccount?.agent, let key = unsentStorageKey else { return }
-        let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent,
-                                                           preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey)
+        let prefKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+        let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent, preferenceKey: prefKey)
+            ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: registryProject, preferenceKey: prefKey) : nil)
         let owner = generation
         let home = FileManager.default.homeDirectoryForCurrentUser
+        let account = startedAccount?.account
+        let support = ThemeStore.supportDir
+        let environment = ProcessInfo.processInfo.environment
         Task { @MainActor [weak self] in
             var state = UnplannedTurnState.unknown
             if let session, !session.isEmpty, ["claude", "codex", "antigravity", "gemini"].contains(agent) {
                 state = await Task.detached(priority: .utility) {
-                    let url: URL?
-                    switch agent {
-                    case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
-                    case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
-                    case "gemini": url = StuckTurnLocator.geminiSession(sessionID: session, home: home)
-                    default: url = StuckTurnLocator.codexRollout(sessionID: session, home: home)
-                    }
-                    return url.map { UnplannedTurnProbe.state(agent: agent, lines: StuckTurnProbe.tail(of: $0)) } ?? .unknown
+                    UnplannedTurnLocator.state(agent: agent, account: account, session: session,
+                                               support: support, home: home, environment: environment)
                 }.value
             }
             self?.applyUnplannedResume(state: state, session: session, key: key, generation: owner)
@@ -198,6 +250,8 @@ enum UnplannedResumePolicy {
         let outcome = UnplannedResumePolicy.decide(
             agent: agent, session: session, state: state, mark: ChatTurnGuardPrefs.mark(for: key),
             facts: relaunchResumeFacts(interrupted: true, enabled: enabled))
+        // The mark was this launch's to read; consumed, so it cannot veto an unrelated later restart.
+        ChatTurnGuardPrefs.clear(for: key, only: .approval)
         ChatTrace.note("UNPLANNED-RESUME \(traceProject) agent=\(agent) state=\(state) outcome=\(outcome)")
         guard case .policy(.autoSend) = outcome, let session, !busy, canAcceptNamedAnnounce,
               sessionID == nil || sessionID == session,

@@ -152,5 +152,7 @@
     "no_new_safety_critical_confusion_in_2plus_participants": true,
     "permutation_p_value_c_vs_b": 0.0005,
     "ready_for_first_product_slice": true
-  }
+  },
+  "synthetic": true,
+  "note": "SYNTHETIC SAMPLE: generated from seeded fixture data to exercise the pipeline. Not a study result; no participants."
 }

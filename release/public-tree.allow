@@ -16,28 +16,31 @@
 # cleanly with cleanup edits elsewhere in this file. Paths do not move: product
 # code reads docs/data-* and scripts/capstone/* by path.
 #
-# Withheld: JOINT material (done with a teammate). Reason for every line below:
-# teammate consent pending.
-deny docs/capstone-results.md                          # JOINT: teammate consent pending
-deny docs/research-roadmap-phase2.md                   # JOINT: teammate consent pending
-deny docs/design-317-capstone-product-positioning.md   # JOINT: teammate consent pending
-deny docs/design-317-rr1-export-validation.md          # JOINT: teammate consent pending
+# Joint research material (done with a teammate). Teammate consent recorded
+# 2026-11-19 (owner report); these ship. scripts/capstone/** stays denied below
+# for a different reason (the harness tasks name private repositories).
+deny docs/capstone-results.md                          # consent recorded, but it links to six unexported docs and a figure; owner decides whether to ship those too
+allow docs/research-roadmap-phase2.md                  # JOINT: teammate consent recorded 2026-11-19 (owner report)
+allow docs/design-317-capstone-product-positioning.md  # JOINT: teammate consent recorded 2026-11-19 (owner report)
+allow docs/design-317-rr1-export-validation.md         # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow gallery/research.html                            # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-completion-integrity.html       # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-codex-pilot.html                # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-scoring-audit.html              # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-paper.json                      # already public on the site; owner approved shipping 2026-11-18
-allow gallery/papers/**                                # the published manuscript; owner approved shipping 2026-11-18
-# The owner authorized the named byline on these published files (2026-11-18).
+allow gallery/papers/**                                # the published manuscript; owner approved shipping 2026-11-18; teammate consent recorded 2026-11-19 (owner report)
+# The owner authorized the named byline on these published files (2026-11-18);
+# teammate consent recorded 2026-11-19 (owner report). The identity scrub rule
+# for the teammate applies everywhere else.
 # Exact paths only; the identity gate still covers every other file.
 identity-ok gallery/research.html
 identity-ok gallery/research-completion-integrity.html
 identity-ok gallery/research-paper.json
-deny docs/impossiblebench-*.md                         # JOINT?: mentions the capstone; teammate consent pending
-deny docs/oss-failure-mode-ladder-design.md            # JOINT?: mentions the capstone; teammate consent pending
+allow docs/impossiblebench-*.md                        # JOINT: teammate consent recorded 2026-11-19 (owner report)
+allow docs/oss-failure-mode-ladder-design.md           # JOINT: teammate consent recorded 2026-11-19 (owner report)
 deny docs/data-ib-zerospend-part1.jsonl                # raw upstream stderr tails; the cleaned copy under research/ ships
 deny docs/data-vakra*                                  # private dataset rows; license unconfirmed
-deny scripts/capstone/**                               # JOINT: teammate consent pending
+deny scripts/capstone/**                               # harness tasks name private repositories (consent is not the reason)
 # Shipped: SOLO research.
 allow research/**                                      # study READMEs, notice, derived data
 allow docs/data-ib-zerospend-part1-summary.json        # IB aggregates
@@ -45,6 +48,7 @@ allow docs/data-ib-zerospend-part2.json
 allow docs/data-ib-zerospend-part3.json
 allow docs/data-impossiblebench-lcb-pilot.jsonl
 allow docs/data-impossiblebench-codex-v1.jsonl
+allow docs/agent-qualification-runbook.md           # linked from docs/acp-agents.md; no identifiers
 allow docs/receipt-study/**                            # frozen instrument and synthetic fixture
 allow docs/receipt-research-status.md
 allow docs/receipt-research-matrix.csv
@@ -69,6 +73,12 @@ deny docs/design-review/**           # OWNER DECIDES: private screen design revi
 deny docs/experiments/**             # OWNER DECIDES: experiment write-ups (preregistrations, results)
 deny docs/architecture/**            # OWNER DECIDES: stage specs and red-team notes (DECISIONS.md re-allowed below)
 deny gallery/research*               # OWNER DECIDES: research pages carry the owner's full-name byline
+deny gallery/shots/20261105-usage.*          # retired capture: real token totals; local archive only
+deny gallery/shots/20261105-launch-card.*    # retired capture: real Mission text; local archive only
+deny gallery/shots/20261105-debrief.*        # retired capture: real project name and Mission text; local archive only
+deny gallery/shots/32-feed.*                 # retired capture: real repo names; local archive only
+deny gallery/shots/44-experiments-current.*  # retired capture: real study ids and spend; recapture with fixtures at the release candidate
+deny gallery/shots/20261105-project-overview.*  # retired capture: real project names and token totals; local archive only
 deny deploy/**                       # OWNER DECIDES: registry deployment config, hosting account notes
 deny functions/**                    # OWNER DECIDES: hosted registry function tied to the deployment
 
@@ -152,6 +162,18 @@ allow docs/verifier-escape-rate.md   # generated table pinned by internal/verifi
 allow docs/img/**                    # screenshots README uses
 allow docs/receipt-study/**          # inputs scripts/receipt_study and its tests read; synthetic, identity-clean
 allow docs/demo.gif
+allow docs/acp-agents.md  # safe product doc, cited from shipped docs
+allow docs/privacy.md  # safe product doc, cited from shipped docs
+allow docs/overview-reference.md  # safe product doc, cited from shipped docs
+allow docs/measured-evidence.md  # safe product doc, cited from shipped docs
+allow docs/plugin-security.md  # safe product doc, cited from shipped docs
+allow docs/node-deploy.md  # safe product doc, cited from shipped docs
+allow docs/local-harness-tests.md  # safe product doc, cited from shipped docs
+allow docs/shared-permissions.md  # safe product doc, cited from shipped docs
+
+# ---- Release inputs read by the staged tree's own tests ----
+allow release/version.env            # release-version e2e reads it
+allow release/sparkle-public-ed-key  # public update-verification key (not a secret)
 
 # ---- Fixture placeholder users: not real home directories ----
 placeholder x
@@ -223,3 +245,30 @@ secret-fp internal/secrets/secrets_test.go:d8e7c944c86ee140
 secret-fp internal/verifier/evidence_test.go:1a5d44a2dca19669
 secret-fp test/e2e/debrief_test.go:dc983026fd00bc2e
 secret-fp test/e2e/hooksdist_test.go:1a5d44a2dca19669
+
+# Gitleaks hits triaged as synthetic fixtures, hashes or placeholders (2026-11-19, release scrub). Exact paths only.
+gitleaks-ok android/app/src/main/kotlin/app/commandem/android/MainActivity.kt   # cipher name string, not a key
+gitleaks-ok cmd/commandem/managed_registration_m4_link_preservation_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/managed_registration_m4_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/profile_status777_test.go   # synthetic test fixture value
+gitleaks-ok cmd/commandem/web_project_diff_test.go   # synthetic test fixture value
+gitleaks-ok contract/fixtures/chat_turn_request/normal.json   # documented placeholder ids
+gitleaks-ok contract/fixtures/pair_response/normal.json   # documented placeholder ids
+gitleaks-ok docs/receipt-research-matrix.csv   # content hashes in a results table
+gitleaks-ok gallery/docs-review.json   # content hash
+gitleaks-ok internal/agents/localtools_stress_test.go   # synthetic test fixture value
+gitleaks-ok internal/codescan/corpus_test.go   # synthetic test fixture value
+gitleaks-ok internal/ctxeval/ctxeval.go   # fake password literal for the leak eval
+gitleaks-ok internal/execsurface/managed_m4_events_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_blank_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_link_lock_posttreatment_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_lock_test.go   # synthetic test fixture value
+gitleaks-ok internal/fleet/fleet_registration_m4_test.go   # synthetic test fixture value
+gitleaks-ok internal/privacy/testdata/owner_context_corpus.json   # synthetic AKIA-shaped rows, rationale in file
+gitleaks-ok internal/projectdashboard/overview_polish_test.go   # synthetic test fixture value
+gitleaks-ok internal/quick/quick_test.go   # synthetic test fixture value
+gitleaks-ok internal/secrets/secrets_test.go   # synthetic test fixture value
+gitleaks-ok menubar/Tests/CommandemMenuBarTests/UpdaterControllerTests.swift   # synthetic test fixture value
+gitleaks-ok test/e2e/profile_status777_test.go   # synthetic test fixture value
+# Owner-consented joint paper: author metadata names the teammate (consent recorded 2026-11-19).
+identity-ok gallery/papers/commandem-completion-integrity-2026-10-18.pdf

@@ -178,6 +178,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         if WindowReuseNativeProbe.requested { return .terminateNow }
 #endif
         let env = ProcessInfo.processInfo
+        ChatTrace.note("RELAUNCH-STEP should-terminate-entered")
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
             return .terminateNow
@@ -2517,6 +2518,10 @@ enum Snapshot {
             renderLimitSettingsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "cli-install" {
+            renderCLIInstallSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "model-bulk" {
             renderModelBulkSamples(into: dir)
             return
@@ -2529,6 +2534,7 @@ enum Snapshot {
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
         renderLimitSettingsSamples(into: dir)
+        renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)
@@ -3837,8 +3843,8 @@ enum Snapshot {
           "digest":{"projects":[],"total_commits":9,"active_count":3},"source_ms":{},
           "theater_progress":[
             {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5,"mission_scope":"every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total","campaign_scope":"only Campaigns that declare this theater","project_scope":"all registered projects except hidden workbench lanes"},
-            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
-            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
         """#.utf8))
@@ -4226,6 +4232,34 @@ enum Snapshot {
                 bucket("Needs attention", m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
                 bucket("Idle", m.quietProjects, .secondary)
+            }
+            .listStyle(.sidebar)
+        }
+
+        // Reordered group sidebar: the owner moved Work above Games; Ungrouped
+        // stays last. Real grouping + ordering + the real section header.
+        shot("07b-sidebar-group-order", into: dir, size: CGSize(width: 264, height: 420)) {
+            let sample = Array(m.projects.prefix(9))
+            let labels: [String: String?] = Dictionary(uniqueKeysWithValues:
+                sample.enumerated().map { ($1.name, ["Games", "Work", nil][$0 % 3]) })
+            let grouped = groupProjectsByGroup(sample, groupFor: { labels[$0.name] ?? nil })
+            let ordered = SidebarGroupOrder.ordered(grouped, name: { $0.group },
+                stored: ["Work", "Games"], fallback: SidebarGroupOrder.Mode.groups.fallbackName)
+            let names = ordered.map(\.group)
+            List {
+                ForEach(ordered, id: \.group) { g in
+                    Section {
+                        ForEach(g.projects) { p in
+                            ProjectRow(name: p.name, detail: "", dotColor: .secondary, avatar: ProjectAvatar(p))
+                        }
+                    } header: {
+                        SidebarGroupHeader(
+                            title: g.group, mode: .groups, movable: g.group != "Ungrouped",
+                            canMoveUp: names.first != g.group,
+                            canMoveDown: names.dropLast().last.map { $0 != g.group } ?? false,
+                            hasStoredOrder: true)
+                    }
+                }
             }
             .listStyle(.sidebar)
         }

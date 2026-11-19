@@ -32,7 +32,13 @@ def parse_args(argv):
 
 def transcript_path(sid):
     cwd = os.getcwd()
-    enc = cwd.replace("/", "-").replace(".", "-")
+    # The app encodes the registry's path as given (/tmp/..), while getcwd() reports the resolved
+    # /private/tmp/..; a mismatch makes the app's history scope check refuse the transcript. Prefer $PWD when
+    # it names the same directory.
+    pwd = os.environ.get("PWD", "")
+    if pwd and os.path.realpath(pwd) == os.path.realpath(cwd):
+        cwd = pwd
+    enc = "".join(c if c.isalnum() else "-" for c in cwd)
     d = os.path.join(os.path.expanduser("~"), ".claude", "projects", enc)
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, sid + ".jsonl")

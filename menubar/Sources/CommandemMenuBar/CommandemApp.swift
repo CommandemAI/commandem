@@ -45,9 +45,18 @@ enum InstanceGuard {
         // own window). SNAPSHOT renders off-screen; LIVE_SNAPSHOT drives the real
         // on-screen window (LiveSnapshot.swift). Neither acquires the lock, so the
         // primary's lock is undisturbed.
-        guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil,
-              ProcessInfo.processInfo.commandemEnv("SOAK") == nil else { return }
+        // The your-day suite runs the app beside the owner's and in a PRIVATE support dir (the lock lives there,
+        // so it cannot collide), and its restart flow needs the app to act as the primary: only the primary
+        // reconciles a crashed predecessor's chat processes, which is exactly what F3 exercises.
+        #if DEBUG
+        let yourDay = YourDayHook.enabled
+        #else
+        let yourDay = false
+        #endif
+        guard yourDay
+                || (ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") == nil
+                    && ProcessInfo.processInfo.commandemEnv("SOAK") == nil) else { return }
         // Bulletproof singleton via an exclusive advisory file lock. Every prior
         // approach was fragile at init(): NSWorkspace.runningApplications didn't
         // list the primary; `pgrep -f` matched shells mentioning the path; even
@@ -918,7 +927,7 @@ struct CommandemApp: App {
                 // Shortcuts "Open project" intent -- all of which arrive via
                 // NSWorkspace.open, i.e. from OUTSIDE the scene). Without
                 // this, WindowGroup's default delivers each external event
-                // by instantiating a NEW window (mids-capstone demo take 6,
+                // by instantiating a NEW window (demo-capstone demo take 6,
                 // 2026-10-08: two windows confirmed via CGWindowList after one
                 // `open commandem://open/p1-demo`). Before native tab merging
                 // was disabled (Mission 708) each stray window silently became
@@ -1024,6 +1033,7 @@ struct CommandemApp: App {
                     // otherwise reports only AppKit frames, naming no pane and
                     // no mode (the 2026-08-21 04:04 report).
                     RenderWatch.installExceptionLogger()
+                    InputDiagnostics.shared.install()
                     RenderWatch.startDefaultsTrace()
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
@@ -1256,6 +1266,13 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://diagnostics/input-state -- appends one input-state record
+        // plus a window capture; works with no menus (Mission 1150).
+        if WindowDiagnosticRoute.isInputState(url) {
+            InputDiagnostics.shared.record(reason: "manual", capture: true)
+            model.flash("Input state recorded: diagnostics/input-state.log")
+            return
+        }
         // commandem://install?kind=...&slug=... -- opens Discover's review pane.
         // Never installs; the owner's click on the pane does.
         if InstallLinkRouter.isInstallURL(url) {
@@ -1333,6 +1350,11 @@ struct CommandemApp: App {
 }
 
 enum WindowDiagnosticRoute {
+    static func isInputState(_ url: URL) -> Bool {
+        url.scheme == "commandem"
+            && url.host == "diagnostics"
+            && url.pathComponents.dropFirst().first == "input-state"
+    }
     static func isCapture(_ url: URL) -> Bool {
         url.scheme == "commandem"
             && url.host == "diagnostics"
@@ -2433,6 +2455,8 @@ struct CommandemCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts…") { run("shortcuts") }
             Button("Commandem Help…") { run("help") }
+            Divider()
+            CLIInstallMenuItems()
         }
     }
 

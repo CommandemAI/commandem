@@ -86,13 +86,19 @@ enum StuckTurnProbe {
     }
 
     /// Finds the provider's transcript for `sessionID` and classifies its tail. Off the main thread only.
-    static func verdict(agent: String, sessionID: String, home: URL) -> StuckTurnVerdict {
+    static func verdict(agent: String, sessionID: String, home: URL, account: String? = nil,
+                        support: URL = ThemeStore.supportDir,
+                        environment: [String: String] = ProcessInfo.processInfo.environment) -> StuckTurnVerdict {
         switch agent {
         case "claude":
             guard let url = StuckTurnLocator.claudeTranscript(sessionID: sessionID, home: home) else { return .unknown }
             return claude(lines: tail(of: url))
         case "codex":
-            guard let url = StuckTurnLocator.codexRollout(sessionID: sessionID, home: home) else { return .unknown }
+            // The lane's own account home (a named account keeps its rollouts there); an unavailable named root
+            // reads unknown and never falls back to another account's files.
+            guard case .root(let sessions) = CodexSessionsRoot.resolve(account: account, support: support, home: home,
+                                                                       environment: environment),
+                  let url = StuckTurnLocator.codexRollout(sessionID: sessionID, sessionsRoot: sessions) else { return .unknown }
             return codex(lines: tail(of: url))
         default: return .unknown
         }
@@ -134,7 +140,8 @@ enum StuckTurnLocator {
                 let head = (try? handle.read(upToCount: 4096)) ?? Data()
                 try? handle.close()
                 let first = String(decoding: head, as: UTF8.self).split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
-                if first.contains("\"sessionId\":\"\(sessionID)\"") { return file }
+                // Tolerate JSON spacing: the CLI's own writer and other writers differ in whitespace.
+                if first.replacingOccurrences(of: " ", with: "").contains("\"sessionId\":\"\(sessionID)\"") { return file }
             }
         }
         return nil
@@ -142,8 +149,12 @@ enum StuckTurnLocator {
 
     /// Codex keeps `<home>/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<session>.jsonl`.
     static func codexRollout(sessionID: String, home: URL) -> URL? {
+        codexRollout(sessionID: sessionID, sessionsRoot: home.appendingPathComponent(".codex/sessions", isDirectory: true))
+    }
+
+    /// The same search under an explicit `<CODEX_HOME>/sessions` (a named account keeps its own).
+    static func codexRollout(sessionID: String, sessionsRoot root: URL) -> URL? {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { return nil }
-        let root = home.appendingPathComponent(".codex/sessions", isDirectory: true)
         func children(_ url: URL) -> [URL] {
             ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
                 .sorted { $0.lastPathComponent > $1.lastPathComponent } // newest dates first

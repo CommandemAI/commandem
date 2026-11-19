@@ -83,7 +83,7 @@ requests; Cloud Agents require a paid tier starting at $20/month and consume
 usage at model API prices. Cursor's own guidance estimates $60-$100/month total
 usage for daily Agent users and $200+/month for multi-agent or automation power
 users. The sourced comparison and its limits are recorded in
-`docs/cursor-competitive-note-2026-09-19.md`.
+`cursor-competitive-note-2026-09-19` (internal, not in this repo).
 
 Commandem's defensible contrast is free, independent coordination over hardware
 and model access the user controls. Do not claim hosted parity: Cursor manages

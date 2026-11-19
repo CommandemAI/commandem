@@ -263,7 +263,7 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 
 	// (3b) `Ticket: <anything>#<n>` trailer naming a PROMOTED phase's issue
 	// number (manifest: phase 2 carries issue = 7) -> passes. This is the
-	// mids-capstone case: a prepare-commit-msg auto-stamp emits Ticket:
+	// demo-capstone case: a prepare-commit-msg auto-stamp emits Ticket:
 	// trailers, and the gate must accept the issue-number form.
 	writeF(t, filepath.Join(work, "sprocket.go"), "package main\n")
 	mustHookGit(t, home, work, "add", "-A")
