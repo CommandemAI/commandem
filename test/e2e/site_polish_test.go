@@ -101,7 +101,7 @@ window.addEventListener('load', () => setTimeout(() => {
   const style = node => getComputedStyle(node);
   const nav = Array.from(document.querySelectorAll('.home-nav .links a'));
   const labels = nav.map(a => a.textContent.trim()).join('|');
-  if (labels !== 'Docs|Releases|Research|GitHub') fail('navigation links ' + labels);
+  if (labels !== 'Docs|Releases|Research|Marketplace|GitHub') fail('navigation links ' + labels);
   const action = document.querySelectorAll('.home-nav > .wrap > a.btn.small');
   if (action.length !== 1 || !['Join the Discord', 'Download'].includes(action[0].textContent.trim())) fail('navigation action');
   if (nav.some(a => style(a).textDecorationLine !== 'none') || style(action[0]).textDecorationLine !== 'none') fail('navigation');
