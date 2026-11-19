@@ -8,9 +8,7 @@ import (
 )
 
 // socketPeerPID returns the pid of the process on the other end of a Unix
-// socket (Darwin LOCAL_PEERPID), or 0 when unavailable. Best-effort and
-// DIAGNOSTIC only -- a same-uid peer is not authenticated by its pid; the
-// decision nonce is the actual auth (CapBroker phase 0 recorded this).
+// socket (Darwin LOCAL_PEERPID), or 0 when it cannot be determined.
 func socketPeerPID(conn net.Conn) int {
 	uc, ok := conn.(*net.UnixConn)
 	if !ok {
