@@ -25202,6 +25202,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Follow-up (2026-10-29, workbench claude-codexhistory, commit e26334f39): the Swift display half of this Mission's paged/bounded Codex history was shipping its raw source records -- an owner report with an exact excerpt showed a resumed session's rebuilt transcript as a wall of noise (an empty \"Thinking (partial history) / This source record contains no display text.\" line once per reasoning step, since Codex stores most reasoning as encrypted_content only; a full raw exec-heredoc tool-call dump; a send_message/followup_task call whose \"message\" field is a Fernet-encrypted token; raw JSON tool outputs) burying the two real assistant replies. Demo-blocking; owner approved fixing now.\n\nFixed display-side only (ChatHistoryRows gained Fernet detection + one-line tool_call/tool_output summaries + a centralized expand/fold decision; ChatTranscriptDoc.emptyThinkingRunHeads folds consecutive empty-thinking records to one quiet line, mirroring the existing toolRunHeads tool-run fold). No Go/wire change -- the existing kind/tool/text fields already carried everything needed, a deliberate scope decision given the wire's additive-only contract. Evidence: 19 new/updated ChatHistoryRowsTests + 7 new TranscriptToolRunTests (including an end-to-end reproduction of the owner's exact excerpt shape), RED before the fix and GREEN after; Snapshot.swift case 70 renders a realistic mixed history through the real TranscriptDocView/TranscriptDoc.build settled-document path and was eyeballed. Sitting on branch agent/claude-codexhistory, not yet landed."
     at = "2026-10-29T17:49:12Z"
 
+  [[mission.comment]]
+    text = "Owner reported incorrect times on reload. Both Go history readers now carry the rollout record timestamp through the replay and paged display paths. A record with no timestamp leaves the Go event timestamp empty. The Swift handling of missing times is a separate change."
+    at = "2026-11-18T19:40:29Z"
+
 [[mission]]
   id = "m-d12b91bb"
   title = "Sidebar hover card + tab tooltip/context-menu fixes"

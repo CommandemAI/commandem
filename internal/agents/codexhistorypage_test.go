@@ -14,7 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 )
 
-func codexHistoryPageStartup(t *testing.T) []map[string]any {
+func codexHistoryPageStartup(t *testing.T, paged bool) []map[string]any {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("CODEX_HOME", root)
@@ -24,13 +24,13 @@ func codexHistoryPageStartup(t *testing.T) []map[string]any {
 		t.Fatal(err)
 	}
 	meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": "page-thread", "cwd": root}})
-	prompt, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": "user_message", "message": reseed.Compose("- synthetic seed", "", "") + "visible prompt"}})
+	prompt, _ := json.Marshal(map[string]any{"type": "event_msg", "timestamp": "2026-11-10T09:15:00.250Z", "payload": map[string]string{"type": "user_message", "message": reseed.Compose("- synthetic seed", "", "") + "visible prompt"}})
 	data := string(meta) + "\n" + string(prompt) + "\n" + `{"type":"event_msg","payload":{"type":"agent_message","message":"visible answer"}}` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "rollout-fixture-page-thread.jsonl"), []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	if err := ChatViaAgent(context.Background(), codexAgent{}, ChatOpts{Project: "fixture", WorkingDir: root, ResumeID: "page-thread", PagedHistoryDisplay: true}, strings.NewReader(""), &out); err != nil {
+	if err := ChatViaAgent(context.Background(), codexAgent{}, ChatOpts{Project: "fixture", WorkingDir: root, ResumeID: "page-thread", PagedHistoryDisplay: paged}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	var events []map[string]any
@@ -45,7 +45,7 @@ func codexHistoryPageStartup(t *testing.T) []map[string]any {
 }
 
 func TestCodexPagedReplayHealthyStartup(t *testing.T) {
-	events := codexHistoryPageStartup(t)
+	events := codexHistoryPageStartup(t, true)
 	if events[0]["event"] != "hello" || events[0]["resumed"] != "page-thread" || events[len(events)-1]["event"] != "ready" {
 		t.Fatalf("startup order: %+v", events)
 	}
@@ -60,8 +60,32 @@ func TestCodexPagedReplayHealthyStartup(t *testing.T) {
 	}
 }
 
+func TestCodexHistoryReplayKeepsRecordTimestamps(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		paged bool
+	}{{"paged", true}, {"legacy", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var timestamps []string
+			for _, event := range codexHistoryPageStartup(t, tc.paged) {
+				if event["event"] == "message" {
+					ts, ok := event["ts"].(string)
+					if !ok {
+						t.Fatal("historical message has no ts field")
+					}
+					timestamps = append(timestamps, ts)
+				}
+			}
+			want := []string{"2026-11-10T09:15:00.250Z", ""}
+			if !reflect.DeepEqual(timestamps, want) {
+				t.Fatalf("replay timestamps = %q, want %q", timestamps, want)
+			}
+		})
+	}
+}
+
 func TestCodexPagedReplayMetadataAndStableIdentities(t *testing.T) {
-	events := codexHistoryPageStartup(t)
+	events := codexHistoryPageStartup(t, true)
 	metadata := false
 	for _, e := range events {
 		if e["event"] == "history_page" {

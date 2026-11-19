@@ -40,7 +40,9 @@ func CodexHistoryPageForDisplay(page codex.HistoryPage, account, session string)
 	}
 	for _, row := range page.Rows {
 		out.BodyPreviewLimited = out.BodyPreviewLimited || row.BodyTruncated
-		event := ChatEvent{Event: "message", Role: row.Role, Text: row.Text, Historical: true,
+		// Ts is the record's own event time; empty stays empty so the client
+		// shows no time instead of the load time.
+		event := ChatEvent{Event: "message", Ts: row.Timestamp, Role: row.Role, Text: row.Text, Historical: true,
 			SourceID: row.SourceID, RecordRevision: row.RecordRevision,
 			MessageBodyTruncated: row.BodyTruncated, HistoryPartial: row.Partial}
 		switch row.Kind {
