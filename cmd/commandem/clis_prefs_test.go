@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func privateCLIPreferenceFixture(t *testing.T) {

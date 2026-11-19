@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/operation"
 )
 
 func TestOpMissionGateStartRefusesDriftBeforeProvider(t *testing.T) {

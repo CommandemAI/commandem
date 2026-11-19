@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 // Contract checks deliberately allow healthy private I/O to finish under race

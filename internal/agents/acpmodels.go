@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpagent"
 )
 
 // ACPModelCatalog contains the provider's advertised models. An empty but

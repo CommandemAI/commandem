@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/recipehub"
 )
 
 // The re-measure cadence (phase 296c): an aged verdict flags itself stale --

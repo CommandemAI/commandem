@@ -8,8 +8,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
-	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/codexbin"
 )
 
 // Quota windows come from Codex, never from a token-to-quota estimate.

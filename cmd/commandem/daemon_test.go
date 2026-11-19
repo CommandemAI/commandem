@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // TestRunNotifyWatcher_RespectsContextCancellation verifies that

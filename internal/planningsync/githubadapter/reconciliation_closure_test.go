@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/roadmapsource"
 )
 
 func closureWireDisposition(t *testing.T, entry MissionReconciliation) string {

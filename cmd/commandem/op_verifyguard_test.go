@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 // The public scheduler must preserve the integrator's distinct shell/scanner

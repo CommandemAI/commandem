@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // run_caps.json is a sidecar for the per-run cost cap (max_budget_usd,

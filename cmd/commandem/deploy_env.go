@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // resolveEnvironment resolves --env against cfg's declared [[environment]]

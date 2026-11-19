@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // These controls exercise the real Cobra handler and temporary registry; no

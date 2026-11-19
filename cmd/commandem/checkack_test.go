@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // setupHome points HOME at a fresh temp dir and pre-creates the commandem

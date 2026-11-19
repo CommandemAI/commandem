@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // maxEvents bounds memory on a multi-thousand-turn transcript. Counts in the

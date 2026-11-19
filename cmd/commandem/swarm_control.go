@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/steer"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/steer"
+	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 

@@ -6,8 +6,8 @@ import (
 	"os"
 	"sort"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/gemini"
 )
 
 func cmdGeminiSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home, account string, allAccounts bool) int {

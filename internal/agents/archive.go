@@ -45,11 +45,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/log"
-	"github.com/Scarcrux/commandem/internal/runhistory"
-	"github.com/Scarcrux/commandem/internal/runreview"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/runhistory"
+	"github.com/CommandemAI/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func archivedRunsPath() string { return support.Path("runs_archive.jsonl") }

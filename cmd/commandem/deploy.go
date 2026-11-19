@@ -12,12 +12,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/health"
-	"github.com/Scarcrux/commandem/internal/monitor"
-	"github.com/Scarcrux/commandem/internal/registry"
-	gitsrc "github.com/Scarcrux/commandem/internal/sources/git"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/registry"
+	gitsrc "github.com/CommandemAI/commandem/internal/sources/git"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // gateItem is one pre-deploy readiness check. blocking=true means a "fail" stops

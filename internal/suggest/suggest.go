@@ -30,11 +30,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/continuation"
-	"github.com/Scarcrux/commandem/internal/polarisignore"
-	"github.com/Scarcrux/commandem/internal/reseed"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/polarisignore"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 // Prompt is one user-authored message harvested from a session transcript.

@@ -20,7 +20,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // mcpBundle is one named starter group: an ordered list of catalog preset

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 type codexPriorConsentObservation struct {

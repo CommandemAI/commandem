@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // applyFloorLift is the core of `policy disable-floor` / `restore-floor`:

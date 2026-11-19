@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/instructions"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/instructions"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestInstructionChangesAppearInLogWithoutBadge(t *testing.T) {

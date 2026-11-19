@@ -61,7 +61,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/agentdef"
 )
 
 // Capability vocabulary: translates a portable commandem.agent capability

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/grokbin"
 )
 
 func TestGrokPreparationAccountToEnvAtRootDelivery(t *testing.T) {

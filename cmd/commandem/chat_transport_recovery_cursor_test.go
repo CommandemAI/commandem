@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 )
 
 // This is a compatibility sample, not an app checkpoint implementation. It

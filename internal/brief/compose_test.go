@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 // --- GatherFacts (C5 predicates: deterministic file checks only) -----------

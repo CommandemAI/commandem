@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // Observed from the real pinned d43122c4 scanner and unchanged v1 WorkspaceScan

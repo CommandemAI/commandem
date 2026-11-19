@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/credentialroute"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 const credentialLifecycleValue = "SYNTHETIC_CREDENTIAL_LIFECYCLE_VALUE_7f2a"

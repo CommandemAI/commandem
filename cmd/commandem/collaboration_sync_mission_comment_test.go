@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync/githubadapter"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // missionCommentCLIFixture builds a durable GitHub Planning binding already

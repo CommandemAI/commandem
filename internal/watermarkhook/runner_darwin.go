@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"golang.org/x/sys/unix"
 )
 

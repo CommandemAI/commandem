@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/chatarchiveoperation"
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/chatarchiveoperation"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // --- GET /api/session/archive: a bounded page of a session's ARCHIVED

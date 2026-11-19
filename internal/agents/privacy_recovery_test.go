@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacygate"
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 func recoveryPublisherControl(t *testing.T) (*int, *string) {

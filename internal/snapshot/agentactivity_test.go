@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // TestMergeAgentActivity_CodexSessionMatchesProject is the regression case

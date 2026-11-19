@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"sync"
 
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
 var (

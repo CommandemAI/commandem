@@ -10,9 +10,9 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestOpRouteResolveRoleAppliesTheaterLayer(t *testing.T) {

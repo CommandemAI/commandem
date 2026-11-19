@@ -37,10 +37,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/cache"
-	"github.com/Scarcrux/commandem/internal/lowpri"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/lowpri"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // scanSchemaVersion is the `commandem scan --json` wire schema. Bump only on

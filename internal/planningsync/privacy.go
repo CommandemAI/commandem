@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 const OutboundReviewSchemaVersion = 1

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	gc "github.com/Scarcrux/commandem/internal/gatecontract"
+	gc "github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 func TestGateCriticalJSONActualPreflight(t *testing.T) {

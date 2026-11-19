@@ -18,8 +18,8 @@ package main
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // normalizeWorkbenchSender resolves an AMBIENT (cwd-inferred) sender project

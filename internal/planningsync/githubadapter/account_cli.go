@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 // NewAccountGHCLI uses one verified stored github.com login for all discovery

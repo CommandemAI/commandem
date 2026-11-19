@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/monitor"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/support"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestProjectHasMonitoring(t *testing.T) {

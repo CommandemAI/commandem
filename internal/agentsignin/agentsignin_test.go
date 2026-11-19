@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/agentcli"
 )
 
 func validLevel(l Level) bool {

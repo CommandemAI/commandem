@@ -15,10 +15,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/execsurface"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/managedagents"
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/execsurface"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/managedagents"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 // managedAgentsBaseURLEnv overrides the Managed Agents API base URL. This is

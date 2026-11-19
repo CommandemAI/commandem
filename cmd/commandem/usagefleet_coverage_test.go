@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/chatlanes"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/support"
 	"os"
 	"path/filepath"
 	"testing"

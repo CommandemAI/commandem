@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/approvalexplain"
+	"github.com/CommandemAI/commandem/internal/approvalexplain"
 )
 
 func TestApprovalsExplainSelectorBoundaries(t *testing.T) {

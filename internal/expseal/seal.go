@@ -17,7 +17,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // ErrRefused marks a seal that was refused; the Report names every cause.

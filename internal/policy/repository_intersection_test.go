@@ -1,7 +1,7 @@
 package policy_test
 
 import (
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 	"testing"
 )
 

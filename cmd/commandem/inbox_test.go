@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentreminders"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // TestInboxRiskOrdersWithinTierOnly is the load-bearing contract: risk must

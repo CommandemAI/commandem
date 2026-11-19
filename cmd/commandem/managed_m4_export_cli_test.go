@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 func TestManagedM4ExportCLIWarnsWithoutChangingSource(t *testing.T) {

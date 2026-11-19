@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 // opNodeExecute runs the root command with args, capturing output through

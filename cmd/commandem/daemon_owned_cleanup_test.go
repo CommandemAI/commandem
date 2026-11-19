@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentreminders"
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 	"golang.org/x/sync/errgroup"
 )
 

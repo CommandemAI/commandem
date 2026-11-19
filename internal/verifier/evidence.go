@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // EvidenceFS is the file system DirEvidence writes through. It is a seam so

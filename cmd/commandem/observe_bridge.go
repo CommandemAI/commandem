@@ -3,9 +3,9 @@ package main
 import (
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 const observeBridgeSchema = 1

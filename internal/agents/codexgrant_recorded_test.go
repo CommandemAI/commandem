@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // S3 (second audit): the writable-roots grant was re-derived from

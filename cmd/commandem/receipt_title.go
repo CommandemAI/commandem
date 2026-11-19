@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 // init wires the receipt Mission-title lookup. It reads the roadmap the same

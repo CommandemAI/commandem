@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/screenshot"
+	"github.com/CommandemAI/commandem/internal/screenshot"
 )
 
 // recordingRunner stands in for defaults/mdfind/mdutil and records every call,

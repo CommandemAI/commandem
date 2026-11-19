@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/projectdashboard"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/projectdashboard"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

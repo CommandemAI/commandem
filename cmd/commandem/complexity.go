@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // cmdComplexity scores a task's difficulty with the free, deterministic

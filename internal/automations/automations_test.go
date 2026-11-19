@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/triggers"
+	"github.com/CommandemAI/commandem/internal/triggers"
 )
 
 func TestBuildIndexPreservesAuthorityAndQuota(t *testing.T) {

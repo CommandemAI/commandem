@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/chatlanes"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

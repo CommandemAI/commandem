@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestTaskPreviewSkipsEnvironmentPreambleGenerally(t *testing.T) {

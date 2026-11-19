@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/swarm"
-	"github.com/Scarcrux/commandem/internal/swarmtemplate"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/swarmtemplate"
 )
 
 type templateExecutionWitness struct {

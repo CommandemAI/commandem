@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 const apiProviderHistoryCap = 40

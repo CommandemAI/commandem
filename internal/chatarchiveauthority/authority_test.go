@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/chatarchive"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/chatarchive"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 type fixture struct {

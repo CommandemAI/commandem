@@ -22,7 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/designtokens"
+	"github.com/CommandemAI/commandem/internal/designtokens"
 )
 
 func main() {

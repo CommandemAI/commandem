@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/terminals"
+	"github.com/CommandemAI/commandem/internal/terminals"
 	"github.com/spf13/cobra"
 )
 

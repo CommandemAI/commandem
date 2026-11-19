@@ -1,6 +1,6 @@
 package compile
 
-import "github.com/Scarcrux/commandem/internal/agentdef"
+import "github.com/CommandemAI/commandem/internal/agentdef"
 
 // compileLocal is the "local" engine's compile target. Per the design doc's
 // own table (section 2.1), local has no target FILE -- "Compiled at

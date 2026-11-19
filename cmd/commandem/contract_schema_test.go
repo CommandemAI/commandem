@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // validateAgainstContractSchema implements the SAME restricted JSON

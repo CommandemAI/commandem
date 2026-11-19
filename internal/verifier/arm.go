@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // attempt is the state shared by the two arms of one Verify call.

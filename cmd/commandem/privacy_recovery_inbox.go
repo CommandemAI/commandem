@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 // This seam is a finite worker call, never a store read in the Inbox process.

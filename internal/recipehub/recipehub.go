@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // Status is a submission's moderation state.

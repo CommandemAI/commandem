@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestPlanningLossIntegrityProjectControlsRemainAccepted(t *testing.T) {

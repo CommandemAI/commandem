@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/buildtimeout"
+	"github.com/CommandemAI/commandem/internal/buildtimeout"
 )
 
 func TestSwiftGeneratorSelectionCLI(t *testing.T) {

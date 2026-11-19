@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 )
 
 type kiroV3R1Option struct {

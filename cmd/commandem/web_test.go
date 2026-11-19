@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/fleet"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/planningsync"
-	"github.com/Scarcrux/commandem/internal/theme"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/theme"
 )
 
 func TestMobileInteractionImportRequiresPairedDeviceAndKeepsContentFreeOrder(t *testing.T) {

@@ -55,7 +55,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // MetadataDailyBudgetCentsKey is the deployment metadata key commandem uses

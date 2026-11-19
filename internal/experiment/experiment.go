@@ -13,7 +13,7 @@ import (
 	"sort"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
 )
 
 type Declaration struct {

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // A stalled row must say why it reads as stalled, from the detector's own

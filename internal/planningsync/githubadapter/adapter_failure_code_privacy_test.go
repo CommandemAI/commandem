@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
 )
 
 // These are synthetic fixture markers, never actual provider content. In the

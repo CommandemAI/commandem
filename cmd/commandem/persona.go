@@ -22,10 +22,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/persona"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/persona"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func cmdPersona(cmd *cobra.Command, args []string) int {

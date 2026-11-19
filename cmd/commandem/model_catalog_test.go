@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 func TestLocalModelEvidenceRequiresGradeAndSafeConformanceForTools(t *testing.T) {

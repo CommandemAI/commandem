@@ -8,8 +8,8 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // Antigravity's headless stream has no interactive permission protocol.

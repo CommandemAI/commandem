@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/snapshot"
-	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
 // CLAUDE.md: no surface may leak an out-of-workspace project. The inbox (and

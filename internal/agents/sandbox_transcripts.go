@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // Claude persists print-mode sessions under projects/<encoded cwd>. Without

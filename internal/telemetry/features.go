@@ -16,7 +16,7 @@ package telemetry
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/sessiontrace"
+	"github.com/CommandemAI/commandem/internal/sessiontrace"
 )
 
 // TurnFeatures is one mid-run snapshot: everything observable up to and

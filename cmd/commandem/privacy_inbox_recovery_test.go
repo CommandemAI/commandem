@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacygate"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacygate"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 // These controls reuse the real private fixture and production boundaries.

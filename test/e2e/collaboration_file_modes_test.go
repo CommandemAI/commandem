@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func TestCollaborationFileModesCLIAbsentStateIsReadOnlyAndStable(t *testing.T) {

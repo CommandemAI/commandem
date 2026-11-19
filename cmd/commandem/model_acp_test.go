@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func captureModelAgent(t *testing.T, agent string, jsonOut bool) (int, string, string) {

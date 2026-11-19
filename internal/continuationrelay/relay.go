@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 const SchemaVersion = 1

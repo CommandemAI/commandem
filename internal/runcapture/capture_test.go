@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func need(t *testing.T) {

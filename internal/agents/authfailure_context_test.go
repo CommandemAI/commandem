@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func TestAuthFailureNoticeAttributionAndOneSink(t *testing.T) {

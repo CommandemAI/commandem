@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentinstall"
-	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/agentinstall"
+	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
 // Owner decision 2026-11-16: the Google command-line agent is shown as

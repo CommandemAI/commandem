@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 // Exercise actual Cobra staging and its persisted IPC identity, rather than

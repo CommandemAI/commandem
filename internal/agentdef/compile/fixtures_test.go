@@ -1,6 +1,6 @@
 package compile
 
-import "github.com/Scarcrux/commandem/internal/agentdef"
+import "github.com/CommandemAI/commandem/internal/agentdef"
 
 // blankFixture is the minimal valid definition: no tools beyond the core
 // set, ask permissions, no multiagent/mcp/skills. Mirrors template 0

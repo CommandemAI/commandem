@@ -3,7 +3,7 @@ package main
 import (
 	"errors"
 
-	"github.com/Scarcrux/commandem/internal/matrixtraining/participation"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/participation"
 )
 
 // Resolve copied metadata only. A snapshot is complete for this explicit

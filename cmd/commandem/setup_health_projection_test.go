@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/setupstate"
 	"os"
 	"path/filepath"
 	"reflect"

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/policy"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // TestCustomACPFixture is a generic, hypothetical ACP CLI -- proof the engine

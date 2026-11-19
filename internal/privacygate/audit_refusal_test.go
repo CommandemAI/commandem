@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 // The interface keeps these controls compilable before the fix exists. The

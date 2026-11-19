@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/runhistory"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/runhistory"
 )
 
 // UseEvidence is content-free, normalized terminal evidence. An empty account

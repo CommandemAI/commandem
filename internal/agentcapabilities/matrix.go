@@ -1,6 +1,6 @@
 package agentcapabilities
 
-import "github.com/Scarcrux/commandem/internal/providerparity"
+import "github.com/CommandemAI/commandem/internal/providerparity"
 
 // Frozen vendor-version capability matrix (Mission 753, task t-79422491).
 //

@@ -12,9 +12,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Scarcrux/commandem/internal/announce"
-	"github.com/Scarcrux/commandem/internal/chatlanes"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // tryAnnounceLanes keeps inspection ahead of ordinary startup, which can

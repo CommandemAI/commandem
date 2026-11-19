@@ -15,7 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
 )
 
 type verifierGuardWire struct {

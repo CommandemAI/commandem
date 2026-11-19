@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestAgentWorkbenchConfigIsDerivedBriefTarget(t *testing.T) {

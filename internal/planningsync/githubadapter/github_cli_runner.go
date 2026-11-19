@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/CommandemAI/commandem/internal/planningsync"
 )
 
 const maxIssueBodyBytes = 1 << 20

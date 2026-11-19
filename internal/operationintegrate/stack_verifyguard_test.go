@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/verifyguard"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/verifyguard"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 func editGuardCandidate(t *testing.T, repo, branch string, edit func(string)) {

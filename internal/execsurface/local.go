@@ -3,7 +3,7 @@ package execsurface
 import (
 	"context"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // LocalSurface is the ExecutionSurface for THIS host's agent runs -- the ones

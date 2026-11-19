@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/operation"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/operation"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 var opRouteAdjustFlags = []string{"lane", "agent", "model", "account", "if-route-revision"}

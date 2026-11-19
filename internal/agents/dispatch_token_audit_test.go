@@ -4,8 +4,8 @@ package agents
 
 import (
 	"context"
-	"github.com/Scarcrux/commandem/internal/acpagent"
-	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/grokbin"
 	"os"
 	"os/exec"
 	"path/filepath"

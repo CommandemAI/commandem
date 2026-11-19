@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // opLaneTip returns the commit Commandem itself recorded when it captured the

@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	"github.com/Scarcrux/commandem/internal/continuationrelay"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/continuationrelay"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {

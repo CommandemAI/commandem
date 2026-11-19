@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
 )
 
 func historyDisplayCompatRollout(t *testing.T, home, workingDir string) (string, []string) {

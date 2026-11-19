@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/setupstate"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // setupInventoryError retains setup's existing CLI refusal-vs-read-failure

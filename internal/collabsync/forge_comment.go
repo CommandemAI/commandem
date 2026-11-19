@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 // ForgeGitHubProvider is the provider identity of the optional GitHub forge

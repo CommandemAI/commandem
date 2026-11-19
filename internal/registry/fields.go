@@ -20,10 +20,10 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/tomledit"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/tomledit"
 )
 
 // ManifestFields is the JSON-friendly view of the editable convention fields.

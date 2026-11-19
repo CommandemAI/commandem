@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/privacygate"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacygate"
 )
 
 // Re-audit F3: in a confidential or restricted project the two message

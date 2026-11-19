@@ -26,9 +26,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Per-file and per-response bounds. CLAUDE.md's hard lesson (the

@@ -4,7 +4,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 func appRunning(path string) bool {

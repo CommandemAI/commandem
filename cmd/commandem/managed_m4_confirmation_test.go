@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/fleet"
 )
 
 type managedConfirmationRoundTrip func(*http.Request) (*http.Response, error)

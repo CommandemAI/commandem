@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/secrets"
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 const SavedLocalMarkdownCommentDeliverySchemaVersion = 1

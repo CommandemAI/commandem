@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 )
 
 const ownerEmailText = "please email jane.doe@gmail.com about the invoice"

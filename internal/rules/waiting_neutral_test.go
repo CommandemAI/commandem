@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 func TestWaitingInputTagProviderNeutral(t *testing.T) {

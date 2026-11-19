@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // startDetachedRun launches `command` via /bin/sh -c in the project's

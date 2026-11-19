@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/localchat"
-	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/provider"
 )
 
 type providerTurnInput struct {

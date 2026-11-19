@@ -32,7 +32,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // CrossWorktreeWrite is returned by DetectCrossWorktreeWrite when a write

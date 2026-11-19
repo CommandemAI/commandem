@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/roadmap"
-	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/roadmapsyncstate"
 )
 
 const pruneGHFixtureEnv = "COMMANDEM_617_SNAPSHOT_GH_FIXTURE"

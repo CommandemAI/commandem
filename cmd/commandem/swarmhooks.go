@@ -5,9 +5,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/autopilot"
-	"github.com/Scarcrux/commandem/internal/steer"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/steer"
 )
 
 // operatorNoteBlock formats one human steer note for the next turn's prompt.

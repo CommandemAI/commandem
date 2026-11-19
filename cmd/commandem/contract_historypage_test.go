@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 // History rows keep the event display subset but must never inherit recursive

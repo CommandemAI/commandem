@@ -3,7 +3,7 @@ package agents
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // Only production's existing one-wrapper/segment expansion is used. None of

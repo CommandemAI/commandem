@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/chattransport"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/spf13/cobra"
 )
 

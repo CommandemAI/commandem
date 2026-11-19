@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 func recoveryWireFixture(t *testing.T, retention privacyrecovery.Retention) privacyrecovery.Episode {

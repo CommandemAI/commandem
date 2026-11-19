@@ -5,9 +5,9 @@ package main
 import (
 	"bufio"
 	"context"
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/geminibin"
 	"os"
 	"os/exec"
 	"path/filepath"

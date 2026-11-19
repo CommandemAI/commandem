@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestParseSilentFailureFindingsTolerance(t *testing.T) {

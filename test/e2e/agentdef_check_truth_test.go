@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	agentcompile "github.com/Scarcrux/commandem/internal/agentdef/compile"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	agentcompile "github.com/CommandemAI/commandem/internal/agentdef/compile"
 )
 
 const checkTruthLiteral778 = `schema = "commandem.agent"

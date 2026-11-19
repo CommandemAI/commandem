@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/chathistorywire"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 type claudeEndpointFixture struct {

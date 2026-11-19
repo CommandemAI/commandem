@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // Report is a pure, point-in-time view. Outcome snapshots keep old reports

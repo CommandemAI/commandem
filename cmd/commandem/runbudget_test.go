@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // requireRunnerPlanSandbox skips a runner-path test where the plan turn's OS

@@ -6,9 +6,9 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
-	"github.com/Scarcrux/commandem/internal/outbox"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Notification routing (owner decision 2026-11-04, internal/outbox).

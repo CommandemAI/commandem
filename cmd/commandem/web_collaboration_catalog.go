@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 )
 
 // Auth/rate handling stays in ServeHTTP. This adapter exposes the existing

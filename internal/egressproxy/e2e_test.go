@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/egressproxy"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/egressproxy"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func TestEgressIsolationEndToEnd(t *testing.T) {

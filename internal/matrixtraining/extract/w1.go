@@ -1,8 +1,8 @@
 package extract
 
 import (
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
 func extractW1(result *Result, evidence ManifestEvidence, inventory []core.Session) {

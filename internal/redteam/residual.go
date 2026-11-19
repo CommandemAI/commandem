@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // The escape-rate benchmark measures ONE layer: the deny-by-name matcher that

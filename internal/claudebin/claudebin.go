@@ -18,15 +18,15 @@
 package claudebin
 
 import (
-	"github.com/Scarcrux/commandem/internal/childenv"
-	"github.com/Scarcrux/commandem/internal/simulation"
+	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/simulation"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/stashguard"
+	"github.com/CommandemAI/commandem/internal/stashguard"
 )
 
 // nestedSessionVars are the env markers Claude Code sets to detect a

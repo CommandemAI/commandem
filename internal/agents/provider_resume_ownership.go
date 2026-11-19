@@ -3,8 +3,8 @@ package agents
 import (
 	"fmt"
 
-	"github.com/Scarcrux/commandem/internal/sources/codex"
-	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/gemini"
 )
 
 // Refuse only positive attribution to a foreign directory in the selected

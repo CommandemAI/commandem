@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/outbox"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/screenshot"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/screenshot"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // screenshotRun and screenshotModeFn are the seams tests replace so nothing

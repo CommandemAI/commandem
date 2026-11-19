@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"testing"
 )
 

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	basestore "github.com/Scarcrux/commandem/internal/store"
+	basestore "github.com/CommandemAI/commandem/internal/store"
 )
 
 // CreateCapabilityBinding creates only a binding and its empty checkpoint.

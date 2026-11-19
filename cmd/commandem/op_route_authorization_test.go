@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/operation"
-	"github.com/Scarcrux/commandem/internal/provider"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
-	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/provider"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
+	codexsrc "github.com/CommandemAI/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 type opRouteAuthFixture struct {

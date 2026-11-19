@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // Acknowledgement memory. In-process only, never persisted, so Incognito and

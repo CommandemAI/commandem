@@ -11,15 +11,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/checks"
-	"github.com/Scarcrux/commandem/internal/polarisignore"
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/quick"
-	"github.com/Scarcrux/commandem/internal/recipe"
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/suggest"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/polarisignore"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/quick"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/suggest"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // quickGatherInventory is the transcript reader behind the Frequent section.

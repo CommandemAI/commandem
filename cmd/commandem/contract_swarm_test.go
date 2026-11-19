@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contract"
-	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
 // TestSwarmsContractRoundTrip proves contract.SwarmListResponse and

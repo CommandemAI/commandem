@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/filelock"
 )
 
 // Dismissed retains a reviewed legacy plan without leaving it approvable.

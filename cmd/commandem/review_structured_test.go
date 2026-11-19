@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/blastradius"
+	"github.com/CommandemAI/commandem/internal/blastradius"
 )
 
 // The structured-review parser must tolerate the ways models actually wrap

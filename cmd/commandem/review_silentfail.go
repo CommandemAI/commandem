@@ -20,8 +20,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/llm"
-	"github.com/Scarcrux/commandem/internal/silentfail"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/silentfail"
 	"github.com/spf13/cobra"
 )
 

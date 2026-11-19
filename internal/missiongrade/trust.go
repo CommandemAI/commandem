@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/verifier"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 // This file is the ONE rule that decides the trust word shown for a Mission's

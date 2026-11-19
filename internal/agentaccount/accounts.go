@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 const DefaultName = "default"

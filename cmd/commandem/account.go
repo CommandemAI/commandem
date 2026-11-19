@@ -10,13 +10,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/actions"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
-	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/codexbin"
-	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // cmdAccount preserves the original commandem account Claude-auth shorthand,

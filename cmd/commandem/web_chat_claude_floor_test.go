@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // Fable is an account-level entitlement. The static floor (no readable

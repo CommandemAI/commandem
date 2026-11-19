@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/autopilot"
 )
 
 // This is scheduling information, not a verifier success instruction or a

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/a2a"
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/a2a"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // The timeline formatters (phase 382) join a run's lifecycle with its receipt.

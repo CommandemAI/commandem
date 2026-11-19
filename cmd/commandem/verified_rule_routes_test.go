@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/chatchecks"
 )
 
 func TestChatCheckCommandUnapprovedDiscriminatingPassExitsSuccessfully(t *testing.T) {

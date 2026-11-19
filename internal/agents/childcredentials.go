@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/credentialroute"
+	"github.com/CommandemAI/commandem/internal/credentialroute"
 )
 
 type childCredentialKey struct{}

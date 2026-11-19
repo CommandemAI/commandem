@@ -1,7 +1,7 @@
 package handoff
 
 import (
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"os"
 	"path/filepath"
 	"strings"

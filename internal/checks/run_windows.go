@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {

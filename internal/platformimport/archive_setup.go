@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 // ArchiveSetupReceipt describes directory admission only. Ready does not certify

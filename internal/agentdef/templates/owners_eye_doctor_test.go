@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentdef"
-	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/gatecontract"
 )
 
 func TestOwnerEyeDoctorNarrowDefinition(t *testing.T) {

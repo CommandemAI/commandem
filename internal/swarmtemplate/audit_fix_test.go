@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/recipe"
 )
 
 func TestTemplateListSurvivesFutureVersion(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agentcapabilities"
-	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/CommandemAI/commandem/internal/agentcapabilities"
+	"github.com/CommandemAI/commandem/internal/providerparity"
 )
 
 func capabilityWireDeclaration(p fixturePin) agentcapabilities.Declaration {

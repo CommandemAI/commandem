@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/runreview"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func failureGroupRows(t *testing.T) []map[string]any {

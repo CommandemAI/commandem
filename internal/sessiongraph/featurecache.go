@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 type FeatureCache struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/lowpri"
+	"github.com/CommandemAI/commandem/internal/lowpri"
 )
 
 // The batch-verb self-demotion (internal/lowpri; the 2026-08-14 saturation

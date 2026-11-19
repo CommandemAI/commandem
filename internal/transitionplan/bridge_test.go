@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/contextmanifest"
 )
 
 func bridgeFixture(t *testing.T) (Plan, BridgePreview, []BridgeSource, CurrentBridgeEvidence) {

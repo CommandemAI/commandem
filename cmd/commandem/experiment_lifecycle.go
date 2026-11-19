@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/Scarcrux/commandem/internal/experiment"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/experiment"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Keep the native flat Index intact. Lifecycle metadata is additive and never

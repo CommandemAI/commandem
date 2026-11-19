@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"os"
 	"os/exec"
 	"path/filepath"

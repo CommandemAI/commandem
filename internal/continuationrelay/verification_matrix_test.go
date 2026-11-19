@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/limitpolicy"
-	"github.com/Scarcrux/commandem/internal/transitionplan"
+	"github.com/CommandemAI/commandem/internal/limitpolicy"
+	"github.com/CommandemAI/commandem/internal/transitionplan"
 )
 
 // TestMission603DeterministicVerificationMatrix is the provider-independent

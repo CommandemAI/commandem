@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // archivedFailureCoverage is doctor's non-failing view of the maintained

@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/CommandemAI/commandem/internal/privacy"
 )
 
 func archiveSetupDirectory(t *testing.T, name string, mode os.FileMode) {

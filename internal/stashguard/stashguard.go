@@ -97,8 +97,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/store"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // OverrideEnv is the owner's explicit, one-shot escape hatch: when set to

@@ -8,8 +8,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/clitracking"
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/spf13/cobra"
 )
 

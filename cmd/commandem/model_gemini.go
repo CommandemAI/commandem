@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/egressproxy"
-	"github.com/Scarcrux/commandem/internal/geminibin"
-	"github.com/Scarcrux/commandem/internal/geminimodels"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/egressproxy"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/geminimodels"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // geminiModelsCommand builds the confined `gemini --acp` process used for

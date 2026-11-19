@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/theme"
+	"github.com/CommandemAI/commandem/internal/theme"
 )
 
 func TestImportThemePathsDedupesAndNamesNamelessFiles(t *testing.T) {

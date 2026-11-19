@@ -20,7 +20,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/contract"
 )
 
 // SchemaVersion is the format version emitted in the hello event.

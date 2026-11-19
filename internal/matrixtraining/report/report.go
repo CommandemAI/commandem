@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	core "github.com/Scarcrux/commandem/internal/matrixtraining"
+	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
 type Verdict string

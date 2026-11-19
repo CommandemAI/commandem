@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func TestDebriefNamesTheRealPostureAndFlagsUnverifiedEnforcement(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/recipe"
 )
 
 // The recipe case reaches A5's new custom-param path; the worker and underscore

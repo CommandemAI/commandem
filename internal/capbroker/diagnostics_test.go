@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 func diagnosticBroker(t *testing.T) *Broker {

@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/cliupdate"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/spf13/cobra"
 )
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/ctxeval"
+	"github.com/CommandemAI/commandem/internal/ctxeval"
 )
 
 func evidenceForTest(t *testing.T, home string) *measureEvidence {

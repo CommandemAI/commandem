@@ -3,7 +3,7 @@ package wasteanalysis
 import (
 	"fmt"
 
-	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
 // KindLowCacheHitRate is detector #2 (Mission 673.6): a session whose prompt-

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/debrief"
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/debrief"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Seed runs 1793828387 and 1793828461 (2026-11-04): both Debriefs claimed

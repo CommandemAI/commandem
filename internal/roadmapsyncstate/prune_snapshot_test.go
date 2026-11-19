@@ -3,7 +3,7 @@ package roadmapsyncstate
 import (
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
 // Behavioral controls retain prefix-only RED and snapshot-aware GREEN receipts.

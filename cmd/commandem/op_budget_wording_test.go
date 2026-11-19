@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/CommandemAI/commandem/internal/operation"
 )
 
 // The operation-wide budget is a planning figure: nothing sums lane spend into

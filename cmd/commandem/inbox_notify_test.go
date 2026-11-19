@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/runreview"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/runreview"
 )
 
 // TestInboxKilledRunsAreNeverNotifyWorthy pins the Phase 1 finding: a

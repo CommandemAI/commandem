@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Issue-body managed-block markers. HTML comments so GitHub renders none of

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // TestPrefsSlackWebhookURL_StoresReferenceNotSecret: `prefs slack_webhook_url

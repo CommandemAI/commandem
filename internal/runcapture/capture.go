@@ -32,8 +32,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sandbox"
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 var (

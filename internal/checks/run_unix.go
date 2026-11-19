@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // Run executes the project's check_command via `/bin/sh -c` (so users

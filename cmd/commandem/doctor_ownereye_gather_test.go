@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/ownereye"
+	"github.com/CommandemAI/commandem/internal/ownereye"
 )
 
 func TestOwnerEyeRenderSentinelsGatherWarning(t *testing.T) {

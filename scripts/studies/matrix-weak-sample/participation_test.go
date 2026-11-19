@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/matrixtraining/report"
+	"github.com/CommandemAI/commandem/internal/matrixtraining/report"
 )
 
 // These controls deliberately use only the existing frozenInput/run interfaces.

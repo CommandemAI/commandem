@@ -16,15 +16,15 @@ package agents
 import (
 	"context"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/commandem/internal/egressproxy"
-	"github.com/Scarcrux/commandem/internal/geminibin"
-	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/egressproxy"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // GeminiApprovalEnabled requires a watching client. Plan and explicit full

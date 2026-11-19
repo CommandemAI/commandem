@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/contract"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/contract"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // canonicalTempDir resolves t.TempDir() through any symlink in its path

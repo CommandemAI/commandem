@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // fatalFS fails the test on any file operation, so a missing guard cannot
