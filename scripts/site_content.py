@@ -17,7 +17,16 @@ CONTENT_PAGES = (
     "reference-settings", "reference-preferences", "reference-cli",
 )
 RESEARCH_ASSETS = ("papers/commandem-completion-integrity-2026-10-18.pdf",)
-ORIGIN = "https://commandem.app"
+ORIGIN = "https://commandem.ai"
+# TODO-OWNER: the public GitHub org and repo name are not final. This is the one
+# place to change; the home page download section is built from it.
+PUBLIC_REPO_URL = "https://github.com/commandem/commandem"
+PUBLIC_SITE_TOKENS = {
+    "__DOWNLOAD_URL__": PUBLIC_REPO_URL + "/releases/latest",
+    "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
+    "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
+    "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
+}
 
 
 def articles(root: Path):

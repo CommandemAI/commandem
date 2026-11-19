@@ -226,14 +226,14 @@ async function refuses(promise, reason) {
     assert.equal(f.count('Runtime.evaluate'), 100); assert.deepEqual(f.delays, Array(100).fill(80));
   });
   await test('live_clean_route_policy', async make => {
-    const plan = siteNavigationPlan({base: 'https://commandem.app', page: 'gallery', htmlSuffix: true, live: true});
-    assert.equal(plan.requestUrl, 'https://commandem.app/gallery.html'); assert.equal(plan.terminalUrl, 'https://commandem.app/storefront');
+    const plan = siteNavigationPlan({base: 'https://commandem.ai', page: 'gallery', htmlSuffix: true, live: true});
+    assert.equal(plan.requestUrl, 'https://commandem.ai/gallery.html'); assert.equal(plan.terminalUrl, 'https://commandem.ai/storefront');
     const f = make(); const r = await f.run(plan); assert.equal(r.kind, 'declared_alias');
-    for (const wrong of ['https://other.invalid/storefront', 'https://commandem.app:123/storefront', 'https://commandem.app/storefront?x=1', 'https://commandem.app/storefront#x', 'https://commandem.app/storefront.html']) {
+    for (const wrong of ['https://other.invalid/storefront', 'https://commandem.ai:123/storefront', 'https://commandem.ai/storefront?x=1', 'https://commandem.ai/storefront#x', 'https://commandem.ai/storefront.html']) {
       const bad = make({onNavigate(f) { f.commit('L1', wrong); return {frameId: 'main', loaderId: 'L1'}; }});
       await refuses(bad.run(plan));
     }
-    assert.equal(siteNavigationPlan({base: 'https://commandem.app', page: 'index', htmlSuffix: true, live: true}).terminalUrl, 'https://commandem.app/');
+    assert.equal(siteNavigationPlan({base: 'https://commandem.ai', page: 'index', htmlSuffix: true, live: true}).terminalUrl, 'https://commandem.ai/');
     assert.throws(() => siteNavigationPlan({base: BASE, page: '../docs'}), e => e.reason === 'invalid_plan');
   });
   await test('deadline_late_reply', async make => {

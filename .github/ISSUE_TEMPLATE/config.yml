@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue privately (security@commandem.ai)
+    url: https://commandem.ai/security
+    about: Do not post vulnerability details in a public issue. Email security@commandem.ai.
+  - name: Privacy question (privacy@commandem.ai)
+    url: https://commandem.ai/privacy
+    about: Questions about what Commandem stores or sends.
+  - name: General questions (hello@commandem.ai)
+    url: https://commandem.ai/support
+    about: Help, feedback and anything that is not a bug or a feature request.
