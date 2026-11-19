@@ -1,8 +1,20 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 func TestRemoteMCPTokenWithOnlyInvalidToolsFailsClosed(t *testing.T) {
@@ -101,5 +113,131 @@ func TestRemoteMCPExposureRefusesPlainHTTPOffLoopback(t *testing.T) {
 	}
 	if err := remoteMCPExposureError(false, true, false, false); err == nil || !strings.Contains(err.Error(), "--insecure-http") {
 		t.Errorf("refusal must name the opt-out: %v", err)
+	}
+}
+
+// shimSubprocesses puts recording stand-ins for every tool the status fan-out
+// could run ahead of the real ones, and returns a func reporting what ran.
+func shimSubprocesses(t *testing.T) func() string {
+	t.Helper()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "spawned.log")
+	for _, n := range []string{"git", "gh", "claude", "code", "pgrep", "ps", "lsof", "osascript", "codex", "gemini"} {
+		script := "#!/bin/sh\necho " + n + " >> " + marker + "\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() string { b, _ := os.ReadFile(marker); return string(b) }
+}
+
+func TestRemoteMCPStatusNeverRunsTheFleetFanOut(t *testing.T) {
+	f := newRemoteFixture(t)
+	spawned := shimSubprocesses(t)
+	cache.Invalidate()
+	for _, uri := range []string{"", "commandem://status"} {
+		var r string
+		if uri == "" {
+			r = resultText(t, f.rpc(t, f.alpha, toolCall("commandem_status", `{}`)))
+		} else {
+			r = resultText(t, f.rpc(t, f.alpha, `{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"`+uri+`"}}`))
+		}
+		if !strings.Contains(r, "alpha") {
+			t.Errorf("%q: status lost the project list on a cold cache: %s", uri, r)
+		}
+	}
+	if got := spawned(); got != "" {
+		t.Fatalf("a remote status request spawned subprocesses:\n%s", got)
+	}
+}
+
+func TestRemoteMCPStatusServesStaleCacheWithItsAge(t *testing.T) {
+	f := newRemoteFixture(t)
+	spawned := shimSubprocesses(t)
+	old := time.Now().Add(-2 * time.Hour).UTC()
+	// cache.Write stamps "now", so write the aged file directly.
+	raw, _ := json.Marshal(&cache.Entry{Timestamp: old, Projects: []project.Project{
+		{Name: "alpha", WorkingDir: "/Users/owner/Code/alpha"},
+		{Name: "beta", WorkingDir: "/Users/owner/Code/beta"},
+	}})
+	if err := os.WriteFile(cache.Path(), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := resultText(t, f.rpc(t, f.alpha, toolCall("commandem_status", `{}`)))
+	if !strings.Contains(r, "stale") || !strings.Contains(r, old.Format(time.RFC3339)) {
+		t.Errorf("an old snapshot must say it is stale and as of when: %s", r)
+	}
+	if strings.Contains(r, "beta") {
+		t.Errorf("scope leak: %s", r)
+	}
+	if strings.Contains(r, "/Users/owner") {
+		t.Errorf("absolute working_dir leaked remotely: %s", r)
+	}
+	if got := spawned(); got != "" {
+		t.Fatalf("subprocesses spawned: %s", got)
+	}
+}
+
+func TestRemoteMCPRecallNeverCallsTheEmbeddingEndpoint(t *testing.T) {
+	f := newRemoteFixture(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte(`{"data":[{"embedding":[0.1,0.2,0.3]}]}`))
+	}))
+	defer srv.Close()
+	t.Setenv("COMMANDEM_EMBED_MODEL", "some-model")
+	t.Setenv("COMMANDEM_EMBED_URL", srv.URL)
+	t.Setenv("COMMANDEM_EMBED_KEY", "owner-secret-key")
+	for _, call := range []string{
+		toolCall("commandem_recall", `{"query":"retries lesson","limit":10}`),
+		`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"commandem://memory"}}`,
+	} {
+		_ = f.rpc(t, f.alpha, call)
+	}
+	r := resultText(t, f.rpc(t, f.alpha, toolCall("commandem_recall", `{"query":"retries lesson","limit":10}`)))
+	if !strings.Contains(r, "alpha lesson") {
+		t.Errorf("local term-overlap recall should still answer: %s", r)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the caller's query was sent to the embedding endpoint %d time(s)", n)
+	}
+}
+
+func TestRemoteMCPScopedTokenNeverSeesUntaggedOrFleetWideItems(t *testing.T) {
+	f := newRemoteFixture(t)
+	if _, err := memory.Add(memory.Entry{Text: "untagged lesson about retries"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := board.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []board.Message{
+		{From: "beta", To: board.ToAll, Body: "fleet-wide broadcast marker"},
+		{From: "", To: board.ToAll, Body: "owner broadcast marker"},
+		{From: "beta", To: "alpha", Body: "addressed to alpha marker"},
+	} {
+		if _, err := st.Post(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recall := resultText(t, f.rpc(t, f.alpha, toolCall("commandem_recall", `{"query":"retries lesson","limit":10}`)))
+	if strings.Contains(recall, "untagged lesson about") {
+		t.Errorf("untagged lesson reached a scoped remote token: %s", recall)
+	}
+	mem := resultText(t, f.rpc(t, f.alpha, `{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"commandem://memory"}}`))
+	if strings.Contains(mem, "untagged lesson about") {
+		t.Errorf("untagged lesson in the memory resource: %s", mem)
+	}
+	for _, args := range []string{`{}`, `{"project":"alpha"}`} {
+		b := resultText(t, f.rpc(t, f.alpha, toolCall("commandem_board", args)))
+		if strings.Contains(b, "broadcast marker") {
+			t.Errorf("board %s leaked a fleet-wide post: %s", args, b)
+		}
+		if !strings.Contains(b, "addressed to alpha marker") {
+			t.Errorf("board %s lost a message addressed to the token's project: %s", args, b)
+		}
 	}
 }

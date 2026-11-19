@@ -167,7 +167,7 @@ func normalizeRemoteTools(in []string) (kept, unknown []string) {
 // allowlist builds the per-token policy, or nil when the token carries no
 // usable project scope (the caller must then refuse: fail closed).
 func (t RemoteMCPToken) allowlist() *mcpAllowlist {
-	al := &mcpAllowlist{tools: map[string]bool{}, projects: map[string]bool{}}
+	al := &mcpAllowlist{tools: map[string]bool{}, projects: map[string]bool{}, remote: true}
 	tools, _ := normalizeRemoteTools(t.Tools)
 	if len(tools) == 0 {
 		if len(t.Tools) > 0 {
