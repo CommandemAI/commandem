@@ -1,0 +1,196 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// Unit 3 of docs/design-squadron-view.md: the Bridge's Squadrons section, the
+/// fold of member runs out of Running, Stop, and the remembered confirmation.
+final class BridgeSquadronTests: XCTestCase {
+    private let now = BridgeFixtures.now
+
+    private func plan(_ input: BridgeInput, _ scope: BridgeScope = .all) -> BridgePlan {
+        BridgePlan.plan(input: input, scope: scope)
+    }
+    private func text(_ input: BridgeInput, scope: BridgeScope = .all, open: Set<String> = []) -> String {
+        String(BridgeDoc.build(plan: plan(input, scope), now: now, width: 700, expandedSquadrons: open).text.characters)
+    }
+    /// Every place a run id can appear in a plan: section rows and squadron members.
+    private func appearances(of runID: String, in p: BridgePlan) -> (running: Int, queued: Int, squadron: Int) {
+        func count(_ id: BridgeSectionID) -> Int { BridgePlan.section(id, in: p)?.rows.filter { $0.id == runID }.count ?? 0 }
+        let squadron = BridgePlan.section(.squadrons, in: p)?.squadrons.flatMap(\.members).filter { $0.run?.run_id == runID }.count ?? 0
+        return (count(.running), count(.queued), squadron)
+    }
+
+    // MARK: the fold
+
+    func testARunWithASquadronAppearsOnceUnderItsSquadron() {
+        let p = plan(BridgeFixtures.busy)
+        let a = appearances(of: "run-r1", in: p)
+        XCTAssertEqual(a.running, 0, "never also in Running")
+        XCTAssertEqual(a.queued, 0)
+        XCTAssertEqual(a.squadron, 1, "exactly once, under its squadron")
+        XCTAssertEqual(BridgePlan.section(.running, in: p)?.rows.map(\.id), ["run-r2"], "an unrelated run stays in Running")
+        XCTAssertEqual(BridgePlan.section(.running, in: p)?.line, "1 run in a squadron, shown under Squadrons")
+    }
+
+    func testRunMatchesAMemberByBranchWhenItHasNoRunID() throws {
+        var input = BridgeFixtures.busy
+        let member = BridgeFixtures.squadronMember(id: "claude-9", task: "Branch only").replacingOccurrences(of: "\"run_id\":null", with: "\"branch\":\"agent/receipts-doc\",\"run_id\":null")
+        input.squadrons = [try XCTUnwrap(BridgeFixtures.squadron(id: "sq-bbbb0001", title: "Branch match", members: [member], summary: "{\"members\":1,\"live\":1,\"running\":1}"))]
+        let json = #"{"run_id":"run-br","project":"Commandem","task":"on a branch","phase":"executing","model":null,"out_tokens":null,"started_at":"2026-11-12T19:00:00Z","live":null,"worktree_branch":"agent/receipts-doc"}"#
+        input.runs.append(try JSONDecoder().decode(AgentRunJSON.self, from: Data(json.utf8)))
+        let a = appearances(of: "run-br", in: plan(input))
+        XCTAssertEqual(a.running, 0)
+        XCTAssertEqual(a.squadron, 1)
+    }
+
+    func testADismissedOrDepartedMembersRunIsNotHidden() throws {
+        var input = BridgeFixtures.busy
+        var sq = BridgeFixtures.squadronBeta
+        sq.members = sq.members.map { var m = $0; if m.run_id == "run-r1" { m.dismissed = true }; return m }
+        input.squadrons = [sq]
+        let a = appearances(of: "run-r1", in: plan(input))
+        XCTAssertEqual(a.running, 1, "a dismissed member no longer owns the run: it must not vanish")
+        XCTAssertEqual(a.squadron, 0)
+    }
+
+    func testAClosedSquadronDoesNotFoldItsRunsOrAppear() throws {
+        var input = BridgeFixtures.busy
+        var sq = BridgeFixtures.squadronBeta
+        sq.open = false
+        input.squadrons = [sq]
+        let p = plan(input)
+        XCTAssertEqual(appearances(of: "run-r1", in: p).running, 1)
+        XCTAssertNil(BridgePlan.section(.squadrons, in: p), "absent when none is open")
+    }
+
+    func testAWaitingItemKeepsItsPlaceAndNamesTheSquadron() {
+        var input = BridgeFixtures.busy
+        input.needsYou.append(NeedsYouItem(id: "tool-9", kind: .approval, project: "Commandem", reason: "Bash: swift build", age: "2m", ref: "run-r1"))
+        let p = plan(input)
+        let row = BridgePlan.section(.waiting, in: p)?.rows.first { $0.id == "tool-9" }
+        XCTAssertEqual(row?.squadronTitle, "Beta signing + notarize", "Waiting always wins; the tag says where it came from")
+        XCTAssertTrue(text(input).contains("Squadron: Beta signing + notarize"))
+    }
+
+    func testRunningDoesNotReadIdleWhileASquadronIsUnderWay() {
+        var input = BridgeFixtures.idle
+        input.squadrons = [BridgeFixtures.squadronWebsite]
+        XCTAssertNil(plan(input).idleLine)
+    }
+
+    // MARK: sections and states
+
+    func testSquadronsSectionIsAbsentWhenNoneIsOpenAndOneLineInProjectScope() {
+        let all = plan(BridgeFixtures.squadronsEmpty)
+        XCTAssertNil(BridgePlan.section(.squadrons, in: all))
+        let scoped = plan(BridgeFixtures.squadronsEmpty, .project("Commandem"))
+        XCTAssertEqual(BridgePlan.section(.squadrons, in: scoped)?.line, "No squadron is running.")
+    }
+
+    func testProjectScopeNeverShowsAnotherProjectsSquadron() {
+        var input = BridgeFixtures.busy
+        input.squadrons = [BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite]
+        let scoped = plan(input, .project("Docs Site"))
+        XCTAssertEqual(BridgePlan.section(.squadrons, in: scoped)?.squadrons.map(\.title), ["Website refresh"])
+    }
+
+    func testFiveCasesReadDifferently() {
+        let beta = BridgeFixtures.squadronBeta, stale = BridgeFixtures.squadronStale, conflict = BridgeFixtures.squadronConflict
+        let cases: [(String, String)] = [
+            ("collapsed", text(BridgeFixtures.withSquadrons([beta, BridgeFixtures.squadronWebsite]))),
+            ("expanded", text(BridgeFixtures.withSquadrons([beta]), open: [beta.id])),
+            ("empty", text(BridgeFixtures.squadronsEmpty, scope: .project("Commandem"))),
+            ("stale", text(BridgeFixtures.withSquadrons([stale]), open: [stale.id])),
+            ("conflict", text(BridgeFixtures.withSquadrons([conflict]), open: [conflict.id])),
+        ]
+        XCTAssertEqual(Set(cases.map(\.1)).count, cases.count, "two cases rendered the same document")
+        let by = Dictionary(uniqueKeysWithValues: cases)
+        XCTAssertTrue(by["collapsed"]!.contains("> Beta signing + notarize"))
+        XCTAssertFalse(by["collapsed"]!.contains("claude-2"), "collapsed shows no member rows")
+        XCTAssertTrue(by["expanded"]!.contains("v Beta signing + notarize"))
+        XCTAssertTrue(by["expanded"]!.contains("waiting slot 2 of 3"))
+        XCTAssertTrue(by["expanded"]!.contains("grade: Verified by check"))
+        XCTAssertTrue(by["expanded"]!.contains("grade: done (claimed)"))
+        XCTAssertTrue(by["expanded"]!.contains("fail-first: claimed, not seen"))
+        XCTAssertTrue(by["empty"]!.contains("No squadron is running."))
+        XCTAssertTrue(by["stale"]!.contains("STALE"))
+        XCTAssertTrue(by["stale"]!.contains("coordinator silent since"))
+        XCTAssertTrue(by["stale"]!.contains("stopped (process ended)"), "a dead member is never dropped")
+        XCTAssertTrue(by["conflict"]!.contains("! OVERLAP  claude-1 and claude-2"))
+        XCTAssertTrue(by["conflict"]!.contains("reserved files cmd/commandem/runner.go"))
+        XCTAssertFalse(by["stale"]!.contains("! OVERLAP"))
+    }
+
+    func testDoneIsNeverShownWithoutItsGrade() {
+        let s = text(BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]), open: [BridgeFixtures.squadronBeta.id])
+        XCTAssertFalse(s.contains("2 done"), "no bare done count: the header says claimed or verified")
+        XCTAssertTrue(s.contains("1 claimed done, 1 verified"))
+    }
+
+    // MARK: stop
+
+    func testStopMemberIsPerMemberUnconfirmedAndTargetsOnlyThatMember() throws {
+        let p = plan(BridgeFixtures.busy)
+        let sq = try XCTUnwrap(BridgePlan.section(.squadrons, in: p)?.squadrons.first)
+        let sub = try XCTUnwrap(sq.members.first { $0.member.id == "sub-sign" })
+        let stop = try XCTUnwrap(sub.actions.first { $0.verb == .stopMember })
+        XCTAssertEqual(stop.targetID, "sq-1a2b3c4d/sub-sign")
+        XCTAssertFalse(stop.confirm)
+        let done = try XCTUnwrap(sq.members.first { $0.member.id == "claude-3" })
+        XCTAssertFalse(done.actions.contains { $0.verb == .stopMember }, "a finished member has nothing to stop")
+        XCTAssertEqual(SquadronStopCommand.member(project: "Commandem", squadron: sq.id, member: "sub-sign"),
+                       ["squadron", "stop", "Commandem", "sq-1a2b3c4d", "--member", "sub-sign"])
+        // The link survives a round trip through the document's URL scheme.
+        let url = try XCTUnwrap(BridgeDoc.url(for: stop))
+        let back = try XCTUnwrap(BridgeDoc.action(from: url))
+        XCTAssertEqual(back.verb, .stopMember)
+        XCTAssertEqual(back.id, "sq-1a2b3c4d/sub-sign")
+    }
+
+    func testStopWholeSquadronAsksUntilTheAnswerIsRemembered() throws {
+        var input = BridgeFixtures.busy
+        let ask = try XCTUnwrap(BridgePlan.section(.squadrons, in: plan(input))?.squadrons.first?.stopAll)
+        XCTAssertEqual(ask.verb, .stopSquadron)
+        XCTAssertTrue(ask.confirm, "one confirmation by default")
+        input.squadronStopWithoutAsking = true
+        let quiet = try XCTUnwrap(BridgePlan.section(.squadrons, in: plan(input))?.squadrons.first?.stopAll)
+        XCTAssertFalse(quiet.confirm, "never re-asked once the owner said always")
+        XCTAssertEqual(SquadronStopCommand.whole(project: "Commandem", squadron: "sq-1", confirmed: false),
+                       ["squadron", "stop", "Commandem", "sq-1", "--all"])
+        XCTAssertEqual(SquadronStopCommand.whole(project: "Commandem", squadron: "sq-1", confirmed: true).last, "--yes")
+        XCTAssertEqual(SquadronStopCommand.rememberArguments, ["prefs", "--set", "squadron_stop_without_asking", "true"])
+    }
+
+    func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() {
+        let s = text(BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]), open: [BridgeFixtures.squadronBeta.id])
+        XCTAssertTrue(s.contains("Stop whole squadron"))
+        XCTAssertEqual(s.components(separatedBy: "Stop whole squadron").count - 1, 1)
+    }
+
+    // MARK: vocab
+
+    /// Layout goes through the vocab enums. Every wire value gets its own words,
+    /// so adding a value to contract/vocab.json without wording it turns this red.
+    func testSquadronVocabLayoutCoversEveryValue() throws {
+        var words: [String] = []
+        for status in SquadronMemberStatusVocab.allCases {
+            let json = BridgeFixtures.squadronMember(id: "m", task: "t", status: status.rawValue)
+            let m = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(json.utf8))
+            XCTAssertEqual(m.statusVocab, status)
+            words.append(BridgeDoc.memberStatusWord(m))
+        }
+        XCTAssertEqual(Set(words).count, SquadronMemberStatusVocab.allCases.count, "two statuses share one word: \(words)")
+        XCTAssertTrue(words.allSatisfy { !$0.isEmpty })
+        for staleness in SquadronStalenessVocab.allCases {
+            let json = BridgeFixtures.squadronMember(id: "m", task: "t", staleness: staleness.rawValue)
+            let m = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(json.utf8))
+            XCTAssertEqual(m.stalenessVocab, staleness)
+            let word = BridgeDoc.memberStatusWord(m)
+            switch staleness {
+            case .stale: XCTAssertEqual(word, "STALE")
+            case .dead: XCTAssertEqual(word, "stopped (process ended)")
+            case .fresh, .quiet: XCTAssertEqual(word, "running", "quiet is gray, not alarming")
+            }
+        }
+        XCTAssertEqual(SquadronMemberStatusVocab.from("a-future-status"), .running)
+    }
+}

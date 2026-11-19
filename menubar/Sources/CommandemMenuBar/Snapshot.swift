@@ -2426,8 +2426,34 @@ enum Snapshot {
         }
     }
 
+    /// 80-84: the Squadrons section of the Bridge (design-squadron-view 3.1 to 3.3,
+    /// unit 3). Each case must read differently from the others; BridgeSquadronTests
+    /// asserts that on the document text. Also reachable alone with
+    /// COMMANDEM_SNAPSHOT_ONLY=bridge-squadrons (cleared before rendering because shot() treats it as a prefix).
+    static func renderBridgeSquadronSamples(into dir: String) {
+        let bridgeNow = BridgeFixtures.now
+        func squadronShot(_ name: String, _ input: BridgeInput, scope: BridgeScope = .all, open: Set<String> = [], height: CGFloat = 640) {
+            let doc = BridgeDoc.build(plan: BridgePlan.plan(input: input, scope: scope), now: bridgeNow, width: 700, expandedSquadrons: open)
+            shot(name, into: dir, size: CGSize(width: 720, height: height)) { BridgeDocPreview(text: doc.text) }
+        }
+        squadronShot("80-bridge-squadrons-collapsed", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite]), height: 700)
+        squadronShot("81-bridge-squadrons-expanded", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]),
+                     open: [BridgeFixtures.squadronBeta.id], height: 900)
+        squadronShot("82-bridge-squadrons-empty", BridgeFixtures.squadronsEmpty, scope: .project("Commandem"), height: 260)
+        squadronShot("83-bridge-squadrons-stale", BridgeFixtures.withSquadrons([BridgeFixtures.squadronStale]),
+                     open: [BridgeFixtures.squadronStale.id], height: 760)
+        squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
+                     open: [BridgeFixtures.squadronConflict.id], height: 760)
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-squadrons" {
+            // shot() reads the same variable as a name prefix; clear it so all five cases render.
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderBridgeSquadronSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "local-model-label" {
             renderLocalModelLabelSample(into: dir)
             return
@@ -6205,6 +6231,19 @@ enum Snapshot {
                 DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost())
             }
         }
+        // Plugins storefront: the Featured section first, with the official
+        // watermark remover as the one-click entry, then the rest.
+        let discoverPluginRows = (try? JSONDecoder().decode([DiscoverView.DiscoverPlugin].self, from: Data("""
+            [{"slug":"watermark-remover","version":"0.7.0","downloads":0,"featured":true,"official":true,"installed":false,
+              "submitter":"commandem","manifest":{"description":"Checks invisible AI watermarks and hidden characters in files an agent writes. Off until you turn it on per project.","capabilities":{"network":false,"read_project":true,"write_project":true}}},
+             {"slug":"api-error-audit","version":"1.2.0","downloads":41,"submitter":"alice",
+              "manifest":{"description":"Summarizes API error rates from your logs.","capabilities":{"network":false}}}]
+            """.utf8))) ?? []
+        shot("26e-discover-plugins-featured", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.discover.title, icon: WorkPane.discover.icon, host: WorkPaneHost(), contentKey: "discover") {
+                DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost(), previewPlugins: discoverPluginRows)
+            }
+        }
 
         // The merge-conflict resolver Review & Merge opens instead of
         // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
@@ -9215,6 +9254,7 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        renderBridgeSquadronSamples(into: dir)
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {

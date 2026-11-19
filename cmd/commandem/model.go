@@ -36,6 +36,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/grokmodels"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
@@ -132,6 +133,38 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 			}
 		}
 		return 0
+	case "grok":
+		// Read-only discovery of what the installed Grok CLI reports for this
+		// account (`grok models`). Same {"agent","models"} wire as the others
+		// plus an explicit state: "ready", or "unknown" with a reason when the
+		// CLI is missing, signed out or unreadable. Never a made-up list.
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cat := grokmodels.Discover(ctx, account.RuntimeHome("grok"))
+		if jsonOut {
+			out := struct {
+				Agent   string   `json:"agent"`
+				State   string   `json:"state"`
+				Models  []string `json:"models"`
+				Default string   `json:"default,omitempty"`
+				Reason  string   `json:"reason,omitempty"`
+				Account string   `json:"account,omitempty"`
+			}{Agent: agent, State: cat.State, Models: cat.Models, Default: cat.Default, Reason: cat.Reason, Account: account.Name}
+			if out.Models == nil {
+				out.Models = []string{}
+			}
+			b, _ := json.MarshalIndent(out, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		if cat.State != grokmodels.StateReady {
+			fmt.Printf("commandem: Grok model list unknown (%s).\n", cat.Reason)
+			return 0
+		}
+		for _, m := range cat.Models {
+			fmt.Println(m)
+		}
+		return 0
 	case "local":
 		// The local chat agent's catalog (phase 412): what the discovered
 		// OpenAI-compatible server actually serves, in the SAME wire shape as
@@ -176,7 +209,7 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, claude, antigravity, local. (gemini takes a free-form model name in the chat composer.)\n")
+		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, claude, antigravity, grok, local. (gemini takes a free-form model name in the chat composer.)\n")
 		return 1
 	}
 }
@@ -690,7 +723,9 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		// mtime of the documented credential cache
 		// (~/.grok/docs/user-guide/02-authentication.md, "Credential
 		// storage": `<GROK_HOME>/auth.json`) and NEVER opens or reads it.
-		return emitJSON(agentaccount.GrokStatus(profileHome).Report(agent, accountName))
+		report := agentaccount.GrokStatus(profileHome).Report(agent, accountName)
+		report["summary"] = agentaccount.GrokSummary(report["logged_in"])
+		return emitJSON(report)
 	case "muse":
 		// EXPERIMENTAL: `muse usage --json` (no model turn), classified without
 		// keeping its body. An unrunnable probe is reported, never guessed.

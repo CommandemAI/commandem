@@ -239,6 +239,15 @@ def _parse_plugin_caps(line):
     return caps
 
 
+def example_plugin_install(name):
+    """The install line for a hand-dropped example plugin. These scripts are
+    NOT published in the marketplace registry, so `commandem plugins install
+    <name>` answers 404; the working path is the README's copy + chmod from a
+    checkout of examples/plugins."""
+    dest = "~/.config/commandem/plugins/" + name
+    return "cp examples/plugins/" + name + " " + dest + " && chmod +x " + dest
+
+
 def parse_plugin(path):
     raw = path.read_text()
     name = path.name
@@ -259,7 +268,7 @@ def parse_plugin(path):
             caps = _parse_plugin_caps(cm.group(1))
     out = {
         "kind": "plugin", "name": name, "description": desc, "source": "builtin",
-        "install": "commandem plugins install " + name,
+        "install": example_plugin_install(name),
         "tags": derive_tags(name + " " + desc),
         # A plugin is CODE the human reviews before install -- show the source.
         "body": raw.rstrip("\n") + "\n",
