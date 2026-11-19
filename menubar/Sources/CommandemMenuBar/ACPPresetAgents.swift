@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 
 /// OpenCode, Copilot CLI and Cursor CLI as first-class chat agents (Mission
@@ -19,22 +20,29 @@ enum ACPPresetAgents {
         let installID: String
         let label: String
         let summary: String
+        /// The name used in catalog status text ("OpenCode returned 3 model choices").
+        let shortName: String
     }
 
     static let all: [Preset] = [
         Preset(id: "acp:opencode", preset: "opencode", installID: "opencode",
                label: "OpenCode (ACP, preview)",
-               summary: "OpenCode over ACP (opencode acp). Its own sign-in; permission coverage unverified."),
+               summary: "OpenCode over ACP (opencode acp). Its own sign-in; permission coverage unverified.",
+               shortName: "OpenCode"),
         Preset(id: "acp:copilot", preset: "copilot", installID: "copilot",
                label: "Copilot CLI (ACP, preview)",
-               summary: "GitHub Copilot over ACP (copilot --acp, public preview). Its own sign-in."),
+               summary: "GitHub Copilot over ACP (copilot --acp, public preview). Its own sign-in.",
+               shortName: "Copilot CLI"),
         Preset(id: "acp:cursor", preset: "cursor", installID: "cursor",
                label: "Cursor CLI (ACP, preview)",
-               summary: "Cursor over ACP (cursor-agent acp). Its own sign-in; permission coverage unverified."),
+               summary: "Cursor over ACP (cursor-agent acp). Its own sign-in; permission coverage unverified.",
+               shortName: "Cursor CLI"),
     ]
 
     static var ids: [String] { all.map(\.id) }
     static func lookup(_ agent: String) -> Preset? { all.first { $0.id == agent } }
+    /// The preset a `model --agent <preset>` catalog id names (wire agent, not chat id).
+    static func lookup(presetID: String) -> Preset? { all.first { $0.preset == presetID } }
     static func isPreset(_ agent: String) -> Bool { lookup(agent) != nil }
     static func label(for agent: String) -> String? { lookup(agent)?.label }
     static func summary(for agent: String) -> String? { lookup(agent)?.summary }
@@ -93,5 +101,18 @@ enum ACPPresetAgents {
         alert.messageText = "Could not set up \(preset.label)"
         alert.informativeText = String(failure.split(whereSeparator: \.isNewline).first ?? "no output").prefix(240).description
         alert.runModal()
+    }
+}
+
+/// One observable that re-publishes every ACP preset catalog's changes, so a view adds a single
+/// `@ObservedObject` instead of one per preset.
+@MainActor
+final class ACPPresetCatalogHub: ObservableObject {
+    static let shared = ACPPresetCatalogHub()
+    private var tokens: [AnyCancellable] = []
+    private init() {
+        tokens = AntigravityCatalogState.acpPresets.values.map { state in
+            state.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        }
     }
 }
