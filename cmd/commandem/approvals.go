@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -96,6 +99,13 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	}
 	if !ok {
 		fmt.Fprintf(os.Stderr, "commandem: no pending approval %q (already answered or expired).\n", id)
+		return 1
+	}
+	// Only the owner answers an approval. An answer from inside an agent run,
+	// or from any process descended from the proxy that raised the card (the
+	// agent and everything it spawns), is the gated party answering itself.
+	if reason := approvalSelfAnswerRefusal(e.OwnerPID); reason != "" {
+		fmt.Fprintf(os.Stderr, "commandem: refused: %s Answer from the app or a terminal you opened yourself.\n", reason)
 		return 1
 	}
 	decision := "deny"
@@ -203,4 +213,60 @@ func deliverDecision(sock, id, decision, reason, nonce, scope, pattern, source s
 		return nil
 	}
 	return errors.New("owning process did not acknowledge the decision")
+}
+
+// approvalSelfAnswerRefusal returns a non-empty reason when this process must
+// not answer an approval raised by ownerPID: it runs inside an unattended
+// agent run or plugin, or its parent chain reaches the owning proxy (the
+// requesting agent's own descendants). The ancestry read is one process-table
+// snapshot and fails closed. Limit: a process that detaches from the proxy's
+// tree (double fork, reparent to init) is not caught here; the socket owner
+// must authenticate its peer for that (see docs/security-regression-suite.md).
+func approvalSelfAnswerRefusal(ownerPID int) string {
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+		return "an agent run or plugin cannot answer an approval."
+	}
+	if ownerPID <= 1 || ownerPID == os.Getpid() {
+		return ""
+	}
+	tbl, err := approvalProcessTable()
+	if err != nil {
+		return "the process table could not be read to prove the owner is answering."
+	}
+	pid := os.Getppid()
+	for hops := 0; hops < 64 && pid > 1; hops++ {
+		if pid == ownerPID {
+			return "this process descends from the agent session that raised the approval."
+		}
+		pp, ok := tbl[pid]
+		if !ok {
+			break
+		}
+		pid = pp
+	}
+	return ""
+}
+
+// approvalProcessTable snapshots pid -> ppid from one `ps` call.
+func approvalProcessTable() (map[int]int, error) {
+	out, err := exec.Command("ps", "-axo", "pid=,ppid=").Output()
+	if err != nil {
+		return nil, err
+	}
+	tbl := map[int]int{}
+	for _, ln := range strings.Split(string(out), "\n") {
+		f := strings.Fields(ln)
+		if len(f) != 2 {
+			continue
+		}
+		a, e1 := strconv.Atoi(f[0])
+		b, e2 := strconv.Atoi(f[1])
+		if e1 == nil && e2 == nil {
+			tbl[a] = b
+		}
+	}
+	if len(tbl) == 0 {
+		return nil, errors.New("empty process table")
+	}
+	return tbl, nil
 }
