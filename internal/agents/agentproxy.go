@@ -298,6 +298,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "local" && LocalToolEnabled(opts)) ||
 		(agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts)) ||
 		(agent.Name() == "grok" && GrokApprovalEnabled(opts)) ||
+		(strings.HasPrefix(agent.Name(), "acp:") && customACPApprovalEnabled(opts)) ||
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
