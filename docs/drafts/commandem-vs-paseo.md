@@ -1,3 +1,5 @@
+> Internal reference (owner, 2026-11-18): for our own positioning and planning, not for publication. It could be published later only by an explicit owner decision, after the checks listed in docs/competitor-comparison-pages-2026-11-18.md.
+
 <!--
 DRAFT. Not published. Do not publish before the gates in "Publishing notes" at the bottom are cleared.
 Source of Commandem facts: owner-supplied list in docs/paseo-analysis-2026-11-18.md section 5.
