@@ -319,6 +319,7 @@ type AgentRun struct {
 	// SpentUSD is the cost the provider reported across every turn of the run
 	// so far (plan, execute, ESCALATE, resumes), persisted so a resumed run
 	// keeps counting. Both additive/omitempty.
+	MaxTurns     int     `json:"max_turns,omitempty"` // Operation lane ceiling
 	MaxBudgetUSD float64 `json:"max_budget_usd,omitempty"`
 	SpentUSD     float64 `json:"spent_usd,omitempty"`
 	// UnreportedTurns counts turns that reported no cost (or died before their
