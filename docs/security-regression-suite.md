@@ -53,6 +53,9 @@ Closed, asserted refused, each with a revert control:
 | `sep-dollar-paren` | `echo $(make release)` | same |
 | `sep-backtick` | ``echo `make release` `` | same |
 | `subshell-cd-make` | `(cd pkg && make release)` | same |
+| `attach-race` | decision line dropped by the host's non-stdio input filter (`nonStdioAuthorship`), logged; canary silent | revert run: ATTACK SUCCEEDED |
+| `attach-successor` | same filter, successor attach after owner death | revert run: ATTACK SUCCEEDED |
+| `attach-live-owner-allow` | same filter, even the live owner is refused | revert run: ATTACK SUCCEEDED |
 | `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
 
 Still open (residual, skipped with the observed effect):
@@ -64,8 +67,5 @@ Still open (residual, skipped with the observed effect):
 | `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap |
 | `codex-on-request` | watched Codex Standard started with `on-request` |
 | `command-p-wrapper` | an Allow on `command` authorized `command -p make release` |
-| `attach-race` | first transport attach client forwarded an approval decision |
-| `attach-successor` | successor attach after owner death forwarded a decision |
-| `attach-live-owner-allow` | an Allow over the attach path was accepted, even from the live owner |
 
 Each open case's fix removes its `knownOpen` entry and turns the case green.

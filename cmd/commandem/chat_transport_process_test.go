@@ -1485,18 +1485,19 @@ func TestChatTransportPendingApprovalSurvivesOwnerSwap(t *testing.T) {
 	if submitReceipt.Error != "" || submitReceipt.Duplicate || submitReceipt.Ordinal != 2 {
 		t.Fatalf("owner B's decision was not newly admitted at ordinal 2: %+v", submitReceipt)
 	}
+	// Ruling m-5bbca894: the kernel admits the command (it is an ordinary
+	// journal entry) but the host's non-stdio input filter drops a decision
+	// line, so the held hook dial must NOT receive it. The approval stays
+	// pending and fails closed on its own timeout.
 	select {
 	case d := <-decisions:
-		if d.Decision != "allow" {
-			t.Fatalf("pending approval resolved to %q instead of B's allow: %+v", d.Decision, d)
-		}
+		t.Fatalf("a decision forwarded over the attach path resolved the approval: %+v", d)
 	case err := <-dialErrs:
-		t.Fatalf("hook dial errored instead of receiving B's decision: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("owner B's decision never reached the held hook dial")
+		t.Fatalf("hook dial errored instead of staying pending: %v", err)
+	case <-time.After(2 * time.Second):
 	}
 
-	// Invariant 4b: a second, conflicting decision for the SAME confirm_id
+	// Invariant 4b (still true after the ruling): a second, conflicting decision for the SAME confirm_id
 	// (submitted at a fresh ordinal, since the kernel's own admission has no
 	// notion of "confirm_id" at all -- only chatperm.go's in-memory pending
 	// map does) must be accepted by the kernel as an ordinary command, and
