@@ -487,3 +487,13 @@ Standing owner rules that apply: every prompt offers an "always" choice saved as
 1. Launching a squadron on a Mission fills members' tasks from the Mission's open tasks.
 2. The remote MCP endpoint gets a read-only squadrons view, scoped to each token's projects.
 3. The coordinator chat shows a squadron strip above the composer (needs a typing-under-load check before it ships).
+
+## Additions after reviewing a shipped competitor (2026-11-18)
+
+Paseo (0.16.x) ships a coordinator chat that launches one sub-agent per issue, each with its own agent, model, worktree and optionally another host, a "N subagents" chip in the chat, and a sidebar grouped into Working / Ready to review / Done. To stay at least that broad (our own look, not a copy):
+
+1. Launch from chat, not only from a Mission: a coordinator chat can create a squadron from a natural request ("fix the issues labeled ready, one worktree each"); members still link to Missions when one exists.
+2. Routing preferences by kind of work: the launcher applies the owner's role and model tiering automatically (strongest model for hard bugs and design, a builder model for UI, the smallest for docs and mechanical work), shown per member and overridable per member.
+3. A members chip in the coordinator chat, part of the squadron strip, opening the member list.
+4. Members on other machines: the member row shows its Outpost when it does not run on this Mac.
+5. Sidebar grouping by squadron state (working, ready to review, done) alongside projects.
