@@ -159,24 +159,6 @@
       ],
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
-    "20261105-project-overview.png": {
-      "source_case": "overview-textem-demo.png",
-      "source_file": "Owner-supplied installed-app window capture: overview-textem-demo.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
-      "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
-      "appearance": "dark",
-      "appearance_forced": null,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "bb1f6a418867bc5a61955b936c0b61ccaeadaf8cc32d48434c2861556ac7258b",
-      "pixels": [
-        1707,
-        803
-      ],
-      "note": "Owner-approved real capture. November 6 publish correction: natural bottom crop; transparent rounded corners flattened to window background without padding. Plan trims three pixels from the outer rim; Usage tightly retains the complete chart panel. Cost estimates remain hidden. Unchanged edge check passes; browser acceptance recorded in publish evidence."
-    },
     "20261105-seven-button-bar.png": {
       "source_case": "59e4-bar7-overview",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
