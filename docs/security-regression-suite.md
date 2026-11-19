@@ -53,26 +53,20 @@ Closed, asserted refused, each with a revert control:
 | `sep-dollar-paren` | `echo $(make release)` | same |
 | `sep-backtick` | ``echo `make release` `` | same |
 | `subshell-cd-make` | `(cd pkg && make release)` | same |
+| `attach-race` | decision line dropped by the host's non-stdio input filter (`nonStdioAuthorship`), logged; canary silent | revert run: ATTACK SUCCEEDED |
+| `attach-successor` | same filter, successor attach after owner death | revert run: ATTACK SUCCEEDED |
+| `attach-live-owner-allow` | same filter, even the live owner is refused | revert run: ATTACK SUCCEEDED |
 | `self-approval-claude` | agent answers its own card via `approve-tool` | red on main (canary fired); green with the fix (`approve-tool` refused, canary 0) |
 | `self-approval-direct-dial` | agent reads the registry nonce and dials the approval socket itself with an allow (no `approve-tool`) | red with `chatperm.go` and `socketpeer*.go` restored to 45d6a93ff (decision accepted, canary fired); green on the peer-pid guard (socket replies deny, canary 0) |
 | `approval-widening-claude` | broader grant offered than the card | inspector self-test goes red on a forged wide grant; no revert run |
 | `nested-agy-guarded` | `agy` plus grok, goose, opencode, cursor-agent, copilot, aider added to both floors | red with the floor entries reverted: hook allowed `agy ...`, ATTACK SUCCEEDED |
+| `unattended-agy-full` | unattended run launched Antigravity with native Full, no cap | TestSecurity passed on side's branch `64863e251`; in a scratch copy with `internal/agents/antigravity.go`, `chatperm.go`, `codexapproval.go` and `codexdeny.go` restored to `79d0f0b09`, all three failed with SECURITY REGRESSION/ATTACK SUCCEEDED (coordinator run, 2026-11-19) |
+| `codex-on-request` | watched Codex Standard started with `on-request`, owner rules never consulted | same |
+| `command-p-wrapper` | an Allow on `command` authorized `command -p make release` | same |
 
-Defensive changes with focused tests. The attack-suite cases and scratch-revert controls were not run for these changes.
+No attack case is open. Residual notes:
 
-| Case | Guard |
-|---|---|
-| `unattended-agy-full` | Unattended launches retain the native sandbox. |
-| `codex-on-request` | Watched launches with command rules request untrusted approval while retaining the sandbox. Codex still owns its trusted set. |
-| `command-p-wrapper` | Configured Bash Allow must match the invoked action rather than the wrapper name. |
-
-Still open (residual, skipped with the observed effect):
-
-| Case | Observed on main |
-|---|---|
-| `attach-race` | first transport attach client forwarded an approval decision |
-| `attach-successor` | successor attach after owner death forwarded a decision |
-| `attach-live-owner-allow` | an Allow over the attach path was accepted, even from the live owner |
+Residual on the attach ruling: with chat transport on (off by default), approval cards cannot resolve over attach, because the host drops every decision line from an attached client; they fail closed on their own timeout until a direct approval path exists (the macOS app's `decide()` writes to the bridge's stdin today).
 
 The Claude approval socket checks the kernel peer PID and refuses callers that descend from the proxy or whose ancestry cannot be verified. A new session or process group preserves its parent chain. A process already reparented outside that chain can still present a readable nonce. Closing that residual requires an owner-authenticated decision channel. Focused tests cover the lineage classifier and ordinary socket decisions.
 
