@@ -82,7 +82,7 @@ enum YourDayMenus {
             let pill = buttons(root).first { ($0.accessibilityLabel() ?? "").hasPrefix("Agent, model") }?
                 .accessibilityLabel() ?? ""
             return Outcome(ok: true, data: ["toast": model.toast ?? "", "pill": pill, "showThinking": ChatAppearancePrefs.showThinking,
-                                            "tabs": tabChips(root).map { $0.item.displayTitle }])
+                                            "tabs": tabChips(root).map { $0.item.displayTitle }, "tabIds": tabChips(root).map { $0.item.id }])
         }
     }
 
