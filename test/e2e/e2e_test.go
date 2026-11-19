@@ -1514,13 +1514,15 @@ func TestRegistryCLIContract(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 
-	// Client verbs refuse cleanly with no registry configured.
-	if _, stderr, code := c.run("recipe", "search", "anything"); code != 2 ||
-		!strings.Contains(stderr, "no registry set") {
-		t.Errorf("recipe search w/o registry: code=%d stderr=%q", code, stderr)
+	// With no registry configured the client verbs use the official
+	// marketplace (unit-tested in cmd/commandem); e2e stays offline, so point
+	// them at a closed port and require a clean, non-zero refusal.
+	if out, stderr, code := c.run("recipe", "search", "anything", "--registry", "http://127.0.0.1:1"); code == 0 ||
+		out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+		t.Errorf("recipe search, unreachable registry: code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
-	if _, _, code := c.run("recipe", "install", "foo"); code != 2 {
-		t.Errorf("recipe install w/o registry exit = %d, want 2", code)
+	if _, _, code := c.run("recipe", "install", "foo", "--registry", "http://127.0.0.1:1"); code == 0 {
+		t.Errorf("recipe install, unreachable registry exit = 0, want non-zero")
 	}
 
 	// registry needs a subcommand; moderation needs a token file.

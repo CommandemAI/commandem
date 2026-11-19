@@ -87,4 +87,31 @@ final class TranscriptRenderHealthTests: XCTestCase {
         c.checkRenderedDocument(scroll, phase: "empty-chat")
         XCTAssertEqual(lines.count, 2)
     }
+    /// Owner report 2026-11-19: a blank chat pane while a turn ran. The log
+    /// showed document 10570 pt tall and the viewport at y 15174. The detector
+    /// must move the viewport back onto the document, not only report it.
+    func testViewportPastTheShrunkDocumentIsHealed() {
+        let old = AppKitTranscriptView.treatWindowAsVisibleForTests
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = old }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 3000))
+        text.isVerticallyResizable = false
+        text.string = String(repeating: "line\n", count: 40)
+        scroll.documentView = text
+        let c = AppKitTranscriptView.Coordinator()
+        c.messages = [.init(role: "assistant", text: "fixture")]
+        var lines: [String] = []
+        c.renderHealthSink = { lines.append($0) }
+        // The document shrank, then the update restored the reader's old raw
+        // origin with NSClipView.scroll(to:), which does not clamp.
+        text.setFrameSize(NSSize(width: 600, height: 1000))
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 2500))
+        XCTAssertFalse(text.bounds.intersects(scroll.contentView.bounds), "fixture must start outside")
+        c.checkRenderedDocument(scroll, phase: "scroll")
+        XCTAssertTrue(text.bounds.intersects(scroll.contentView.bounds),
+                      "viewport left past the document: \(scroll.contentView.bounds)")
+        XCTAssertEqual(scroll.contentView.bounds.maxY, 1000, accuracy: 1, "lands on the last screen")
+        XCTAssertTrue(lines.first?.contains("RENDER-HEALED") == true, lines.debugDescription)
+    }
 }

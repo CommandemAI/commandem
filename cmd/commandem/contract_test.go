@@ -63,6 +63,7 @@ type wireVocab struct {
 	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
 	ActivityKinds             []string `json:"activity_kinds"`
 	InstructionWriters        []string `json:"instruction_change_writers"`
+	DefaultRegistryURL        string   `json:"default_registry_url"`
 }
 
 func loadVocab(t *testing.T) wireVocab {

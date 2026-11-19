@@ -28949,6 +28949,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Muse fake-visible lifecycle: two turns use one MSP peer. Durable resume replays workspace-verified inline messages before ready with recordedAt where supplied. Ephemeral peers disclose a new session. Existing usage and watched-approval tests still pass. Stop still reaps the Muse peer; snapshot/paged replay and real account validation are open."
     at = "2026-11-19T04:08:20Z"
 
+  [[mission.comment]]
+    text = "Watched Grok and Muse rejected Full at admission. Both now allow recognized local shell commands once under the existing gate and sandbox; explicit Deny refuses, explicit Ask and unlifted floor retain cards. Fake-peer controls reproduced the refusals and passed after the change with provider launch posture retained. The app and CLI default mappings need coordinated adoption; signed-in behavior remains unverified."
+    at = "2026-11-19T05:05:55Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
@@ -28962,6 +28966,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
     at = "2026-11-19T04:02:47Z"
+
+  [[mission.comment]]
+    text = "Grok model selection was refused at ACP admission. A credential-free CLI help probe confirmed --model on grok agent; the focused fixture failed before the change and passed after forwarding the validated id as one argument, with invalid ids and effort still refused. Signed-in use remains unverified."
+    at = "2026-11-19T05:02:55Z"
 
 [[mission]]
   id = "m-f6ca851b"
@@ -28998,4 +29006,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
     at = "2026-11-19T04:06:23Z"
+
+[[mission]]
+  id = "m-7fae5526"
+  title = "Marketplace beta: one default registry, featured plugins, official watermark remover"
+  status = "now"
+  note = "Trigger: owner 2026-11-19 asked to fix the registry address, make watermark removal an official one-click plugin, extend it beyond Claude, and add featured plugins. Evidence: fable audit found skills install reading only the env var, the app gating Discover on an empty preference, and gallery install commands that 404."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
+    at = "2026-11-19T05:56:40Z"
 # <<< commandem roadmap <<<
