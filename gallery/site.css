@@ -1,3 +1,122 @@
+/* Commandem site design system (Midnight). Shared by every page, homepage
+ * included: tokens, base type, nav, footer, buttons, cards, code, tables and
+ * the long-form reading layer. Loaded last so it wins over per-page styles.
+ * Body copy uses two sizes: --text (17px) and --small (14px). */
+html:root{color-scheme:dark;--bg:#0b1020;--bg2:#0f1528;--fg:#dbe7ff;--muted:#9aa8c7;--card:#121a30;--border:#24304d;--accent:#7c9cff;--accentfg:#0b1020;--chip:#1a2340;--err:#ff8a8a;--radius:14px;--text:17px;--small:14px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+html.home{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--text)/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--accent);text-decoration:none}
+img{max-width:100%;height:auto}
+.wrap{min-width:0}
+h1,h2,h3{letter-spacing:-.022em;color:var(--fg);text-wrap:balance}
+/* Nav (one nav on every page) */
+.home-nav{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px)}
+.home-nav .wrap{display:flex;align-items:center;gap:8px;min-height:64px;width:100%;max-width:1248px;margin:0 auto;padding:0 24px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--fg);font-weight:750;font-size:18px;white-space:nowrap;margin-right:auto}
+.brand img{width:26px;height:26px}
+.home-nav .links{display:flex;align-items:center;gap:2px}
+.home-nav .links a{padding:8px 12px;border-radius:8px;color:var(--muted);font-size:15px;font-weight:550;white-space:nowrap}
+.home-nav .links a:hover{color:var(--fg);background:var(--chip)}
+.home-nav .links a[aria-current="page"]{color:var(--fg)}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 22px;border-radius:10px;background:var(--accent);color:var(--accentfg);font-weight:650;font-size:16px;border:1px solid var(--accent);white-space:nowrap}
+.btn:hover{background:#94afff;border-color:#94afff}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--border)}
+.btn.ghost:hover{background:var(--chip);border-color:#34426a}
+.btn.small{min-height:38px;padding:7px 16px;font-size:15px;margin-left:8px}
+/* Cards (the one card style) */
+.card{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:26px}
+/* Footer */
+footer{border-top:1px solid var(--border);padding:32px 0 48px;color:var(--muted);font-size:var(--small)}
+footer .wrap{width:100%;max-width:1248px;margin:0 auto;padding:0 24px}
+.footer-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px}
+.footer-row .spacer{flex:1}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--fg)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+@media(max-width:640px){
+  .home-nav .wrap,footer .wrap{padding:0 18px}
+  .home-nav .links .opt{display:none}
+  .home-nav .links a{padding:8px 8px;font-size:14px}
+  .btn.small{margin-left:4px;padding:7px 12px;font-size:14px}
+}
+@media(max-width:420px){
+  .home-nav .wrap,footer .wrap{padding:0 14px}
+  .home-nav .links .gh{display:none}
+}
+@media(max-width:370px){.brand span{display:none}}
+
+/* Long-form layer: docs, guides, reference, releases, research, policy pages.
+ * Text holds to about 72ch; tables and code scroll inside their own box. */
+:where(html:not(.home)) main:not(.card){min-width:0}
+:where(html:not(.home)) main.wrap,:where(html:not(.home)) main:not(.wrap):not(.card){max-width:1248px;margin:0 auto;padding:32px 24px 72px}
+:where(html:not(.home)) main.wrap{width:100%}
+:where(html:not(.home)) .table-wrap table{min-width:620px}
+:where(html:not(.home)) .reference-diagram li p,:where(html:not(.home)) .reference-flow li p,:where(html:not(.home)) .reference-diagram li span{font-size:var(--small);line-height:1.55;margin:0;color:var(--muted)}
+:where(html:not(.home)) main.wrap:not(:has(.layout)):not(:has(.topics)):not(:has(.tiles)):not(:has(.grid)){max-width:840px}
+:where(html:not(.home)) main h1{font-size:clamp(32px,4.4vw,48px);line-height:1.1;font-weight:760;margin:12px 0 18px;max-width:22ch}
+:where(html:not(.home)) main h2{font-size:clamp(24px,2.6vw,30px);line-height:1.2;font-weight:700;margin:56px 0 14px}
+:where(html:not(.home)) main h3{font-size:20px;line-height:1.3;font-weight:680;margin:34px 0 10px}
+:where(html:not(.home)) .home-nav{position:relative}
+:where(html:not(.home)) main h2:first-child,:where(html:not(.home)) main h3:first-child{margin-top:0}
+:where(html:not(.home)) main p,:where(html:not(.home)) main li{font-size:var(--text);line-height:1.7;overflow-wrap:break-word}
+:where(html:not(.home)) main p,:where(html:not(.home)) main ul,:where(html:not(.home)) main ol,:where(html:not(.home)) main dl,:where(html:not(.home)) main blockquote,:where(html:not(.home)) .prose li{max-width:72ch}
+:where(html:not(.home)) main li{margin:8px 0}
+:where(html:not(.home)) main ul,:where(html:not(.home)) main ol{padding-left:1.4em}
+:where(html:not(.home)) main .lede,:where(html:not(.home)) main .lead{font-size:20px;line-height:1.55;color:var(--muted);max-width:60ch}
+:where(html:not(.home)) main .kicker,:where(html:not(.home)) main .eyebrow{color:var(--accent);font-size:var(--small);font-weight:650;letter-spacing:.06em;text-transform:uppercase}
+:where(html:not(.home)) main .breadcrumb{font-size:var(--small);color:var(--muted);margin:0 0 28px}
+:where(html:not(.home)) main .review{font-size:var(--small);color:var(--muted);max-width:72ch}
+:where(html:not(.home)) main .limit,:where(html:not(.home)) main .fine,:where(html:not(.home)) main .example-effect{font-size:var(--small);color:var(--muted)}
+:where(html:not(.home)) .layout{grid-template-columns:minmax(0,72ch) minmax(200px,1fr)}
+:where(html:not(.home)) .prose p,:where(html:not(.home)) .prose li{max-width:72ch}
+:where(html:not(.home)) main hr{border:0;border-top:1px solid var(--border);margin:48px 0}
+:where(html:not(.home)) main blockquote{margin:24px 0;padding:4px 0 4px 20px;border-left:3px solid var(--border);color:var(--muted)}
+:where(html:not(.home)) /* Code */
+code,:where(html:not(.home)) kbd,:where(html:not(.home)) samp{font-family:var(--mono)}
+:where(html:not(.home)) main code{font-size:.88em;background:var(--chip);border:1px solid var(--border);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+:where(html:not(.home)) pre{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;margin:20px 0;overflow:auto;max-width:100%;font:13.5px/1.65 var(--mono);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+:where(html:not(.home)) pre code,:where(html:not(.home)) .code-sample pre code{background:transparent;border:0;padding:0;font-size:inherit;border-radius:0}
+:where(html:not(.home)) .code-sample{background:var(--bg2);border-color:var(--border);border-radius:var(--radius)}
+:where(html:not(.home)) .cmd{background:var(--bg2);border:1px solid var(--border);border-radius:10px}
+:where(html:not(.home)) /* Tables */
+.table-wrap{margin:24px 0;max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
+:where(html:not(.home)) .table-wrap:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+:where(html:not(.home)) main table{border-collapse:collapse;width:100%;font-size:var(--small);line-height:1.55}
+:where(html:not(.home)) main table:not(.table-wrap table){margin:24px 0}
+:where(html:not(.home)) main caption{caption-side:top;text-align:left;padding:14px 16px 6px;color:var(--muted);font-size:var(--small)}
+:where(html:not(.home)) main th,:where(html:not(.home)) main td{padding:11px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
+:where(html:not(.home)) main th{font-weight:650;color:var(--fg);background:var(--bg2);white-space:nowrap}
+:where(html:not(.home)) main tbody tr:last-child td,:where(html:not(.home)) main tbody tr:last-child th{border-bottom:0}
+:where(html:not(.home)) main td{color:var(--muted)}
+:where(html:not(.home)) main td code{white-space:normal}
+:where(html:not(.home)) /* Callouts,:where(html:not(.home)) tiles,:where(html:not(.home)) topics: the one card style */
+.notice,:where(html:not(.home)) .recovery,:where(html:not(.home)) .note.callout,:where(html:not(.home)) .privacy-callout{border:1px solid var(--border);border-left:3px solid var(--accent);background:var(--card);border-radius:var(--radius);padding:16px 20px;margin:24px 0;font-size:var(--small);line-height:1.6;max-width:72ch;color:var(--fg)}
+:where(html:not(.home)) .notice p,:where(html:not(.home)) .recovery p{font-size:var(--small);margin:6px 0;color:var(--muted)}
+:where(html:not(.home)) .notice strong{color:var(--fg)}
+:where(html:not(.home)) .tile,:where(html:not(.home)) .topic,:where(html:not(.home)) .flow div,:where(html:not(.home)) .toc,:where(html:not(.home)) .reference-shot,:where(html:not(.home)) .reference-diagram,:where(html:not(.home)) .kindsplit,:where(html:not(.home)) .proj{background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+:where(html:not(.home)) .tile,:where(html:not(.home)) .topic{padding:22px}
+:where(html:not(.home)) .tile h2,:where(html:not(.home)) .tile h3,:where(html:not(.home)) .topic h3{font-size:18px;margin:0 0 8px;color:var(--fg)}
+:where(html:not(.home)) .tile p,:where(html:not(.home)) .topic p{font-size:var(--small);line-height:1.55;color:var(--muted);margin:0}
+:where(html:not(.home)) .topic{display:block}
+:where(html:not(.home)) .topic h3{color:var(--fg)}
+:where(html:not(.home)) .toc{padding:20px}
+:where(html:not(.home)) .toc summary{color:var(--muted)}
+:where(html:not(.home)) .guide{border-top:1px solid var(--border);padding:40px 0}
+:where(html:not(.home)) .guide h2{margin:0 0 14px}
+:where(html:not(.home)) .badge{border-radius:999px}
+:where(html:not(.home)) input,:where(html:not(.home)) select,:where(html:not(.home)) textarea{background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;font:inherit}
+@media(max-width:850px){:where(html:not(.home)) .layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){
+  :where(html:not(.home)) main.wrap,:where(html:not(.home)) main:not(.wrap):not(.card){padding:24px 16px 56px}
+  :where(html:not(.home)) main p,:where(html:not(.home)) main li{font-size:16px}
+  :where(html:not(.home)) main .lede,:where(html:not(.home)) main .lead{font-size:18px}
+  :where(html:not(.home)) main th,:where(html:not(.home)) main td{padding:9px 10px}
+  :where(html:not(.home)) main th{white-space:normal}
+}
+
 /* Keyboard bypass on the six legacy landing/policy pages. No script required. */
 .site-skip{position:fixed;top:8px;left:12px;z-index:1000;max-width:calc(100vw - 24px);padding:10px 14px;border:2px solid var(--accent);border-radius:8px;background:var(--card);color:var(--fg);transform:translateY(calc(-100% - 16px))}
 .site-skip:focus{transform:none}
@@ -43,16 +162,6 @@ main p:not(.breadcrumb) a:not(.btn),main li a,.fine a,.privacy-callout p a{
 .site-explore a,footer a{font-size:14px;color:var(--muted);text-decoration:none}
 .site-explore a:hover,footer a:hover{color:var(--fg);text-decoration:none}
 noscript .notice{margin:20px auto;max-width:76ch;padding:16px}
-.site-nav{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px max(22px,calc((100% - 1080px)/2));min-height:76px;border-bottom:1px solid var(--border);height:auto}
-.site-nav .brand{display:flex;align-items:center;gap:9px;color:var(--fg);white-space:nowrap;font-weight:800;font-size:18px}
-.site-nav .brand img{width:26px;height:26px}
-.site-nav .site-links{display:flex;flex-wrap:wrap;gap:4px;min-width:0;margin-left:auto}
-.site-nav .site-links a{display:inline-flex;align-items:center;min-height:40px;padding:8px 11px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;line-height:1.5;transition:background-color .16s,color .16s}
-.site-nav .site-links a[aria-current]:not([aria-current="false"]){color:var(--fg);background:var(--chip);box-shadow:inset 0 0 0 1px var(--border)}
-.site-nav .brand,.site-nav .brand:hover{text-decoration:none}
-.site-nav a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-@media(max-width:700px){.site-nav .site-links{width:100%;margin-left:0;gap:4px}.site-nav{padding:14px 16px;gap:10px}.site-nav .site-links a{padding:8px 5px;font-size:13px}}
-@media(prefers-reduced-motion:reduce){.site-nav .site-links a{transition:none}}
 /* Stationary interaction system. Layout and kind indicators never animate. */
 :root{
   --interactive-bg:color-mix(in srgb,var(--fg) 4%,var(--card));
@@ -60,19 +169,15 @@ noscript .notice{margin:20px auto;max-width:76ch;padding:16px}
   --interactive-nav:color-mix(in srgb,var(--fg) 5%,transparent);
   --interactive-time:160ms;
 }
-.site-nav .site-links a{
   transition:color var(--interactive-time) ease,background-color var(--interactive-time) ease;
 }
-.site-nav .site-links a[aria-current]:not([aria-current="false"]){
   background:var(--interactive-nav);
   box-shadow:none;
   color:var(--fg);
 }
-.site-nav .site-links a[aria-current]:not([aria-current="false"])::after{
   content:"";position:absolute;left:11px;right:11px;bottom:3px;height:2px;
   border-radius:2px;background:var(--accent);
 }
-.site-nav .site-links a{position:relative}
 .topic,.tile,.card{
   transition:background-color var(--interactive-time) ease,
     border-top-color var(--interactive-time) ease,border-right-color var(--interactive-time) ease,
@@ -88,10 +193,9 @@ noscript .notice{margin:20px auto;max-width:76ch;padding:16px}
     color var(--interactive-time) ease;
 }
 .btn{box-shadow:none}
-a.btn,a.topic,.site-nav a{ text-decoration:none }
+a.btn,a.topic,.home-nav a{ text-decoration:none }
 a,button{ -webkit-tap-highlight-color:transparent }
 @media(hover:hover) and (pointer:fine){
-  .site-nav .site-links a:hover{color:var(--fg);background:var(--interactive-nav);text-decoration:none}
   .topic:hover,.tile:has(h2 a:hover),.tile:has(h3 a:hover),.card:hover{
     background:var(--interactive-bg);
     border-top-color:var(--interactive-border);
