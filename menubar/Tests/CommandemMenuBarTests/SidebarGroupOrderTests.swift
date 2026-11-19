@@ -51,6 +51,27 @@ final class SidebarGroupOrderTests: XCTestCase {
         XCTAssertNil(SidebarGroupOrder.reordering(fb, before: "A", displayed: d, fallback: fb))
     }
 
+    func testMoveWhileSearchHidesAGroupKeepsHiddenGroupInItsSlot() {
+        // Full order A B C; search hides B, so only A and C are displayed.
+        let existing = ["A", "B", "C"]
+        let stored = ["A", "B", "C"]
+        let written = SidebarGroupOrder.moving("C", by: -1, displayed: ["A", "C"], fallback: fb,
+                                               existing: existing, stored: stored)
+        XCTAssertEqual(written, ["C", "B", "A"], "B keeps the middle slot")
+        // Clearing the search shows B in its original slot.
+        XCTAssertEqual(order(existing, stored: written ?? []), ["C", "B", "A"])
+        let dropped = SidebarGroupOrder.reordering("C", before: "A", displayed: ["A", "C"], fallback: fb,
+                                                   existing: existing, stored: stored)
+        XCTAssertEqual(dropped, ["C", "B", "A"])
+    }
+
+    func testHiddenGroupKeepsSlotWithPartialStoredOrderAndFallback() {
+        let written = SidebarGroupOrder.moving("D", by: -1, displayed: ["A", "D", fb], fallback: fb,
+                                               existing: ["A", "B", "C", "D", fb], stored: ["C"])
+        // Full order is C A B D (C stored, rest alphabetical); visible A,D swap.
+        XCTAssertEqual(written, ["C", "D", "B", "A"])
+    }
+
     func testPayloadIsModeScoped() {
         let p = SidebarGroupOrder.payload(mode: .tags, name: "x:y")
         XCTAssertEqual(SidebarGroupOrder.name(fromPayload: p, mode: .tags), "x:y")

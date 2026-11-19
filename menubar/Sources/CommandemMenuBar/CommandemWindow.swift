@@ -847,23 +847,32 @@ struct CommandemWindowView: View {
                                       displayed: [String]) -> SidebarGroupHeader {
         let fb = mode.fallbackName
         let movable = title != fb
+        let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
         let movableNames = displayed.filter { $0 != fb }
         let idx = movableNames.firstIndex(of: title)
+        // Every group that exists, search and filters ignored, so a move
+        // keeps hidden groups in their slots (read only when acted on).
+        func existing() -> [String] {
+            mode == .groups
+                ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
+                : groupProjectsByTag(model.projects).map(\.tag)
+        }
         func write(_ order: [String]?) {
             guard let order else { return }
             let raw = SidebarGroupOrder.serialize(order)
             if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
             else { windowPreferences.sidebarTagOrderRaw = raw }
         }
-        let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
         return SidebarGroupHeader(
             title: title, mode: mode, movable: movable,
             canMoveUp: (idx ?? 0) > 0,
             canMoveDown: idx.map { $0 < movableNames.count - 1 } ?? false,
             hasStoredOrder: !stored.isEmpty,
-            onMove: { write(SidebarGroupOrder.moving(title, by: $0, displayed: displayed, fallback: fb)) },
+            onMove: { write(SidebarGroupOrder.moving(title, by: $0, displayed: displayed, fallback: fb,
+                                                     existing: existing(), stored: SidebarGroupOrder.parse(stored))) },
             onDrop: { dragged in
-                let o = SidebarGroupOrder.reordering(dragged, before: title, displayed: displayed, fallback: fb)
+                let o = SidebarGroupOrder.reordering(dragged, before: title, displayed: displayed, fallback: fb,
+                                                       existing: existing(), stored: SidebarGroupOrder.parse(stored))
                 write(o)
                 return o != nil
             },
