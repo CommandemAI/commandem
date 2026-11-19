@@ -620,6 +620,39 @@ func emitMuseHistory(items []museItem, emit func(ChatEvent)) {
 	}
 }
 
+// A successful interrupt RPC only means accepted. Keep the peer after the
+// matching MSP turn publishes its terminal cancellation.
+func museStopAcknowledged(ctx context.Context, incoming <-chan museRPC, sid, turnID string, deadline time.Time) bool {
+	if turnID == "" {
+		return false
+	}
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		case msg, ok := <-incoming:
+			if !ok {
+				return false
+			}
+			if msg.Method != "turn/completed" || len(msg.ID) != 0 {
+				continue
+			}
+			var terminal struct {
+				SessionID string `json:"sessionId"`
+				TurnID    string `json:"turnId"`
+				State     string `json:"terminal"`
+			}
+			if json.Unmarshal(msg.Params, &terminal) == nil && terminal.SessionID == sid && terminal.TurnID == turnID {
+				return terminal.State == "cancelled"
+			}
+		}
+	}
+}
+
 func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
 	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
@@ -645,10 +678,11 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			owner.peer = peer
 		}
 	}
+	keepPeerAfterStop := false
 	defer func() {
 		if owner == nil {
 			peer.close()
-		} else if retErr != nil {
+		} else if retErr != nil && !keepPeerAfterStop {
 			owner.close()
 		}
 	}()
@@ -873,14 +907,22 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			case <-ctx.Done():
 				stopWrite()
 				pipe, deadlineOK := peer.stdin.(interface{ SetWriteDeadline(time.Time) error })
-				if owner != nil && (!deadlineOK || pipe.SetWriteDeadline(time.Now().Add(100*time.Millisecond)) != nil) {
+				deadline := time.Now().Add(ownedPeerStopGrace)
+				if owner != nil && (!deadlineOK || pipe.SetWriteDeadline(deadline) != nil) {
 					return sid, ctx.Err()
 				}
-				_, _ = send("turn/interrupt", map[string]any{"commandId": museCommandID(), "sessionId": sid, "turnId": turnID})
+				_, interruptErr := send("turn/interrupt", map[string]any{"commandId": museCommandID(), "sessionId": sid, "turnId": turnID})
+				var pendingErr error
 				for len(pending) > 0 {
-					if err := resolveCard(pending[0], false, "resolved", "cancelled", "session_end", ""); err != nil {
+					pendingErr = resolveCard(pending[0], false, "resolved", "cancelled", "session_end", "")
+					if pendingErr != nil {
 						break
 					}
+				}
+				if owner != nil && interruptErr == nil && pendingErr == nil &&
+					museStopAcknowledged(owner.ctx, incoming, sid, turnID, deadline) {
+					keepPeerAfterStop = pipe.SetWriteDeadline(time.Time{}) == nil
+					return sid, ctx.Err()
 				}
 				return sid, fmt.Errorf("Meta Muse process cancelled; graceful protocol acknowledgement unverified: %w", ctx.Err())
 			case d := <-opts.approvalDecisions:
