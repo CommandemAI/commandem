@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""seed-history <agent> <home> <cwd> <session-id>   (rows as JSON on stdin)
+
+Writes a past session where the real agent keeps it, so history replay has something to
+show. rows: [{"role": "user"|"assistant", "text": "...", "ts": "<RFC3339>" or ""}].
+A row with an empty ts is written WITHOUT a time (an old or damaged record).
+antigravity: Commandem has no transcript reader for it (nothing is written, exit 0).
+"""
+import json, os, sys
+
+agent, home, cwd, sid = sys.argv[1:5]
+rows = json.load(sys.stdin)
+
+
+def jl(path, objs):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        for o in objs:
+            f.write(json.dumps(o) + "\n")
+
+
+if agent == "claude":
+    enc = "".join(c if c.isalnum() else "-" for c in cwd)
+    out = []
+    for r in rows:
+        o = {"type": r["role"], "sessionId": sid, "cwd": cwd, "message": {"role": r["role"], "content": [{"type": "text", "text": r["text"]}]}}
+        if r["role"] == "assistant":
+            o["message"]["stop_reason"] = "end_turn"
+        if r["ts"]:
+            o["timestamp"] = r["ts"]
+        out.append(o)
+    jl(os.path.join(home, ".claude", "projects", enc, sid + ".jsonl"), out)
+elif agent == "codex":
+    first = (rows[0]["ts"] or "2026-11-10T09:00:00.000Z") if rows else "2026-11-10T09:00:00.000Z"
+    out = [{"timestamp": first, "type": "session_meta", "payload": {"id": sid, "cwd": cwd}}]
+    for r in rows:
+        kind = "input_text" if r["role"] == "user" else "output_text"
+        o = {"type": "response_item", "payload": {"type": "message", "role": r["role"], "content": [{"type": kind, "text": r["text"]}]}}
+        if r["ts"]:
+            o["timestamp"] = r["ts"]
+        out.append(o)
+    stamp = first[:19].replace(":", "-")
+    jl(os.path.join(home, ".codex", "sessions", first[:4], first[5:7], first[8:10], "rollout-%s-%s.jsonl" % (stamp, sid)), out)
+elif agent == "gemini":
+    d = os.path.join(home, ".gemini", "tmp", "your-day")
+    out = [{"sessionId": sid}]
+    for i, r in enumerate(rows):
+        o = {"id": "m%d" % i, "type": "user" if r["role"] == "user" else "gemini",
+             "content": r["text"] if r["role"] == "user" else [{"text": r["text"]}]}
+        if r["ts"]:
+            o["timestamp"] = r["ts"]
+        out.append(o)
+    jl(os.path.join(d, "chats", "session-%s.jsonl" % sid), out)
+    with open(os.path.join(d, ".project_root"), "w") as f:
+        f.write(cwd)
+elif agent == "antigravity":
+    pass
+else:
+    sys.exit("unknown agent " + agent)
