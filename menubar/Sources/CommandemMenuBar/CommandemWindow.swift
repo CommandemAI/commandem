@@ -2825,8 +2825,8 @@ struct CommandemWindowView: View {
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
-        case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost))
-        case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost))
+        case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))
+        case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
         case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))
@@ -4531,6 +4531,8 @@ struct CommandemWindowView: View {
             case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
                 hideSecondPane()
 #endif
+            case "clickwindowCapture:single" where ClickWindowCapture.active:
+                hideSecondPane()
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()
