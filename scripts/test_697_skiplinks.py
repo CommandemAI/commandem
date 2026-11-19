@@ -4,7 +4,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 import os,re,unittest
 ROOT=Path(os.environ.get('COMMANDEM_WEBSITE_TEST_ROOT',Path(__file__).resolve().parent.parent))
-PAGES=('index','gallery','storefront','playground','privacy','security')
+# gallery.html was retired to a bare redirect on 2026-10-21 (docs/design-marketplace-preview.md);
+# it keeps no navigation, so the bypass contract covers the five live pages.
+PAGES=('index','storefront','playground','privacy','security')
 class Structure(HTMLParser):
  def __init__(self,text):
   super().__init__();self.elements=[];self.feed(text)
@@ -21,7 +23,7 @@ def skip_errors(text):
  if ids.get('main')!=1:out.append('target missing or duplicated')
  return out
 class Website697SkipTests(unittest.TestCase):
- def test_actual_six_pages_have_first_bypass_to_focusable_main(self):
+ def test_actual_five_pages_have_first_bypass_to_focusable_main(self):
   for page in PAGES:
    with self.subTest(page=page):self.assertEqual(skip_errors((ROOT/'gallery'/f'{page}.html').read_text()),[])
  def test_static_checker_has_discriminating_controls(self):
@@ -36,10 +38,10 @@ class Website697SkipTests(unittest.TestCase):
    'nested landmarks':healthy.replace('</main>','<main></main></main>')}
   for name,changed in mutations.items():
    with self.subTest(control=name):self.assertTrue(skip_errors(changed))
- def test_gallery_grid_identity_and_live_region_survive(self):
-  for page in ('gallery','storefront'):
-   with self.subTest(page=page):
-    nodes=Structure((ROOT/'gallery'/f'{page}.html').read_text()).elements;grid=[(t,a) for t,a in nodes if a.get('id')=='grid'];self.assertEqual(len(grid),1);self.assertEqual(grid[0][0],'div');self.assertEqual(grid[0][1].get('aria-live'),'polite');self.assertIn('grid',grid[0][1].get('class','').split())
+ def test_storefront_catalog_identity_and_live_region_survive(self):
+  # The 2026-10-21 storefront rebuild replaced the single #grid with a #sections
+  # container (per-kind sections); the live-region contract moved with it.
+  nodes=Structure((ROOT/'gallery'/'storefront.html').read_text()).elements;region=[(t,a) for t,a in nodes if a.get('id')=='sections'];self.assertEqual(len(region),1);self.assertEqual(region[0][0],'div');self.assertEqual(region[0][1].get('aria-live'),'polite')
  def test_skip_focus_rule_reveals_bypass_without_changing_other_skip_class(self):
   css=(ROOT/'gallery/site.css').read_text();self.assertRegex(css,r'\.site-skip\s*\{[^}]*position:fixed');self.assertRegex(css,r'\.site-skip:focus\s*\{[^}]*transform:none')
 if __name__=='__main__':unittest.main()

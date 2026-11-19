@@ -71,7 +71,10 @@ def preference_index_errors(root):
             expected = storage + " starts as " + json.loads(evidence["initializer"]) + "."
             matches = text.startswith(expected + " ") or text == expected
         else:
-            matches = text == "Source initializer: " + evidence["initializer"]
+            expected = "Source initializer: " + evidence["initializer"]
+            # A row may keep reviewed explanatory prose after the exact
+            # initializer sentence (chatTabIconsOnly); the value is still bound.
+            matches = text == expected or text.startswith(expected + ". ")
         if not matches:
             errors.append("source initializer index differs: " + key)
     return errors

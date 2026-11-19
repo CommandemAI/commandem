@@ -29212,4 +29212,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: 2026-11-19, from the mids-capstone lane. Overview showed both 'Capstone op T1' runs as Unverified, but op report --json for op-1795062427 has lane_verdicts[0].base_failed=true (base gate rejected at 7089e1510) and branch_passed=true, so the narrow Verified definition is met at the Operation level. Mechanism: the run receipts (1795062437-7422a159d6f0, 1795061102-ec7769e69989) carry no verdict or trust_state, and Overview reads only the receipt (ProjectOverviewModel.swift:61-71). Change: write the Operation's base and branch evidence into each lane's run receipt (additive fields) so trust_state becomes verified when both are observed. Test red first with a fixture op where base_failed and branch_passed are true. Coordinator's first answer (label correct by design) was wrong."
   issue = 0
+
+[[mission]]
+  id = "m-538176f2"
+  title = "Site test debt: reference pages, verify-site and e2e pins back in step with source"
+  status = "next"
+  note = "Trigger: 117 Python site-test failures and 4 Go Site e2e failures on main. Evidence: reference pages stale against man --json (176 verbs), Settings, Bridge and Review panes; verify-site predated clean links; skiplinks and docs pin predated the storefront and restyle. Change: content brought to source, stale tests replaced with current equivalents. Confidence: Python 494 pass, Go Site e2e ok, verify-site pass."
+  issue = 0
 # <<< commandem roadmap <<<

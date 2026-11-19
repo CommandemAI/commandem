@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
-from site_content import pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes
+from site_content import (pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes,
+                          clean_links, apply_launch_state, PUBLIC_SITE_TOKENS)
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
 from site_screenshots import version_screenshots, screenshot_errors
 from verify_reference import reference_errors as feature_reference_errors
@@ -155,6 +156,10 @@ def local_target(page: Path, ref: str, root: Path = DIST):
     parsed = urlparse(ref)
     if parsed.scheme or parsed.netloc:
         return None
+    if ref in PUBLIC_SITE_TOKENS and root != DIST:
+        # Launch tokens are substituted by build-gallery.py; the source pages
+        # keep them, and any token left in dist is still reported as broken.
+        return None
     clean = unquote(parsed.path)
     if not clean:
         return page if parsed.fragment else None
@@ -166,6 +171,10 @@ def local_target(page: Path, ref: str, root: Path = DIST):
     target = (base / clean).resolve()
     if clean.endswith("/") or clean == "":
         target /= "index.html"
+    elif not target.exists() and target.suffix == "" and target.with_name(target.name + ".html").is_file():
+        # Built pages use clean internal links (/docs for docs.html, since
+        # ba2d1f103); Cloudflare Pages serves them from the .html file.
+        target = target.with_name(target.name + ".html")
     return target
 
 
@@ -229,7 +238,9 @@ def main():
         for required in ('name="description"', 'rel="canonical"', 'name="commandem-content-reviewed"',
                          'name="commandem-content-source"', 'href="#main"', 'id="main"',
                          'href="./docs.html"', 'href="./releases.html"', 'href="./journal.html"'):
-            if required not in text:
+            # Built pages carry the clean form of each internal link (/docs).
+            clean = '/' + required[len('href="./'):-len('.html"')] + '"' if required.startswith('href="./') else None
+            if required not in text and not (clean and 'href="' + clean in text):
                 errors.append(f"{slug}: missing content/navigation contract {required}")
         if '<h2 id="' not in text or len(text) < 3000:
             errors.append(slug + ": content is a placeholder rather than a structured page")
@@ -251,7 +262,9 @@ def main():
         if retired in homepage:
             errors.append(f"homepage contains retired or overbroad claim: {retired}")
     readme = (ROOT / "README.md").read_text()
-    if "The local-first orchestration layer for coding agents." not in readme:
+    # The README was rewritten for the public export (b3c2aec9f): it now leads
+    # with the command-center statement rather than the old one-line tagline.
+    if "local-first command center for coding work" not in readme:
         errors.append("README is not aligned to the public product category")
     if "sovereign agentic-orchestration layer" in readme:
         errors.append("README contains the retired primary category")
@@ -260,7 +273,7 @@ def main():
         errors.append("manifest is not aligned to the public product category")
     if 'rel="canonical"' not in homepage:
         errors.append("homepage has no canonical URL")
-    if 'href="./docs.html"' not in homepage:
+    if 'href="./docs.html"' not in homepage and 'href="/docs"' not in homepage:
         errors.append("homepage has no local-preview-compatible Docs entry")
     docs_path = DIST / "docs.html"
     docs = docs_path.read_text() if docs_path.is_file() else ""
@@ -272,7 +285,11 @@ def main():
     for category in ("start", "configure", "work", "collaborate", "connect", "recover", "reference"):
         if f'href="#{category}"' not in docs or f'id="{category}"' not in docs:
             errors.append(f"Docs missing task category: {category}")
-    if docs_path.is_file() and docs != version_screenshots(ROOT, version_scripts(ROOT, version_stylesheets(ROOT, (ROOT / "gallery" / "docs.html").read_text()))):
+    expected_docs = apply_launch_state((ROOT / "gallery" / "docs.html").read_text())
+    for _token, _value in PUBLIC_SITE_TOKENS.items():
+        expected_docs = expected_docs.replace(_token, _value)
+    expected_docs = clean_links(version_screenshots(ROOT, version_scripts(ROOT, version_stylesheets(ROOT, expected_docs))))
+    if docs_path.is_file() and docs != expected_docs:
         errors.append("Docs source and offline build differ")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
     directives = "\n".join(line for line in redirects.splitlines()

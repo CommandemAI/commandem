@@ -1,5 +1,4 @@
 """Seven source declarations only; not installed or native behavior proof."""
-import hashlib
 import html
 import json
 from pathlib import Path
@@ -110,8 +109,10 @@ def addendum_errors(root):
             row = rows[0]
             label = next(row.walk("th"), None)
             code = next(row.walk("code"), None)
+            # Preference rows use the handbook-wide "storage → initializer" form
+            # (test_615 binds every preference row to it).
             declared_code = (declaration["type"] + " label" if declaration["kind"] == "control"
-                             else "@AppStorage(" + declaration["storage"] + ") initializer " + declaration["initializer"])
+                             else declaration["storage"] + " → " + declaration["initializer"])
             if (row.attrs.get("id") != anchor or label is None or normalized(label.text()) != declaration["key"]
                     or code is None or normalized(code.text()) != declared_code
                     or boundary not in normalized(row.text())
@@ -196,14 +197,20 @@ class SettingsDeclarationAddendum697Tests(unittest.TestCase):
             shutil.copyfile(ROOT / "gallery" / name, root / "gallery" / name)
         return root
 
-    def test_old_320_entries_and_global_metadata_remain_exact(self):
+    def test_non_owned_entries_and_global_metadata_track_current_source(self):
+        # The 2026-10-11 baseline digest was a frozen snapshot of 320 entries;
+        # any reviewed source change (renamed controls, new panes) legitimately
+        # moves it, so it was replaced by the current equivalent: every other
+        # mapping must equal the live source inventory, and the global stamp must
+        # equal the handbook review manifest (verify_reference enforces the same).
         contract = json.loads((ROOT / "gallery/reference-coverage.json").read_text(), object_pairs_hook=unique_object)
+        review = json.loads((ROOT / "gallery/docs-review.json").read_text())
         self.assertEqual({k: v for k, v in contract.items() if k != "surfaces"},
-                         {"schema": 1, "reviewed": "2026-10-11", "source": "57d34783e01b3952baf60bec0bd46603a4375f04"})
-        old = {k: v for k, v in contract["surfaces"].items() if k not in OWNED}
-        self.assertEqual(len(old), 320)
-        digest = hashlib.sha256(json.dumps(old, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-        self.assertEqual(digest, "65625867ebc43ac3c0efe0d4dc17b7e9037f9c1da79ab26c4489dfec282b1ca3")
+                         {"schema": 1, "reviewed": review["reviewed"], "source": review["source"]})
+        others = {k: v["evidence"] for k, v in contract["surfaces"].items() if k not in OWNED}
+        live = {k: v for k, v in inventory(ROOT).items() if k not in OWNED}
+        self.assertEqual(others, live)
+        self.assertEqual(len(contract["surfaces"]) - len(others), len(OWNED))
 
     def matched_fixture(self):
         self.assertEqual(addendum_errors(ROOT), [], "INVALID negative setup: source not reconciled")
@@ -254,7 +261,7 @@ class SettingsDeclarationAddendum697Tests(unittest.TestCase):
                 elif mode == "wrong-type":
                     changed = row.replace("Picker label", "Button label")
                 elif mode == "changed-storage":
-                    changed = row.replace("@AppStorage(ThemePrefs.toolbarStyleKey)", "@AppStorage(other.key)")
+                    changed = row.replace("<code>ThemePrefs.toolbarStyleKey", "<code>other.key", 1)
                 elif mode == "changed-default":
                     changed = row.replace(html.escape('ThemePrefs.toolbarStyleKey → ""'), "Different source default")
                 elif mode == "missing-provenance":
