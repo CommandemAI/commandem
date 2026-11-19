@@ -12,6 +12,8 @@ struct BridgeAction: Equatable {
         case allow, deny, stop, retry, retryOtherAccount
         case runCheck, checkNow, fix, goTo, nudge, showError
         case diff, merge, reject
+        /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
+        case stopMember, stopSquadron
     }
     let verb: Verb
     let targetID: String
@@ -43,4 +45,31 @@ struct BridgeRow: Equatable, Identifiable {
     var ageLabel: String? = nil
     /// The summary of the signal `forSignal` names, when that signal is still in the snapshot.
     var forSummary: String? = nil
+    /// Title of the squadron this run belongs to, when it is a member's run.
+    var squadronTitle: String? = nil
+}
+
+/// One member as the Bridge lays it out. `run` is the member's own run when one
+/// was folded out of Running, so it appears exactly once.
+struct BridgeSquadronMember: Equatable, Identifiable {
+    let member: SquadronMemberJSON
+    var run: AgentRunJSON? = nil
+    var actions: [BridgeAction] = []
+    var id: String { member.id }
+}
+
+/// One squadron: header facts plus every member that has not been dismissed. A
+/// stale or dead member is never dropped.
+struct BridgeSquadron: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let project: String
+    var missionRef: String? = nil
+    var coordinator: String? = nil
+    var createdAt: String? = nil
+    var summary: SquadronSummaryJSON = SquadronSummaryJSON()
+    var overlaps: [SquadronOverlapJSON] = []
+    var coordinatorSilent: String? = nil
+    var members: [BridgeSquadronMember] = []
+    var stopAll: BridgeAction? = nil
 }

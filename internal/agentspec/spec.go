@@ -120,12 +120,14 @@ var builtins = []Spec{
 		// native-agent routing only -- "Grok Build" is the coding-agent
 		// executable this binds, distinct from any future model-only
 		// "Grok Code Fast" API profile (which would be a separate
-		// "api:<name>" provider entry, never this bare id). No model/effort
-		// catalog: grokACPAdmission refuses any override, so there is
-		// nothing to select yet.
+		// "api:<name>" provider entry, never this bare id). No static model
+		// catalog: the models are whatever the installed CLI reports
+		// (`grok models`, read-only; unknown when it cannot say), never a
+		// static list. No effort levels: Grok exposes none Commandem has seen.
 		Name: "grok", Label: "Grok Build (experimental)",
+		Models: ModelCatalog{DiscoverCmd: []string{"model", "--agent", "grok", "--json"}},
 		SessionNotices: SessionNotices{
-			NativePermissions: "Grok Build is an EXPERIMENTAL Commandem binding. It only runs with a live human watching: every tool call Grok does not classify as read-only is gated by a real ACP session/request_permission round trip, with no bypass/plan mode, no model or effort override, and no resume -- an admission refusal, not a silent fallback. Filesystem access is additionally confined to this project, Grok's own state, and temp dirs via Grok's native --sandbox workspace profile. A live round trip against a real, signed-in Grok session has not yet been separately verified; treat behavior claims as unverified until that canary runs.",
+			NativePermissions: "Grok Build is an EXPERIMENTAL Commandem binding. It only runs with a live human watching: every tool call Grok does not classify as read-only is gated by a real ACP session/request_permission round trip, with no plan mode and no effort override (an admission refusal, not a silent fallback). The model is one Grok reports for your account. One Grok conversation carries across turns and resumes after a restart when Grok advertises session load. Filesystem access is additionally confined to this project, Grok's own state, and temp dirs via Grok's native --sandbox workspace profile. A live round trip against a real, signed-in Grok session has not yet been separately verified; treat behavior claims as unverified until that canary runs.",
 		},
 	},
 	{

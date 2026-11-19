@@ -266,7 +266,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// A shared permission never lifts the floor. Check before any grant lookup.
 	shell := antigravityShellAnalysis{}
 	if p.ToolName == "Bash" {
-		shell = antigravityAnalyzeShell(cmd)
+		shell = antigravityAnalyzeShellDepth(cmd, 0, g.mode == "bypassPermissions")
 	}
 	_, isFloor := MatchFloorTool(p.ToolName, cmd)
 	for _, words := range shell.Commands {

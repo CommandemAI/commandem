@@ -56,6 +56,9 @@ final class AgentCopyGuardTests: XCTestCase {
         ("HealthDialog.swift", "CLAUDE.md brief"), // Health check for that specific file.
         ("ImagePaneView.swift", "Analyze this image with Claude (commandem analyze; spends quota)"), // analyzeImage uses agents.Run, the Claude-only image backend.
         ("ImagePaneView.swift", "Analyze image with Claude"), // Accessibility text for the same Claude-only action.
+        ("BridgeFixtures.swift", "claude (main chat)"), // Squadron fixture coordinator: a recorded lane name from the wire record, not selected-agent copy.
+        ("BridgeFixtures.swift", "scripts/sign.sh"), // Squadron overlap fixture: wire-format JSON naming workbench slots, decoded by the Bridge.
+        ("BridgeFixtures.swift", "cmd/commandem/runner.go"), // Same overlap record shape with two workbench slots.
         ("LiveSnapshot.swift", "\"sw-live-13-running\",\"name\":\"dep-audit-payments\",\"origin\":\"conduct\""), // Live-window fleet swarms fixture: a wire-format JSON record decoded by SwarmsModel.Record for the running-swarm live-snapshot state, not UI copy.
         ("PolicySettingsPane.swift", "Claude's built-in web-fetch tool."), // Describes Claude's WebFetch tool.
         ("PolicySettingsPane.swift", "claude"), // Literal executable title in the command denylist.

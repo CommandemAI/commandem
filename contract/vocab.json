@@ -1,5 +1,6 @@
 {
   "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed. hard_floor is the NON-LIFTABLE denylist catalog (policy.HardFloor); it crosses the boundary because the app names these entries when a run is refused, and it is asserted in lockstep with agents.denylistHardFloor.",
+  "default_registry_url": "https://registry.commandem.app",
   "source_availability_sources": ["polaris"],
   "source_availability_states": ["incomplete"],
   "source_availability_reasons": ["fanout_deadline", "fanout_cancelled"],
@@ -323,6 +324,9 @@
     "none"
   ],
   "mission_trust_states": ["verified", "check_passed_unproven", "tampered", "could_not_run", "record_untrusted", "no_check", "not_discriminating", "needs_person", "failed", "claimed", "declared_done", "legacy", "unknown"],
+  "squadron_member_statuses": ["running", "waiting_build_slot", "waiting_owner", "blocked", "done", "stopped"],
+  "squadron_staleness": ["fresh", "quiet", "stale", "dead"],
+  "squadron_events": ["created", "joined", "task_changed", "status_changed", "stale", "claim_overlap", "stopped", "left_done", "left_stopped", "closed"],
   "week_review_statuses": ["verified", "unverified", "unfinished", "missing", "not_checked"],
   "debrief_gate_states": ["passed", "failed", "vacuous", "none", "unknown"],
   "debrief_gate_sources": ["outcome_gate", "verify_command", "verify_url", "until_command", "grade", "none", "unknown"],
