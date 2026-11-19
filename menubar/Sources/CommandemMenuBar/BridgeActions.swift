@@ -31,8 +31,6 @@ struct BridgeActionContext: Equatable {
 }
 
 enum BridgeActionMap {
-    static let fixUnavailable = "Fix with an agent is not available yet. Open All signals to see the check."
-
     static func effect(verb: BridgeAction.Verb, id: String, context: BridgeActionContext) -> BridgeEffect {
         switch verb {
         case .open, .nudge:
@@ -59,7 +57,8 @@ enum BridgeActionMap {
         case .runCheck, .checkNow, .showError, .goTo:
             return .handoff(.pane(.monitor))
         case .fix:
-            return .flash(fixUnavailable)
+            // Not offered by the plan; if an old link arrives, show the signal.
+            return .handoff(.pane(.monitor))
         case .diff, .merge, .reject:
             return .handoff(.pane(context.pullRequestIDs.contains(id) ? .reviews : .branchReview))
         case .stopMember:

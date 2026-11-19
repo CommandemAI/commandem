@@ -129,7 +129,7 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertEqual(BridgeActionMap.effect(verb: .merge, id: "run-9", context: context), .handoff(.pane(.branchReview)))
         XCTAssertEqual(BridgeActionMap.effect(verb: .allow, id: "appr-1", context: context), .handoff(.approvals))
         XCTAssertEqual(BridgeActionMap.effect(verb: .debrief, id: "run-1", context: context), .debrief("run-1"))
-        XCTAssertEqual(BridgeActionMap.effect(verb: .fix, id: "s", context: context), .flash(BridgeActionMap.fixUnavailable))
+        XCTAssertEqual(BridgeActionMap.effect(verb: .fix, id: "s", context: context), .handoff(.pane(.monitor)))
     }
 
     // MARK: live data (decoders, no fixtures in the pane)
@@ -179,5 +179,22 @@ final class BridgeEntryPointTests: XCTestCase {
         let next = BridgeDocKey(input: BridgeFixtures.idle, scope: "", sections: [.running], squadrons: [], minute: 1)
         _ = cache.document(key: next) { builds += 1; return BridgeDoc.Document() }
         XCTAssertEqual(builds, 2, "a changed key rebuilds")
+    }
+
+    // MARK: no dead-end controls
+
+    func testNoControlThatCannotWorkIsOffered() {
+        for input in [BridgeFixtures.busy, BridgeFixtures.trouble] {
+            let plan = BridgePlan.plan(input: input, scope: .all)
+            for section in plan.sections {
+                for row in section.rows { XCTAssertFalse(row.actions.contains { $0.verb == .fix }, "no Fix with an agent yet") }
+            }
+        }
+        // The live loader never learns the stop state, so Allow runs again stays hidden.
+        var live = BridgeFixtures.busy
+        live.stopInForce = nil
+        XCTAssertFalse(BridgePlan.plan(input: live, scope: .all).showAllowAgain)
+        live.stopInForce = true
+        XCTAssertTrue(BridgePlan.plan(input: live, scope: .all).showAllowAgain)
     }
 }

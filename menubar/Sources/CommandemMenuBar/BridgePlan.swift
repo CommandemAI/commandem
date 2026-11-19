@@ -408,11 +408,10 @@ extension BridgePlan {
         case "resolved"?:
             return nil            // the row leaves Trouble; the run is in Review
         default:
-            // "none", "unconfirmed" or no fix object: the one fix action, only for
-            // kinds that can name a failing check to verify against (B6 enforces it).
-            if kind == .troubleCheck || kind == .troubleSite {
-                actions.append(BridgeAction(verb: .fix, targetID: s.id, label: "Fix with an agent", confirm: true))
-            }
+            // "none", "unconfirmed" or no fix object: no fix action. "Fix with an
+            // agent" returns with spec slice 7 (a verified, gated enqueue); a
+            // button that cannot work yet is a defect, so it is not offered.
+            break
         }
         return BridgeRow(id: s.id, kind: kind, project: project, headline: s.summary, detail: s.evidence,
                          stamp: s.observedAt, fixState: fix?.state, actions: actions)
