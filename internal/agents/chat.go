@@ -459,6 +459,7 @@ type ChatOpts struct {
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
 	acpPeerOwner        *acpPeerOwner
+	musePeerOwner       *musePeerOwner
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
 	approvalSession     func() string

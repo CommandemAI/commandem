@@ -270,6 +270,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
 		defer opts.acpPeerOwner.close()
 	}
+	if _, ok := agent.(museTurnAgent); ok {
+		opts.musePeerOwner = &musePeerOwner{ctx: ctx}
+		defer opts.musePeerOwner.close()
+	}
 	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
 		return err
 	}
@@ -509,6 +513,14 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 		if err != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The saved ACP transcript could not be loaded. Your next message will still request the saved session."})
+		}
+	}
+	if opts.musePeerOwner != nil && resumeID != "" {
+		loaded, err := loadMuseChatHistory(ctx, opts, resumeID, emit)
+		if err == nil {
+			resumeID = loaded
+		} else {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The saved Meta Muse transcript could not be loaded. Your next message will still request the saved session."})
 		}
 	}
 	emit(ChatEvent{Event: "ready", Ts: nowRFC()})
