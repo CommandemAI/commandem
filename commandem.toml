@@ -29188,6 +29188,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner 2026-11-19: the site looked messy. The homepage was redesigned (aa68ed753), but the other pages still use the old site.css. Builder: claude-2 lane, rendering each page at desktop and 390px."
   issue = 0
 
+  [[mission.task]]
+    id = "t-3a43f229"
+    title = "After the 2026-11-19 talk: draft new homepage headline options without 'command center'. The phrase is crowded: cc.dev Command Center, Maestro, Omnara, PostHog, GitHub Agent HQ, OrbitDock 'mission control'. Lead with the check story; candidates include the tagline 'Command 'em. Then check 'em.' and 'Many agents. One chain of command.'"
+
 [[mission]]
   id = "m-8a56f05c"
   title = "Dead sidebar and menus that need a force quit: find the cause"
