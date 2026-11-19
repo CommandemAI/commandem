@@ -200,7 +200,7 @@ final class RoadmapEditorDocTests: XCTestCase {
     func testEveryPerMissionActionIsReachableFromTheDocument() {
         let doc = RoadmapView.editorDoc(
             missions: [mission("p", "now", tasks: [RoadmapTask(title: "t")])],
-            order: [0], selected: nil)
+            order: [0], selected: 0)
         let urls = Set(links(doc))
         for expected in ["commandem://status/0", "commandem://mission/0", "commandem://up/0",
                          "commandem://down/0", "commandem://rmmission/0",

@@ -260,9 +260,6 @@ extension RoadmapView {
                 .link: URL(string: "commandem://mission/\(idx)")!,
             ])
             out.append(num)
-            // Mission m-fed79cd3 Slice 5: the step track + trust glyph (same
-            // helper editorDoc uses), with a real hover tooltip.
-            out.append(Self.missionProgressRunNS(mission.step))
             // ONE LINE, with a HANGING INDENT for the rare title that still
             // wraps. Before this a long title wrapped back to column zero,
             // under the status pill, so a three-line title looked like three
@@ -275,6 +272,8 @@ extension RoadmapView {
                 string: "  " + String(mission.title.prefix(96))
                     + (mission.title.count > 96 ? "\u{2026}" : ""),
                 attributes: [.font: body, .foregroundColor: NSColor.labelColor]))
+            // The step and its evidence as words (see missionStatusRunNS).
+            out.append(Self.missionStatusRunNS(mission.step, size: 10))
             out.append(NSAttributedString(string: "\n"))
             // The paragraph style must cover the WHOLE line, not just the
             // title run: TextKit takes a paragraph's style from its FIRST
@@ -447,11 +446,8 @@ extension RoadmapView {
                               range: NSRange(location: 0, length: pill.length))
             out.append(pill)
 
-            out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
+            out.append(run("   #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
                            .controlAccentColor, link: glanceLink("mission", idx)))
-            // Mission m-fed79cd3 Slice 5: the step track + trust glyph, with
-            // a real hover tooltip (see missionProgressRunNS's doc comment).
-            out.append(Self.missionProgressRunNS(mission.step))
             // The TITLE opens the PHASE DETAIL (owner: "being able to double
             // click on a roadmap item to view a more detailed mission"). The
             // NUMBER keeps toggling the inline live row, so the existing
@@ -462,56 +458,74 @@ extension RoadmapView {
                            + (mission.title.count > 280 ? "\u{2026}" : ""),
                            isSel ? .systemFont(ofSize: style.bodySize, weight: .semibold) : body,
                            .labelColor, after: 3, link: glanceLink("pdetail", idx)))
-            // Per-mission actions, quiet until you look for them. All four read
-            // as ONE cluster of glyphs rather than a word followed by three
-            // symbols -- "edit ↑ ↓ ×" made the busiest line on the page look
-            // like debug output.
-            //
-            // The DUE CHIP sits before them: it is information, not an action,
-            // and it reads with the title rather than with the controls.
+            // The DUE CHIP is information, not an action, so it reads with the
+            // title. Then the Mission's state as words (step, then evidence):
+            // title, tasks, status (owner, 2026-11-19: "so messy").
             if let due = mission.due, let chip = dueChip(due) {
                 out.append(run("  " + chip.text, small, chip.color))
             }
             if let sync = missionSyncLabel(mission) {
                 out.append(run("   " + sync, small, .tertiaryLabelColor))
             }
-            out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("mission", idx)))
-            out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
-            out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
+            out.append(Self.missionStatusRunNS(mission.step, size: style.bodySize - 2))
+            // Row actions are quiet: one "\u{2026}" on every row, the full strip
+            // only on the selected row (the same toggle the #N link uses). A
+            // comment count shows on any row that has comments, never "0".
             if let id = mission.stableID {
                 let count = localCommentCounts["mission:\(id)"] ?? 0
-                out.append(run("  Comments \(count)", small, .controlAccentColor,
-                               link: glanceLink("localcommentmission", idx)))
+                if count > 0 || isSel {
+                    out.append(run("  " + (count > 0 ? "Comments \(count)" : "Comment"), small,
+                                   count > 0 ? .controlAccentColor : .tertiaryLabelColor,
+                                   link: glanceLink("localcommentmission", idx)))
+                }
             }
-            out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
-                           link: glanceLink("chat", idx)))
-            out.append(run("  Launch\u{2026}", small, .tertiaryLabelColor,
-                           link: glanceLink("launch", idx)))
-            out.append(run("  \(ConversationLanguage.tracker)\u{2197}", small, .tertiaryLabelColor,
-                           link: glanceLink("promote", idx)))
-            out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
-                           link: glanceLink("rmmission", idx)))
+            if isSel {
+                out.append(run("   \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
+                out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
+                out.append(run("   \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
+                               link: glanceLink("chat", idx)))
+                out.append(run("  Launch\u{2026}", small, .tertiaryLabelColor,
+                               link: glanceLink("launch", idx)))
+                out.append(run("  \(ConversationLanguage.tracker)\u{2197}", small, .tertiaryLabelColor,
+                               link: glanceLink("promote", idx)))
+                out.append(run("  Delete", small, .tertiaryLabelColor,
+                               link: glanceLink("rmmission", idx)))
+            }
+            out.append(run("   \u{2026}", small, isSel ? .controlAccentColor : .tertiaryLabelColor,
+                           link: glanceLink("mission", idx)))
+            // ONE paragraph style over the whole title line (TextKit takes it
+            // from the first character, which is the pill). The extra 5pt first-line
+            // indent clears the card's rounded corner and left stripe: the capsule
+            // reaches 5pt left of its text, so with the card's own 8pt indent it
+            // sat 1pt inside the border and read as clipped (owner screenshot).
+            let titleLine = NSMutableParagraphStyle()
+            titleLine.paragraphSpacing = 3
+            titleLine.firstLineHeadIndent = 5
+            out.addAttribute(.paragraphStyle, value: titleLine,
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
             out.append(NSAttributedString(string: "\n"))
 
             if let note = mission.note, !note.isEmpty {
                 out.append(run(String(note.prefix(style.noteCap))
                                + (note.count > style.noteCap ? "\u{2026}" : ""),
-                               small, .secondaryLabelColor, indent: 18, after: 4))
+                               small, .secondaryLabelColor, indent: 20, after: 4))
                 out.append(NSAttributedString(string: "\n"))
             }
 
             for (ti, t) in (mission.tasks ?? []).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
                 let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
-                out.append(run("    " + docTaskGlyph(t.effectiveState), small, color,
-                               indent: 18, link: glanceLink("task", idx, ti)))
+                out.append(run(docTaskGlyph(t.effectiveState), small, color,
+                               indent: 20, link: glanceLink("task", idx, ti)))
                 out.append(run(" " + Self.taskNumber(mission: idx, task: ti),
                                NSFont.monospacedDigitSystemFont(ofSize: small.pointSize - 1,
                                                                 weight: .regular),
-                               .tertiaryLabelColor, indent: 18))
-                out.append(run(" " + String(t.title.prefix(160)), small, color, indent: 18))
-                out.append(run("  \u{00D7}", small, .tertiaryLabelColor, indent: 18, after: 2,
-                               link: glanceLink("rmtask", idx, ti)))
+                               .tertiaryLabelColor, indent: 20))
+                out.append(run(" " + String(t.title.prefix(160)), small, color, indent: 20, after: 2))
+                if isSel {
+                    out.append(run("  \u{00D7}", small, .tertiaryLabelColor, indent: 20, after: 2,
+                                   link: glanceLink("rmtask", idx, ti)))
+                }
                 out.append(NSAttributedString(string: "\n"))
             }
             // CARD the mission, same decoration the glance uses, so the two
@@ -3139,7 +3153,7 @@ struct RoadmapView: View {
     ///
     /// USED BY `doneDocText` (the live Done-tail document) and by
     /// `openDocText`/`openDocSegment` (kept in lockstep and unit-tested,
-    /// but confirmed DEAD at runtime -- see `missionProgressRunNS`'s doc
+    /// but confirmed DEAD at runtime -- see `missionStatusRunNS`'s doc
     /// comment below for how that was found and what the actual live
     /// open-missions surface is). This run inherits the HOST Text's own
     /// `.font()` (both live call sites use `.callout`), so it is already
@@ -3156,56 +3170,44 @@ struct RoadmapView: View {
         return out
     }
 
-    /// NSAttributedString analog of `missionProgressRun`, for the surfaces
-    /// that ACTUALLY render the open-missions list live: `editorDoc` (the
-    /// main Roadmap pane's per-mission document, pills + per-item actions)
-    /// and `glanceDoc` (the companion pane "mounted beside chat all day").
-    ///
-    /// Found via the Slice-5 snapshot eyeball check this Mission's own
-    /// doctrine requires (CLAUDE.md "look at the PNGs"): `21m-roadmap-
-    /// trust-glyphs.png` rendered the step track for ZERO open missions,
-    /// because `openDocText` -- the SwiftUI-`AttributedString` builder
-    /// `missionProgressRun` above targets -- has NO live call site at all.
-    /// `openDocSegment` (its only caller) is itself never invoked from the
-    /// view body; the real open-missions document went through `editorDoc`
-    /// (and the companion's `glanceDoc`) instead, both built on the older
-    /// `NSMutableAttributedString`/`NSColor`/`NSFont` idiom with pills and
-    /// per-item link runs, which evidently superseded `openDocText` at some
-    /// point without that earlier builder's call site ever being removed.
-    /// `openDocText` stays (it is still unit-tested and costs nothing idle)
-    /// but is no longer the thing to trust for "is this visible" claims.
-    ///
-    /// This function carries a REAL `.toolTip` attribute (AppKit honors it
-    /// on an NSTextView run -- see ProjectNewsRegion.swift's precedent),
-    /// which a SwiftUI `AttributedString` run cannot carry at all -- so
-    /// THIS surface gets the `why`/reasons evidence directly on the glyph
-    /// as a native hover tooltip, no live-row fallback required.
-    static func missionProgressRunNS(_ step: MissionStepJSON?) -> NSAttributedString {
-        guard let step else { return NSAttributedString() }
-        let track = Self.missionStepTrackString(step.step_index)
-        let (shape, color) = TrustGlyph.forState(step.trust_state, trust: step.trust, approved: step.check_approved ?? false)
-        // Go's label and "how it is known" (which check, run, arm); the
-        // older `why` line when the CLI sent neither.
-        let tip = TrustGlyph.hoverText(label: step.trust_label, knownBy: step.known_by,
-                                       fallback: step.why, reasons: step.reasons)
-        // Coordinator review (Mission m-fed79cd3): these were 10/11pt against
-        // an ~12-13pt surrounding row (editorDoc's EditorDocStyle.bodySize
-        // default is 13, its own "#idx" run is bodySize-1) and read as
-        // "very small" next to the pill/number/title. The track now matches
-        // the "#idx" run's size exactly; the trust glyph is a point larger
-        // and bold -- it is the PRIMARY signal on the row and must read at
-        // a glance, not merely be present.
-        let out = NSMutableAttributedString()
-        out.append(NSAttributedString(string: "  " + track, attributes: [
-            .font: NSFont.systemFont(ofSize: 12),
-            .foregroundColor: NSColor.secondaryLabelColor,
-            .toolTip: tip,
-        ]))
-        out.append(NSAttributedString(string: " " + TrustGlyph.character(for: shape), attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .bold),
-            .foregroundColor: NSColor(color),
-            .toolTip: tip,
-        ]))
+    /// The Mission's state as WORDS for a document-rendered row, replacing the
+    /// old five-dot track plus a bare trust glyph (owner, 2026-11-19: a "●···· ?"
+    /// cluster with no explanation). Two facts, in this order: the step the work
+    /// has reached (Shape, Build, Verify, Land, Done) and, when Go has graded it,
+    /// the evidence word ("Verified", "Unverified", "Failed"...). An unknown
+    /// grade shows the step alone, never a "?". Colors come from the shared
+    /// TrustGlyph/StatusPalette mapping; Go's `trust_label` and `known_by` ride
+    /// the hover tooltip. A `nil` step (an older CLI) draws nothing.
+    /// Pure, so the words are unit-testable.
+    static func missionStatusWords(_ step: MissionStepJSON?) -> (step: String, grade: String?)? {
+        guard let step else { return nil }
+        let steps = MissionStepVocab.allCases
+        let known = steps.indices.contains(step.step_index) ? steps[step.step_index].rawValue : step.step
+        let stepWord = known.prefix(1).uppercased() + known.dropFirst()
+        let grade = step.trust == MissionTrustVocab.unknown.rawValue || step.trust.isEmpty
+            ? nil : TrustGlyph.label(for: step.trust)
+        return (stepWord, grade)
+    }
+
+    static func missionStatusRunNS(_ step: MissionStepJSON?, size: CGFloat) -> NSAttributedString {
+        guard let step, let words = missionStatusWords(step) else { return NSAttributedString() }
+        let (_, color) = TrustGlyph.forState(step.trust_state, trust: step.trust,
+                                             approved: step.check_approved ?? false)
+        let evidence = TrustGlyph.hoverText(label: step.trust_label, knownBy: step.known_by,
+                                            fallback: step.why, reasons: step.reasons)
+        let tip = "Step \(step.step_index + 1) of \(MissionStepVocab.allCases.count): \(words.step)"
+            + (words.grade.map { "\nEvidence: " + $0 } ?? "\nEvidence: not graded yet")
+            + (evidence.isEmpty ? "" : "\n" + evidence)
+        let font = NSFont.systemFont(ofSize: size)
+        let out = NSMutableAttributedString(string: "   " + words.step, attributes: [
+            .font: font, .foregroundColor: NSColor.tertiaryLabelColor, .toolTip: tip])
+        if let grade = words.grade {
+            out.append(NSAttributedString(string: " \u{00B7} ", attributes: [
+                .font: font, .foregroundColor: NSColor.tertiaryLabelColor, .toolTip: tip]))
+            out.append(NSAttributedString(string: grade, attributes: [
+                .font: NSFont.systemFont(ofSize: size, weight: .medium),
+                .foregroundColor: NSColor(color), .toolTip: tip]))
+        }
         return out
     }
 

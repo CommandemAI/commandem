@@ -39,7 +39,7 @@ final class MissionChatDraftTests: XCTestCase {
     @MainActor
     func testRoadmapWorkInChatLinkHasTheDisclosureTooltip() throws {
         let mission = RoadmapMission(title: "Ship", status: "now")
-        let doc = RoadmapView.editorDoc(missions: [mission], order: [0], selected: nil)
+        let doc = RoadmapView.editorDoc(missions: [mission], order: [0], selected: 0)
         let range = (doc.string as NSString).range(of: ConversationLanguage.workInChat)
         XCTAssertNotEqual(range.location, NSNotFound)
         XCTAssertEqual(doc.attribute(.toolTip, at: range.location, effectiveRange: nil) as? String,
