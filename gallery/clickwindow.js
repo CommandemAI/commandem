@@ -1,4 +1,4 @@
-/* Clickable window: full real window captures of the Commandem app, with
+/* Clickable window: full window captures of the Commandem app, with
  * transparent buttons over the app's own toolbar items. Progressive enhancement
  * of [data-clickwindow]; without JS the static first image stays.
  * Reads window.COMMANDEM_CLICKWINDOW (clickwindow-manifest.js). No network. */
