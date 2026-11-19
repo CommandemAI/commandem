@@ -29006,6 +29006,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
     at = "2026-11-19T04:31:38Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 provenance note: many commits landed today carry the trailer 'Mission: 1140', but they belong to the 1.2.0-beta.1 launch work, not this Mission (capstone op T1 spelling). The coordinator used the wrong id. From 2026-11-19 onward, launch work uses its own Missions (for example the CLI install Mission 1150)."
+    at = "2026-11-19T13:31:26Z"
+
 [[mission]]
   id = "m-76d88a6b"
   title = "Capstone app-loop T2: remove em-dashes from RoadmapView.swift user-facing strings"
