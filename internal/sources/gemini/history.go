@@ -19,6 +19,7 @@ const transcriptBytes = 16 * 1024 * 1024
 
 type HistoryMessage struct {
 	Role, Text   string
+	Timestamp    string
 	Details      []sessiongraph.ActivityDetail
 	EarlierSteps int
 }
@@ -37,6 +38,7 @@ type ListedSession struct {
 	Path              string `json:"path"`
 }
 type diskMessage struct {
+	Timestamp json.RawMessage                         `json:"timestamp"`
 	ID        string                                  `json:"id"`
 	Type      string                                  `json:"type"`
 	Content   json.RawMessage                         `json:"content"`
@@ -302,8 +304,8 @@ func ReadHistoryAt(profileHome, workingDir, id string) (History, error) {
 		}
 		h := History{Truncated: t.Truncated}
 		var pending sessiongraph.ActivityWindow
-		flush := func(text string) {
-			h.Messages = append(h.Messages, HistoryMessage{Role: "assistant", Text: text, Details: pending.Details, EarlierSteps: pending.EarlierSteps})
+		flush := func(text, timestamp string) {
+			h.Messages = append(h.Messages, HistoryMessage{Role: "assistant", Text: text, Timestamp: timestamp, Details: pending.Details, EarlierSteps: pending.EarlierSteps})
 			h.Truncated = h.Truncated || pending.Truncated
 			pending = sessiongraph.ActivityWindow{}
 		}
@@ -351,17 +353,21 @@ func ReadHistoryAt(profileHome, workingDir, id string) (History, error) {
 				d.Text = string(r[:8000]) + "\n[display truncated]"
 				h.Truncated = true
 			}
+			var timestamp string
+			if json.Unmarshal(m.Timestamp, &timestamp) == nil && !sessionTime(timestamp).IsZero() {
+				d.Timestamp = timestamp
+			}
 			if d.Role == "assistant" {
-				flush(d.Text)
+				flush(d.Text, d.Timestamp)
 			} else {
 				if len(pending.Details) > 0 {
-					flush("")
+					flush("", "")
 				}
 				h.Messages = append(h.Messages, d)
 			}
 		}
 		if len(pending.Details) > 0 {
-			flush("")
+			flush("", "")
 		}
 		if len(h.Messages) > 120 {
 			h.Messages = h.Messages[len(h.Messages)-120:]
