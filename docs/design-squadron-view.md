@@ -168,12 +168,17 @@ commandem squadron close <project> ID
 - `ORCH/lane-preamble.md` gains three lines: join on start, beat when the task
   or status changes (and at least every 5 minutes while running), leave on
   finish.
-- `heavy.sh` calls `squadron beat --status waiting_build_slot` before it
-  waits, and `--status running` once it holds a lock, when the environment
-  names a member. That stopgap closes the build-lock gap before unit 2's
-  derivation lands.
+- Registration is automatic (owner decision 6). When
+  `COMMANDEM_SQUADRON` is set, `workbench take` joins the taker as a member
+  named after the slot, and `heavy.sh` (or `slot run`) joins or beats with
+  `--status waiting_build_slot` before it waits and `--status running` once
+  it holds a lock. Lanes may add role and task by hand with `beat`.
 
 ### 2.3 Heartbeat staleness
+
+The 10-minute threshold below is the default of a Settings preference,
+`squadron_stale_minutes` (owner decision 4). The 30-minute ceiling scales
+with it at three times the threshold.
 
 Computed on read from `heartbeat_at` and derived liveness. Derived liveness
 means any of: the member's pid is alive with the same start time, a process
@@ -275,8 +280,8 @@ Conflict (two members on the same files or unit):
 | Open chat | the member's chat tab, or the coordinator's tab for an in-process subagent | free |
 | Send note | `announce` to the lane's address. For in-process subagents, the note goes to the coordinator addressed "for <member>". The address is re-resolved at send time. | free |
 | Open workbench | Finder or terminal at `workbench_dir` | free |
-| Stop member | members with their own pid: kill that process tree only (the same kill path runs use). In-process subagents: a stop note to the coordinator. Never a pattern kill. | confirm |
-| Stop squadron | stop each member as above, then close | confirm; refused in unattended runs |
+| Stop member | members with their own pid: kill that process tree only (the same kill path runs use). In-process subagents: a stop note to the coordinator naming only that lane (owner decision 5). Never a pattern kill. | none |
+| Stop squadron | stop each member as above, then close | one confirmation with "Always stop without asking" (saved preference, never re-asked); refused in unattended runs |
 | Dismiss | hides a stale or stopped member from the row, and records an event | free |
 
 ## 4. Collision prevention
@@ -287,14 +292,20 @@ Conflict (two members on the same files or unit):
    any member touching the reserved files (`C/agentq.go`, `runner.go`,
    `autopilot.go`, `orchestrate.go`, `I/agents/*`), because those are one
    lane at a time.
-2. **Warn before a claim.** `join` and `beat --claim` check every other live
-   member, including stale ones, since a stale lane may still hold work.
+2. **Warn before a claim (owner decision 3: warn and proceed).** `join` and
+   `beat --claim` check every other live member, including stale ones, since
+   a stale lane may still hold work.
    - An exact unit-key match, or a declared path overlapping another member's
-     touched paths, prints `commandem: unit "signing" is already claimed by
-     claude-1 (running, 2m)`. It exits non-zero and records nothing.
-   - `--anyway` records the claim and a `conflict_warned` event, and the row
-     shows the overlap (Decision D3).
-   This catches the duplicate signing work at its start, not at merge.
+     touched paths, prints a warning on stderr: `commandem: warning: unit
+     "signing" is already claimed by claude-1 (running, 2m)`.
+   - The claim is still recorded and the exit code is 0. A
+     `conflict_warned` event is written, and the Bridge flags the overlap.
+   - Where the warning reaches a person (in the app, or a chat lane rendering
+     an options block), it offers "Proceed", "Proceed, always for this
+     squadron" and "Hand to <other member>". The "always" answer is saved as
+     a preference (`squadron.claim_overlap = proceed`) and never asked
+     again.
+   The duplicate signing work is surfaced at its start, not at merge.
 3. **Stopping is scoped.** The Stop action only ever targets a recorded pid
    tree. The preamble tells lanes to use `squadron stop --member` or their own
    pid, never `pkill <pattern>`. Commandem cannot stop a lane's own shell
@@ -306,57 +317,143 @@ Conflict (two members on the same files or unit):
    spins on `lockf`, so "waiting slot 2 of 3" is derived, not guessed. The
    ticket's own lock-on-death reaping stays as it is.
 
-## 5. Staged build plan (after the beta)
+## 5. Integration across Commandem
+
+Owner requirement, 2026-11-18: "make sure these squadrons are fully
+integrated into planning and other current views and features."
+
+### 5.0 Rules every surface follows
+
+- **One derivation.** Every surface reads `I/squadron.View(id)`, the single Go
+  function behind `squadron show --json`. It merges the file with the derived
+  fields from 1.3 and computes staleness, overlap and each member's grade. No
+  surface computes those itself. Shells render only.
+- **Wire vocabulary in `contract/vocab.json`:** `squadron_member_statuses`,
+  `squadron_staleness` (`fresh`, `quiet`, `stale`, `dead`) and
+  `squadron_events` (`created`, `joined`, `task_changed`, `status_changed`,
+  `stale`, `claim_overlap`, `stopped`, `left_done`, `left_stopped`,
+  `closed`). Go and Swift tests assert both sides, and the web and iOS
+  decoders compare through these enums.
+- **Links, not copies.** A squadron holds `mission_ref`, `swarm_id`, member
+  `run_id`, member `task_ref` (Mission task) and member `chat_address` /
+  `session_id`. Receipts gain an additive `squadron_ref` and `member` (stage 1
+  links pattern). No other record copies squadron state.
+- **Additive JSON only.** Every existing `--json` shape gains new keys and
+  changes none.
+- **One way to stop.** Every surface that offers Stop calls `squadron stop`.
+  Every surface that offers a note calls `announce`.
+
+### 5.1 Surface by surface
+
+| Surface | What appears, and where | Data source |
+|---|---|---|
+| **Plan / Mission page** | A "Squadrons" block on the Mission page, under Work. It shows each squadron working this Mission (live first, then closed) with its members, role, status, task and grade per member: "Verified by check", "Check passed, not shown to discriminate", "done (claimed)". Each Mission task row shows the member doing it ("claude-2, running 4m"), linked to that member's row. A "Launch squadron" action on the Mission opens the launch sheet prefilled with the Mission's open tasks as members' tasks, which calls `squadron new --mission` and the existing dispatch (`swarm run` / `orchestrate`) with `COMMANDEM_SQUADRON` set. The Plan board card gets a squadron chip ("Squadron: 5 of 9 running"). | `plan --json` gains `squadrons[]` (ids plus summary per Mission) from `I/squadron` filtered by `mission_ref`. The task-to-member link comes from member `task_ref`, set by `--task-ref` on join/beat or by the launch sheet. Grades come from `missiongrade.Trust` via receipts with `squadron_ref`. |
+| **Bridge** | The Squadrons section (section 3). To avoid duplication, a run that belongs to a squadron member (`run_id` matches) is shown only under its squadron, and the Running section shows one line, "4 runs in squadrons", that expands the section. Waiting-on-you items keep their place in Waiting (section 1) with a "Squadron: <title>" tag, because Waiting always wins. Trouble is unchanged. | `observe --json` / `queue --json` (existing) joined to `squadron ls --json` by `run_id`. The join is done in Go (`BridgePlan` input gains `squadrons`, and a run's `squadron_ref` is computed there). Swift does not match ids. |
+| **Review / Debrief** | Review groups finished work by squadron: one folded group per closed squadron, then members, then each member's receipts and evidence (check arms, branch, commits). The group header carries the closing summary. Debrief of a member's run names its squadron and role. `squadron close` writes the summary: members, done/verified/claimed counts, stopped and stale-at-close members (named, never hidden), overlaps that occurred, and spend. | `queue --receipts --json` grouped by `squadron_ref` (additive receipt field). The summary is the derived `squadron show --json` at close, frozen into the file's additive `closing_summary` so it survives receipt rollover (the swarm Outcome precedent). |
+| **Log (activity feed)** | One row per squadron event: joined, task changed, went stale, claim overlap, stopped, left done, closed. Heartbeats never appear. Rows are grouped per squadron under the existing activity grouping. Task changes inside 5 minutes collapse to the last one. | A new activity source `KindSquadron = "squadron"` (`I/activity`) reads each squadron's `events[]`. Staleness is computed, so `stale` is emitted by the derivation the first time it is observed and recorded once in `events` by the next reader holding the file lock. |
+| **Inbox / Needs-you, notifications** | Only real problems enter: a member stale or dead without leaving, a member `blocked`, a member `waiting_owner`, and a claim overlap the owner has not answered "always" for. Never joins, task changes, beats or done. Notification text says why ("sub-docs silent 24m, last: reading Sparkle docs"). Each kind offers an "always" answer (for example "Never notify for stale research members"), saved and never re-asked. | `inbox --next --json` gains item kind `squadron` with `reason` from `squadron_member_statuses` and staleness. The single Needs-you count stays the one computed by `NeedsYouSummary` (`NeedsYouSingleSourceTests` must stay green). The menubar, Bridge, iOS and web all read it, and none counts squadrons separately. Notifications go through `I/notifications` only for these inbox kinds. |
+| **Sidebar and project rows** | A small squadron glyph with a member count on the project row while a squadron is open ("3", amber when any member is stale or blocked). The tooltip shows the title and status mix. Clicking opens the Bridge expanded on it. | `status --json` per project gains `squadron` (`{id, title, members, running, stale, blocked}`) from `I/squadron`. It is read through the existing status stream, so no new poll. |
+| **Chat** | A member that is a chat tab links both ways: the member row has "Open chat", and the chat tab header shows "Squadron: <title>, role builder", which opens the member row. The coordinator chat shows a compact squadron strip above the composer listing members and statuses (inside the existing streaming leaf, not re-rendering the transcript). In-process subagents appear in the strip marked "inside this chat". | `chat_address` and `session_id` on the member, set at join from `announce --lanes` when the joining pid's owner is a chat process. Coordinator equals `squadron.coordinator`'s chat session. The chat side reads `squadron ls --json --session <id>`. |
+| **Workbench pool (`workbench ls`)** | New columns: squadron and member ("Beta signing / claude-2 builder"). A reserved slot names who holds it. | `workbench ls --json` gains `squadron` and `member` per slot, matched by `workbench_dir`. |
+| **Build slots** | `slot status` shows the holder's squadron/member, and each waiter with its position ("2 of 3, claude-2 in Beta signing"). | The ticket sidecar from section 4, item 4. `slot status --json` gains `waiters[]` (additive). The member's `waiting_build_slot(position, of)` is derived from the same data. |
+| **Usage and accounts** | A "By squadron" breakdown: spend per squadron and per member. Derived spend is shown plainly. Reported subagent spend is marked "reported", and an unsplit in-process share reads "share of coordinator". Same-account warning: when two or more live members' lanes run on one account, the squadron row and the Usage view say "3 members share account <alias> (at 82% of its weekly window)". This is a warning, not a block. | Receipts with `squadron_ref` for run members. `usage --fleet --json` (per account) joined to member `account`. The warning threshold reuses the existing quota tiers (85% enters Trouble, per spec 10). |
+| **CLI and machine surfaces** | `status` lists open squadrons in the attention view only when one has a real problem (same rule as Inbox). `brief` adds one standing-directive paragraph telling lanes to join, beat and leave, and that registration is automatic in a workbench or the build wrapper. The stdio MCP gains read-only `commandem_squadrons` (list and show, bounded, sanitized, with no action argument, modeled on `C/mcpswarms.go`). The remote MCP endpoint gains the same read-only family, filtered to the token's project scope. iOS and web get a read-only Squadrons view from the same JSON plus Stop and Note, which call the server verbs. | `I/squadron.View`. Remote MCP: `C/mcp_remote.go` tool set constant gains `commandem_squadrons`, and the token's project set filters rows. iOS and web decode via vocab enums. |
+| **Roadmap** | A Mission in `commandem.toml` / the Mission file can list `squadrons = ["sq-..."]` (additive). `roadmap --json` shows it. Closing a squadron offers "Mark N verified tasks done". Only tasks whose member grade is `verified` (check red on base, green on work) are offered. Claimed or unproven tasks are listed as "not marked: claimed only". An "always mark verified tasks on close" answer is saved as a preference. | `squadron close` reads member `task_ref` plus `missiongrade.Trust`, then writes through the existing roadmap writer (with its workbench-scope refusal). Nothing is marked done without verified evidence, and no option overrides that. |
+
+### 5.2 Existing features that must change
+
+| Feature | Change | Why |
+|---|---|---|
+| `workbench take` (`C/workbenchtake.go`) | Auto-join when `COMMANDEM_SQUADRON` is set, and print the member name | owner decision 6 |
+| `I/buildslot` FIFO tickets and `slot status` | Additive `wait-<seq>.json` sidecar (pid, label, cwd, squadron, member). `slot status --json` adds `waiters[]`. | wait position is not observable today |
+| `ORCH/heavy.sh` | Take a slot ticket before spinning on `lockf`, and beat waiting/running | build-lock waits are invisible today |
+| Receipts (`I/agents/receipt.go`) | Additive `squadron_ref` and `member`, stamped when a run starts with `COMMANDEM_SQUADRON` set | Review grouping, usage per member, grades |
+| `plan --json`, `status --json`, `workbench ls --json`, `inbox --next --json`, `roadmap --json` | Additive keys as in 5.1 | integration |
+| `I/activity` | New source kind `squadron` | Log |
+| `NeedsYouSummary` (Swift) and the Go inbox | New item kind `squadron`, still one count | one Needs-you count |
+| Bridge spec 10 section 5 | Source changes from `fleet --json active_swarms` to `squadron ls --json` (launched swarms appear through `swarm_id`). Running rows that belong to a squadron fold into it. | no duplicate rows |
+| Swarm launch (`swarm run`, `orchestrate`, `conduct`) | Create a squadron linked by `swarm_id` and pass `COMMANDEM_SQUADRON` to workers | launched and self-registered groups look the same |
+| `C/mcpswarms.go` sibling, `C/mcp_remote.go` tool set | Add read-only `commandem_squadrons` | machine surfaces |
+| `brief` directive set | One paragraph on squadron registration | lanes everywhere learn it |
+| Settings | `squadron_stale_minutes`, plus remembered answers (`squadron.claim_overlap`, `squadron.stop_confirm`, `squadron.mark_verified_on_close`, per-kind notification mutes) | owner decisions 3 to 5 and the "always" rule |
+| `ORCH/lane-preamble.md` (process) | Use `squadron stop --member` or your own pid, never `pkill <pattern>` | the 2026-11-18 cross-lane kill |
+
+## 6. Staged build plan (after the beta)
 
 Each unit is one commit series in a workbench slot. Every listed test must be
-shown red before it is trusted green.
+shown red before it is trusted green. New verbs get e2e cases, new views get
+snapshot cases, and window-level changes run `make live-snapshots`.
 
-### Unit 1: record and verbs (Go only)
-
-`I/squadron` (store, bounds, schema refusal, quarantine, a pure `Staleness`
-function with an injected clock) plus `C/squadron.go` (thin verb), vocab
-entries, and e2e cases.
-
-Tests that can fail:
-- A staleness table test: fresh, quiet, stale, and dead. Red against a stub
-  that drops stale members.
-- An e2e test where a subprocess with no environment variable and a
-  different cwd joins, beats and leaves. `ls --json` shows it. A second
-  join from another "lane" without beating, after the clock is advanced,
-  is still listed as stale with its last task.
+**U1. Record and verbs (Go).** `I/squadron` (store, bounds, schema refusal,
+quarantine, pure `Staleness` with injected clock and the preference
+threshold, `View`), `C/squadron.go`, and vocab entries on the Go side.
+- A staleness table test (fresh, quiet, stale, dead; threshold 5 and 10).
+  Red against a stub that drops stale members.
+- An e2e test where a subprocess with no environment and another cwd joins,
+  beats and leaves. A second member never beats, the clock is advanced, and
+  it is still listed as stale with its last task.
 - A newer-schema file is refused and left byte-identical. A corrupt file is
   quarantined.
-- `stop` is refused under `COMMANDEM_AGENT_RUN=1`, while `beat` is allowed
-  there.
+- `stop` is refused under `COMMANDEM_AGENT_RUN=1`, while `beat` is allowed.
+- A duplicate claim exits 0, writes `claim_overlap`, and warns on stderr.
+  Red against a build that refuses the claim.
 
-### Unit 2: derivation and collisions (Go)
+**U2. Derivation and registration hooks (Go plus `heavy.sh`).** Workbench git
+fields, overlap, the ticket sidecar and `slot status --json waiters[]`,
+receipt `squadron_ref`, the `workbench take` auto-join, and the `heavy.sh`
+ticket-first change.
+- Two fixture worktrees on the same file produce one overlap. A disjoint
+  control produces none.
+- Two fake waiters report positions 1 and 2. Killing the first promotes the
+  second.
+- `workbench take` with `COMMANDEM_SQUADRON` set adds a member. Without it,
+  the squadron file is untouched.
+- A member whose check did not fail on base grades "not shown to
+  discriminate", never verified.
 
-Derive branch, last commit and touched paths from the workbench. Derive the
-slot holder, and the queue position through the ticket sidecar (touches
-`I/buildslot`). Link receipts and the verifier to members by branch and run.
-Compute overlap and the claim warning.
+**U3. Bridge (Go plan input plus Swift).** The Squadrons section, the fold
+of member runs out of Running, and Stop with its remembered confirmation.
+- `BridgePlan` test: a run with `squadron_ref` appears once, under its
+  squadron, never also in Running. Red on the current planner.
+- Snapshot cases for collapsed, expanded, empty, stale and conflict. Each
+  must differ from the others.
+- A Swift vocab test over `squadron_*`.
+- `make live-snapshots`.
 
-Tests that can fail:
-- Two fixture worktrees that edit the same file produce one overlap. A
-  control with disjoint files produces none.
-- A duplicate `--claim` exits non-zero without `--anyway`.
-- Two fake waiters report positions 1 and 2. Killing the first makes the
-  second position 1.
-- A member whose check did not fail on base grades as "not shown to
-  discriminate", never "Verified".
+**U4. Needs-you, Log and notifications (Go plus Swift).**
+- An inbox test: a stale or blocked member yields one `squadron` item, and a
+  task change or done yields none.
+- `NeedsYouSingleSourceTests` stays green with squadron items, and a
+  deliberately duplicated count turns it red.
+- An activity test where 3 task changes in 5 minutes collapse to 1 row.
 
-### Unit 3: Bridge section (Swift, plus web and iOS read-only later)
+**U5. Plan, Roadmap and Review (Go plus Swift).**
+- `plan --json` lists the squadron under its Mission. A task row resolves to
+  its member.
+- `squadron close` marks only verified tasks done. A fixture with one
+  claimed-only task leaves it open (red against a close that marks all).
+- Review groups receipts by `squadron_ref`, and the closing summary names
+  stale-at-close members.
+- Snapshot cases for the Mission Squadrons block and the Review group.
 
-Squadrons section rows (collapsed, expanded, empty, stale, conflict) as one
-document. Actions are wired to existing verbs.
+**U6. Chat, sidebar, workbench and usage views (Go plus Swift).**
+- A chat-member join records `chat_address`. The tab header links back.
+- The project row glyph appears only while a squadron is open (snapshot).
+- A same-account warning test: two members on one account warn, two
+  accounts do not.
+- `workbench ls --json` carries the member.
+- `make soak` for the coordinator strip, because it sits next to the
+  composer.
 
-Tests that can fail:
-- Snapshot cases for the five states. Each must differ from the others.
-- A decode test over a frozen `squadron ls --json` fixture.
-- `make live-snapshots` for the assembled window.
-- `make soak`, if the section streams.
+**U7. Machine and remote surfaces.**
+- An MCP `commandem_squadrons` test: there is no action argument, and the
+  output is bounded and sanitized.
+- Remote MCP: a token scoped to project A never sees project B's squadron
+  (red with the filter removed).
+- The `brief` paragraph is present in the generated block.
+- iOS and web decode and vocab tests, plus their snapshot cases.
 
-## 6. Owner decisions
+## 7. Owner decisions (options as first offered)
 
 1. **D1 Store.** A separate `squadrons/` file linked to a swarm by id
    (recommended: lane-registered members leave the swarm record and its
@@ -384,3 +481,9 @@ Tests that can fail:
 6. Registration: automatic when a lane takes a workbench or uses the build-slot wrapper; lanes may add role and task by hand.
 
 Standing owner rules that apply: every prompt offers an "always" choice saved as a preference; an answered question is never asked again; no restriction beyond the user's own rules.
+
+## Owner decisions on integration (2026-11-18)
+
+1. Launching a squadron on a Mission fills members' tasks from the Mission's open tasks.
+2. The remote MCP endpoint gets a read-only squadrons view, scoped to each token's projects.
+3. The coordinator chat shows a squadron strip above the composer (needs a typing-under-load check before it ships).
