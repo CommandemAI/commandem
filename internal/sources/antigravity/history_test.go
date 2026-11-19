@@ -29,6 +29,7 @@ const (
 	genLine   = `{"step_index":2,"type":"GENERIC","status":"DONE","created_at":"2026-11-17T12:29:22Z","content":"tool output"}`
 	answer    = `{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-17T12:29:30Z","content":"all done"}`
 	sysLine   = `{"step_index":4,"type":"SYSTEM_MESSAGE","status":"DONE","created_at":"2026-11-17T12:29:31Z","content":"reminder"}`
+	errLine   = `{"step_index":6,"type":"ERROR_MESSAGE","status":"DONE","created_at":"2026-11-17T12:31:00Z","content":"boom","error":"x"}`
 	user2Line = `{"step_index":5,"type":"USER_INPUT","status":"DONE","created_at":"2026-11-17T12:30:00Z","content":"plain text"}`
 )
 
@@ -56,7 +57,7 @@ func TestFinishedOnlyWhenLastStepIsACompletedAnswer(t *testing.T) {
 		want  bool
 	}{
 		{"answer last", []string{userLine, toolLine, genLine, answer}, true},
-		{"system note after answer", []string{userLine, answer, sysLine}, false},
+		{"system note after answer", []string{userLine, answer, sysLine}, true},
 		{"tool call pending", []string{userLine, toolLine}, false},
 		{"tool result pending", []string{userLine, toolLine, genLine}, false},
 		{"user message unanswered", []string{userLine, answer, user2Line}, false},
@@ -102,5 +103,16 @@ func TestEmptyStoreIsNotFinished(t *testing.T) {
 	h, err := ReadHistoryAt(writeStore(t, ""), fixtureID)
 	if err != nil || h.Finished || len(h.Messages) != 0 {
 		t.Fatalf("got %+v err=%v", h, err)
+	}
+}
+
+func TestTrailingErrorIsReportedNotTreatedAsFinishedOrCutOff(t *testing.T) {
+	h, err := ReadHistoryAt(writeStore(t, userLine, answer, user2Line, errLine), fixtureID)
+	if err != nil || h.Finished || !h.Errored {
+		t.Fatalf("got %+v err=%v", h, err)
+	}
+	h, _ = ReadHistoryAt(writeStore(t, userLine, answer), fixtureID)
+	if h.Errored {
+		t.Fatal("a finished answer is not an error")
 	}
 }

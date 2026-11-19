@@ -34,6 +34,9 @@ type History struct {
 	// no pending tool call, so no turn is in flight. False for an empty or
 	// unreadable store, a trailing user message, or a trailing tool step.
 	Finished bool
+	// Errored is true when the newest step is an error record (a provider or
+	// capacity failure), which says nothing about whether work was cut off.
+	Errored bool
 	// LastActivity is the newest record time (RFC3339), empty when unknown.
 	LastActivity string
 }
@@ -117,6 +120,7 @@ func ReadHistoryAt(profileHome, id string) (History, error) {
 	}
 	h.Finished = seen && last.Type == "PLANNER_RESPONSE" && last.Status == "DONE" &&
 		strings.TrimSpace(last.Content) != "" && !hasToolCalls(last.ToolCalls)
+	h.Errored = seen && (last.Type == "ERROR_MESSAGE" || last.Status == "ERROR")
 	if seen {
 		h.LastActivity = last.CreatedAt
 	}
@@ -130,8 +134,9 @@ func hasToolCalls(raw json.RawMessage) bool {
 
 func apply(h *History, rec record, last *record, seen *bool) {
 	switch rec.Type {
-	case "USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "SYSTEM_MESSAGE":
-		// Every step kind moves "what happened last"; only two are displayed.
+	case "USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "ERROR_MESSAGE":
+		// These move "what happened last"; only two kinds are displayed. System
+		// notes can land at any point and say nothing about the turn.
 		*last, *seen = rec, true
 	}
 	switch rec.Type {
