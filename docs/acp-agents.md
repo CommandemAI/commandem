@@ -146,6 +146,48 @@ this profile distinct from a built-in engine with the same bare name.
 Presets do not add built-in engines or change `clis --catalog --json`, model
 picker providers, model lists or account support.
 
+## ACP preset agents in the app (Mission 1138)
+
+Trigger: owner, 2026-11-18, "i want ACP fully developed". The engine already
+ran `acp:<name>` profiles, but the app knew none of them: no picker row, an
+install claim written as a note ("Copilot not installed") that went stale, and
+no sign-in.
+
+What shipped (Go owns every fact; the app renders):
+
+- **Picker.** `acp:opencode`, `acp:copilot` and `acp:cursor` are selectable
+  chat agents labeled "OpenCode (ACP, preview)", "Copilot CLI (ACP, preview)"
+  and "Cursor CLI (ACP, preview)". They are not built-in engines. First pick
+  asks once to register the profile with `sandbox = "none"` (the disclosed
+  posture; no hosts are guessed for a confined one). The answer is the registry
+  entry: Yes is remembered as the profile, Cancel changes nothing.
+- **Installed check.** `commandem setup agents --json` carries rows `copilot`,
+  `opencode` and `cursor` (binary `cursor-agent`); `installed` is a live PATH
+  lookup. `internal/agentsignin` no longer states an install state in any claim
+  (`TestNoClaimWritesDownAnInstallState`); `agentsignin.Installed` is the check.
+- **Sign-in.** `commandem model --agent copilot|opencode|cursor --sign-in`
+  opens that vendor's own login in Terminal (`copilot login`,
+  `opencode auth login`, `cursor-agent login`); `--agent goose` opens `goose
+  configure`. Copilot's recipe was verified against copilot 1.0.109 `--help`;
+  OpenCode's and Cursor's are from vendor documentation (neither is installed
+  on the build machine) and need a live account check.
+- **Account check.** None of the three has a verified status command, so the
+  account state is `unverified` and the app says "sign-in not verified". Nothing
+  reads a credential store.
+- **Models.** No model list is shown: ACP's optional `models` field in
+  `session/new` is not read by the engine yet, so the picker offers only the
+  agent's own default. Reading it is a proposed change to the reserved
+  `internal/agents` files.
+- **Tests.** Fake peers `test/fakeagents/{copilot,opencode,cursor-agent}`
+  (shared `fake_acp.py`) back `test/e2e/acp_presets_flow_test.go`: two messages
+  share context, a relaunch replays history, Stop then a new message works, and
+  Full auto raises zero cards where standard autonomy raises one.
+
+Known gap: chat does not treat `acp:<name>` as having an approval bridge
+(`interactive` in `internal/agents/agentproxy.go`), so a card shown under
+standard autonomy cannot be answered. `TestACPPresetAgentsCardIsAnswerable`
+holds the proof and is skipped until that reserved file takes the one-line fix.
+
 ## Mode mapping
 
 Commandem's permission mode (`--mode plan|default|acceptEdits|

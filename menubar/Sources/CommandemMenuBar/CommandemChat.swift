@@ -3596,7 +3596,7 @@ final class CommandemChat {
 
     static func launchAutonomy(agent: String, configured: String?) -> String? {
         guard agent.isEmpty || agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local"
-            || agent == "grok" || agent == "muse" else { return nil }
+            || agent == "grok" || agent == "muse" || agent.hasPrefix("acp:") else { return nil }
         return configured ?? "full"
     }
 
