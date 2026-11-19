@@ -872,7 +872,9 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			guarded := opts
 			guarded.Autonomy = AutonomyGuarded
 			if a.Subject.Kind == "shell" && !card.Floor && !card.PolicyAsk && eff.ReadError() == nil &&
-				museChoiceFor(a.Choices, true) != "" && codexGuardedAllows(guarded, verdict.tool, verdict.preview, verdict.actions, false) {
+				museChoiceFor(a.Choices, true) != "" &&
+				(codexGuardedAllows(guarded, verdict.tool, verdict.preview, verdict.actions, false) ||
+					len(verdict.actions) > 0 && ordinaryFullCommandAllowed(eff, verdict.preview)) {
 				if err := decide(a, true); err != nil {
 					return err
 				}

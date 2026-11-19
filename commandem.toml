@@ -28969,6 +28969,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "The OpenCode preset emitted a permission card but the proxy rejected its reply as unsupported chat control. The fixture now sends the same owner reply through a watched custom ACP channel and observes the peer consuming it. Unattended, agent-run and plugin contexts cannot arm the channel. A separate catalog reader opens an ACP session in a scratch directory and returns peer-reported model IDs and labels; the picker and CLI producer are owned by the preset lane."
     at = "2026-11-19T07:07:39Z"
 
+  [[mission.comment]]
+    text = "F6 found a quoted-grep approval card under Muse Full. The focused fake peer reproduced deny-once after a card before the fix. The shared ordinary-candidate fallback now clears it while retaining explicit Deny, Ask, and floor controls. The focused Muse suite passed; the full F6 fake-app flow remains queued."
+    at = "2026-11-19T11:51:54Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
