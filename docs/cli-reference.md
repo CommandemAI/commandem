@@ -181,6 +181,7 @@ Catalog and preflight Gate contracts, or create isolated Mission chat workspaces
 | `--json` | Emit machine-readable JSON (show preserves unknown additive fields). |
 | `--max-age` | Maximum age of a passed preflight before readiness becomes stale. |
 | `--no-write` | Deprecated: preflight defaults to no writes; overrides --apply. |
+| `--execution` | Also run each controlled check once against the real checkout (runs the real command) and report missing inputs. |
 
 ### `commandem gitguard [<pattern>]`
 

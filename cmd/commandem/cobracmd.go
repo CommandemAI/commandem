@@ -1718,6 +1718,7 @@ func subcommands() []*cobra.Command {
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
+				fs.Bool("execution", false, "Also run each controlled check once against the real checkout (runs the real command) and report missing inputs.")
 			}, cmdGate),
 		leafCobra("metrics",
 			"Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
