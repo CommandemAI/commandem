@@ -199,7 +199,7 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 			rows = append(rows, row{Slug: e.Slug, Version: v.Version, Manifest: v.Manifest,
 				Submitter: v.Submitter, Downloads: e.Downloads})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"plugins": rows, "count": len(rows)})
+		writeJSON(w, http.StatusOK, map[string]any{"plugins": rows, "count": len(rows), "featured": s.FeaturedPlugins()})
 	})
 
 	mux.HandleFunc("GET /v1/plugins/{slug}", func(w http.ResponseWriter, r *http.Request) {

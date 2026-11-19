@@ -151,10 +151,17 @@ func resolveRegistryURL(cmd *cobra.Command) (string, error) {
 	}
 	u = strings.TrimRight(strings.TrimSpace(u), "/")
 	if u == "" {
-		return "", errors.New("no registry set (pass --registry URL or set COMMANDEM_RECIPE_REGISTRY)")
+		// A fresh install had no registry at all and every search failed with
+		// "no registry set"; the official marketplace is the default, and
+		// --registry or COMMANDEM_RECIPE_REGISTRY still override it.
+		u = defaultRegistryURL
 	}
 	return u, nil
 }
+
+// defaultRegistryURL is the official Commandem marketplace (registry.commandem.app,
+// moved off Azure in July 2026).
+const defaultRegistryURL = "https://registry.commandem.app"
 
 // registryRequest does one JSON request to the registry; decodes into out (may
 // be nil). A non-2xx returns the server's error message.
@@ -179,7 +186,9 @@ func registryRequest(method, url, bearer string, body any, out any) error {
 	}
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
-		return err
+		// No HTTP response at all: say so in plain words (not a raw Go dial
+		// error) and let callers fall back to the builtin catalog.
+		return &registryUnreachableError{Base: req.URL.Scheme + "://" + req.URL.Host, Cause: err}
 	}
 	defer resp.Body.Close()
 	// 24 MB: a plugin entry accumulates versions, each carrying raw+script (up

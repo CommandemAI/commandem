@@ -213,6 +213,32 @@ final class ToolbarChromeStyleTests: XCTestCase {
         bar.arrangedSubviews.compactMap { $0 as? ProjectGroupChipView }
     }
 
+    /// Owner report 2026-11-18: given more width than it asks for, the glass
+    /// capsule stretched past the last chip and read as uneven spacing. The
+    /// track must hug the chips at any bar width.
+    func testGlassTrackHugsTheChipsWhenTheBarIsWider() {
+        let bar = ProjectGroupChipBarView()
+        let chat = CommandemChat()
+        bar.apply(allGroups: fixtureGroups, visibleGroups: fixtureGroups, activeTab: .chat,
+                  hiddenRaw: "", iconsOnly: true, iconPointSize: 13, iconSizeRaw: "medium",
+                  accent: .systemBlue, style: .glass, dark: false, chat: chat,
+                  onSelectTab: { _ in }, onReorder: { _, _ in }, onToggleHidden: { _ in },
+                  onMoveGroup: { _, _ in }, onSetIconsOnly: { _ in }, onSetIconSizeRaw: { _ in },
+                  onReset: {})
+        let fitted = bar.fittingWidth(proposed: nil)
+        XCTAssertGreaterThan(fitted, 0)
+        bar.frame = NSRect(x: 0, y: 0, width: fitted + 200, height: 30)
+        bar.layoutSubtreeIfNeeded()
+        let track = bar.trackRect()
+        XCTAssertLessThanOrEqual(track.width, fitted + 1,
+                                 "capsule wider than the chips (\(track.width) vs fitted \(fitted))")
+        let chips = projectGroupChips(bar)
+        for chip in chips where !chip.isHidden {
+            XCTAssertGreaterThanOrEqual(chip.frame.minX, track.minX - 0.5)
+            XCTAssertLessThanOrEqual(chip.frame.maxX, track.maxX + 0.5)
+        }
+    }
+
     func testProjectGroupChipBarViewSkipsRebuildForAnIdenticalApplyCall() {
         let bar = ProjectGroupChipBarView()
         let chat = CommandemChat()

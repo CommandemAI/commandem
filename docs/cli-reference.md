@@ -2254,6 +2254,7 @@ List installed plugins, or browse/install/publish community plugins via a regist
 | `--accept-capabilities` | With install/update: explicitly accept a capability EXPANSION. |
 | `--app-confirmed` | With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it. |
 | `--expect-sha` | With install: pin the reviewed sha256 (refuse a different build). |
+| `--featured` | With list/search: only the featured plugins. |
 | `--json` | Emit machine-readable JSON (list/search/show). |
 | `--path` | Print the plugins directory path and exit. |
 | `--registry` | Registry base URL (or COMMANDEM_RECIPE_REGISTRY). |

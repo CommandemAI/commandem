@@ -45,6 +45,10 @@ final class SidebarFilterHeaderTests: XCTestCase {
                 XCTAssertGreaterThan(m.filter.width, 150, "all three segments, not a pop-up: \(tag)")
                 XCTAssertGreaterThanOrEqual(m.filter.minX, inset - 0.5, tag)
                 XCTAssertLessThanOrEqual(m.filter.maxX, m.trailing.minX - 1, "filter overlaps the icons: \(tag)")
+                // Owner report 2026-11-18: widening the sidebar pushed the icons
+                // away from the filter. The icons stay one gap from the filter.
+                XCTAssertLessThanOrEqual(m.trailing.minX - m.filter.maxX, SidebarFilterMetrics.filterGap + 1,
+                                         "icons drifted away from the filter: \(tag)")
                 XCTAssertLessThanOrEqual(m.trailing.maxX, width - inset + 0.5, "icons past the trailing inset: \(tag)")
                 XCTAssertGreaterThanOrEqual(m.trailing.minX, 0, tag)
                 XCTAssertLessThan(m.height, 44, "one row, not stacked: \(tag)")
