@@ -1573,6 +1573,8 @@ section above or in `commandem <verb> -h`.
   (any verb) bypasses; opt-in per-workspace isolation fields
   (`scope-memory` now; policy/env overlay reserved) tighten toward true
   separation short of the COMMANDEM_HOME instance split; `ls`/`use`/`new`/
+  `rename <old> <new>` (the active pointer follows; a taken name is refused;
+  `--json` `{"renamed":{from,to,active}}`)/
   `add`/`drop`/`rm`, `--json`; `internal/workspace`); `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
   files, status) -- including coding STARTER BLUEPRINTS (site-landing/blog/
