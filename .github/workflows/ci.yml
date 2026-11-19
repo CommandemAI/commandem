@@ -8,13 +8,19 @@ name: CI
 # TRIGGER POSTURE (owner decision 2026-09-05, "make CI more local for now"):
 # CI runs on PULL REQUESTS and MANUAL dispatch ONLY -- NOT on every push to
 # main. On a solo, trunk-based repo that pushes to main many times a day, a
-# per-push run emailed a failure on every commit (and several tests are macOS-
-# only, so they red on ubuntu regardless) -- pure noise. The LOCAL pre-commit
+# per-push run emailed a failure on every commit -- pure noise. The LOCAL pre-commit
 # (gofmt/vet + secret scan) and pre-push (`go test ./...`) hooks stay the
 # enforcement for master; server CI is the trust gate for EXTERNAL PRs, where
 # it still runs automatically. Re-add the `push:` trigger when the OSS launch
-# makes a green master badge worth the noise (and after the Linux test
-# portability gap is closed).
+# makes a green master badge worth the noise.
+#
+# PLATFORM POSTURE: Commandem is a macOS product (sandbox-exec run capture,
+# Keychain, AppKit shell), and a large share of the Go suite exercises those
+# macOS behaviors, so it fails on Linux by design. The test job therefore
+# runs on macOS (free for public repos), through the same capped entry the
+# local hooks use (private HOME and COMMANDEM_HOME). An ubuntu job only
+# builds and vets, so portability of the core stays checked without
+# pretending the macOS-only tests can pass there.
 
 on:
   pull_request:
@@ -26,9 +32,9 @@ permissions:
 
 jobs:
   build-test:
-    name: build / vet / fmt / test
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    name: build / vet / fmt / test (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,7 +57,30 @@ jobs:
         run: test -z "$(gofmt -l .)" || { echo "These files need gofmt:"; gofmt -l .; exit 1; }
 
       - name: Test
-        run: go test ./...
+        # Same entry as `make test`: a private HOME and COMMANDEM_HOME (tests
+        # refuse the real support directory), a package-parallelism cap and
+        # the 30 minute default timeout.
+        run: scripts/git-hooks/go-test-capped.sh ./...
+
+  portability:
+    name: build / vet (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: GOOS=linux go vet ./...
 
   vuln:
     name: govulncheck
