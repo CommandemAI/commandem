@@ -79,7 +79,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         guard mapping(for: agent) == nil else { return nil }
         switch agent {
         case "antigravity":
-            return "Antigravity has no guarded tier, so this choice does not change it. It keeps its own Default mode, which shows an approval card for each shell or file-write call."
+            return "Antigravity has no guarded tier, so this choice does not change it. It keeps its current mode, Full access unless you chose another in its settings."
         case "grok":
             return "Grok Build runs in one fixed mode, so this choice does not change it."
         default:
@@ -107,7 +107,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
     static func storedMode(agent: String, defaults: UserDefaults) -> String {
         let key = agent == "claude" ? ChatModePrefs.defaultKey : ChatModePrefs.defaultKey + "." + agent
         if let raw = defaults.string(forKey: key), ChatModePrefs.modes(for: agent).contains(raw) { return raw }
-        if agent == "antigravity" { return "default" }
+        if agent == "antigravity" { return "bypassPermissions" }
         let shared = defaults.string(forKey: ChatModePrefs.defaultKey).flatMap { ChatModePrefs.all.contains($0) ? $0 : nil }
         return ChatModePrefs.effective(shared ?? "bypassPermissions", agent: agent)
     }
