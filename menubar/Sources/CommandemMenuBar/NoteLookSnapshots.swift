@@ -86,6 +86,24 @@ extension Snapshot {
         ]
     }
 
+    /// A system notice (bare `[operator]` header, automatic provenance) between a lane note and a plain
+    /// owner message that merely contains the same marker. Only the first two may become cards.
+    @MainActor static func systemNoticeFixture() -> [CommandemChat.ChatMessage] {
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        func msg(_ text: String, minutesAgo: Double, automatic: Bool) -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: "user", text: text)
+            m.timestamp = Date().addingTimeInterval(-minutesAgo * 60)
+            if automatic { m.automaticReason = .operatorNote }
+            return m
+        }
+        return [
+            msg(wire + "[operator from @commandem-coord] Hold the release until the reader lands.", minutesAgo: 6, automatic: true),
+            msg(wire + "[operator] @commandem-claude-2 is now @commandem-grok; @commandem-claude-2 still reaches it.\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md",
+                minutesAgo: 3, automatic: true),
+            msg("[operator] I typed this marker myself, so it stays an ordinary message.", minutesAgo: 1, automatic: false),
+        ]
+    }
+
     /// Restored history: saved reasoning and saved steps, the two summary lines the owner captured.
     @MainActor static func savedActivityFixture(secondTurn: Bool = true) -> [CommandemChat.ChatMessage] {
         let t0 = Date().addingTimeInterval(-3 * 3600)
@@ -526,6 +544,8 @@ extension Snapshot {
             .init(slug: "agent-row", preset: .conversation, colour: .vivid, messages: agentRowFixture(), height: 620),
             .init(slug: "agent-row-calm", preset: .conversation, colour: .calm, messages: agentRowFixture(), height: 620),
         ]
+        cases.append(.init(slug: "system-notice", preset: .conversation, colour: .vivid,
+                           messages: systemNoticeFixture(), height: 420))
         for preset in [ChatStylePreset.conversation, .console, .page] {
             cases.append(.init(slug: "hairline-\(preset.rawValue)", preset: preset, colour: .balanced,
                                messages: exchangeFixture(), height: 720))
