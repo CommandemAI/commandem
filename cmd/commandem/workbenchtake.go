@@ -49,6 +49,9 @@ type takeResult struct {
 	// ReservedUntil is when the hand-out's reservation lapses at the latest
 	// (RFC 3339). Additive.
 	ReservedUntil string `json:"reserved_until,omitempty"`
+	// Env reports the [workbench] environment (ports, copied names, setup).
+	// Additive; absent when the project has no [workbench] section.
+	Env *envOutcome `json:"env,omitempty"`
 }
 
 // reservationStore is the per-project reservation file under the support dir.
@@ -68,13 +71,25 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 	}
 	store := reservationStore(base.Name)
 	code := 1
+	var handed *takeResult
 	err := store.WithLock(workbench.TakeLockWait, func() error {
-		code = workbenchTakeLocked(base, prov, store, jsonOut)
+		// The fast environment steps (ports, copy) run under the lock; setup
+		// can take minutes, so it runs after the lock is released. The slot is
+		// already reserved by then.
+		code = workbenchTakeLocked(base, prov, store, jsonOut, func(r takeResult) int {
+			r.Env = workbenchEnvPrepare(base, r.Agent, r.Dir)
+			handed = &r
+			return 0
+		})
 		return nil
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+	if code == 0 && handed != nil {
+		workbenchEnvSetup(base, handed.Agent, handed.Dir, handed.Env)
+		return emitTake(*handed, jsonOut)
 	}
 	return code
 }
@@ -94,7 +109,7 @@ func workbenchRelease(base *registry.ProjectConfig, slot string) int {
 	return 0
 }
 
-func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, jsonOut bool) int {
+func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, jsonOut bool, emit func(takeResult) int) int {
 	repo := base.WorkingDir
 	size := workbenchPoolSize()
 
@@ -222,7 +237,7 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 				return 1
 			}
 			squadronJoinOnTake(base.Name, res)
-			return emitTake(res, jsonOut)
+			return emit(res)
 		}
 	}
 
@@ -241,7 +256,7 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 			return 1
 		}
 		squadronJoinOnTake(base.Name, res)
-		return emitTake(res, jsonOut)
+		return emit(res)
 	}
 	if err := flush(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: cannot update workbench reservations: %v\n", err)
@@ -267,6 +282,7 @@ func emitTake(r takeResult, jsonOut bool) int {
 	if r.Advanced > 0 {
 		fmt.Fprintf(os.Stderr, "commandem: brought %s up to trunk (%d commit(s)).\n", r.Agent, r.Advanced)
 	}
+	reportEnv(r.Env)
 	fmt.Println(r.Dir)
 	return 0
 }
