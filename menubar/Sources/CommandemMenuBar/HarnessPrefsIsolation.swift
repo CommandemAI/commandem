@@ -244,6 +244,7 @@ enum HarnessPrefsIsolation {
                     refuse("harness alias is not an owned external per-run path")
                 }
                 registerExitCleanup(alias)
+                startOrphanWatch()
                 if let dir = env["COMMANDEM_SUPPORT_DIR"], dir.contains(supportDirectoryPrefix) {
                     supportDirectoryAtExit = dir
                 }
@@ -282,6 +283,35 @@ enum HarnessPrefsIsolation {
             _ = removeAlias(alias)
             refuse("execv failed (errno \(failure))")
         }
+    }
+
+    /// Owner report 2026-11-19: ten harness apps sat in the Dock, the oldest
+    /// four hours old. A harness quits only when its test reaches teardown, so
+    /// a killed, timed-out or crashed test run left its app behind. A harness
+    /// started by a test process now quits once that process is gone (the app
+    /// is reparented). One started by launchd or `open` has no owner to track.
+    static func isOrphaned(initialParent: pid_t, currentParent: pid_t) -> Bool {
+        initialParent > 1 && currentParent != initialParent
+    }
+
+    nonisolated(unsafe) private static var orphanWatch: DispatchSourceTimer?
+
+    static func startOrphanWatch(interval: TimeInterval = 2) {
+        let initial = getppid()
+        guard initial > 1, orphanWatch == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + interval, repeating: interval)
+        timer.setEventHandler {
+            guard isOrphaned(initialParent: initial, currentParent: getppid()) else { return }
+            timer.cancel()
+            FileHandle.standardError.write(Data("harness: parent \(initial) is gone; quitting\n".utf8))
+            // Quit on the main thread so exit cleanup runs in order; a hung
+            // main thread still ends within five seconds.
+            DispatchQueue.main.async { exit(0) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { exit(0) }
+        }
+        orphanWatch = timer
+        timer.resume()
     }
 
     private static func realExecutablePath() -> String? {

@@ -286,7 +286,12 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				mode = "default"
 				adjusted = append(adjusted, "default mode")
 			}
-			if !cmd.Flags().Changed("autonomy") && agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
+			// An explicit `--mode bypassPermissions` with a live approval client
+			// is the Full path (the app sends it with --autonomy full, or the
+			// tier through the environment). Keep that tier; everything else
+			// still falls back to the qualified Standard posture.
+			if !cmd.Flags().Changed("autonomy") && !keepExplicitFull(cmd.Flags().Changed("mode"), mode, approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1") &&
+				agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
 				autonomy = "standard"
 				adjusted = append(adjusted, "standard autonomy")
 			}
@@ -563,4 +568,11 @@ func localApproveMode(modeFlagSet bool, prefMode string, approve bool, mode stri
 		return "default"
 	}
 	return mode
+}
+
+// keepExplicitFull reports whether a Grok or Muse chat asked for Full on
+// purpose: the mode flag was given as bypassPermissions and a live approval
+// client is attached. Guarded bypass is never kept (it stays unsupported).
+func keepExplicitFull(modeChanged bool, mode string, approving bool) bool {
+	return modeChanged && mode == "bypassPermissions" && approving
 }

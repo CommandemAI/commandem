@@ -103,7 +103,7 @@ struct ProviderAccountView: View {
         case "gemini":
             return "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
         case "grok":
-            return "EXPERIMENTAL: Grok Build has no status/whoami command either, so \u{201c}check connection\u{201d} reports only whether its credential cache file exists -- never your codes or tokens, which never belong in the chat composer."
+            return "EXPERIMENTAL: Grok Build has no status command, so \u{201c}check connection\u{201d} can only see whether this account\u{2019}s sign-in file exists and says \u{201c}signed in (not verified)\u{201d}. It never reads your codes or tokens, which never belong in the chat composer."
         default:
             return "After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer."
         }
@@ -113,8 +113,12 @@ struct ProviderAccountView: View {
         return detail.isEmpty ? "Could not confirm sign-in. Complete it in the terminal below and try again." : String(detail.prefix(2000))
     }
     static func accountSummary(_ text: String) -> String? {
-        struct Report: Decodable { let logged_in: Bool; let method: String?; let plan: String? }
+        struct Report: Decodable { let logged_in: Bool; let method: String?; let plan: String?; let summary: String? }
         guard let report = try? JSONDecoder().decode(Report.self, from: Data(text.utf8)), report.logged_in else { return nil }
+        // Grok has no status command: its own wording says what is NOT proven.
+        if let summary = report.summary, !summary.isEmpty {
+            return summary.prefix(1).uppercased() + summary.dropFirst()
+        }
         return (["Signed in"] + [report.method, report.plan].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: " · ")
     }
     static func decodeCatalog(_ text: String) -> String? {

@@ -36,9 +36,12 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         // Antigravity "bypass" is vendor-wide skip-permissions, never a guarded tier.
         XCTAssertNil(AgentAutonomyChoice.askRiskyOnly.mapping(for: "antigravity"))
         XCTAssertNotNil(AgentAutonomyChoice.fullAccess.mapping(for: "antigravity"))
-        // Grok Build has one posture.
-        XCTAssertNil(AgentAutonomyChoice.askRiskyOnly.mapping(for: "grok"))
-        XCTAssertNil(AgentAutonomyChoice.fullAccess.mapping(for: "grok"))
+        // Grok Build and Muse: Full or ask-everything, never guarded bypass.
+        for agent in ["grok", "muse"] {
+            XCTAssertNil(AgentAutonomyChoice.askRiskyOnly.mapping(for: agent), agent)
+            XCTAssertEqual(AgentAutonomyChoice.fullAccess.mapping(for: agent),
+                           .init(mode: "bypassPermissions", autonomy: "full"), agent)
+        }
     }
 
     func testCurrentChoiceIsDerivedFromStoredValues() {
@@ -195,7 +198,10 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         XCTAssertEqual(CommandemChat.launchAutonomy(agent: "codex", defaults: defaults), "full")
         // Agents that never honored a tier still get none.
         XCTAssertNil(CommandemChat.launchAutonomy(agent: "antigravity", defaults: defaults))
-        XCTAssertNil(CommandemChat.launchAutonomy(agent: "grok", defaults: defaults))
+        // Grok and Muse honor the tier like Claude: here the mirrored shared "standard".
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "grok", defaults: defaults), "standard")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "muse", defaults: defaults), "standard")
+        XCTAssertEqual(CommandemChat.launchAutonomy(agent: "grok", configured: nil), "full")
     }
 
     func testAntigravityUnsetModeIsFullAccessAndStoredChoiceWins() {
