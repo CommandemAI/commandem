@@ -105,4 +105,20 @@ final class CodexQuotaTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).count,
                              1_000)
     }
+
+    func testAntigravityActivityComesFromThatAccountsFleetRow() {
+        func row(_ account: String, _ source: String) -> FleetUsageRow {
+            FleetUsageRow(provider: "antigravity", account: account, kind: "subscription", window: "plan",
+                          evidence: "unreported", source: source)
+        }
+        let rows = [row("default", "today: 12 model steps in 2 conversations, 4,000 input, 9,000 cached, 700 output tokens (read from Antigravity's own step log); quota percentage and reset are not reported by Antigravity"),
+                    row("work", "no Antigravity transcripts found for this account; quota percentage and reset are not reported by Antigravity")]
+        XCTAssertEqual(ProviderUsageUnavailable.activity(rows: rows, provider: "antigravity", account: "default"),
+                       "today: 12 model steps in 2 conversations, 4,000 input, 9,000 cached, 700 output tokens (read from Antigravity's own step log)")
+        XCTAssertEqual(ProviderUsageUnavailable.activity(rows: rows, provider: "antigravity", account: "work"),
+                       "no Antigravity transcripts found for this account")
+        XCTAssertNil(ProviderUsageUnavailable.activity(rows: rows, provider: "antigravity", account: "other"))
+        XCTAssertNil(ProviderUsageUnavailable.activity(rows: nil, provider: "antigravity", account: "default"))
+        XCTAssertNil(ProviderUsageUnavailable.activity(rows: rows, provider: "gemini", account: "default"))
+    }
 }

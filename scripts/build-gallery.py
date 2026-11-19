@@ -48,7 +48,7 @@ import os
 import pathlib
 import re
 import tomllib
-from site_content import pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS
+from site_content import pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, PUBLIC_SITE_TOKENS
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -469,6 +469,8 @@ for name in pages(root):
            .replace("__RECIPES_JSON__", safe)
            .replace("__STOREFRONT_JSON__", store_safe)
            .replace("__REGISTRY_URL__", registry_url))
+    for _token, _value in PUBLIC_SITE_TOKENS.items():
+        out = out.replace(_token, _value)
     (root / "dist" / name).write_text(version_screenshots(
         root, version_scripts(root, version_stylesheets(root, out)), shot_urls))
     print("wrote dist/" + name)

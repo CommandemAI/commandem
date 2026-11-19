@@ -2,40 +2,40 @@
 <rss version="2.0">
   <channel>
     <title>Commandem Journal</title>
-    <link>https://commandem.app/journal</link>
+    <link>https://commandem.ai/journal</link>
     <description>Prepared pre-release development and research articles; not a public release announcement.</description>
     <language>en</language>
     <item>
       <title>A green check is only as strong as its gate</title>
-      <link>https://commandem.app/journal-verification</link>
+      <link>https://commandem.ai/journal-verification</link>
       <description>How to read Commandem verification without mistaking a completed turn for a correct result.</description>
       <category>Development</category>
       <pubDate>Sun, 04 Oct 2026 00:00:00 +0000</pubDate>
-      <guid isPermaLink="true">https://commandem.app/journal-verification</guid>
+      <guid isPermaLink="true">https://commandem.ai/journal-verification</guid>
     </item>
     <item>
       <title>Reporting an experiment without laundering its failures</title>
-      <link>https://commandem.app/journal-experiments</link>
+      <link>https://commandem.ai/journal-experiments</link>
       <description>Why controls, delivery evidence, infrastructure categories and null results belong in the same report.</description>
       <category>Research</category>
       <pubDate>Sun, 04 Oct 2026 00:00:00 +0000</pubDate>
-      <guid isPermaLink="true">https://commandem.app/journal-experiments</guid>
+      <guid isPermaLink="true">https://commandem.ai/journal-experiments</guid>
     </item>
     <item>
       <title>Continuity is an identity problem before it is a memory feature</title>
-      <link>https://commandem.app/journal-continuity</link>
+      <link>https://commandem.ai/journal-continuity</link>
       <description>Separate history visibility, native resume and reviewed cross-provider context before calling a conversation resumable.</description>
       <category>Development</category>
       <pubDate>Sun, 04 Oct 2026 00:00:00 +0000</pubDate>
-      <guid isPermaLink="true">https://commandem.app/journal-continuity</guid>
+      <guid isPermaLink="true">https://commandem.ai/journal-continuity</guid>
     </item>
     <item>
       <title>Local-first orchestration does not mean local-only AI</title>
-      <link>https://commandem.app/journal-architecture</link>
+      <link>https://commandem.ai/journal-architecture</link>
       <description>Where Commandem keeps control and evidence, and where provider and community services remain separate trust boundaries.</description>
       <category>Development</category>
       <pubDate>Sun, 04 Oct 2026 00:00:00 +0000</pubDate>
-      <guid isPermaLink="true">https://commandem.app/journal-architecture</guid>
+      <guid isPermaLink="true">https://commandem.ai/journal-architecture</guid>
     </item>
   </channel>
 </rss>

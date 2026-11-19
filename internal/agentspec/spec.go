@@ -96,7 +96,13 @@ var builtins = []Spec{
 			EffortLevels: []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"},
 		},
 	},
-	{Name: "gemini", Label: "Gemini"},
+	{
+		Name: "gemini", Label: "Gemini",
+		// The Gemini CLI reports the models available to the signed-in account
+		// in its ACP session/new response; `model --agent gemini` reads exactly
+		// that (read-only, no prompt). No static list and no effort control.
+		Models: ModelCatalog{DiscoverCmd: []string{"model", "--agent", "gemini", "--json"}},
+	},
 	{
 		Name: "antigravity", Label: "Antigravity",
 		Models: ModelCatalog{

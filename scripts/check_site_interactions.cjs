@@ -41,7 +41,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     });
   });
   if(!live) await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const base = live ? 'https://commandem.app' : 'http://127.0.0.1:'+server.address().port;
+  const base = live ? 'https://commandem.ai' : 'http://127.0.0.1:'+server.address().port;
   const cases=[['index','.hero .btn'],['docs','.topic'],['journal','.tile h3 a'],
     ['storefront','.card'],['gallery','.card'],['playground','.btn:not(:disabled)'],
     ['guide-first-project','.prose p a']];

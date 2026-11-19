@@ -101,7 +101,8 @@ final class ChatAutomaticReasonTests: XCTestCase {
         for body in ["⟳ auto-continue: implementation (3 left)", "⟳ auto-continue (3 left): synthetic custom"] {
             let shown = ChatAutomaticReason.presentation(role: "user", known: .idleContinue,
                 historical: false, text: ChatAutomaticReason.envelope(body, reason: .idleContinue))
-            XCTAssertEqual(shown.caption, "Automatic · idle continuation")
+            XCTAssertEqual(shown.caption, "Probe · idle")
+            XCTAssertEqual(shown.accessibilityCaption, "Automatic message from a probe: idle continuation")
             XCTAssertTrue(shown.body.contains("3 left"))
             XCTAssertFalse(shown.body.contains("auto-continue"))
         }

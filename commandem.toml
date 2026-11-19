@@ -29012,12 +29012,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-65f0dd9c"
   title = "Probes: one branded feature for auto-continue after restart, stuck-turn recovery, idle nudges, limit-reset continue, transient-error retry and scheduled check-ins"
-  status = "next"
+  status = "now"
   issue = 0
 
   [[mission.comment]]
     text = "2026-11-18 owner: brand the existing auto-continue (planned and unplanned restart, Claude/Codex/Antigravity) and stuck-turn recovery as 'Probes', Commandem's answer to Paseo heartbeats, and expand it: idle mid-task nudge (absorbs Mission 810), continue when a usage limit resets, retry after transient provider/network errors with backoff, scheduled check-ins into a live chat. Naming (owner): feature 'Probes', one instance 'a probe'; singular and plural forms go in contract/vocab.json with tests on all clients (never '1 probes'). Defaults on (autonomy first); per-chat/per-member setting remembered; Bridge and Log show each probe with Undo; Needs-you only when a probe gives up; never resend a finished turn, never pass a pending approval or an owner Stop, per-chat caps."
     at = "2026-11-19T04:06:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 lane claude-8 (branch agent/claude-8-probes, 0c55d6783): built, not landed. Trigger: owner asked for Probes. Evidence: the existing loops had separate settings, wording and no shared cap; a provider 529 ended a turn with no retry. Mechanism: one pure policy (Probes.swift) gates every kind (owner Stop, pending approval, finished turn, busy, quota hold, privacy review, kill switch, owner send, hourly cap). The idle kind IS the existing auto-continue loop, presented (the loop asks the policy and reports one probe line with Undo); transient-error retry is new (15/45/120 s backoff inside an undo window, max 3, then give up and raise Needs-you). Change: Probes settings section and per-chat badge, captions 'Probe . idle/retry/limit reset/restart' with descriptive VoiceOver text in the row views, chat_events.log line per event, vocab.json probe_kinds and probe_noun asserted in Go and Swift. Effect (proven): 21 ProbesTests, 69 related Swift tests and the Go vocab test green on the merged tree; both your-day flows pass on the real app; red check broke the cap, owner-send, plural and retry-limit and saw 6 tests fail; both your-day red controls seen failing; snapshot rendered and read. Open: scheduled check-ins are design only (Probes.swift header); VoiceOver in the NSTextView transcript document reads the visible caption, not the descriptive one; providerRetry is shared with the flagged-turn fallback retry, so that path now also reads 'Probe . retry'; under default settings the older loop re-nudges every idle window until its own halt rules stop it."
+    at = "2026-11-19T09:30:00Z"
 
 [[mission]]
   id = "m-7fae5526"
@@ -29031,10 +29035,49 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-19T05:56:40Z"
 
 [[mission]]
+  id = "m-fb120658"
+  title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
+  status = "now"
+  note = "Trigger: owner decision 2026-11-19 to harden credential routing (no custom vault; references only). Evidence: grants were project-wide, never expired, readable silently by any same-user process, and had no audit view. Change: agent-scoped and expiring grants, presence-required Keychain items via a bundled Swift helper, ResolveForChild API (launch wiring pending in reserved files), credential-audit verb and Activity section. Confidence: Go logic mutation-tested; real Touch ID prompt not exercised."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
+    at = "2026-11-19T08:24:16Z"
+
+[[mission]]
   id = "m-13237b21"
   title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
   status = "now"
   note = "Trigger: 2026-11-18 a coordinator ran 8 to 10 Claude subagent lanes plus one Codex lane; the owner could see none of the Claude lanes, a stuck lane looked like one waiting on the build lock, and lanes collided (two did the same signing work, a broad pkill killed another lane). Owner: make Squadrons part of the beta. Evidence: docs/design-squadron-view.md (sections 0 and 7, owner decisions). Mechanism: Commandem had no record of a lane it did not launch, build-lock waits had no ticket, nothing compared what lanes touched. Change (units 1 and 2 of the build plan): internal/squadron (one file per squadron, additive schema 1, quarantine, newer-schema refusal), verb `commandem squadron new|join|beat|leave|ls|show|stop|close`, vocab squadron_member_statuses/staleness/events with Go and Swift tests, prefs squadron_stale_minutes plus two remembered answers, claim overlap warns and proceeds, stop by recorded pid (start time checked) or stop note, stop --all with one rememberable confirmation, launch from a Mission fills planned tasks from its open tasks; derivation (git state, overlap incl. reserved files, build-slot wait position from heavy.sh ticket files, receipts, claimed-vs-seen fail-first), workbench take auto-join under COMMANDEM_SQUADRON, heavy.sh ticket and beat (edited in the support dir; untracked). Confidence: proven by unit tests and e2e on the real binary (each seen red against a mutated build). Not done: receipt squadron_ref (internal/agents reserved, diff proposed), Bridge/Plan/Review/Log/Inbox surfaces (units 3 to 7)."
+  issue = 0
+
+[[mission]]
+  id = "m-094cbb9d"
+  title = "Allow and Deny from notifications; needs-you clears on decision"
+  status = "next"
+  note = "Trigger: competitor improvement 3. Notification Allow/Deny answer via the card's approve-tool path (source=notification); expired card is a no-op with an Already handled notice; Clear All no longer hides an undecided approval. iOS has no notification surface, so stops at macOS."
+  issue = 0
+
+[[mission]]
+  id = "m-ca8a6a6b"
+  title = "Workbench environment: [workbench] section with setup, teardown, copy of ignored files and port blocks per slot"
+  status = "done"
+  note = "Trigger: competitor review 2026-11-19, slots came up bare. Shipped on branch: ports, copy (ignored only, no overwrite), setup once with time limit, teardown on rm, ls --json ports, slot run exports COMMANDEM_PORT. No app view exists yet."
+  issue = 0
+
+[[mission]]
+  id = "m-589b26af"
+  title = "Switch to commandem.ai and add the launch download section"
+  status = "done"
+  note = "Trigger: owner bought commandem.ai (2026-11-19) and made it the main domain; no signup page, release feed and GitHub Watch instead. Change: site and doc links on commandem.ai (registry, Sparkle feed and schema ids stay on .app, guarded by TestRegistryDefaultStaysOnRegistryHost, seen red), HSTS header, download section, security/conduct/privacy/hello addresses, redirect Worker source in deploy/site-redirect. Live: commandem.app/* 301s to commandem.ai with path and query; registry verified 200. Open: PUBLIC_REPO_URL placeholder must be set to the claimed GitHub org before the site deploys."
+  issue = 0
+
+[[mission]]
+  id = "m-aa007f62"
+  title = "Marketplace 2: pinned MCP presets, install links, Will install pane"
+  status = "done"
+  note = "Landed 829fe9247. Every MCP preset pinned (TestMCPCatalogCommandsArePinned seen red), the broken fetch preset moved to uvx mcp-server-fetch, commandem:// install links open review only (InstallLinkTests seen red), Will install pane replaces one-sentence confirms. Not done: live click-through of an install link in the running app."
   issue = 0
 
 [[mission]]

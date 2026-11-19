@@ -2505,6 +2505,10 @@ enum Snapshot {
             renderRelaunchDialogSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "probes" {
+            renderProbesSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "relaunch-resume" {
             renderRelaunchResumeSamples(into: dir)
             return

@@ -11,13 +11,11 @@ import sys
 _MSG = """\
 Commandem is a Go binary, not a Python package.
 
-Install it with:
-    go install github.com/Scarcrux/commandem/cmd/commandem@latest
+Download the Mac app (Apple silicon) from https://commandem.ai or
+https://github.com/CommandemAI/commandem/releases. The app embeds the
+commandem CLI at Contents/Helpers/commandem inside the app bundle.
 
-Then run:
-    commandem status
-
-Docs: https://github.com/Scarcrux/commandem
+Docs: https://github.com/CommandemAI/commandem
 """
 
 
