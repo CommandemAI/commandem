@@ -135,6 +135,7 @@ Agent runtime:
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   saturate               Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.
   skills                 List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
+  squadron               A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
   swarm                  Inspect and control a bounded squadron of worker runs.
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
@@ -160,7 +161,7 @@ Registry & hygiene:
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
   persona                Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
-  provider               Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
+  provider               Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
@@ -193,7 +194,7 @@ Channels & servers:
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
-  account                Manage native login and account profiles; Grok supports state-profile metadata only.
+  account                Manage native login and account profiles; Grok supports list, add, remove, status and login.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   clis                   Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.

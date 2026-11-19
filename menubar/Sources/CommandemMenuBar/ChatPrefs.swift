@@ -41,13 +41,14 @@ enum ChatModePrefs {
         switch agent {
         case "antigravity": return ["default", "acceptEdits", "plan", "bypassPermissions"]
         case "gemini", "local": return ["plan", "default", "acceptEdits", "bypassPermissions"]
-        case "grok": return ["default"]
+        case "grok", "muse": return ["default", "bypassPermissions"]
         default: return all
         }
     }
     static func effective(_ mode: String, agent: String) -> String {
-        // Grok Build has one qualified posture; any stored mode maps to it.
-        if agent == "grok" { return "default" }
+        // Grok Build and Muse: ask-everything, or Full on purpose. Any other
+        // stored mode asks (launchArguments also needs the full tier for Full).
+        if agent == "grok" || agent == "muse" { return mode == "bypassPermissions" ? mode : "default" }
         if agent == "antigravity" || agent == "gemini" || agent == "local" {
             return modes(for: agent).contains(mode) ? mode : "default"
         }
@@ -983,8 +984,17 @@ enum ChatAgentPrefs {
     // "local" is the open-source-models agent (phase 412): a model on the
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // with Commandem-owned gated tools; unattended remains unavailable.
-    static let builtIn = ["claude", "codex", "antigravity", "gemini", "local"]
-    static var all: [String] { builtIn + ACPPresetAgents.ids + AgentModelPreferences.apiAgentIDs() }
+    static let builtIn = ["claude", "codex", "antigravity", "gemini", "local", "grok"]
+    static var all: [String] { builtIn + ACPPresetAgents.ids + yourDayExtraAgents + AgentModelPreferences.apiAgentIDs() }
+    // Agents the CLI can chat with that the picker does not offer (muse, goose,
+    // acp:<name>). Only the your-day suite names them, through
+    // COMMANDEM_YOUR_DAY_AGENTS under the same two-variable gate as YourDayHook;
+    // empty (a no-op) in every other launch.
+    private static let yourDayExtraAgents: [String] = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["COMMANDEM_YOUR_DAY"] == "1", !(env["COMMANDEM_LIVE_SNAPSHOT"] ?? "").isEmpty else { return [] }
+        return (env["COMMANDEM_YOUR_DAY_AGENTS"] ?? "").split(separator: ",").map(String.init)
+    }()
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with

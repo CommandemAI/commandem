@@ -19,6 +19,8 @@ enum AgentDisplay {
                         summary: "Google's terminal agent (gemini). API key or Google account."),
         "antigravity": Entry(label: "Antigravity",
                              summary: "Google's agent app (agy). Its own sign-in."),
+        "grok": Entry(label: "Grok Build (experimental)",
+                      summary: "xAI's terminal agent (grok), experimental. Its own sign-in."),
         "local": Entry(label: "Local",
                        summary: "A model on your own machine, such as ollama or LM Studio. No sign-in."),
     ]

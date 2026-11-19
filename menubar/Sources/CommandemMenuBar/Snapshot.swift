@@ -2425,8 +2425,34 @@ enum Snapshot {
         }
     }
 
+    /// 80-84: the Squadrons section of the Bridge (design-squadron-view 3.1 to 3.3,
+    /// unit 3). Each case must read differently from the others; BridgeSquadronTests
+    /// asserts that on the document text. Also reachable alone with
+    /// COMMANDEM_SNAPSHOT_ONLY=bridge-squadrons (cleared before rendering because shot() treats it as a prefix).
+    static func renderBridgeSquadronSamples(into dir: String) {
+        let bridgeNow = BridgeFixtures.now
+        func squadronShot(_ name: String, _ input: BridgeInput, scope: BridgeScope = .all, open: Set<String> = [], height: CGFloat = 640) {
+            let doc = BridgeDoc.build(plan: BridgePlan.plan(input: input, scope: scope), now: bridgeNow, width: 700, expandedSquadrons: open)
+            shot(name, into: dir, size: CGSize(width: 720, height: height)) { BridgeDocPreview(text: doc.text) }
+        }
+        squadronShot("80-bridge-squadrons-collapsed", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite]), height: 700)
+        squadronShot("81-bridge-squadrons-expanded", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]),
+                     open: [BridgeFixtures.squadronBeta.id], height: 900)
+        squadronShot("82-bridge-squadrons-empty", BridgeFixtures.squadronsEmpty, scope: .project("Commandem"), height: 260)
+        squadronShot("83-bridge-squadrons-stale", BridgeFixtures.withSquadrons([BridgeFixtures.squadronStale]),
+                     open: [BridgeFixtures.squadronStale.id], height: 760)
+        squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
+                     open: [BridgeFixtures.squadronConflict.id], height: 760)
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-squadrons" {
+            // shot() reads the same variable as a name prefix; clear it so all five cases render.
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderBridgeSquadronSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "local-model-label" {
             renderLocalModelLabelSample(into: dir)
             return
@@ -6218,6 +6244,31 @@ enum Snapshot {
             }
         }
 
+        // The Will install pane every marketplace install passes through (also
+        // where a commandem://install link lands): what the item adds, then the
+        // only button that installs.
+        shot("26f-will-install-recipe", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .recipe(slug: "review-diff", description: "Review the staged diff for bugs before commit.",
+                                 prompt: "You are reviewing {{project}}.\nRead the staged diff below and list correctness bugs first.\n\n{{staged}}"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26g-will-install-mcp", into: dir, size: CGSize(width: 640, height: 520)) {
+            WillInstallPane(
+                preview: .mcp(slug: "slack", title: "Slack", description: "Slack channels, messages, and users.",
+                              remote: false, command: ["npx", "-y", "@zencoderai/slack-mcp-server@0.0.1"], url: nil,
+                              envVars: ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"], needsToken: false, project: "commandem"),
+                onInstall: {}, onCancel: {})
+        }
+        shot("26h-will-install-plugin", into: dir, size: CGSize(width: 640, height: 560)) {
+            WillInstallPane(
+                preview: .plugin(slug: "api-error-audit", version: "1.2.0",
+                                 sha256: "9f2c4e1ab07d33c5e8a1b6d0f4472c9e5a3b81d6c0e7f2a49b5d8c13e6f0a7b2",
+                                 description: "Summarizes API error rates from your logs.",
+                                 capabilities: DiscoverView.capabilityLines(nil), official: false, mcpTool: nil),
+                onInstall: {}, onCancel: {})
+        }
+
         // The merge-conflict resolver Review & Merge opens instead of
         // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
         // diff preview. Fixture files + diff so it renders off-screen without
@@ -9227,6 +9278,7 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        renderBridgeSquadronSamples(into: dir)
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {

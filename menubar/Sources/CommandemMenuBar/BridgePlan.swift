@@ -57,6 +57,8 @@ struct BridgeSectionPlan: Equatable, Identifiable {
     var total: Int = 0
     /// One-line sections, and the honest sentence for an unread section.
     var line: String? = nil
+    /// Squadron rows (only the `.squadrons` section); `rows` stays empty there.
+    var squadrons: [BridgeSquadron] = []
     var id: BridgeSectionID { section }
 }
 
@@ -95,7 +97,12 @@ struct BridgeInput: Equatable {
     var finished: BridgeFinished? = nil
     /// nil = `fleet --json` not read (or zero Outposts, which draws nothing).
     var outposts: [BridgeOutpost]? = nil
+    /// Legacy count (`fleet --json`), used only while `squadrons` is nil.
     var activeSquadrons: Int? = nil
+    /// `squadron ls --json`. nil = not read; [] = read, none open.
+    var squadrons: [SquadronJSON]? = nil
+    /// The remembered "stop without asking" answer (`squadron_stop_without_asking`).
+    var squadronStopWithoutAsking: Bool = false
     var stopInForce: Bool? = nil
     var runnerUp: Bool? = nil
     var checks: BridgeChecksState = .noCommand
@@ -147,6 +154,10 @@ extension BridgePlan {
         // from the same list NeedsYouSummary reads, filtered, never recounted.
         let runByID = Dictionary(input.runs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var waiting: [BridgeRow] = []
+        // Squadron membership: a run a live member owns is shown under its squadron only.
+        let scopedSquadrons = (input.squadrons ?? []).filter { inScope($0.project) && $0.open != false }
+        let ownerOf = SquadronBridge.ownedRuns(scopedSquadrons, runs: input.runs)
+        let squadronTitles = Dictionary(scopedSquadrons.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         let summaryByID = Dictionary((input.signals ?? []).map { ($0.id, $0.summary) }, uniquingKeysWith: { a, _ in a })
         func linked(_ row: BridgeRow) -> BridgeRow {
             guard let id = row.forSignal, !id.isEmpty else { return row }
@@ -157,6 +168,7 @@ extension BridgePlan {
         for item in input.needsYou where waitingKinds.contains(item.kind) && inScope(item.project) {
             var row = linked(waitingRow(item, run: runByID[item.ref ?? item.id], signals: input.signals ?? []))
             row.ageLabel = item.age
+            if let sid = ownerOf[item.ref ?? item.id] { row.squadronTitle = squadronTitles[sid] }
             waiting.append(row)
         }
         if !waiting.isEmpty {
@@ -184,12 +196,31 @@ extension BridgePlan {
         // 3. Running, 4. Queued. Started order for running, queue order for queued.
         let scoped = input.runs.filter { inScope($0.project) }
         let running = scoped.filter(\.isInFlight).sorted { ($0.started_at ?? "") < ($1.started_at ?? "") }
-        if !running.isEmpty { sections.append(capped(.running, running.map { linked(runRow($0, kind: .running)) })) }
         let queued = scoped.filter { $0.phase == "queued" }
-        if !queued.isEmpty { sections.append(capped(.queued, queued.map { linked(runRow($0, kind: .queued)) })) }
+        let unfolded = running.filter { ownerOf[$0.run_id] == nil }
+        let foldedRunning = running.count - unfolded.count
+        if !unfolded.isEmpty || foldedRunning > 0 {
+            var section = capped(.running, unfolded.map { linked(runRow($0, kind: .running)) })
+            if foldedRunning > 0 {
+                section.line = foldedRunning == 1 ? "1 run in a squadron, shown under Squadrons" : "\(foldedRunning) runs in squadrons, shown under Squadrons"
+            }
+            sections.append(section)
+        }
+        let queuedRows = queued.filter { ownerOf[$0.run_id] == nil }
+        if !queuedRows.isEmpty { sections.append(capped(.queued, queuedRows.map { linked(runRow($0, kind: .queued)) })) }
 
-        // 5. Squadrons: global scope, only with a live worker.
-        if project == nil, let n = input.activeSquadrons, n > 0 {
+        // 5. Squadrons. Source is `squadron ls --json`; the legacy count only
+        // stands in while that was not read.
+        if input.squadrons != nil {
+            if !scopedSquadrons.isEmpty {
+                let built = scopedSquadrons.map { squadronPlan($0, runs: input.runs, stopWithoutAsking: input.squadronStopWithoutAsking) }
+                var section = BridgeSectionPlan(section: .squadrons, squadrons: built)
+                section.total = built.count
+                sections.append(section)
+            } else if project != nil {
+                sections.append(BridgeSectionPlan(section: .squadrons, line: "No squadron is running."))
+            }
+        } else if project == nil, let n = input.activeSquadrons, n > 0 {
             sections.append(BridgeSectionPlan(section: .squadrons,
                                               rows: [BridgeRow(id: "squadrons", kind: .squadron, project: "",
                                                                headline: n == 1 ? "1 squadron under way" : "\(n) squadrons under way")],
@@ -234,7 +265,7 @@ extension BridgePlan {
         sections.sort { order($0.section) < order($1.section) }
 
         let hasWaiting = sections.contains { $0.section == .waiting }
-        let runsEmpty = !sections.contains { [.waiting, .running, .queued].contains($0.section) }
+        let runsEmpty = !sections.contains { [.waiting, .running, .queued].contains($0.section) || ($0.section == .squadrons && !$0.squadrons.isEmpty) }
         let note: String?
         switch health {
         case .notRead: note = notReadNote
@@ -265,6 +296,35 @@ extension BridgePlan {
 
     private static func capped(_ id: BridgeSectionID, _ rows: [BridgeRow]) -> BridgeSectionPlan {
         BridgeSectionPlan(section: id, rows: rows, total: rows.count)
+    }
+
+    private static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
+        let byID = Dictionary(runs.map { ($0.run_id, $0) }, uniquingKeysWith: { a, _ in a })
+        var members: [BridgeSquadronMember] = []
+        for m in sq.members where m.dismissed != true {
+            var run: AgentRunJSON?
+            if let rid = m.run_id, !rid.isEmpty { run = byID[rid] }
+            if run == nil {
+                let branches = Set([m.branch, m.git_branch].compactMap { $0 }.filter { !$0.isEmpty })
+                run = runs.first { branches.contains($0.worktree_branch ?? "") }
+            }
+            var actions = [BridgeAction(verb: .open, targetID: sq.project, label: "Open")]
+            let live = m.isLive && m.statusVocab != .done && m.statusVocab != .stopped
+            if live {
+                // Per member: no confirmation. The CLI sends a stop note for an
+                // in-process lane and stops a recorded pid tree otherwise.
+                actions.append(BridgeAction(verb: .stopMember, targetID: "\(sq.id)/\(m.id)", label: "Stop"))
+            }
+            members.append(BridgeSquadronMember(member: m, run: run, actions: actions))
+        }
+        var out = BridgeSquadron(id: sq.id, title: sq.title, project: sq.project, missionRef: sq.mission_ref,
+                                 coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
+                                 overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
+        if members.contains(where: { $0.actions.contains { $0.verb == .stopMember } }) {
+            out.stopAll = BridgeAction(verb: .stopSquadron, targetID: sq.id, label: "Stop whole squadron",
+                                       confirm: SquadronStopCommand.needsConfirmation(stopWithoutAsking: stopWithoutAsking))
+        }
+        return out
     }
 
     private static func runnerLine(_ up: Bool?) -> String {

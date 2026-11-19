@@ -423,6 +423,10 @@ func TestCustomACPFullGateRespectsRealRestrictions(t *testing.T) {
 		cards                           int
 	}{
 		{"ordinary", "git status", "", "go", 0},
+		{"quoted-grep", `grep "a|b" notes.txt`, "", "go", 0},
+		{"inline-python", `python3 -c 'print(1)'`, "", "go", 0},
+		{"workbench-list", "commandem workbench ls Example", "", "go", 0},
+		{"heredoc", "git commit -q -F - <<'EOF'\nclaude -p x is prose\nEOF", "", "go", 0},
 		{"explicit-deny", "git status", "[policy]\ndeny = ['git status']\n", "no", 0},
 		{"floor", "claude -p fixture", "", "no", 1},
 	} {

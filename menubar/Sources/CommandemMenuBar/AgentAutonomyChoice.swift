@@ -17,7 +17,7 @@ enum ChatAutonomyPrefs {
         return effective(defaults)
     }
     /// Agents whose launch honors the autonomy tier (CommandemChat.launchAutonomy).
-    static let tierAgents: Set<String> = ["claude", "codex", "gemini", "local"]
+    static let tierAgents: Set<String> = ["claude", "codex", "gemini", "local", "grok", "muse"]
     /// Built-in tier agents plus every ACP agent (`acp:<name>`): their launch honors the tier.
     static func isTierAgent(_ agent: String) -> Bool { tierAgents.contains(agent) || agent.hasPrefix("acp:") }
 }
@@ -60,12 +60,16 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Agents that run only through a live approval client: Full or ask-everything, never guarded.
+    static let watchedOnly: Set<String> = ["grok", "muse"]
+
     /// nil = this agent has no exact equivalent, so nothing is written for it.
     func mapping(for agent: String) -> Mapping? {
         let tiered = ChatAutonomyPrefs.isTierAgent(agent)
         switch self {
         case .askRiskyOnly:
-            return tiered ? Mapping(mode: "bypassPermissions", autonomy: "guarded") : nil
+            // Grok and Muse have Full or ask-everything; guarded bypass is unsupported.
+            return tiered && !Self.watchedOnly.contains(agent) ? Mapping(mode: "bypassPermissions", autonomy: "guarded") : nil
         case .fullAccess:
             if tiered { return Mapping(mode: "bypassPermissions", autonomy: "full") }
             // Antigravity's bypass mode is already its full-access posture; it has no tier to set.
@@ -83,7 +87,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         case "antigravity":
             return "Antigravity has no guarded tier, so this choice does not change it. It keeps its current mode, Full access unless you chose another in its settings."
         case "grok":
-            return "Grok Build runs in one fixed mode, so this choice does not change it."
+            return "Grok Build has no guarded tier, so this choice does not change it. Pick Full access or Ask for everything."
         default:
             return "\(ChatAgentPrefs.label(agent)) cannot apply this choice, so it keeps its own permission settings."
         }

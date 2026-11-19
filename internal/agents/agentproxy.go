@@ -458,7 +458,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		} else {
 			for _, m := range h.Messages {
 				event, visible := historicalDisplayEvent(ChatEvent{
-					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+					Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
 				})
 				if visible {
 					emit(event)
