@@ -15,6 +15,8 @@ user text starts with "fake:<name> ". Scripts:
                  agents (codex, gemini, antigravity) also stay alive forever
   never-result-hang  per-turn agents only: reply, no terminal event, no ended record,
                  and the process never exits (claude's process always stays alive)
+  error-transient  claude only: the turn ends with a provider overload error (529); use
+                 "fake:error-transient <text>" for one turn, later turns reply normally
   resume         like reply, and honors a resumed session id (replays it)
 Every call is recorded as one JSON line in $FAKE_AGENT_LOG (default
 $HOME/fakeagent.log) so a flow can prove what the agent was sent.
