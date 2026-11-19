@@ -2,7 +2,7 @@
 
 All notable changes to Commandem are documented here. Versions follow semver tags.
 
-## [1.2.0-beta.1] - Unreleased (draft, 2026-11-18)
+## [1.2.0-beta.1] - Unreleased (draft, 2026-11-19)
 
 The first public beta since 1.1.0. It is a large step: about 6,500 commits
 landed since 1.1.0, and this list names only what you can see or feel. It is a
@@ -63,6 +63,51 @@ beta, so expect rough edges; the limits are listed at the end.
   through Sparkle. Everything runs on your Mac and never needs root.
 - iOS app and a web client for approvals, chat and roadmap on the go.
 - Linux and Windows command-line builds exist but are not certified.
+
+### Added in the final week before the beta
+
+**Agents**
+- Grok and Muse are available as preview agents, with a model picker and named
+  accounts for Grok. The ACP presets for OpenCode, Copilot and Cursor are
+  preview too. ACP approval replies now reach the right chat.
+- The Gemini and Antigravity gaps were closed: auto-continue, a model catalog
+  and usage. Gemini replays keep their recorded timestamps, and Antigravity
+  Full access handles heredoc and Python commands without false cards.
+
+**Squadrons and Probes**
+- Squadrons: a recorded group of agent lanes on one job, with
+  `commandem squadron new|join|beat|leave|ls|show|stop|close` and a Squadron
+  section on the Bridge.
+- Probes: the things Commandem does on its own to keep a chat moving are now
+  named and capped. New kinds are an idle nudge and a retry for transient
+  errors, next to restart-continue, stuck-turn recovery and limit-reset resume.
+
+**Workbenches and credentials**
+- A `[workbench]` section in `commandem.toml` sets ports, setup and teardown
+  scripts, and ignored files to copy into each new workbench.
+- Credential grants can be limited to one agent and given an expiry, with an
+  audit verb and an Activity section in Settings. Touch ID is offered only
+  when its helper passes a self-check.
+
+**Approvals and Bridge**
+- Allow and Deny work straight from a notification, and "needs you" clears
+  once you decide.
+- The Bridge and Review have their own entry points, and the Bridge hides
+  controls that cannot work yet.
+
+**Marketplace**
+- MCP catalog presets are pinned to exact versions. `<kind> link <slug>`
+  prints an install link, and opening one shows a "Will install" review pane;
+  nothing installs until you click.
+
+**Site and project**
+- The site moved to commandem.ai with a download section and contact
+  addresses. Public links point at github.com/CommandemAI/commandem and the
+  update feed defaults to GitHub Releases. Docs and install notes now start from
+  the app download. A `FUNDING.yml` was added.
+- The README was rewritten for the beta. Long-form material moved to
+  `docs/measured-evidence.md`, `docs/overview-reference.md` and
+  `docs/privacy.md`.
 
 ### Removed or changed
 
