@@ -984,7 +984,7 @@ enum ChatAgentPrefs {
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // with Commandem-owned gated tools; unattended remains unavailable.
     static let builtIn = ["claude", "codex", "antigravity", "gemini", "local"]
-    static var all: [String] { builtIn + AgentModelPreferences.apiAgentIDs() }
+    static var all: [String] { builtIn + ACPPresetAgents.ids + AgentModelPreferences.apiAgentIDs() }
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with
@@ -997,6 +997,7 @@ enum ChatAgentPrefs {
     // in defaults so this resolver stays a synchronous render-leaf-safe read.
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String {
+        if let preset = ACPPresetAgents.label(for: a) { return preset }
         if a.hasPrefix("api:") { return String(a.dropFirst("api:".count)) + " API" }
         if let named = AgentDisplay.label(for: a) { return named }
         return a.prefix(1).uppercased() + a.dropFirst()
