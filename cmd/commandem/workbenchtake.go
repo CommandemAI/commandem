@@ -221,6 +221,7 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 			if !reserve(agent, &res) {
 				return 1
 			}
+			squadronJoinOnTake(base.Name, res)
 			return emitTake(res, jsonOut)
 		}
 	}
@@ -239,6 +240,7 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		if !reserve(agent, &res) {
 			return 1
 		}
+		squadronJoinOnTake(base.Name, res)
 		return emitTake(res, jsonOut)
 	}
 	if err := flush(); err != nil {

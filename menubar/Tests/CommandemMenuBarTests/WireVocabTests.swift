@@ -58,6 +58,11 @@ final class WireVocabTests: XCTestCase {
         let privacy_decision_causes: [String]
         // The named state behind the trust word (missiongrade, 2026-11-13).
         let mission_trust_states: [String]
+        // Squadron view (docs/design-squadron-view.md); optional until a
+        // consumer needs a stricter decode.
+        let squadron_member_statuses: [String]?
+        let squadron_staleness: [String]?
+        let squadron_events: [String]?
         // Launch card (unit 9): optional until its keys land in this tree.
         let launch_enforced_by: [String]?
         let launch_done_states: [String]?
@@ -254,6 +259,19 @@ extension WireVocabTests {
         let v = try loadFixtureForExtension()
         assertSetForExtension("mission_trust_states",
             MissionTrustStateVocab.allCases.map(\.rawValue), v.mission_trust_states)
+    }
+
+    // Squadron vocab (internal/squadron; asserted Go-side by
+    // TestSquadronVocabMatchesContract). Equality, not subset.
+    func testSquadronVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("squadron_member_statuses",
+            SquadronMemberStatusVocab.allCases.map(\.rawValue), v.squadron_member_statuses ?? [])
+        assertSetForExtension("squadron_staleness",
+            SquadronStalenessVocab.allCases.map(\.rawValue), v.squadron_staleness ?? [])
+        assertSetForExtension("squadron_events",
+            SquadronEventVocab.allCases.map(\.rawValue), v.squadron_events ?? [])
+        XCTAssertEqual(SquadronMemberStatusVocab.from("nonsense"), .running)
     }
 
     // A missing or future state reads unknown, never a guessed neighbour.
