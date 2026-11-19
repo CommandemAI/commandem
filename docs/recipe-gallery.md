@@ -2,7 +2,7 @@
 
 > **Superseded as a live page (2026-10-21):** `gallery/gallery.html` folded
 > into the Commandem Marketplace storefront (`gallery/storefront.html`,
-> `https://commandem.app/storefront`), which shows recipes alongside plugins
+> `https://commandem.ai/storefront`), which shows recipes alongside plugins
 > and skills with a real preview per item (see
 > `docs/design-marketplace-preview.md`). `gallery.html` itself now just
 > redirects there. The **data contract** below (the recipe `.md` format, the

@@ -24,7 +24,8 @@ reasonably be considered inappropriate.
 
 ## Enforcement
 
-Instances of abuse may be reported to the project maintainer. All complaints
+Instances of abuse may be reported to the project maintainers at
+**conduct@commandem.ai**. All complaints
 will be reviewed and investigated promptly and fairly. Maintainers are
 responsible for clarifying and enforcing standards and may remove, edit, or
 reject contributions that are not aligned with this Code of Conduct.
