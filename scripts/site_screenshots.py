@@ -27,6 +27,9 @@ from urllib.parse import unquote, urlsplit
 # November 11: Usage, Launch and Debrief real-data originals are retired from
 # publication. Their local archive bytes stay; source HTML must not reference them.
 SCREENSHOTS = (
+    "cw-overview.png", "cw-overview.webp", "cw-plan.png", "cw-plan.webp",
+    "cw-chat.png", "cw-chat.webp", "cw-bridge.png", "cw-bridge.webp",
+    "cw-review.png", "cw-review.webp",
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
     "20261105-project-overview.png", "20261105-project-overview.webp",
 
