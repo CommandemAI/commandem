@@ -6,6 +6,9 @@ import XCTest
 final class ChatAutomaticReasonTests: XCTestCase {
     private let prefix = "⟳ commandem automatic v1: operator_note\n\n"
     private let body = "[operator] synthetic exact original note."
+    /// A note body with no "[operator]" header: the caption-only plain bubble. A bare "[operator]" header on
+    /// this provenance is a system notice card now (SystemNoticeCardTests).
+    private let plainBody = "synthetic exact original note."
     private var style: TranscriptDoc.Style { .init(bodySize: 13, designName: "System") }
 
     func testClosedNineReasonsRoundTripExactSuffix() {
@@ -73,12 +76,12 @@ final class ChatAutomaticReasonTests: XCTestCase {
     }
 
     func testAutomaticCaptionSurvivesHiddenSenderAndGroupedArgumentExactlyOnce() {
-        let m = CommandemChat.ChatMessage(role: "user", text: prefix + body, automaticReason: .operatorNote)
+        let m = CommandemChat.ChatMessage(role: "user", text: prefix + plainBody, automaticReason: .operatorNote)
         var hidden = style
         hidden.showSender = false
         let rendered = TranscriptDoc.fragment(m, style: hidden, grouped: true).string
         XCTAssertEqual(rendered.components(separatedBy: "Automatic · operator note").count - 1, 1)
-        XCTAssertTrue(rendered.contains(body))
+        XCTAssertTrue(rendered.contains(plainBody))
         XCTAssertFalse(rendered.contains(prefix))
     }
 
@@ -114,7 +117,7 @@ extension ChatAutomaticReasonTests {
     func testAutomaticVisibleCaptionWithHiddenSenderSeparatesActualTimestamp() throws {
         // Epoch 0 is ChatMessage.noTimestamp ("no recorded time", dde86b1db),
         // which renders no stamp by design; use a real recorded time.
-        let m = CommandemChat.ChatMessage(role: "user", text: prefix + body,
+        let m = CommandemChat.ChatMessage(role: "user", text: prefix + plainBody,
             timestamp: Date(timeIntervalSince1970: 1_800_000_000), automaticReason: .operatorNote)
         var hidden = style
         hidden.showSender = false
@@ -130,7 +133,7 @@ extension ChatAutomaticReasonTests {
     }
 
     func testAutomaticVisibleCaptionWithoutStampRemainsExactHeader() throws {
-        let m = CommandemChat.ChatMessage(role: "user", text: prefix + body, automaticReason: .operatorNote)
+        let m = CommandemChat.ChatMessage(role: "user", text: prefix + plainBody, automaticReason: .operatorNote)
         var hidden = style
         hidden.showSender = false
         hidden.showStamp = false

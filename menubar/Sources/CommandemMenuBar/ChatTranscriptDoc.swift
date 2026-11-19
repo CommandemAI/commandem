@@ -419,7 +419,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false, rule: Bool = false) -> String {
-        let noteStamp = m.role == "user" && m.text.contains("[operator from ")
+        let noteStamp = m.role == "user" && m.text.contains("[operator")
             ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m)
                 + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
         // A picture reference renders differently with and without a media
@@ -754,7 +754,7 @@ enum TranscriptDoc {
             // Parse the FULL body: the reply hint ReplyRoute peels is what
             // the card reads its Reply command from.
             if isUser, presentation.reason == .operatorNote,
-               let card = OperatorNoteCard.parse(presentation.body) {
+               let card = OperatorNoteCard.parseMarked(presentation.body) {
                 out.append(operatorNoteFragment(card, m: m, style: style, grouped: grouped,
                                                 expanded: expandedBody))
                 break
