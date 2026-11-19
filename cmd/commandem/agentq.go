@@ -217,6 +217,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		_ = store.PutRun(r) // best-effort; already returning failure
 		return fmt.Errorf("execute failed: %s", r.Err)
 	}
+	ctx = withProjectChildCredentials(ctx, cfg, true, nil)
 	// Admission runs before any worktree exists: a refused engine must leave
 	// nothing behind (D3: approval does not waive the non-Claude verify gate).
 	binding := runnerRole(*cfg, r, true)

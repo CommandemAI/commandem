@@ -125,7 +125,8 @@ class ScreenshotTests(unittest.TestCase):
     def test_retired_capture_archives_are_not_published_or_accepted_as_urls(self):
         # Keep the originals locally without reopening publication by tree glob.
         retired = [stem + suffix for stem in (
-            "20261105-usage", "20261105-launch-card", "20261105-debrief")
+            "20261105-usage", "20261105-launch-card", "20261105-debrief",
+            "20261105-project-overview", "32-feed", "44-experiments-current")
             for suffix in (".png", ".webp")]
         for name in retired:
             (self.root / "gallery/shots" / name).write_bytes(b"retained archive:" + name.encode())

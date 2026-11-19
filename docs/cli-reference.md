@@ -1647,8 +1647,9 @@ A group of agent lanes working one job, visible whether or not Commandem launche
 | `--mission` | With new: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref. |
 | `--model` | With join: model name. |
 | `--paths` | With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench. |
-| `--pid` | With join: the lane's own process id (its start time is recorded so stop can verify it). Omit for a lane inside the coordinator's process. |
+| `--pid` | With join/beat: the lane's own process id (its start time is recorded so stop can verify it); a beat from a restarted lane replaces the old pid. Omit for a lane inside the coordinator's process. |
 | `--role` | With join: free-text role (builder, auditor, research, ...). |
+| `--session` | With join/beat: a stable session identity (chat session id or address). If the pid ends but this session has a live chat process, the member reads restarted, not stopped. |
 | `--squadron` | Squadron id or unique id prefix (default COMMANDEM_SQUADRON). |
 | `--status` | With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped. |
 | `--stopped` | With leave: the lane left without finishing, with the reason. |

@@ -2085,6 +2085,11 @@ struct ChatPaneView: View {
             if model.commandemPath != nil, pendingAgentHandoff?.targetAgent == chatAgent {
                 pendingAgentHandoff = nil
             }
+            if model.commandemPath != nil {
+                ProfileDefaultAccountSwitch.persistStartedAccount(
+                    agentAccount, agent: chatAgent, project: project,
+                    preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
+            }
         }
         // COLD-START RESUME RETRY: at app launch the chat pane can appear
         // before the stream's first snapshot resolves the commandem binary, so
@@ -2375,7 +2380,10 @@ struct ChatPaneView: View {
             consumePendingDraft()
             if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             agentAccount = AgentAccountPrefs.supports(chatAgent)
-                ? ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(
+                    agent: chatAgent, for: project, preferenceKey: key,
+                    startedOn: ProfileDefaultAccountSwitch.startedAccount(
+                        agent: chatAgent, project: project, preferenceKey: key)) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             // Seed the model-switch settle-guard so the pane's first-ever
             // genuine model/effort change (with no prior agent switch to
@@ -2433,7 +2441,10 @@ struct ChatPaneView: View {
             loadedDraftKey = key
             consumePendingDraft()
             let switchedAccount = AgentAccountPrefs.supports(newAgent)
-                ? ProfileDefaultAccountSwitch.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(
+                    agent: newAgent, for: newProject, preferenceKey: key,
+                    startedOn: ProfileDefaultAccountSwitch.startedAccount(
+                        agent: newAgent, project: newProject, preferenceKey: key)) : "default"
             if switchedAccount != agentAccount { accountMovedBySwitch = true }
             agentAccount = switchedAccount
             // Read side of the account trace (writes trace in AgentAccountPrefs):
