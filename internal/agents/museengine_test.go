@@ -819,6 +819,7 @@ func TestMuseFullWatchedPermissions(t *testing.T) {
 		floor  bool
 	}{
 		{"ordinary", "allow-once", 0, false},
+		{"quoted-grep", "allow-once", 0, false},
 		{"deny", "deny-once", 0, false},
 		{"ask", "deny-once", 1, false},
 		{"floor", "deny-once", 1, true},
