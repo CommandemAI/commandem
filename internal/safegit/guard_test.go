@@ -40,6 +40,7 @@ func TestNoRawGitOnRunTrees(t *testing.T) {
 		"internal/worktree/worktree.go":       {2, "pgit IS the hardened runner (overrides, recorded pins, confinement); git() runs only in the owner's repo to create or remove a worktree"},
 		"internal/sources/git/git.go":         {2, readsAsOwner},
 		"cmd/commandem/hooks.go":              {4, readsAsOwner},
+		"internal/workbench/env.go":           {1, "isIgnored runs read-only `git check-ignore` in the owner's primary checkout to decide which ignored files a slot may copy; it writes nothing and runs no hooks"},
 		"internal/missionstep/land.go":        {1, readsAsOwner},
 		"internal/debrief/gitcli.go":          {1, readsAsOwner},
 		"internal/swarmmerge/guard_git.go":    {1, readsAsOwner},
