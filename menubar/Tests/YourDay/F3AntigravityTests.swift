@@ -15,12 +15,19 @@ final class F3AntigravityTests: YourDayTestCase {
         try app.perform(.selectProject("soak-alpha"))
         let sent = try app.perform(.sendMessage(project: "soak-alpha", agent: "antigravity", text: "fake:slow-reply long thing"), timeout: 90)
         XCTAssertTrue(sent.ok, "send failed: \(sent.detail)")
+        // Mid-run: the fake Antigravity has taken the turn and the app knows the lane (then the kill is a restart
+        // of a cut-off turn, not of a message that never left).
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline, !(((try? String(contentsOf: app.fakeAgentLog, encoding: .utf8)) ?? "").contains("\"event\": \"turn\"")) {
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        Thread.sleep(forTimeInterval: 4)
         try app.killHard()
         _ = try app.perform(.selectProject("soak-alpha"))
         Thread.sleep(forTimeInterval: 25)
         let log = (try? String(contentsOf: app.chatEventsLog, encoding: .utf8)) ?? ""
         let turns = ((try? String(contentsOf: app.fakeAgentLog, encoding: .utf8)) ?? "").components(separatedBy: "\"event\": \"turn\"").count - 1
-        XCTAssertEqual(turns, 1, "KNOWN GAP changed: an Antigravity turn was auto-continued; update F3")
+        XCTAssertEqual(turns, 1, "KNOWN GAP changed (or the first turn never ran): an Antigravity turn was auto-continued; update F3")
         XCTAssertFalse(log.contains("outcome=policy(autoSend)"), "KNOWN GAP changed; update F3")
     }
 }
