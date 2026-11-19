@@ -18,7 +18,7 @@ func TestAntigravityFloorRecognizesShellForms(t *testing.T) {
 	}
 }
 func TestAntigravityUnclassifiableShellRequiresOneCall(t *testing.T) {
-	for _, cmd := range []string{`eval "$CMD"`, `sh -c "$SCRIPT"`, `sh -c 'bash -c echo'`, `python -c 'print(1)'`, `echo $(cat file)`, "echo `cat file`", `echo 'unterminated`} {
+	for _, cmd := range []string{`eval "$CMD"`, `sh -c "$SCRIPT"`, `sh -c 'bash -c echo'`, `echo $(cat file)`, "echo `cat file`", `echo 'unterminated`} {
 		t.Run(cmd, func(t *testing.T) {
 			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
 			if got.reply.Decision != "deny" || len(got.confirms) != 1 {
@@ -31,7 +31,7 @@ func TestAntigravityUnclassifiableShellRequiresOneCall(t *testing.T) {
 	}
 }
 func TestAntigravitySimpleShellHealthyControl(t *testing.T) {
-	for _, cmd := range []string{"printf '%s' 'ssh host true'", "git status --short", "env SAFE=1 printf ok", "~/go/bin/commandem workbench ls Commandem", `"$HOME/go/bin/commandem" workbench ls Commandem`} {
+	for _, cmd := range []string{"printf '%s' 'ssh host true'", "git status --short", "env SAFE=1 printf ok", `python3 -c 'print(1)'`, `python script.py`, "~/go/bin/commandem workbench ls Commandem", `"$HOME/go/bin/commandem" workbench ls Commandem`} {
 		got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "")
 		if got.reply.Decision != "allow" || len(got.confirms) != 0 {
 			t.Errorf("healthy command %q: %s", cmd, got.reply.Decision)
@@ -40,7 +40,7 @@ func TestAntigravitySimpleShellHealthyControl(t *testing.T) {
 }
 
 func TestAntigravityLeadingRedirectStillGetsFloor(t *testing.T) {
-	for _, cmd := range []string{"2>/dev/null ssh host true", `sh -c '2>/dev/null ssh host true'`, "</dev/null /usr/bin/ssh host true", "cd repo && ssh host true"} {
+	for _, cmd := range []string{"2>/dev/null ssh host true", `sh -c '2>/dev/null ssh host true'`, "</dev/null /usr/bin/ssh host true", "cd repo && ssh host true", "cat <<'EOF'\nssh host is prose\nEOF\nssh host true"} {
 		t.Run(cmd, func(t *testing.T) {
 			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
 			if got.reply.Decision != "deny" || len(got.confirms) != 0 {
@@ -67,5 +67,12 @@ func TestAntigravityOrdinaryReadShapesDoNotPrompt(t *testing.T) {
 				t.Errorf("ordinary read: %s cards=%d", got.reply.Decision, len(got.confirms))
 			}
 		})
+	}
+}
+
+func TestAntigravityStandardPythonScriptAsks(t *testing.T) {
+	got := fcRun(t, "default", "run_command", map[string]any{"CommandLine": "python script.py"}, "deny")
+	if got.reply.Decision != "deny" || len(got.confirms) != 1 {
+		t.Fatalf("Standard Python script: %s cards=%d", got.reply.Decision, len(got.confirms))
 	}
 }

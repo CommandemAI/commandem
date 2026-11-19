@@ -56,4 +56,12 @@ mut muse muse 's/if p.get("excludeItems") is not True:/if False:/'
 mut goose goose 's/print("1.51.0")/print("goose version v3.28.0")/'
 mut acp fakeagent_common.py 's/for r in transcript_read(tpath(sid)):/for r in []:/'
 mut local localserver 's/users\[:-1\]/[]/'
+# Transcripts the history flows (F5) and stuck-turn recovery read.
+grep -q '"task_complete"' "${tmp}"/.codex/sessions/*/*/*/rollout-*.jsonl || fail "codex rollout has no task_complete"
+grep -q '"gemini"' "${tmp}"/.gemini/tmp/*/chats/session-*.jsonl || fail "gemini chat file not written"
+grep -q '"end_turn"' "${tmp}"/.claude/projects/*/*.jsonl || fail "claude transcript has no end_turn"
+# Controls: the silent variants record no ended turn (nothing may recover them).
+silent="${tmp}/silent"; mkdir -p "${silent}"
+HOME="${silent}" "${here}/codex" exec --json -- "fake:never-result x" >/dev/null
+if grep -q '"task_complete"' "${silent}"/.codex/sessions/*/*/*/rollout-*.jsonl; then fail "silent codex control recorded an ended turn"; fi
 echo "fakeagents selftest: PASS"
