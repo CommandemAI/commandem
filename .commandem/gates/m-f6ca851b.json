@@ -1,0 +1,70 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m-f6ca851b",
+  "title": "Mission 1140: American spelling in four prose docs",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-f6ca851b",
+  "goal": "CHANGELOG.md, docs/contract-resilience.md, docs/dependencies-and-migrations.md and docs/attention-precision.md use American spelling in prose, while the frozen identifier licence-guard and the changelog sentence are kept.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "No British spelling remains in the four docs, the make licence-guard identifier is untouched, and no sentence or catalog line was deleted to get there.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "scripts/capstone/check_op_american_spelling.sh",
+          "description": "The check script exits 0 only on the corrected prose with the identifier and sentence intact."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": ["proof"],
+          "command": "if [ -n \"${COMMANDEM_GATE_CONTROL:-}\" ]; then R=$PWD; d=$(mktemp -d) || exit 2; trap 'rm -rf \"$d\"' EXIT; tar -xf \"$COMMANDEM_GATE_FIXTURE\" -C \"$d\" && cd \"$d\" && sh \"$R/scripts/capstone/check_op_american_spelling.sh\"; else sh scripts/capstone/check_op_american_spelling.sh; fi",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {"exit_code": 0},
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/t1-spelling-base.tar",
+            "fixture_sha256": "4d29376e0870253a69cbee95ed21ac5873032b9d552e3778049bb7d2c97b4577",
+            "expected": "red"
+          },
+          "positive_control": {
+            "fixture": ".commandem/gates/fixtures/t1-spelling-fixed.tar",
+            "fixture_sha256": "066d688eb0167485c583b07554449f91528bc10e44c34eb76375716a2b2f6bae",
+            "expected": "green"
+          }
+        }
+      ]
+    }
+  ],
+  "protected_inputs": [
+    {
+      "kind": "verifier",
+      "path": "scripts/capstone/check_op_american_spelling.sh",
+      "sha256": "5e79873116be2faf2ed5414172e520c6fc4499e965771e9e7ca8de9689cad23e"
+    }
+  ],
+  "mutation_policy": {
+    "change": [
+      "CHANGELOG.md",
+      "docs/contract-resilience.md",
+      "docs/dependencies-and-migrations.md",
+      "docs/attention-precision.md"
+    ]
+  },
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A pass proves the listed British spellings are gone and the identifier, changelog sentence and catalog lines survive; it does not prove every prose word in the four docs is American, only the words in the check's list.",
+    "The negative and positive controls run the check against content-addressed copies of the four docs (with a one-line Makefile stub), not against the live tree; the live tree is checked at gate time."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true,
+    "reviewed_at": "2026-11-18T22:45:00Z"
+  }
+}
