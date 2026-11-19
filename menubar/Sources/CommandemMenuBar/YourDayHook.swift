@@ -197,7 +197,9 @@ enum YourDayHook {
             chats.append(["key": entry.id, "project": entry.project, "agent": c.registryAgent,
                           "running": c.isRunning, "busy": c.busy, "session": c.sessionID ?? "",
                           "messageCount": c.messages.count, "messages": msgs,
-                          "pendingApproval": c.pendingConfirm != nil, "lastError": c.lastError ?? ""])
+                          "pendingApproval": c.pendingConfirm != nil, "lastError": c.lastError ?? "",
+                          "promptTokens": c.promptTokens, "outputTokens": c.outputTokens,
+                          "tokenUsageReported": c.tokenUsageReported])
         }
         let windows = NSApp.windows.map { w -> [String: Any] in
             ["class": String(describing: type(of: w)), "level": w.level.rawValue, "visible": w.isVisible,

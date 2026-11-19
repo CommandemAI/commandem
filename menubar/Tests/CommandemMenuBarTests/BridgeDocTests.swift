@@ -12,7 +12,7 @@ final class BridgeDocTests: XCTestCase {
     func testBusyDocumentHeadersAndRows() {
         let s = string(doc(BridgeFixtures.busy))
         XCTAssertTrue(s.contains("Waiting on you (3)"))
-        XCTAssertTrue(s.contains("Running (2)"))
+        XCTAssertTrue(s.contains("Running (1)"), "run-r1 belongs to a squadron member and folds out of Running")
         XCTAssertTrue(s.contains("Queued (3)"))
         XCTAssertTrue(s.contains("on studio"), "node shown only because the run carries one")
         XCTAssertTrue(s.contains(NeedsYouSummary.windowNote), "the 48-hour window is stated on screen")
@@ -105,7 +105,10 @@ final class BridgeDocTests: XCTestCase {
     }
 
     func testSquadronRowPrintsNoInventedAge() {
-        let s = string(doc(BridgeFixtures.busy))
+        var input = BridgeFixtures.busy
+        input.squadrons = nil          // the legacy count source, used only while squadron ls was not read
+        input.activeSquadrons = 1
+        let s = string(doc(input))
         XCTAssertTrue(s.contains("1 squadron under way\n"))
         XCTAssertFalse(s.contains("1 squadron under way\n  age unknown"))
     }

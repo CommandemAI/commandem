@@ -10,7 +10,7 @@
     },
     {
       "name": "account",
-      "short": "Manage native login and account profiles; Grok supports state-profile metadata only.",
+      "short": "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
@@ -752,7 +752,7 @@
     },
     {
       "name": "provider",
-      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -993,6 +993,13 @@
       "short": "Defer a project from the attention bucket for a duration.",
       "group": "dispatch",
       "group_title": "Dispatch",
+      "takes_project": true
+    },
+    {
+      "name": "squadron",
+      "short": "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+      "group": "agent",
+      "group_title": "Agent runtime",
       "takes_project": true
     },
     {

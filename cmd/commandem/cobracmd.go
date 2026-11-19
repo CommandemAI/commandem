@@ -195,7 +195,7 @@ var verbGroupID = map[string]string{
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -1015,6 +1015,40 @@ func subcommands() []*cobra.Command {
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")
 			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: edit a draft route, or drop/add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nExact selection: repeat `--mission Project@m-id` to narrow the existing opt-in before gate and study resolution. Unknown, stale or ineligible refs refuse the preview. An unresolved dependency outside the selection defers its lane; dependencies are never added automatically. Without --mission, existing fleet planning is unchanged. Plan JSON discloses actual quota-sizing inputs and configured route hints. Claude/Codex routes can be edited on a draft with --lane, --agent/--model/--account and --if-route-revision. Start freezes their locally validated selectors and Profile bindings; unknown or unresolved choices refuse. Other agents are not editable: their reviewed adapter is honored, while model and Profile resolve at dispatch. Frozen Claude/Codex routes refuse super escalation in v1; the worker receives guidance to continue on its authorized route. A non-Claude lane requires its actual frozen, reviewed Mission outcome gate. Old authorized Operations require a new reviewed draft, never route recapture on resume.\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further; `--theater NAME` filters further still, to only Missions whose own Campaign declares that theater (`theater = \"NAME\"` on a [[campaign]], owner decision 5, docs/design-operation-runner.md) -- a cross-project grouping of Campaigns, distinct from a workspace (a workspace scopes what every view SHOWS; a theater scopes what an op PLANS). All three compose as an INTERSECTION; an unknown theater name is a refused error naming the theaters that do exist. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md."),
+		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close] [<project>] [<id>]", "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member or stop).")
+				fs.String("title", "", "With new: the squadron's title.")
+				fs.String("mission", "", "With new: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
+				fs.String("swarm", "", "With new: link a launched swarm by id.")
+				fs.String("squadron", "", "Squadron id or unique id prefix (default COMMANDEM_SQUADRON).")
+				fs.String("as", "", "Member name (default COMMANDEM_SQUADRON_MEMBER, else the workbench slot name). With new: the coordinator.")
+				fs.String("role", "", "With join: free-text role (builder, auditor, research, ...).")
+				fs.String("agent", "", "With join: agent name (claude, codex, gemini, ...).")
+				fs.String("model", "", "With join: model name.")
+				fs.String("account", "", "With join: account the lane runs on.")
+				fs.String("dir", "", "With join: the lane's workbench directory (default: the workbench cwd).")
+				fs.String("task", "", "The member's current one-line task (200 bytes).")
+				fs.String("task-ref", "", "With join/beat: a planned Mission task (its number), which also fills --task.")
+				fs.String("status", "", "With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped.")
+				fs.String("blocked", "", "With beat: mark blocked, with the reason.")
+				fs.String("fail-first-seen", "", "With beat: CLAIM that this check failed on the unchanged base. A claim never makes work verified.")
+				fs.String("build-label", "", "With join/beat: the heavy.sh label of the build this member waits on or runs.")
+				fs.StringArray("claim", nil, "With join/beat: claim a unit of work (repeatable), e.g. signing. A duplicate warns and proceeds.")
+				fs.StringArray("paths", nil, "With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench.")
+				fs.Int("pid", 0, "With join: the lane's own process id (its start time is recorded so stop can verify it). Omit for a lane inside the coordinator's process.")
+				fs.Bool("in-process", false, "With join: the lane runs inside the coordinator's process.")
+				fs.Int64("tokens", 0, "With beat: tokens used so far (reported, not measured).")
+				fs.Float64("cost", 0, "With beat: dollars spent so far (reported, not measured).")
+				fs.Bool("auto-join", false, "With beat: join first when the member is not in the squadron (used by heavy.sh).")
+				fs.Bool("always", false, "Remember the answer: with a claim warning, proceed without warning; with stop --all, do not ask again.")
+				fs.Bool("done", false, "With leave: the lane claims it finished.")
+				fs.String("stopped", "", "With leave: the lane left without finishing, with the reason.")
+				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member, then close (one confirmation).")
+				fs.String("member", "", "With stop: stop only this member.")
+				fs.Bool("dry-run", false, "With stop: show what would be stopped.")
+				fs.Bool("yes", false, "With stop --all: skip the confirmation.")
+			}, cmdSquadron)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -1089,9 +1123,14 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
+				fs.StringSlice("agent", nil, "credential-grant: limit the grant to these agents (claude, codex, gemini, antigravity, grok, muse, local, acp:<name>; repeatable). credential-check: read as this one agent. No --agent on a grant means any agent.")
+				fs.String("for", "", "credential-grant: expire the grant after this long (for example 1h, 90m, 7d).")
+				fs.String("for-run", "", "credential-grant: bind the grant to one run id; credential-check: present this run id.")
+				fs.String("presence", "", "credential-add: required makes every read of a keychain: reference need Touch ID or the password; refused in unattended runs.")
+				fs.String("since", "", "credential-audit: only reads since this duration ago (24h, 7d) or date (2026-11-19).")
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
@@ -1345,10 +1384,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports state-profile metadata only.",
+		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending).")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
@@ -2196,7 +2235,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("sign-in", false, "With --agent claude|codex|antigravity|grok: open native interactive sign-in in Terminal (grok is EXPERIMENTAL).")
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
-				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
+				fs.String("agent", "", "List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages.")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")

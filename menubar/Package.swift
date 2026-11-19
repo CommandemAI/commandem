@@ -121,6 +121,15 @@ let package = Package(
             name: "CommandemTouchID",
             path: "Sources/CommandemTouchID"
         ),
+        // commandem-keychain: reads and writes com.commandem.provider Keychain
+        // items with a user-presence (Touch ID or password) access control, which
+        // the `security` CLI cannot do. Go shells to it only for credential routes
+        // marked `presence: required`. Foundation + Security + LocalAuthentication
+        // only. build.sh bundles it at Commandem.app/Contents/Helpers/commandem-keychain.
+        .executableTarget(
+            name: "CommandemKeychain",
+            path: "Sources/CommandemKeychain"
+        ),
         // Run the independent helper's real process controls in the normal
         // application gate too, not only when its standalone package is tested.
         .testTarget(
