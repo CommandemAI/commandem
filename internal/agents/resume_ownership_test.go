@@ -50,16 +50,16 @@ func TestVerifyResumeOwnershipAllowsOwnSession(t *testing.T) {
 
 // THE INCIDENT, reproduced directly: a pick that belongs to a DIFFERENT
 // project's session store must be refused, not passed to --resume. This is
-// the exact mechanism behind "Commandem.app resumed Projectt's chat into
-// study-repo's session" (2026-10-13) -- opts.WorkingDir is Projectt's,
+// the exact mechanism behind "Commandem.app resumed ExampleApp's chat into
+// samplebot's session" (2026-10-13) -- opts.WorkingDir is ExampleApp's,
 // the id's real owner is some other project's encoded dir.
 func TestVerifyResumeOwnershipRefusesForeignSession(t *testing.T) {
 	configDir := t.TempDir()
-	projectt := t.TempDir()
-	midsCapstone := t.TempDir()
-	dropOwnershipTranscript(t, configDir, midsCapstone, foreignID)
+	exampleApp := t.TempDir()
+	sampleBot := t.TempDir()
+	dropOwnershipTranscript(t, configDir, sampleBot, foreignID)
 
-	opts := ChatOpts{Project: "Projectt", WorkingDir: projectt, AgentHome: configDir, ResumeID: foreignID}
+	opts := ChatOpts{Project: "ExampleApp", WorkingDir: exampleApp, AgentHome: configDir, ResumeID: foreignID}
 	note, cleared := verifyResumeOwnership(&opts)
 	if note == "" {
 		t.Fatal("foreign session must produce a user-facing notice")

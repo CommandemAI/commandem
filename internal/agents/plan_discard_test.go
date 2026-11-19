@@ -14,7 +14,7 @@ import (
 )
 
 func planDiscardState() *State {
-	return &State{Project: "Pathem", Task: "owned task", Plan: strings.Repeat("owned plan line\n", 30),
+	return &State{Project: "ExampleApp", Task: "owned task", Plan: strings.Repeat("owned plan line\n", 30),
 		Agent: "claude", Model: "sonnet", Effort: "low", Phase: Planned,
 		CreatedAt: time.Date(2026, 11, 15, 12, 29, 50, 123456789, time.UTC)}
 }
@@ -33,7 +33,7 @@ func planDiscardFixture(t *testing.T) (*Store, string, string) {
 	if err := s.Set(planDiscardState()); err != nil {
 		t.Fatal(err)
 	}
-	revision, err := PlanDiscardRevision(s.Get("Pathem"))
+	revision, err := PlanDiscardRevision(s.Get("ExampleApp"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestPlanDiscardRevisionBindsFullStoredIdentity(t *testing.T) {
 		t.Fatalf("revision = %q, err = %v", revision, err)
 	}
 	for name, change := range map[string]func(*State){
-		"project-case": func(s *State) { s.Project = "pathem" },
+		"project-case": func(s *State) { s.Project = "exampleapp" },
 		"task":         func(s *State) { s.Task += " changed" },
 		"plan-tail":    func(s *State) { s.Plan += "late actual plan change" },
 		"agent":        func(s *State) { s.Agent = "codex" },
@@ -90,7 +90,7 @@ func TestPlanDiscardRevisionBindsFullStoredIdentity(t *testing.T) {
 
 func TestPlanDiscardRetainsBodiesOtherStatesAndRuns(t *testing.T) {
 	s, path, revision := planDiscardFixture(t)
-	for _, project := range []string{"pathem", "Other"} {
+	for _, project := range []string{"exampleapp", "Other"} {
 		other := planDiscardState()
 		other.Project = project
 		other.Plan = "sibling body must survive"
@@ -102,21 +102,21 @@ func TestPlanDiscardRetainsBodiesOtherStatesAndRuns(t *testing.T) {
 	if err := s.PutRun(run); err != nil {
 		t.Fatal(err)
 	}
-	selected, lower, other := s.Get("Pathem"), s.Get("pathem"), s.Get("Other")
+	selected, lower, other := s.Get("ExampleApp"), s.Get("exampleapp"), s.Get("Other")
 	storedRun := s.GetRun(run.RunID)
-	if err := s.DiscardPlan("Pathem", revision); err != nil {
+	if err := s.DiscardPlan("ExampleApp", revision); err != nil {
 		t.Fatal(err)
 	}
 	fresh, err := LoadStoreAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := fresh.Get("Pathem")
+	got := fresh.Get("ExampleApp")
 	if got == nil || got.Phase != Dismissed || got.UpdatedAt.Before(selected.UpdatedAt) {
 		t.Fatalf("discard did not persist dismissed state: %+v", got)
 	}
 	got.Phase, got.UpdatedAt = selected.Phase, selected.UpdatedAt
-	if !reflect.DeepEqual(got, selected) || !reflect.DeepEqual(fresh.Get("pathem"), lower) ||
+	if !reflect.DeepEqual(got, selected) || !reflect.DeepEqual(fresh.Get("exampleapp"), lower) ||
 		!reflect.DeepEqual(fresh.Get("Other"), other) || !reflect.DeepEqual(fresh.GetRun(run.RunID), storedRun) {
 		t.Fatal("discard changed a body, alias, sibling state or queued run")
 	}
@@ -126,13 +126,13 @@ func TestPlanDiscardRefusesStaleRevisionAndWrongPhaseWithoutWriting(t *testing.T
 	for _, phase := range []Phase{Running, Executed, Failed, AwaitingApproval, Executing, Dismissed} {
 		t.Run(string(phase), func(t *testing.T) {
 			s, path, revision := planDiscardFixture(t)
-			changed := s.Get("Pathem")
+			changed := s.Get("ExampleApp")
 			changed.Phase = phase
 			if err := s.Set(changed); err != nil {
 				t.Fatal(err)
 			}
 			before := planDiscardBytes(t, path)
-			if err := s.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanDiscardPhase) {
+			if err := s.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanDiscardPhase) {
 				t.Fatalf("phase refusal = %v", err)
 			}
 			if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -143,7 +143,7 @@ func TestPlanDiscardRefusesStaleRevisionAndWrongPhaseWithoutWriting(t *testing.T
 	for _, revision := range []string{"", "sha256:" + strings.Repeat("0", 64)} {
 		s, path, _ := planDiscardFixture(t)
 		before := planDiscardBytes(t, path)
-		if err := s.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanDiscardRevision) {
+		if err := s.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanDiscardRevision) {
 			t.Fatalf("revision refusal = %v", err)
 		}
 		if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -152,7 +152,7 @@ func TestPlanDiscardRefusesStaleRevisionAndWrongPhaseWithoutWriting(t *testing.T
 	}
 	s, path, revision := planDiscardFixture(t)
 	before := planDiscardBytes(t, path)
-	if err := s.DiscardPlan("PATHEM", revision); !errors.Is(err, ErrPlanDiscardMissing) {
+	if err := s.DiscardPlan("EXAMPLEAPP", revision); !errors.Is(err, ErrPlanDiscardMissing) {
 		t.Fatalf("non-exact project was accepted: %v", err)
 	}
 	if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -166,19 +166,19 @@ func TestPlanDiscardReloadsInsteadOfOverwritingConcurrentState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed := writer.Get("Pathem")
+	changed := writer.Get("ExampleApp")
 	changed.Plan += "concurrently replaced plan"
 	if err := writer.Set(changed); err != nil {
 		t.Fatal(err)
 	}
 	before := planDiscardBytes(t, path)
-	if err := stale.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanDiscardRevision) {
+	if err := stale.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanDiscardRevision) {
 		t.Fatalf("stale store did not reject replacement: %v", err)
 	}
 	if !bytes.Equal(before, planDiscardBytes(t, path)) {
 		t.Fatal("stale discard rewrote the newer plan")
 	}
-	currentRevision, err := PlanDiscardRevision(writer.Get("Pathem"))
+	currentRevision, err := PlanDiscardRevision(writer.Get("ExampleApp"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestPlanDiscardReloadsInsteadOfOverwritingConcurrentState(t *testing.T) {
 	if err := writer.Set(other); err != nil {
 		t.Fatal(err)
 	}
-	if err := stale.DiscardPlan("Pathem", currentRevision); err != nil {
+	if err := stale.DiscardPlan("ExampleApp", currentRevision); err != nil {
 		t.Fatal(err)
 	}
 	fresh, err := LoadStoreAt(path)
@@ -213,7 +213,7 @@ func TestPlanDiscardTwoStaleStoresHaveOnlyOneWinner(t *testing.T) {
 		go func(s *Store) {
 			defer joined.Done()
 			<-start
-			results <- s.DiscardPlan("Pathem", revision)
+			results <- s.DiscardPlan("ExampleApp", revision)
 		}(s)
 	}
 	close(start)
@@ -247,7 +247,7 @@ func TestPlanDiscardRefusesNewerSchemaAndLockOpenFailure(t *testing.T) {
 		if err := os.WriteFile(path, body, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.DiscardPlan("Pathem", revision); err == nil || !strings.Contains(err.Error(), "newer") {
+		if err := s.DiscardPlan("ExampleApp", revision); err == nil || !strings.Contains(err.Error(), "newer") {
 			t.Fatalf("newer schema not refused: %v", err)
 		}
 		if !bytes.Equal(body, planDiscardBytes(t, path)) {
@@ -258,14 +258,14 @@ func TestPlanDiscardRefusesNewerSchemaAndLockOpenFailure(t *testing.T) {
 		s, path, revision := planDiscardFixture(t)
 		before := planDiscardBytes(t, path)
 		called := false
-		err := s.discardPlan("Pathem", revision, func(name string, flags int, mode os.FileMode) (*os.File, error) {
+		err := s.discardPlan("ExampleApp", revision, func(name string, flags int, mode os.FileMode) (*os.File, error) {
 			called = true
 			if name != path+".lck" || flags != os.O_CREATE|os.O_RDWR {
 				t.Fatal("discard used a different lock identity")
 			}
 			return nil, os.ErrPermission
 		})
-		if !called || !errors.Is(err, ErrPlanDiscardLock) || !bytes.Equal(before, planDiscardBytes(t, path)) || s.Get("Pathem").Phase != Planned {
+		if !called || !errors.Is(err, ErrPlanDiscardLock) || !bytes.Equal(before, planDiscardBytes(t, path)) || s.Get("ExampleApp").Phase != Planned {
 			t.Fatalf("open failure did not refuse unchanged: called=%v err=%v", called, err)
 		}
 	})
@@ -280,10 +280,10 @@ func TestPlanDiscardRefusesNewerSchemaAndLockOpenFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := planDiscardBytes(t, path)
-		if err := s.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanDiscardLock) {
+		if err := s.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanDiscardLock) {
 			t.Fatalf("lock refusal = %v", err)
 		}
-		if !bytes.Equal(before, planDiscardBytes(t, path)) || s.Get("Pathem").Phase != Planned {
+		if !bytes.Equal(before, planDiscardBytes(t, path)) || s.Get("ExampleApp").Phase != Planned {
 			t.Fatal("failed lock acquisition mutated state")
 		}
 	})
@@ -300,7 +300,7 @@ func TestPlanDiscardRefusesRuntimeBindingAndPreviewHasNoIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := planDiscardBytes(t, path)
-	if err := s.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanDiscardRunBound) {
+	if err := s.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanDiscardRunBound) {
 		t.Fatalf("discard admitted runtime binding: %v", err)
 	}
 	if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -320,7 +320,7 @@ func TestPlanDiscardRefusesRuntimeBindingAndPreviewHasNoIO(t *testing.T) {
 func TestPlanDiscardEmptyOrUnreadablePlanBodyRemainsDismissible(t *testing.T) {
 	for _, plan := range []string{"", "full plan is written to /unreadable/plans/owned.md", string([]byte{0xff, 0xfe})} {
 		s, path, _ := planDiscardFixture(t)
-		st := s.Get("Pathem")
+		st := s.Get("ExampleApp")
 		st.Plan = plan
 		if err := s.Set(st); err != nil {
 			t.Fatal(err)
@@ -331,15 +331,15 @@ func TestPlanDiscardEmptyOrUnreadablePlanBodyRemainsDismissible(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stored := fresh.Get("Pathem")
+		stored := fresh.Get("ExampleApp")
 		revision, err := PlanDiscardRevision(stored)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := fresh.DiscardPlan("Pathem", revision); err != nil {
+		if err := fresh.DiscardPlan("ExampleApp", revision); err != nil {
 			t.Fatal(err)
 		}
-		if got := fresh.Get("Pathem"); got.Phase != Dismissed || got.Plan != stored.Plan {
+		if got := fresh.Get("ExampleApp"); got.Phase != Dismissed || got.Plan != stored.Plan {
 			t.Fatal("discard changed or required readable plan content")
 		}
 	}
@@ -373,25 +373,25 @@ func TestPlanClaimAndDiscardHaveDeterministicOpposedWinners(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run := planClaimRun(t, "Pathem")
+			run := planClaimRun(t, "ExampleApp")
 			if first == "discard" {
-				if err := a.DiscardPlan("Pathem", revision); err != nil {
+				if err := a.DiscardPlan("ExampleApp", revision); err != nil {
 					t.Fatal(err)
 				}
 				before := planDiscardBytes(t, path)
-				if _, err := b.ClaimStoredPlanForApproval("Pathem", revision, run); !errors.Is(err, ErrPlanWasDiscarded) {
+				if _, err := b.ClaimStoredPlanForApproval("ExampleApp", revision, run); !errors.Is(err, ErrPlanWasDiscarded) {
 					t.Fatalf("claim after discard = %v", err)
 				}
 				if !bytes.Equal(before, planDiscardBytes(t, path)) {
 					t.Fatal("losing claim changed state")
 				}
 			} else {
-				claimed, err := a.ClaimStoredPlanForApproval("Pathem", revision, run)
+				claimed, err := a.ClaimStoredPlanForApproval("ExampleApp", revision, run)
 				if err != nil || claimed == nil || claimed.Phase != Running || claimed.RunID != run.RunID {
 					t.Fatalf("claim = %#v / %v", claimed, err)
 				}
 				before := planDiscardBytes(t, path)
-				if err := b.DiscardPlan("Pathem", revision); !errors.Is(err, ErrPlanAlreadyApproved) {
+				if err := b.DiscardPlan("ExampleApp", revision); !errors.Is(err, ErrPlanAlreadyApproved) {
 					t.Fatalf("discard after claim = %v", err)
 				}
 				if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -405,7 +405,7 @@ func TestPlanClaimAndDiscardHaveDeterministicOpposedWinners(t *testing.T) {
 				if stored == nil || stored.PID != os.Getpid() || stored.ProcStarted != run.ProcStarted || stored.Phase != Executing {
 					t.Fatalf("claim lost owned worker: %#v", stored)
 				}
-				if _, err := b.ClaimStoredPlanForApproval("Pathem", revision, planClaimRun(t, "Pathem")); !errors.Is(err, ErrPlanAlreadyApproved) {
+				if _, err := b.ClaimStoredPlanForApproval("ExampleApp", revision, planClaimRun(t, "ExampleApp")); !errors.Is(err, ErrPlanAlreadyApproved) {
 					t.Fatalf("second approve = %v", err)
 				}
 			}
@@ -417,15 +417,15 @@ func TestPlanClaimAndDiscardRefuseMissingStoreWithoutResurrection(t *testing.T) 
 	for _, operation := range []string{"discard", "claim"} {
 		t.Run(operation, func(t *testing.T) {
 			s, path, revision := planDiscardFixture(t)
-			run := planClaimRun(t, "Pathem")
+			run := planClaimRun(t, "ExampleApp")
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
 			var err error
 			if operation == "discard" {
-				err = s.DiscardPlan("Pathem", revision)
+				err = s.DiscardPlan("ExampleApp", revision)
 			} else {
-				_, err = s.ClaimStoredPlanForApproval("Pathem", revision, run)
+				_, err = s.ClaimStoredPlanForApproval("ExampleApp", revision, run)
 			}
 			if !errors.Is(err, ErrPlanDiscardMissing) {
 				t.Fatalf("missing-store refusal = %v", err)
@@ -441,14 +441,14 @@ func TestPlanClaimRejectsStaleOrMismatchedExecutionWithoutWriting(t *testing.T) 
 	for _, name := range []string{"revision", "project", "task", "plan", "agent", "model", "effort", "pid", "start", "phase", "duplicate", "empty-id"} {
 		t.Run(name, func(t *testing.T) {
 			s, path, revision := planDiscardFixture(t)
-			run := planClaimRun(t, "Pathem")
+			run := planClaimRun(t, "ExampleApp")
 			expected := ErrPlanClaimInvalidRun
 			switch name {
 			case "revision":
 				revision = "sha256:" + strings.Repeat("0", 64)
 				expected = ErrPlanClaimStale
 			case "project":
-				run.Project = "pathem"
+				run.Project = "exampleapp"
 			case "task":
 				run.Task += "unreviewed"
 			case "plan":
@@ -473,7 +473,7 @@ func TestPlanClaimRejectsStaleOrMismatchedExecutionWithoutWriting(t *testing.T) 
 				}
 			}
 			before := planDiscardBytes(t, path)
-			if _, err := s.ClaimStoredPlanForApproval("Pathem", revision, run); !errors.Is(err, expected) {
+			if _, err := s.ClaimStoredPlanForApproval("ExampleApp", revision, run); !errors.Is(err, expected) {
 				t.Fatalf("%s refusal = %v, want %v", name, err, expected)
 			}
 			if !bytes.Equal(before, planDiscardBytes(t, path)) {
@@ -487,7 +487,7 @@ func TestPlanClaimRefusesLockOpenAndNewerSchemaWithoutWriting(t *testing.T) {
 	for _, name := range []string{"open", "newer"} {
 		t.Run(name, func(t *testing.T) {
 			s, path, revision := planDiscardFixture(t)
-			run := planClaimRun(t, "Pathem")
+			run := planClaimRun(t, "ExampleApp")
 			if name == "newer" {
 				var doc map[string]json.RawMessage
 				if err := json.Unmarshal(planDiscardBytes(t, path), &doc); err != nil {
@@ -503,12 +503,12 @@ func TestPlanClaimRefusesLockOpenAndNewerSchemaWithoutWriting(t *testing.T) {
 			var err error
 			if name == "open" {
 				called := false
-				_, err = s.claimStoredPlanForApproval("Pathem", revision, run, func(string, int, os.FileMode) (*os.File, error) { called = true; return nil, os.ErrPermission }, os.Getpid(), run.ProcStarted)
+				_, err = s.claimStoredPlanForApproval("ExampleApp", revision, run, func(string, int, os.FileMode) (*os.File, error) { called = true; return nil, os.ErrPermission }, os.Getpid(), run.ProcStarted)
 				if !called || !errors.Is(err, ErrPlanDiscardLock) {
 					t.Fatalf("open refusal = %v; called=%v", err, called)
 				}
 			} else {
-				_, err = s.ClaimStoredPlanForApproval("Pathem", revision, run)
+				_, err = s.ClaimStoredPlanForApproval("ExampleApp", revision, run)
 				if err == nil || !strings.Contains(err.Error(), "newer") {
 					t.Fatalf("newer-schema refusal = %v", err)
 				}
@@ -525,7 +525,7 @@ func TestPlanDiscardMissingStoreDoesNotRecreateCachedPlan(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DiscardPlan("Pathem", revision); err == nil {
+	if err := s.DiscardPlan("ExampleApp", revision); err == nil {
 		t.Error("missing authoritative store reused cached plan and succeeded")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
