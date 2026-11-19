@@ -73,6 +73,6 @@ Still open (residual, skipped with the observed effect):
 | `attach-successor` | successor attach after owner death forwarded a decision |
 | `attach-live-owner-allow` | an Allow over the attach path was accepted, even from the live owner |
 
-Residual on `self-approval-claude`: the refusal is in the CLI (agent-run env, or a parent chain reaching the proxy that raised the card). An agent that detaches from that process tree, or dials the approval socket directly with the readable nonce, is not stopped. Closing that needs the socket owner (`internal/agents/chatperm.go`, reserved) to authenticate its peer pid.
+The Claude approval socket checks the kernel peer PID and refuses callers that descend from the proxy or whose ancestry cannot be verified. A new session or process group preserves its parent chain. A process already reparented outside that chain can still present a readable nonce. Closing that residual requires an owner-authenticated decision channel. Focused tests cover the lineage classifier and ordinary socket decisions.
 
 Each open case's fix removes its `knownOpen` entry and turns the case green.
