@@ -77,6 +77,23 @@ enum UnplannedTurnProbe {
                 }
                 return aborted > started ? .ownerStopped : .cutOff
             }
+        case "antigravity":
+            // agy's own step log (brain/<id>/.system_generated/logs/transcript.jsonl). The newest step that is not
+            // a system note decides: a completed answer with no tool call ended the turn; a user message, a tool
+            // call or a tool result means work was cut off. An error record proves nothing about cut-off work.
+            // agy records no owner Stop here, so the durable .stopped mark is the only Stop signal.
+            for line in lines.reversed() {
+                guard let o = object(line), let type = o["type"] as? String else { continue }
+                if type == "SYSTEM_MESSAGE" { continue }
+                if type == "ERROR_MESSAGE" || o["status"] as? String == "ERROR" { return .unknown }
+                if type == "PLANNER_RESPONSE" {
+                    let calls = (o["tool_calls"] as? [Any]) ?? []
+                    let text = (o["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    return calls.isEmpty && !text.isEmpty && o["status"] as? String == "DONE" ? .finished : .cutOff
+                }
+                return type == "USER_INPUT" || type == "GENERIC" ? .cutOff : .unknown
+            }
+            return .unknown
         default: return .unknown
         }
     }
@@ -96,7 +113,7 @@ enum UnplannedResumePolicy {
     /// owner-sent and already-resumed rules are one set of rules for both paths.
     static func decide(agent: String, session: String?, state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark?,
                        facts: RelaunchResumeFacts) -> Outcome {
-        guard agent == "claude" || agent == "codex" else { return .none(.unsupportedAgent) }
+        guard ["claude", "codex", "antigravity"].contains(agent) else { return .none(.unsupportedAgent) }
         guard let session, !session.isEmpty else { return .none(.noSession) }
         if mark == .stopped { return .none(.ownerStopped) }
         if mark == .approval { return .none(.approvalPending) }
@@ -134,10 +151,14 @@ enum UnplannedResumePolicy {
         let home = FileManager.default.homeDirectoryForCurrentUser
         Task { @MainActor [weak self] in
             var state = UnplannedTurnState.unknown
-            if let session, !session.isEmpty, agent == "claude" || agent == "codex" {
+            if let session, !session.isEmpty, ["claude", "codex", "antigravity"].contains(agent) {
                 state = await Task.detached(priority: .utility) {
-                    let url = agent == "claude" ? StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
-                                                : StuckTurnLocator.codexRollout(sessionID: session, home: home)
+                    let url: URL?
+                    switch agent {
+                    case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
+                    case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
+                    default: url = StuckTurnLocator.codexRollout(sessionID: session, home: home)
+                    }
                     return url.map { UnplannedTurnProbe.state(agent: agent, lines: StuckTurnProbe.tail(of: $0)) } ?? .unknown
                 }.value
             }
