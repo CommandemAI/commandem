@@ -204,7 +204,7 @@ Self-management:
   man                    Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.
   prefs                  Get or set global commandem preferences (e.g. default_mode).
   reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
-  setup                  Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+  setup                  `setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
   version                Print the build-stamped version; --check notifies if newer.
