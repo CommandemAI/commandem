@@ -1314,7 +1314,7 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 | flag | meaning |
 |---|---|
 | `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
-| `--agent` | List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages. |
+| `--agent` | List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages. |
 | `--arm` | With --stress --execute: fake (default without a model name), real, or both. |
 | `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
 | `--clear` | Stop using a local model. |
@@ -2388,11 +2388,11 @@ Receive GitHub webhook POSTs and invalidate project cache on events.
 
 ### `commandem account [action] [name]`
 
-Manage native login and account profiles; Grok supports state-profile metadata only.
+Manage native login and account profiles; Grok supports list, add, remove, status and login.
 
 | flag | meaning |
 |---|---|
-| `--agent` | Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending). |
+| `--agent` | Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy). |
 | `--attestation` | With privacy: unknown, no_training, or training_eligible. |
 | `--console` | With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--json` | Emit machine-readable JSON. |
