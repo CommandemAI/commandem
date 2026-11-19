@@ -68,6 +68,18 @@ def pages(root: Path):
     return tuple(p + ".html" for p in LEGACY_PAGES + CONTENT_PAGES) + tuple(a["slug"] + ".html" for a in articles(root))
 
 
+_INTERNAL_HTML = re.compile(r'(href="|url=)\./([a-z0-9-]+)\.html(?=[#"\s>])')
+
+
+def clean_links(html):
+    """Rewrite internal ./page.html links to root-relative clean paths
+    (./security.html -> /security, ./index.html -> /, fragments kept). Applied
+    to built pages only; the gallery/ sources keep .html so they open from disk."""
+    def sub(m):
+        return m.group(1) + ("/" if m.group(2) == "index" else "/" + m.group(2))
+    return _INTERNAL_HTML.sub(sub, html)
+
+
 def clean_route(name):
     """Cloudflare Pages' clean URL for a built page: /privacy from privacy.html,
     / from index.html. The 404 page keeps its own path (the _redirects contract
