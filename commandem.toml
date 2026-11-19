@@ -29046,6 +29046,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
     at = "2026-11-19T05:56:40Z"
 
+  [[mission.comment]]
+    text = "claude-3: CLI skills install parity done on agent/claude-3-skills-parity: preview, confirm/--yes, sha verify when registry supplies one, backup on overwrite. Registry publishes no skill sha today (server spec pending)."
+    at = "2026-11-19T16:11:34Z"
+
 [[mission]]
   id = "m-fb120658"
   title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"

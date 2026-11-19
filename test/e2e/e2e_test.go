@@ -3202,6 +3202,44 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 	}
 }
 
+// `skills install <dir>` (user level) previews, refuses without a TTY or
+// --yes, and backs up a differing install instead of silently replacing it.
+func TestSkillsInstallUserLevelConfirmAndBackup(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	src := filepath.Join(t.TempDir(), "guarded")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv1\n")
+	dest := filepath.Join(c.home, ".claude", "skills", "guarded")
+	out, errOut, code := c.run("skills", "install", src)
+	if code == 0 || !strings.HasPrefix(errOut, "commandem: ") || !strings.Contains(errOut, "--yes") {
+		t.Fatalf("no-TTY install not refused (code %d): %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "SKILL.md") || !strings.Contains(out, dest) {
+		t.Errorf("preview missing files/target:\n%s", out)
+	}
+	if _, err := os.Stat(dest); err == nil {
+		t.Fatal("skill written without confirmation")
+	}
+	if _, errOut, code = c.run("skills", "install", src, "--yes"); code != 0 {
+		t.Fatalf("--yes install failed: %s", errOut)
+	}
+	writeF(t, filepath.Join(src, "SKILL.md"), "---\nname: guarded\ndescription: x\n---\nv2\n")
+	out, errOut, code = c.run("skills", "install", src, "--yes")
+	if code != 0 || !strings.Contains(out, "REPLACED") || !strings.Contains(out, "Backed up") {
+		t.Fatalf("overwrite not disclosed (code %d): %s%s", code, out, errOut)
+	}
+	baks, _ := filepath.Glob(dest + ".bak-*")
+	if len(baks) != 1 {
+		t.Fatalf("want one backup, got %v", baks)
+	}
+	if b, _ := os.ReadFile(filepath.Join(baks[0], "SKILL.md")); !strings.Contains(string(b), "v1") {
+		t.Errorf("backup lacks old content: %q", b)
+	}
+}
+
 // TestSkillsNewScaffoldsSkillPackage drives the AUTHOR rung of the skills
 // pillar end to end through the real binary: dry-run previews without
 // writing, --apply writes a SKILL.md + eval.toml that `commandem skills`
