@@ -67,7 +67,7 @@ func TestGrokACPFixture(t *testing.T) {
 			if scenario == "auth-advertisement" {
 				auth = "synthetic-unsupported"
 			}
-			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"promptCapabilities": map[string]bool{"image": false}}})
+			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": scenario == "resume", "promptCapabilities": map[string]bool{"image": false}}})
 		case "session/new":
 			if scenario == "auth-required" {
 				rpcErr(m.ID, "synthetic cached authentication unavailable")
@@ -83,6 +83,17 @@ func TestGrokACPFixture(t *testing.T) {
 				os.Exit(12)
 			}
 			send(m.ID, map[string]string{"sessionId": "grok-synthetic-owned"})
+		case "session/load":
+			var params struct {
+				SessionID string `json:"sessionId"`
+			}
+			if scenario != "resume" || json.Unmarshal(m.Params, &params) != nil || params.SessionID != "grok-synthetic-owned" {
+				os.Exit(28)
+			}
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+				"sessionId": params.SessionID, "update": map[string]any{"sessionUpdate": "user_message_chunk",
+					"timestamp": "2026-11-18T00:01:00Z", "content": map[string]string{"type": "text", "text": "saved Grok message"}}}})
+			send(m.ID, map[string]any{})
 		case "session/prompt":
 			if scenario == "prompt-diagnostic" {
 				rpcErr(m.ID, grokSyntheticDiagnostic)
@@ -120,7 +131,7 @@ func TestGrokACPFixture(t *testing.T) {
 					return "grok-synthetic-owned"
 				}(), "toolCall": map[string]any{"toolCallId": "synthetic-tool-1", "title": "owned synthetic edit", "kind": "edit", "locations": []any{map[string]string{"path": filepath.Join(root, "project", "effect.txt")}}}, "options": []any{map[string]string{"optionId": "allow", "kind": "allow_once"}, map[string]string{"optionId": "deny", "kind": "reject_once"}}}})
 			} else if scenario != "hold" {
-				send(m.ID, map[string]string{"stopReason": "end_turn"})
+				send(m.ID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 7, "outputTokens": 2}})
 			}
 		case "":
 			if string(m.ID) == `"synthetic-fs-1"` {
@@ -185,19 +196,37 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	defer cancel()
 	decisions := make(chan decisionLine, 1)
 	var events []ChatEvent
-	_, err = runGrokApprovalTurn(ctx, ChatOpts{Project: "grok-qualification", AgentHome: filepath.Join(root, "grok-home"), WorkingDir: filepath.Join(root, "project"), InteractiveApproval: true, approvalDecisions: decisions}, "", "synthetic text", func(e ChatEvent) {
-		events = append(events, e)
-		if e.Event == "confirm" {
-			decision := "deny"
-			if scenario == "permission-allow" {
-				decision = "allow"
+	opts := ChatOpts{Project: "grok-qualification", AgentHome: filepath.Join(root, "grok-home"), WorkingDir: filepath.Join(root, "project"), InteractiveApproval: true, approvalDecisions: decisions}
+	if scenario == "multi-turn" || scenario == "resume" {
+		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
+		if scenario == "resume" {
+			opts.ResumeID = "grok-synthetic-owned"
+			input = "{\"text\":\"continue\"}\n"
+		}
+		var stream strings.Builder
+		err = ChatViaAgent(ctx, grokTurnAgent{}, opts, strings.NewReader(input), &stream)
+		for _, line := range strings.Split(strings.TrimSpace(stream.String()), "\n") {
+			var event ChatEvent
+			if e := json.Unmarshal([]byte(line), &event); e != nil {
+				t.Fatal(e)
 			}
-			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: decision}
+			events = append(events, event)
 		}
-		if e.Event == "delta" && e.Text == "synthetic-held" {
-			cancel()
-		}
-	})
+	} else {
+		_, err = runGrokApprovalTurn(ctx, opts, "", "synthetic text", func(e ChatEvent) {
+			events = append(events, e)
+			if e.Event == "confirm" {
+				decision := "deny"
+				if scenario == "permission-allow" {
+					decision = "allow"
+				}
+				decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: decision}
+			}
+			if e.Event == "delta" && e.Text == "synthetic-held" {
+				cancel()
+			}
+		})
+	}
 	data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl"))
 	if readErr != nil {
 		t.Fatal(readErr)
@@ -212,6 +241,48 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	t.Logf("DELIVERED scenario=%s receipt=%s", scenario, strings.TrimSpace(string(data)))
 	return err, records, events, root
+}
+
+func TestGrokACPChatKeepsPeerAndReplaysOnResume(t *testing.T) {
+	for _, scenario := range []string{"multi-turn", "resume"} {
+		t.Run(scenario, func(t *testing.T) {
+			err, records, events, _ := grokQualificationRun(t, scenario)
+			if err != nil {
+				t.Fatal(err)
+			}
+			methods := map[string]int{}
+			for _, record := range records {
+				if method, ok := record["method"].(string); ok {
+					methods[method]++
+				}
+			}
+			ready, historical := false, false
+			var results int
+			for _, event := range events {
+				switch event.Event {
+				case "ready":
+					ready = true
+				case "message":
+					historical = historical || !ready && event.Historical && event.Text == "saved Grok message" && event.Ts == "2026-11-18T00:01:00Z"
+				case "result":
+					if event.Session != "grok-synthetic-owned" || event.UsageReported == nil || !*event.UsageReported || event.PromptTokens != 7 || event.OutputTokens != 2 {
+						t.Fatalf("incorrect session or usage: %+v", event)
+					}
+					results++
+				}
+			}
+			want := 2
+			if scenario == "resume" {
+				want = 1
+				if !historical || methods["session/load"] != 1 || methods["session/new"] != 0 {
+					t.Fatalf("saved Grok session did not replay: history=%t methods=%v", historical, methods)
+				}
+			}
+			if methods["initialize"] != 1 || results != want || methods["session/prompt"] != want {
+				t.Fatalf("results=%d, methods=%v; want %d prompt(s) in one peer", results, methods, want)
+			}
+		})
+	}
 }
 
 func TestGrokACPFreshTurnContract(t *testing.T) {
@@ -397,8 +468,7 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 		{"relative-cwd", func(o *ChatOpts) { o.WorkingDir = "relative" }, ""},
 		{"missing-cwd", func(o *ChatOpts) { o.WorkingDir = filepath.Join(root, "missing") }, ""},
 		{"file-cwd", func(o *ChatOpts) { o.WorkingDir = fake }, ""},
-		{"resume-arg", func(o *ChatOpts) {}, "requested-existing"},
-		{"resume-option", func(o *ChatOpts) { o.ResumeID = "existing" }, ""},
+		{"resume-latest", func(o *ChatOpts) { o.ResumeID = ResumeLatest }, ""},
 		{"fork", func(o *ChatOpts) { o.Fork = true }, ""},
 		{"incognito", func(o *ChatOpts) { o.Incognito = true }, ""},
 		{"strict", func(o *ChatOpts) { o.PrivacyMode = "strict" }, ""},
@@ -431,7 +501,7 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 	}
 	t.Run("unattended-environment", func(t *testing.T) {
 		t.Setenv("COMMANDEM_AGENT_RUN", "1")
-		if err := grokACPAdmission(base, ""); err == nil {
+		if err := grokACPAdmission(base); err == nil {
 			t.Fatal("unattended env admitted")
 		}
 	})
