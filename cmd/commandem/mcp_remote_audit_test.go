@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRemoteMCPTokenWithOnlyInvalidToolsFailsClosed(t *testing.T) {
 	f := newRemoteFixture(t)
@@ -75,5 +78,28 @@ func TestRemoteMCPUnauthenticatedCallerLearnsNothingFromGates(t *testing.T) {
 	f.srv.allowDispatch = true
 	if rec := f.do("POST", f.alpha, body, map[string]string{"Origin": "https://evil.example"}); rec.Code != 403 {
 		t.Fatalf("bad origin, valid token: want 403 got %d", rec.Code)
+	}
+}
+
+func TestRemoteMCPExposureRefusesPlainHTTPOffLoopback(t *testing.T) {
+	cases := []struct {
+		name                                  string
+		loopback, external, insecure, withTLS bool
+		wantErr                               bool
+	}{
+		{"loopback plain ok", true, false, false, false, false},
+		{"external needs the flag", false, false, false, true, true},
+		{"external plain http refused", false, true, false, false, true},
+		{"external with tls ok", false, true, false, true, false},
+		{"external explicit insecure ok", false, true, true, false, false},
+	}
+	for _, c := range cases {
+		err := remoteMCPExposureError(c.loopback, c.external, c.insecure, c.withTLS)
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: err=%v wantErr=%v", c.name, err, c.wantErr)
+		}
+	}
+	if err := remoteMCPExposureError(false, true, false, false); err == nil || !strings.Contains(err.Error(), "--insecure-http") {
+		t.Errorf("refusal must name the opt-out: %v", err)
 	}
 }
