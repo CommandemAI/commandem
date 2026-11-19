@@ -75,6 +75,18 @@ final class MissionDoneEvidenceTests: XCTestCase {
         XCTAssertThrowsError(try MissionDoneEvidence.newestRun(in: dir, missionRef: ref))
     }
 
+    func testArchivedReceiptSegmentsAreReadAndCorruptOnesSkippedUnmodified() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(#"{"run_id":"archived-run","mission_ref":"P@m-12345678","finished_at":"2026-11-01T01:00:00Z"}"#.utf8 + [10])
+            .write(to: dir.appendingPathComponent("receipts.jsonl.archive-20261112T121901.974854000-1"))
+        let bad = Data("not json\n".utf8)
+        try bad.write(to: dir.appendingPathComponent("receipts.jsonl.archive-20261101T000000.000000000-2"))
+        XCTAssertEqual(try MissionDoneEvidence.newestRun(in: dir, missionRef: ref), "archived-run")
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("receipts.jsonl.archive-20261101T000000.000000000-2")), bad)
+    }
+
     func testDoneWritePinsTheCheckedMission() {
         let args = ["roadmap", "P", "--set", "1", "--status", "done"]
         XCTAssertEqual(MissionDoneEvidence.guarded(args, missionID: "m-12345678"), args + ["--expect-id", "m-12345678"])
