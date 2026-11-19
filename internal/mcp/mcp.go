@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 )
 
 // ----- JSON-RPC 2.0 wire types -----------------------------------------
@@ -327,7 +328,10 @@ func handleLine(ctx context.Context, line []byte, h Handlers) *Response {
 		defer func() {
 			if r := recover(); r != nil {
 				resp.Result = nil
-				resp.Error = &RPCError{Code: -32603, Message: fmt.Sprintf("internal error: %v", r)}
+				// The panic value can carry paths or request data: log it
+				// locally, give the caller (possibly remote) nothing to read.
+				fmt.Fprintf(os.Stderr, "commandem: mcp handler panic on %q: %v\n", req.Method, r)
+				resp.Error = &RPCError{Code: -32603, Message: "internal error"}
 			}
 		}()
 		dispatch(ctx, req, h, resp)
