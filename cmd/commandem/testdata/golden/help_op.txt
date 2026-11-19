@@ -23,6 +23,8 @@ Flags:
       --if-route-revision string   op adjust route: current opaque lane route_revision, required to reject stale edits.
       --json                       Emit a named JSON object.
       --lane string                op adjust: edit the route of this exact draft lane ID.
+      --lane-max-turns int         op plan/adjust: enforce a maximum number of turns for each selected lane (1 to 25).
+      --lane-max-usd float         op plan/adjust: enforce a cumulative Claude spend cap for each selected lane (USD, at most the provider backstop).
       --manual                     op start: force MANUAL review for this operation even if the global default is auto-merge. Frozen at authorization, but also honored when resuming an already-authorized op (--manual only ever narrows, the safe direction).
       --md                         op report: render as Markdown (reserved; currently same as text).
       --mission stringArray        op plan: exact Project@m-id selection; repeat for multiple Missions. Narrows existing [op] opt-in before gate/study resolution; never adds dependencies or dispatches.

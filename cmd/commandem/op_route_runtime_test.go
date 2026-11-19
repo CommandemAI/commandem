@@ -82,7 +82,7 @@ func TestOpRouteBoundaryAgentProcess(t *testing.T) {
 	}
 	mode := os.Getenv("CM_OP_ROUTE_BOUNDARY_MODE")
 	switch mode {
-	case "escalate", "plain", "remove-profile", "remove-model", "refresh-unrelated":
+	case "escalate", "plain", "remove-profile", "remove-model", "refresh-unrelated", "missing-cost":
 	default:
 		fail("INSTRUMENT_INVALID_BOUNDARY_MODE")
 	}
@@ -218,7 +218,11 @@ func TestOpRouteBoundaryAgentProcess(t *testing.T) {
 	if e := json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "system", "subtype": "init", "session_id": "op-route-boundary-session"}); e != nil {
 		fail("INSTRUMENT_INVALID_BOUNDARY_INIT")
 	}
-	if e := json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "result", "subtype": "success", "result": result, "session_id": "op-route-boundary-session", "total_cost_usd": 0.01}); e != nil {
+	event := map[string]any{"type": "result", "subtype": "success", "result": result, "session_id": "op-route-boundary-session"}
+	if mode != "missing-cost" {
+		event["total_cost_usd"] = 0.01
+	}
+	if e := json.NewEncoder(os.Stdout).Encode(event); e != nil {
 		fail("INSTRUMENT_INVALID_BOUNDARY_RESULT")
 	}
 }
@@ -438,4 +442,54 @@ func TestOpRouteUnknownModeCannotFallBackToLiveDispatch(t *testing.T) {
 		t.Errorf("UNKNOWN_ROUTE_MODE_USED_LIVE_ROUTING: %v", err)
 	}
 	f.assertNoDispatch(t)
+}
+
+func TestOpDispatchEnforcesPersistedLaneBudget(t *testing.T) {
+	f := opRouteBoundaryFixture(t, "refresh-unrelated")
+	f.operation.Stages[0].Lanes[0].MaxBudgetUSD = 0.005
+	f.operation.Stages[0].Lanes[0].MaxTurns = 2
+	o := f.authorize(t)
+	result := opRouteBoundaryDispatch(t, f, o)
+	witnesses := opRouteBoundaryRead(t, f)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := store.GetRun(result.RunID)
+	if run == nil || run.Phase != agents.Failed || run.Reason != "budget" || run.MaxBudgetUSD != 0.005 || run.MaxTurns != 2 || run.SpentUSD != 0.01 || len(witnesses) != 1 {
+		t.Fatalf("run=%+v result=%+v fake calls=%d; want one charged turn and a budget stop", run, result, len(witnesses))
+	}
+	for i, arg := range witnesses[0].Args {
+		if arg == "--max-budget-usd" && i+1 < len(witnesses[0].Args) && witnesses[0].Args[i+1] == "0.0050" {
+			return
+		}
+	}
+	t.Fatal("fake Claude did not receive the lane's remaining budget")
+}
+
+func TestOpDispatchRefusesFurtherTurnsAtSavedCaps(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, reason string
+		usd                float64
+		turns, unknown     int
+	}{
+		{"missing-cost", "missing-cost", "budget", 3, 25, 1},
+		{"turn-limit", "refresh-unrelated", "max-turns", 0, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := opRouteBoundaryFixture(t, tc.mode)
+			f.operation.Stages[0].Lanes[0].MaxBudgetUSD = tc.usd
+			f.operation.Stages[0].Lanes[0].MaxTurns = tc.turns
+			result := opRouteBoundaryDispatch(t, f, f.authorize(t))
+			calls := opRouteBoundaryRead(t, f)
+			store, err := agents.LoadStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := store.GetRun(result.RunID)
+			if run == nil || run.Phase != agents.Failed || run.Reason != tc.reason || run.UnreportedTurns != tc.unknown || len(calls) != 1 {
+				t.Fatalf("run=%+v, result=%+v, calls=%d; want one call and %s", run, result, len(calls), tc.reason)
+			}
+		})
+	}
 }
