@@ -22,10 +22,10 @@ case "${stuck}" in *'"type": "result"'*) fail "never-result control emitted a re
 "${here}/gemini" -o stream-json -p "yo" | grep -q '"type": "result"' || fail "gemini"
 gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' 2>/dev/null | head -1)"
 test -n "${gem}" || fail "gemini wrote no session file"
-test "$(tail -n 2 "${gem}" | head -1 | grep -c '"type": "gemini"')" = 1 || fail "gemini session does not end on the model answer"
-rm -rf "${tmp}/.gemini"
-"${here}/gemini" -o stream-json -p "fake:never-result yo" >/dev/null
-gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
+test "$(tail -n 1 "${gem}" | grep -c '"type": "gemini"')" = 1 || fail "gemini session does not end on the model answer"
+stuckhome="$(mktemp -d "${tmp}/stuck.XXXXXX")"
+HOME="${stuckhome}" "${here}/gemini" -o stream-json -p "fake:never-result yo" >/dev/null
+gem="$(find "${stuckhome}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
 test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
 "${here}/grok" models | grep -q 'Available models' || fail "grok models"
@@ -43,4 +43,12 @@ case "${gout}" in *'"inputTokens": 22'*) ;; *) fail "grok did not report per-res
 relaunch="$(printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"session/load\",\"params\":{\"sessionId\":\"${sid}\"}}" | GROK_HOME="${grokhome}" "${here}/grok" agent --no-leader stdio)"
 case "${relaunch}" in *'"timestamp"'*'first'*) ;; *) fail "grok session/load did not replay timestamped history" ;; esac
 grep -q '"event": "turn"' "${FAKE_AGENT_LOG}" || fail "no turn recorded in the fake log"
+# Transcripts the history flows (F5) and stuck-turn recovery read.
+grep -q '"task_complete"' "${tmp}"/.codex/sessions/*/*/*/rollout-*.jsonl || fail "codex rollout has no task_complete"
+grep -q '"gemini"' "${tmp}"/.gemini/tmp/*/chats/session-*.jsonl || fail "gemini chat file not written"
+grep -q '"end_turn"' "${tmp}"/.claude/projects/*/*.jsonl || fail "claude transcript has no end_turn"
+# Controls: the silent variants record no ended turn (nothing may recover them).
+silent="${tmp}/silent"; mkdir -p "${silent}"
+HOME="${silent}" "${here}/codex" exec --json -- "fake:never-result x" >/dev/null
+if grep -q '"task_complete"' "${silent}"/.codex/sessions/*/*/*/rollout-*.jsonl; then fail "silent codex control recorded an ended turn"; fi
 echo "fakeagents selftest: PASS"

@@ -96,7 +96,7 @@ enum BridgeFixtures {
             run(id: "run-q2", project: "Data Pipeline", task: "Add a schema test", phase: "queued"),
             run(id: "run-q3", project: "Commandem", task: "Write the release notes", phase: "queued"),
         ].compactMap { $0 }
-        input.activeSquadrons = 1
+        input.squadrons = [squadronBeta]
         input.outposts = [BridgeOutpost(name: "studio", reachable: true, stale: false),
                           BridgeOutpost(name: "cloud-agents", reachable: false, stale: true)]
         input.runnerUp = true
@@ -126,6 +126,100 @@ enum BridgeFixtures {
         var input = busy
         input.bridgeSchema = nil
         input.signals = (input.signals ?? []).map { var s = $0; s.tier = nil; s.fix = nil; return s }
+        return input
+    }
+
+    // MARK: squadrons (decoded from JSON, the same path as `squadron ls --json`)
+
+    /// One member as `squadron ls --json` writes it. Every field is optional but id.
+    static func squadronMember(id: String, role: String = "builder", agent: String = "claude", model: String = "sonnet",
+                               task: String, status: String = "running", staleness: String = "fresh", why: String = "",
+                               runID: String? = nil, inProcess: Bool = false, waitPosition: Int = 0, waitOf: Int = 0,
+                               commit: String? = nil, commitMinutesAgo: Int = 4, gradeState: String? = nil,
+                               gradeLabel: String? = nil, failFirst: String = "none", blockedReason: String? = nil) -> String {
+        func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        let commitJSON = commit.map { "{\"sha\":\"\($0)\",\"at\":\"\(ago(commitMinutesAgo))\"}" } ?? "null"
+        let gradeJSON = gradeState.map { "{\"state\":\"\($0)\",\"label\":\"\(gradeLabel ?? $0)\"}" } ?? "null"
+        return """
+        {"id":"\(id)","role":"\(role)","agent":"\(agent)","model":"\(model)","task":"\(task)","status":"\(status)",
+         "staleness":"\(staleness)","why":"\(why)","run_id":\(q(runID)),"in_process":\(inProcess),
+         "wait_position":\(waitPosition),"wait_of":\(waitOf),"last_commit":\(commitJSON),"grade":\(gradeJSON),
+         "fail_first":"\(failFirst)","blocked_reason":\(q(blockedReason)),"left_at":null,"dismissed":false}
+        """
+    }
+
+    static func squadron(id: String, title: String, project: String = "Commandem", mission: String? = "m-4a1c",
+                         coordinator: String = "claude (main chat)", members: [String], overlaps: [String] = [],
+                         summary: String, coordinatorSilent: String = "", minutesAgo: Int = 95) -> SquadronJSON? {
+        func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        let json = """
+        {"id":"\(id)","title":"\(title)","project":"\(project)","mission_ref":\(q(mission)),"coordinator":"\(coordinator)",
+         "created_at":"\(ago(minutesAgo))","open":true,"members":[\(members.joined(separator: ","))],
+         "overlaps":[\(overlaps.joined(separator: ","))],"summary":\(summary),"coordinator_silent":"\(coordinatorSilent)"}
+        """
+        return decode(SquadronJSON.self, json)
+    }
+
+    private static let verifiedGrade = (state: "verified", label: "Verified by check (failed on base 1a88, passed on work 0a9b)")
+
+    /// The main case: running, waiting slot, blocked, done two ways, one stale, one overlap.
+    static var squadronBeta: SquadronJSON {
+        squadron(id: "sq-1a2b3c4d", title: "Beta signing + notarize",
+                 members: [
+                    squadronMember(id: "claude-1", task: "Sparkle feed signing step", runID: "run-r1", commit: "a1b2c3d"),
+                    squadronMember(id: "claude-2", task: "Notarize the package", status: "waiting_build_slot", waitPosition: 2, waitOf: 3),
+                    squadronMember(id: "sub-sign", model: "sonnet", task: "Sign helper binaries", inProcess: true),
+                    squadronMember(id: "sub-audit", role: "auditor", model: "opus", task: "Check the notary profile name", status: "blocked",
+                                   inProcess: true, blockedReason: "needs the notary profile name from the owner"),
+                    squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Entitlements plist cleanup", status: "done",
+                                   commit: "d4e5f6a", commitMinutesAgo: 9, gradeState: "claimed", gradeLabel: "done (claimed)", failFirst: "claimed"),
+                    squadronMember(id: "claude-3", task: "Hardened runtime flags", status: "done", commit: "0a9b8c7", commitMinutesAgo: 15,
+                                   gradeState: verifiedGrade.state, gradeLabel: verifiedGrade.label, failFirst: "seen"),
+                    squadronMember(id: "sub-docs", role: "research", model: "haiku", task: "Reading Sparkle docs", staleness: "stale",
+                                   why: "silent 24m, last: Reading Sparkle docs", inProcess: true),
+                 ],
+                 overlaps: ["{\"members\":[\"claude-1\",\"sub-sign\"],\"paths\":[\"menubar/build.sh\",\"scripts/sign.sh\"],\"claims\":[\"signing\"]}"],
+                 summary: "{\"members\":7,\"live\":7,\"running\":2,\"waiting_build_slot\":1,\"blocked\":1,\"done\":2,\"stale\":1,\"overlaps\":1}")!
+    }
+
+    /// No Mission, a plain two-lane group: the quiet contrast to the beta case.
+    static var squadronWebsite: SquadronJSON {
+        squadron(id: "sq-5e6f7a8b", title: "Website refresh", project: "Docs Site", mission: nil, coordinator: "codex-1",
+                 members: [squadronMember(id: "codex-1", role: "coordinator", agent: "codex", model: "gpt-5", task: "Split the pages by owner"),
+                           squadronMember(id: "claude-4", task: "Fix broken anchors")],
+                 summary: "{\"members\":2,\"live\":2,\"running\":2}", minutesAgo: 20)!
+    }
+
+    /// Stale and dead members, no overlap: the stale case.
+    static var squadronStale: SquadronJSON {
+        squadron(id: "sq-9c0d1e2f", title: "Receipts cleanup",
+                 members: [squadronMember(id: "claude-5", task: "Port receipts to one document", commit: "77aa881"),
+                           squadronMember(id: "sub-docs", role: "research", model: "haiku", task: "Reading Sparkle docs", staleness: "stale",
+                                          why: "silent 24m, last: Reading Sparkle docs", inProcess: true),
+                           squadronMember(id: "claude-4", task: "Rebuild the app bundle", status: "stopped", staleness: "dead",
+                                          why: "process ended, did not leave (last beat 3m ago), last: Rebuild the app bundle")],
+                 summary: "{\"members\":3,\"live\":3,\"running\":1,\"stale\":1,\"dead\":1,\"stopped\":1}",
+                 coordinatorSilent: "coordinator silent since 2026-11-12T19:30:00Z")!
+    }
+
+    /// Two members claiming one unit and touching one file, nobody stale: the conflict case.
+    static var squadronConflict: SquadronJSON {
+        squadron(id: "sq-3a4b5c6d", title: "Signing split",
+                 members: [squadronMember(id: "claude-1", task: "Sign the app bundle", commit: "c0ffee1"),
+                           squadronMember(id: "claude-2", task: "Sign helper binaries")],
+                 overlaps: ["{\"members\":[\"claude-1\",\"claude-2\"],\"paths\":[\"menubar/build.sh\"],\"reserved\":[\"cmd/commandem/runner.go\"],\"claims\":[\"signing\"]}"],
+                 summary: "{\"members\":2,\"live\":2,\"running\":2,\"overlaps\":1}")!
+    }
+
+    static var squadronsEmpty: BridgeInput {
+        var input = idle
+        input.squadrons = []
+        return input
+    }
+
+    static func withSquadrons(_ squadrons: [SquadronJSON]) -> BridgeInput {
+        var input = busy
+        input.squadrons = squadrons
         return input
     }
 

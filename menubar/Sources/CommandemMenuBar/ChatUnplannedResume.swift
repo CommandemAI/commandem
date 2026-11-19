@@ -109,8 +109,10 @@ enum UnplannedTurnProbe {
                 case "user": decided = .cutOff
                 case "gemini":
                     if !((o["toolCalls"] as? [Any]) ?? []).isEmpty { decided = .cutOff; break }
-                    let text = (o["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    decided = text.isEmpty ? .unknown : .finished
+                    // The CLI writes a string; a list of {"text"} parts is accepted too.
+                    var text = o["content"] as? String ?? ""
+                    if text.isEmpty { text = (o["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined() }
+                    decided = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .unknown : .finished
                 default: continue // info, warning, error notes do not decide
                 }
             }

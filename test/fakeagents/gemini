@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Fake `gemini` (-o stream-json ... [--resume ID] -p PROMPT). One process per
-turn. Writes Gemini's saved session (~/.gemini/tmp/<project>/chats/
-session-<time>-<id8>.jsonl: a header, then one record per message) with the
-user record at turn start and the model record only when the turn finishes, so
-a process killed mid-turn leaves the cut-off tail the app's restart probe reads."""
+turn. Writes a chat file where gemini does ($HOME/.gemini/tmp/<project>/chats/session-<id>.jsonl)."""
 import glob
 import json
 import os
@@ -16,27 +13,86 @@ from fakeagent_common import *  # noqa: E402,F401,F403
 AGENT = "gemini"
 
 
-def session_file(sid):
-    chats = os.path.join(os.path.expanduser("~"), ".gemini", "tmp", "fakeproj", "chats")
+def chat_file(sid):
+    base = os.path.join(os.path.expanduser("~"), ".gemini", "tmp", "your-day")
+    os.makedirs(base, exist_ok=True)
+    with open(os.path.join(base, ".project_root"), "w") as f:
+        f.write(os.getcwd())
+    chats = os.path.join(base, "chats")
     os.makedirs(chats, exist_ok=True)
+    # The real CLI names the file session-<time>-<first 8 of the id>.jsonl; its first line carries sessionId.
     found = glob.glob(os.path.join(chats, "session-*-%s.jsonl" % sid[:8]))
     if found:
         return found[0]
     path = os.path.join(chats, "session-%s-%s.jsonl" % (time.strftime("%Y-%m-%dT%H-%M", time.gmtime()), sid[:8]))
-    with open(path, "w") as f:
-        f.write(json.dumps({"sessionId": sid, "projectHash": "fake", "startTime": now_iso(),
-                            "lastUpdated": now_iso(), "kind": "main"}) + "\n")
+    append_jsonl(path, {"sessionId": sid})
     return path
 
 
-def append_record(path, rec):
-    with open(path, "a") as f:
-        f.write(json.dumps(rec) + "\n")
-        f.write(json.dumps({"$set": {"lastUpdated": now_iso()}}) + "\n")
+def acp():
+    """The chat path: `gemini --acp`, Agent Client Protocol over stdio (initialize, session/new|load,
+    session/prompt). session/load replays the saved chat file as user/agent message updates."""
+    sid = ""
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        method, params, rid = m.get("method"), m.get("params") or {}, m.get("id")
+
+        def reply(result):
+            emit({"jsonrpc": "2.0", "id": rid, "result": result})
+
+        def update(kind, text, ts=None, mid=None):
+            u = {"sessionUpdate": kind, "content": {"type": "text", "text": text}}
+            if ts:
+                u["timestamp"] = ts
+            if mid:
+                u["messageId"] = mid
+            emit({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+        if method == "initialize":
+            reply({"protocolVersion": 1, "agentCapabilities": {"loadSession": True}, "agentInfo": {"name": "fake-gemini", "version": "0"}})
+        elif method == "session/new":
+            sid = new_id()
+            chat_file(sid)
+            reply({"sessionId": sid})
+        elif method == "session/load":
+            sid = params.get("sessionId", "")
+            path = chat_file(sid)
+            for n, line2 in enumerate(open(path)):
+                try:
+                    r = json.loads(line2)
+                except ValueError:
+                    continue
+                kind = {"user": "user_message_chunk", "gemini": "agent_message_chunk"}.get(r.get("type"))
+                c = r.get("content")
+                text = c if isinstance(c, str) else "".join(x.get("text", "") for x in (c or []) if isinstance(x, dict))
+                if kind and text:
+                    update(kind, text, r.get("timestamp"), "m%d" % n)
+            reply({})
+        elif method == "session/prompt":
+            text = " ".join(x.get("text", "") for x in params.get("prompt", []) if isinstance(x, dict))
+            script, prompt = pick_script(text)
+            log(AGENT, "turn", session=sid, resumed=False, script=script, prompt=prompt[:200], transport="acp")
+            path = chat_file(sid)
+            append_jsonl(path, {"id": new_id(), "type": "user", "timestamp": now_iso(), "content": prompt})
+            if script == "slow-reply":
+                time.sleep(slow_seconds())
+            body = reply_text(AGENT, prompt)
+            update("agent_message_chunk", body, None, "answer")
+            if records_end(script):
+                append_jsonl(path, {"id": new_id(), "type": "gemini", "timestamp": now_iso(), "content": [{"text": body}]})
+            if script.startswith("never-result"):
+                hang()
+            reply({"stopReason": "end_turn"})
 
 
 def main():
     argv = sys.argv[1:]
+    if "--acp" in argv:
+        acp()
+        return 0
     if "-p" not in argv:
         print("0.0.0-fake")
         return 0
@@ -45,9 +101,9 @@ def main():
     sid = argv[argv.index("--resume") + 1] if resumed else new_id()
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
+    path = chat_file(sid)
+    append_jsonl(path, {"id": new_id(), "type": "user", "timestamp": now_iso(), "content": prompt})
     emit({"type": "init", "session_id": sid})
-    path = session_file(sid)
-    append_record(path, {"id": new_id(), "timestamp": now_iso(), "type": "user", "content": [{"text": prompt}]})
     if script == "slow-reply":
         emit({"type": "message", "role": "assistant", "content": "working on it...", "delta": True})
         time.sleep(slow_seconds())
@@ -56,11 +112,13 @@ def main():
             emit({"type": "tool_use", "tool_name": "run_shell_command", "tool_id": "t%d" % n,
                   "parameters": {"command": c}})
             emit({"type": "tool_result", "tool_id": "t%d" % n, "output": "fake ok", "status": "success"})
-    answer = reply_text(AGENT, prompt)
-    emit({"type": "message", "role": "assistant", "content": answer})
+    body = reply_text(AGENT, prompt)
+    emit({"type": "message", "role": "assistant", "content": body})
+    if records_end(script):
+        append_jsonl(path, {"id": new_id(), "type": "gemini", "timestamp": now_iso(), "content": [{"text": body}]})
+    if hangs(script):
+        hang()
     if script != "never-result":
-        append_record(path, {"id": new_id(), "timestamp": now_iso(), "type": "gemini", "content": answer,
-                             "thoughts": [], "model": "fake-gemini"})
         emit({"type": "result", "status": "success", "stats": {"input_tokens": 10, "output_tokens": 5}})
     return 0
 
