@@ -27,7 +27,8 @@ from urllib.parse import unquote, urlsplit
 # November 11: Usage, Launch and Debrief real-data originals are retired from
 # publication. Their local archive bytes stay; source HTML must not reference them.
 # November 19: the project-overview capture is retired too (real fleet names and
-# token totals; no page linked it).
+# token totals; no page linked it). 32-feed (real repo names) and
+# 44-experiments-current (real study ids and spend) are retired the same way.
 SCREENSHOTS = (
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
     "01-command-center-current.png", "01-command-center-current.webp",
@@ -35,9 +36,8 @@ SCREENSHOTS = (
     "20-session-graph.png", "20-session-graph.webp",
     "23-plan-current.png", "23-plan-current.webp",
     "23-roadmap-board.png", "23-roadmap-board.webp",
-    "24-peer-review.png", "24-peer-review.webp", "32-feed.png", "32-feed.webp",
+    "24-peer-review.png", "24-peer-review.webp",
     "44-context-current.png", "44-context-current.webp",
-    "44-experiments-current.png", "44-experiments-current.webp",
     "44-replay-current.png", "44-replay-current.webp",
     "60-monitor-current.png", "60-monitor-current.webp",
 )
