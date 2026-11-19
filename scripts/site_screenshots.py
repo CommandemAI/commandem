@@ -33,6 +33,8 @@ SCREENSHOTS = (
     "cw-overview.png", "cw-overview.webp", "cw-plan.png", "cw-plan.webp",
     "cw-chat.png", "cw-chat.webp", "cw-bridge.png", "cw-bridge.webp",
     "cw-review.png", "cw-review.webp",
+    "crop-chat.png", "crop-chat.webp", "crop-plan-board.png", "crop-plan-board.webp",
+    "crop-review.png", "crop-review.webp",
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
     "01-command-center-current.png", "01-command-center-current.webp",
     "01-overview.png", "01-overview.webp",
