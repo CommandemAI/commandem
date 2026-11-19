@@ -113,26 +113,60 @@ dispatch-shaped: it acts on invocation. `--dry-run` resolves `--cwd`
 (default: process cwd) and prints the session plan (project, working dir,
 engine, mode, chat argv) without starting anything.
 
-## Needs the owner to decide
+## Owner decisions (2026-11-18) and how they are built
 
-1. Agent and account choice: always the project's default (recommended), or
-   let the editor pick from `session/new` config options.
-2. Autonomy: inherit the owner's chat posture (recommended) or force
-   Guarded for editor sessions.
-3. `allow_always` from the editor: refuse (recommended) or write a session
-   grant.
-4. Unregistered cwd: refuse (recommended) or offer a one-tap register.
-5. Editor buffers: stay invisible (recommended for slice 1) or opt-in
-   read-only `fs/read_text_file`.
-6. Distribution: submit to the Zed/JetBrains ACP registry. Publishing needs
-   explicit approval and is not part of this work.
-7. Which verb name for the editor config snippet (`commandem acp serve` kept
-   as is).
+Standing rules applied to every prompt: an "always" option is offered and
+saved as a preference; an answered question is never asked again; no
+restriction is added beyond the owner's own rules.
 
-## Slice 1 status
+1. **Agent and account.** The project's default, and the editor may
+   override per session through `session/new` `_meta.commandem.agent` and
+   `.account`. The override is accepted only for an agent Commandem knows
+   and an account profile that exists for it (`agentaccount.Resolve`);
+   anything else fails `session/new` with the reason. Usage warnings and
+   account limits still apply because the chat child enforces them.
+   Gap: Commandem has no per-project allow-list of agents, so "the project
+   allows" currently means "registered on this machine".
+2. **Autonomy.** Inherited: the chat child gets no autonomy flag, so the
+   editor session has the same posture as the owner's chats (today Full
+   auto). Nothing is added or forced.
+3. **Always allow.** The permission prompt offers Allow once, and, when the
+   chat supplies a pattern, Always allow for this session, this project or
+   everywhere, plus Reject. The choice is passed to the chat as
+   `scope` and `pattern`; the chat gate saves it. Owner deny always wins:
+   the bridge refuses a denied call before asking, and the gate refuses to
+   save over an explicit deny. Gap: for a hard-floor action the gate today
+   accepts only session scope (disclosed as a lifted hard guardrail) and
+   answers project or global with "persistent approval unavailable". Saving
+   hard-floor always-allow at project or global scope needs a gate change
+   (`internal/agents/sharedpermissions.go`), which is not in this slice.
+4. **Unregistered folder.** `session/new` succeeds; the editor is then asked
+   (a permission request) to Register this folder, Always register new
+   folders, or Not now. Always saves `auto_register_folders`; a Not now is
+   saved per folder and never asked again. Registration runs
+   `commandem add <path> --yes`, then the chat starts. The first prompt
+   waits for setup. `commandem acp prefs --auto-register=true|false
+   --forget-declined` changes the saved answers (Settings can call it).
+5. **Editor buffers.** The client's `fs.readTextFile` capability is used
+   read-only: a file the editor attaches to a prompt (`resource_link`) is
+   read with `fs/read_text_file`, so unsaved changes are seen, and an
+   embedded `resource` is passed through. The content is inlined into the
+   user turn. Off switch: `commandem acp prefs --editor-buffers=false`.
+   Limit: the agent cannot pull arbitrary open buffers on its own mid-turn;
+   that needs a tool bridge (MCP) and is later work. Terminals are still
+   not used.
+6. **Registry listing.** Approved for later only: after the beta is public
+   and a real Zed session is tested end to end. Nothing is submitted now.
 
-Built: `internal/acpserver` (protocol, bridge, owner-deny precheck) and the
-`serve` action on `acp`. Backend is an interface; tests use a fake chat
-backend. The real backend (`commandem chat` child) is wired but verified
-only by the dry-run plan and the handshake e2e; a real-editor session and a
-real provider run are not done and need the owner's go-ahead.
+The preferences live in `acp_serve.json` (support dir, schema-versioned,
+atomic writes, a corrupt file is quarantined) and not in `settings.toml`,
+to keep the frozen preferences wire contract untouched. Moving them into
+`commandem prefs` keys is a follow-up if Settings should own them.
+
+## Slice status
+
+Built and tested against a fake chat: handshake, session/new (with
+override and registration offer), prompt streaming, cancel, permission
+forwarding with scoped always-allow, owner-deny precheck, editor buffers.
+Not done: `session/load`, the hard-floor project/global save above, a
+mid-turn buffer tool, a real Zed or provider session.
