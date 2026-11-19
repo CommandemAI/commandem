@@ -28969,6 +28969,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "The OpenCode preset emitted a permission card but the proxy rejected its reply as unsupported chat control. The fixture now sends the same owner reply through a watched custom ACP channel and observes the peer consuming it. Unattended, agent-run and plugin contexts cannot arm the channel. A separate catalog reader opens an ACP session in a scratch directory and returns peer-reported model IDs and labels; the picker and CLI producer are owned by the preset lane."
     at = "2026-11-19T07:07:39Z"
 
+  [[mission.comment]]
+    text = "F6 found a quoted-grep approval card under Muse Full. The focused fake peer reproduced deny-once after a card before the fix. The shared ordinary-candidate fallback now clears it while retaining explicit Deny, Ask, and floor controls. The focused Muse suite passed; the full F6 fake-app flow remains queued."
+    at = "2026-11-19T11:51:54Z"
+
 [[mission]]
   id = "m-f94f6db8"
   title = "Grok as a full chat agent for the beta: resume, second turn, history, models, accounts, usage"
@@ -29005,6 +29009,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-19: first real Operation landed (op-1795062427-8add43e3be64, Sonnet, default account, caps $3/25 turns enforced). Gate: base rejected for '7 British-spelling lines remain', branch passed; suite (go build + vet) passed; owner approved the manual merge; check passes on main. Cost $0.24 (one turn). The first attempt (op-1795061088) was correctly refused: its contract's check branched on COMMANDEM_GATE_CONTROL, which is also set in real runs, so both arms ran in an empty fixture; fixed in the contract and in gate tooling (ambiguous-control rejected, preflight runs against the real checkout). Total spend $0.48 of the approved $5."
     at = "2026-11-19T04:31:38Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 provenance note: many commits landed today carry the trailer 'Mission: 1140', but they belong to the 1.2.0-beta.1 launch work, not this Mission (capstone op T1 spelling). The coordinator used the wrong id. From 2026-11-19 onward, launch work uses its own Missions (for example the CLI install Mission 1150)."
+    at = "2026-11-19T13:31:26Z"
 
 [[mission]]
   id = "m-76d88a6b"
@@ -29057,6 +29065,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4637214e"
+  title = "Diff line comments and Last turn scope"
+  status = "next"
+  note = "Trigger: competitor report improvement 1 (comments sent to the agent; Superset 9894, comments vanish after edits). Change: line comments anchored to file+line+neighbors, outdated never moved, one Send message; Last turn diff scope; CLI parity review comment|comments|send."
+  issue = 0
+
+[[mission]]
   id = "m-094cbb9d"
   title = "Allow and Deny from notifications; needs-you clears on decision"
   status = "next"
@@ -29085,9 +29100,23 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-4676307d"
+  title = "Install command-line tool: link the app's embedded CLI onto PATH (menu, Settings row, setup cli verb)"
+  status = "next"
+  note = "Trigger: packaged app embeds the CLI but nothing put it on PATH; docs said link or copy by hand. Change: internal/clinstall (pure target choice, symlink install/uninstall, never overwrite a user's binary, no root), setup cli verb, Help menu items, Settings row."
+  issue = 0
+
+[[mission]]
   id = "m-44f64b45"
   title = "Operations record actual spend per lane"
   status = "next"
   note = "Trigger: capstone lane 2026-11-19 asked where a quoted $0.48 came from. Evidence: op report shows spent_usd 0 and only est_cost_usd 0.50 for op-1795062427 and op-1795061088; no receipt in the support dir carries a measured cost for either. Mechanism: lane runs' provider-reported cost is not written into the Operation record. Change wanted: capture each lane's reported spend into the op record and report, labeled reported, not measured."
+  issue = 0
+
+[[mission]]
+  id = "m-db543f1b"
+  title = "Reorderable sidebar groups and tags"
+  status = "next"
+  note = "Trigger: owner request 2026-11-19, groups were fixed alphabetical. Change: stored order per mode (commandem.sidebarOrder.groups/tags), header drag handle, Move up/down and Reset to alphabetical, pure SidebarGroupOrder helper. Unit, persistence and snapshot tests; verified red first."
   issue = 0
 # <<< commandem roadmap <<<

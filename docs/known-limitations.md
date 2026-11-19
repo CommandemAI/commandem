@@ -550,10 +550,9 @@ miss.
   Chrome's web push on Android is not a direct channel: "for Chrome,
   Firebase Cloud Messaging (FCM) is the Push service, and any messages
   being pushed to a Chrome user will be routed through it" (developer.
-  chrome.com/blog/web-push-interop-wins, fetched 2026-10-14) -- the exact
-  third-party-relay trust boundary docs/paseo-analysis-2026-10-13.md
-  section 2 item 1 / section 5 flags for Paseo's Expo relay, just with FCM
-  instead of Expo. `pushPayload` (cmd/commandem/webpush.go) is deliberately
+  chrome.com/blog/web-push-interop-wins, fetched 2026-10-14) -- the same
+  kind of third-party-relay trust boundary as a push relay such as Expo's,
+  with FCM as the relay instead. `pushPayload` (cmd/commandem/webpush.go) is deliberately
   bounded to `title`/`body`/`project` only (asserted by
   `TestPushPayloadStaysWithinByteBudgetAndNamedFields`), so the relay only
   ever sees that much, never event/diff content. Separately, Android's
@@ -666,7 +665,7 @@ miss.
 base and pass on the work. Approval of the check is an optional stronger
 mark (owner decision 2026-11-13, their selected option verbatim: "Verified =
 fails on base, passes on work; approval optional";
-`docs/architecture/DECISIONS.md` decision 5; the rule is
+architecture decision 5 (private log); the rule is
 `internal/missiongrade`). Every surface that shows the word asks that rule.
 What remains:
 

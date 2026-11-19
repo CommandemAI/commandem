@@ -2517,6 +2517,10 @@ enum Snapshot {
             renderLimitSettingsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "cli-install" {
+            renderCLIInstallSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "model-bulk" {
             renderModelBulkSamples(into: dir)
             return
@@ -2529,6 +2533,7 @@ enum Snapshot {
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
         renderLimitSettingsSamples(into: dir)
+        renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)
@@ -4008,6 +4013,13 @@ enum Snapshot {
                          model: m)
         }
 
+        // Diff line comments: pending comments inline (current + outdated) and
+        // the Send bar above the diff document.
+        trace("10a-diff-comments")
+        shot("10a-diff-comments", into: dir, size: CGSize(width: 860, height: 420)) {
+            DiffCommentsPreview().preferredColorScheme(.dark)
+        }
+
         // Split (side-by-side) diff: the one-Text columns (mission 146; the
         // per-cell row grid was the 2026-08-13 detail:Diff wedge class).
         trace("10b-diff-split")
@@ -4219,6 +4231,34 @@ enum Snapshot {
                 bucket("Needs attention", m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
                 bucket("Idle", m.quietProjects, .secondary)
+            }
+            .listStyle(.sidebar)
+        }
+
+        // Reordered group sidebar: the owner moved Work above Games; Ungrouped
+        // stays last. Real grouping + ordering + the real section header.
+        shot("07b-sidebar-group-order", into: dir, size: CGSize(width: 264, height: 420)) {
+            let sample = Array(m.projects.prefix(9))
+            let labels: [String: String?] = Dictionary(uniqueKeysWithValues:
+                sample.enumerated().map { ($1.name, ["Games", "Work", nil][$0 % 3]) })
+            let grouped = groupProjectsByGroup(sample, groupFor: { labels[$0.name] ?? nil })
+            let ordered = SidebarGroupOrder.ordered(grouped, name: { $0.group },
+                stored: ["Work", "Games"], fallback: SidebarGroupOrder.Mode.groups.fallbackName)
+            let names = ordered.map(\.group)
+            List {
+                ForEach(ordered, id: \.group) { g in
+                    Section {
+                        ForEach(g.projects) { p in
+                            ProjectRow(name: p.name, detail: "", dotColor: .secondary, avatar: ProjectAvatar(p))
+                        }
+                    } header: {
+                        SidebarGroupHeader(
+                            title: g.group, mode: .groups, movable: g.group != "Ungrouped",
+                            canMoveUp: names.first != g.group,
+                            canMoveDown: names.dropLast().last.map { $0 != g.group } ?? false,
+                            hasStoredOrder: true)
+                    }
+                }
             }
             .listStyle(.sidebar)
         }
