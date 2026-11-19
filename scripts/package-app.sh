@@ -24,7 +24,8 @@
 # writes them, so developer builds have no updater. There is no default feed.
 # CFBundleVersion (Sparkle's comparison key) is set here to a monotonically
 # increasing build number: --build-number N, COMMANDEM_BUILD_NUMBER, else
-# `git rev-list --count HEAD`. The marketing version defaults to
+# `scripts/release-version.sh --build` (commit count, plus
+# BUILD_NUMBER_BASE in the public export). The marketing version defaults to
 # release/version.env (see scripts/release-version.sh), else --version.
 # Sparkle.framework and every nested helper are
 # signed inside-out (XPC services, Autoupdate, Updater.app, framework) with
@@ -109,7 +110,7 @@ build_number_of() {
     if [ "$(git -C "${ROOT}" rev-parse --is-shallow-repository 2>/dev/null || echo unknown)" != "false" ]; then
       die "cannot derive a trustworthy build number: ${ROOT} is a shallow clone or not a git checkout (git rev-list --count would be too low). Run 'git fetch --unshallow' or pass --build-number N."
     fi
-    n="$(git -C "${ROOT}" rev-list --count HEAD 2>/dev/null || true)"
+    n="$("${ROOT}/scripts/release-version.sh" --build HEAD 2>/dev/null || true)"
   fi
   case "${n}" in ''|*[!0-9]*|0|0[0-9]*) die "build number must be a positive integer without leading zeros (got '${n}'); pass --build-number N." ;; esac
   printf '%s\n' "${n}"

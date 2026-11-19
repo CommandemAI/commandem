@@ -6,7 +6,8 @@
 #   scripts/release-version.sh --build [REF]    # build number at REF (default HEAD)
 #
 # Version source: release/version.env (the single constant). Build number:
-# total commit count at REF, the same rule package-app.sh uses. Refuses a
+# total commit count at REF (plus BUILD_NUMBER_BASE in the public export, see
+# release/version.env), the same rule package-app.sh uses. Refuses a
 # shallow clone, whose count would be too low for Sparkle to order correctly.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,7 +29,18 @@ build() {
   local ref="${1:-HEAD}"
   [ "$(git -C "${ROOT}" rev-parse --is-shallow-repository 2>/dev/null || echo unknown)" = false ] \
     || die "shallow clone or not a git checkout: the commit count would be too low; run git fetch --unshallow."
-  git -C "${ROOT}" rev-list --count "${ref}"
+  local count base
+  count="$(git -C "${ROOT}" rev-list --count "${ref}")"
+  # The public export is a fresh one-commit history (count restarts at 1). The
+  # export adds release/public-export.marker; with it, the number is
+  # BUILD_NUMBER_BASE + commits, always above any private-history count. The
+  # max() keeps it monotonic if the count ever passes the base.
+  if git -C "${ROOT}" cat-file -e "${ref}:release/public-export.marker" 2>/dev/null; then
+    base="$(sed -n 's/^BUILD_NUMBER_BASE=//p' "${ENVFILE}" 2>/dev/null | tail -1)"
+    case "${base}" in ''|*[!0-9]*) die "BUILD_NUMBER_BASE in ${ENVFILE} must be a number (got '${base}')" ;; esac
+    count=$(( count + base > count ? count + base : count ))
+  fi
+  printf '%s\n' "${count}"
 }
 
 case "${1:-}" in
