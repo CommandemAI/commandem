@@ -342,13 +342,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Source  string `json:"source"`
 	}
 	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
-		// CapBroker phase 0: log the decision's origin. The socket is
-		// same-uid (0600), so peer-pid is DIAGNOSTIC, not an auth factor --
-		// the nonce below is the auth. Recorded so a self-approval attempt
-		// leaves a trace with WHO dialed, documenting the current trust model
-		// (a full peer-pgid *gate* is the cap socket's own job, not this one).
-		log.Infof("chatperm: socket decision id=%s decision=%s peer_pid=%d",
-			dec.ID, dec.Decision, socketPeerPID(conn))
+		peer := socketPeerPID(conn)
+		log.Infof("chatperm: socket decision id=%s decision=%s peer_pid=%d", dec.ID, dec.Decision, peer)
+		if reason := approvalSocketPeerRefusal(ctx, peer, os.Getpid()); reason != "" {
+			writeDecision(conn, pendingRefusal(reason))
+			return
+		}
 		answer := g.decidePending(dec.ID, pendingAnswer{decision: dec.Decision,
 			reason: dec.Reason, source: dec.Source, scope: dec.Scope,
 			pattern: dec.Pattern, nonce: dec.Nonce, socket: true})
