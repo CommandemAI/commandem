@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/runhistory"
 )
 
 // UseEvidence is content-free, normalized terminal evidence. An empty account
@@ -71,6 +72,35 @@ func attributedAccount(account, source string) bool {
 // reasons and tasks are discarded; missing/oversized/unreadable files give no
 // usable last-use evidence. No paths or errors are projected.
 func ReadReceiptEvidence(path string) []UseEvidence {
+	result := readLiveReceiptEvidence(path)
+	// Archived segments hold older terminal runs; last-use evidence must not
+	// vanish when history rolls over. Read-only, bounded, corrupt-tolerant.
+	archives := runhistory.ReceiptPaths(path)[1:]
+	type line struct {
+		Agent         string    `json:"agent"`
+		Account       string    `json:"account"`
+		AccountSource string    `json:"account_source"`
+		Reason        string    `json:"reason"`
+		BlockedNote   string    `json:"blocked_note"`
+		FinishedAt    time.Time `json:"finished_at"`
+	}
+	older, _ := runhistory.Read[line](archives, runhistory.Bounds{})
+	var prefix []UseEvidence
+	for i := len(older) - 1; i >= 0; i-- { // oldest first, like the live file
+		r := older[i]
+		e := UseEvidence{Agent: r.Agent, Account: r.Account, AccountSource: r.AccountSource, At: r.FinishedAt, AuthFailed: agents.IsAuthFailure(r.Reason + " " + r.BlockedNote)}
+		switch r.Reason {
+		case "done", "verified", "sentinel", "goal met", "until":
+			e.Success = true
+		}
+		if e.Success || e.AuthFailed {
+			prefix = append(prefix, e)
+		}
+	}
+	return append(prefix, result...)
+}
+
+func readLiveReceiptEvidence(path string) []UseEvidence {
 	before, err := os.Lstat(path)
 	if err != nil || !before.Mode().IsRegular() || before.Size() > 4<<20 {
 		return nil
