@@ -18,7 +18,7 @@ REGISTRIES = {
 }
 CONTROL_FILES = tuple(UI + name + ".swift" for name in (
     "SettingsWindow", "SettingsAppearanceTextPersistence", "ChatLimitResumeSettings", "SettingsAutosaveStatus",
-    "AutoContinueSettings", "LimitSettings", "MicSettings",
+    "AutoContinueSettings", "LimitSettings", "LimitRuleEditor", "MicSettings",
     "SpeechPlaybackSettings", "BackupExportSettings", "PairingSettings",
     "NotificationPreferences", "ProviderProfileSettings", "RolesSettings",
     "CapBrokerSettings", "PolicySettingsPane", "DirectivesSettingsPane",
