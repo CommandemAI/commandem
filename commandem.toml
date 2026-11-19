@@ -27488,6 +27488,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
     at = "2026-11-13T01:58:29Z"
 
+  [[mission.comment]]
+    text = "Entry-point slice (branch agent/claude-7-bridge-entry): Bridge and Review are reachable from the toolbar, overflow menu, palette, Agents menu and keys (Cmd-Opt-B, Cmd-Opt-R); BridgePaneView and ReviewPaneView host the documents with live queue, squadron, observe, receipts and reviews data; squadron Stop uses SquadronStopCommand. Trigger: documents had no entry point, so Squadrons was invisible. Hidden until real: Fix with an agent (slice 7), Allow runs again (no stop-state read), Outposts strip (slice 9). Evidence: 143 focused tests green after one guard fix, new tests seen red, release build ok, snapshots 85-88 render. Not done: make live-snapshots skipped (load 52), hosted snapshots not re-rendered after the last change, no soak."
+    at = "2026-11-19T11:18:24Z"
+
 [[mission]]
   id = "m-f9931d15"
   title = "Bound Swift qualification and isolate ambient desktop changes"
