@@ -402,7 +402,7 @@ Commandem and beacon both follow [Conventional Commits 1.0](https://www.conventi
 | `install`| install path, distribution, packaging |
 | `claude` | Claude Code integration, CLAUDE.md, claude session handling |
 
-Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump version`).
+Omit the scope for cross-cutting commits (`docs: add `ROADMAP` (internal, not in this repo), `chore: bump version`).
 
 **Body:** wrap paragraphs at ~72 chars. Explain *why*, not *what* — the diff shows what.
 

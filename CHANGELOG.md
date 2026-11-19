@@ -151,7 +151,7 @@ bundle -- so it stays correct even when this heading lags._
 > The tool-computed bump is a major one (`commandem release Commandem`), driven
 > by three `!`-marked UI commits; it misses the four removed verbs below, which
 > were not marked `!`. The choice of version belongs to the owner. Background
-> and earlier analysis: `docs/release-proposal-2026-10-12.md`.
+> and earlier analysis: `release-proposal-2026-10-12` (internal, not in this repo).
 
 ### Highlights by theme
 

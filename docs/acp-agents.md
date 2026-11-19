@@ -1,6 +1,6 @@
 # Generic ACP agents (Mission 806)
 
-Trigger: `docs/plans/2026-10-14-paseo-superiority.md` ("Agent CLI protocol
+Trigger: `2026-10-14-paseo-superiority` (internal, not in this repo) ("Agent CLI protocol
 substrate") -- Commandem already had a working, generic Agent Client
 Protocol (ACP, <https://agentclientprotocol.com>) wire engine, proven by the
 built-in Gemini adapter (`internal/agents/geminiacp.go`), but it was wired to
@@ -315,7 +315,7 @@ integration), Codex CLI (OpenAI, "now available through ACP"), Gemini CLI
 GitHub Copilot, Google Antigravity, JetBrains Junie, Qwen Code, Cline,
 OpenHands, OpenCode, Devin, Factory Droid, and Docker's `cagent`. This
 independently corroborates (and modestly exceeds) the 42-entry catalog
-`docs/paseo-analysis-2026-10-13.md` §1.3 cites from Paseo's own
+`paseo-analysis-2026-10-13` (internal, not in this repo) §1.3 cites from Paseo's own
 `public-docs/supported-providers.md` (Paseo repo clone, 2026-10-13) --
 two independently sourced lists naming largely the same ecosystem.
 
