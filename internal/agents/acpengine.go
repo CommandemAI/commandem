@@ -579,6 +579,25 @@ func emitACPReplay(notifications []acpRPC, sid string, emit func(ChatEvent)) {
 	flush()
 }
 
+// interruptPeerWrite bounds a turn's blocked writes without tying the
+// child to the turn context. Join before attempting a protocol interrupt.
+func interruptPeerWrite(ctx context.Context, stdin io.WriteCloser) func() {
+	interrupted := make(chan struct{})
+	stopInterrupt := context.AfterFunc(ctx, func() {
+		defer close(interrupted)
+		if pipe, ok := stdin.(interface{ SetWriteDeadline(time.Time) error }); ok &&
+			pipe.SetWriteDeadline(time.Now()) == nil {
+			return
+		}
+		_ = stdin.Close()
+	})
+	return sync.OnceFunc(func() {
+		if !stopInterrupt() {
+			<-interrupted
+		}
+	})
+}
+
 // An interrupted prompt may still send updates while it stops. Discard
 // those updates and keep the peer only on the matching terminal response.
 func acpStopAcknowledged(ctx context.Context, incoming <-chan acpRPC, id []byte, deadline time.Time) bool {
@@ -651,20 +670,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	// Interrupt a blocked turn write without waiting for the chat to close.
 	stopWrite := func() {}
 	if owner != nil {
-		interrupted := make(chan struct{})
-		stopInterrupt := context.AfterFunc(ctx, func() {
-			defer close(interrupted)
-			if pipe, ok := peer.stdin.(interface{ SetWriteDeadline(time.Time) error }); ok &&
-				pipe.SetWriteDeadline(time.Now()) == nil {
-				return
-			}
-			_ = peer.stdin.Close()
-		})
-		stopWrite = sync.OnceFunc(func() {
-			if !stopInterrupt() {
-				<-interrupted
-			}
-		})
+		stopWrite = interruptPeerWrite(ctx, peer.stdin)
 		defer stopWrite()
 	}
 	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
