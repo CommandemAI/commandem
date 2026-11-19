@@ -166,6 +166,7 @@ final class SnapshotTests: XCTestCase {
             "05-add-project.png",
             "06-usage.png",
             "07-sidebar.png",
+            "07b-sidebar-group-order.png",
             "90-sidebar-filter-258-n1-dark.png",
             "90-sidebar-filter-258-n1-light.png",
             "90-sidebar-filter-258-n128-dark.png",
