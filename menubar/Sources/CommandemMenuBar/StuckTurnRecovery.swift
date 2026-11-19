@@ -140,7 +140,8 @@ enum StuckTurnLocator {
                 let head = (try? handle.read(upToCount: 4096)) ?? Data()
                 try? handle.close()
                 let first = String(decoding: head, as: UTF8.self).split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
-                if first.contains("\"sessionId\":\"\(sessionID)\"") { return file }
+                // Tolerate JSON spacing: the CLI's own writer and other writers differ in whitespace.
+                if first.replacingOccurrences(of: " ", with: "").contains("\"sessionId\":\"\(sessionID)\"") { return file }
             }
         }
         return nil

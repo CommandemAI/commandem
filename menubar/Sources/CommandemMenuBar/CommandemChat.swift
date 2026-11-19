@@ -3628,6 +3628,7 @@ final class CommandemChat {
         case .auto:
             return ChatLiveSessionPrefs.id(for: project, agent: agent,
                                            preferenceKey: preferenceKey)
+                ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: project, preferenceKey: preferenceKey) : nil)
                 ?? (agent == "claude" ? "@latest" : nil)
         }
     }
@@ -5408,8 +5409,10 @@ final class CommandemChat {
     /// banner exactly once -- revisiting the tab again later never re-shows
     /// it for the same crash.
     func applyInterruptedNoticeIfAny() {
-        guard let key = unsentStorageKey else { return }
-        guard ChatInterruptedPrefs.consume(for: key) else { return }
+        guard let key = unsentStorageKey else { ChatTrace.note("INTERRUPTED-CHECK \(traceProject) no-storage-key"); return }
+        let marked = ChatInterruptedPrefs.consume(for: key)
+        ChatTrace.note("INTERRUPTED-CHECK \(traceProject) agent=\(registryAgent) key=\(key) marked=\(marked)")
+        guard marked else { return }
         interruptedNotice = true
         beginUnplannedResume()
         ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
@@ -6756,6 +6759,9 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                if provider == "gemini" {
+                    GeminiPendingSessionPrefs.set(s, for: startedProject, preferenceKey: sessionPreferenceKey)
+                }
                 if let from = repinFrom {
                     repinFrom = nil
                     repinPick(from: from, to: s)
@@ -7166,6 +7172,7 @@ final class CommandemChat {
                recordCheckScope(sessionID: sid, provider: "gemini") {
                 ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
                                          preferenceKey: sessionPreferenceKey)
+                GeminiPendingSessionPrefs.clear(for: startedProject, preferenceKey: sessionPreferenceKey)
             }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false

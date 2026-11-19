@@ -5,8 +5,6 @@ import XCTest
 /// Gemini turn that had already finished is never sent again. The treatment is Gemini's own saved session
 /// (test/fakeagents/gemini writes the user record at turn start and the model record only at turn end), so
 /// the app's restart probe reads exactly what the real CLI would leave behind.
-// Plan mode keeps Gemini on its headless stream-json path (default mode with approvals uses ACP, which the
-// fake does not speak), and the restart probe does not depend on the mode.
 final class GeminiRestartTests: YourDayTestCase {
     private func fakeTurns(_ app: YourDayApp) -> [[String: Any]] {
         ((try? String(contentsOf: app.fakeAgentLog)) ?? "").split(separator: "\n").compactMap {
@@ -43,9 +41,16 @@ final class GeminiRestartTests: YourDayTestCase {
             try app.perform(.selectProject("soak-alpha"))
             let offset = app.logOffset
             XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini",
-                                                       text: "fake:slow-reply keep working", mode: "plan")).ok)
+                                                       text: "fake:slow-reply keep working")).ok)
             let first = try waitForTurns(app, count: 1, timeout: 30)
             let session = try XCTUnwrap(first[0]["session"] as? String)
+            // The app learns the session ID a moment after the CLI starts the turn. Killing before that proves
+            // nothing about restart (there is no ID to continue), so wait until the app holds it.
+            _ = try app.waitForState(timeout: 30) { st in
+                ((st["chats"] as? [[String: Any]]) ?? []).contains {
+                    ($0["project"] as? String) == "soak-alpha" && ($0["session"] as? String) == session
+                }
+            }
             evidence.append("first turn running, session \(session) (treatment delivered)")
             try app.killHard()
             let line = try app.waitFor(logLine: "UNPLANNED-RESUME", timeout: 60, since: offset)
@@ -69,8 +74,9 @@ final class GeminiRestartTests: YourDayTestCase {
         defer { app.quit() }
         do {
             try app.launch()
+            XCTAssertTrue(try app.perform(.raw("setDefault", ["key": "commandem.chatAgent.soak-alpha", "value": "gemini"])).ok)
             try app.perform(.selectProject("soak-alpha"))
-            XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini", text: "all done please", mode: "plan")).ok)
+            XCTAssertTrue(try app.perform(.sendMessage(project: "soak-alpha", agent: "gemini", text: "all done please")).ok)
             _ = try app.waitForState(timeout: 45) { st in
                 ((st["chats"] as? [[String: Any]]) ?? []).contains {
                     ($0["project"] as? String) == "soak-alpha"
