@@ -148,15 +148,12 @@ struct BridgePaneView: View {
                                                    squadrons: expandedSquadrons, minute: bucket)) {
             BridgeDoc.build(plan: plan, now: Date(), width: 700, expanded: expandedSections, expandedSquadrons: expandedSquadrons)
         }
-        BridgeHeader(runnerLine: plan.runnerLine, showStopAll: plan.showStopAll, busy: busy,
+        BridgeHeader(runnerLine: plan.runnerLine, showStopAll: plan.showStopAll, showAllowAgain: plan.showAllowAgain, busy: busy,
                      stopAll: { stopAll() }, allowAgain: { allowAgain() },
                      runnerSettings: { paneHost?.handoff(.pane(.runner)) })
         if hovering && held != nil {
             Text("Updates are held while the pointer is over the list.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.md).padding(.bottom, 4)
-        }
-        if let note = plan.windowNote {
-            Text(note).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, Space.md).padding(.bottom, 4)
         }
         ScrollView {
             Text(doc.text)
@@ -244,13 +241,15 @@ struct BridgeDocKey: Equatable {
 struct BridgeHeader: View, Equatable {
     let runnerLine: String
     let showStopAll: Bool
+    /// Only when the stop is known to be in force; the CLI does not report it yet, so today this is hidden.
+    let showAllowAgain: Bool
     let busy: Bool
     var stopAll: () -> Void = {}
     var allowAgain: () -> Void = {}
     var runnerSettings: () -> Void = {}
 
     static func == (a: BridgeHeader, b: BridgeHeader) -> Bool {
-        a.runnerLine == b.runnerLine && a.showStopAll == b.showStopAll && a.busy == b.busy
+        a.runnerLine == b.runnerLine && a.showStopAll == b.showStopAll && a.showAllowAgain == b.showAllowAgain && a.busy == b.busy
     }
 
     var body: some View {
@@ -263,8 +262,10 @@ struct BridgeHeader: View, Equatable {
                 }
                 .help(RunBrake.stopAllHelp)
             }
-            Button(action: allowAgain) { Label(RunBrake.allowAgainTitle, systemImage: "arrow.uturn.left") }
-                .help(RunBrake.allowAgainHelp)
+            if showAllowAgain {
+                Button(action: allowAgain) { Label(RunBrake.allowAgainTitle, systemImage: "arrow.uturn.left") }
+                    .help(RunBrake.allowAgainHelp)
+            }
             Button(action: runnerSettings) { Label("Runner settings", systemImage: "gearshape") }
         }
         .controlSize(.small)
