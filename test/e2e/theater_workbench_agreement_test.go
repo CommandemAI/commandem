@@ -23,11 +23,11 @@ func TestTheaterMembershipAgreesAcrossOpRecallAndRoadmap(t *testing.T) {
 	campaignAndMission := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n\n" +
 		"[[mission]]\nid = \"m-00000001\"\ntitle = \"Ship the site\"\nstatus = \"now\"\ncampaign = \"Web Presence\"\n\n" +
 		"[op]\nmissions = [\"m-00000001\"]\n"
-	writeTheaterRepo(t, c, "tester-project", campaignAndMission)
+	writeTheaterRepo(t, c, "demo.tech", campaignAndMission)
 	// The workbench lane: SAME Campaign/Mission content (exactly what
 	// `commandem workbench new` produces -- a copy of the base manifest),
 	// tagged "agent-worktree" like a real workbench registration.
-	writeTheaterRepo(t, c, "tester-project-codex-card-baselines", "tags = [\"agent-worktree\"]\n\n"+campaignAndMission)
+	writeTheaterRepo(t, c, "demo.tech-codex-card-baselines", "tags = [\"agent-worktree\"]\n\n"+campaignAndMission)
 
 	// 1. op plan --theater web-presence --json: exactly one lane, for the
 	// base project.
@@ -55,8 +55,8 @@ func TestTheaterMembershipAgreesAcrossOpRecallAndRoadmap(t *testing.T) {
 			opProjects = append(opProjects, l.Project)
 		}
 	}
-	if len(opProjects) != 1 || opProjects[0] != "tester-project" {
-		t.Errorf("op plan --theater web-presence lanes = %v, want exactly [tester-project]", opProjects)
+	if len(opProjects) != 1 || opProjects[0] != "demo.tech" {
+		t.Errorf("op plan --theater web-presence lanes = %v, want exactly [demo.tech]", opProjects)
 	}
 
 	// 2. recall --scope theater:web-presence --json: the disclosed project
@@ -99,8 +99,8 @@ func TestTheaterMembershipAgreesAcrossOpRecallAndRoadmap(t *testing.T) {
 	if web == nil {
 		t.Fatalf("roadmap --json theater_progress missing a web-presence row: %+v", roadmapEnv.TheaterProgress)
 	}
-	if len(web.Projects) != 1 || web.Projects[0] != "tester-project" {
-		t.Errorf("roadmap --json theater_progress web-presence.projects = %v, want exactly [tester-project]", web.Projects)
+	if len(web.Projects) != 1 || web.Projects[0] != "demo.tech" {
+		t.Errorf("roadmap --json theater_progress web-presence.projects = %v, want exactly [demo.tech]", web.Projects)
 	}
 
 	// All three surfaces must agree: exactly one member, the base project.

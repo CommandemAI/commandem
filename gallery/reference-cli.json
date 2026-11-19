@@ -1158,7 +1158,7 @@
     },
     {
       "name": "update",
-      "short": "Explicit self-update via go install @latest (never automatic).",
+      "short": "Show how to update: the Mac app updater or GitHub Releases (never automatic).",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false

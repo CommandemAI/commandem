@@ -1,7 +1,7 @@
 import XCTest
 @testable import CommandemMenuBar
 
-// Markdown table layout. Reported against a real file (mids-capstone
+// Markdown table layout. Reported against a real file (demo-capstone
 // docs/audit-findings.md): the first column rendered enormously wide even
 // though its cells are 2-character ids ("C1"). The file was fine -- the
 // frozen-column layout gave column 0 no width cap, so SwiftUI sized it from

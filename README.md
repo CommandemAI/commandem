@@ -174,7 +174,7 @@ The ones that matter most today:
 | Token tiering, measured evidence, the render-freeze rule | [docs/measured-evidence.md](docs/measured-evidence.md) |
 | Privacy in full | [docs/privacy.md](docs/privacy.md) |
 | Testing | [docs/testing.md](docs/testing.md) |
-| Architecture decisions | [docs/architecture/DECISIONS.md](docs/architecture/DECISIONS.md) |
+| Architecture decisions | Kept in the maintainers' internal notes |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Community

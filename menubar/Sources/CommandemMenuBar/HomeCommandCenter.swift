@@ -39,7 +39,7 @@ struct HomeCommandBar: View {
             self == .message ? ConversationLanguage.workInChat : rawValue
         }
         // Stable, not user-facing: rawValue/displayName can be localized or
-        // renamed, but a scripted demo (mids-capstone/deliverables/demos/)
+        // renamed, but a scripted demo (demo-capstone/deliverables/demos/)
         // needs a target that never changes under it. Keyed on the Swift
         // case itself, not the display string. Commandem roadmap 695.
         var accessibilityID: String {
