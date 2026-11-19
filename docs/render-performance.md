@@ -441,7 +441,7 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
     unexplained: why an alignment-guide query triggers a full recursive
     placement pass at all, and what composition avoids it.** We could not find
     one; the question is written up for Apple in
-    `docs/apple-feedback-swiftui-layout-wedge.md`.
+    `apple-feedback-swiftui-layout-wedge` (internal, not in this repo).
   - **FAILED ALTERNATIVES -- do not re-try these, they are measured:** fixed
     frames + `lineLimit(1)` made the diff pane **3x WORSE** (main-thread busy
     16.7% -> 50.8%); flattening the stack chain measured **5-6% worse, twice**

@@ -426,7 +426,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdVersion),
-		leafCobra("update", "Explicit self-update via go install @latest (never automatic).",
+		leafCobra("update", "Show how to update: the Mac app updater or GitHub Releases (never automatic).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also run launchctl kickstart -k on the commandem daemon.")
 			}, cmdUpdate),

@@ -5007,7 +5007,7 @@ struct CommandemWindowView: View {
                 .tag(p.name)
                 // Keyed on the project name, not index: stable across sort
                 // order and filter changes, and matches what a scripted demo
-                // (study-repo/deliverables/demos/) already knows -- the
+                // (demo-study/deliverables/demos/) already knows -- the
                 // project name it registered. Commandem roadmap 695.
                 .accessibilityIdentifier("commandcenter.sidebar.project.\(String(p.name.map { $0.isLetter || $0.isNumber ? $0 : "-" }))")
                 .contextMenu { rowMenu(p) }

@@ -927,7 +927,7 @@ struct CommandemApp: App {
                 // Shortcuts "Open project" intent -- all of which arrive via
                 // NSWorkspace.open, i.e. from OUTSIDE the scene). Without
                 // this, WindowGroup's default delivers each external event
-                // by instantiating a NEW window (study-repo demo take 6,
+                // by instantiating a NEW window (demo-study demo take 6,
                 // 2026-10-08: two windows confirmed via CGWindowList after one
                 // `open commandem://open/project0`). Before native tab merging
                 // was disabled (Mission 708) each stray window silently became
