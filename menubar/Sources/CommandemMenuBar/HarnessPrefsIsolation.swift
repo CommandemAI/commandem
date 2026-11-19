@@ -248,7 +248,12 @@ enum HarnessPrefsIsolation {
                     supportDirectoryAtExit = dir
                 }
                 // Throwaway domain: start every run from empty.
-                UserDefaults.standard.removePersistentDomain(forName: name)
+                // Exception: `make your-day` relaunches the app inside one run and
+                // needs the interrupted/approval marks to survive; its driver
+                // wipes at run start and end instead.
+                if !(env["COMMANDEM_YOUR_DAY"] == "1" && env["COMMANDEM_HARNESS_KEEP_PREFS"] == "1") {
+                    UserDefaults.standard.removePersistentDomain(forName: name)
+                }
                 // Resolve once only after standard preferences bind to the
                 // alias domain. UI metadata reads below remain cache-only.
                 resolveApplicationBundleAfterDefaultsInitialization()
