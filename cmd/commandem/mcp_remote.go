@@ -64,8 +64,8 @@ const (
 // is minted, so the exposure is never silent.
 const remoteMCPDisclosure = "remote MCP endpoint: serves commandem_status, commandem_recall and commandem_board " +
 	"(read only) and the status and memory resources, limited to each token's projects, to any holder of a valid " +
-	"token. Status, memory and board text leave this machine. It binds loopback unless you opt out; put TLS in " +
-	"front of any other bind. Revoke with `commandem mcp remote revoke <name>`."
+	"token. Status, memory and board text leave this machine. It binds loopback unless you opt out; any other " +
+	"bind needs TLS (--tls-cert/--tls-key) or an explicit --insecure-http. Revoke with `commandem mcp remote revoke <name>`."
 
 // mcpRemoteDefaultTools is the ONLY tool set the remote endpoint can ever
 // serve. It is deliberately a separate constant from the stdio default so the
@@ -508,6 +508,24 @@ func remoteMCPSelfGateRefused(action string) bool {
 	return false
 }
 
+// remoteMCPExposureError decides whether a bind is acceptable. The bearer
+// token travels in every request, so a non-loopback bind needs TLS
+// (--tls-cert and --tls-key) or the explicit, loudly disclosed
+// --insecure-http opt-out.
+func remoteMCPExposureError(loopback, allowExternal, insecureHTTP, haveTLS bool) error {
+	if loopback {
+		return nil
+	}
+	if !allowExternal {
+		return errors.New("refusing a non-loopback --listen: pass --allow-external to accept connections from other hosts")
+	}
+	if !haveTLS && !insecureHTTP {
+		return errors.New("refusing --allow-external over plain HTTP: the bearer token would cross the network in the clear. " +
+			"Serve TLS with --tls-cert and --tls-key, or pass --insecure-http to accept that risk (only behind a TLS-terminating tunnel you control)")
+	}
+	return nil
+}
+
 func remoteMCPLoopback(listen string) bool {
 	host, _, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -669,12 +687,21 @@ func cmdMCPRemoteServe(cmd *cobra.Command, jsonOut, dry bool) int {
 	allowDispatch, _ := cmd.Flags().GetBool("allow-dispatch")
 	allowExternal, _ := cmd.Flags().GetBool("allow-external")
 	origin, _ := cmd.Flags().GetString("origin")
+	tlsCert, _ := cmd.Flags().GetString("tls-cert")
+	tlsKey, _ := cmd.Flags().GetString("tls-key")
+	insecureHTTP, _ := cmd.Flags().GetBool("insecure-http")
+	if (tlsCert == "") != (tlsKey == "") {
+		return fail("--tls-cert and --tls-key must be given together")
+	}
 	loopback := remoteMCPLoopback(listen)
 	if !allowDispatch {
 		return fail("the remote MCP endpoint is off unless started with --allow-dispatch (it exposes fleet status, memory and board text beyond this process)")
 	}
-	if !loopback && !allowExternal {
-		return fail("refusing to bind %s: not loopback. Pass --allow-external to accept connections from other hosts (terminate TLS in front of it)", listen)
+	if err := remoteMCPExposureError(loopback, allowExternal, insecureHTTP, tlsCert != ""); err != nil {
+		return fail("%v (listen %s)", err, listen)
+	}
+	if !loopback && tlsCert == "" {
+		fmt.Fprintln(os.Stderr, "commandem: WARNING --insecure-http: the bearer token is sent over plain HTTP; anyone on the path can read and reuse it.")
 	}
 	st, err := loadRemoteMCPTokens()
 	if err != nil {
@@ -688,7 +715,7 @@ func cmdMCPRemoteServe(cmd *cobra.Command, jsonOut, dry bool) int {
 	if dry {
 		if jsonOut {
 			b, _ := json.MarshalIndent(map[string]any{"remote_mcp_server": map[string]any{
-				"listen": listen, "loopback": loopback, "allow_external": allowExternal, "tokens": len(st.Tokens),
+				"listen": listen, "loopback": loopback, "allow_external": allowExternal, "tls": tlsCert != "", "insecure_http": insecureHTTP, "tokens": len(st.Tokens),
 				"tools": tools, "origin": origin, "dry_run": true,
 			}, "disclosure": remoteMCPDisclosure}, "", "  ")
 			fmt.Println(string(b))
@@ -711,7 +738,11 @@ func cmdMCPRemoteServe(cmd *cobra.Command, jsonOut, dry bool) int {
 		MaxHeaderBytes:    16 << 10,
 	}
 	fmt.Fprintln(os.Stderr, "commandem: "+remoteMCPDisclosure)
-	fmt.Fprintf(os.Stderr, "commandem: remote MCP listening on http://%s%s (%d token(s))\n", ln.Addr().String(), remoteMCPPath, len(st.Tokens))
+	scheme := "http"
+	if tlsCert != "" {
+		scheme = "https"
+	}
+	fmt.Fprintf(os.Stderr, "commandem: remote MCP listening on %s://%s%s (%d token(s))\n", scheme, ln.Addr().String(), remoteMCPPath, len(st.Tokens))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -720,7 +751,13 @@ func cmdMCPRemoteServe(cmd *cobra.Command, jsonOut, dry bool) int {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	var serveErr error
+	if tlsCert != "" {
+		serveErr = srv.ServeTLS(ln, tlsCert, tlsKey)
+	} else {
+		serveErr = srv.Serve(ln)
+	}
+	if err := serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fail("%v", err)
 	}
 	return 0
