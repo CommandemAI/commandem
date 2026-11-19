@@ -216,6 +216,20 @@ func LastPersistedWithOptions(opts Options) (projects []project.Project, asOf ti
 	return filterSnapshotProjects(e.Projects, opts), e.Timestamp, true
 }
 
+// CachedOnly returns the last persisted snapshot with its git/gh maps and
+// capture time, and NEVER runs the source fan-out (no git, gh, claude or
+// editor subprocess). ok is false when nothing has ever been persisted. It is
+// the read path for callers that must not spend the owner's machine on a
+// remote caller's behalf (the remote MCP endpoint).
+func CachedOnly() (projects []project.Project, gitData map[string]project.GitStatus, ghData map[string]project.GHStatus, asOf time.Time, ok bool) {
+	projects, asOf, ok = LastPersisted()
+	if !ok {
+		return nil, nil, nil, time.Time{}, false
+	}
+	gitData, ghData = sourceMapsFromProjects(projects)
+	return projects, gitData, ghData, asOf, true
+}
+
 // mergeSourceData folds the working_dir-keyed per-source maps onto each
 // project (git/gh/claude as pointers, vscode as a bool). A project with
 // no data from a source keeps that field nil/false -- degraded, never a
