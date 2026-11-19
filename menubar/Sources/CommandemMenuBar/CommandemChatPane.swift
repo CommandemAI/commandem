@@ -1667,6 +1667,7 @@ struct ChatPaneView: View {
                 .id(noticeOwner)
 
             HStack {
+                ChatProbeStrip(chat: chat)
                 Spacer()
                 chatHeaderOverflowMenu
             }.padding(.horizontal, Space.md).padding(.vertical, 3)
