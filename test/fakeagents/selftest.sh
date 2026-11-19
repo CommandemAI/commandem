@@ -22,4 +22,12 @@ case "${stuck}" in *'"type": "result"'*) fail "never-result control emitted a re
 "${here}/gemini" -o stream-json -p "yo" | grep -q '"type": "result"' || fail "gemini"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
 grep -q '"event": "turn"' "${FAKE_AGENT_LOG}" || fail "no turn recorded in the fake log"
+# Transcripts the history flows (F5) and stuck-turn recovery read.
+grep -q '"task_complete"' "${tmp}"/.codex/sessions/*/*/*/rollout-*.jsonl || fail "codex rollout has no task_complete"
+grep -q '"gemini"' "${tmp}"/.gemini/tmp/*/chats/session-*.jsonl || fail "gemini chat file not written"
+grep -q '"end_turn"' "${tmp}"/.claude/projects/*/*.jsonl || fail "claude transcript has no end_turn"
+# Controls: the silent variants record no ended turn (nothing may recover them).
+silent="${tmp}/silent"; mkdir -p "${silent}"
+HOME="${silent}" "${here}/codex" exec --json -- "fake:never-result x" >/dev/null
+if grep -q '"task_complete"' "${silent}"/.codex/sessions/*/*/*/rollout-*.jsonl; then fail "silent codex control recorded an ended turn"; fi
 echo "fakeagents selftest: PASS"
