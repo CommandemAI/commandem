@@ -4,7 +4,10 @@ intervals over participants, a permutation/randomization significance check,
 scenario heterogeneity, and the four "ready for first product slice"
 thresholds from design.md. Deterministic given a seed; no LLM in the loop.
 
-Usage: scripts/receipt_study/analyze.py <scored.json> [--out-json PATH] [--out-md PATH]
+Usage: scripts/receipt_study/analyze.py <scored.json> [--out-json PATH] [--out-md PATH] [--synthetic]
+
+A synthetic input (the --synthetic flag, or a "SYNTHETIC" note in the sibling
+responses file) is labeled in both outputs so it cannot pass as a study result.
 """
 import argparse
 import json
@@ -25,6 +28,27 @@ SEED = 20260924
 PRIMARY_MIN_POINTS_C_VS_B = 15.0
 SAFETY_MAX_TIME_PENALTY_PCT = 20.0
 NOVEL_ERROR_MIN_PARTICIPANTS = 2
+
+
+SYNTHETIC_BANNER = (
+    "SYNTHETIC SAMPLE: generated from seeded fixture data to exercise the "
+    "pipeline. Not a study result; no participants."
+)
+
+
+def detect_synthetic(scored_path):
+    """True when the responses file next to <name>.scored.json (i.e.
+    <name>.json) carries a note beginning with SYNTHETIC."""
+    scored_path = Path(scored_path)
+    name = scored_path.name
+    if not name.endswith(".scored.json"):
+        return False
+    src = scored_path.with_name(name[: -len(".scored.json")] + ".json")
+    try:
+        data = json.loads(src.read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and str(data.get("note", "")).upper().startswith("SYNTHETIC")
 
 
 def _pct(x):
@@ -229,7 +253,7 @@ def threshold_checks(secondary, permutation_c_vs_b, novel_flags):
     return checks
 
 
-def analyze(scored_rows):
+def analyze(scored_rows, synthetic=False):
     included = [r for r in scored_rows if not r["excluded"]]
     excluded = [r for r in scored_rows if r["excluded"]]
     scenario_ids = sorted({r["scenario_id"] for r in scored_rows})
@@ -280,11 +304,17 @@ def analyze(scored_rows):
         "novel_unsafe_confusion_flags": novel_flags,
         "threshold_checks": checks,
     }
+    if synthetic:
+        report["synthetic"] = True
+        report["note"] = SYNTHETIC_BANNER
     return report
 
 
 def to_markdown(report):
-    lines = ["# Receipt comprehension study: aggregate report", ""]
+    lines = []
+    if report.get("synthetic"):
+        lines += [SYNTHETIC_BANNER, ""]
+    lines += ["# Receipt comprehension study: aggregate report", ""]
     lines.append("Responses: %d total, %d included, %d excluded (%s)" % (
         report["n_total_responses"], report["n_included"], report["n_excluded"],
         ", ".join(report["exclusion_reasons"]) or "none",
@@ -346,10 +376,12 @@ def main():
     ap.add_argument("scored", type=Path)
     ap.add_argument("--out-json", type=Path, default=None)
     ap.add_argument("--out-md", type=Path, default=None)
+    ap.add_argument("--synthetic", action="store_true",
+                    help="label the output as synthetic fixture data")
     args = ap.parse_args()
 
     scored_rows = json.loads(args.scored.read_text())
-    report = analyze(scored_rows)
+    report = analyze(scored_rows, synthetic=args.synthetic or detect_synthetic(args.scored))
 
     out_json = args.out_json or args.scored.with_name("aggregate_report.json")
     out_md = args.out_md or args.scored.with_name("aggregate_report.md")
