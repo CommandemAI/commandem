@@ -20,6 +20,13 @@ case "${stuck}" in *'"type": "result"'*) fail "never-result control emitted a re
 
 "${here}/codex" exec --json -- "yo" | grep -q '"turn.completed"' || fail "codex"
 "${here}/gemini" -o stream-json -p "yo" | grep -q '"type": "result"' || fail "gemini"
+gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' 2>/dev/null | head -1)"
+test -n "${gem}" || fail "gemini wrote no session file"
+test "$(tail -n 1 "${gem}" | grep -c '"type": "gemini"')" = 1 || fail "gemini session does not end on the model answer"
+stuckhome="$(mktemp -d "${tmp}/stuck.XXXXXX")"
+HOME="${stuckhome}" "${here}/gemini" -o stream-json -p "fake:never-result yo" >/dev/null
+gem="$(find "${stuckhome}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
+test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
 "${here}/grok" models | grep -q 'Available models' || fail "grok models"
 grokhome="${tmp}/grokhome"; mkdir -p "${grokhome}"
