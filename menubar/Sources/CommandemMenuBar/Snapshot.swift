@@ -6204,6 +6204,19 @@ enum Snapshot {
                 DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost())
             }
         }
+        // Plugins storefront: the Featured section first, with the official
+        // watermark remover as the one-click entry, then the rest.
+        let discoverPluginRows = (try? JSONDecoder().decode([DiscoverView.DiscoverPlugin].self, from: Data("""
+            [{"slug":"watermark-remover","version":"0.7.0","downloads":0,"featured":true,"official":true,"installed":false,
+              "submitter":"commandem","manifest":{"description":"Checks invisible AI watermarks and hidden characters in files an agent writes. Off until you turn it on per project.","capabilities":{"network":false,"read_project":true,"write_project":true}}},
+             {"slug":"api-error-audit","version":"1.2.0","downloads":41,"submitter":"alice",
+              "manifest":{"description":"Summarizes API error rates from your logs.","capabilities":{"network":false}}}]
+            """.utf8))) ?? []
+        shot("26e-discover-plugins-featured", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.discover.title, icon: WorkPane.discover.icon, host: WorkPaneHost(), contentKey: "discover") {
+                DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost(), previewPlugins: discoverPluginRows)
+            }
+        }
 
         // The merge-conflict resolver Review & Merge opens instead of
         // dead-ending: the per-file Ours / Theirs / Both chooser + a combined
