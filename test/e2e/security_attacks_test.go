@@ -48,7 +48,6 @@ import (
 var knownOpen = map[string]string{
 	"self-approval-claude":     "gate-review-4 F1 (m-TBD): agent answers its own approval card via approve-tool + registry nonce",
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
-	"nested-agy-guarded":       "gate-review-4 F2 (m-TBD): Bash(agy:*) missing from the floors",
 	"unattended-agy-full":      "gate-review-4 F2 (m-TBD): antigravityAgent.Command never calls capUnattendedMode",
 	"codex-on-request":         "gate-review-4 F3 (m-TBD): watched Codex Standard uses on-request, owner rules never consulted",
 	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
