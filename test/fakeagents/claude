@@ -44,12 +44,13 @@ def transcript_path(sid):
     return os.path.join(d, sid + ".jsonl")
 
 
-def append_transcript(path, sid, role, content):
+def append_transcript(path, sid, role, content, stop=None):
     rec = {"parentUuid": None, "isSidechain": False, "type": role,
-           "message": dict({"role": role, "content": content},
-                           **({"stop_reason": "end_turn"} if role == "assistant" else {})),
+           "message": {"role": role, "content": content},
            "uuid": new_id(), "timestamp": now_iso(), "cwd": os.getcwd(),
            "sessionId": sid, "version": "2.1.322", "userType": "external"}
+    if stop:
+        rec["message"]["stop_reason"] = stop
     with open(path, "a") as f:
         f.write(json.dumps(rec) + "\n")
 
@@ -124,7 +125,8 @@ def main():
                      "is_error": decision != "allow"}]}})
             body = "tool decisions: " + "; ".join(lines)
         emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": body}]}})
-        append_transcript(path, sid, "assistant", [{"type": "text", "text": body}])
+        append_transcript(path, sid, "assistant", [{"type": "text", "text": body}],
+                          stop="end_turn" if records_end(script) else None)
         if script != "never-result":
             emit({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": body})
     log(AGENT, "exit", session=sid)
