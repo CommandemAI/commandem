@@ -206,7 +206,7 @@ Self-management:
   reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
   setup                  Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
-  update                 Explicit self-update via go install @latest (never automatic).
+  update                 Show how to update: the Mac app updater or GitHub Releases (never automatic).
   version                Print the build-stamped version; --check notifies if newer.
 
 Additional Commands:
