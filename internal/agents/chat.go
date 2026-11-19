@@ -1734,6 +1734,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			si.Close()
 			return nil, nil, nil, false, fmt.Errorf("chat: stdout pipe: %w", oerr)
 		}
+		applyChildCredentials(ctx, c, "claude", opts.Unattended)
 		if serr := c.Start(); serr != nil {
 			si.Close()
 			so.Close()

@@ -919,7 +919,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if rec != nil {
 		runPrivacy = rec.Privacy
 	}
-	out := autopilot.Run(agents.WithRun(ctx, steerRunID(), runPrivacy), autopilot.Config{
+	runCtx := withProjectChildCredentials(agents.WithRun(ctx, steerRunID(), runPrivacy), cfg, true, nil)
+	out := autopilot.Run(runCtx, autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,
 		MaxTurns:       maxTurns,

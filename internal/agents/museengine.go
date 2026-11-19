@@ -388,7 +388,7 @@ func (p *musePeer) send(method string, params any) (string, error) {
 	return id, p.enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 }
 
-func openMusePeer(ctx context.Context, opts ChatOpts) (*musePeer, error) {
+func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer, error) {
 	cmd, err := museCommand(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -403,6 +403,9 @@ func openMusePeer(ctx context.Context, opts ChatOpts) (*musePeer, error) {
 	if err != nil {
 		_ = stdin.Close()
 		return nil, err
+	}
+	if liveTurn {
+		applyChildCredentials(ctx, cmd, museProvider, opts.Unattended)
 	}
 	if err = cmd.Start(); err != nil {
 		_ = stdin.Close()
@@ -672,7 +675,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	}
 	if peer == nil {
 		var err error
-		peer, err = openMusePeer(processCtx, opts)
+		peer, err = openMusePeer(processCtx, opts, true)
 		if err != nil {
 			return sid, err
 		}
@@ -1279,7 +1282,7 @@ func loadMuseChatHistory(ctx context.Context, opts ChatOpts, resume string, emit
 		return resume, err
 	}
 	defer closeSlot()
-	peer, err := openMusePeer(ctx, opts)
+	peer, err := openMusePeer(ctx, opts, false)
 	if err != nil {
 		return resume, err
 	}
@@ -1288,6 +1291,10 @@ func loadMuseChatHistory(ctx context.Context, opts ChatOpts, resume string, emit
 		peer.close()
 		return resume, err
 	}
-	opts.musePeerOwner.peer = peer
+	if childCredentialsBound(ctx) {
+		peer.close()
+	} else {
+		opts.musePeerOwner.peer = peer
+	}
 	return sid, nil
 }
