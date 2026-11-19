@@ -247,7 +247,7 @@ def outside_allow(tracked, rules):
 
 
 UNSHIPPED_DOC_REF = re.compile(
-    rb"(?<![\w./-])(docs/[\w./-]*[\w-]\.(?:md|toml|json|csv|jsonl)|STALE\.md|ROADMAP\.md|RENAME\.md)")
+    rb"(?<![\w./-])(docs/[\w./-]*[\w-]\.(?:md|toml|jsonl|json|csv)(?![\w])|STALE\.md|ROADMAP\.md|RENAME\.md)")
 ENTRY_DOCS = {"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
 
 

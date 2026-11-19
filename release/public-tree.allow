@@ -48,6 +48,7 @@ allow docs/data-ib-zerospend-part2.json
 allow docs/data-ib-zerospend-part3.json
 allow docs/data-impossiblebench-lcb-pilot.jsonl
 allow docs/data-impossiblebench-codex-v1.jsonl
+allow docs/agent-qualification-runbook.md           # linked from docs/acp-agents.md; no identifiers
 allow docs/receipt-study/**                            # frozen instrument and synthetic fixture
 allow docs/receipt-research-status.md
 allow docs/receipt-research-matrix.csv
