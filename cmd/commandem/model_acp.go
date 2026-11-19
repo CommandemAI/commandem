@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/agentspec"
 )
 
@@ -20,13 +20,12 @@ type acpModelCatalog struct {
 	Current     string
 }
 
-// acpModelsReader is the seam for the reserved ACP reader
-// (agents.ReadCustomACPModels in internal/agents). It owns a scratch working
-// directory, reuses the profile's launch posture, sends only initialize and
-// session/new, then closes. Until that lands it reports an honest unknown;
-// tests replace it with a fake ACP peer.
-var acpModelsReader = func(context.Context, acpagent.Profile) (acpModelCatalog, error) {
-	return acpModelCatalog{}, errors.New("this build cannot read the agent's model list yet")
+// acpModelsReader reads the agent's own model list through the ACP reader in
+// internal/agents (initialize and session/new only, no prompt). A package
+// variable so tests substitute a fake peer.
+var acpModelsReader = func(ctx context.Context, p acpagent.Profile) (acpModelCatalog, error) {
+	cat, err := agents.ReadCustomACPModels(ctx, p)
+	return acpModelCatalog{Models: cat.Models, ModelLabels: cat.ModelLabels, Current: cat.Current}, err
 }
 
 // acpModelWire is the same envelope `model --agent gemini --json` uses.
