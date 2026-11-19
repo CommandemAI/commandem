@@ -41,12 +41,12 @@ final class F1MenusTests: YourDayTestCase {
             evidence.append("sidebar row: Dismiss took effect, toast \"\(afterRow["toast"] ?? "")\"")
 
             // 3. Tab right-click: Move Right reorders the strip.
-            let tabsBefore = try menuState(app)["tabs"] as? [String] ?? []
+            let tabsBefore = try menuState(app)["tabIds"] as? [Int] ?? []
             XCTAssertGreaterThanOrEqual(tabsBefore.count, 2, "need two tabs: \(tabsBefore)")
             try openAndCheck(app, "chat tab", .openMenu("tab", index: 0))
             XCTAssertTrue(try app.perform(.chooseMenuItem("Move Right")).ok, "tab item 'Move Right' not found")
-            let afterTab = try pollState(app) { ($0["tabs"] as? [String] ?? []) != tabsBefore }
-            evidence.append("chat tab: Move Right reordered \(tabsBefore) -> \(afterTab["tabs"] ?? [])")
+            let afterTab = try pollState(app) { ($0["tabIds"] as? [Int] ?? []) != tabsBefore }
+            evidence.append("chat tab: Move Right reordered tab ids \(tabsBefore) -> \(afterTab["tabIds"] ?? [])")
 
             app.capture(name: "f1-menus-done")
             YourDayReport.record(flow: "F1-menus", pass: true, evidence: evidence)
