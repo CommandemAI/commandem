@@ -20,7 +20,7 @@ commandem status      # attention-grouped view across all your projects
 commandem --help
 ```
 
-See <https://github.com/Scarcrux/commandem> for the full command surface, the
+See <https://github.com/CommandemAI/commandem> for the full command surface, the
 macOS menu-bar app, and docs.
 
 > A future release of this package may become a thin installer that fetches the

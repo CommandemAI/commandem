@@ -20,8 +20,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Scarcrux/commandem"
-Issues = "https://github.com/Scarcrux/commandem/issues"
+Homepage = "https://github.com/CommandemAI/commandem"
+Issues = "https://github.com/CommandemAI/commandem/issues"
 
 # A console entry point so `commandem` at least prints where to get the real
 # tool if someone pip-installs the placeholder. Replace with a real
