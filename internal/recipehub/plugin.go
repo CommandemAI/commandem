@@ -524,6 +524,40 @@ func (s *Store) ListPlugins(query string) ([]PluginEntry, error) {
 	return out, nil
 }
 
+// FeaturedPlugins returns the operator-curated featured slugs, in curated
+// order, restricted to plugins that currently have an approved version. The
+// list lives in <dir>/featured.json (a JSON array of slugs); a missing or
+// unreadable file means "none featured", never an error, so the catalog keeps
+// serving. Deterministic: order is the file's order, duplicates dropped.
+func (s *Store) FeaturedPlugins() []string {
+	data, err := os.ReadFile(s.dir + "/featured.json")
+	if err != nil {
+		return []string{}
+	}
+	var want []string
+	if json.Unmarshal(data, &want) != nil {
+		return []string{}
+	}
+	m, err := s.loadPlugins()
+	if err != nil {
+		return []string{}
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, slug := range want {
+		e, ok := m[slug]
+		if !ok || seen[slug] {
+			continue
+		}
+		if _, ok := e.LatestApproved(); !ok {
+			continue
+		}
+		seen[slug] = true
+		out = append(out, slug)
+	}
+	return out
+}
+
 func pluginMatches(slug string, v PluginVersion, q string) bool {
 	if strings.Contains(strings.ToLower(slug), q) ||
 		strings.Contains(strings.ToLower(v.Manifest.Description), q) ||
