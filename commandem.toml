@@ -28692,7 +28692,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-5bbca894"
   title = "Security before/after attack suite"
-  status = "now"
+  status = "done"
   note = "Owner approved 2026-11-17 (zero model spend). agent/claude-7 aa9210f79, 250fc0b63; fixes for side's audit on agent/claude-8-security-suite. On main every attack fails its secure assertion with knownOpen emptied; controls pass. Each security fix by @commandem-side must remove its knownOpen entry and turn the case green. Prereg: drafts/security-experiments/PREREG-DRAFT-1.md."
   issue = 0
 
@@ -28703,6 +28703,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Approval socket now uses the kernel peer PID and one process-table snapshot to refuse decisions from proxy descendants or an indeterminate ancestry. The existing nonce check still applies. Focused Go tests passed. Reparented callers outside the original tree remain a documented residual. Direct-dial attack reproduction and scratch-revert controls were not run."
     at = "2026-11-19T19:10:16Z"
+
+  [[mission.comment]]
+    text = "2026-11-19: all 8 known-open cases are closed on main, plus a new direct-dial case. The landed fixes are d3a38a531 (side: unattended agy, codex on-request, command -p), 45d6a93ff (approve-tool self-approval), cac30cb71 (agy and six agent CLIs in the floors), 5b04b6c2b (socket peer guard and direct-dial case) and 08c282c2a (attach refuses decisions). Each case fails with ATTACK SUCCEEDED under a scratch revert. On main, TestSecurity gives 26 pass, 1 skip (helper) and 0 fail. Residuals are in m-61e45a57 and docs/security-regression-suite.md."
+    at = "2026-11-19T20:47:22Z"
 
 [[mission]]
   id = "m-7a1938af"
@@ -29126,9 +29130,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-4676307d"
   title = "Install command-line tool: link the app's embedded CLI onto PATH (menu, Settings row, setup cli verb)"
-  status = "next"
+  status = "done"
   note = "Trigger: packaged app embeds the CLI but nothing put it on PATH; docs said link or copy by hand. Change: internal/clinstall (pure target choice, symlink install/uninstall, never overwrite a user's binary, no root), setup cli verb, Help menu items, Settings row."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed b9c96df9d (2026-11-19)."
+    at = "2026-11-19T20:47:20Z"
 
 [[mission]]
   id = "m-44f64b45"
@@ -29140,7 +29148,64 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-db543f1b"
   title = "Reorderable sidebar groups and tags"
-  status = "next"
+  status = "done"
   note = "Trigger: owner request 2026-11-19, groups were fixed alphabetical. Change: stored order per mode (commandem.sidebarOrder.groups/tags), header drag handle, Move up/down and Reset to alphabetical, pure SidebarGroupOrder helper. Unit, persistence and snapshot tests; verified red first."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Landed 147f724db (2026-11-19). It correlates with the dead-input incident, but is not convicted (see m-8a56f05c)."
+    at = "2026-11-19T20:47:21Z"
+
+[[mission]]
+  id = "m-92ecc379"
+  title = "Public beta prep 2026-11-19: site redesign, export gate, release numbering"
+  status = "now"
+  note = "Trigger: beta goes public about Nov 25-26 and the owner presented at 5 PM ET on 2026-11-19. Landed on main 2026-11-19: homepage redesign and launch-ready text on every page (aa68ed753); demo-data Midnight captures and harness (fe356660c, ecc36dfc3, e63e58100, f1bfc8617); www redirect (8f0b7ec9b); public export gate clean, 7270 files (dd0207de1); build-number floor 8000 and min macOS 14 (3bd5cf0aa); README tagline and agent table, private notes scrubbed (b3c2aec9f); CI on macOS (ca60a50ec); research labels and retraction (f317a3eb2, b35168a43); Gemini cut-off restart (4c61d3956); named-account stuck-turn probe (85d08fb63); input-state diagnostics (080912277). Note: commits from 2026-11-19 carry the trailer 'Mission: 1150', meant for this work; index 1150 had shifted to Marketplace 2 (m-aa007f62). Evidence and controls are in each merge body."
+  issue = 0
+
+[[mission]]
+  id = "m-6346af26"
+  title = "Rename the Go module to github.com/CommandemAI/commandem"
+  status = "next"
+  note = "Owner decision 2026-11-19, before the Nov 23 freeze. Trigger: Fable release audit: go.mod names the private repo in about 2,001 exported files, so go install from the public path fails and the private name leaks. One scripted commit at a quiet moment after lanes land; @commandem-side warned. Checks: go build, vet, the full Go suite, the export gate, and a new test that fails if the old path appears in the exported tree."
+  issue = 0
+
+[[mission]]
+  id = "m-4637e247"
+  title = "Plan Mission row list: fix clipped badges, explain status glyphs, quiet the action strip"
+  status = "now"
+  note = "Owner 2026-11-19: the row list under the board looks messy. NOW/NEXT/LATER badges are clipped by the row border, a bare '●···· ?' cluster has no meaning shown, and every row repeats 'Comments 0 Work in Chat Launch… Tracker↗ ×'. Builder: claude-1 lane, with snapshot before and after."
+  issue = 0
+
+[[mission]]
+  id = "m-6a10450f"
+  title = "Site: bring every page into the homepage design system"
+  status = "now"
+  note = "Owner 2026-11-19: the site looked messy. The homepage was redesigned (aa68ed753), but the other pages still use the old site.css. Builder: claude-2 lane, rendering each page at desktop and 390px."
+  issue = 0
+
+[[mission]]
+  id = "m-8a56f05c"
+  title = "Dead sidebar and menus that need a force quit: find the cause"
+  status = "now"
+  note = "Owner incident 2026-11-19 on build 147f724db: clicks dead everywhere, app menus included, and Cmd+Q dead; typing still worked. Main thread was idle and the watchdog alive; hostconstraints swallowed went 135 to 37,600 then plateaued. Owner lead: it happened while searching for sushopapi chat sessions that hadn't resumed, so a resume/lookup loop is suspected. Instrument: commandem://diagnostics/input-state (080912277). Investigation: claude-6 lane. Not convicted."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Evidence from chat_events.log (old process): MOUSE-HIT logs every left click with sheet/modal/mode state. The last one before the incident was 2026-11-19T17:03:17Z (key=false, sidebar responder). The next was 17:31:06Z, when a popup menu opened and closed normally (MENU-TRACK begin/end). For about 28 minutes no click reached the app's event dispatch. No MENU-TRACK begin was left open, and no sheet or modal was recorded. The app then quit normally at 17:31:58 (relaunch-work stop). Mechanism candidates now favor mouse events not being delivered to the app (WindowServer level, another process holding the pointer), over an in-app loop. Discriminating question for the owner: did clicks work in other apps during the freeze? claude-6 code review (agent/claude-6-freeze-review) acquits the Codex resume path as a loop and ranks drag-reorder at about 15%."
+    at = "2026-11-19T21:01:01Z"
+
+[[mission]]
+  id = "m-61e45a57"
+  title = "Owner-authenticated approval channel"
+  status = "later"
+  note = "Residual after the security suite (2026-11-19): a process that detaches from the proxy's tree can still answer an approval, and with chat transport on (off by default) approval cards cannot resolve over attach. Needs a decision channel that proves the owner, not lineage. Post-beta."
+  issue = 0
+
+[[mission]]
+  id = "m-ae4734b1"
+  title = "Attach Operation lane verdicts to their run receipts"
+  status = "next"
+  note = "Trigger: 2026-11-19, from the mids-capstone lane. Overview showed both 'Capstone op T1' runs as Unverified, but op report --json for op-1795062427 has lane_verdicts[0].base_failed=true (base gate rejected at 7089e1510) and branch_passed=true, so the narrow Verified definition is met at the Operation level. Mechanism: the run receipts (1795062437-7422a159d6f0, 1795061102-ec7769e69989) carry no verdict or trust_state, and Overview reads only the receipt (ProjectOverviewModel.swift:61-71). Change: write the Operation's base and branch evidence into each lane's run receipt (additive fields) so trust_state becomes verified when both are observed. Test red first with a fixture op where base_failed and branch_passed are true. Coordinator's first answer (label correct by design) was wrong."
   issue = 0
 # <<< commandem roadmap <<<

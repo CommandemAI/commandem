@@ -47,11 +47,6 @@ func TestSitePolishBrowser(t *testing.T) {
 			return
 		}
 		text := string(body)
-		if r.URL.Query().Get("palette") == "light" {
-			text = strings.NewReplacer("(prefers-color-scheme:dark)", "not all", "(prefers-color-scheme: dark)", "not all",
-				`href="./content.css"`, `href="./content.css?palette=light"`,
-				`href="./content.css?`, `href="./content.css?palette=light&`).Replace(text)
-		}
 		if strings.HasSuffix(file, ".css") {
 			w.Header().Set("Content-Type", "text/css")
 		} else {
@@ -59,7 +54,7 @@ func TestSitePolishBrowser(t *testing.T) {
 			regression := ""
 			switch r.URL.Query().Get("regression") {
 			case "navigation":
-				regression = `<style>.site-nav .site-links a{text-decoration:underline!important}</style>`
+				regression = `<style>.home-nav .links a{text-decoration:underline!important}</style>`
 			case "inline":
 				regression = `<style>main p a{text-decoration:none!important}</style>`
 			case "focus":
@@ -94,9 +89,6 @@ func TestSitePolishBrowser(t *testing.T) {
 		for _, width := range []int{1280, 390, 320} {
 			t.Run(fmt.Sprintf("%s-%d", page, width), func(t *testing.T) { check(t, page, width, "", "") })
 		}
-		for _, width := range []int{1280, 320} {
-			t.Run(fmt.Sprintf("light-%s-%d", page, width), func(t *testing.T) { check(t, page, width, "?palette=light", "") })
-		}
 	}
 	for _, regression := range []string{"navigation", "inline", "focus", "card"} {
 		t.Run("reject-"+regression, func(t *testing.T) { check(t, "journal", 390, "?regression="+regression, regression) })
@@ -107,16 +99,20 @@ const sitePolishAssertions = `<script>
 window.addEventListener('load', () => setTimeout(() => {
   const fail = cause => { throw Error('polish: ' + cause); };
   const style = node => getComputedStyle(node);
-  const nav = Array.from(document.querySelectorAll('.site-nav .site-links a'));
-  if (nav.length !== 7 || nav.some(a => style(a).textDecorationLine !== 'none')) fail('navigation');
-  if (innerWidth <= 700 && document.querySelector('.site-nav').getBoundingClientRect().height > 166) fail('oversized mobile navigation ' + JSON.stringify(nav.map(a => ({text:a.textContent,width:a.getBoundingClientRect().width,font:style(a).fontSize}))));
-  for (const a of document.querySelectorAll('.toc a,.breadcrumb a,footer a,.site-explore a,.tile h2 a,.tile h3 a')) {
+  const nav = Array.from(document.querySelectorAll('.home-nav .links a'));
+  const labels = nav.map(a => a.textContent.trim()).join('|');
+  if (labels !== 'Docs|Releases|Research|GitHub') fail('navigation links ' + labels);
+  const action = document.querySelectorAll('.home-nav > .wrap > a.btn.small');
+  if (action.length !== 1 || !['Join the Discord', 'Download'].includes(action[0].textContent.trim())) fail('navigation action');
+  if (nav.some(a => style(a).textDecorationLine !== 'none') || style(action[0]).textDecorationLine !== 'none') fail('navigation');
+  if (innerWidth <= 700 && document.querySelector('.home-nav').getBoundingClientRect().height > 80) fail('oversized mobile navigation');
+  for (const a of document.querySelectorAll('.toc a,.breadcrumb a,footer a,.tile h2 a,.tile h3 a')) {
     if (style(a).textDecorationLine !== 'none') fail('structural link: ' + a.textContent);
   }
   const inline = Array.from(document.querySelectorAll('main p a:not(.btn)')).filter(a => !a.closest('.breadcrumb,.search-results,.reference-results'));
   if (!inline.length || inline.some(a => !style(a).textDecorationLine.includes('underline'))) fail('inline');
   const current = nav.find(a => a.hasAttribute('aria-current'));
-  if (current && style(current).backgroundColor === style(nav.find(a => a !== current)).backgroundColor) fail('current page');
+  if (current && style(current).color === style(nav.find(a => a !== current)).color) fail('current page');
   nav[0].focus({preventScroll:true,focusVisible:true});
   if (!nav[0].matches(':focus-visible') || style(nav[0]).outlineStyle === 'none' || parseFloat(style(nav[0]).outlineWidth) < 2) fail('focus ' + JSON.stringify({documentFocused:document.hasFocus(),active:document.activeElement === nav[0],visible:nav[0].matches(':focus-visible'),outline:style(nav[0]).outline}));
   // Clear focus for clean screenshots only after asserting its visible state.

@@ -1015,7 +1015,7 @@ window.addEventListener('load', () => setTimeout(() => {
   const fail = message => console.error('site contract: ' + message);
   if (document.documentElement.scrollWidth > innerWidth + 1)
     fail('horizontal overflow ' + document.documentElement.scrollWidth + ' > ' + innerWidth);
-  const docs = document.querySelector('nav a[href="./docs.html"]');
+  const docs = document.querySelector('nav.home-nav .links a[href="/docs"]');
   if (!docs || !docs.getClientRects().length) fail('Docs navigation is hidden');
   else {
     const box = docs.getBoundingClientRect();

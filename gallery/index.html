@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="home">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -24,30 +24,8 @@
 <meta name="twitter:image" content="https://commandem.ai/og-card.png" />
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Commandem","url":"https://commandem.ai/","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later, Apple silicon","description":"One command center for all your coding agents: chat, plan with checks, and review what each agent did, on your own Mac."}</script>
 <style>
-/* Homepage only. Dark-only Midnight palette matching the app. One card style:
- * --card background, --border edge, --radius corners. Body copy uses two sizes:
- * --text (17px) and --small (14px). */
-:root{color-scheme:dark;--bg:#0b1020;--bg2:#0f1528;--fg:#dbe7ff;--muted:#9aa8c7;--card:#121a30;--border:#24304d;--accent:#7c9cff;--accentfg:#0b1020;--chip:#1a2340;--err:#ff8a8a;--radius:14px;--text:17px;--small:14px;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--fg);font:var(--text)/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:var(--accent);text-decoration:none}
-img{max-width:100%;height:auto}
+/* Homepage only. Tokens, nav, buttons, cards and footer live in site.css. */
 .wrap{width:100%;max-width:1248px;margin:0 auto;padding:0 24px;min-width:0}
-h1,h2,h3{letter-spacing:-.022em;color:var(--fg);text-wrap:balance}
-/* Nav */
-.home-nav{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px)}
-.home-nav .wrap{display:flex;align-items:center;gap:8px;min-height:64px}
-.brand{display:flex;align-items:center;gap:10px;color:var(--fg);font-weight:750;font-size:18px;white-space:nowrap;margin-right:auto}
-.brand img{width:26px;height:26px}
-.home-nav .links{display:flex;align-items:center;gap:2px}
-.home-nav .links a{padding:8px 12px;border-radius:8px;color:var(--muted);font-size:15px;font-weight:550;white-space:nowrap}
-.home-nav .links a:hover{color:var(--fg);background:var(--chip)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 22px;border-radius:10px;background:var(--accent);color:var(--accentfg);font-weight:650;font-size:16px;border:1px solid var(--accent);white-space:nowrap}
-.btn:hover{background:#94afff;border-color:#94afff}
-.btn.ghost{background:transparent;color:var(--fg);border-color:var(--border)}
-.btn.ghost:hover{background:var(--chip);border-color:#34426a}
-.btn.small{min-height:38px;padding:7px 16px;font-size:15px;margin-left:8px}
 /* Hero */
 .hero{text-align:center;padding:96px 0 56px}
 .hero h1{font-size:clamp(38px,5.6vw,66px);line-height:1.06;font-weight:780;margin:0 auto 24px;max-width:21ch}
@@ -82,20 +60,12 @@ section{padding:96px 0}
 .note{text-align:center;margin:20px 0 0;color:var(--muted);font-size:var(--small)}
 /* Cards (the one card style) */
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
-.card{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:26px}
 .card b{display:block;font-size:var(--text);margin-bottom:6px}
 .card span{display:block;color:var(--muted);font-size:var(--small);line-height:1.55}
 .final{text-align:center;padding:104px 0 112px;border-top:1px solid var(--border)}
 .final h2{font-size:clamp(28px,4vw,44px);margin:0 0 14px;font-weight:740}
 .final p{color:var(--muted);margin:0 auto 30px;max-width:46ch}
 .final .meta{margin-top:22px}
-/* Footer */
-footer{border-top:1px solid var(--border);padding:32px 0 48px;color:var(--muted);font-size:var(--small)}
-.footer-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px}
-.footer-row .spacer{flex:1}
-footer a{color:var(--muted)}
-footer a:hover{color:var(--fg)}
-a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
 @media(max-width:900px){
   .row,.row.flip{grid-template-columns:1fr;gap:28px}
   .row.flip .copy{order:0}
@@ -105,18 +75,13 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
 }
 @media(max-width:640px){
   .wrap{padding:0 18px}
-  .home-nav .links .opt{display:none}
-  .home-nav .links a{padding:8px 8px;font-size:14px}
-  .btn.small{margin-left:4px;padding:7px 12px;font-size:14px}
   .hero{padding:64px 0 40px}
   .hero .lead{font-size:18px}
   .cta .btn{width:100%}
 }
 @media(max-width:420px){
   .wrap{padding:0 14px}
-  .home-nav .links .gh{display:none}
 }
-@media(max-width:370px){.brand span{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 <link rel="stylesheet" href="./site.css">
@@ -150,7 +115,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
 <!--LAUNCH:PRE--><h2>Public beta coming November 26</h2><p>Free and open source, for macOS 14 or later on Apple silicon. Join the Discord to hear the moment it ships.</p><div class="cta"><a class="btn" href="https://commandem.ai/discord">Join the Discord</a><a class="btn ghost" href="https://x.com/CommandemAI" rel="noopener">Follow @CommandemAI on X</a></div><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><h2>Bring your agents under one command.</h2><p>Free and open source, for macOS 14 or later on Apple silicon.</p><div class="cta"><a class="btn" href="__DOWNLOAD_URL__">Download for Mac (Apple silicon)</a><a class="btn ghost" href="__RELEASES_ATOM_URL__">Release feed</a></div><p class="meta"><a href="__WATCH_URL__">Watch releases on GitHub</a> · <a href="__DISCUSSIONS_URL__">Join the discussion</a> · <a href="mailto:hello@commandem.ai">hello@commandem.ai</a></p><!--/LAUNCH:LIVE-->
 </div></section>
 </main>
-<footer><div class="wrap footer-row"><span>Commandem · One command center for all your coding agents</span><span class="spacer"></span><a href="./docs.html">Docs</a><a href="./releases.html">Releases</a><a href="./journal.html">Journal</a><a href="./privacy.html">Privacy</a><a href="./security.html">Security</a><p class="footer-community">Community: <a href="https://commandem.ai/discord" rel="noopener">Discord</a> &middot; <a href="https://github.com/CommandemAI" rel="noopener">GitHub</a> &middot; <a href="https://x.com/CommandemAI" rel="noopener">X</a> &middot; <a href="https://bsky.app/profile/commandem.ai" rel="noopener">Bluesky</a> &middot; <a href="https://www.linkedin.com/company/143924767" rel="noopener">LinkedIn</a></p></div></footer>
+<footer><div class="wrap footer-row"><span>Commandem · One command center for all your coding agents</span><span class="spacer"></span><a href="./docs.html">Docs</a><a href="./releases.html">Releases</a><a href="./journal.html">Journal</a><a href="./feed.xml">RSS</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./security.html">Security</a><p class="footer-community">Community: <a href="https://commandem.ai/discord" rel="noopener">Discord</a> &middot; <a href="https://github.com/CommandemAI" rel="noopener">GitHub</a> &middot; <a href="https://x.com/CommandemAI" rel="noopener">X</a> &middot; <a href="https://bsky.app/profile/commandem.ai" rel="noopener">Bluesky</a> &middot; <a href="https://www.linkedin.com/company/143924767" rel="noopener">LinkedIn</a></p></div></footer>
 <script defer src="./site.js"></script><script src="./clickwindow-manifest.js"></script><script src="./clickwindow.js"></script>
 </body>
 </html>
