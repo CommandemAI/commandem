@@ -123,6 +123,7 @@ final class YourDayApp {
             "COMMANDEM_PRIVACY_MODE": "standard",
             "COMMANDEM_CLAUDE_BIN": fake + "/claude", "COMMANDEM_CODEX_BIN": fake + "/codex",
             "COMMANDEM_GEMINI_BIN": fake + "/gemini", "COMMANDEM_ANTIGRAVITY_BIN": fake + "/antigravity",
+            "COMMANDEM_GROK_BIN": fake + "/grok",
             "FAKE_AGENT_LOG": fakeAgentLog.path,
         ]
         // Prefs persist across a relaunch inside one run (the interrupted and
