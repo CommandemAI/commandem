@@ -523,6 +523,13 @@ for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "sit
         shutil.copy2(_src, root / "dist" / _name)
         print("copied %s to dist/" % _name)
 
+# RFC 9116 security contact, served at /.well-known/security.txt.
+_sec = root / "gallery" / ".well-known" / "security.txt"
+if _sec.is_file():
+    (root / "dist" / ".well-known").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_sec, root / "dist" / ".well-known" / "security.txt")
+    print("copied .well-known/security.txt to dist/")
+
 for _name, _content in (("feed.xml", feed(root)), ("sitemap.xml", sitemap(root))):
     if (root / "gallery" / _name).read_text() != _content:
         raise SystemExit(_name + " differs from reviewed publication metadata")
