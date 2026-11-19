@@ -662,12 +662,33 @@ each taken in the more restrictive direction:
   request with its own 403 when the gate is off.
 - **Origin:** a request carrying an `Origin` header is refused unless it
   equals `--origin`; with no `--origin` configured, any Origin is refused.
-- **Limits:** 64 KiB request body (413), 120 requests/min per source IP
-  applied before authentication, `Content-Type: application/json` required.
+- **Limits:** 64 KiB request body (413), `Content-Type: application/json`
+  required. Rate limits are described under the audit fixes below.
 - **Scope bridge:** tool bodies read the process-global `activeMCPAllowlist`,
   so the per-token policy is installed for one request under a mutex and
   restored after. Safe because the server process never runs the stdio server.
 - **Secret handling:** the raw token prints once at mint (stdout, or `--json`
   key `remote_token.token`), is stored hash-only at 0600, and is never logged.
 - **Not built:** a last-seen file; the PI1 red corpus (the existing tool
-  `content_notice` framing is kept and asserted); TLS (owner terminates it).
+  `content_notice` framing is kept and asserted); a TLS certificate manager (the owner supplies cert and key, or terminates TLS in a tunnel).
+
+### 10.1 Independent security audit: done with fixes (2026-11-18)
+
+Status: **done with fixes**; an owner re-audit can follow. An independent audit
+confirmed seven findings by code tracing. Each fix has a test that failed
+first (recorded in its commit body).
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | High | "Local read only" was false: a status cache miss ran the fleet-wide git/gh/claude/editor fan-out, and recall sent the caller's query to the owner's embedding endpoint with the owner's key. | A `remote` flag on the per-token policy. Status (tool and resource) reads `snapshot.CachedOnly` and never fans out; it reports `snapshot_as_of` and, when older than the cache TTL, `stale` with "stale as of <time>". With no snapshot it lists granted project names only. Recall uses `memory.SearchLocal` (term overlap, no embed call). Tests put recording shims ahead of git/gh/claude/code/pgrep/ps on PATH and an embedding HTTP server, and fail on any spawn or hit. |
+| 2 | High | Untagged lessons and `To == "all"` board posts reached every token. | A remote token sees only items tagged with its projects. Untagged lessons are excluded from recall and the memory resource; fleet-wide posts are excluded from the board. Known gap: a post FROM an in-scope project TO an out-of-scope one is still shown (it is that project's own text). |
+| 3 | Medium | Rate limit keyed on `RemoteAddr`: behind a tunnel every client is 127.0.0.1, so an unauthenticated flood locked out the real client. | Authenticate first. Failed attempts are charged to a per-IP failure limiter (30/min); a valid token is limited per token id (120/min). A flood without a valid token cannot spend a token's budget. Cost: each unauthenticated request reads the small token file before the failure limiter answers. |
+| 4 | Medium | A hand-edited token whose tools were all invalid failed open (granted all three). | Refused (fail closed). |
+| 5 | Medium | `--allow-external` served the bearer token over plain HTTP. | A non-loopback bind needs `--tls-cert` and `--tls-key` (served with TLS), or an explicit `--insecure-http`, which prints a loud warning. |
+| 6 | Low | Absolute `working_dir` paths in status; panic text returned to the caller; 403 and Origin gates answered before auth. | Status blanks `working_dir` and re-keys the per-source maps by project name. A handler panic returns a fixed "internal error" and is logged to stderr. Auth runs first; the disabled and Origin gates (403) answer only an authenticated caller, so an unauthenticated caller sees only 401 or 429. |
+| 7 | Low | No `HandleRequest` test in `internal/mcp`. | `internal/mcp/handlerequest_test.go` covers empty, garbage, batch, notification, ping, unknown method, denied tool, allowed tool and the panic path. |
+
+Not changed, so the re-audit can judge it: the per-request process-global
+allowlist swap under `callMu` (still serializes all remote calls); the
+unauthenticated-failure limiter is per source IP, which behind a tunnel is one
+bucket for all unauthenticated callers (they can exhaust only each other).
