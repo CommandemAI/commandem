@@ -8,9 +8,9 @@ import Foundation
 enum ProjectOverviewSnapshotData {
     struct Sample { let name: String; let inputs: ProjectOverviewInputs }
 
-    private static func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
+    static func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
 
-    private static func dashboardJSON(name: String, now: Date, tracker: String, needs: String,
+    static func dashboardJSON(name: String, now: Date, tracker: String, needs: String,
                                       missions: String, news: String, monitor: String = "null",
                                       workbenches: Int = 3, trackerStatus: String = "available",
                                       newsStatus: String = "available") -> String {
@@ -28,8 +28,8 @@ enum ProjectOverviewSnapshotData {
         """
     }
 
-    private static let hint = #"{"available":false,"reason":"r"}"#
-    private static func row(kind: String, id: String, agent: String, state: String, live: Bool = false,
+    static let hint = #"{"available":false,"reason":"r"}"#
+    static func row(kind: String, id: String, agent: String, state: String, live: Bool = false,
                             current: String? = nil, recorded: String? = nil, run: String? = nil) -> String {
         func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
         return """
@@ -81,7 +81,7 @@ enum ProjectOverviewSnapshotData {
         return try! JSONDecoder().decode([OverviewReceipt].self, from: Data(json.utf8))
     }
 
-    private static func commitDates(now: Date) -> [Date] {
+    static func commitDates(now: Date) -> [Date] {
         let counts = [4, 9, 2, 0, 6, 12, 3, 0, 0, 7, 5, 1, 8, 2, 0, 3, 10, 4, 0, 1, 6, 2, 9, 3, 0, 5, 7, 1, 4, 2]
         var out: [Date] = []
         for (i, n) in counts.enumerated() {

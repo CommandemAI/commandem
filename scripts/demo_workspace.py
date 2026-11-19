@@ -118,8 +118,7 @@ def manifest(project, index):
              'why = "Synthetic equipment-lending plan; no agent or gate has run."']
     for number, ((title, tasks), status) in enumerate(zip(missions, ["done", "now", "next", "later"])):
         lines += ["", "[[mission]]", f'id = "{identity("m", slug, str(number))}"',
-                  f"title = {quote(title)}", f"status = {quote(status)}", f"campaign = {quote(campaign)}",
-                  'note = "Seeded scenario status, not verified implementation or run evidence."']
+                  f"title = {quote(title)}", f"status = {quote(status)}", f"campaign = {quote(campaign)}"]
         if number == 2 and index > 0:
             previous = PROJECTS[index - 1]
             ref = previous[1] + "@" + identity("m", previous[0], "1")
