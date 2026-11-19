@@ -906,8 +906,16 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				// escalation policy. Only classified local actions auto-allow.
 				guarded.Autonomy = AutonomyGuarded
 				ordinary := !unliftedFloor && effective.ReadError() == nil &&
-					codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
-				if once := acpOption(permission, "allow_once"); ordinary && once != "" {
+					(codexGuardedAllows(guarded, card.Tool, call.Title, actions, false) ||
+						card.Tool == "Bash" && len(actions) > 0 && ordinaryFullCommandAllowed(effective, call.Title))
+				// WebFetch is a named policy action. The Deny path above
+				// already handles it, and an explicit Ask still gets a card.
+				fetchAllowed := false
+				if card.Tool == "WebFetch" && effective.ReadError() == nil {
+					verdict, _ := explicitPolicyView(effective).Test("WebFetch")
+					fetchAllowed = verdict == "allow"
+				}
+				if once := acpOption(permission, "allow_once"); (ordinary || fetchAllowed) && once != "" {
 					if err := replyPermission(acpPending{request: msg, options: permission}, once, false); err != nil {
 						return sid, err
 					}
