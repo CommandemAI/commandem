@@ -218,14 +218,43 @@ enum ProfileDefaultAccountSwitch {
 
     /// Private pins are process-local and bound to the actual lease identity.
     /// Closing/replacing a tab never transfers its account to a new tab.
-    @MainActor static func account(agent: String, for project: String, preferenceKey: String? = nil) -> String {
+    @MainActor static func account(agent: String, for project: String, preferenceKey: String? = nil,
+                                   startedOn: String? = nil) -> String {
         let namespace = preferenceKey?.isEmpty == false ? preferenceKey! : project
         let key = Key(project, namespace, agent)
         if let pin = privatePins[key] {
             if OpenChatTabMounts.shared.isCurrentAccountPin(pin.witness) { return pin.account }
             privatePins[key] = nil
         }
+        // A chat that already started on a named account keeps it when nothing
+        // is saved for its key. Falling to "default" there looks in another
+        // history home and the visible chat appeared lost (2026-11-19).
+        if let startedOn, startedOn != "default", !startedOn.isEmpty,
+           !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: preferenceKey),
+           !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: project) {
+            return startedOn
+        }
         return AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey)
+    }
+    /// The account the live chat for this key started on, if any.
+    @MainActor static func startedAccount(agent: String, project: String, preferenceKey: String) -> String? {
+        let started = ChatRegistry.shared.existingChat(project: project, key: preferenceKey, agent: agent)?.startedAccount
+        return started?.agent == agent ? started?.account : nil
+    }
+    /// Once a chat has started on a named account, save that choice for its key
+    /// so a relaunch resolves the same account. An account the key already
+    /// inherits (its own override, a private pin, or the provider default)
+    /// needs no write, so "Use inherited account" is not undone.
+    @MainActor @discardableResult
+    static func persistStartedAccount(_ account: String, agent: String, project: String,
+                                      preferenceKey: String) -> Bool {
+        guard AgentAccountPrefs.supports(agent), !account.isEmpty, account != "default",
+              !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: preferenceKey),
+              !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: project),
+              privatePins[Key(project, preferenceKey, agent)] == nil,
+              AgentAccountPrefs.global(agent: agent) != account else { return false }
+        AgentAccountPrefs.set(account, agent: agent, for: project, preferenceKey: preferenceKey)
+        return true
     }
     @MainActor static func clearPrivatePin(agent: String, project: String, preferenceKey: String) {
         privatePins[Key(project, preferenceKey, agent)] = nil

@@ -2834,6 +2834,11 @@ final class CommandemChat {
             previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
             mode: mode, agent: agent, model: model, account: account)
         let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
+        // An account switch on the same provider looks at a different history
+        // home. Its empty answer must never blank the transcript on screen.
+        let accountSwitch = lastStartArgs.map {
+            $0.agent == agent && $0.project == project && $0.account != account
+        } == true
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
@@ -2884,7 +2889,8 @@ final class CommandemChat {
         if outgoingMayPersist, let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
-        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider)
+        prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider,
+                                  accountSwitch: accountSwitch)
         streaming = ""
         lastError = nil
         notice = nil
@@ -7436,7 +7442,8 @@ final class CommandemChat {
     //    session picker) -> that cache is the truthful preview; it still wins.
     //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
     //    as before: those genuinely begin a new conversation.
-    private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true) {
+    func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true,
+                                   accountSwitch: Bool = false) {
         if let preload = startupHistoryBinding {
             let value = preload.candidate
             let exact = !fork && resume == value.session && lastStartArgs.map {
@@ -7454,6 +7461,12 @@ final class CommandemChat {
             && ChatTranscriptCache.get(resume!) != nil
         let keepAcrossRestart = sameProvider && resuming && !messages.isEmpty && !pickedCached
             && (priorSID == nil || resume == priorSID || resume == "@latest")
+        // Switching Profile (account) keeps the visible rows until the new
+        // account's history is admitted; 2026-11-19 a switch to an account with
+        // no matching history blanked a live chat that looked like data loss.
+        // Never when the owner picked another conversation or forked.
+        let keepAcrossAccountSwitch = accountSwitch && sameProvider && !fork && !messages.isEmpty
+            && !pickedCached && !keepAcrossRestart
         // A restart that CONTINUES the conversation already live in this
         // process (a model/mode/Profile switch, a capacity retry) must never
         // let its replay discard what is on screen: nothing new can be in it
@@ -7469,6 +7482,8 @@ final class CommandemChat {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
             ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count) via=\(lastStartCaller)")
+        } else if keepAcrossAccountSwitch {
+            ChatTrace.note("KEPT-ACROSS-ACCOUNT-SWITCH \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count) via=\(lastStartCaller)")
         } else {
             // Vanish breadcrumb: every path that can blank a visible transcript
             // names itself (2026-07-26 field report: "the chat disappeared for
@@ -7496,7 +7511,7 @@ final class CommandemChat {
         preloadedSID = nil
         discardLateHistoricalReplay = false // fresh restart earns a fresh replay
         sessionEvidenceID = UUID().uuidString
-        if keepAcrossRestart {
+        if keepAcrossRestart || keepAcrossAccountSwitch {
             // Arm the preload with the most truthful id for the INCOMING
             // replay: the explicit resume target, else the prior session id (an
             // "@latest" restart resumes this same session). The bare "@latest"
