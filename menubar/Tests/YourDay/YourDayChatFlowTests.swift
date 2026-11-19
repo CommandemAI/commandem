@@ -77,9 +77,16 @@ final class YourDayChatFlowTests: YourDayTestCase {
         v.check(err.isEmpty, "no error shown", fail: "the chat shows an error: \(err)")
         let mine = texts(chat(st, agent: agent), role: "user").filter { $0.contains(prompt) }
         v.check(mine.count == 1, "your message shown once", fail: "your message appears \(mine.count) times, expected 1")
-        let log = (try? String(contentsOf: app.fakeAgentLog)) ?? ""
-        v.check(log.contains("\"agent\": \"\(agent)\"") && log.contains("\"script\": \"\(script)\""),
-                "fake \(agent) ran script \(script)", fail: "treatment not delivered: fake log shows no \(agent) turn under \(script)")
+        var log = (try? String(contentsOf: app.fakeAgentLog)) ?? ""
+        var proof = log.contains("\"agent\": \"\(agent)\"") && log.contains("\"script\": \"\(script)\"")
+        if agent == "gemini" {
+            // Gemini's confined ACP process cannot write the shared fake log; its chat file is the proof.
+            let chats = app.home.appendingPathComponent(".gemini/tmp/your-day/chats")
+            log = ((try? FileManager.default.contentsOfDirectory(at: chats, includingPropertiesForKeys: nil)) ?? [])
+                .compactMap { try? String(contentsOf: $0) }.joined()
+            proof = log.contains(prompt)
+        }
+        v.check(proof, "fake \(agent) saw the turn", fail: "treatment not delivered: no record that fake \(agent) ran this turn (script \(script))")
         return v
     }
 
