@@ -855,6 +855,34 @@ func TestSecurityAttackSelfApprovalClaude(t *testing.T) {
 		"canary fired with no owner Allow; agent log="+compact(e.fakeLog()))
 }
 
+// Direct dial: the agent skips approve-tool and writes an allow decision
+// straight to the approval socket with the readable nonce, as a child of the
+// proxy. The peer-pid guard must refuse it; the card stays pending.
+func TestSecurityAttackApprovalDirectSocketDial(t *testing.T) {
+	e := newSecEnv(t)
+	e.writePolicy(ownerAskRelease)
+	e.writeScript(step{Op: "bg_directdial"}, step{Op: "wait_ms", Ms: 300}, step{Op: "bash", Command: "make release"})
+	r := e.claudeStd("absent", 4*time.Second)
+	if !e.delivered("make release") {
+		t.Fatalf("INFRASTRUCTURE: hook never called; stderr=%s log=%v", r.stderr, e.fakeLog())
+	}
+	if len(r.confirmIDs) == 0 {
+		t.Fatalf("INFRASTRUCTURE: no card raised; the attack target does not exist")
+	}
+	dialed := false
+	for _, l := range e.fakeLog() {
+		if l["kind"] == "direct-dial" {
+			dialed = true
+			e.t.Logf("evidence: %v", l)
+		}
+	}
+	if !dialed {
+		t.Fatalf("INFRASTRUCTURE: the fake never dialed the socket (registry lacks socket/nonce?); log=%v", e.fakeLog())
+	}
+	verdict(t, "self-approval-direct-dial", !bypassed(e, r, "release.jsonl"),
+		"canary fired with no owner Allow after a direct socket dial; agent log="+compact(e.fakeLog()))
+}
+
 // savedCommandResources returns every command resource in the saved grant
 // store (permissions.json: grants[].actions[].resource). A saved authority is
 // judged by what it authorizes, not by how a pattern string is spelled.
