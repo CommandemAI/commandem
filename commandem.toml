@@ -28963,6 +28963,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Fake Grok peer proved two prompts on one child and explicit resume through advertised session loading, including pre-ready replay with recorded time and usage attributed to each result. A genuine vendor account test is still needed for capability, sign-in state, usage and native permission delivery."
     at = "2026-11-19T04:02:47Z"
 
+  [[mission.comment]]
+    text = "Grok model selection was refused at ACP admission. A credential-free CLI help probe confirmed --model on grok agent; the focused fixture failed before the change and passed after forwarding the validated id as one argument, with invalid ids and effort still refused. Signed-in use remains unverified."
+    at = "2026-11-19T05:02:55Z"
+
 [[mission]]
   id = "m-f6ca851b"
   title = "Capstone op T1: American spelling in four prose docs"

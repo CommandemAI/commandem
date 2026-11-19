@@ -7,7 +7,7 @@ package agents
 // LookupTurnAgent so `chat --agent grok --approve` and `open --agent grok`
 // can reach it. It is deliberately the narrowest reachable surface: default
 // permission mode only, a watching human required for every turn, no fork/
-// model/effort/steering -- grokACPAdmission below refuses everything else
+// effort or active steering -- grokACPAdmission below refuses those options
 // before a process is even spawned. A real native live-permission round trip
 // (allow one tool call, deny another, confirm the filesystem effect both
 // ways against the REAL grok binary with a signed-in account) has NOT been
@@ -20,14 +20,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
+
+var grokModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 func grokACPAdmission(opts ChatOpts) error {
 	info, dirErr := os.Stat(opts.WorkingDir)
@@ -43,8 +46,11 @@ func grokACPAdmission(opts ChatOpts) error {
 	if (opts.Mode != "" && opts.Mode != "default") || opts.Autonomy != AutonomyStandard || opts.AllowElevated || opts.AllowOverride {
 		return fmt.Errorf("Grok Build permission overrides are not qualified")
 	}
-	if opts.Model != "" || opts.Effort != "" {
-		return fmt.Errorf("Grok Build model and effort selection are not qualified")
+	if opts.Effort != "" {
+		return fmt.Errorf("Grok Build effort selection is not qualified")
+	}
+	if opts.Model != "" && !grokModelID.MatchString(opts.Model) {
+		return fmt.Errorf("Grok Build model id has an unsupported shape")
 	}
 	if opts.codexSteers != nil {
 		return fmt.Errorf("Grok Build active steering is not qualified")
@@ -85,7 +91,11 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	if err != nil {
 		return nil, func() {}, err
 	}
-	cmd := exec.CommandContext(ctx, bin, "--sandbox", grokSandboxProfile, "agent", "--no-leader", "stdio")
+	args := []string{"--sandbox", grokSandboxProfile, "agent", "--no-leader"}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	cmd := exec.CommandContext(ctx, bin, append(args, "stdio")...)
 	cmd.Env = env
 	cmd.Dir = opts.WorkingDir
 	worktree.MarkConfined(opts.WorkingDir)
