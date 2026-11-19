@@ -377,3 +377,72 @@ func TestUpdateSkipWriteLeavesFileUntouched(t *testing.T) {
 		t.Fatal("skip-write rewrote the file")
 	}
 }
+
+func TestBeatFromNewPIDReadsRunningAfterRestart(t *testing.T) {
+	s := New("t", "P", t0)
+	_, _ = s.Join(JoinInput{ID: "side", Task: "x", PID: 48198, PIDStarted: "old"}, t0)
+	alive := func(pid int, _ string) bool { return pid == 34223 }
+	if v := Derive(s, t0.Add(time.Minute), Deps{PIDAlive: alive}); v.Members[0].Status != StatusStopped {
+		t.Fatalf("before the beat the old pid is gone: %+v", v.Members[0])
+	}
+	changed, _, err := s.Beat(BeatInput{ID: "side", PID: 34223, PIDStarted: "new"}, t0.Add(time.Minute))
+	if err != nil || !changed {
+		t.Fatalf("beat from the new pid must write: %v %v", changed, err)
+	}
+	m := Derive(s, t0.Add(2*time.Minute), Deps{PIDAlive: alive}).Members[0]
+	if s.Member("side").PID != 34223 || m.Status != StatusRunning || m.Staleness != StalenessFresh {
+		t.Fatalf("want new pid recorded and running: %+v", m)
+	}
+}
+
+func TestSessionLiveInNewProcessReadsRestartedNotStopped(t *testing.T) {
+	s := New("t", "P", t0)
+	_, _ = s.Join(JoinInput{ID: "side", Task: "x", PID: 48198, PIDStarted: "old", SessionID: "sess-1"}, t0)
+	dead := func(int, string) bool { return false }
+	found := func(m Member) (int, bool) { return 34223, m.SessionID == "sess-1" }
+	m := Derive(s, t0.Add(time.Minute), Deps{PIDAlive: dead, SessionAlive: found}).Members[0]
+	if m.Status != StatusRunning || !m.Restarted || m.NewPID != 34223 || !strings.Contains(m.Why, "restarted") {
+		t.Fatalf("want running + restarted: %+v", m)
+	}
+}
+
+func TestPIDGoneAndNothingElseReadsStopped(t *testing.T) {
+	s := New("t", "P", t0)
+	_, _ = s.Join(JoinInput{ID: "side", Task: "x", PID: 48198, PIDStarted: "old", SessionID: "sess-1"}, t0)
+	dead := func(int, string) bool { return false }
+	none := func(Member) (int, bool) { return 0, false }
+	m := Derive(s, t0.Add(time.Minute), Deps{PIDAlive: dead, SessionAlive: none}).Members[0]
+	if m.Status != StatusStopped || m.Restarted || m.Staleness != StalenessDead {
+		t.Fatalf("want stopped: %+v", m)
+	}
+}
+
+func TestSessionIDAdditiveSchemaRoundTrip(t *testing.T) {
+	st := OpenAt(filepath.Join(t.TempDir(), "squadrons"))
+	s := New("Beta", "P", t0)
+	if err := st.Create(s); err != nil {
+		t.Fatal(err)
+	}
+	// Old file without session_id, plus an unknown future field on the member.
+	if err := st.Update(s.ID, func(x *Squadron) error { _, err := x.Join(JoinInput{ID: "a", PID: 5}, t0); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Load(s.ID); got.Member("a").SessionID != "" {
+		t.Fatalf("an old member reads no session: %+v", got.Member("a"))
+	}
+	sid := "sess-9"
+	if err := st.Update(s.ID, func(x *Squadron) error {
+		_, _, err := x.Beat(BeatInput{ID: "a", SessionID: &sid}, t0.Add(time.Minute))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Load(s.ID)
+	if err != nil || got.Member("a").SessionID != sid || got.Member("a").PID != 5 || got.SchemaVersion != CurrentSchemaVersion {
+		t.Fatalf("round trip lost a field: %v %+v", err, got.Member("a"))
+	}
+	b, _ := os.ReadFile(filepath.Join(st.Dir(), s.ID+".json"))
+	if !strings.Contains(string(b), `"session_id": "sess-9"`) {
+		t.Fatalf("session_id not stored under its additive key:\n%s", b)
+	}
+}
