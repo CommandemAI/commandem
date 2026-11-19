@@ -77,9 +77,11 @@ func museAdmissionFor(opts ChatOpts, resume string, displayOnly bool) error {
 	switch opts.Mode {
 	case "", "default", "plan":
 	default:
-		return fmt.Errorf("Meta Muse supports --mode default or plan only; %q is refused rather than mapped to an unverified Muse posture", opts.Mode)
+		if !codexFullAuto(opts) {
+			return fmt.Errorf("Meta Muse supports default or plan only unless watched Full autonomy is selected")
+		}
 	}
-	if opts.Autonomy != AutonomyStandard || opts.AllowElevated || opts.AllowOverride {
+	if (opts.Autonomy != AutonomyStandard && !codexFullAuto(opts)) || opts.AllowElevated || opts.AllowOverride {
 		return fmt.Errorf("Meta Muse permission overrides are not qualified")
 	}
 	if opts.Effort != "" && opts.Effort != "default" {
@@ -92,7 +94,7 @@ func museAdmissionFor(opts ChatOpts, resume string, displayOnly bool) error {
 		return fmt.Errorf("Meta Muse active steering is not qualified")
 	}
 	if museMode(opts) == "default" && (!opts.InteractiveApproval || !displayOnly && opts.approvalDecisions == nil) {
-		return fmt.Errorf("Meta Muse default mode requires a watching approval client; use --approve or --mode plan")
+		return fmt.Errorf("Meta Muse requires a watching approval client; use --approve or --mode plan")
 	}
 	return nil
 }
@@ -863,12 +865,31 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if len(verdict.actions) > 0 && sharedDenied(opts.WorkingDir, verdict.actions) {
 			return refuse("an explicit project/global policy rule", "deny")
 		}
-		grantMatch, grantErr := sharedGrantsAllow(opts.Project, opts.approvalConversation, verdict.actions)
+		if codexFullAuto(opts) {
+			eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
+			_, card.Floor = sharedUnliftedFloorMatch(eff, verdict.tool, verdict.preview)
+			card.PolicyAskNote, card.PolicyAsk = policyAskMatch(eff, verdict.tool, verdict.preview)
+			guarded := opts
+			guarded.Autonomy = AutonomyGuarded
+			if a.Subject.Kind == "shell" && !card.Floor && !card.PolicyAsk && eff.ReadError() == nil &&
+				museChoiceFor(a.Choices, true) != "" && codexGuardedAllows(guarded, verdict.tool, verdict.preview, verdict.actions, false) {
+				if err := decide(a, true); err != nil {
+					return err
+				}
+				recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+				return nil
+			}
+		}
+		var grantMatch sharedGrantMatch
+		var grantErr error
+		if !card.Floor && !card.PolicyAsk {
+			grantMatch, grantErr = sharedGrantsAllow(opts.Project, opts.approvalConversation, verdict.actions)
+		}
 		if grantErr != nil {
 			recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 			return fmt.Errorf("shared permissions: %w", grantErr)
 		}
-		if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, verdict.actions)) {
+		if !card.Floor && !card.PolicyAsk && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, verdict.actions))) {
 			if err := decide(a, true); err != nil {
 				return err
 			}
@@ -886,7 +907,9 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
 		}
 		card.ConfirmID = approvalID
-		card.Pattern = suggestAllowPattern(card.Tool, verdict.preview)
+		if !card.Floor {
+			card.Pattern = suggestAllowPattern(card.Tool, verdict.preview)
+		}
 		p := &musePending{approval: a, actions: verdict.actions, card: card, expires: time.Now().Add(approvalTimeout), evidence: evidence}
 		pending = append(pending, p)
 		known[a.ApprovalID] = p
@@ -938,6 +961,8 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Meta Muse offered no supported allow-once option; request denied."})
 					case d.Scope == "":
 						approved = true
+					case p.card.Floor:
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This command requires a one-time approval."})
 					case len(p.actions) == 0:
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This Meta Muse request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
 					case grantsRestricted(p.actions) && d.Scope != "session":
