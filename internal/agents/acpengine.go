@@ -904,18 +904,22 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true, FailureKind: classifyToolFailure("Permission denied by project policy", nil)})
 				continue
 			}
-			fullCustom := strings.HasPrefix(cfg.provider, "acp:") && codexFullAuto(opts)
+			custom := strings.HasPrefix(cfg.provider, "acp:")
+			watchedFull := (custom || cfg.provider == "grok") && codexFullAuto(opts)
 			unliftedFloor := false
-			guarded := opts
-			if fullCustom {
+			if watchedFull {
 				effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 				_, unliftedFloor = sharedUnliftedFloorMatch(effective, card.Tool, call.Title)
-				// A generic ACP peer does not inherit Codex's native Full
-				// escalation policy. Only classified local actions auto-allow.
+				// Watched peers never inherit Codex's native Full escalation.
+				// Grok auto-allows only recognized local shell commands.
+				guarded := opts
 				guarded.Autonomy = AutonomyGuarded
 				ordinary := !unliftedFloor && effective.ReadError() == nil &&
-					(codexGuardedAllows(guarded, card.Tool, call.Title, actions, false) ||
-						card.Tool == "Bash" && len(actions) > 0 && ordinaryFullCommandAllowed(effective, call.Title))
+					((custom || call.Kind == "execute") && codexGuardedAllows(guarded, card.Tool, call.Title, actions, false) ||
+						custom && card.Tool == "Bash" && len(actions) > 0 && ordinaryFullCommandAllowed(effective, call.Title))
+				if cfg.provider == "grok" {
+					card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
+				}
 				// WebFetch is a named policy action. The Deny path above
 				// already handles it, and an explicit Ask still gets a card.
 				fetchAllowed := false
@@ -933,15 +937,15 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			}
 			var grantMatch sharedGrantMatch
 			var grantErr error
-			if !unliftedFloor {
+			if !unliftedFloor && !card.PolicyAsk {
 				grantMatch, grantErr = sharedGrantsAllow(opts.Project, opts.approvalConversation, actions)
 			}
 			if grantErr != nil {
 				recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if !unliftedFloor && (grantMatch.allowed || (grantMatch.inactiveReason == "" &&
-				(legacySharedCommandAllowed(opts.WorkingDir, actions) || !fullCustom && codexGuardedAllows(opts, card.Tool, call.Title, actions, false)))) {
+			if !unliftedFloor && !card.PolicyAsk && (grantMatch.allowed || (grantMatch.inactiveReason == "" &&
+				(legacySharedCommandAllowed(opts.WorkingDir, actions) || !watchedFull && codexGuardedAllows(opts, card.Tool, call.Title, actions, false)))) {
 				optionID := acpOption(permission, "allow_once", "allow_always")
 				if optionID == "" {
 					return sid, fmt.Errorf("%s offered no supported allow option", cfg.display)

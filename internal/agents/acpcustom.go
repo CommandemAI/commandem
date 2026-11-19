@@ -114,6 +114,10 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 	}
 }
 
+func customACPApprovalEnabled(opts ChatOpts) bool {
+	return opts.Mode != "plan" && sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)
+}
+
 // runCustomACPTurn is the generic engine binding for a declared custom ACP
 // CLI. plan mode is refused rather than silently running live: Commandem
 // cannot verify an arbitrary CLI's own read-only semantics the way it
@@ -126,6 +130,7 @@ func runCustomACPTurn(ctx context.Context, profile acpagent.Profile, opts ChatOp
 	if opts.Mode == "plan" {
 		return "", fmt.Errorf("acp:%s: plan mode is not supported for a custom ACP agent (Commandem cannot verify an arbitrary CLI's own read-only mode); omit --mode plan, or declare the CLI's own read-only flag directly in its acp_agents.toml args", profile.Name)
 	}
+	opts.InteractiveApproval = customACPApprovalEnabled(opts) && opts.approvalDecisions != nil
 	return runACPApprovalTurn(ctx, customACPConfig(profile), opts, resume, prompt, emit)
 }
 

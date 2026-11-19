@@ -107,7 +107,7 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
-	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_WEB_TOKEN", "synthetic-server-token")
 	exe, err := os.Executable()
@@ -808,5 +808,48 @@ func TestMuseEOFAfterCancelIsReportedAsCancelled(t *testing.T) {
 	live <- io.EOF
 	if err := museEOFError(context.Background(), live); errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "disconnected") {
 		t.Fatalf("an EOF with a live context is a disconnect, got %v", err)
+	}
+}
+
+func TestMuseFullWatchedPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		choice string
+		cards  int
+		floor  bool
+	}{
+		{"ordinary", "allow-once", 0, false},
+		{"deny", "deny-once", 0, false},
+		{"ask", "deny-once", 1, false},
+		{"floor", "deny-once", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runMuseFixture(t, museRunSpec{scenario: "full-" + tc.name, opts: func(o *ChatOpts) {
+				o.Mode, o.Autonomy = "bypassPermissions", AutonomyFull
+				if tc.name == "deny" || tc.name == "ask" {
+					manifest := "[policy]\n" + tc.name + " = [\"git status\"]\n"
+					if err := os.WriteFile(filepath.Join(o.WorkingDir, "commandem.toml"), []byte(manifest), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}})
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			if modes := r.find("prompt-consumed"); len(modes) != 1 || modes[0]["mode"] != "promptUnmatched" {
+				t.Fatalf("Full must keep the watched provider posture: %v", modes)
+			}
+			if choices := r.find("decided"); len(choices) != 1 || choices[0]["choice"] != tc.choice {
+				t.Fatalf("peer decisions = %v, want %s", choices, tc.choice)
+			}
+			if cards := r.count("confirm"); cards != tc.cards {
+				t.Fatalf("cards = %d, want %d", cards, tc.cards)
+			}
+			for _, ev := range r.events {
+				if ev.Event == "confirm" && ev.Floor != tc.floor {
+					t.Fatalf("floor = %v, want %v", ev.Floor, tc.floor)
+				}
+			}
+		})
 	}
 }
