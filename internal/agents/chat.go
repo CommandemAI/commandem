@@ -1611,7 +1611,7 @@ func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (po
 // workbench worktree of that project (`commandem workbench new` registers
 // each as its own project with its OWN working_dir, but a session recorded
 // against the base project while viewing a merged/cross-workbench history
-// should still resolve as owned, not foreign -- the Kinemeter-incident
+// should still resolve as owned, not foreign -- the cross-project resume
 // guard's edge case). workingDir itself may already BE a workbench dir
 // (the `--workbench` flag routes opts.WorkingDir there before Chat ever
 // sees it); `git worktree list` still reports every worktree of that repo
@@ -1632,7 +1632,7 @@ func resumeCandidateDirs(workingDir string) []string {
 	return dirs
 }
 
-// verifyResumeOwnership is the Kinemeter-incident guard (2026-10-13): claude's
+// verifyResumeOwnership is the cross-project resume guard (2026-10-13): claude's
 // own --resume looks a session id up GLOBALLY across every project's
 // transcripts, not scoped to the cwd it is launched in, so an unverified
 // explicit pick can silently load a FOREIGN project's conversation instead
@@ -1958,7 +1958,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				}
 			}
 		}
-		// OWNERSHIP GUARD (2026-10-13 Kinemeter incident): verify the resolved
+		// OWNERSHIP GUARD (2026-10-13 cross-project resume incident): verify the resolved
 		// pick actually belongs to this project before it ever reaches
 		// chatArgs' --resume.
 		if note, clearedID := verifyResumeOwnership(&opts); note != "" {
@@ -2578,7 +2578,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// capacity is a subset of transient here; the two classifiers stay
 		// independent on purpose so neither has to special-case the other.
 		capacity := IsCapacityError(classifiedTail)
-		// OWNERSHIP SAFETY (the Kinemeter-incident guard, verifyResumeOwnership
+		// OWNERSHIP SAFETY (the cross-project resume guard, verifyResumeOwnership
 		// above): resumeTarget never needs its own ownership check. The common
 		// case, liveSessionID, is claude's OWN system/init report from THIS
 		// Chat() call's own run in opts.WorkingDir -- not an externally-
