@@ -1,7 +1,7 @@
 target: claude
-=== file: .claude/agents/blank.md (hash a231450cfe47) ===
+=== file: .claude/agents/blank.md (hash 38c1ccb97b30) ===
 ---
-# commandem:agent blank rev a231450cfe47 (generated; edit .commandem/agents/blank.toml)
+# commandem:agent blank rev 38c1ccb97b30 (generated; edit .commandem/agents/blank.toml)
 name: blank
 description: Core toolset under the fleet policy.
 tools:
@@ -12,12 +12,16 @@ tools:
   - Write
   - Bash
 disallowedTools:
+  - Bash(agy:*)
+  - Bash(aider:*)
   - Bash(aws:*)
   - Bash(az:*)
   - Bash(cargo publish:*)
   - Bash(claude:*)
   - Bash(codex:*)
+  - Bash(copilot:*)
   - Bash(curl:*)
+  - Bash(cursor-agent:*)
   - Bash(gcloud:*)
   - Bash(gem push:*)
   - Bash(gemini:*)
@@ -29,9 +33,12 @@ disallowedTools:
   - Bash(git remote:*)
   - Bash(git reset:*)
   - Bash(git tag:*)
+  - Bash(goose:*)
+  - Bash(grok:*)
   - Bash(nc:*)
   - Bash(ncat:*)
   - Bash(npm publish:*)
+  - Bash(opencode:*)
   - Bash(pnpm publish:*)
   - Bash(rsync:*)
   - Bash(scp:*)
