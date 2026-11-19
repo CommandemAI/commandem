@@ -1033,6 +1033,7 @@ struct CommandemApp: App {
                     // otherwise reports only AppKit frames, naming no pane and
                     // no mode (the 2026-08-21 04:04 report).
                     RenderWatch.installExceptionLogger()
+                    InputDiagnostics.shared.install()
                     RenderWatch.startDefaultsTrace()
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
@@ -1265,6 +1266,13 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://diagnostics/input-state -- appends one input-state record
+        // plus a window capture; works with no menus (Mission 1150).
+        if WindowDiagnosticRoute.isInputState(url) {
+            InputDiagnostics.shared.record(reason: "manual", capture: true)
+            model.flash("Input state recorded: diagnostics/input-state.log")
+            return
+        }
         // commandem://install?kind=...&slug=... -- opens Discover's review pane.
         // Never installs; the owner's click on the pane does.
         if InstallLinkRouter.isInstallURL(url) {
@@ -1342,6 +1350,11 @@ struct CommandemApp: App {
 }
 
 enum WindowDiagnosticRoute {
+    static func isInputState(_ url: URL) -> Bool {
+        url.scheme == "commandem"
+            && url.host == "diagnostics"
+            && url.pathComponents.dropFirst().first == "input-state"
+    }
     static func isCapture(_ url: URL) -> Bool {
         url.scheme == "commandem"
             && url.host == "diagnostics"
