@@ -1,0 +1,8 @@
+name = "commandem-ai-links"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [
+  { pattern = "commandem.ai/discord*", zone_name = "commandem.ai" },
+  { pattern = "www.commandem.ai/discord", zone_name = "commandem.ai" },
+]
