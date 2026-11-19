@@ -118,6 +118,28 @@ enum StuckTurnLocator {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// Gemini keeps `<home>/.gemini/tmp/<project>/chats/session-<time>-<first 8 of id>.jsonl`; its first line
+    /// carries the full `sessionId`, which must match exactly (the 8-character filename suffix can collide).
+    /// Read-only; nil unless the id is a plain identifier and exactly one file claims it.
+    static func geminiSession(sessionID: String, home: URL) -> URL? {
+        guard sessionID.range(of: #"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$"#, options: .regularExpression) != nil else { return nil }
+        let suffix = "-" + String(sessionID.prefix(8)) + ".jsonl"
+        let tmp = home.appendingPathComponent(".gemini/tmp", isDirectory: true)
+        let fm = FileManager.default
+        for project in (try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? [] {
+            let chats = project.appendingPathComponent("chats", isDirectory: true)
+            for file in (try? fm.contentsOfDirectory(at: chats, includingPropertiesForKeys: nil)) ?? []
+            where file.lastPathComponent.hasPrefix("session-") && file.lastPathComponent.hasSuffix(suffix) {
+                guard let handle = try? FileHandle(forReadingFrom: file) else { continue }
+                let head = (try? handle.read(upToCount: 4096)) ?? Data()
+                try? handle.close()
+                let first = String(decoding: head, as: UTF8.self).split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+                if first.contains("\"sessionId\":\"\(sessionID)\"") { return file }
+            }
+        }
+        return nil
+    }
+
     /// Codex keeps `<home>/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<session>.jsonl`.
     static func codexRollout(sessionID: String, home: URL) -> URL? {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { return nil }

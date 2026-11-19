@@ -188,7 +188,7 @@ enum AgentAccountProfiles {
             ["account", "--agent", provider, "remove", name])
         guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
         await refresh(provider, commandemPath: commandemPath)
-        if provider == "antigravity" { AntigravityCatalogState.shared.forget(account: name) }
+        ChatProviderModels.discoveredCatalog(for: provider)?.forget(account: name)
         AgentAccountPrefs.removeReferences(to: name, agent: provider)
         WorkModeStore.replaceAccountReferences(provider: provider, account: name)
         return nil

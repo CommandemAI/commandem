@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Fake `gemini` (-o stream-json ... [--resume ID] -p PROMPT). One process per
-turn. No session transcript is written yet (F5 lane)."""
+turn. Writes Gemini's saved session (~/.gemini/tmp/<project>/chats/
+session-<time>-<id8>.jsonl: a header, then one record per message) with the
+user record at turn start and the model record only when the turn finishes, so
+a process killed mid-turn leaves the cut-off tail the app's restart probe reads."""
+import glob
+import json
 import os
 import sys
 import time
@@ -9,6 +14,25 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from fakeagent_common import *  # noqa: E402,F401,F403
 
 AGENT = "gemini"
+
+
+def session_file(sid):
+    chats = os.path.join(os.path.expanduser("~"), ".gemini", "tmp", "fakeproj", "chats")
+    os.makedirs(chats, exist_ok=True)
+    found = glob.glob(os.path.join(chats, "session-*-%s.jsonl" % sid[:8]))
+    if found:
+        return found[0]
+    path = os.path.join(chats, "session-%s-%s.jsonl" % (time.strftime("%Y-%m-%dT%H-%M", time.gmtime()), sid[:8]))
+    with open(path, "w") as f:
+        f.write(json.dumps({"sessionId": sid, "projectHash": "fake", "startTime": now_iso(),
+                            "lastUpdated": now_iso(), "kind": "main"}) + "\n")
+    return path
+
+
+def append_record(path, rec):
+    with open(path, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+        f.write(json.dumps({"$set": {"lastUpdated": now_iso()}}) + "\n")
 
 
 def main():
@@ -22,6 +46,8 @@ def main():
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
     emit({"type": "init", "session_id": sid})
+    path = session_file(sid)
+    append_record(path, {"id": new_id(), "timestamp": now_iso(), "type": "user", "content": [{"text": prompt}]})
     if script == "slow-reply":
         emit({"type": "message", "role": "assistant", "content": "working on it...", "delta": True})
         time.sleep(slow_seconds())
@@ -30,8 +56,11 @@ def main():
             emit({"type": "tool_use", "tool_name": "run_shell_command", "tool_id": "t%d" % n,
                   "parameters": {"command": c}})
             emit({"type": "tool_result", "tool_id": "t%d" % n, "output": "fake ok", "status": "success"})
-    emit({"type": "message", "role": "assistant", "content": reply_text(AGENT, prompt)})
+    answer = reply_text(AGENT, prompt)
+    emit({"type": "message", "role": "assistant", "content": answer})
     if script != "never-result":
+        append_record(path, {"id": new_id(), "timestamp": now_iso(), "type": "gemini", "content": answer,
+                             "thoughts": [], "model": "fake-gemini"})
         emit({"type": "result", "status": "success", "stats": {"input_tokens": 10, "output_tokens": 5}})
     return 0
 

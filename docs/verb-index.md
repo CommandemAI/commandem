@@ -85,6 +85,7 @@ commandem audit <pat> --judges claude,local --execute
                               #   automatically when a free judge is seated.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
+commandem model --agent gemini --json # the models the Gemini CLI itself reports for the account (read-only ACP session/new, no prompt); catalog_status unavailable says why, never an invented list; pass an id to chat --agent gemini --model
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
 commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
                               #   no isolated profile unless an account/GROK_HOME is selected
