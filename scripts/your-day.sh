@@ -65,7 +65,7 @@ env_overrides=""
 if [ -n "${control}" ]; then
   conf="${here}/your-day-controls/${control}.conf"
   [ -f "${conf}" ] || { echo "your-day: no control named ${control} (${conf})" >&2; exit 2; }
-  FLOW_FILTER=""; REVERT_COMMIT=""; REVERT_PATHS=""; ENV_OVERRIDES=""; DESCRIPTION=""
+  FLOW_FILTER=""; REVERT_COMMIT=""; REVERT_PATHS=""; ENV_OVERRIDES=""; DESCRIPTION=""; SED_FILE=""; SED_EXPR=""
   # shellcheck disable=SC1090
   source "${conf}"
   [ -n "${FLOW_FILTER}" ] && filter="${FLOW_FILTER}"
@@ -79,6 +79,17 @@ if [ -n "${control}" ]; then
     git diff --quiet -- ${REVERT_PATHS} || { echo "your-day: ${REVERT_PATHS} has uncommitted edits; commit first so the control can restore them" >&2; exit 2; }
     git diff "${REVERT_COMMIT}^" "${REVERT_COMMIT}" -- ${REVERT_PATHS} | git apply -R
     restore_paths="${REVERT_PATHS}"
+    build=1
+  fi
+  if [ -n "${SED_FILE}" ]; then
+    # A one-line sabotage of the build (restored by the trap), same guards as a revert.
+    case "$(cd "${repo}" && pwd -P)" in
+      /Users/*/Code/Commandem) echo "your-day: refusing an in-place --control patch in the primary checkout" >&2; exit 2 ;;
+    esac
+    git diff --quiet && git diff --cached --quiet || { echo "your-day: refusing an in-place --control patch with a dirty tree" >&2; exit 2; }
+    restore_paths="${restore_paths} ${SED_FILE}"
+    sed -i.ydbak -E "${SED_EXPR}" "${SED_FILE}"; rm -f "${SED_FILE}.ydbak"
+    git diff --quiet -- "${SED_FILE}" && { echo "your-day: control patch changed nothing in ${SED_FILE}" >&2; exit 2; }
     build=1
   fi
   echo "your-day: CONTROL ${control}: ${DESCRIPTION}"
