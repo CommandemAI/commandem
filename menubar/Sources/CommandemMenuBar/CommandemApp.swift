@@ -2431,6 +2431,8 @@ struct CommandemCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts…") { run("shortcuts") }
             Button("Commandem Help…") { run("help") }
+            Divider()
+            CLIInstallMenuItems()
         }
     }
 
