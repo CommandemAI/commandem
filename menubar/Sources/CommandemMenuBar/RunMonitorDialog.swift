@@ -255,6 +255,8 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     var node: String? = nil
     /// Id of the signal this run was staged to fix (`origin_signal`), when Go linked one.
     var origin_signal: String? = nil
+    /// Worktree branch of an isolated run (`worktree_branch`); a squadron member is matched by it.
+    var worktree_branch: String? = nil
 
     var id: String { run_id }
     var quotaResetLabel: String {

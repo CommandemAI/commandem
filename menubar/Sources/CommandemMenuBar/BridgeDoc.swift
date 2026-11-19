@@ -59,6 +59,21 @@ enum BridgeDoc {
         return (verb, id)
     }
 
+    /// Expand or collapse one squadron: `commandem-bridge://squadron/<id>`.
+    static func squadronURL(_ id: String) -> URL? {
+        var c = URLComponents()
+        c.scheme = scheme
+        c.host = "squadron"
+        c.path = "/" + id
+        return c.url
+    }
+
+    static func squadronToggle(from url: URL) -> String? {
+        guard url.scheme == scheme, url.host?.lowercased() == "squadron" else { return nil }
+        let id = String(url.path.dropFirst())
+        return id.isEmpty ? nil : id
+    }
+
     static func moreURL(_ id: BridgeSectionID) -> URL? { URL(string: "\(scheme)://more/\(id.rawValue)") }
 
     static func moreSection(from url: URL) -> BridgeSectionID? {
@@ -105,6 +120,7 @@ enum BridgeDoc {
         if row.kind != .squadron { facts.append(ageText(row, now: now)) }
         if let node = row.node, !node.isEmpty { facts.append("on \(clip(node, 40))") }
         if let note = fixNote(row.fixState) { facts.append(note) }
+        if let title = row.squadronTitle, !title.isEmpty { facts.append("Squadron: " + clip(title, 60)) }
         if let id = row.forSignal, !id.isEmpty {
             facts.append("for: " + clip(row.forSummary ?? "signal \(id)", 80))
         }
@@ -136,7 +152,7 @@ enum BridgeDoc {
     }
 
     static func build(plan: BridgePlan, now: Date, width: CGFloat = 640,
-                      expanded: Set<BridgeSectionID> = []) -> Document {
+                      expanded: Set<BridgeSectionID> = [], expandedSquadrons: Set<String> = []) -> Document {
         let columns = max(30, Int(width / 7))
         var doc = Document()
 
@@ -160,7 +176,26 @@ enum BridgeDoc {
             _ = append(p)
         }
         for section in plan.sections {
-            if section.section.isList {
+            if section.section == .squadrons, !section.squadrons.isEmpty {
+                var head = AttributedString("Squadrons under way (\(section.total))\n")
+                head.font = Font.subheadline.weight(.semibold)
+                head.foregroundColor = tone(section.section)
+                guard append(head) else { break }
+                let cap = expanded.contains(.squadrons) ? expandedRowCap : BridgePlan.rowCap
+                for sq in section.squadrons.prefix(cap) {
+                    guard append(squadronText(sq, now: now, columns: columns, expanded: expandedSquadrons.contains(sq.id))) else { break }
+                    doc.rowsShown += 1
+                }
+                let hidden = section.total - min(cap, section.squadrons.count)
+                if hidden > 0, !doc.truncated {
+                    var more = AttributedString("\(hidden) more\n\n")
+                    more.font = .caption
+                    more.link = moreURL(.squadrons)
+                    more.foregroundColor = .accentColor
+                    _ = append(more)
+                }
+                if doc.truncated { break }
+            } else if section.section.isList {
                 var head = AttributedString("\(section.section.title) (\(section.total))\n")
                 head.font = Font.subheadline.weight(.semibold)
                 head.foregroundColor = tone(section.section)
@@ -189,6 +224,12 @@ enum BridgeDoc {
                         more.foregroundColor = .secondary
                     }
                     _ = append(more)
+                }
+                if let line = section.line {
+                    var p = AttributedString("  " + line + "\n\n")
+                    p.font = .caption
+                    p.foregroundColor = .secondary
+                    _ = append(p)
                 }
                 if doc.truncated { break }
             } else if let line = section.line {
