@@ -4,40 +4,22 @@
   "purpose": "Capture-time provenance for every published gallery/shots/*.png, gated by scripts/test_site_screenshots.py's ScreenshotAppearanceTests. Exists because the two fields it checks -- stream connection state and forced appearance -- are not otherwise recoverable from the PNG bytes themselves, and this repo has no committed OCR/Vision capture-observer (docs/website-media-status.md records that the one used for the 2026-10-19 regression was an ad hoc, never-committed Swift harness). Real pixel darkness is checked separately and directly (scripts/png_luminance.py), not from this file.",
   "assets": {
     "01-command-center-current.png": {
-      "source_case": "overview-main-demo.png",
-      "source_file": "Owner-supplied installed-app window capture: overview-main-demo.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_case": "clickwindow-overview",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
       "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
+      "captured": "2026-11-19",
       "appearance": "dark",
-      "appearance_forced": null,
+      "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "c6b75b34d20bfaad17af28f7becd043a2e2be35c6fbf6dd41035e0cae35f64b1",
-      "pixels": [
-        1707,
-        794
-      ],
-      "note": "Owner-approved real capture. November 6 publish correction: natural bottom crop; transparent rounded corners flattened to window background without padding. Plan trims three pixels from the outer rim; Usage tightly retains the complete chart panel. Cost estimates remain hidden. Unchanged edge check passes; browser acceptance recorded in publish evidence."
-    },
-    "23-plan-current.png": {
-      "source_case": "plan-kanban-demo.png",
-      "source_file": "Owner-supplied installed-app window capture: plan-kanban-demo.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
-      "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
-      "appearance": "dark",
-      "appearance_forced": null,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "b8c54a37d5590c63a9a964317ad228d7f91070435992f2fb911e2e06817674c8",
+      "png_sha256": "a98c81d6f653cb0f1974710736d4c9c002daf4c6a4a89cb437137e3520620cb1",
       "pixels": [
         1701,
         836
       ],
-      "note": "Owner-approved real capture. November 6 publish correction: natural bottom crop; transparent rounded corners flattened to window background without padding. Plan trims three pixels from the outer rim; Usage tightly retains the complete chart panel. Cost estimates remain hidden. Unchanged edge check passes; browser acceptance recorded in publish evidence."
+      "note": "Fictional Harbor example data, Midnight theme, cost figures absent. Replaces the earlier real-data capture."
     },
     "01-overview.png": {
       "source_case": "01-overview",
@@ -58,6 +40,42 @@
       "contains_reconnecting": false,
       "contains_loading": false,
       "note": "Orphaned legacy 2x asset (not linked from any gallery/*.html page). Visually inspected 2026-10-21: clean."
+    },
+    "20261105-seven-button-bar.png": {
+      "source_case": "59e4-bar7-overview",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "279520235532a2cb253b503b2168b55728292e9340b5e846d234e6ee7ea29541",
+      "pixels": [
+        900,
+        40
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "23-plan-current.png": {
+      "source_case": "clickwindow-plan",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "0dc3e3e559ae594acc7da66506a2138ac48422516af00d198e3fad8c98239e99",
+      "pixels": [
+        1701,
+        836
+      ],
+      "note": "Fictional Harbor example data, Midnight theme, cost figures absent. Replaces the earlier real-data capture."
     },
     "23-roadmap-board.png": {
       "source_case": "23-roadmap-board",
@@ -132,23 +150,95 @@
       ],
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
-    "20261105-seven-button-bar.png": {
-      "source_case": "59e4-bar7-overview",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+    "cw-bridge.png": {
+      "source_case": "clickwindow-bridge",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "279520235532a2cb253b503b2168b55728292e9340b5e846d234e6ee7ea29541",
+      "png_sha256": "10696dfd4a6d7c6fdd99a2dfce7f5bbe43a965b1a607d5df4101c42589185300",
       "pixels": [
-        900,
-        40
+        1701,
+        836
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+    },
+    "cw-chat.png": {
+      "source_case": "clickwindow-chat",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "deaf9bc0a726d4b00c9b17ae5ebfadd42d634bd156f546ee82245be03b361238",
+      "pixels": [
+        1701,
+        836
+      ],
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+    },
+    "cw-overview.png": {
+      "source_case": "clickwindow-overview",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "a98c81d6f653cb0f1974710736d4c9c002daf4c6a4a89cb437137e3520620cb1",
+      "pixels": [
+        1701,
+        836
+      ],
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+    },
+    "cw-plan.png": {
+      "source_case": "clickwindow-plan",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "0dc3e3e559ae594acc7da66506a2138ac48422516af00d198e3fad8c98239e99",
+      "pixels": [
+        1701,
+        836
+      ],
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
+    },
+    "cw-review.png": {
+      "source_case": "clickwindow-review",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow make live-snapshots-style run, composited at 100% opacity",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "f51d7f3380d5fad4ead2742afc81c86e62cfb85d1b4532164981ec50a93b1118",
+      "pixels": [
+        1701,
+        836
+      ],
+      "note": "Fictional Harbor example data, Midnight theme, no cost figures. Click-window screen."
     }
   }
 }

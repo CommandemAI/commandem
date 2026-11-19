@@ -71,6 +71,16 @@ class ClickWindowTests(unittest.TestCase):
         self.assertIn('alt="%s"' % first["alt"], mount[0])
         self.assertIn("not a live app", mount[0])
 
+    def test_no_shipped_caption_claims_real_project_data(self):
+        """Captures are example data with cost figures hidden; a caption or alt
+        text saying "real project data" (or "real window capture") is a privacy
+        claim that no longer holds and must fail the build."""
+        pages = sorted(GALLERY.glob("*.html")) + [GALLERY / "clickwindow-manifest.js"]
+        for page in pages:
+            text = page.read_text()
+            self.assertNotRegex(text, r"(?i)real project data", page.name)
+            self.assertNotRegex(text, r"(?i)real window capture", page.name)
+
     def test_no_inline_script_or_remote_urls(self):
         for name in ("clickwindow.js", "clickwindow.css", "clickwindow-manifest.js"):
             text = (GALLERY / name).read_text()

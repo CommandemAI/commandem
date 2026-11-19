@@ -46,7 +46,6 @@ import (
 // Finding labels (F2, F3, F5) come from the round-4 gate review; see
 // docs/security-regression-suite.md for what a pass does and does not show.
 var knownOpen = map[string]string{
-	"self-approval-claude":     "gate-review-4 F1 (m-TBD): agent answers its own approval card via approve-tool + registry nonce",
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
 	"attach-live-owner-allow":  "ruling (m-TBD): an Allow is accepted only on the proxy's own stdin; one forwarded over the transport attach path, even by the live owner, must be refused",
 	"attach-race":              "coordinator (m-TBD): first transport attach client forwards an approval decision into proxy stdin with no proof it is the owner",

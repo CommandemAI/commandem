@@ -160,7 +160,7 @@ def mean_luminance(path):
     return total / count
 
 
-def edge_clip_fraction(path, rows=1, threshold=18):
+def edge_clip_fraction(path, rows=1, threshold=18, background_row=1):
     """Fraction (0..1) of pixels in the bottom `rows` scanline(s) that differ
     from the capture's own background color by more than `threshold` (summed
     absolute per-channel difference).
@@ -177,6 +177,12 @@ def edge_clip_fraction(path, rows=1, threshold=18):
     ScreenshotAppearanceTests pins the gap). The reference background color
     is sampled from (1, 1) rather than the (0, 0) corner, matching the same
     corner-anti-aliasing avoidance used to derive that measurement.
+
+    `background_row` picks the sampled row. A full-window capture ends on the
+    window's own bottom edge and its last scanline spans the sidebar and the
+    body, so no single background pixel describes it, and it carries the
+    window's own 1px edge line. Pass -2 there: the scanline above the edge line
+    is measured, each pixel against the pixel above it.
     """
     width, height, color_type, channels, palette, raw, row_bytes, stride = _decode(path)
     if height < 2 or width < 2:
@@ -184,21 +190,27 @@ def edge_clip_fraction(path, rows=1, threshold=18):
     if rows < 1 or rows > height:
         raise ValueError("rows must be between 1 and the image height")
     bg = None
+    above = None
     tail = []
     for index, row in enumerate(_unfilter_rows(raw, height, row_bytes, stride, channels)):
         pixels = _row_rgb(row, width, color_type, channels, palette)
-        if index == 1:
+        if background_row < 0 and index == height - 3:
+            above = pixels
+        if background_row >= 0 and index == background_row:
             bg = pixels[1]
         tail.append(pixels)
         if len(tail) > rows:
             tail.pop(0)
-    if bg is None:
+        if background_row < 0 and index == height - 2:
+            break
+    if background_row >= 0 and bg is None:
         raise ValueError("image too small to sample a background corner")
     total = 0
     off_background = 0
     for pixels in tail:
-        for r, g, b in pixels:
+        for i, (r, g, b) in enumerate(pixels):
+            ref = bg if background_row >= 0 else above[i]
             total += 1
-            if abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) > threshold:
+            if abs(r - ref[0]) + abs(g - ref[1]) + abs(b - ref[2]) > threshold:
                 off_background += 1
     return off_background / total if total else 0.0
