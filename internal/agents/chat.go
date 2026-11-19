@@ -458,6 +458,7 @@ type ChatOpts struct {
 	// noninteractive semantics. Off -> exact prior
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
+	acpPeerOwner        *acpPeerOwner
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
 	approvalSession     func() string
