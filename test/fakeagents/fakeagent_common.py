@@ -34,9 +34,19 @@ def log(agent, event, **fields):
         pass
 
 
+try:  # a killed app closes our pipes; keep running (an orphan) instead of dying
+    import signal
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+except (ImportError, ValueError):
+    pass
+
+
 def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+    try:
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError):
+        log("fake", "stdout-closed")
 
 
 def pick_script(text):

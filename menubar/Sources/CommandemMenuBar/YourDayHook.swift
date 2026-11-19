@@ -61,12 +61,16 @@ enum YourDayHook {
             try? fm.createDirectory(at: root.appendingPathComponent(sub), withIntermediateDirectories: true)
         }
         registerBuiltins()
+        registerLanes()
         // Owner decision 2026-11-17: Midnight for every demo and capture.
         if let midnight = ThemeCatalog.all.first(where: { $0.id == "midnight" }) { ThemePrefs.apply(midnight) }
         write(["pid": ProcessInfo.processInfo.processIdentifier, "ts": isoNow()], to: root.appendingPathComponent("ready.json"))
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        // .common mode: the poll must keep running while a menu is tracking
+        // (event-tracking mode), or chooseMenuItem could never be processed.
+        let timer = Timer(timeInterval: 0.2, repeats: true) { _ in
             MainActor.assumeIsolated { poll(model: model) }
         }
+        RunLoop.main.add(timer, forMode: .common)
         FileHandle.standardError.write(Data("commandem-your-day: hook ready (\(root.path))\n".utf8))
     }
 
@@ -134,6 +138,11 @@ enum YourDayHook {
             let deadline = Date().addingTimeInterval(30)
             while !chat.isRunning, Date() < deadline { try? await Task.sleep(nanoseconds: 100_000_000) }
             guard chat.isRunning else { return .fail("chat did not start: \(chat.lastError ?? "no error")") }
+            // A lane is live once the provider session is known; say so in the
+            // app's own log so a suite can wait on it (and kill the app after).
+            let live = Date().addingTimeInterval(20)
+            while chat.sessionID == nil, Date() < live { try? await Task.sleep(nanoseconds: 100_000_000) }
+            ChatTrace.note("YOUR-DAY lane-live project=\(p) agent=\(agent) tab=\(tab) session=\(chat.sessionID ?? "none")")
             chat.send(text)
             return Outcome(ok: true, detail: "sent")
         }
@@ -146,6 +155,14 @@ enum YourDayHook {
             guard let name = params["name"] as? String, !name.contains("/") else { return .fail("name required") }
             LiveSnapshot.capture(name)
             return Outcome(ok: true, detail: name)
+        }
+        // The planned relaunch: the real "Relaunch to update" admission and chat
+        // pause (AppUpdateWatch.relaunchForUpdate, the same path Sparkle uses);
+        // only the final launch step is the harness's, which exits so
+        // YourDayApp can start the next process.
+        register("relaunchPlanned") { _, _ in
+            AppUpdateWatch.relaunchForUpdate { NSApp.terminate(nil) }
+            return Outcome(ok: true, detail: "relaunch requested")
         }
         register("quit") { _, _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
