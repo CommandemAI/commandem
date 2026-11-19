@@ -3123,7 +3123,7 @@ enum LiveSnapshot {
             if let main = mainWindow() {
                 let anchor = NSPoint(x: main.frame.minX + 140, y: main.frame.maxY - 160)
                 ChatTabHoverCardController.shared.show(
-                    ChatTabHoverSnapshot(project: "Fixture", agentLabel: "Claude", modelLabel: "Fixture model",
+                    ChatTabHoverSnapshot(project: "Fixture", agentLabel: ChatAgentPrefs.label("claude"), modelLabel: "Fixture model",
                                          effortLabel: "medium", stateLabel: "idle"),
                     owner: UUID(), near: anchor)
                 await settle(0.5)

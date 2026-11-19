@@ -28,5 +28,19 @@ rm -rf "${tmp}/.gemini"
 gem="$(find "${tmp}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
 test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
+"${here}/grok" models | grep -q 'Available models' || fail "grok models"
+grokhome="${tmp}/grokhome"; mkdir -p "${grokhome}"
+rpc='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/tmp"}}'
+sid="$(printf '%s\n' "${rpc}" | GROK_HOME="${grokhome}" "${here}/grok" --sandbox workspace agent --no-leader stdio | sed -n 's/.*"sessionId": "\([^"]*\)".*/\1/p' | head -1)"
+test -n "${sid}" || fail "grok session/new gave no session id"
+two="{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/load\",\"params\":{\"sessionId\":\"${sid}\"}}
+{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"${sid}\",\"prompt\":[{\"type\":\"text\",\"text\":\"first\"}]}}
+{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"${sid}\",\"prompt\":[{\"type\":\"text\",\"text\":\"second\"}]}}"
+gout="$(printf '%s\n' "${two}" | GROK_HOME="${grokhome}" "${here}/grok" agent --no-leader stdio)"
+case "${gout}" in *'I remember: first'*) ;; *) fail "grok second turn did not remember the first" ;; esac
+case "${gout}" in *'"inputTokens": 22'*) ;; *) fail "grok did not report per-result usage" ;; esac
+relaunch="$(printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"session/load\",\"params\":{\"sessionId\":\"${sid}\"}}" | GROK_HOME="${grokhome}" "${here}/grok" agent --no-leader stdio)"
+case "${relaunch}" in *'"timestamp"'*'first'*) ;; *) fail "grok session/load did not replay timestamped history" ;; esac
 grep -q '"event": "turn"' "${FAKE_AGENT_LOG}" || fail "no turn recorded in the fake log"
 echo "fakeagents selftest: PASS"

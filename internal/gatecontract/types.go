@@ -271,6 +271,9 @@ type ExecutionEvidence struct {
 	OutputSHA256  string `json:"output_sha256,omitempty"`
 	OutputExcerpt string `json:"output_excerpt,omitempty"`
 	MissingInput  bool   `json:"missing_input,omitempty"`
+	// Skipped says why the check was not run: it never runs without a
+	// fixture, so a real-checkout run would only measure an empty path.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 type ControlEvidence struct {

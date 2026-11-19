@@ -124,7 +124,7 @@ struct ComposerProviderPill: View {
                      density: ControlDensityPrefs.current,
                      contextItems: contextItems,
                      onOpen: { Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath) } },
-                     contentRevision: agent == "claude" ? claudeCatalog.revision : (agent == "codex" ? codexCatalogRevision.value : 0)) {
+                     contentRevision: agent == "claude" ? claudeCatalog.revision : ((agent == "codex" || agent == "grok") ? codexCatalogRevision.value : 0)) {
             menuItems()
         }
         .fixedSize()

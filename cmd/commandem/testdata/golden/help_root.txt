@@ -193,7 +193,7 @@ Channels & servers:
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
-  account                Manage native login and account profiles; Grok supports state-profile metadata only.
+  account                Manage native login and account profiles; Grok supports list, add, remove, status and login.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   clis                   Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.

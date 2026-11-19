@@ -213,13 +213,17 @@ func resolveSkillSource(src string) (dir, name string, cleanup func(), err error
 	// Registry fallback: a bare name that isn't a builtin may be a PUBLISHED
 	// skill. Fetch it from the env-configured marketplace and materialize the
 	// package to a temp dir. (A <project>:<name> carries a ':' and skips this.)
-	if base := strings.TrimRight(os.Getenv("COMMANDEM_RECIPE_REGISTRY"), "/"); base != "" && !strings.ContainsAny(src, ":/") {
+	if base := skillRegistryBase(); base != "" && !strings.ContainsAny(src, ":/") {
 		var res struct {
 			Slug    string `json:"slug"`
 			SkillMD string `json:"skill_md"`
 			Eval    string `json:"eval"`
 		}
-		if e := registryRequest("GET", base+"/v1/skills/"+src+"/install", "", nil, &res); e == nil && res.SkillMD != "" {
+		e := registryRequest("GET", base+"/v1/skills/"+src+"/install", "", nil, &res)
+		if isRegistryUnreachable(e) {
+			return "", "", noop, e
+		}
+		if e == nil && res.SkillMD != "" {
 			if res.Slug != src || !safeSkillInstallName(res.Slug) || recipehub.SanitizeSlug(res.Slug) != res.Slug {
 				return "", "", noop, fmt.Errorf("registry returned invalid or mismatched skill slug %q for %q", res.Slug, src)
 			}
@@ -331,4 +335,14 @@ func copySkillDir(src, dest string) error {
 // A skill name is one path component, never a path relative to the install root.
 func safeSkillInstallName(name string) bool {
 	return strings.TrimSpace(name) != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00") && filepath.Base(name) == name
+}
+
+// skillRegistryBase is the marketplace the published-skill fallback reads:
+// the env/--registry value when set, else the official default registry, so
+// the skills path and the plugins path agree on one default.
+func skillRegistryBase() string {
+	if env := strings.TrimRight(strings.TrimSpace(os.Getenv("COMMANDEM_RECIPE_REGISTRY")), "/"); env != "" {
+		return env
+	}
+	return defaultRegistryURL
 }
