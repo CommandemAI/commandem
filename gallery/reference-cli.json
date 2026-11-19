@@ -556,7 +556,7 @@
     },
     {
       "name": "mcp",
-      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm \u003cproject\u003e`), search the official MCP registry (`mcp search \u003cquery\u003e`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm \u003cproject\u003e`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search \u003cquery\u003e`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
       "group": "channels",
       "group_title": "Channels \u0026 servers",
       "takes_project": false
