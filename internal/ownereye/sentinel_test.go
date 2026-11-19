@@ -15,7 +15,7 @@ func TestScanSentinels_ZeroTime(t *testing.T) {
 	// RED: the real shape seen in /tmp/status.json's sources.polaris[].claude.
 	red := ScanSentinels([]SurfaceJSON{{
 		Surface: "status",
-		JSON: []byte(`{"sources":{"polaris":[{"name":"a tester-3D-Portfolio",
+		JSON: []byte(`{"sources":{"polaris":[{"name":"example-portfolio",
 			"claude":{"waiting_since":"0001-01-01T00:00:00Z","last_turn_at":"0001-01-01T00:00:00Z"}}]}}`),
 	}})
 	if len(red) != 1 || red[0].Status != StatusFail {
@@ -35,7 +35,7 @@ func TestScanSentinels_ZeroTime(t *testing.T) {
 	// Go zero value).
 	green := ScanSentinels([]SurfaceJSON{{
 		Surface: "status",
-		JSON:    []byte(`{"sources":{"polaris":[{"name":"a tester-3D-Portfolio","claude":{}}]}}`),
+		JSON:    []byte(`{"sources":{"polaris":[{"name":"example-portfolio","claude":{}}]}}`),
 	}})
 	if len(green) != 1 || green[0].Status != StatusPass {
 		t.Fatalf("omitted zero-time fields should pass: %+v", green)
