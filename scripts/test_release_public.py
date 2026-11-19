@@ -274,6 +274,24 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
         self.assertEqual(code, 1)
 
+    def test_entry_doc_citing_unshipped_doc_is_red_until_reworded(self):
+        # CLAUDE.md is an entry doc: a pointer at a doc the allow-list denies
+        # (here src/ is shipped but docs/architecture/ is not) must fail.
+        (self.repo / "CLAUDE.md").write_text("Decisions: `docs/architecture/DECISIONS.md`\n")
+        (self.repo / "NOTES.md").write_text("see STALE.md\n")
+        self.commit()
+        allow = self.base / "entry.allow"
+        allow.write_text(ALLOW + "allow CLAUDE.md\nallow NOTES.md\n")
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual((code, report["reason"]), (1, "export_findings"))
+        self.assertEqual(report["finding_counts"], {"unshipped_doc_ref": 1 + 1})
+        (self.repo / "CLAUDE.md").write_text("Decisions are kept privately.\n")
+        (self.repo / "NOTES.md").write_text("no pointers\n")
+        self.commit()
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["unshipped_doc_refs_total"], 0)
+
     def test_identity_match_is_red_unless_exact_path_is_listed(self):
         # The owner authorized a named byline on specific published files
         # (2026-11-18). Only an exact-path `identity-ok` line exempts a file;

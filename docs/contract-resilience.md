@@ -1,6 +1,6 @@
 # Contract resilience (cross-boundary + cross-version)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 2667,2723). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 2667,2723). Unedited.
 
 ## Contract resilience (cross-boundary + cross-version)
 

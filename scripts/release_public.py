@@ -184,10 +184,37 @@ def outside_allow(tracked, rules):
     return [n for n in tracked if not allowed(n, rules)]
 
 
+UNSHIPPED_DOC_REF = re.compile(
+    rb"(?<![\w./-])(docs/[\w./-]*[\w-]\.(?:md|toml|json|csv|jsonl)|STALE\.md|ROADMAP\.md|RENAME\.md)")
+ENTRY_DOCS = {"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
+
+
+def unshipped_doc_refs(entries):
+    """Doc paths cited in exported markdown that the export does not ship.
+    Returns (hard, total): hard counts the entry docs (a reader's first stop)
+    plus any STALE.md mention anywhere; total counts every dangling citation."""
+    present = {name for name, _, _ in entries}
+    hard = total = 0
+    for name, body, _ in entries:
+        if not name.endswith(".md") or not (name.count("/") == 0 or name.startswith("docs/")):
+            continue
+        for m in UNSHIPPED_DOC_REF.finditer(body):
+            path = m.group(1).decode("utf-8", errors="replace")
+            if path in present:
+                continue
+            total += 1
+            if name in ENTRY_DOCS or path == "STALE.md":
+                hard += 1
+    return hard, total
+
+
 def tree_findings(entries, placeholders):
     """Checks that only make sense on a curated tree: personal paths, dead links."""
     findings = Counter()
     present = {name for name, _, _ in entries}
+    hard, _ = unshipped_doc_refs(entries)
+    if hard:
+        findings["unshipped_doc_ref"] += hard
     for name, body, _ in entries:
         if any(m.group(1) not in placeholders for m in ABS_PATH.finditer(body)):
             findings["absolute_path"] += 1
@@ -427,6 +454,7 @@ def main():
         findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else None)
         if allow_rules is not None:
             findings.update(tree_findings(entries, placeholders))
+            report["unshipped_doc_refs_total"] = unshipped_doc_refs(entries)[1]
         if args.verify and (args.stage is None or allow_rules is None):
             raise Refusal("verify_needs_stage_and_allow")
         report.update({"source": source, "archive_sha256": hashlib.sha256(data).hexdigest(),
