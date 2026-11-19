@@ -9214,6 +9214,22 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        // 80-84: the Squadrons section of the Bridge (design-squadron-view 3.1 to 3.3,
+        // unit 3). Each case must read differently from the others; BridgeSquadronDocTests
+        // asserts that on the document text before these render.
+        func squadronShot(_ name: String, _ input: BridgeInput, scope: BridgeScope = .all, open: Set<String> = [], height: CGFloat = 640) {
+            trace(name)
+            let doc = BridgeDoc.build(plan: BridgePlan.plan(input: input, scope: scope), now: bridgeNow, width: 700, expandedSquadrons: open)
+            shot(name, into: dir, size: CGSize(width: 720, height: height)) { BridgeDocPreview(text: doc.text) }
+        }
+        squadronShot("80-bridge-squadrons-collapsed", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite]), height: 700)
+        squadronShot("81-bridge-squadrons-expanded", BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]),
+                     open: [BridgeFixtures.squadronBeta.id], height: 900)
+        squadronShot("82-bridge-squadrons-empty", BridgeFixtures.squadronsEmpty, scope: .project("Commandem"), height: 260)
+        squadronShot("83-bridge-squadrons-stale", BridgeFixtures.withSquadrons([BridgeFixtures.squadronStale]),
+                     open: [BridgeFixtures.squadronStale.id], height: 760)
+        squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
+                     open: [BridgeFixtures.squadronConflict.id], height: 760)
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {
