@@ -1,6 +1,6 @@
 # Layout, status/open/ack/stream mechanics, recall scope
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 802,822 2087,2345 2748,2761). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 802,822 2087,2345 2748,2761). Unedited.
 
 ## Project layout (current)
 

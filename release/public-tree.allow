@@ -69,6 +69,12 @@ deny docs/design-review/**           # OWNER DECIDES: private screen design revi
 deny docs/experiments/**             # OWNER DECIDES: experiment write-ups (preregistrations, results)
 deny docs/architecture/**            # OWNER DECIDES: stage specs and red-team notes (DECISIONS.md re-allowed below)
 deny gallery/research*               # OWNER DECIDES: research pages carry the owner's full-name byline
+deny gallery/shots/20261105-usage.*          # retired capture: real token totals; local archive only
+deny gallery/shots/20261105-launch-card.*    # retired capture: real Mission text; local archive only
+deny gallery/shots/20261105-debrief.*        # retired capture: real project name and Mission text; local archive only
+deny gallery/shots/32-feed.*                 # retired capture: real repo names; local archive only
+deny gallery/shots/44-experiments-current.*  # retired capture: real study ids and spend; recapture with fixtures at the release candidate
+deny gallery/shots/20261105-project-overview.*  # retired capture: real project names and token totals; local archive only
 deny deploy/**                       # OWNER DECIDES: registry deployment config, hosting account notes
 deny functions/**                    # OWNER DECIDES: hosted registry function tied to the deployment
 

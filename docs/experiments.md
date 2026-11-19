@@ -216,7 +216,7 @@ they do not disappear from the evidence.
 
 ## Moved from CLAUDE.md (2026-11-12)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 2724,2747). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 2724,2747). Unedited.
 
 ## Experiment lifecycle and operation intents
 

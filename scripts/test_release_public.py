@@ -274,6 +274,24 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(report["finding_counts"], {"dead_local_link": 1})
         self.assertEqual(code, 1)
 
+    def test_entry_doc_citing_unshipped_doc_is_red_until_reworded(self):
+        # CLAUDE.md is an entry doc: a pointer at a doc the allow-list denies
+        # (here src/ is shipped but docs/architecture/ is not) must fail.
+        (self.repo / "CLAUDE.md").write_text("Decisions: `docs/architecture/DECISIONS.md`\n")
+        (self.repo / "NOTES.md").write_text("see STALE.md\n")
+        self.commit()
+        allow = self.base / "entry.allow"
+        allow.write_text(ALLOW + "allow CLAUDE.md\nallow NOTES.md\n")
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual((code, report["reason"]), (1, "export_findings"))
+        self.assertEqual(report["finding_counts"], {"unshipped_doc_ref": 1 + 1})
+        (self.repo / "CLAUDE.md").write_text("Decisions are kept privately.\n")
+        (self.repo / "NOTES.md").write_text("no pointers\n")
+        self.commit()
+        code, report = self.run_gate("--allow", allow)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["unshipped_doc_refs_total"], 0)
+
     def test_identity_match_is_red_unless_exact_path_is_listed(self):
         # The owner authorized a named byline on specific published files
         # (2026-11-18). Only an exact-path `identity-ok` line exempts a file;
@@ -325,6 +343,22 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(self.run_gate("--allow", bad)[1]["reason"], "allow_list_malformed")
         self.assertEqual(self.run_gate("--allow", self.allow, "--verify")[1]["reason"],
                          "verify_needs_stage_and_allow")
+
+
+class RetiredRealDataShotsTests(unittest.TestCase):
+    """The real allow file must withhold every retired real-data capture."""
+
+    def test_retired_captures_are_not_exported(self):
+        import sys
+        sys.path.append(str(ROOT / "scripts"))
+        import release_public
+        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
+        for stem in ("20261105-usage", "20261105-launch-card", "20261105-debrief",
+                     "20261105-project-overview", "32-feed", "44-experiments-current"):
+            for suffix in (".png", ".webp"):
+                name = "gallery/shots/" + stem + suffix
+                self.assertFalse(release_public.allowed(name, rules), name + " must not be exported")
+        self.assertTrue(release_public.allowed("gallery/shots/44-replay-current.png", rules))
 
 
 if __name__ == "__main__":

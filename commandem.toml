@@ -29046,6 +29046,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Shipped on branch agent/claude-9-marketplace (not landed): one default registry (Go, skills path, app, contract/vocab.json), additive featured list in the registry index plus a builtin list, official watermark-remover (upstream v0.7.0 commit 321d93d, archive sha256 feb26ddd...) installed and bound in Check mode in one command or one app click, readable unreachable-registry error with builtin fallback, working gallery install lines. Open: binding the hook for Codex, Gemini and Antigravity needs edits in reserved internal/agents/* (spec in the lane report); release build of the app is blocked on main by CommandemWindow.swift referencing the DEBUG-only YourDayHook; live registry publish and featured.json on the server need owner approval."
     at = "2026-11-19T05:56:40Z"
 
+  [[mission.comment]]
+    text = "claude-3: CLI skills install parity done on agent/claude-3-skills-parity: preview, confirm/--yes, sha verify when registry supplies one, backup on overwrite. Registry publishes no skill sha today (server spec pending)."
+    at = "2026-11-19T16:11:34Z"
+
 [[mission]]
   id = "m-fb120658"
   title = "Credential routing hardening: per-agent grants, Touch ID per read, single-process injection, expiring grants, audit view"
@@ -29057,12 +29061,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed on agent/claude-9-credentials (not main): steps 1, 4, 5 complete; step 2 Go side and app toggle complete but the helper cannot store a presence item: SecItemAdd returns missing_entitlement (data protection Keychain needs a keychain-access-groups entitlement, which needs a provisioning profile; seen with ad-hoc and with the local persistent identity). Step 3: ResolveForChild built; launch wiring is a spec for the reserved files (agentq.go/runner.go/autopilot.go/orchestrate.go/internal/agents). Open: provisioned signing for the helper; wire ResolveForChild."
     at = "2026-11-19T08:24:16Z"
 
+  [[mission.comment]]
+    text = "Bound project credential declarations to the CLI chat, runner, autopilot and orchestrate launch contexts. Provider children resolve with the actual engine and run ID immediately before spawn; refusals start without the configured variables and report the routing reason. Focused fake-provider and credential-router controls passed. Live Keychain and Touch ID remain outside this validation."
+    at = "2026-11-19T16:15:29Z"
+
 [[mission]]
   id = "m-13237b21"
   title = "Squadrons: record, verbs and derivation (build units 1 and 2)"
   status = "now"
   note = "Trigger: 2026-11-18 a coordinator ran 8 to 10 Claude subagent lanes plus one Codex lane; the owner could see none of the Claude lanes, a stuck lane looked like one waiting on the build lock, and lanes collided (two did the same signing work, a broad pkill killed another lane). Owner: make Squadrons part of the beta. Evidence: docs/design-squadron-view.md (sections 0 and 7, owner decisions). Mechanism: Commandem had no record of a lane it did not launch, build-lock waits had no ticket, nothing compared what lanes touched. Change (units 1 and 2 of the build plan): internal/squadron (one file per squadron, additive schema 1, quarantine, newer-schema refusal), verb `commandem squadron new|join|beat|leave|ls|show|stop|close`, vocab squadron_member_statuses/staleness/events with Go and Swift tests, prefs squadron_stale_minutes plus two remembered answers, claim overlap warns and proceeds, stop by recorded pid (start time checked) or stop note, stop --all with one rememberable confirmation, launch from a Mission fills planned tasks from its open tasks; derivation (git state, overlap incl. reserved files, build-slot wait position from heavy.sh ticket files, receipts, claimed-vs-seen fail-first), workbench take auto-join under COMMANDEM_SQUADRON, heavy.sh ticket and beat (edited in the support dir; untracked). Confidence: proven by unit tests and e2e on the real binary (each seen red against a mutated build). Not done: receipt squadron_ref (internal/agents reserved, diff proposed), Bridge/Plan/Review/Log/Inbox surfaces (units 3 to 7)."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
+    at = "2026-11-19T16:15:42Z"
 
 [[mission]]
   id = "m-4637214e"

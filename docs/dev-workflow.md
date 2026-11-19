@@ -117,7 +117,7 @@ slow builds and the app".
 
 ## Moved from CLAUDE.md (2026-11-12)
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited; see STALE.md.
+> Moved verbatim from the root CLAUDE.md (original line ranges: 1,54 2762,3070). Unedited.
 
 # Commandem
 
