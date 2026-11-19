@@ -107,7 +107,7 @@ own stated intent, not a subjective guess.
   window of your real history (deterministic + hermetic by requirement).
   The RELEVANT/NOISE labels encode the documented policy intent; a real
   history study (which items you actually acted on) is the stronger
-  successor and would replace these labels with observed behaviour.
+  successor and would replace these labels with observed behavior.
 - **Single winning reason.** A project can satisfy several predicates at
   once; the benchmark attributes the highest-priority one (what the
   attention view actually headlines), matching `Suggest`.
