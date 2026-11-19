@@ -168,7 +168,35 @@ enum YourDayHook {
         // only the final launch step is the harness's, which exits so
         // YourDayApp can start the next process.
         register("relaunchPlanned") { _, _ in
-            AppUpdateWatch.relaunchForUpdate { NSApp.terminate(nil) }
+            AppUpdateWatch.relaunchForUpdate {
+                ChatTrace.note("RELAUNCH-STEP terminate-called")
+                NSApp.terminate(nil)
+                // Measured 2026-11-19 (RELAUNCH-STEP log): after should-terminate-entered the harness instance stays
+                // alive for minutes under COMMANDEM_LIVE_SNAPSHOT. The real relaunch hands over to a helper that ends
+                // the process, not NSApp.terminate; the stop sequence (chats stopped and journaled) has finished by
+                // here, so ending the process stands in for the helper.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    ChatTrace.note("RELAUNCH-STEP terminate-stalled-exiting")
+                    exit(0)
+                }
+            }
+            // With a turn running the app asks the owner to confirm the stop; the harness answers as the owner
+            // would (the second button, "Relaunch"), through the alert's own button.
+            @MainActor func accept(_ tries: Int) {
+                #if DEBUG
+                if let alert = AppUpdateWatch.activeRelaunchConfirmationForTesting, alert.buttons.count > 1 {
+                    ChatTrace.note("RELAUNCH-STEP confirmation-accepted")
+                    alert.buttons[1].performClick(nil)
+                    // The admission can ask again when the chat state changed while the owner decided, so keep
+                    // answering for a while instead of stopping at the first alert.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { accept(min(tries, 80) - 1) } }
+                    return
+                }
+                #endif
+                guard tries > 0 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { MainActor.assumeIsolated { accept(tries - 1) } }
+            }
+            await MainActor.run { accept(120) }
             return Outcome(ok: true, detail: "relaunch requested")
         }
         register("quit") { _, _ in

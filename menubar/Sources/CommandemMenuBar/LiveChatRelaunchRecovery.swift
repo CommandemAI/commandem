@@ -155,9 +155,26 @@ final class LiveChatRelaunchRecovery {
                     journal.discard(project: tab.project, namespace: tab.namespace); continue
                 }
                 if chat.isRunning {
+                    // Instrument (your-day F3, planned relaunch): this branch drops the journaled tab, including its
+                    // mid-turn mark, without ever reaching the resume policy. Say what was dropped.
+                    note("RELAUNCH-RESTORE step=running-chat-found project=\(tab.project.debugDescription) agent=\(tab.agent) midTurn=\(tab.midTurn) awaitingDecision=\(String(describing: tab.awaitingDecision)) session=\(chat.sessionID ?? "none") busy=\(chat.busy) -> journal discarded, no resume decision")
                     journal.discard(project: tab.project, namespace: tab.namespace)
                     publish()
                     note("CHAT-RELAUNCH project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=existing_process_preserved")
+                    // Convicted (your-day F3, RELAUNCH-RESTORE log 2026-11-19): the pane had already restarted this
+                    // lane, so a journaled mid-turn tab was dropped here with no resume decision and the cut-off
+                    // turn was never continued. The provider transcript, not the journal, then decides, through the
+                    // same checked path an unplanned restart uses (turn state, approval and Stop marks, policy,
+                    // 10-second Undo).
+                    if tab.midTurn, tab.awaitingDecision != true {
+                        Task { @MainActor [weak chat] in
+                            for _ in 0..<150 {
+                                guard let chat else { return }
+                                if chat.canAcceptNamedAnnounce, !chat.busy { chat.beginUnplannedResume(); return }
+                                try? await Task.sleep(for: .milliseconds(200))
+                            }
+                        }
+                    }
                     continue
                 }
                 configurations[tab.identity] = (chat, config)
@@ -333,6 +350,7 @@ final class LiveChatRelaunchRecovery {
                     chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.")
                     return
                 }
+                note("RELAUNCH-RESTORE step=policy project=\(config.project.debugDescription) agent=\(config.agent) interrupted=\(interrupted) enabled=\(enabled) decision=\(decision)")
                 let claimed = decision == .none(.notInterrupted) ? false
                     : (decision == .autoSend || decision == .offerContinue
                         ? await journal.claimContinuation(target.resume.observation) : false)
@@ -341,6 +359,7 @@ final class LiveChatRelaunchRecovery {
                     showReattachFailure(chat: chat, config: config, reason: "started_state_changed"); return
                 }
                 var continued = false
+                note("RELAUNCH-RESTORE step=claim project=\(config.project.debugDescription) claimed=\(claimed)")
                 if claimed, decision == .autoSend {
                     continued = chat.scheduleRelaunchContinuation(
                         session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
