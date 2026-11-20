@@ -99,7 +99,8 @@ repos:
         name: roadmap guard (commandem.toml parses, no dangling milestones, never shrinks silently)
         entry: scripts/git-hooks/roadmap-guard.sh
         language: script
-        files: ^commandem\.toml$
+        files: ^(commandem\.toml|\.commandem/roadmap/)
+        always_run: true
         pass_filenames: true
       - id: workbench-gate
         name: workbench gate (no stray source files in the primary checkout)

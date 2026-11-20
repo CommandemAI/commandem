@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // git runs a git command in dir and returns trimmed stdout. Errors carry
@@ -127,12 +128,26 @@ func Land(s State, primary string, act LandAction) (landed int, mergeOutput stri
 	if act.NoOp {
 		return 0, "", nil
 	}
+	if s.Ahead > 0 {
+		trunkMarker, err := gitRO(s.Dir, "ls-tree", s.Trunk, "--", registry.SplitRoadmapMarker)
+		if err != nil {
+			return 0, "", err
+		}
+		if trunkMarker != "" {
+			branchMarker, err := gitRO(s.Dir, "ls-tree", s.Branch, "--", registry.SplitRoadmapMarker)
+			if err != nil {
+				return 0, "", err
+			}
+			if branchMarker == "" {
+				return 0, "", fmt.Errorf("workbench has the inline roadmap; run commandem roadmap port %s --onto %s before landing", s.Project, s.Trunk)
+			}
+		}
+	}
 	if act.Rebase {
-		if _, err := git(s.Dir, "rebase", s.Trunk); err != nil {
+		if err := rebaseWithSplitRoadmap(s); err != nil {
 			// Leave no half-finished rebase behind for the next caller.
 			_, _ = git(s.Dir, "rebase", "--abort")
-			return 0, "", fmt.Errorf("rebase onto %s conflicted, aborted and left %s untouched: %w",
-				s.Trunk, s.Branch, err)
+			return 0, "", fmt.Errorf("rebase onto %s conflicted, aborted and left %s untouched: %w", s.Trunk, s.Branch, err)
 		}
 	}
 	if !act.FF {
@@ -145,6 +160,31 @@ func Land(s State, primary string, act LandAction) (landed int, mergeOutput stri
 			s.Trunk, primary, err)
 	}
 	return s.Ahead, out, nil
+}
+
+func rebaseWithSplitRoadmap(s State) error {
+	_, err := git(s.Dir, "rebase", s.Trunk)
+	for err != nil {
+		count, resolveErr := registry.ResolveSplitRoadmapConflicts(s.Dir)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		if count == 0 {
+			return err
+		}
+		unmerged, readErr := gitRO(s.Dir, "diff", "--name-only", "--diff-filter=U")
+		if readErr != nil || unmerged != "" {
+			return err
+		}
+		cmd := safegit.Command(nil, s.Dir, "rebase", "--continue")
+		cmd.Env = append(cmd.Environ(), "GIT_EDITOR=true")
+		var output []byte
+		output, err = cmd.CombinedOutput()
+		if err != nil {
+			err = fmt.Errorf("git rebase --continue: %w: %s", err, strings.TrimSpace(string(output)))
+		}
+	}
+	return nil
 }
 
 // mergeFF runs the ff-only merge with stdout AND stderr merged, unlike the

@@ -5675,10 +5675,8 @@ struct RoadmapNextActionRow: View, Equatable {
 /// symptom is the exact one: a mission flips to done in the file and stays in
 /// the open list on screen.
 ///
-/// A single stat() per tick is what the render doctrine explicitly tolerates,
-/// and this one runs OFF the render path in a .task that dies with the view.
-/// Only an mtime CHANGE costs anything, and then only the same reload the
-/// Reload button runs.
+/// This poll runs in a view task. Inline layouts watch the manifest; split
+/// layouts also watch the directories changed by atomic record replacement.
 @MainActor
 enum RoadmapManifestWatch {
     static let interval: UInt64 = 2_000_000_000
@@ -5697,8 +5695,16 @@ enum RoadmapManifestWatch {
     }
 
     static func modified(project: String, model: CommandemModel) -> Date? {
-        guard let u = url(project: project, model: model) else { return nil }
-        return (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date
+        guard let manifest = url(project: project, model: model) else { return nil }
+        let files = FileManager.default
+        func stamp(_ url: URL) -> Date? {
+            (try? files.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        let inline = stamp(manifest)
+        let root = manifest.deletingLastPathComponent().appendingPathComponent(".commandem/roadmap")
+        guard let marker = stamp(root.appendingPathComponent("roadmap.toml")) else { return inline }
+        return [inline, marker, stamp(root), stamp(root.appendingPathComponent("missions")),
+                stamp(root.appendingPathComponent("campaigns"))].compactMap { $0 }.max()
     }
 }
 

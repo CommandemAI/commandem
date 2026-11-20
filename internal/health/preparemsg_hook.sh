@@ -49,6 +49,22 @@ for m in commandem.toml polaris.toml; do
     break
 done
 
+if [ -f .commandem/roadmap/roadmap.toml ]; then
+    issue="$(awk '
+        function emit() {
+            if (st == "now" && iss > 0 && ord != "" && (best == "" || ord + 0 < best + 0)) {
+                best = ord; selected = iss
+            }
+        }
+        FNR == 1 { emit(); st = ""; iss = 0; ord = ""; inrow = 1 }
+        /^[[:space:]]*\[/ { inrow = 0 }
+        inrow && /^order[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); ord = $0 }
+        inrow && /^status[[:space:]]*=/ && /"now"/ { st = "now" }
+        inrow && /^issue[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); iss = $0 + 0 }
+        END { emit(); if (selected > 0) print selected }
+    ' .commandem/roadmap/missions/*.toml 2>/dev/null || true)"
+fi
+
 ticket=""
 if [ -n "$issue" ]; then
     origin="$(git config --get remote.origin.url 2>/dev/null || true)"
