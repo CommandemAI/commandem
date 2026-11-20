@@ -2571,6 +2571,11 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-message-info" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderMessageInfoSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-squadrons" {
             // shot() reads the same variable as a name prefix; clear it so every squadron case renders.
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")

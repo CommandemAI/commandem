@@ -421,10 +421,11 @@ class TranscriptTextView: NSTextView {
         return true
     }
 
-    func showMessageInfo(_ id: UUID, characterIndex: Int? = nil) {
-        guard window != nil else { return }
+    @discardableResult
+    func showMessageInfo(_ id: UUID, characterIndex: Int? = nil) -> Bool {
+        guard window != nil else { return false }
         let rows = messageInfoRows(id)
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty else { return false }
         var position = visibleRect
         if let index = characterIndex, let length = textStorage?.length, index >= 0, index < length,
            let layout = layoutManager as? BubbleLayoutManager, let container = textContainer,
@@ -448,6 +449,7 @@ class TranscriptTextView: NSTextView {
         popover.contentViewController = NSHostingController(rootView: MessageInfoPopover(rows: rows))
         messageInfoPopover = popover
         popover.show(relativeTo: position, of: self, preferredEdge: .maxY)
+        return popover.isShown
     }
 
     private func messageInfoTarget(at point: NSPoint) -> UUID? {
@@ -465,8 +467,9 @@ class TranscriptTextView: NSTextView {
         if let id = (represented as? UUID) ?? latestMessageInfoID { showMessageInfo(id) }
     }
 
-    static func showMessageInfoInKeyWindow() {
-        guard let window = NSApp.keyWindow, let content = window.contentView else { return }
+    @discardableResult
+    static func showMessageInfoInKeyWindow(_ targetWindow: NSWindow? = nil) -> Bool {
+        guard let window = targetWindow ?? NSApp.keyWindow, let content = window.contentView else { return false }
         let pointer = window.mouseLocationOutsideOfEventStream
         func candidates(_ view: NSView) -> [TranscriptTextView] {
             guard !view.isHidden, !view.visibleRect.isEmpty else { return [] }
@@ -475,9 +478,8 @@ class TranscriptTextView: NSTextView {
         }
         let texts = candidates(content)
         for text in texts {
-            if let id = text.messageInfoTarget(at: text.convert(pointer, from: nil)) {
-                text.showMessageInfo(id)
-                return
+            if let id = text.messageInfoTarget(at: text.convert(pointer, from: nil)), text.showMessageInfo(id) {
+                return true
             }
         }
         let focus = (window.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).midX }
@@ -489,7 +491,8 @@ class TranscriptTextView: NSTextView {
             }
             return lhs.height > rhs.height
         }
-        if let target, let id = target.latestMessageInfoID { target.showMessageInfo(id) }
+        guard let target, let id = target.latestMessageInfoID else { return false }
+        return target.showMessageInfo(id)
     }
     /// Brackets keyboard paging as USER input for the transcript's pinned-to-
     /// latest intent (set by AppKitTranscriptView; nil elsewhere).
