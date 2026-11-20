@@ -3354,35 +3354,18 @@ struct CommandemWindowView: View {
     // Order: split, image, then the sidebar toggle LAST (right at the sidebar's
     // right edge, where the group is aligned).
     @ViewBuilder private var titlebarLeadingButtons: some View {
-        HStack(spacing: 14) {
-            // The 58pt compact rail has room for one title-bar control. Pane
-            // actions remain available through Cmd-\\ and the palette; showing
-            // all four here would push them under the traffic lights.
-            if !sidebarCollapsed {
-                Button { toggleSecondPane() } label: {
-                    Image(systemName: secondPaneShowing
-                          ? "rectangle"
-                          : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
-                }
-                .help(secondPaneShowing
-                      ? "Close the second pane"
-                      : "Split: open the current project with its own toolbar")
-                .disabled(selection == nil && !secondPaneShowing)
-                Button { openImageInPane() } label: { Image(systemName: "photo") }
-                    .help("Open an image in the second pane (preview / analyze)")
-            }
-            Button {
+        TitlebarLeadingCluster(
+            sidebarCollapsed: sidebarCollapsed,
+            secondPaneShowing: secondPaneShowing,
+            paneSplitVertical: paneSplitVertical,
+            splitDisabled: selection == nil && !secondPaneShowing,
+            toggleSecondPane: { toggleSecondPane() },
+            openImage: { openImageInPane() },
+            toggleSidebar: {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     sidebarCollapsed.toggle()
                 }
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .help(sidebarCollapsed
-                  ? "Show current sidebar (names and status)"
-                  : "Use condensed sidebar (icons only)")
-        }
-        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
+            })
     }
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
@@ -3519,7 +3502,7 @@ struct CommandemWindowView: View {
     // overflow menu's matching items already use, so there is no new
     // dispatch path to drift from the existing one.
     @ViewBuilder private var titlebarCenterGroup: some View {
-        HStack(spacing: 10) {
+        TitlebarDensityStack(kind: .center) {
             // Home: toggle the command-center SUPER-PANE over the dual
             // panes (sidebar stays). Right beside the search pill; tinted
             // when it's up. Cmd-Shift-H.
