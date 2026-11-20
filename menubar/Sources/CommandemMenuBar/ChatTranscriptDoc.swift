@@ -1637,8 +1637,8 @@ enum TranscriptDoc {
         // the width of the table, not the width of that row's text.
         let bodyInk: NSColor = pal?.color(.ink) ?? .labelColor
         out.append(line(headers, sourceCells: tbl.headers, font: bold, color: balanced ? pal!.color(.meta) : bodyInk,
-                        band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06, isHeader: true,
-                                                        span: tableWidth) : nil))
+                        band: BandDecoration(kind: .line, color: bodyInk, alpha: 0.06, isHeader: true,
+                                             span: tableWidth)))
         // The rule is a THIN underline attribute on a blank line, not a row of
         // dashes: dashes are the ASCII-art habit this replaces, and they
         // wander the moment the font is proportional.
@@ -1654,10 +1654,11 @@ enum TranscriptDoc {
             .underlineColor: pal?.color(.meta) ?? NSColor.separatorColor,
         ]))
         for (ri, r) in rows.enumerated() {
-            // Zebra bands: Vivid only (a per-line band over every other row).
-            let zebra = pal != nil && style.colour == .vivid && ri % 2 == 1
+            // Zebra bands at every colour level (a faint tint of the ink over the background, so it reads in
+            // dark and light themes): a per-line band over every other body row. Structure, not colour.
+            let zebra = ri % 2 == 1
             out.append(line(r, sourceCells: tbl.rows[ri], font: body, color: bodyInk,
-                            band: zebra ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.04,
+                            band: zebra ? BandDecoration(kind: .line, color: bodyInk, alpha: 0.04,
                                                          span: tableWidth) : nil))
         }
         if tbl.rows.count > rows.count {

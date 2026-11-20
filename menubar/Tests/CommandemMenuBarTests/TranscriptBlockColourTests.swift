@@ -161,7 +161,7 @@ final class TranscriptBlockColourTests: XCTestCase {
         table.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: table.length)) { v, _, _ in
             if let b = v as? BandDecoration, b.kind == .line { bands += 1 }
         }
-        XCTAssertEqual(bands, 0, "off: no header or zebra bands")
+        XCTAssertGreaterThanOrEqual(bands, 2, "off: the header and zebra stripes are structure, not colour")
         guard let hash = copyHash(code) else { return XCTFail("INSTRUMENT_INVALID: the fence has no copy link") }
         TranscriptDoc.noteCopyResult(hash: hash, ok: true)
         XCTAssertTrue(fill("Copied", in: doc(fence, s))?.isEqual(NSColor.systemGreen) == true, "off: system green")
@@ -224,6 +224,34 @@ final class TranscriptBlockColourTests: XCTestCase {
     }
 
     // MARK: after the change (new surface, so not seen red by itself)
+
+    // MARK: zebra stripes at every colour level (owner request 2026-11-19)
+
+    private func longTable(rows n: Int = 20) -> String {
+        var md = "| Item | Note |\n| --- | --- |\n"
+        for i in 1...n { md += "| row\(i) | note \(i) |\n" }
+        return md
+    }
+
+    /// Red before: stripes were Vivid only, so Off, Calm and Balanced drew a long table with no banding.
+    func testLongTableStripesEveryOtherBodyRowAtEveryLevelInDarkAndLight() {
+        for level in ChatColourLevel.allCases {
+            for dark in [true, false] {
+                let text = doc(longTable(), style(colour: level, dark: dark))
+                var header = 0, striped: [Int] = []
+                text.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: text.length)) { v, r, _ in
+                    guard let b = v as? BandDecoration, b.kind == .line else { return }
+                    if b.isHeader { header += 1; return }
+                    XCTAssertGreaterThanOrEqual(b.alpha, 0.03, "\(level) dark=\(dark)")
+                    XCTAssertLessThanOrEqual(b.alpha, 0.05, "\(level) dark=\(dark)")
+                    let line = (text.string as NSString).substring(with: r)
+                    if let n = Int(line.dropFirst(3).prefix { $0.isNumber }) { striped.append(n) }
+                }
+                XCTAssertEqual(header, 1, "\(level) dark=\(dark): one distinct header band")
+                XCTAssertEqual(striped, Array(stride(from: 2, through: 20, by: 2)), "\(level) dark=\(dark)")
+            }
+        }
+    }
 
     func testTableBandsAreOneStripTheWidthOfTheTable() {
         let text = doc(twoColumn, style())

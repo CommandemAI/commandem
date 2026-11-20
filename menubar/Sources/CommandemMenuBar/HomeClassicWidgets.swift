@@ -12,7 +12,7 @@ struct HomeBucketTiles: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.md)], spacing: Space.md) {
-            tile("Projects needing attention", model.attentionProjects.count, StatusPalette.warn) {
+            tile("Projects waiting on you", model.attentionProjects.count, StatusPalette.warn) {
                 if let p = model.attentionProjects.first { onSelect(p.name) }
             }
             tile("Active", model.activeProjects.count, .primary) {

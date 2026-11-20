@@ -79,6 +79,8 @@ struct RoadmapBoardView: View {
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
     var previewActiveNow: [ActiveNowItem]? = nil
+    /// Fixture last-run times keyed by Mission ref (the Needs-a-decision order).
+    var previewMissionLastRun: [String: String]? = nil
     var previewResourceCapacity: [CommandemRoadmapBoard.ResourceCapacityRow]? = nil
     var previewScenario: PlanScenarioDocument? = nil
     var previewLocalCommentCounts: [String: Int]? = nil
@@ -200,6 +202,14 @@ struct RoadmapBoardView: View {
     // performs). Assigned only on change; the Activity sort reads them.
     @State private var activeNow: [ActiveNowItem] = []
     @State private var missionLastRun: [String: String] = [:]
+    // Plan dashboard strip (PlanDashboard). Derived on card, Active now or
+    // last-run change only, never in body; assigned only when it changed.
+    @State private var dashboard = PlanDashboard.Summary.empty
+    // A tile or stage click narrows the Missions document. Transient.
+    @State private var dashFilter: PlanDashboard.Filter?
+    // One preference for the strip's disclosure, fleet and project alike.
+    // Written only on an explicit click.
+    @AppStorage("commandem.plan.dashboard.collapsed") private var dashboardCollapsed = false
     @State private var resourceCapacityRows: [CommandemRoadmapBoard.ResourceCapacityRow] = []
     @State private var loadError: String?
     @State private var actionOutcome: PlanActionOutcome?
@@ -252,6 +262,38 @@ struct RoadmapBoardView: View {
         }
         let steps = PlanBoardSteps.available(in: cards)
         if stepsAvailable != steps { stepsAvailable = steps }
+    }
+
+    private var dashboardScope: PlanDashboard.Scope { projectScope.map { .project($0) } ?? .fleet }
+
+    private func recomputeDashboard() {
+        let next = PlanDashboard.derive(cards: cards, activeNow: activeNow,
+                                        missionLastRun: missionLastRun, scope: dashboardScope)
+        if next != dashboard { dashboard = next }
+    }
+
+    /// The Missions document's rows while a dashboard filter is on: the whole
+    /// scope the tiles count (not the scope rail), Done included, narrowed to
+    /// the clicked bucket. In project scope the typed query still applies.
+    private func dashboardFilteredCards(_ filter: PlanDashboard.Filter) -> [CommandemRoadmapBoard.Mission] {
+        var base = PlanDashboard.scoped(cards, scope: dashboardScope).filter { PlanDashboard.matches(filter, $0) }
+        if let project = projectScope {
+            base = PlanMissionsDoc.projectScoped(base, project: project, showDone: true, query: searchText)
+        }
+        return base
+    }
+
+    @ViewBuilder private var dashboardStrip: some View {
+        PlanDashboardStrip(
+            summary: dashboard, filter: dashFilter, collapsed: dashboardCollapsed, working: working,
+            onToggleCollapsed: { dashboardCollapsed.toggle() },
+            onFilter: { next in
+                dashFilter = next
+                reconcileMissionSelection()
+            },
+            onOpen: { id in if let c = cards.first(where: { $0.id == id }) { selectedCardID = id; open(c) } },
+            onChat: { id in if let c = cards.first(where: { $0.id == id }) { workInChat(c) } },
+            onMarkDone: { id in Task { await move(id, to: "done") } })
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] { scopedCards(includingDone: false) }
@@ -673,6 +715,7 @@ struct RoadmapBoardView: View {
             if inProject { reconcileMissionSelection() }
         }
         .onChange(of: cards) { next in
+            recomputeDashboard()
             let retained = OperationPlanSelection.reconcile(operationSelection, against: next)
             if retained != operationSelection {
                 operationSelection = retained
@@ -788,6 +831,8 @@ struct RoadmapBoardView: View {
                 }
                 scenarioEnabled = previewScenario?.changes.isEmpty == false
                 if scenarioEnabled { cards = scenario.projecting(previewCards) }
+                missionLastRun = previewMissionLastRun ?? [:]
+                recomputeDashboard()
                 loading = false
 #if DEBUG
                 previewOperationSelectionProbe?.install { index, selected in
@@ -1252,6 +1297,7 @@ struct RoadmapBoardView: View {
     // At 700 pt the existing inspector stacks below; at 860/1100 it fits beside.
     private static let projectSideBySideMinWidth: CGFloat = 760
     @ViewBuilder private var projectBody: some View {
+        dashboardStrip
         GeometryReader { geo in
             if geo.size.width >= Self.projectSideBySideMinWidth {
                 HStack(spacing: 0) {
@@ -1276,7 +1322,8 @@ struct RoadmapBoardView: View {
     }
 
     private func missionsRows() -> [CommandemRoadmapBoard.Mission] {
-        PlanMissionsDoc.visible(scopedCards(includingDone: true), showDone: showsDoneInList)
+        if let dashFilter { return PlanMissionsDoc.visible(dashboardFilteredCards(dashFilter), showDone: true) }
+        return PlanMissionsDoc.visible(scopedCards(includingDone: true), showDone: showsDoneInList)
     }
 
     private func moveMissionSelection(_ delta: Int) {
@@ -1417,9 +1464,9 @@ struct RoadmapBoardView: View {
     private var missionsView: some View { missionsContent(compact: false) }
 
     @ViewBuilder private func missionsContent(compact: Bool) -> some View {
-        let all = scopedCards(includingDone: true)
+        let all = dashFilter.map(dashboardFilteredCards) ?? scopedCards(includingDone: true)
         let counts = PlanMissionsDoc.counts(all)
-        let rows = PlanMissionsDoc.visible(all, showDone: showsDoneInList)
+        let rows = PlanMissionsDoc.visible(all, showDone: dashFilter != nil || showsDoneInList)
         let style = missionsStyle(rows, compact: compact)
         let built = PlanMissionsMemo.built(
             key: PlanMissionsDoc.key(rows, selectedID: selectedCardID, showDone: showsDoneInList,
@@ -1427,6 +1474,10 @@ struct RoadmapBoardView: View {
             PlanMissionsDoc.build(rows, selectedID: selectedCardID, counts: counts, style: style)
         }
         VStack(alignment: .leading, spacing: Space.sm) {
+            // Fleet: the strip sits above the counts row in the Missions
+            // mode. Project scope mounts it once above both of its layouts
+            // (projectBody), so it is not repeated here.
+            if !inProject { dashboardStrip }
             missionsCountsRow(counts: counts)
             if rows.isEmpty {
                 ContentUnavailableCompat(
@@ -2449,6 +2500,7 @@ struct RoadmapBoardView: View {
             if capacityRows != plan.capacity { capacityRows = plan.capacity }
             if activeNow != plan.activeNow { activeNow = plan.activeNow }
             if missionLastRun != plan.missionLastRun { missionLastRun = plan.missionLastRun }
+            recomputeDashboard()
             if planSort == .activity { recomputeColumns() }
             if resourceCapacityRows != plan.resourceCapacity { resourceCapacityRows = plan.resourceCapacity }
             setPlanContextState(.available)
