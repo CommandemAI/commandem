@@ -234,6 +234,8 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     let task: String
     let phase: String
     let model: String?
+    /// Engine id (`queue --json` `agent`: claude, codex, gemini...); nil on an older CLI.
+    var agent: String? = nil
     var account: String? = nil
     var fallback_account: String? = nil
     var failover_from: String? = nil
