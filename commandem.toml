@@ -29329,4 +29329,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "On main 21acc9ac0 the fake predecessor callback failed the replacement state and handle assertions. The generation check scopes process exits and async reachability to their own launch. WebServerSupervisorTests passed 17 of 17 after the fix. Private release and coordinator review precede landing."
     at = "2026-11-20T11:06:17Z"
+
+[[mission]]
+  id = "m-2b60bcfb"
+  title = "Refresh the CLI website reference for roadmap and squadron commands"
+  status = "done"
+  note = "The source verifier found one missing top-level anchor, merge-driver. Matched all 177 entries to the current CLI export, documented the reviewed subcommands, and refreshed the two reviewed page hashes. The generated 41-page site and 25 reference tests passed. The separate whole-handbook review still has 52 new and 152 changed paths requiring review."
+  issue = 0
 # <<< commandem roadmap <<<
