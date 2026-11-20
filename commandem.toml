@@ -29292,6 +29292,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed f92c14b81: last-good policy fallback, conflict diagnostics, roadmap repair --keep-both, a merge driver, and a pre-commit gate. Gap: the merge driver called two adjacent roadmap appends a real conflict (seen on claude-2's merge), so a fix with a red test is queued. The roadmap split is designed (/tmp/briefs/roadmap-split-spec.md) and not built."
     at = "2026-11-20T05:50:04Z"
 
+  [[mission.comment]]
+    text = "The merge driver treated a Mission comment and two new Missions at the same insertion point as a field conflict. A git merge-file regression reproduced this in both side orders. Diff3 insertions now keep the comments on the existing Mission before emitting new Missions or Campaigns. Four append scenarios pass after failing on main, and the same-field conflict still requires manual resolution."
+    at = "2026-11-20T07:51:18Z"
+
 [[mission]]
   id = "m-54747e22"
   title = "Chat message hover dots: per-message details on hover"
