@@ -2494,6 +2494,10 @@ enum Snapshot {
             renderPlanReviewCards(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-dash" {
+            renderPlanDashboardSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
             renderMissionsPaneSamples(into: dir)
             return
@@ -2553,6 +2557,7 @@ enum Snapshot {
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
+        renderPlanDashboardSamples(into: dir)
         renderLimitSettingsSamples(into: dir)
         renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
