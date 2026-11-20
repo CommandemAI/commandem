@@ -11,4 +11,25 @@ final class ClickWindowCoordinationTests: XCTestCase {
         XCTAssertTrue(notes.contains { $0.contains("@gemini-1") })
         XCTAssertTrue(messages.contains { $0.role == "system" && $0.text.contains("Harbor launch readiness") })
     }
+
+    func testHarborOverviewShowsTheGeminiReviewAsVerified() throws {
+        let unavailable = "Fixture"
+        let empty = ProjectOverviewInputs(project: "Harbor Desk", dashboard: .unavailable(unavailable),
+            receipts: .unavailable(unavailable), missionCounts: .unavailable(unavailable),
+            tokens: .unavailable(unavailable), commitDates: .unavailable(unavailable),
+            checks: .unavailable(unavailable))
+        let overview = ProjectOverviewModel.make(ClickWindowCapture.overviewInputs(empty), now: Date())
+        let review = try XCTUnwrap(overview.agents.value?.rows.first { $0.title == "Gemini run" })
+        XCTAssertEqual(review.stateLabel, "Done")
+        XCTAssertEqual(review.result?.outcome, .verified)
+    }
+
+    func testHarborBridgeSquadronShowsItsMissionAndProcessStop() throws {
+        ClickWindowCapture.install()
+        let fixture = try XCTUnwrap(ClickWindowCapture.bridge?.squadrons?.first)
+        let card = BridgePlan.squadronPlan(fixture, runs: [], stopWithoutAsking: false)
+        XCTAssertEqual(card.missionRef, "m-f4e69ce5")
+        XCTAssertEqual(card.stopAll?.label, "Stop whole squadron")
+        XCTAssertEqual(fixture.members.filter { $0.stop_mode == "pid" }.count, 2)
+    }
 }
