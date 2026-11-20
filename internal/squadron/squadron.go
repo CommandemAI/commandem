@@ -35,6 +35,7 @@ const (
 	MaxPaths          = 200
 	MaxEvents         = 200
 	MaxPlannedTasks   = 64
+	MaxTrackSpans     = 48
 	DefaultStaleMins  = 10
 	NoOpBeatWindow    = 60 * time.Second
 	TruncationMarker  = " [truncated]"
@@ -169,6 +170,39 @@ type Member struct {
 	// lane it is a note to the coordinator; the lane stops only when it complies.
 	StopRequestedAt *time.Time `json:"stop_requested_at,omitempty"`
 	Dismissed       bool       `json:"dismissed,omitempty"`
+	// Track is the reported-status history, newest last, at most MaxTrackSpans
+	// spans. Heartbeats are never events, so this is the only record of "who was
+	// running when". A span covers beats that reported one status with no gap
+	// longer than the stale threshold.
+	Track []Span `json:"track,omitempty"`
+}
+
+// Span is one stretch of a member reporting one status.
+type Span struct {
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
+	Status Status    `json:"status"`
+}
+
+// recordTrack notes that the member reported its current status at now. It
+// extends the last span when the status is unchanged and the gap since the last
+// span's end is under the stale threshold; otherwise it opens a new span.
+func (m *Member) recordTrack(now time.Time) {
+	now = now.UTC()
+	thr := StaleThreshold(0)
+	if n := len(m.Track); n > 0 {
+		last := &m.Track[n-1]
+		if last.Status == m.Status && now.Sub(last.To) < thr {
+			if now.After(last.To) {
+				last.To = now
+			}
+			return
+		}
+	}
+	m.Track = append(m.Track, Span{From: now, To: now, Status: m.Status})
+	if len(m.Track) > MaxTrackSpans {
+		m.Track = append([]Span(nil), m.Track[len(m.Track)-MaxTrackSpans:]...)
+	}
 }
 
 // Live reports whether the member has not left.
@@ -176,18 +210,21 @@ func (m Member) Live() bool { return m.LeftAt == nil }
 
 // Squadron is the stored record.
 type Squadron struct {
-	SchemaVersion int           `json:"schema_version"`
-	ID            string        `json:"id"`
-	Title         string        `json:"title"`
-	Project       string        `json:"project"`
-	MissionRef    string        `json:"mission_ref,omitempty"`
-	SwarmID       string        `json:"swarm_id,omitempty"`
-	Coordinator   string        `json:"coordinator,omitempty"`
-	CreatedAt     time.Time     `json:"created_at"`
-	ClosedAt      *time.Time    `json:"closed_at,omitempty"`
-	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
-	Members       []Member      `json:"members"`
-	Events        []Event       `json:"events,omitempty"`
+	SchemaVersion int    `json:"schema_version"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	// Handle is the short readable slug made from the title. The hex ID stays
+	// the stable key; the handle is what people type.
+	Handle       string        `json:"handle,omitempty"`
+	Project      string        `json:"project"`
+	MissionRef   string        `json:"mission_ref,omitempty"`
+	SwarmID      string        `json:"swarm_id,omitempty"`
+	Coordinator  string        `json:"coordinator,omitempty"`
+	CreatedAt    time.Time     `json:"created_at"`
+	ClosedAt     *time.Time    `json:"closed_at,omitempty"`
+	PlannedTasks []PlannedTask `json:"planned_tasks,omitempty"`
+	Members      []Member      `json:"members"`
+	Events       []Event       `json:"events,omitempty"`
 }
 
 var idRE = regexp.MustCompile(`^sq-[0-9a-f]{8}$`)
@@ -249,6 +286,9 @@ func (s *Squadron) Bound() {
 	}
 	for i := range s.Members {
 		m := &s.Members[i]
+		if len(m.Track) > MaxTrackSpans {
+			m.Track = append([]Span(nil), m.Track[len(m.Track)-MaxTrackSpans:]...)
+		}
 		m.Task = truncate(m.Task, MaxTaskBytes)
 		m.BlockedReason = truncate(m.BlockedReason, MaxReasonBytes)
 		m.LeaveReason = truncate(m.LeaveReason, MaxReasonBytes)
