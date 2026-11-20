@@ -53,8 +53,9 @@ commandem board PROJECT --history --json --source board --n 20</code></pre>
 
 <h2 id="chat">Start work: Work in Chat</h2><p>Work in Chat is the one surface of the five that is an agent turn. Selecting <strong>Work in Chat</strong> (icon <code>bubble.left.and.text.bubble.right</code>) on a Mission or Campaign, or opening a project's Chat pane directly, hands the target's context to the provider/account/model you have selected and can spend that provider's quota the moment you send. It is covered in full elsewhere; what matters for this decision is the contrast: a Private Note, Local Comment or Board Message is a local write with no agent turn and no provider call, while Work in Chat is deliberately neither of those.</p>
 <pre><code>commandem chat PROJECT --agent claude --mode plan
-commandem ask PROJECT "<task>" --mode plan</code></pre>
+commandem ask PROJECT "&lt;task&gt;" --mode plan</code></pre>
 <p class="limit">See the reviewed provider/account and permission-mode guides before sending a first real prompt; this page is about choosing the surface, not about chat's own flags.</p>
+<p>To inspect an existing chat message without sending a turn, open <strong>Message details</strong> from the info button or the message menu. The details show the recorded time when available and can show recorded agent, model, account, and usage for a live turn. Restored messages do not borrow those details from the currently selected model or account.</p>
 
 <h2 id="tracker">Reach an external tracker, deliberately</h2><p>Every outbound write starts from a Local Comment. There is no comment kind that is "external-only" in storage; External Tracker Comment describes a <em>destination choice</em> layered on top of the same local thread, and the local write always lands first.</p>
 <h3>Three destinations, one default</h3><p>Set the destination per comment, per project, or globally. <code>local_only</code> is the built-in default everywhere; nothing is mirrored anywhere until you explicitly choose otherwise.</p>
