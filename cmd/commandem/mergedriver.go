@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,6 +25,10 @@ func cmdMergeDriver(args []string) int {
 			return 2
 		}
 		merged, err := mergedriver.MergeRoadmap(args[1], args[2], args[3])
+		if errors.Is(err, mergedriver.ErrPortRequired) {
+			fmt.Fprintf(os.Stderr, "commandem: merge-driver: %s: %v\n", args[4], err)
+			return 1
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: merge-driver: %v\n", err)
 			return 2
