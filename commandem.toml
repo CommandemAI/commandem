@@ -29191,6 +29191,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: beta goes public about Nov 25-26 and the owner presented at 5 PM ET on 2026-11-19. Landed on main 2026-11-19: homepage redesign and launch-ready text on every page (aa68ed753); demo-data Midnight captures and harness (fe356660c, ecc36dfc3, e63e58100, f1bfc8617); www redirect (8f0b7ec9b); public export gate clean, 7270 files (dd0207de1); build-number floor 8000 and min macOS 14 (3bd5cf0aa); README tagline and agent table, private notes scrubbed (b3c2aec9f); CI on macOS (ca60a50ec); research labels and retraction (f317a3eb2, b35168a43); Gemini cut-off restart (4c61d3956); named-account stuck-turn probe (85d08fb63); input-state diagnostics (080912277). Note: commits from 2026-11-19 carry the trailer 'Mission: 1150', meant for this work; index 1150 had shifted to Marketplace 2 (m-aa007f62). Evidence and controls are in each merge body."
   issue = 0
 
+  [[mission.comment]]
+    text = "The assembled 12-case matrix measured six underlaps: 450pt of left content centered in 377pt at 1080/318 and in 287pt at 900/318. The split now fits both measured minima when possible and keeps the primary visible alone at narrower widths, preserving both native hosts. All 12 candidate cases pass, the hidden pane releases focus, and widening restores the same secondary host. The 900pt and 1080pt captures are complete."
+    at = "2026-11-20T14:30:53Z"
+
 [[mission]]
   id = "m-6346af26"
   title = "Rename the Go module to github.com/CommandemAI/commandem"

@@ -1755,6 +1755,11 @@ struct CommandemWindowView: View {
         }
     }
 
+    private var projectSplitMinimums: (first: CGFloat, second: CGFloat)? {
+        guard selection != nil, case .project? = secondaryContent else { return nil }
+        return PaneSplitGeometry.projectMinimumWidths
+    }
+
     @ViewBuilder private var fullDetailPanes: some View {
         let _ = { RenderWatch.layoutMode = "full" }()
         // ONE container, always the same shape. The second pane collapses to zero
@@ -1774,7 +1779,8 @@ struct CommandemWindowView: View {
                        // snapshot) replaces a ghost IN PLACE instead of
                        // re-splitting the window (see LaunchPaneReservation).
                        collapsed: secondaryContent == nil && companion == nil
-                                  && !launchReserveSecondPane) {
+                                  && !launchReserveSecondPane,
+                       horizontalMinimums: projectSplitMinimums) {
             // Each pane renders behind its OWN IsolatedHost: the structural
             // freeze fix. Every freeze capture ended in one NSHostingView
             // layout pass spanning sidebar + detail + composer + chrome, so a
@@ -4459,6 +4465,8 @@ struct CommandemWindowView: View {
                 if let sel = selection { pinSecondPane(sel) }
             case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
                 hideSecondPane()
+            case "dualPaneWidth:pair" where DualPaneWidthProbe.enabled:
+                if let sel = selection { pinSecondPane(sel) }
 #endif
             case "clickwindowCapture:single" where ClickWindowCapture.active:
                 hideSecondPane()
