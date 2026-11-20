@@ -44,7 +44,7 @@ enum ProductWorkspace: String, CaseIterable {
 
     var explanation: String {
         switch self {
-        case .commandCenter: "Home and work that needs you"
+        case .commandCenter: "Fleet work and commands"
         case .matrix: "Conversations and handoffs across projects and agents"
         case .monitor: "Health, activity, and recovery"
         case .replay: "What happened and why it is known"

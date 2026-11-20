@@ -1239,8 +1239,8 @@ struct HomeFleetFeed: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Customize Home: show, hide, or reorder its sections")
-            .accessibilityLabel("Customize Home layout")
+            .help("Customize Bridge: show, hide, or reorder its sections")
+            .accessibilityLabel("Customize Bridge layout")
         }
     }
 

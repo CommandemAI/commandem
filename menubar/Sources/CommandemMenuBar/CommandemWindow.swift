@@ -1095,6 +1095,10 @@ struct CommandemWindowView: View {
             // behavior exactly. Read from prefs like the other bindings.
             Button("") { openNeedsYou(.notifications) }
                 .keyboardShortcut(notifB.keyEquivalent, modifiers: notifB.modifiers)
+            // Keep the original Bridge alias independent of toolbar density
+            // and any saved custom binding for the legacy home command.
+            Button("") { openHome() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
             // Every static palette command and detail tab is independently
             // assignable. Unassigned commands emit no hidden Button, so they
             // cannot steal a chord from text editing or the system.
@@ -1156,7 +1160,6 @@ struct CommandemWindowView: View {
             PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) },
             PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) },
             PaletteCommand(title: "Runner settings") { openWorkPane(.runner) },
-            PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
             PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
@@ -2307,15 +2310,15 @@ struct CommandemWindowView: View {
                 .font(.system(size: 42, weight: .light))
                 .foregroundStyle(.tertiary)
             Text("No project open").font(.title3.weight(.semibold))
-            Text("Choose a project from the sidebar, or open the Command Center to browse all of them.")
+            Text("Choose a project from the sidebar, or open Bridge to browse all of them.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
             Button {
                 openHome()
             } label: {
-                Label("Open " + ProductWorkspace.commandCenter.title,
-                      systemImage: ProductWorkspace.commandCenter.systemImage)
+                Label("Open " + ProductWorkspace.bridge.title,
+                      systemImage: ProductWorkspace.bridge.systemImage)
             }
             .buttonStyle(.borderedProminent)
         }
@@ -2625,8 +2628,8 @@ struct CommandemWindowView: View {
     }
 
     // Home merged into the Bridge (owner decision 2026-11-19, Mission
-    // m-fd46e6ce): every Home entry (button, Cmd-Shift-H, palette, deep links
-    // home/missionControl/broadcast/announce/commandCenter) opens the Bridge,
+    // m-fd46e6ce): Cmd-Shift-H and the persisted home, missionControl,
+    // broadcast, announce and commandCenter routes open Bridge,
     // whose command bar is Home's HomeCommandBar. A Broadcast or Announce
     // entry sets pendingInletMode, which that bar consumes and focuses.
     private func openHome(inlet: String? = nil) {
@@ -3430,62 +3433,10 @@ struct CommandemWindowView: View {
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
-    // The titlebar CENTER group: Home, the core-stage buttons (Plan/Monitor/
-    // Week/Inbox, owner ask 2026-10-27), Notifications, then the search
-    // pill. EXTRACTED out of the `.background(TitlebarBarAccessory(...))`
-    // modifier's inline `center:` closure (where Home/Notifications/the
-    // pill used to live directly) into its own computed property, matching
-    // the existing `titlebarLeadingButtons`/`titlebarTrailingButtons`
-    // pattern above -- `body` now only REFERENCES this property by name
-    // (`center: { titlebarCenterGroup }`), so growing this property's own
-    // content does not add to `body`'s own expression complexity. This
-    // matters because `CommandemWindow.body` is at the documented Swift
-    // release type-check ceiling (see the "CommandemWindow type-check
-    // ceiling" note in CLAUDE.md): inlining the new buttons' logic directly
-    // into the `center:` trailing closure the way Home/Notifications
-    // originally were would have grown `body`'s own composite expression;
-    // extracting first (the ceiling note's own documented fix: "extract an
-    // EXISTING large inline closure from the body into a method to buy
-    // type-check budget") buys the headroom instead of spending it.
-    //
-    // Home and Notifications are UNCHANGED from their original inline
-    // code (moved verbatim); only the new `CoreStageButtonsBar` is new
-    // here. Every new button dispatches through the EXISTING
-    // `model.pendingWindowCommand` path (CoreStageDestination.command is
-    // one of "roadmapBoard"/"monitor"/"week"/"inbox", each already handled
-    // by the switch at ~line 4050) -- the same mechanism the ellipsis
-    // overflow menu's matching items already use, so there is no new
-    // dispatch path to drift from the existing one.
+    // Keep the center controls separate from the window's body so their
+    // composition does not expand its Swift type-checking work.
     @ViewBuilder private var titlebarCenterGroup: some View {
         TitlebarDensityStack(kind: .center) {
-            // Home: toggle the command-center SUPER-PANE over the dual
-            // panes (sidebar stays). Right beside the search pill; tinted
-            // when it's up. Cmd-Shift-H.
-            Button {
-                if workPane == .bridge { closeWorkPane() } else { openHome() }
-            } label: {
-                Image(systemName: workPane == .bridge ? "house.fill" : "house")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(workPane == .bridge ? Color.accentColor : .secondary)
-            .accessibilityIdentifier("commandcenter.toolbar.home")
-            .keyboardShortcut("h", modifiers: [.command, .shift])
-            .help("Home: the Bridge (start work, what waits on you, running work, the Fleet). Cmd-Shift-H")
-            // Core-stage buttons (Plan/Monitor/Week): one tap to the three
-            // remaining named stages beside Home -- a fourth CoreStageDestination
-            // case (also called "Inbox" at the time) was removed from this set
-            // (owner decision 2026-10-28, Option C): it is now folded into the
-            // combined destination button immediately to the right (titled
-            // "Needs You" from 2026-10-28, renamed to "Inbox" 2026-10-29 -- so
-            // as of this rename the SAME word names only that one button, not a
-            // fourth core-stage icon here too). Active-tint mirrors each
-            // destination's own backing state -- the Plan and Monitor work panes
-            // (workPane == .plan / .monitor) and weekActive is the
-            // super-pane bool Home/Settings/the combined Inbox pane already
-            // use, so the SAME color-tint convention works for all three
-            // with no new state. windowWidth is a plain, cheap NSApp.keyWindow
-            // read (see CoreStageButtonsBar's own doc comment for the narrow-
-            // width/multi-window/resize-staleness caveats this implies).
             CoreStageButtonsBar(
                 windowWidth: NSApp.keyWindow?.frame.width ?? 1080,
                 isActive: { destination in
