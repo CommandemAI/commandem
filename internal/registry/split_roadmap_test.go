@@ -44,3 +44,53 @@ func TestLoadSplitRoadmapIsolatesCorruptMission(t *testing.T) {
 		t.Fatalf("project policy = %q, want deny", got)
 	}
 }
+
+func TestWriteSplitRoadmapKeepsUntouchedFilesAndUnknownFields(t *testing.T) {
+	root := t.TempDir()
+	missionPath := func(id string) string { return filepath.Join(root, ".commandem", "roadmap", "missions", id+".toml") }
+	first := "schema = 1\norder = 1024\nid = \"m-00000001\"\ntitle = \"First\"\nstatus = \"now\"\nfuture_key = \"keep exact value\" # keep this too\n"
+	second := "schema=1\norder=2048\nid=\"m-00000002\"\ntitle=\"Second\"\nstatus=\"next\"\n"
+	files := map[string]string{
+		filepath.Join(root, "commandem.toml"):                        "manifest_schema = 2\nname = \"Fixture\"\n",
+		filepath.Join(root, ".commandem", "roadmap", "roadmap.toml"): "schema = 1\nlayout = \"split-v1\"\n",
+		missionPath("m-00000001"):                                    first,
+		missionPath("m-00000002"):                                    second,
+	}
+	for name, content := range files {
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := registry.LoadManifest(root)
+	if err != nil || cfg.RoadmapErr != nil || len(cfg.Missions) != 2 {
+		t.Fatalf("fixture load: %v %v", err, cfg.RoadmapErr)
+	}
+	rows := cfg.RoadmapValue()
+	rows.Missions[0].Title = "Renamed"
+	rows.Missions = append(rows.Missions[:1], registry.Mission{Title: "Inserted", Status: "next"}, rows.Missions[1])
+	if err := registry.WriteRoadmap(root, rows); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := registry.LoadManifest(root)
+	if err != nil || reloaded.RoadmapErr != nil || len(reloaded.Missions) != 3 ||
+		reloaded.Missions[0].Title != "Renamed" || reloaded.Missions[1].Title != "Inserted" || reloaded.Missions[2].Title != "Second" {
+		t.Fatalf("wrong written roadmap: %+v, %v, %v", reloaded.Missions, err, reloaded.RoadmapErr)
+	}
+	files[missionPath("m-00000001")] = ""
+	for path, want := range files {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" {
+			if !strings.Contains(string(got), "future_key = \"keep exact value\" # keep this too") {
+				t.Fatalf("changed file lost its unknown field: %s", got)
+			}
+		} else if string(got) != want {
+			t.Fatalf("unrelated file changed: %s", path)
+		}
+	}
+}

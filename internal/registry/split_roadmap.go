@@ -23,6 +23,16 @@ type splitRoadmapRow struct {
 	Order  *int64 `toml:"order"`
 }
 
+type splitMissionRecord struct {
+	splitRoadmapRow
+	Mission
+}
+
+type splitCampaignRecord struct {
+	splitRoadmapRow
+	Campaign
+}
+
 // loadSplitRoadmap returns partial rows and a source error independently of
 // the manifest. A damaged roadmap must never stop policy or chat startup.
 func loadSplitRoadmap(repo string) (Roadmap, bool, error) {
@@ -42,18 +52,12 @@ func loadSplitRoadmap(repo string) (Roadmap, bool, error) {
 		return Roadmap{}, true, fmt.Errorf("unsupported split roadmap schema or layout in %s", marker)
 	}
 	missions, missionErr := loadSplitRows(filepath.Join(dir, "missions"), "m-", func(path string) (Mission, splitRoadmapRow, string, error) {
-		var row struct {
-			splitRoadmapRow
-			Mission
-		}
+		var row splitMissionRecord
 		_, err := toml.DecodeFile(path, &row)
 		return row.Mission, row.splitRoadmapRow, row.Id, err
 	})
 	campaigns, campaignErr := loadSplitRows(filepath.Join(dir, "campaigns"), "c-", func(path string) (Campaign, splitRoadmapRow, string, error) {
-		var row struct {
-			splitRoadmapRow
-			Campaign
-		}
+		var row splitCampaignRecord
 		_, err := toml.DecodeFile(path, &row)
 		return row.Campaign, row.splitRoadmapRow, row.Id, err
 	})
