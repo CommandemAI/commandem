@@ -24,7 +24,8 @@ func TestAttachOperationReceiptVerdictPreservesArchivedReceipt(t *testing.T) {
 	verdict := OperationReceiptVerdict{OperationID: "op-fixture", LaneID: "s0-l0", WorkCommit: "abc",
 		BaseFailed: true, BranchPassed: true, Eligible: true}
 	attach := func(v OperationReceiptVerdict) error {
-		return AttachOperationReceiptVerdict("run-1", "Demo", "work", v)
+		_, err := AttachOperationReceiptVerdict("run-1", "Demo", "work", v)
+		return err
 	}
 	read := func(path string) []byte {
 		t.Helper()
