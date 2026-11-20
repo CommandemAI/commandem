@@ -13,6 +13,7 @@ enum BridgeEffect: Equatable {
     /// Run `commandem <args>` through the CLI, flash `success`, then reload.
     case cli([String], success: String)
     case selectProject(String)
+    case openProjectChat(String)
     case debrief(String)
     case handoff(WorkPaneHandoff)
     case revealSquadronWorkbench(String)
@@ -47,6 +48,8 @@ enum BridgeActionMap {
         switch verb {
         case .open, .nudge:
             return .selectProject(id)
+        case .openChat:
+            return .openProjectChat(id)
         case .debrief, .retryOtherAccount:
             // Choosing another account happens in the Debrief page, where the
             // reason the run failed is on screen.
@@ -209,6 +212,9 @@ struct BridgeActionHost: ViewModifier {
         case .cli(let args, let success):
             Task { await runCLI(args, success: success) }
         case .selectProject(let name):
+            model.navigate(to: name, reason: "opened from the Bridge")
+        case .openProjectChat(let name):
+            ChatRegistry.shared.viewState(for: name).tab = .chat
             model.navigate(to: name, reason: "opened from the Bridge")
         case .debrief(let id):
             debriefRunID = id

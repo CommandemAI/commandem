@@ -8,7 +8,7 @@ import Foundation
 /// for those; the document itself only emits the link.
 struct BridgeAction: Equatable {
     enum Verb: String, Equatable, CaseIterable {
-        case open, debrief, approve, taskOnly, reviewedMatrix, cancelContext
+        case open, openChat, debrief, approve, taskOnly, reviewedMatrix, cancelContext
         case allow, deny, stop, retry, retryOtherAccount
         case runCheck, checkNow, fix, goTo, nudge, showError
         case diff, merge, reject

@@ -7,7 +7,7 @@ import XCTest
 /// its list agreeing, and the Fleet grouping.
 final class BridgeDashboardTests: XCTestCase {
     private func derive(_ input: BridgeInput, _ scope: BridgeScope = .all, failedOnly: Bool = false) -> BridgeDerived {
-        BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly)
+        BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly, now: BridgeFixtures.now)
     }
 
     private func rows(_ items: [BridgeDashItem]) -> [BridgeRow] {
@@ -132,11 +132,11 @@ final class BridgeDashboardTests: XCTestCase {
 
     func testFiftyProjectFleetStaysCapped() {
         let d = derive(BridgeFixtures.dashboardCrowded)
-        guard case .fleet(let groups, let total, let hidden)? = d.items.first(where: { if case .fleet = $0 { return true }; return false })
+        guard case .fleet(let fleet)? = d.items.first(where: { if case .fleet = $0 { return true }; return false })
         else { return XCTFail("Fleet missing") }
-        XCTAssertEqual(total, 50)
-        XCTAssertEqual(groups.flatMap(\.cards).count, BridgeFleet.cardCap)
-        XCTAssertEqual(hidden, 50 - BridgeFleet.cardCap)
+        XCTAssertEqual(fleet.total, 50)
+        XCTAssertEqual(fleet.active.count, BridgeFleet.cardCap)
+        XCTAssertEqual(fleet.hiddenActive, 50 - BridgeFleet.cardCap)
         XCTAssertLessThanOrEqual(d.items.filter { if case .squadron = $0 { return true }; return false }.count, BridgeDashboard.squadronCap)
         XCTAssertLessThanOrEqual(rows(d.items).count, 4 * BridgeDashboard.cardCap, "every card section capped")
         let start = Date()
@@ -171,22 +171,64 @@ final class BridgeDashboardTests: XCTestCase {
         XCTAssertEqual(item.preview, "make deploy")
     }
 
-    func testFleetGroupsAndBadges() {
+    func testFleetShowsFailedFirstAndKeepsQuietProjectsOutOfTheCards() throws {
+        let failed = try XCTUnwrap(BridgeFixtures.receipt(
+            id: "run-failed", project: "Zulu Failed", task: "Run fixtures",
+            reason: "verify-failed", minutesAgo: 20))
+        let input = BridgeInput(
+            needsYou: [NeedsYouItem(id: "approval", kind: .approval, project: "Alpha Waiting",
+                                   reason: "Waiting on an answer", ref: "offer")],
+            failedRecent: [failed],
+            fleet: [
+                BridgeFleetProject(name: "A Quiet"),
+                BridgeFleetProject(name: "Recent", lastActivity: BridgeFixtures.ago(25)),
+                BridgeFleetProject(name: "Alpha Waiting"),
+                BridgeFleetProject(name: "Zulu Failed"),
+            ],
+            recent: [failed])
+        let fleet = try XCTUnwrap(derive(input).items.first {
+            if case .fleet = $0 { return true }
+            return false
+        })
+        guard case .fleet(let selection) = fleet else { return XCTFail("Fleet missing") }
+        XCTAssertEqual(selection.active.map(\.project.name), ["Zulu Failed", "Alpha Waiting", "Recent"])
+        XCTAssertEqual(selection.quiet.map(\.project.name), ["A Quiet"])
+        XCTAssertEqual(selection.active.map(\.action.label), ["Retry", "Open chat", "Open"])
+        XCTAssertEqual(selection.active.map(\.action.targetID), ["run-failed", "Alpha Waiting", "Recent"])
+    }
+
+    func testFleetUsesRiskBeforeRunningAndReviewsOnlyWithAnOpenResult() throws {
         let projects = [
-            BridgeFleetProject(name: "Alpha", bucket: "quiet", lastActivity: "2026-11-12T10:00:00Z"),
-            BridgeFleetProject(name: "Beta", bucket: "active", lastActivity: "2026-11-12T19:00:00Z",
-                               mission: BridgeMissionProgress(title: "Ship it", done: 2, total: 3)),
-            BridgeFleetProject(name: "Gamma", bucket: "attention"),
+            BridgeFleetProject(name: "Stale", lastActivity: BridgeFixtures.ago(8 * 24 * 60)),
+            BridgeFleetProject(name: "Recent", lastActivity: BridgeFixtures.ago(20)),
+            BridgeFleetProject(name: "Review"),
+            BridgeFleetProject(name: "Running", activeChatAgents: ["codex"]),
+            BridgeFleetProject(name: "Risk", mission: BridgeMissionProgress(title: "Ship it", deadline: .atRisk)),
         ]
-        let built = BridgeFleet.groups(projects, scope: .all, waiting: ["Gamma": 2], cap: 12)
-        XCTAssertEqual(built.groups.map(\.title), ["Needs you", "Active", "Idle"])
-        XCTAssertEqual(built.groups[0].cards.first?.waiting, 2)
-        XCTAssertEqual(built.total, 3)
-        let capped = BridgeFleet.groups(projects, scope: .all, waiting: [:], cap: 2)
-        XCTAssertEqual(capped.hidden, 1)
-        let grouped = [BridgeFleetProject(name: "A", group: "Work"), BridgeFleetProject(name: "B")]
-        XCTAssertEqual(BridgeFleet.groups(grouped, scope: .all, waiting: [:], cap: 12).groups.map(\.title), ["Work", "Ungrouped"],
-                       "user groups win, Ungrouped last")
+        let receipt = try XCTUnwrap(BridgeFixtures.receipt(
+            id: "finished", project: "Review", task: "Run fixtures", reason: "done",
+            branch: "work/example", branchState: "open", minutesAgo: 30))
+        let work = try XCTUnwrap(BridgeFixtures.run(id: "running", project: "Running", task: "Write tests",
+                                                   phase: "executing", agent: "claude"))
+        let input = BridgeInput(runs: [work], recent: [receipt])
+        let fleet = BridgeFleet.select(projects, input: input, scope: .all, now: BridgeFixtures.now)
+        XCTAssertEqual(fleet.active.map(\.project.name), ["Risk", "Running", "Recent", "Review"])
+        XCTAssertEqual(fleet.active.map(\.action.label), ["Open", "Open chat", "Open", "Review"])
+        XCTAssertEqual(fleet.active[1].liveWork, "2 agents running: Claude on Write tests")
+        XCTAssertEqual(fleet.active.last?.action.targetID, "finished")
+        XCTAssertEqual(fleet.quiet.map(\.project.name), ["Stale"])
+    }
+
+    func testFleetChatActivitySuppressesTheIdleSummary() {
+        let input = BridgeInput(fleet: [BridgeFleetProject(name: "Live", activeChatAgents: ["codex"])])
+        XCTAssertNil(derive(input).plan.idleLine)
+    }
+
+    func testFleetChatActionKeepsTheNamedProject() throws {
+        let action = BridgeAction(verb: .openChat, targetID: "Example Project", label: "Open chat")
+        let decoded = try XCTUnwrap(BridgeDoc.url(for: action).flatMap(BridgeDoc.action(from:)))
+        XCTAssertEqual(BridgeActionMap.effect(verb: decoded.verb, id: decoded.id, context: .init()),
+                       .openProjectChat("Example Project"))
     }
 
     func testCurrentMissionIsTheFirstNow() {
