@@ -765,7 +765,7 @@ Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem.
 | `--pathem` | Open the project in the Pathem file manager (if installed). |
 | `--print` | Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding). |
 | `--session-id` | Exact terminal epoch for shell-session attach/close. |
-| `--shell-session` | Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder. |
+| `--shell-session` | Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder. |
 | `--teleport` | Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker. |
 | `--terminal` | Open a Terminal window in the project working_dir. |
 

@@ -139,6 +139,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             AppResponsivenessEvidence.didFinishLaunching()
             MouseHitLogger.install()
             closeCommandemTerminalWindows()
+            // Off by default: a holder left by a crash or an earlier build is
+            // closed here, before any pane can offer to restore it.
+            if !SeededDemoWorkspace.active {
+                TerminalPersistence.sweepUnlessKept(
+                    runner: TerminalPersistence.processRunner(commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch()))
+            }
             return
         }
         let dir = (out as NSString).expandingTildeInPath
@@ -194,6 +200,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 // method has actually returned .terminateLater below.
                 DispatchQueue.main.async {
                     TerminalRegistry.shared.stopAll()
+                    TerminalRegistry.shared.sweepHoldersForQuit()
                     WebServerSupervisor.shared.stopAll()
                     CommandemStream.active?.stop()
                     CommandemStream.active = nil
@@ -224,6 +231,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             ChatLastRead.flushAll()
             ChatRegistry.shared.stopAll(preserveForRelaunch: true)
             TerminalRegistry.shared.stopAll()
+            TerminalRegistry.shared.sweepHoldersForQuit()
             WebServerSupervisor.shared.stopAll()
             CommandemStream.active?.stop()
             CommandemStream.active = nil
@@ -776,6 +784,9 @@ enum Snapshot {
         let roles = RolesSettingsPayload(
             roles: [.init(role: "worker", agent: "local", model: "fixture:32b-q4_K_M", source: "global")],
             tasks: [.init(kind: "implement", role: "worker", source: "default")])
+        shot("settings-terminal-persistence", into: dir, size: CGSize(width: 640, height: 150)) {
+            Form { TerminalPersistenceSettingsRow() }.formStyle(.grouped)
+        }
         shot("local-role-binding", into: dir, size: CGSize(width: 900, height: 700)) {
             AgentModelSettingsView(projects: ["Fixture"], commandemPath: nil,
                                    initialAgent: "roles", rolesFixture: roles)

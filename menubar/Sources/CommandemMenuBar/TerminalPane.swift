@@ -104,6 +104,7 @@ final class TerminalRegistry {
 
     func attach(_ reference: PersistentTerminal.Reference, commandemPath: String) -> Int {
         let project = reference.project
+        usedCommandemPath = commandemPath
         if let existing = store[project]?.first(where: { $0.holderID == reference.id }) { return existing.id }
         let id = newSession(for: project, workingDir: reference.workingDirectory,
             executable: commandemPath, arguments: PersistentTerminal.arguments("attach", project: project, id: reference.id))
@@ -147,6 +148,20 @@ final class TerminalRegistry {
 
     // App/window teardown: detach holder clients; transient sign-in PTYs end.
     // The background holders keep shells/history until explicit owner close.
+    /// Quit path: with keep-running off, close the holders Commandem started
+    /// (Go addresses only its own references). Once per process; the second
+    /// quit hook is a no-op.
+    private var swept = false
+    func sweepHoldersForQuit(defaults: UserDefaults = TestPrefsOverride.defaults,
+                             runner: (([String]) -> Bool)? = nil) {
+        guard !swept, !SeededDemoWorkspace.active else { return }
+        swept = true
+        TerminalPersistence.sweepUnlessKept(defaults: defaults,
+            runner: runner ?? TerminalPersistence.processRunner(
+                commandemPath: usedCommandemPath ?? ChatTransportAdoption.resolveCommandemPathForLaunch()))
+    }
+    private var usedCommandemPath: String?
+
     func stopAll() {
         for list in store.values { for s in list { s.view.terminate() } }
         store.removeAll()
@@ -217,6 +232,7 @@ struct TerminalTabView: View {
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
     private var colorBlindSafe: Bool { statusStyle == StatusPaletteStyle.colorBlind.rawValue }
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
+    @AppStorage(TerminalPersistence.key, store: TestPrefsOverride.active) private var keepRunning = false
     @State private var sessionIDs: [Int] = []
     @State private var selected: Int?
     @State private var references: [PersistentTerminal.Reference] = []
@@ -243,7 +259,8 @@ struct TerminalTabView: View {
         let _ = themeGen  // re-render (recreating CommandemTerminal) on a theme change
         return VStack(alignment: .leading, spacing: 6) {
             sessionBar
-            Text("Shells keep running when the app closes. History: Ctrl-A, then [.")
+            Text(keepRunning ? "Shells keep running when the app closes. History: Ctrl-A, then [."
+                             : "Shells close when the app quits (Settings: keep terminal sessions running). History: Ctrl-A, then [.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             if !holderMessage.isEmpty { Text(holderMessage).font(.callout).textSelection(.enabled).padding(.horizontal) }
             if references.contains(where: { $0.state == "gone" || $0.state == "closed" }) {
