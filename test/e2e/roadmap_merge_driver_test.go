@@ -36,7 +36,7 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 	const comment = "  [[mission.comment]]\n  text = \"Added comment\"\n"
 	const mission = "[[mission]]\nid = \"m-00000002\"\ntitle = \"Added Mission\"\n"
 	const end = "# <<< commandem roadmap <<<\n"
-	for _, via := range []string{"install", "init", "make hooks"} {
+	for _, via := range []string{"install", "init", "make hooks", "matching installed CLI"} {
 		t.Run(via, func(t *testing.T) {
 			repo := t.TempDir()
 			runGit := func(args ...string) string {
@@ -85,6 +85,15 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 			cmd := exec.Command(installer, args...)
 			cmd.Dir = repo
 			cmd.Env = env
+			if via == "matching installed CLI" {
+				stable := filepath.Join(c.home, "go", "bin", "commandem")
+				if err := os.MkdirAll(filepath.Dir(stable), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(stable, binary, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("install via %s: %v\n%s", via, err, out)
 			}
@@ -96,6 +105,11 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 			}
 			if err := os.Remove(alias); err != nil {
 				t.Fatal(err)
+			}
+			if via == "matching installed CLI" {
+				if err := os.Remove(realBin); err != nil {
+					t.Fatal(err)
+				}
 			}
 			defer func() {
 				if err := os.Symlink(realBin, alias); err != nil {
