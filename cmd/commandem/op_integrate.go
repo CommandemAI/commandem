@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/operation"
 	"github.com/CommandemAI/commandem/internal/operationintegrate"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -155,6 +156,20 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 		}
 		merged.Order = append(merged.Order, res.Integration.Order...)
 		merged.LaneVerdicts = append(merged.LaneVerdicts, res.Integration.LaneVerdicts...)
+		laneByID := make(map[string]operation.Lane, len(lanes))
+		for _, lane := range lanes {
+			laneByID[lane.ID] = lane
+		}
+		for _, verdict := range res.Integration.LaneVerdicts {
+			lane := laneByID[verdict.LaneID]
+			if lane.RunID == "" {
+				continue
+			}
+			evidence := opReceiptEvidence(o.ID, lane, verdict)
+			if err := agents.AttachOperationReceiptVerdict(lane.RunID, lane.Project, lane.Branch, evidence); err != nil {
+				merged.Notes = append(merged.Notes, fmt.Sprintf("lane %s: receipt verdict could not be attached: %v", lane.ID, err))
+			}
+		}
 		merged.SuiteRuns = append(merged.SuiteRuns, res.Integration.SuiteRuns...)
 		merged.Landed = append(merged.Landed, res.Integration.Landed...)
 		merged.Conflicted = append(merged.Conflicted, res.Integration.Conflicted...)

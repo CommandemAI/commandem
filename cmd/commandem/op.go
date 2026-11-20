@@ -46,7 +46,7 @@ func init() {
 	opActions["ls"] = opAction{run: opList, usage: "op [ls] [-n N] [--all] [--json]"}
 	opActions["show"] = opAction{run: opShow, usage: "op show <op> [--json]"}
 	opActions["status"] = opAction{run: opStatusCmd, usage: "op status <op> [--json]"}
-	opActions["report"] = opAction{run: opReport, usage: "op report <op> [--json|--md]"}
+	opActions["report"] = opAction{run: opReport, usage: "op report <op> [--json|--md] [--backfill-receipts [--apply]]"}
 	opActions["pause"] = opAction{run: opPause, selfGated: true, usage: "op pause <op>"}
 	opActions["resume"] = opAction{run: opResume, selfGated: true, usage: "op resume <op>"}
 	opActions["stop"] = opAction{run: opStop, usage: "op stop <op>"} // a brake: never self-gated, mirrors `swarm stop`/`kill`
@@ -86,6 +86,14 @@ func cmdOp(cmd *cobra.Command, args []string) int {
 		if cmd.Flags().Changed(name) && action != "start" {
 			return opError(cmd, fmt.Errorf("--%s is only valid for op start", name))
 		}
+	}
+	backfill, _ := cmd.Flags().GetBool("backfill-receipts")
+	apply, _ := cmd.Flags().GetBool("apply")
+	if (backfill || apply) && (action != "report" || !backfill) {
+		return opError(cmd, fmt.Errorf("--backfill-receipts and --apply are only valid for op report backfill"))
+	}
+	if apply && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
+		return opError(cmd, fmt.Errorf("op receipt backfill is refused inside an unattended agent or plugin invocation"))
 	}
 	if entry.selfGated && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
 		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: op %s is refused inside an unattended agent or plugin invocation\n", action)
@@ -426,6 +434,9 @@ func opReport(cmd *cobra.Command, args []string) int {
 	o, code := opResolve(cmd, args, "report")
 	if o == nil {
 		return code
+	}
+	if backfill, _ := cmd.Flags().GetBool("backfill-receipts"); backfill {
+		return opBackfillReceipts(cmd, o)
 	}
 	o.Status = operation.Derive(o, time.Now())
 	opDecorateLaneRoutes(o)
