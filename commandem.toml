@@ -29300,6 +29300,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Staged the dual-layout implementation through the pre-flip watcher step. RED then GREEN verified loader isolation, isolated per-file writes, a migration/unsplit CLI round trip, staged hook identity checks, conflict resolution, port and stale-workbench refusal, and directory mtime refresh. The repository remains on the inline layout until the coordinator sequences the flip."
     at = "2026-11-20T08:29:57Z"
 
+  [[mission.comment]]
+    text = "2026-11-20: preflip fixes landed (da07314c2): the merge driver refuses mixed layouts with commandem.toml untouched, the guard takes 0.78s, hook tests committed, and the full-scale round trip and budget tests are in. Hooks reinstalled from main. Owner decision: park the three stale Codex workbenches (agy-retest, idle-tab-delivery, privacy-recovery-design) as WIP commits with archive/<name>-20261120 tags, and extract only the web supervisor stale-exit fix (5896cc547) as its own item. The flip waits on a soak under the busy gate."
+    at = "2026-11-20T10:52:58Z"
+
 [[mission]]
   id = "m-54747e22"
   title = "Chat message hover dots: per-message details on hover"
