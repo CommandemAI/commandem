@@ -1721,7 +1721,7 @@ struct MenuContent: View {
             }
         }
         if !model.attentionProjects.isEmpty {
-            Section("Needs attention") {
+            Section(BucketLabel.attention.long) {
                 ForEach(model.attentionProjects) { p in
                     projectRow(p, icon: "exclamationmark.triangle.fill",
                                tint: .orange)
