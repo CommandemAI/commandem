@@ -743,8 +743,15 @@ func receiptTrustHover(_ t: ReceiptTrustDisplay) -> String {
 /// (the done/verified stop reasons). Empty when the CLI sent none or the
 /// row shows a run-outcome reason instead.
 func receiptKnownBy(_ r: ReceiptJSON) -> String {
-    guard r.reason == "done" || r.reason == "verified" else { return "" }
+    guard receiptEndsAsClaimedDone(r.reason) else { return "" }
     return r.verdict?.known_by ?? ""
+}
+
+/// Stop reasons where the run ended reporting its goal done (Go's stoppedBy
+/// "goal" or a passing gate). For these the trust label is the outcome, never
+/// the bare word. `sentinel` is the agent's own AUTOPILOT_DONE claim.
+func receiptEndsAsClaimedDone(_ reason: String) -> Bool {
+    ["done", "verified", "sentinel", "until"].contains(reason)
 }
 
 /// The receipt row's displayed OUTCOME label. For the done/verified stop
@@ -755,7 +762,7 @@ func receiptKnownBy(_ r: ReceiptJSON) -> String {
 /// not speak to. Note the stop reason "verified" only means the in-loop
 /// verify command passed; it is never shown as the word verified.
 func receiptDisplayLabel(_ r: ReceiptJSON) -> String {
-    guard r.reason == "done" || r.reason == "verified" else { return r.reasonLabel }
+    guard receiptEndsAsClaimedDone(r.reason) else { return r.reasonLabel }
     return receiptTrust(r).label
 }
 
@@ -1040,6 +1047,8 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     /// CLI or unreadable repository, shown as unknown, never guessed.
     var branch_state: String? = nil
     var origin_signal: String? = nil
+    /// The agent's stated reason when it stopped as blocked (`reason == "blocked"`); nil otherwise.
+    var blocked_note: String? = nil
     /// Go's reading of this receipt (`verdict` on `queue --receipts --json`),
     /// including the trust state. Nil on an older CLI.
     var verdict: ReceiptVerdictJSON? = nil
@@ -1104,6 +1113,14 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
         case "max-turns": return "turn cap"
         case "budget": return "budget cap"
         case "stopped": return "stopped"
+        // Go's autopilotReason: AUTOPILOT_DONE (the agent's own claim) and AUTOPILOT_BLOCKED.
+        case "sentinel": return "agent reported done"
+        case "blocked": return "agent stopped, blocked"
+        case "until": return "goal check passed"
+        case "gate-rejected": return "check failed"
+        case "gate-vacuous": return "check could not fail"
+        case "gate-inconclusive": return "check inconclusive"
+        case "gate-tampered": return "check tampered with"
         default: return reason
         }
     }

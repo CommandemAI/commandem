@@ -243,37 +243,7 @@ struct OverviewTileView: View {
     let open: (OverviewDestination) -> Void
     @Environment(\.overviewAppearance) private var appearance
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: tile.systemImage).font(.system(size: 12))
-                    .foregroundStyle(tile.tone == .neutral ? appearance.secondary : appearance.tone(tile.tone))
-                    .accessibilityHidden(true)
-                Text(tile.label).font(HomeType.secondary).foregroundStyle(appearance.heading).lineLimit(1)
-            }
-            Text(tile.value)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(OverviewTilePresentation.isQuiet(tile) ? appearance.secondary : (tile.tone == .neutral ? appearance.primary : appearance.tone(tile.tone)))
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text(OverviewTilePresentation.support(tile).isEmpty ? " " : OverviewTilePresentation.support(tile))
-                .font(HomeType.secondary).foregroundStyle(appearance.secondary).lineLimit(tile.id == "tokens" ? 2 : 1)
-                .help(OverviewTilePresentation.fullHelp(tile))
-            Spacer(minLength: 0)
-            // Reserved even with no destination, so tiles never change size.
-            HStack(spacing: 2) {
-                Spacer(minLength: 0)
-                Text(tile.destinationLabel ?? "Details").font(.system(size: 11))
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundStyle(appearance.secondary)
-            .opacity(tile.destination == nil ? 0 : 1)
-            .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity, alignment: .topLeading)
-        .overviewCardSurface(tone: tile.tone)
-        .overviewSection("tile." + tile.id)
-        .contentShape(Rectangle())
-    }
+    private var card: some View { OverviewTileCard(tile: tile) }
 
     var body: some View {
         if let d = tile.destination {
@@ -291,6 +261,63 @@ struct OverviewTileView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(tile.label): \(tile.value). \(OverviewTilePresentation.fullHelp(tile))")
         }
+    }
+}
+
+/// The tile surface itself, shared by the Overview vitals and the Bridge and
+/// Review dashboards so every summary tile in the app is one component.
+/// `extra` sits under the support line (the Bridge usage meters); `selected`
+/// draws the accent ring a dashboard uses for its active filter.
+struct OverviewTileCard<Extra: View>: View {
+    let tile: OverviewTile
+    var selected: Bool = false
+    /// Shows the "Details >" corner; nil = only when the tile has a destination.
+    var affordance: Bool? = nil
+    let extra: Extra
+    @Environment(\.overviewAppearance) private var appearance
+
+    init(tile: OverviewTile, selected: Bool = false, affordance: Bool? = nil, @ViewBuilder extra: () -> Extra) {
+        self.tile = tile; self.selected = selected; self.affordance = affordance; self.extra = extra()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: tile.systemImage).font(.system(size: 12))
+                    .foregroundStyle(tile.tone == .neutral ? appearance.secondary : appearance.tone(tile.tone))
+                    .accessibilityHidden(true)
+                Text(tile.label).font(HomeType.secondary).foregroundStyle(appearance.heading).lineLimit(1)
+            }
+            Text(tile.value)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(OverviewTilePresentation.isQuiet(tile) ? appearance.secondary : (tile.tone == .neutral ? appearance.primary : appearance.tone(tile.tone)))
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(OverviewTilePresentation.support(tile).isEmpty ? " " : OverviewTilePresentation.support(tile))
+                .font(HomeType.secondary).foregroundStyle(appearance.secondary).lineLimit(tile.id == "tokens" ? 2 : 1)
+                .help(OverviewTilePresentation.fullHelp(tile))
+            extra
+            Spacer(minLength: 0)
+            // Reserved even with no destination, so tiles never change size.
+            HStack(spacing: 2) {
+                Spacer(minLength: 0)
+                Text(tile.destinationLabel ?? "Details").font(.system(size: 11))
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(appearance.secondary)
+            .opacity((affordance ?? (tile.destination != nil)) ? 1 : 0)
+            .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity, alignment: .topLeading)
+        .overviewCardSurface(tone: tile.tone)
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(Color.accentColor.opacity(selected ? 0.85 : 0), lineWidth: 1.5))
+        .overviewSection("tile." + tile.id)
+        .contentShape(Rectangle())
+    }
+}
+extension OverviewTileCard where Extra == EmptyView {
+    init(tile: OverviewTile, selected: Bool = false, affordance: Bool? = nil) {
+        self.init(tile: tile, selected: selected, affordance: affordance, extra: { EmptyView() })
     }
 }
 
@@ -562,7 +589,7 @@ private struct OverviewChipFlow: View {
 }
 
 /// Left-to-right wrapping layout: chips keep their natural width and never truncate.
-private struct OverviewFlowLayout: Layout {
+struct OverviewFlowLayout: Layout {
     var spacing: CGFloat
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrange(width: proposal.width ?? .infinity, subviews: subviews).size

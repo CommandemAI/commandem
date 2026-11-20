@@ -2345,62 +2345,8 @@ struct CommandemWindowView: View {
         .padding()
     }
 
-    // The command-center content, parameterized on what a project tap does (the
-    // inline no-selection landing just selects; the home super-pane also closes
-    // the overlay first). Shared so the two render identically.
-    @ViewBuilder private func overviewView(onSelect: @escaping (String) -> Void) -> some View {
-        OverviewView(model: model,
-                     chatRegistry: chatRegistry,
-                     onSelect: onSelect,
-                     onAdd: { showingAdd = true },
-                     onImportFolder: { showingImportFolder = true },
-                     onPalette: { showPalette = true },
-                     onUsage: { openUsage(project: nil) },
-                     onHealth: { openMonitor(.projects) },
-                     onMonitor: { openMonitor(nil) },
-                     onBoard: { openWorkPane(.plan) },
-                     onReviewQueue: { openNeedsYou(.inbox) })
-    }
-
-    // homeSuperPane is the command center as an elevated SUPER-PANE over the
-    // dual panes: it takes the full detail area (the rest of the space beside the
-    // sidebar) but on a TRANSLUCENT material, so the dual panes show faintly
-    // behind the frosted glass -- it reads as a pane ON TOP of them, not
-    // swapped-in detail. A titled header + a slide-down entrance sell the "over"
-    // feel; the sidebar stays visible (this overlays detailPanes only). Esc / the
-    // × / the home button dismiss.
-    @ViewBuilder private var homeSuperPane: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
-                Text(ProductWorkspace.commandCenter.title).font(.headline)
-                Spacer()
-                Button {
-                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
-                .help("Close the \(ProductWorkspace.commandCenter.title) (Esc)")
-            }
-            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-            Divider()
-            overviewView(onSelect: { name in
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
-                selectProjectFromUser(name)
-            })
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .themedSurface(.surface, fallback: .regularMaterial)
-        .overlay(alignment: .leading) {
-            // A hairline + soft shadow at the sidebar seam, so the pane reads as
-            // lifted above the panes rather than flush detail content.
-            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
-        }
-        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
-        .transition(.move(edge: .top).combined(with: .opacity))
-    }
+    // Home's command-center super-pane (OverviewView) was removed when Home
+    // merged into the Bridge (Mission m-fd46e6ce); openHome opens the Bridge.
 
     // settingsSuperPane presents Settings as an elevated pane over the detail
     // (the command-center pattern), so the full-width space makes the form easy
@@ -2672,14 +2618,14 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    // Home merged into the Bridge (owner decision 2026-11-19, Mission
+    // m-fd46e6ce): every Home entry (button, Cmd-Shift-H, palette, deep links
+    // home/missionControl/broadcast/announce/commandCenter) opens the Bridge,
+    // whose command bar is Home's HomeCommandBar. A Broadcast or Announce
+    // entry sets pendingInletMode, which that bar consumes and focuses.
     private func openHome(inlet: String? = nil) {
-        model.cancelCreatedProjectOpen()
-        weekActive = false
-        workPane = nil
-        settingsActive = false
-        needsYouActive = false
         if let inlet { model.pendingInletMode = inlet }
-        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
+        openWorkPane(.bridge)
     }
 
     // Admission for a route that would replace the pane that is up: ask first
@@ -3510,18 +3456,15 @@ struct CommandemWindowView: View {
             // panes (sidebar stays). Right beside the search pill; tinted
             // when it's up. Cmd-Shift-H.
             Button {
-                needsYouActive = false
-                workPane = nil
-                model.cancelCreatedProjectOpen()
-                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
+                if workPane == .bridge { closeWorkPane() } else { openHome() }
             } label: {
-                Image(systemName: homeActive ? "house.fill" : "house")
+                Image(systemName: workPane == .bridge ? "house.fill" : "house")
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(homeActive ? Color.accentColor : .secondary)
+            .foregroundStyle(workPane == .bridge ? Color.accentColor : .secondary)
             .accessibilityIdentifier("commandcenter.toolbar.home")
             .keyboardShortcut("h", modifiers: [.command, .shift])
-            .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
+            .help("Home: the Bridge (start work, what waits on you, running work, the Fleet). Cmd-Shift-H")
             // Core-stage buttons (Plan/Monitor/Week): one tap to the three
             // remaining named stages beside Home -- a fourth CoreStageDestination
             // case (also called "Inbox" at the time) was removed from this set
@@ -4149,9 +4092,6 @@ struct CommandemWindowView: View {
                     }
                 }
                 .overlay {
-                    if homeActive { homeSuperPane }
-                }
-                .overlay {
                     if settingsActive { settingsSuperPane }
                     // Needs You super-pane (owner decision 2026-10-28,
                     // Option C; formerly the Notifications-only super-pane,
@@ -4227,7 +4167,7 @@ struct CommandemWindowView: View {
                 // open) keeps its panels instead of opening home. One-shot so an
                 // onAppear re-fire (occlusion/scene re-eval) can't reopen home.
                 if selection == nil {
-                    homeActive = true
+                    openHome()
                 }
             }
             // @SceneStorage selection may already be set on relaunch (no
@@ -4475,6 +4415,7 @@ struct CommandemWindowView: View {
             case "projectCreatedOpenWaiting": receiveCreatedProjectOpen(waiting: true)
             case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
+            case "importFolder": showingImportFolder = true
             case WorkPane.closeCommand: closeWorkPane()
             // Plain "reviews" clears any earlier PR focus; reviewsFocus: sets one.
             case "reviews": openReviews(focus: nil)

@@ -1,0 +1,85 @@
+import SwiftUI
+
+// Snapshot cases for the Bridge and Review dashboards (Mission m-92ecc379):
+// empty, busy and many-items states, plus one with a tile filter on, each in
+// the Midnight (dark) and Paper (light) themes. Fixture data only; the real
+// panes render through their preview seams inside the work-pane chrome.
+// COMMANDEM_SNAPSHOT_ONLY=dashboards renders just these.
+
+enum DashboardSnapshotCatalog {
+    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed"]
+    static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed"]
+
+    static var names: [String] {
+        var out: [String] = []
+        for dark in [true, false] {
+            let scheme = dark ? "dark" : "light"
+            out += bridgeStates.map { "dashboard-bridge-\($0)-\(scheme).png" }
+            out += reviewStates.map { "review-dash-\($0)-\(scheme).png" }
+        }
+        return out + ["review-dash-busy-520-dark.png"]
+    }
+}
+
+extension Snapshot {
+    static func renderDashboardSamples(into dir: String) {
+        let model = CommandemModel()
+        let bridgeCases: [(String, BridgeInput, Bool, CGFloat)] = [
+            ("empty", BridgeFixtures.dashboardEmpty, false, 1000),
+            ("busy", BridgeFixtures.dashboardBusy, false, 2600),
+            ("crowded", BridgeFixtures.dashboardCrowded, false, 2600),
+            ("failed-sources", BridgeFixtures.dashboardFailedSources, false, 1300),
+            ("debrief-failed", BridgeFixtures.dashboardBusy, true, 2600),
+        ]
+        let reviewCases: [(String, ReviewInput, CGFloat, CGFloat)] = [
+            ("empty", BridgeFixtures.reviewDashboardEmpty, 980, 700),
+            ("busy", BridgeFixtures.reviewDashboard, 980, 1500),
+            ("crowded", BridgeFixtures.reviewDashboardCrowded, 980, 2200),
+            ("unknown-branches", BridgeFixtures.reviewUnknownBranches, 980, 1700),
+            ("pr-failed", BridgeFixtures.reviewPRFailed, 980, 1500),
+        ]
+        func reviewShot(_ name: String, _ input: ReviewInput, width: CGFloat, height: CGFloat, theme: LoadedTheme, dark: Bool) {
+            shot(name, into: dir, size: CGSize(width: width, height: height)) {
+                SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: name) {
+                    ReviewPaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
+                                   previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now)
+                }
+                .themedSurface(.base, fallback: Color.clear)
+                .themedForeground()
+                .tint(Color(hex: theme.accent))
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        let prior = ThemeStore.verificationOverride
+        defer { ThemeStore.verificationOverride = prior }
+        for dark in [true, false] {
+            let theme = toolbarFixtureThemeForBar(dark: dark)
+            ThemeStore.verificationOverride = theme
+            let scheme = dark ? "dark" : "light"
+            withAppearancePref(dark: dark) {
+                for (state, input, width, height) in reviewCases {
+                    reviewShot("review-dash-\(state)-\(scheme)", input, width: width, height: height, theme: theme, dark: dark)
+                }
+                if dark {
+                    reviewShot("review-dash-busy-520-dark", BridgeFixtures.reviewDashboard, width: 520, height: 1900, theme: theme, dark: true)
+                }
+                for (state, input, debriefFailed, height) in bridgeCases {
+                    let name = "dashboard-bridge-\(state)-\(scheme)"
+                    shot(name, into: dir, size: CGSize(width: 980, height: height)) {
+                        SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                            BridgePaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
+                                           previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
+                                           previewRolePayload: RolesSettingsPayload.fixture,
+                                           previewDebriefFailed: debriefFailed,
+                                           previewStartWorkOpen: state == "empty")
+                        }
+                        .themedSurface(.base, fallback: Color.clear)
+                        .themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+            }
+        }
+    }
+}
