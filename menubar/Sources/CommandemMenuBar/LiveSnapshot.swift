@@ -1909,19 +1909,26 @@ enum LiveSnapshot {
         }
     }
 
+    enum ScrollSide { case tallest, left, right }
+
     /// Scrolls the tallest scroll view in the content area (right of the sidebar) to `y`
     /// points from the top, so a capture can frame a lower section. Logs what it found.
     @MainActor
-    private static func scrollContent(to y: CGFloat, label: String) {
+    private static func scrollContent(to y: CGFloat, label: String, side: ScrollSide = .tallest) {
         guard let root = mainWindow()?.contentView else { return }
-        var best: NSScrollView?
+        var found: [NSScrollView] = []
         func walk(_ v: NSView) {
             if let sv = v as? NSScrollView, let doc = sv.documentView,
-               sv.convert(sv.bounds, to: nil).minX > 40,
-               doc.frame.height > (best?.documentView?.frame.height ?? 0) { best = sv }
+               sv.convert(sv.bounds, to: nil).minX > 40, doc.frame.height > sv.contentView.bounds.height + 1 { found.append(sv) }
             v.subviews.forEach(walk)
         }
         walk(root)
+        let best: NSScrollView?
+        switch side {
+        case .tallest: best = found.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+        case .left: best = found.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        case .right: best = found.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        }
         guard let sv = best, let doc = sv.documentView else { log("clickwindow: \(label) no scroll view"); return }
         let maxY = max(0, doc.frame.height - sv.contentView.bounds.height)
         let target = doc.isFlipped ? min(y, maxY) : max(0, maxY - y)
@@ -1947,13 +1954,22 @@ enum LiveSnapshot {
             w.setContentSize(NSSize(width: ClickWindowCapture.windowSize.width, height: ClickWindowCapture.windowSize.height))
             w.contentView?.layoutSubtreeIfNeeded()
         }
-        // The harness's two same-class windows can group into one native tab strip
-        // ("Commandem | Commandem" under the toolbar). Hide it; it is not the product's UI.
-        if let w = mainWindow(), let group = w.tabGroup, group.windows.count > 1 {
-            for other in group.windows where other !== w { group.removeWindow(other); other.tabbingMode = .disallowed }
-            log("clickwindow: ungrouped \(group.windows.count) tabbed windows")
+        // The harness can hold two same-class windows and which one the WindowServer shows can
+        // change; give every candidate the same size so the shown one is never left at 1080x680.
+        for other in NSApp.windows where other.isVisible && !(other is NSPanel) && (other.contentView?.bounds.width ?? 0) > 500 {
+            other.setContentSize(NSSize(width: ClickWindowCapture.windowSize.width, height: ClickWindowCapture.windowSize.height))
         }
-        for w in NSApp.windows where w.tabGroup?.isTabBarVisible == true { w.toggleTabBar(nil) }
+        // The harness can hold two same-class windows, each with its own command handler and its own
+        // sidebar and profile state. Commands went to one while the other was on screen (a collapsed
+        // sidebar that never collapsed, default tabs). Keep only the window the WindowServer shows.
+        if let keep = mainWindow() {
+            for other in NSApp.windows where other !== keep && other.isVisible && !(other is NSPanel)
+                && (other.contentView?.bounds.width ?? 0) > 500 && (other.contentView?.bounds.height ?? 0) > 300 {
+                log("clickwindow: closing extra window \(other.windowNumber), keeping \(keep.windowNumber)")
+                other.close()
+            }
+            await settle(1.0)
+        }
         model.pendingWindowCommand = "overview"
         await settle(2.0)
         let name = model.projects.first(where: { $0.name == "Harbor Desk" })?.name ?? model.projects.first?.name
@@ -1989,31 +2005,52 @@ enum LiveSnapshot {
         func resetChats() {
             for (agent, c) in chats { c.messages = ClickWindowCapture.conversation(agent: agent, now: Date()); c.pendingConfirm = nil }
         }
-        // Collapsed (icon-only) sidebar first, then the expanded one.
-        for (command, suffix) in [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")] {
+        // Side pane (dual mode): its own Claude conversation, so the pair reads as two chats.
+        let secondaryKey = ChatRegistry.storageKey(for: name, secondary: true)
+        let secondaryState = ChatRegistry.shared.viewState(project: name, key: secondaryKey)
+        secondaryState.chatAgent = "claude"
+        secondaryState.chatModel = "sonnet"
+        let secondaryChat = ChatRegistry.shared.chat(project: name, key: secondaryKey, agent: "claude")
+        secondaryChat.connected = true
+        secondaryChat.lastError = nil
+        func resetSecondary() { secondaryChat.messages = ClickWindowCapture.conversation(agent: "side", now: Date()) }
+        HarnessPrefs.store.set("board", forKey: "commandem.roadmapPhaseView")   // the Now/Next/Later/Done board
+        let planTab = ProjectSectionNav.navigate(to: .roadmap(.missions), project: name)
+        typealias Tab = ProjectDetailView.Tab
+        /// Lays out the panes for one capture: single pane, or dual with the given companion.
+        func arrange(dual: Bool, left: Tab, right: Tab) async {
+            model.pendingWindowCommand = "clickwindowCapture:single"   // hides any second pane
+            await settle(1.0)
+            state.tab = left
+            if dual {
+                let sec = ChatRegistry.shared.viewState(for: name, secondary: true)
+                sec.tab = right
+                model.pendingWindowCommand = "toggleSecondPane"
+                await settle(2.0)
+                sec.tab = right
+                resetSecondary()
+            }
+            await settle(3.0)
+        }
+        // Dual pane is the default view; the single-pane captures stay as variants. Each combination
+        // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
+        for (command, sbSuffix) in (ClickWindowCapture.onlyStates ? [] : [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")]) {
             model.pendingWindowCommand = command
             await settle(1.5)
-            resetChats()
-            ChatTabStore.select(tabIDs[0], in: pane)
-            state.tab = .overview
-            await settle(3.0)
-            model.pendingWindowCommand = "clickwindowCapture:single"
-            await settle(1.5)
-            scrollContent(to: ClickWindowCapture.overviewScroll, label: "overview")
-            await settle(0.8)
-            capture("cw-overview" + suffix)
-            HarnessPrefs.store.set("board", forKey: "commandem.roadmapPhaseView")   // the Now/Next/Later/Done board
-            state.tab = ProjectSectionNav.navigate(to: .roadmap(.missions), project: name)
-            await settle(3.0)
-            model.pendingWindowCommand = "clickwindowCapture:single"
-            await settle(1.5)
-            capture("cw-plan" + suffix)
-            state.tab = .chat
-            await settle(3.0)
-            model.pendingWindowCommand = "clickwindowCapture:single"
-            await settle(1.5)
-            capture("cw-chat" + suffix)
-            do {
+            for dual in [true, false] {
+                let suffix = (dual ? "-dual" : "") + sbSuffix
+                resetChats()
+                ChatTabStore.select(tabIDs[0], in: pane)
+                await arrange(dual: dual, left: .overview, right: .chat)
+                if dual { scrollContent(to: ClickWindowCapture.dualOverviewScroll, label: "overview", side: .left) }
+                else { scrollContent(to: ClickWindowCapture.overviewScroll, label: "overview") }
+                await settle(0.8)
+                capture("cw-overview" + suffix)
+                await arrange(dual: dual, left: planTab, right: .chat)
+                capture("cw-plan" + suffix)
+                await arrange(dual: dual, left: .chat, right: .overview)
+                if dual { scrollContent(to: ClickWindowCapture.dualOverviewScroll, label: "overview-right", side: .right); await settle(0.8) }
+                capture("cw-chat" + suffix)
                 // Chat with a real pending approval card (the same ConfirmCard the
                 // app shows when a gated tool waits on Allow or Deny).
                 chat.messages = chat.messages + [
@@ -2025,20 +2062,149 @@ enum LiveSnapshot {
                 chat.pendingConfirm = CommandemChat.PendingConfirm(
                     id: "confirm-h1", tool: "Bash", preview: "python3 -I checks.py", pattern: "python3 -I checks.py")
                 await settle(3.0)
-                capture("cw-chat-approval" + suffix)
+                if sbSuffix == "-expanded" { capture("cw-chat-approval" + suffix) }
                 chat.pendingConfirm = nil
+                await arrange(dual: dual, left: .chat, right: .overview)
+                model.pendingWindowCommand = WorkPane.bridge.command
+                await settle(3.0)
+                capture("cw-bridge" + suffix)
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(1.0)
+                model.pendingWindowCommand = WorkPane.review.command
+                await settle(3.0)
+                capture("cw-review" + suffix)
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.5)
             }
-            model.pendingWindowCommand = WorkPane.bridge.command
-            await settle(3.0)
-            capture("cw-bridge" + suffix)
-            model.pendingWindowCommand = WorkPane.closeCommand
-            await settle(1.0)
-            model.pendingWindowCommand = WorkPane.review.command
-            await settle(3.0)
-            capture("cw-review" + suffix)
-            model.pendingWindowCommand = WorkPane.closeCommand
-            await settle(0.5)
         }
+        if ClickWindowCapture.captureStates {
+            await captureClickStates(model: model, name: name, pane: pane, tabIDs: tabIDs, chats: chats,
+                                     resetChats: resetChats, arrange: { await arrange(dual: $0, left: $1, right: $2) })
+        }
+        model.pendingWindowCommand = "clickwindowCapture:single"
+    }
+
+    /// Composites every window this process has on screen over the main window (menus, popovers and
+    /// sheets are separate windows) into one PNG, in the main window's bounds. Real pixels only.
+    @MainActor
+    private static func captureOverlay(_ name: String) {
+        guard let dir, let main = mainWindow() else { log("overlay \(name): no window"); return }
+        let infos = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+        guard let mainRow = infos.first(where: { ($0[kCGWindowNumber as String] as? Int) == main.windowNumber }),
+              let b = mainRow[kCGWindowBounds as String] as? [String: CGFloat] else { log("overlay \(name): main not on screen"); return }
+        let rect = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+        let pid = Int(getpid())
+        var ids: [CGWindowID] = []
+        for row in infos where (row[kCGWindowOwnerPID as String] as? Int) == pid {
+            guard let wb = row[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let r = CGRect(x: wb["X"] ?? 0, y: wb["Y"] ?? 0, width: wb["Width"] ?? 0, height: wb["Height"] ?? 0)
+            if r.intersects(rect), (row[kCGWindowAlpha as String] as? Double ?? 1) > 0 { ids.append(CGWindowID(row[kCGWindowNumber as String] as? Int ?? 0)) }
+        }
+        log("overlay \(name): windows=\(ids.count) rect=\(rect) main=\(main.windowNumber) frame=\(main.frame)")
+        for row in infos where (row[kCGWindowOwnerPID as String] as? Int) == pid {
+            log("  win \(row[kCGWindowNumber as String] ?? "?") layer=\(row[kCGWindowLayer as String] ?? "?") bounds=\(row[kCGWindowBounds as String] ?? "?")")
+        }
+        // Draw each window (back to front) at its offset inside the main window's bounds.
+        let scale: CGFloat = 1
+        guard let ctx = CGContext(data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale),
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            log("overlay \(name): no context"); record(name, source: "none", fraction: 0); return
+        }
+        for wid in ids.reversed() {
+            guard let row = infos.first(where: { (($0[kCGWindowNumber as String] as? Int) ?? -1) == Int(wid) }),
+                  let wb = row[kCGWindowBounds as String] as? [String: CGFloat],
+                  let img = CGWindowListCreateImage(.null, .optionIncludingWindow, wid, [.boundsIgnoreFraming, .bestResolution])
+            else { continue }
+            let w = wb["Width"] ?? 0, h = wb["Height"] ?? 0
+            let x = (wb["X"] ?? 0) - rect.minX
+            let yTop = (wb["Y"] ?? 0) - rect.minY
+            // CGContext origin is bottom-left.
+            ctx.draw(img, in: CGRect(x: x * scale, y: (rect.height - yTop - h) * scale, width: w * scale, height: h * scale))
+        }
+        guard let cg = ctx.makeImage() else { log("overlay \(name): composite failed"); record(name, source: "none", fraction: 0); return }
+        let bitmap = NSBitmapImageRep(cgImage: cg)
+        let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
+        try? FileManager.default.createDirectory(at: URL(fileURLWithPath: dir), withIntermediateDirectories: true)
+        if fraction >= WindowSelfCapture.completenessFloor, let png = bitmap.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            record(name, source: "composited", fraction: fraction)
+            log("wrote \(name).png (composited \(ids.count) windows, opaque=\(pct(fraction))%)")
+        } else { log("overlay \(name): incomplete (\(pct(fraction))%)"); record(name, source: "none", fraction: fraction) }
+    }
+
+    /// Opens a menu with `trigger` (which blocks in the menu's tracking loop), captures it after a
+    /// moment, then dismisses it with Escape. The capture and Esc run from the main queue.
+    @MainActor
+    private static func captureWhileTracking(_ name: String, after delay: Double = 1.5, trigger: () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                captureOverlay(name)
+                if let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                              windowNumber: 0, context: nil, characters: "\u{1b}",
+                                              charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+                    NSApp.postEvent(esc, atStart: true)
+                }
+            }
+        }
+        trigger()
+    }
+
+    /// The clickable states of the window, each opened from its real control on the dual-pane,
+    /// expanded-sidebar Chat screen. Closed again before the next one.
+    @MainActor
+    private static func captureClickStates(model: CommandemModel, name: String, pane: String, tabIDs: [Int],
+                                           chats: [String: CommandemChat], resetChats: () -> Void,
+                                           arrange: (Bool, ProjectDetailView.Tab, ProjectDetailView.Tab) async -> Void) async {
+        func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        model.pendingWindowCommand = "sidebar:expanded"
+        await settle(1.5)
+        resetChats()
+        ChatTabStore.select(tabIDs[0], in: pane)
+        await arrange(true, .chat, .overview)
+        // (a) sidebar filter chips
+        model.pendingWindowCommand = "filter:attention"
+        await settle(1.5)
+        capture("cw-state-needs")
+        model.pendingWindowCommand = "filter:active"
+        await settle(1.5)
+        capture("cw-state-active")
+        model.pendingWindowCommand = "filter:all"
+        await settle(1.0)
+        // (b) the other agent tabs
+        for (index, agent) in [(1, "codex"), (2, "gemini")] {
+            let key = ChatRegistry.chatTabKey(paneKey: pane, tab: tabIDs[index])
+            ChatTabStore.select(tabIDs[index], in: pane)
+            await settle(1.5)
+            // The registry may have rebuilt this tab's chat on selection; fill the one on screen.
+            let shown = ChatRegistry.shared.chat(project: name, key: key, agent: agent)
+            shown.connected = true
+            shown.lastError = nil
+            shown.messages = ClickWindowCapture.conversation(agent: agent, now: Date())
+            await settle(1.5)
+            capture("cw-state-" + agent)
+        }
+        ChatTabStore.select(tabIDs[0], in: pane)
+        await settle(1.5)
+        // (h) the bell opens Notifications in the Needs you pane
+        model.pendingWindowCommand = "notifications"
+        await settle(3.0)
+        capture("cw-state-notifications")
+        // The Inbox is a hosted pane; leaving it is a project click in the sidebar.
+        model.pendingWindowCommand = "clickwindowReset"
+        await settle(1.0)
+        model.navigate(to: name)
+        await arrange(true, .chat, .overview)
+        // (i) the command palette sheet
+        model.pendingWindowCommand = "palette"
+        await settle(2.0)
+        captureOverlay("cw-state-palette")
+        model.pendingWindowCommand = "clickwindowPaletteClose"
+        await settle(1.5)
+        // (g) the profile menu from the sidebar footer
+        captureWhileTracking("cw-state-profile") { model.pendingWindowCommand = "profileMenu" }
+        await settle(1.5)
+        log("clickwindow: states done")
     }
 
     /// Drives only the real read-only preview. Save is deliberately never pressed.
