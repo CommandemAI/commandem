@@ -65,7 +65,7 @@ struct DashTileGrid<Content: View>: View {
     let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: Space.sm)], spacing: Space.sm) { content }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: Space.sm)], spacing: Space.sm) { content }
     }
 }
 
