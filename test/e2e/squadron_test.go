@@ -372,7 +372,7 @@ func TestSquadronStopMemberKillsOnlyItsRecordedPid(t *testing.T) {
 	}
 }
 
-func TestSquadronStopAllConfirmsOnceAndCloses(t *testing.T) {
+func TestSquadronStopAllConfirmsOnceAndClosesWhenEveryLaneEnded(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	id := squadronNew(t, c, "alpha")
@@ -396,8 +396,19 @@ func TestSquadronStopAllConfirmsOnceAndCloses(t *testing.T) {
 	if !reaped(a) || !reaped(b) {
 		t.Fatal("members still running after stop --all")
 	}
+	// The coordinator has no process of its own, so it only got a request: the
+	// squadron stays open until it leaves (owner decision 2026-11-19).
+	if sq := squadronShowJSON(t, c, id); sq["open"] != true {
+		t.Fatalf("stop --all must not close while a lane only has a request: %v", sq["open"])
+	}
+	if _, e, code := c.run("squadron", "leave", "--squadron", id, "--as", "coordinator", "--stopped", "asked"); code != 0 {
+		t.Fatalf("leave: %d %s", code, e)
+	}
+	if _, e, code := c.run("squadron", "stop", id, "--all", "--yes"); code != 0 {
+		t.Fatalf("second stop --all: %d %s", code, e)
+	}
 	if sq := squadronShowJSON(t, c, id); sq["open"] != false {
-		t.Fatalf("stop --all closes the squadron: %v", sq["open"])
+		t.Fatalf("once every lane ended or left, stop --all closes: %v", sq["open"])
 	}
 	// The saved answer means the next squadron stops without a prompt.
 	id2 := squadronNew(t, c, "alpha")
@@ -590,5 +601,377 @@ func TestSquadronRestartedLaneReadsRestartedNotStopped(t *testing.T) {
 	}
 	if m = squadronMember(t, squadronShowJSON(t, c, id), "side"); m["status"] != "running" {
 		t.Fatalf("a beat from the new pid must read running: %v", m)
+	}
+}
+
+// ---- data fixes (Fable's squadron spec, 2026-11-19) ------------------------
+
+func squadronStopJSON(t *testing.T, out string) map[string]any {
+	t.Helper()
+	var r struct {
+		Stop map[string]any `json:"stop"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Stop == nil {
+		t.Fatalf("stop --json must carry the named key stop: %v\n%s", err, out)
+	}
+	return r.Stop
+}
+
+func stopActions(stop map[string]any) map[string]string {
+	got := map[string]string{}
+	for _, m := range stop["members"].([]any) {
+		mm := m.(map[string]any)
+		got[mm["member"].(string)] = mm["action"].(string)
+	}
+	return got
+}
+
+// Owner decision 2026-11-19: with no recorded process, stop --all records
+// requests and keeps the squadron open until the lanes leave.
+func TestSquadronStopAllKeepsSquadronOpenWhenNoProcessIsRecorded(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	for _, n := range []string{"a", "b"} {
+		if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", n, "--in-process"); code != 0 {
+			t.Fatalf("join: %d %s", code, e)
+		}
+	}
+	out, e, code := c.run("squadron", "stop", id, "--all", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("stop --all: %d %s", code, e)
+	}
+	stop := squadronStopJSON(t, out)
+	acts := stopActions(stop)
+	if acts["a"] != "note" || acts["b"] != "note" || acts["coordinator"] != "note" {
+		t.Fatalf("every lane without a process reports note: %v", acts)
+	}
+	if stop["closed"] != false {
+		t.Fatalf("a recorded request is not a stop: the squadron must stay open: %v", stop["closed"])
+	}
+	sq := squadronShowJSON(t, c, id)
+	if sq["open"] != true {
+		t.Fatal("the squadron closed after only recording notes")
+	}
+	if m := squadronMember(t, sq, "a"); m["stop_requested_at"] == nil || m["stop_mode"] != "note" {
+		t.Fatalf("the request must be recorded on the member: %v", m)
+	}
+	// Once every lane leaves, a second stop --all has nothing live and closes.
+	for _, n := range []string{"a", "b", "coordinator"} {
+		if _, e, code := c.run("squadron", "leave", "--squadron", id, "--as", n, "--stopped", "asked"); code != 0 {
+			t.Fatalf("leave: %d %s", code, e)
+		}
+	}
+	if _, e, code := c.run("squadron", "stop", id, "--all", "--yes"); code != 0 {
+		t.Fatalf("stop --all after leaving: %d %s", code, e)
+	}
+	if squadronShowJSON(t, c, id)["open"] != false {
+		t.Fatal("with every lane gone the squadron should close")
+	}
+}
+
+// A mix of one killed process and one note keeps the squadron open and reports
+// each member.
+func TestSquadronStopAllMixedKeepsOpenAndReportsEachMember(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	a := spawnSleeper(t)
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "a", "--pid", strconv.Itoa(a.Process.Pid)); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "b", "--in-process"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	out, e, code := c.run("squadron", "stop", id, "--all", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("stop: %d %s", code, e)
+	}
+	stop := squadronStopJSON(t, out)
+	acts := stopActions(stop)
+	if acts["a"] != "killed" || acts["b"] != "note" || stop["closed"] != false {
+		t.Fatalf("acts %v closed %v", acts, stop["closed"])
+	}
+	if !reaped(a) {
+		t.Fatal("the recorded process was not stopped")
+	}
+}
+
+func squadronDeliveryFixture(t *testing.T) (c *cli, env []string, project string) {
+	t.Helper()
+	c = newCLI(t)
+	project = "stopnote-fixture"
+	support := filepath.Join(c.home, "support")
+	emptyBin := filepath.Join(c.home, "empty-bin")
+	if err := os.Mkdir(emptyBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env = []string{"COMMANDEM_HOME=" + support, "COMMANDEM_NO_DOTENV=1", "POLARIS_NO_DOTENV=1", "PATH=" + emptyBin, "NO_COLOR=1"}
+	if out, e, code := c.runEnv(env, "add", c.gitRepo(project)); code != 0 {
+		t.Fatalf("add: %d %s %s", code, out, e)
+	}
+	return c, env, project
+}
+
+func TestSquadronStopNoteDeliveredToCoordinatorChatAddress(t *testing.T) {
+	c, env, project := squadronDeliveryFixture(t)
+	const coord = "claude@33333333-3333-4333-8333-333333333333"
+	raw, _ := json.Marshal([]map[string]any{{"pid": 8301, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+		"agent": "claude", "preferenceKey": project + "\x01tab:coord", "address": coord, "state": "idle"}})
+	announceLanesBinaryWrite(t, filepath.Join(c.home, "support", "chat_processes.json"), string(raw))
+
+	out, e, code := c.runEnv(env, "squadron", "new", project, "--title", "Delivery", "--as", "coordinator", "--chat-address", coord)
+	if code != 0 {
+		t.Fatalf("new: %d %s", code, e)
+	}
+	id := strings.TrimSpace(out)
+	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "sub", "--in-process"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	out, e, code = c.runEnv(env, "squadron", "stop", id, "--member", "sub", "--json")
+	if code != 0 {
+		t.Fatalf("stop: %d %s", code, e)
+	}
+	detail := stopActionDetail(t, out, "sub")
+	if !strings.Contains(detail, "delivered to the coordinator at "+coord) {
+		t.Fatalf("the stop note must report delivered: %q", detail)
+	}
+	// Control: a coordinator with no recorded address cannot be reached, and the
+	// output says so instead of claiming delivery.
+	out2, e, code := c.runEnv(env, "squadron", "new", project, "--title", "Undeliverable", "--as", "coordinator2")
+	if code != 0 {
+		t.Fatalf("new: %d %s", code, e)
+	}
+	id2 := strings.TrimSpace(out2)
+	_, _, _ = c.runEnv(env, "squadron", "join", "--squadron", id2, "--as", "sub", "--in-process")
+	out, _, _ = c.runEnv(env, "squadron", "stop", id2, "--member", "sub", "--json")
+	if d := stopActionDetail(t, out, "sub"); !strings.Contains(d, "not delivered") {
+		t.Fatalf("no address must read not delivered: %q", d)
+	}
+}
+
+func stopActionDetail(t *testing.T, out, member string) string {
+	t.Helper()
+	for _, m := range squadronStopJSON(t, out)["members"].([]any) {
+		if mm := m.(map[string]any); mm["member"] == member {
+			s, _ := mm["detail"].(string)
+			return s
+		}
+	}
+	t.Fatalf("member %q not in stop output: %s", member, out)
+	return ""
+}
+
+func TestSquadronChatAddressFromEnvAndFlagWins(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	env := []string{"COMMANDEM_CHAT_ADDRESS=claude@env-lane"}
+	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "viaenv"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "viaflag", "--chat-address", "claude@flag-lane"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	sq := squadronShowJSON(t, c, id)
+	if m := squadronMember(t, sq, "viaenv"); m["chat_address"] != "claude@env-lane" {
+		t.Fatalf("env default: %v", m["chat_address"])
+	}
+	if m := squadronMember(t, sq, "viaflag"); m["chat_address"] != "claude@flag-lane" {
+		t.Fatalf("an explicit flag must win over the environment: %v", m["chat_address"])
+	}
+	// A coordinator created from a chat records that chat's address.
+	out, e, code := c.runEnv(env, "squadron", "new", "alpha", "--title", "From a chat", "--as", "boss")
+	if code != 0 {
+		t.Fatalf("new: %d %s", code, e)
+	}
+	if m := squadronMember(t, squadronShowJSON(t, c, strings.TrimSpace(out)), "boss"); m["chat_address"] != "claude@env-lane" {
+		t.Fatalf("new must record the creating chat's address: %v", m["chat_address"])
+	}
+	// A beat corrects the address; an unrelated beat leaves it alone.
+	if _, e, code := c.run("squadron", "beat", "--squadron", id, "--as", "viaenv", "--chat-address", "claude@moved"); code != 0 {
+		t.Fatalf("beat: %d %s", code, e)
+	}
+	if m := squadronMember(t, squadronShowJSON(t, c, id), "viaenv"); m["chat_address"] != "claude@moved" {
+		t.Fatalf("beat --chat-address: %v", m["chat_address"])
+	}
+}
+
+func TestSquadronModelLabelCorrectableAndEnvFallbackAndNeverInferred(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	// An auto-join from a wrapper that passes no flags, as heavy.sh does.
+	if _, e, code := c.runEnv([]string{"COMMANDEM_SQUADRON_AGENT=claude", "COMMANDEM_SQUADRON_MODEL=opus"},
+		"squadron", "beat", "--squadron", id, "--as", "claude-8", "--auto-join", "--status", "running"); code != 0 {
+		t.Fatalf("auto-join: %d %s", code, e)
+	}
+	// A wrapper with no environment reports nothing, and nothing is inferred.
+	if _, e, code := c.run("squadron", "beat", "--squadron", id, "--as", "claude-9", "--auto-join", "--status", "running"); code != 0 {
+		t.Fatalf("auto-join: %d %s", code, e)
+	}
+	sq := squadronShowJSON(t, c, id)
+	if m := squadronMember(t, sq, "claude-8"); m["agent"] != "claude" || m["model"] != "opus" || m["model_source"] != "reported" {
+		t.Fatalf("env fallback: %v", m)
+	}
+	m9 := squadronMember(t, sq, "claude-9")
+	if m9["model"] != nil || m9["model_source"] != nil {
+		t.Fatalf("an unreported model must stay empty, never inferred from the slot name: %v", m9)
+	}
+	// Beat corrects the label.
+	if _, e, code := c.run("squadron", "beat", "--squadron", id, "--as", "claude-9", "--agent", "claude", "--model", "sonnet", "--account", "work"); code != 0 {
+		t.Fatalf("beat: %d %s", code, e)
+	}
+	m9 = squadronMember(t, squadronShowJSON(t, c, id), "claude-9")
+	if m9["model"] != "sonnet" || m9["agent"] != "claude" || m9["account"] != "work" || m9["model_source"] != "reported" {
+		t.Fatalf("beat must correct agent/model/account: %v", m9)
+	}
+}
+
+func TestSquadronCoordinatorAutoBeatOnlyForCoordinator(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha") // coordinator is "coordinator"
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "builder"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	silent := func() float64 {
+		m := squadronMember(t, squadronShowJSON(t, c, id), "coordinator")
+		return m["silent_seconds"].(float64)
+	}
+	ageHeartbeats(t, squadronFile(c, id), 25*time.Minute)
+	// A builder's announce never beats for the coordinator.
+	_, _, _ = c.runEnv([]string{"COMMANDEM_SQUADRON=" + id, "COMMANDEM_SQUADRON_MEMBER=builder"}, "announce", "--history")
+	if s := silent(); s < 24*60 {
+		t.Fatalf("a builder's verb must not beat for the coordinator: silent %vs", s)
+	}
+	// The coordinator's own announce does, silently.
+	out, e, _ := c.runEnv([]string{"COMMANDEM_SQUADRON=" + id, "COMMANDEM_SQUADRON_MEMBER=coordinator"}, "announce", "--history")
+	if s := silent(); s > 60 {
+		t.Fatalf("the coordinator's announce must beat for it: silent %vs", s)
+	}
+	if strings.Contains(out+e, "squadron") {
+		t.Fatalf("the auto-beat must be silent: %q %q", out, e)
+	}
+}
+
+func TestSquadronLinkMissionFillsPlannedTasks(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	writeF(t, filepath.Join(dir, "commandem.toml"), "name = \"alpha\"\n[[mission]]\nid = \"m-1234abcd\"\ntitle = \"Ship signing\"\nstatus = \"now\"\n"+
+		"[[mission.task]]\ntitle = \"Sign helpers\"\n[[mission.task]]\ntitle = \"Notarize pkg\"\n")
+	id := squadronNew(t, c, "alpha")
+	if sq := squadronShowJSON(t, c, id); sq["mission_ref"] != nil {
+		t.Fatalf("fixture should start unlinked: %v", sq["mission_ref"])
+	}
+	if _, e, code := c.run("squadron", "link", id, "--mission", "m-1234abcd"); code != 0 {
+		t.Fatalf("link: %d %s", code, e)
+	}
+	sq := squadronShowJSON(t, c, id)
+	if sq["mission_ref"] != "alpha@m-1234abcd" || len(sq["planned_tasks"].([]any)) != 2 {
+		t.Fatalf("link must set the Mission and fill planned tasks: %v %v", sq["mission_ref"], sq["planned_tasks"])
+	}
+	if _, e, code := c.run("squadron", "link", id, "--mission", "m-ffffffff"); code == 0 || !strings.Contains(e, "not found") {
+		t.Fatalf("unknown Mission: %d %s", code, e)
+	}
+}
+
+func TestSquadronHandleResolvesRenamesAndRefusesAmbiguity(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	mk := func(title string) string {
+		out, e, code := c.run("squadron", "new", "alpha", "--title", title, "--as", "coordinator")
+		if code != 0 {
+			t.Fatalf("new: %d %s", code, e)
+		}
+		return strings.TrimSpace(out)
+	}
+	beta, beta2 := mk("Beta week lanes"), mk("Beta week lanes")
+	sign := mk("Signing sprint")
+	if h := squadronShowJSON(t, c, beta)["handle"]; h != "beta-week" {
+		t.Fatalf("handle: %v", h)
+	}
+	if h := squadronShowJSON(t, c, beta2)["handle"]; h != "beta-week-2" {
+		t.Fatalf("clash suffix: %v", h)
+	}
+	// By handle, by name, by unique prefix, by unique substring, by id.
+	for ref, want := range map[string]string{"beta-week-2": beta2, "signing-sprint": sign, "Signing sprint": sign, "signing": sign, "sprint": sign, sign: sign} {
+		if sq := squadronShowJSON(t, c, ref); sq["id"] != want {
+			t.Fatalf("ref %q resolved to %v, want %s", ref, sq["id"], want)
+		}
+	}
+	// "beta-week" is an exact handle (not ambiguous with beta-week-2).
+	if sq := squadronShowJSON(t, c, "beta-week"); sq["id"] != beta {
+		t.Fatalf("exact handle must win over a longer prefix match: %v", sq["id"])
+	}
+	// "week" matches both beta squadrons: refuse and list them.
+	_, e, code := c.run("squadron", "show", "week")
+	if code == 0 || !strings.Contains(e, beta) || !strings.Contains(e, beta2) {
+		t.Fatalf("an ambiguous ref must refuse and list candidates: %d %q", code, e)
+	}
+	// A lone positional that names a squadron works in project-less verbs too.
+	if _, e, code := c.run("squadron", "rename", "signing", "--title", "Notarization push"); code != 0 {
+		t.Fatalf("rename: %d %s", code, e)
+	}
+	sq := squadronShowJSON(t, c, sign)
+	if sq["handle"] != "notarization-push" || sq["title"] != "Notarization push" || sq["id"] != sign {
+		t.Fatalf("rename changes name and handle, never the id: %v", sq)
+	}
+	// Every --json output carries the handle.
+	out, _, _ := c.run("squadron", "ls", "--json")
+	if !strings.Contains(out, `"handle": "beta-week"`) && !strings.Contains(out, `"handle":"beta-week"`) {
+		t.Fatalf("ls --json must carry handles: %s", out)
+	}
+}
+
+func TestSquadronLsBriefSkipsGitAndStaysDecodable(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	// Any real git directory: the registered repo itself.
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "lane", "--dir", filepath.Join(c.home, "Code", "alpha")); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	type lsDoc struct {
+		Squadrons []struct {
+			ID      string           `json:"id"`
+			Handle  string           `json:"handle"`
+			Open    bool             `json:"open"`
+			Members []map[string]any `json:"members"`
+			Summary map[string]any   `json:"summary"`
+		} `json:"squadrons"`
+	}
+	decode := func(args ...string) lsDoc {
+		out, e, code := c.run(args...)
+		if code != 0 {
+			t.Fatalf("%v: %d %s", args, code, e)
+		}
+		var d lsDoc
+		if err := json.Unmarshal([]byte(out), &d); err != nil || len(d.Squadrons) != 1 {
+			t.Fatalf("decode %v: %v\n%s", args, err, out)
+		}
+		return d
+	}
+	full, brief := decode("squadron", "ls", "--json"), decode("squadron", "ls", "--json", "--brief")
+	lane := func(d lsDoc) map[string]any {
+		for _, m := range d.Squadrons[0].Members {
+			if m["id"] == "lane" {
+				return m
+			}
+		}
+		t.Fatal("lane missing")
+		return nil
+	}
+	if lane(full)["git_branch"] == nil {
+		t.Fatalf("fixture: the full listing should observe git: %v", lane(full))
+	}
+	b := lane(brief)
+	for _, k := range []string{"git_branch", "last_commit", "touched_paths", "ahead", "behind", "dirty"} {
+		if b[k] != nil {
+			t.Fatalf("brief must skip git observation, found %s: %v", k, b[k])
+		}
+	}
+	if brief.Squadrons[0].ID != id || brief.Squadrons[0].Handle == "" || b["id"] != "lane" || b["status"] == nil || b["stop_mode"] == nil {
+		t.Fatalf("brief keeps the same keys: %+v", brief.Squadrons[0])
 	}
 }

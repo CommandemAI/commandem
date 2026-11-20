@@ -29096,6 +29096,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
     at = "2026-11-19T16:15:42Z"
 
+  [[mission.comment]]
+    text = "Data fixes (agent/claude-3-squadron-data, Fable audit 2026-11-19). Trigger: audit of live sq-0827e9d4. Evidence: porcelain path lost its first character; stop notes never deliverable (no chat address, and announce prompted); stop --all closed the squadron after only recording notes; model label join-only; no behind, track or handle. Change: additive fields (track, handle, behind, model_source, stop_mode, overlap_files, landing_order, coordinator_staleness), beat --agent/--model/--account/--chat-address, env fallbacks, coordinator auto-beat on land and announce, link and rename verbs, ls --brief, handle resolution; stop --all closes only when every lane ended or left (owner decision 2026-11-19). Confidence: unit and e2e tests, red seen by mutation or real failure. Swift UI is a later lane."
+    at = "2026-11-20T01:30:35Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"
