@@ -292,6 +292,22 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertTrue(String(text.characters).contains("Close squadron"), "SQUADRON_DETAIL_CLOSE")
     }
 
+    func testExpandedCardSeparatesLaneIdentityStatusAndTask() throws {
+        let member = BridgeFixtures.squadronMember(id: "lane-a", task: "Review the pickup rule", status: "blocked",
+                                                   blockedReason: "Waiting for the fixture")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(id: "sq-12345678", title: "Fixture",
+            members: [member], summary: "{}"))
+        let planned = BridgePlan.squadronPlan(squadron, runs: [], stopWithoutAsking: false)
+        let detail = BridgeDoc.squadronText(planned, now: BridgeFixtures.now, columns: 65,
+                                             expanded: true, includeHeader: false)
+        let lines = String(detail.characters).split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        XCTAssertTrue(lines.contains("lane-a  ·  blocked"))
+        XCTAssertTrue(lines.contains("Review the pickup rule"))
+        XCTAssertTrue(lines.contains { $0.contains("Waiting for the fixture") })
+        XCTAssertTrue(detail.runs.contains { $0.link != nil })
+    }
+
     func testDetailActivityUsesRecordedTrackAndCapsBothDimensions() throws {
         let raw = BridgeFixtures.squadronMember(id: "fixture", task: "Fixture")
         var member = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(raw.utf8))

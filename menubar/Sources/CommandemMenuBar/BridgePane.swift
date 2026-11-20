@@ -252,7 +252,10 @@ struct BridgePaneView: View {
                         if case .squadron(let candidate) = $0 { return candidate.id == squadron.id }
                         return false
                     }) else { return }
-                    proxy.scrollTo(card.id, anchor: .center)
+                    if ClickWindowCapture.expandSquadron {
+                        expandedSquadrons.insert(squadron.id)
+                    }
+                    proxy.scrollTo(card.id, anchor: ClickWindowCapture.expandSquadron ? .top : .center)
                 }
             }
         }
