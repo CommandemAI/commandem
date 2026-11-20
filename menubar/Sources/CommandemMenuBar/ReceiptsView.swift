@@ -870,6 +870,11 @@ struct MissionStepJSON: Codable, Hashable {
     var run_ref: String? = nil
     var receipt_ref: String? = nil
     var landed_sha: String? = nil
+    // Additive (Mission m-3dcd3ddc): the Land commit's time, and when a
+    // verified result was recorded (Go sets checked_at only for verified).
+    // RFC3339; nil on an older CLI or when no time is on record.
+    var landed_at: String? = nil
+    var checked_at: String? = nil
     // Full gate evidence (claims/limitations) for the hover card/context
     // menu -- never rendered always-visible, per the progressive-
     // disclosure render doctrine. Reuses the same GateResultJSON a
@@ -881,7 +886,8 @@ struct MissionStepJSON: Codable, Hashable {
          trust_state: String? = nil, trust_label: String? = nil, known_by: String? = nil,
          check_approved: Bool? = nil,
          run_ref: String? = nil, receipt_ref: String? = nil, landed_sha: String? = nil,
-         gate_result: GateResultJSON? = nil) {
+         gate_result: GateResultJSON? = nil,
+         landed_at: String? = nil, checked_at: String? = nil) {
         self.step = step
         self.step_index = step_index
         self.trust = trust
@@ -896,6 +902,8 @@ struct MissionStepJSON: Codable, Hashable {
         self.receipt_ref = receipt_ref
         self.landed_sha = landed_sha
         self.gate_result = gate_result
+        self.landed_at = landed_at
+        self.checked_at = checked_at
     }
 }
 
@@ -904,6 +912,7 @@ extension MissionStepJSON {
         case step, step_index, trust, source, why, reasons
         case trust_state, trust_label, known_by, check_approved
         case run_ref, receipt_ref, landed_sha, gate_result
+        case landed_at, checked_at
     }
 
     // Tolerant decode (contract-resilience doctrine: "decoders degrade,
@@ -928,6 +937,8 @@ extension MissionStepJSON {
         receipt_ref = try c.decodeIfPresent(String.self, forKey: .receipt_ref)
         landed_sha = try c.decodeIfPresent(String.self, forKey: .landed_sha)
         gate_result = try c.decodeIfPresent(GateResultJSON.self, forKey: .gate_result)
+        landed_at = try c.decodeIfPresent(String.self, forKey: .landed_at)
+        checked_at = try c.decodeIfPresent(String.self, forKey: .checked_at)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -945,6 +956,8 @@ extension MissionStepJSON {
         try c.encodeIfPresent(run_ref, forKey: .run_ref)
         try c.encodeIfPresent(receipt_ref, forKey: .receipt_ref)
         try c.encodeIfPresent(landed_sha, forKey: .landed_sha)
+        try c.encodeIfPresent(landed_at, forKey: .landed_at)
+        try c.encodeIfPresent(checked_at, forKey: .checked_at)
         try c.encodeIfPresent(gate_result, forKey: .gate_result)
     }
 }

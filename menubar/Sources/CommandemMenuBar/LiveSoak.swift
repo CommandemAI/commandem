@@ -31,7 +31,8 @@ import SwiftUI
 //     bursts, while background projects' chats receive synthesized message
 //     appends (the streaming-churn stand-in) and the selection rotates.
 //   - COMMANDEM_SOAK_PLAN=1 additionally keeps the Plan work pane open on the
-//     1,522-Mission fixture for the whole window (see the PLAN ARM below).
+//     1,522-Mission fixture for the whole window (see the PLAN ARM below);
+//     COMMANDEM_SOAK_PLAN_MODE=Timeline opens it on the deadline Timeline.
 //   - PASS/FAIL is deterministic: any new STALL/HANG/STORM line in
 //     render_storms.log, or any new hang_samples/ file, fails the run and is
 //     printed. Exit 0 pass, 1 fail, 2 harness error.
@@ -1168,7 +1169,13 @@ enum LiveSoak {
             let planEnabled = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_PLAN"] == "1"
             var lastPlan = -100.0
             if planEnabled {
-                RoadmapBoardView.harnessCards = PlanLoadFixture.missions()
+                // COMMANDEM_SOAK_PLAN_MODE=Timeline opens the pane on the
+                // deadline Timeline over the dated fixture (Mission m-3dcd3ddc).
+                let planMode = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_PLAN_MODE"]
+                RoadmapBoardView.harnessPlanMode = planMode
+                RoadmapBoardView.harnessCards = planMode == "Timeline"
+                    ? PlanLoadFixture.timelineMissions() : PlanLoadFixture.missions()
+                log("plan: mode \(planMode ?? "default")")
                 log("plan: ARMED (COMMANDEM_SOAK_PLAN=1) -- fixture \(RoadmapBoardView.harnessCards?.count ?? 0) Missions, pane re-opened every 5s")
             }
 

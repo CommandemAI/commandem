@@ -6081,6 +6081,31 @@ enum Snapshot {
                              previewPlanMode: "Timeline", previewTasks: boardTasks)
         }
 
+        // Mission m-3dcd3ddc: the deadline-aware Timeline (plan vs actual vs
+        // check), each case in Midnight and light, at a fixed "now".
+        let deadlineNow = PlanDeadline.timestamp("2026-11-19T12:00:00Z")!
+        let priorDeadlineTheme = ThemeStore.verificationOverride
+        for dark in [true, false] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let mode = dark ? "dark" : "light"
+            for (tag, fixture) in [("empty", deadlineFixture(.empty)), ("mixed", deadlineFixture(.mixed)),
+                                   ("crowded", deadlineFixture(.crowded)), ("undated", deadlineFixture(.undated))] {
+                let name = "23d-plan-deadline-\(tag)-\(mode)"
+                trace(name)
+                withAppearancePref(dark: dark) {
+                    shot(name, into: dir, size: CGSize(width: 1100, height: 640)) {
+                        RoadmapBoardView(model: m, previewCards: fixture.cards,
+                                         previewCampaigns: fixture.campaigns,
+                                         previewNow: deadlineNow, previewNoSelection: true,
+                                         previewPlanMode: "Timeline")
+                            .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                            .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+            }
+        }
+        ThemeStore.verificationOverride = priorDeadlineTheme
+
         trace("23e-plan-capacity")
         shot("23e-plan-capacity", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
@@ -10032,6 +10057,81 @@ enum Snapshot {
         d.setVolatileDomain(merged, forName: UserDefaults.argumentDomain)
         defer { d.setVolatileDomain(prior, forName: UserDefaults.argumentDomain) }
         body()
+    }
+
+    enum DeadlineFixtureKind { case empty, mixed, crowded, undated }
+
+    /// Board cards for the deadline Timeline cases. Dates are relative to the
+    /// cases' fixed now (2026-11-19T12:00Z), so each state is deterministic.
+    static func deadlineFixture(_ kind: DeadlineFixtureKind)
+        -> (cards: [CommandemRoadmapBoard.Mission], campaigns: [CommandemRoadmapBoard.Campaign]) {
+        typealias M = CommandemRoadmapBoard.Mission
+        func step(_ landed: String?, checked: String? = nil, claimed: Bool = false) -> MissionStepJSON? {
+            guard let landed else { return nil }
+            return MissionStepJSON(step: "land", step_index: 3, trust: checked != nil ? "verified" : "unverified",
+                                   trust_state: checked != nil ? "verified" : "claimed",
+                                   landed_sha: "a1b2c3d", landed_at: landed, checked_at: checked)
+        }
+        func card(_ project: String, _ i: Int, _ title: String, status: String = "now", due: String? = nil,
+                  start: String? = nil, end: String? = nil, campaign: String? = nil, campaignDue: String? = nil,
+                  step: MissionStepJSON? = nil) -> M {
+            M(project: project, workingDir: "", missionID: String(format: "m-%08x", i), index: i, title: title,
+              status: status, note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: due,
+              plannedStart: start, plannedEnd: end, step: step, campaign: campaign, campaignDue: campaignDue)
+        }
+        switch kind {
+        case .empty:
+            return ([card("web", 1, "Fuzzy search"), card("api", 2, "Retry race", status: "next")], [])
+        case .undated:
+            let cards = [
+                card("commandem", 1, "Landed-at on Mission steps", status: "done",
+                     step: step("2026-11-19T09:12:00Z", checked: "2026-11-19T10:40:00Z")),
+                card("commandem", 2, "Review drops check-failed runs", step: step("2026-11-18T16:02:00Z")),
+                card("api", 3, "Response caching", status: "done", step: step("2026-11-16T11:30:00Z")),
+                card("web", 4, "i18n pass", step: step("2026-11-12T08:00:00Z", checked: "2026-11-12T09:00:00Z")),
+                card("web", 5, "Fuzzy search"),
+                card("api", 6, "Retry race", status: "next"),
+            ]
+            return (cards, [])
+        case .mixed:
+            let campaign = CommandemRoadmapBoard.Campaign(
+                project: "commandem", workingDir: "", campaignID: "c-00000001", index: 1, title: "Beta release",
+                status: "now", why: nil, due: "2026-11-23", missionsDone: 1, missionsTotal: 3)
+            let cards = [
+                card("commandem", 1, "Plan tile strip", due: "2026-11-21", start: "2026-11-17", end: "2026-11-20",
+                     campaign: "Beta release", campaignDue: "2026-11-23"),
+                card("commandem", 2, "Deadline-aware Timeline", start: "2026-11-18", end: "2026-11-22",
+                     campaign: "Beta release", campaignDue: "2026-11-23",
+                     step: step("2026-11-19T09:00:00Z")),
+                card("commandem", 3, "Release notes", status: "done", campaign: "Beta release", campaignDue: "2026-11-23",
+                     step: step("2026-11-17T15:00:00Z", checked: "2026-11-18T10:00:00Z")),
+                card("api", 4, "Rate limit headers", due: "2026-11-14", start: "2026-11-10", end: "2026-11-13"),
+                card("api", 5, "Retry race", status: "done", due: "2026-11-12",
+                     step: step("2026-11-13T18:00:00Z", checked: "2026-11-14T09:00:00Z")),
+                card("web", 6, "Onboarding copy", due: "2026-12-05", start: "2026-11-28", end: "2026-12-04"),
+                card("web", 7, "Settings search", status: "done", due: "2026-11-25",
+                     step: step("2026-11-15T12:00:00Z", checked: "2026-11-16T12:00:00Z")),
+                card("web", 8, "Fuzzy search", step: step("2026-11-18T12:00:00Z", checked: "2026-11-18T13:00:00Z")),
+                card("api", 9, "Docs refresh"),
+            ]
+            return (cards, [campaign])
+        case .crowded:
+            var cards: [M] = []
+            let projects = ["commandem", "api", "web", "ios", "pathem"]
+            for i in 1...200 {
+                let dueDay = 1 + (i * 7) % 40          // Nov 1 to Dec 10
+                let due = dueDay <= 30 ? String(format: "2026-11-%02d", dueDay)
+                                        : String(format: "2026-12-%02d", dueDay - 30)
+                let landedDay = max(1, min(19, dueDay - (i % 5)))
+                let landed: MissionStepJSON? = i % 3 == 0
+                    ? step(String(format: "2026-11-%02dT10:00:00Z", landedDay),
+                           checked: i % 2 == 0 ? String(format: "2026-11-%02dT14:00:00Z", landedDay) : nil)
+                    : nil
+                cards.append(card(projects[i % projects.count], i, "Dated Mission \(i) with a long enough title",
+                                  due: due, step: landed))
+            }
+            return (cards, [])
+        }
     }
 
     /// A fixed dark / light theme for the toolbar width cases (same palettes as
