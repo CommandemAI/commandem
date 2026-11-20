@@ -61,7 +61,7 @@ enum ProjectSectionMemory {
     /// Where a section's button goes for `project`: its remembered entry when
     /// that still exists in the section and is not hidden; else the project's
     /// explicit Roadmap sub-tab when it lies in this section; else the section's
-    /// first visible entry (Plan = Missions, Monitor = Control, Review = News by
+    /// first visible entry (Plan = Missions, Bridge = Overview, Review = News by
     /// default). nil only when every entry of the section is hidden.
     static func resolve(section: ProjectNavStrip.Section, project: String?, memoryRaw: String,
                         roadmapMapRaw: String, hiddenRaw: String) -> Entry? {
@@ -78,7 +78,7 @@ enum ProjectSectionMemory {
     }
 
     /// The map with `entry` recorded as `project`'s last pane of its section.
-    /// An entry outside every section (Overview, Chat, Code, Terminal) changes
+    /// An entry outside every section (Chat or Terminal) changes
     /// nothing. Serialized with sorted keys so equal maps are equal strings.
     static func updating(_ raw: String, project: String, entry: Entry) -> String {
         guard let section = ProjectNavStrip.section(of: entry) else { return raw }

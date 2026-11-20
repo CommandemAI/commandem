@@ -247,7 +247,7 @@ struct KBCommandAction: Identifiable, Equatable {
 
     /// Every detail destination in toolbar order. Ids stay `tab<RawValue>`
     /// so a customized (or cleared) binding keeps applying. They carry NO
-    /// default digit any more: Cmd-1...7 belong to `toolbarButtons` below.
+    /// default digit: visible toolbar positions belong to `toolbarButtons` below.
     static let tabs: [KBCommandAction] = ToolbarShortcuts.menuOrder.map { tab in
         KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)")
     }
@@ -263,9 +263,8 @@ struct KBCommandAction: Identifiable, Equatable {
                                "section:\(ProjectSectionMemory.sectionKey(section))")
     }
 
-    /// Cmd-1...7 open the Nth button the toolbar ACTUALLY SHOWS (saved order,
-    /// hidden panes dropped; `bar:<N>`), so a dragged order or a hidden button is
-    /// honoured and a digit never targets a button that is gone. Ids are
+    /// A numbered shortcut opens the Nth visible toolbar button
+    /// (`bar:<N>`), following saved order and hidden panes. Ids are
     /// `toolbarButton<N>`; the number of actions equals the default group count.
     static let toolbarButtons: [KBCommandAction] = (1...ToolbarShortcuts.maxGroupDigit).compactMap { n in
         guard n <= ProjectTabBar.groups.count else { return nil }
@@ -280,13 +279,9 @@ struct KBCommandAction: Identifiable, Equatable {
 /// order, and next/previous order. One place, derived from the toolbar group
 /// table so the three can never disagree.
 enum ToolbarShortcuts {
-    /// Cmd+1...7 open the Nth VISIBLE toolbar button (FINAL v4: by default Chat,
-    /// Overview, Plan, Monitor, Review, Code, Terminal). The default digit sits
-    /// on a `toolbarButton<N>` action, not on a tab, because the button, not a
-    /// tab, is what the digit means: a dragged order is honoured and a hidden
-    /// button's digit moves to the next visible one. Cmd-8 and Cmd-9 stay
-    /// unassigned. Derived from the group table and the saved layout (no group
-    /// titles hardcoded here).
+    /// Numbered bindings follow the visible group order, including the user's
+    /// saved ordering and hidden groups. The default order is Chat, Bridge,
+    /// Plan, Review, Code, and Terminal.
     static let maxGroupDigit = 8
 
     enum ButtonTarget: Equatable {

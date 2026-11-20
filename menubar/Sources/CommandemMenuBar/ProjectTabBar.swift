@@ -1,9 +1,8 @@
 import SwiftUI
 
-// ProjectTabBar is the compact, left-aligned per-project toolbar: seven direct
-// buttons (Chat, Overview, Plan, Monitor, Review, Terminal) plus the Code
-// pull-down (docs/design-toolbar-restructure.md, FINAL v4). Plan, Monitor and
-// Review open the last pane used in that section; the ProjectNavStrip moves
+// ProjectTabBar is the compact, left-aligned per-project toolbar: Chat,
+// Bridge, Plan, Review, Code, and Terminal. Section buttons open the last
+// pane used in that section; the ProjectNavStrip moves
 // within a section. Exactly one button is lit, decided by the entry (tab plus
 // Roadmap sub-tab) because `.roadmap` belongs to both Plan and Review.
 //
@@ -36,8 +35,9 @@ enum TabLayoutPrefs {
     /// Roadmap to Plan; Board, Comms, Messages, Activity and Actions to Monitor;
     /// Insights to Review. "More" and "Manage" held no fixed pane list in any
     /// committed table, so they map to Monitor, the broadest operational group
-    /// (it carries Config, the pane "Manage" stood for). "Overview" is a CURRENT
-    /// title now and is deliberately absent: it never translates.
+    /// (it carries Config, the pane "Manage" stood for). The removed
+    /// standalone Overview title is ignored by the rendered order, keeping
+    /// the existing Monitor position when saved layouts contain both.
     static let retiredTitles: [String: [String]] = [
         "Project": ["Overview", "Plan", "Monitor", "Review"],
         "Roadmap": ["Plan"], "Board": ["Monitor"], "Comms": ["Monitor"],
@@ -167,21 +167,13 @@ struct ProjectTabBar: View {
         }
     }
 
-    /// FINAL v4 (owner 2026-11-05, "wait i thought we would have buttons for
-    /// plan, monitor and review for each project"): seven direct buttons.
-    /// Overview is a plain tab; Plan, Monitor, Review and Code are direct section
-    /// buttons (one click opens the last pane used in that section; the strip
-    /// moves within it). Code was a pull-down until 2026-11-19 (owner: a menu
-    /// of three felt unlike the other buttons); its saved order key stays "Code". Icons are distinct from the
-    /// all-projects Plan (`rectangle.3.group`) and Monitor
-    /// (`antenna.radiowaves.left.and.right`) windows at the top right.
+    /// Bridge takes the former Overview position in the default order.
+    /// Cmd-2 still reaches that content when no Bridge sub-tab is remembered.
     static let groups: [Group] = [
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
-        Group(title: "Overview", icon: "list.bullet.rectangle",
-              tabs: [.overview]),
-        .section(.plan, icon: "checklist"),
         .section(.monitor, icon: "waveform.path.ecg"),
+        .section(.plan, icon: "checklist"),
         .section(.review, icon: "eye"),
         .section(.code, icon: "chevron.left.forwardslash.chevron.right"),
         Group(title: "Terminal", icon: "terminal",

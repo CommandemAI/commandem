@@ -478,7 +478,7 @@ final class ProjectGroupChipBarView: NSStackView {
     func selectTab(_ t: ProjectDetailView.Tab) { onSelectTabCallback?(t) }
 
     /// A click on a group that is a single destination: a section button opens
-    /// its remembered entry, a one-tab group (Chat, Overview, Terminal) its tab.
+    /// its remembered entry, a one-tab group (Chat or Terminal) its tab.
     func activate(_ group: ProjectTabBar.Group) {
         if let section = group.section { onSelectSectionCallback?(section) }
         else if group.tabs.count == 1 { onSelectTabCallback?(group.tabs[0]) }

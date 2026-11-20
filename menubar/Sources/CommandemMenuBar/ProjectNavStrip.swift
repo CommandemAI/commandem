@@ -68,14 +68,14 @@ struct ProjectNavStrip: View, Equatable {
         var entries: [Entry] {
             switch self {
             case .plan: return [.roadmap(.missions), .roadmap(.campaigns), .tab(.notes), .tab(.links)]
-            case .monitor: return [.tab(.actions), .tab(.board), .tab(.activity), .tab(.log), .tab(.config)]
+            case .monitor: return [.tab(.overview), .tab(.actions), .tab(.board), .tab(.activity), .tab(.log), .tab(.config)]
             case .review: return [.roadmap(.news), .tab(.history), .tab(.stats), .tab(.graph)]
             case .code: return [.tab(.files), .tab(.search), .tab(.diff)]
             }
         }
     }
 
-    /// The entry a pane selects, or nil when it shows no strip (Overview, Chat,
+    /// The entry a pane selects, or nil when it shows no strip (Chat or
     /// Terminal). For the Roadmap tab pass its current sub-tab.
     static func entry(for tab: Tab, roadmapSub: RoadmapTab? = nil) -> Entry? {
         if tab == .roadmap {

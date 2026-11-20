@@ -3169,18 +3169,15 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
                 await settle(2.0)
                 capture("live-15c-roadmap-saved-overview-missions")
-                // FINAL v4 (owner 2026-11-05): seven DIRECT buttons. Each is pressed
-                // through the bar's own click path (pressProjectButton ->
-                // ProjectGroupChipBarView.activate), so this proves the assembled
-                // window: which button is lit, what the section strip shows, and
-                // that Plan and Review (both on the Roadmap tab) never light together.
+                // Use the real project toolbar click path. Bridge's first visit
+                // opens Overview. Reopening a section restores its last entry.
                 let sectionMemoryBefore = UserDefaults.standard.string(forKey: ProjectSectionMemory.key)
                 HarnessPrefs.store.removeObject(forKey: ProjectSectionMemory.key)
                 HarnessPrefs.store.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(1.0)
                 capture("live-15d-bar7-1-chat")
-                pressProjectButton("Overview")
+                pressProjectButton(ProjectNavStrip.Section.monitor.key)
                 await settle(2.5)
                 capture("live-15d-bar7-2-overview")
                 pressProjectButton("Plan")          // default: Missions
@@ -3192,13 +3189,13 @@ enum LiveSnapshot {
                     ProjectSectionNav.navigate(to: .roadmap(.campaigns), project: chatty)
                 await settle(1.5)
                 capture("live-15e2-bar7-plan-campaigns-via-strip")
-                pressProjectButton(ProjectNavStrip.Section.monitor.key)       // default: Control
+                model.pendingWindowCommand = "tab:Actions"                 // Bridge > Control
                 await settle(1.5)
                 capture("live-15f-bar7-4-monitor-control")
                 ChatRegistry.shared.viewState(for: chatty).tab =
                     ProjectSectionNav.navigate(to: .tab(.log), project: chatty)
                 await settle(1.2)
-                pressProjectButton("Overview")
+                pressProjectButton("Chat")
                 await settle(1.2)
                 pressProjectButton(ProjectNavStrip.Section.monitor.key)       // remembered: Log
                 await settle(1.5)
@@ -3215,7 +3212,7 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .files
                 await settle(1.2)
                 capture("live-15h-bar7-6-code-files")
-                pressProjectButton("Overview")
+                pressProjectButton("Chat")
                 await settle(1.0)
                 pressProjectButton(ProjectNavStrip.Section.code.key)        // remembered: Files
                 await settle(1.2)

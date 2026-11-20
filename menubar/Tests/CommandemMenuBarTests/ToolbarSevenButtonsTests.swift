@@ -3,10 +3,8 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-/// The seven-button project toolbar (docs/design-toolbar-restructure.md, FINAL
-/// v4, owner 2026-11-05): Chat, Overview, Plan, Monitor, Review, Code,
-/// Terminal. Plan, Monitor and Review are DIRECT buttons that reopen the last
-/// pane used in their section. Pure logic plus real AppKit chips; nothing here
+/// Project toolbar logic and its real AppKit chips. The Bridge owns Overview
+/// and the previously grouped project panes. Nothing here
 /// touches the real defaults (a private suite per test) or launches the app.
 @MainActor
 final class ToolbarSevenButtonsTests: XCTestCase {
@@ -31,6 +29,33 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         ProjectTabBar.groups.filter { $0.isActive(tab, roadmapSub: sub) }.map(\.title)
     }
 
+    func testProjectBridgeOwnsOverviewAsItsDefault() {
+        let section = ProjectNavStrip.Section.monitor
+        XCTAssertEqual(section.entries, [.tab(.overview), .tab(.actions), .tab(.board),
+                                          .tab(.activity), .tab(.log), .tab(.config)])
+        XCTAssertEqual(ProjectSectionNav.target(for: section, project: "P", hiddenRaw: ""), .tab(.overview))
+        XCTAssertEqual(ProjectNavStrip.entry(for: .overview).flatMap(ProjectNavStrip.section(of:)), section)
+        XCTAssertEqual(lit(.overview), [section.key])
+        XCTAssertFalse(ProjectTabBar.groups.contains { $0.title == "Overview" })
+    }
+
+    func testSavedProjectBridgeSubtabAndExactOverviewRouteStillWork() {
+        defaults.set(#"{"P":{"monitor":"tab:Log"}}"#, forKey: ProjectSectionMemory.key)
+        XCTAssertEqual(ProjectSectionNav.target(for: .monitor, project: "P", hiddenRaw: ""), .tab(.log))
+        XCTAssertEqual(Tab(rawValue: "Overview"), .overview)
+        XCTAssertEqual(ProjectSectionMemory.decode("tab:Overview"), .tab(.overview))
+        for raw in ["Overview", "Log"] {
+            let restored = ProjectViewState.initialTab(isSecondary: true, projectDefault: nil,
+                                                        savedPaneTab: raw, legacyGlobalTab: nil)
+            XCTAssertEqual(restored.rawValue, raw)
+            XCTAssertEqual(ProjectNavStrip.entry(for: restored).flatMap(ProjectNavStrip.section(of:)), .monitor)
+        }
+        let overview = KBCommandAction.tabs.first { $0.command == "tab:Overview" }
+        XCTAssertNotNil(overview)
+        ProjectSectionNav.noteOpened(tab: .overview, project: "P")
+        XCTAssertEqual(ProjectSectionNav.target(for: .monitor, project: "P", hiddenRaw: ""), .tab(.overview))
+    }
+
     // MARK: active state: exactly one button is lit
 
     func testExactlyOneButtonIsLitForEveryPaneAndRoadmapSubTab() {
@@ -41,7 +66,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(lit(.roadmap, .campaigns), ["Plan"])
         XCTAssertEqual(lit(.roadmap, .news), ["Review"])
         XCTAssertEqual(lit(.chat), ["Chat"])
-        XCTAssertEqual(lit(.overview), ["Overview"])
+        XCTAssertEqual(lit(.overview), ["Monitor"])
         XCTAssertEqual(lit(.notes), ["Plan"])
         XCTAssertEqual(lit(.links), ["Plan"])
         for t in [Tab.actions, .board, .activity, .log, .config] { XCTAssertEqual(lit(t), ["Monitor"], "\(t)") }
@@ -83,7 +108,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         apply(.log, .campaigns)
         XCTAssertEqual(litChips(), ["Monitor"])
         apply(.overview, .campaigns)
-        XCTAssertEqual(litChips(), ["Overview"])
+        XCTAssertEqual(litChips(), ["Monitor"])
     }
 
     func testPressingAButtonRoutesThroughTheRightCallback() {
@@ -96,11 +121,11 @@ final class ToolbarSevenButtonsTests: XCTestCase {
                   accent: .systemBlue, style: .glass, dark: false, chat: CommandemChat(),
                   onSelectTab: { tabs.append($0) }, onReorder: { _, _ in }, onToggleHidden: { _ in },
                   onMoveGroup: { _, _ in }, onSetIconsOnly: { _ in }, onSetIconSizeRaw: { _ in }, onReset: {})
-        for title in ["Plan", "Monitor", "Review", "Overview", "Chat", "Terminal"] {
+        for title in ["Plan", "Monitor", "Review", "Chat", "Terminal"] {
             XCTAssertTrue(bar.pressForHarness(titled: title), title)
         }
         XCTAssertEqual(sections, [.plan, .monitor, .review], "section buttons do not open a menu")
-        XCTAssertEqual(tabs, [.overview, .chat, .shell])
+        XCTAssertEqual(tabs, [.chat, .shell])
     }
 
     // MARK: last entry per project and section
@@ -111,11 +136,11 @@ final class ToolbarSevenButtonsTests: XCTestCase {
                                      roadmapMapRaw: map, hiddenRaw: hidden)
     }
 
-    func testDefaultsAreMissionsControlNews() {
+    func testDefaultsAreMissionsOverviewNews() {
         XCTAssertEqual(resolve(.plan), .roadmap(.missions))
-        XCTAssertEqual(resolve(.monitor), .tab(.actions))
+        XCTAssertEqual(resolve(.monitor), .tab(.overview))
         XCTAssertEqual(resolve(.review), .roadmap(.news))
-        XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.first?.title, "Control")
+        XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.first?.title, "Overview")
     }
 
     func testMemoryIsPerProjectAndPerSection() {
@@ -128,19 +153,19 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(resolve(.monitor, project: "A", memory: raw), .tab(.log))
         XCTAssertEqual(resolve(.review, project: "A", memory: raw), .tab(.stats))
         XCTAssertEqual(resolve(.plan, project: "B", memory: raw), .tab(.notes))
-        XCTAssertEqual(resolve(.monitor, project: "B", memory: raw), .tab(.actions), "B never used Monitor")
+        XCTAssertEqual(resolve(.monitor, project: "B", memory: raw), .tab(.overview), "B never used Bridge")
         XCTAssertEqual(resolve(.plan, project: "C", memory: raw), .roadmap(.missions), "C has no memory")
         // Entries outside every section record nothing.
-        XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.overview)), raw)
+        XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.chat)), raw)
         XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.shell)), raw)
     }
 
     func testRememberedEntryThatNoLongerExistsOrIsHiddenFallsBackToFirstVisible() {
         let raw = #"{"A":{"monitor":"tab:Log","plan":"tab:Ghost","review":"roadmap:missions"}}"#
         XCTAssertEqual(resolve(.monitor, project: "A", memory: raw), .tab(.log))
-        XCTAssertEqual(resolve(.monitor, project: "A", memory: raw, hidden: "Log"), .tab(.actions),
+        XCTAssertEqual(resolve(.monitor, project: "A", memory: raw, hidden: "Log"), .tab(.overview),
                        "hidden: first visible entry")
-        XCTAssertEqual(resolve(.monitor, project: "A", memory: raw, hidden: "Log\nActions"), .tab(.board),
+        XCTAssertEqual(resolve(.monitor, project: "A", memory: raw, hidden: "Log\nOverview\nActions"), .tab(.board),
                        "first VISIBLE, not first")
         XCTAssertEqual(resolve(.plan, project: "A", memory: raw), .roadmap(.missions), "unknown tab value")
         XCTAssertEqual(resolve(.review, project: "A", memory: raw), .roadmap(.news),
@@ -148,7 +173,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(resolve(.plan, project: "A", memory: raw, hidden: "Roadmap"), .tab(.notes),
                        "hiding Roadmap hides Missions and Campaigns")
         XCTAssertNil(resolve(.plan, project: "A", memory: raw, hidden: "Roadmap\nNotes\nLinks"), "no visible entry")
-        XCTAssertEqual(resolve(.monitor, project: "A", memory: "not json"), .tab(.actions), "corrupt memory is no memory")
+        XCTAssertEqual(resolve(.monitor, project: "A", memory: "not json"), .tab(.overview), "corrupt memory is no memory")
         XCTAssertEqual(ProjectSectionMemory.decode("roadmap:overview"), nil, "retired sub-tab")
     }
 
@@ -200,7 +225,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(ProjectSectionNav.target(for: .monitor, project: "P", hiddenRaw: ""), .tab(.config))
         ProjectSectionNav.noteOpened(tab: .files, project: "P")   // Code: not a section
         ProjectSectionNav.noteOpened(tab: .overview, project: "P")
-        XCTAssertEqual(ProjectSectionNav.target(for: .monitor, project: "P", hiddenRaw: ""), .tab(.config))
+        XCTAssertEqual(ProjectSectionNav.target(for: .monitor, project: "P", hiddenRaw: ""), .tab(.overview))
     }
 
     func testRawTabValuesAndTheNewKeyAreStable() {
@@ -213,7 +238,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
 
     // MARK: saved layout migration
 
-    func testASavedProjectExpandsInPlaceToTheFourButtons() {
+    func testASavedProjectExpandsInPlaceWithoutTheRemovedButton() {
         XCTAssertEqual(TabLayoutPrefs.orderList("Project"), ["Overview", "Plan", "Monitor", "Review"])
         XCTAssertEqual(TabLayoutPrefs.orderList("Chat\nProject\nCode\nTerminal"),
                        ["Chat", "Overview", "Plan", "Monitor", "Review", "Code", "Terminal"])
@@ -224,7 +249,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(TabLayoutPrefs.orderList("Code\nProject", known: known),
                        ["Code", "Overview", "Plan", "Monitor", "Review"])
         let out = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title }, orderRaw: "Code\nProject")
-        XCTAssertEqual(out.map(\.title), ["Code", "Overview", "Plan", "Monitor", "Review", "Chat", "Terminal"])
+        XCTAssertEqual(out.map(\.title), ["Code", "Plan", "Monitor", "Review", "Chat", "Terminal"])
         // The pref string is not rewritten by reading.
         let saved = "Chat\nProject\nCode\nTerminal"
         _ = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: "", orderRaw: saved)
@@ -243,13 +268,15 @@ final class ToolbarSevenButtonsTests: XCTestCase {
                        "a title already produced by an expansion is not duplicated")
     }
 
-    func testOverviewIsACurrentTitleAndNeverTranslates() {
+    func testLegacyOverviewOrderTokenLeavesBridgeAtItsSavedPosition() {
         XCTAssertEqual(TabLayoutPrefs.orderList("Overview"), ["Overview"])
         XCTAssertEqual(TabLayoutPrefs.orderList("Overview\nChat"), ["Overview", "Chat"])
         let known = Set(ProjectTabBar.groups.map(\.title))
         XCTAssertEqual(TabLayoutPrefs.orderList("Overview\nChat", known: known), ["Overview", "Chat"])
         XCTAssertNil(TabLayoutPrefs.retiredTitles["Overview"])
-        XCTAssertEqual(TabLayoutPrefs.orderList("Chat\nPlan\nMonitor\nReview"), ["Chat", "Plan", "Monitor", "Review"])
+        let order = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title },
+                                           orderRaw: "Chat\nOverview\nPlan\nReview\nMonitor")
+        XCTAssertEqual(order.map(\.title), ["Chat", "Plan", "Review", "Monitor", "Code", "Terminal"])
     }
 
     // MARK: hidden panes, never-empty bar, reorder
@@ -260,10 +287,10 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(a.first { $0.title == "Plan" }?.entries.map(\.title), ["Notes", "Links"])
         XCTAssertEqual(a.first { $0.title == "Review" }?.entries.map(\.title), ["History", "Stats", ProductWorkspace.matrix.title])
         let b = TabLayoutPrefs.visibleGroups(g, hiddenRaw: "Roadmap\nNotes\nLinks", orderRaw: "")
-        XCTAssertEqual(b.map(\.title), ["Chat", "Overview", "Monitor", "Review", "Code", "Terminal"],
+        XCTAssertEqual(b.map(\.title), ["Chat", "Monitor", "Review", "Code", "Terminal"],
                        "a button with no visible entries disappears")
         let c = TabLayoutPrefs.visibleGroups(g, hiddenRaw: "Overview", orderRaw: "")
-        XCTAssertFalse(c.contains { $0.title == "Overview" })
+        XCTAssertEqual(c.first { $0.section == .monitor }?.entries.first, .tab(.actions))
         let all = Tab.allCases.map(\.rawValue).joined(separator: "\n")
         XCTAssertEqual(TabLayoutPrefs.visibleGroups(g, hiddenRaw: all, orderRaw: "").map(\.title), g.map(\.title),
                        "hiding everything renders the default bar, never an empty one")
@@ -273,13 +300,13 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         // Hiding one pane inside a section keeps the button.
         let raw = TabLayoutPrefs.togglingHidden(.log, in: "")
         XCTAssertEqual(TabLayoutPrefs.visibleGroups(g, hiddenRaw: raw, orderRaw: "")
-                        .first { $0.title == "Monitor" }?.entries.map(\.title), ["Control", "Messages", "Checks", "Config"])
+                        .first { $0.title == "Monitor" }?.entries.map(\.title), ["Overview", "Control", "Messages", "Checks", "Config"])
     }
 
-    func testReorderAndMoveWorkOnTheSevenButtonsAndAreOneFullOrder() {
+    func testReorderAndMoveWorkOnTheProjectButtons() {
         let g = ProjectTabBar.groups
-        let viaDrag = TabLayoutPrefs.reorderingGroup("Review", before: "Monitor", in: "", groups: g)
-        XCTAssertEqual(TabLayoutPrefs.list(viaDrag), ["Chat", "Overview", "Plan", "Review", "Monitor", "Code", "Terminal"])
+        let viaDrag = TabLayoutPrefs.reorderingGroup("Review", before: "Plan", in: "", groups: g)
+        XCTAssertEqual(TabLayoutPrefs.list(viaDrag), ["Chat", "Monitor", "Review", "Plan", "Code", "Terminal"])
         let viaMenu = TabLayoutPrefs.movingGroup("Review", by: -1, in: "", groups: g)
         XCTAssertEqual(TabLayoutPrefs.list(viaMenu), TabLayoutPrefs.list(viaDrag), "drag and menu agree")
         XCTAssertEqual(TabLayoutPrefs.list(TabLayoutPrefs.reorderingGroup("Chat", before: nil, in: "", groups: g)).last, "Chat")
@@ -303,11 +330,11 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         let titles = menu?.items.map(\.title) ?? []
         XCTAssertTrue(titles.contains("Icons only"))
         XCTAssertTrue(titles.contains("Reset tab layout"))
-        for group in ["Plan", "Bridge", "Review", "Code", "Overview"] {
+        for group in ["Plan", "Bridge", "Review", "Code"] {
             XCTAssertTrue(titles.contains(group), "a hide submenu for \(group)")
         }
         let monitor = menu?.items.first { $0.title == "Bridge" }?.submenu?.items.map(\.title) ?? []
-        for pane in ["Control", "Messages", "Checks", "Output", "Config"] {
+        for pane in ["Overview", "Control", "Messages", "Checks", "Output", "Config"] {
             XCTAssertTrue(monitor.contains(pane), "\(pane) can be hidden individually")
         }
         let log = menu?.items.first { $0.title == "Bridge" }?.submenu?.items.first { $0.title == "Output" }
@@ -370,12 +397,12 @@ final class ToolbarSevenButtonsTests: XCTestCase {
     func testTheLabelledBarDoesNotFitNarrowPanesSoTheFallbackIsNeeded() {
         let bar = fixtureBar()
         let full = bar.fittingWidth(proposed: nil)
-        XCTAssertGreaterThan(full, 560, "the premise: labelled seven buttons are wider than a 560pt pane")
+        XCTAssertGreaterThan(full, 420, "the labeled bar needs a compact mode in a 420pt pane")
         XCTAssertLessThan(full, 1000)
         for width: CGFloat in [1400, 760] {
             XCTAssertEqual(bar.fittingWidth(proposed: width), full, "\(width)pt shows every label")
         }
-        for width: CGFloat in [560, 420] {
+        for width: CGFloat in [min(560, full - 1), 420] {
             let used = bar.fittingWidth(proposed: width)
             XCTAssertLessThanOrEqual(used, width, "\(width)pt: the answer fits the proposal")
             XCTAssertLessThan(used, full)
@@ -394,7 +421,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
                 bar.frame = NSRect(x: 0, y: 0, width: used, height: ProjectGroupChipBarView.barHeight)
                 bar.layoutSubtreeIfNeeded()
                 let cs = chips(bar)
-                XCTAssertEqual(cs.count, 7)
+                XCTAssertEqual(cs.count, 6)
                 var previousMaxX: CGFloat = -1
                 for chip in cs {
                     XCTAssertGreaterThanOrEqual(chip.frame.minX, previousMaxX - 0.5, "overlap at \(width) \(chip.group.title)")
