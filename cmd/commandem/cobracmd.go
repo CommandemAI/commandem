@@ -1988,6 +1988,7 @@ func subcommands() []*cobra.Command {
 			"Show or edit a project's roadmap: its Campaigns and the Missions that support them.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the roadmap (Campaigns + Missions) as JSON.")
+				fs.String("onto", "main", "Target branch for roadmap port <workbench-project>.")
 				fs.Bool("keep-both", false, "With the repair action (roadmap repair <pattern>): resolve merge conflict markers by keeping both sides, only when each side appended complete Mission or Campaign blocks inside the roadmap; dry run unless --apply.")
 				fs.String("sort", "order", "With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default).")
 				fs.String("add", "", "Append a Mission with this title.")
