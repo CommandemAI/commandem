@@ -41,6 +41,7 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var staleness: String? = nil
     var why: String? = nil
     var silent_seconds: Int? = nil
+    var stop_mode: String? = nil
     var blocked_reason: String? = nil
     var run_id: String? = nil
     var branch: String? = nil
