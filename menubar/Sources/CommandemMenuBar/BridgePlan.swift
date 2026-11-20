@@ -109,6 +109,8 @@ struct BridgeInput: Equatable {
     /// The Fleet section's projects (snapshot plus the board's current
     /// Missions), mapped by the pane. nil = not built yet.
     var fleet: [BridgeFleetProject]? = nil
+    /// Latest receipt per project from the same bounded read as Debrief.
+    var fleetLatestReceipts: [String: ReceiptJSON]? = nil
     /// nil = `observe` not read yet. Non-nil with `bridgeSchema == nil` = a CLI
     /// that predates tiers: runs and needs-you only, plus the update sentence.
     var signals: [CommandemMonitor.Signal]? = nil
@@ -140,7 +142,7 @@ struct BridgePlan: Equatable {
     /// The failed-run window, stated on screen (NeedsYouSummary.windowNote), when
     /// the Waiting section exists.
     var windowNote: String?
-    /// "Nothing running or waiting." only when waiting, running and queued are all empty.
+    /// "Nothing running or waiting." only when the loaded run and chat state is idle.
     var idleLine: String?
     /// Header facts (fixed bar outside the document).
     var showStopAll: Bool
@@ -299,6 +301,9 @@ extension BridgePlan {
 
         let hasWaiting = sections.contains { $0.section == .waiting }
         let runsEmpty = !sections.contains { [.waiting, .running, .queued].contains($0.section) || ($0.section == .squadrons && !$0.squadrons.isEmpty) }
+        let hasLiveFleetWork = input.fleet?.contains {
+            $0.waitingChat || $0.snapshotAgentRunning || !$0.activeChatAgents.isEmpty
+        } == true
         let note: String?
         switch health {
         case .notRead: note = notReadNote
@@ -309,7 +314,8 @@ extension BridgePlan {
             sections: sections,
             healthNote: note,
             windowNote: hasWaiting ? NeedsYouSummary.windowNote : nil,
-            idleLine: runsEmpty && input.runsState.isOK && input.needsYouPhase == .ok ? "Nothing running or waiting." : nil,
+            idleLine: runsEmpty && !hasLiveFleetWork && input.runsState.isOK && input.needsYouPhase == .ok
+                ? "Nothing running or waiting." : nil,
             showStopAll: !running.isEmpty || !queued.isEmpty || input.runnerUp == true,
             showAllowAgain: input.stopInForce == true,
             runnerLine: runnerLine(input.runnerUp))

@@ -1,76 +1,30 @@
 import Foundation
 
-// The Fleet section of the Bridge (Mission m-fd46e6ce): one card per project,
-// grouped the way the sidebar groups them, showing what the sidebar row does
-// not: the current Mission's progress and the project's checks. A project
-// with items waiting on you shows a count badge rather than repeating them
-// (they are already cards in Waiting on you).
-//
-// Sources, all already loaded by the app: the project snapshot
-// (model.projects: bucket, group, identity, checks, last action) and the
-// roadmap board Home used to load (`roadmap --board --json`). Pure: the pane
-// maps those into BridgeFleetProject on its poll; nothing here reads a model.
-
-/// The project's live state, from Go's bucket (contract/vocab.json `buckets`).
-enum BridgeFleetState: String, Equatable {
-    case needsYou, working, idle, error
-
-    static func from(bucket: String?, error: Bool) -> BridgeFleetState {
-        if error { return .error }
-        switch bucket {
-        case "attention": return .needsYou
-        case "active": return .working
-        default: return .idle
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .needsYou: return "Needs you"
-        case .working: return "Working"
-        case .idle: return "Idle"
-        case .error: return "Error"
-        }
-    }
-
-    var rank: Int {
-        switch self {
-        case .needsYou: return 0
-        case .error: return 1
-        case .working: return 2
-        case .idle: return 3
-        }
-    }
-}
-
 struct BridgeMissionProgress: Equatable {
     let title: String
-    let done: Int?
-    let total: Int?
+    var deadline: PlanDeadline.State? = nil
+
+    var isAtRisk: Bool { deadline == .atRisk || deadline == .late }
 }
 
-/// One project as the Bridge needs it (mapped from CommandemProject on the poll).
+/// Project facts already present in the status snapshot and roadmap board.
 struct BridgeFleetProject: Equatable, Identifiable {
     let name: String
-    /// The user's group, nil when ungrouped.
-    var group: String? = nil
-    var bucket: String? = nil
-    var error = false
     var emoji: String? = nil
     var imagePath: String? = nil
     var colorHex: String? = nil
     var monogram: String? = nil
-    /// RFC3339 of the freshest known activity (activityDate), nil when none.
     var lastActivity: String? = nil
     var lastSummary: String? = nil
-    /// nil = the project declares no check or none ran.
-    var checksPassing: Int? = nil
     var checksFailing: Int? = nil
-    /// The first Mission in `now`, nil when the board has none for this project.
     var mission: BridgeMissionProgress? = nil
+    var activeChatAgents: [String] = []
+    var runningTask: String? = nil
+    var snapshotAgentRunning = false
+    var waitingChat = false
+    var aheadOfUpstream: Int? = nil
+    var uncommitted = false
     var id: String { name }
-
-    var state: BridgeFleetState { BridgeFleetState.from(bucket: bucket, error: error) }
 
     var avatar: ProjectAvatar {
         ProjectAvatar(emoji: emoji, imagePath: imagePath, colorHex: colorHex,
@@ -80,72 +34,116 @@ struct BridgeFleetProject: Equatable, Identifiable {
 
 struct BridgeFleetCard: Equatable, Identifiable {
     let project: BridgeFleetProject
-    /// Items of this project in Waiting on you.
     let waiting: Int
+    let liveWork: String?
+    let result: String?
+    let resultAt: String?
+    let action: BridgeAction
     var id: String { project.name }
 }
 
-struct BridgeFleetGroup: Equatable, Identifiable {
-    let title: String
-    let cards: [BridgeFleetCard]
-    var id: String { title }
+struct BridgeFleetSelection: Equatable {
+    let active: [BridgeFleetCard]
+    let quiet: [BridgeFleetCard]
+    let hiddenActive: Int
+    var total: Int { active.count + quiet.count + hiddenActive }
 }
 
 enum BridgeFleet {
-    /// Project cards shown before "Show all" opens the projects list.
     static let cardCap = 12
-    static let ungrouped = "Ungrouped"
 
-    /// The first `now` Mission per project, in board order.
-    static func currentMissions(_ missions: [CommandemRoadmapBoard.Mission]) -> [String: BridgeMissionProgress] {
+    /// Prefer a late or at-risk Mission, otherwise the first Mission in Now.
+    static func currentMissions(_ missions: [CommandemRoadmapBoard.Mission], now: Date = Date()) -> [String: BridgeMissionProgress] {
         var out: [String: BridgeMissionProgress] = [:]
-        for m in missions.sorted(by: { ($0.project, $0.index) < ($1.project, $1.index) })
-        where m.status == "now" && out[m.project] == nil {
-            out[m.project] = BridgeMissionProgress(title: m.title, done: m.tasksDone, total: m.tasksTotal)
+        for mission in missions.sorted(by: { ($0.project, $0.index) < ($1.project, $1.index) })
+        where mission.status != "done" {
+            let state = PlanDeadline.state(mission, now: now)
+            let progress = BridgeMissionProgress(title: mission.title, deadline: state)
+            guard progress.isAtRisk || mission.status == "now" else { continue }
+            if let previous = out[mission.project] {
+                guard progress.isAtRisk && !previous.isAtRisk ||
+                        state == .late && previous.deadline == .atRisk else { continue }
+            }
+            out[mission.project] = progress
         }
         return out
     }
 
-    /// Groups in sidebar order and the capped cards. With user groups the
-    /// groups are those names (Ungrouped last); without, the sidebar's bucket
-    /// groups: Needs you, Active, Idle. Inside a group: waiting first, then
-    /// state, then most recent activity, then name.
-    static func groups(_ projects: [BridgeFleetProject], scope: BridgeScope, waiting: [String: Int],
-                       cap: Int) -> (groups: [BridgeFleetGroup], total: Int, hidden: Int) {
-        let scoped = projects.filter { scope.project == nil || $0.name == scope.project }
-        let userGroups = scoped.contains { !($0.group ?? "").isEmpty }
-        func groupTitle(_ p: BridgeFleetProject) -> String {
-            if userGroups { return (p.group ?? "").isEmpty ? ungrouped : p.group! }
-            switch p.state {
-            case .needsYou, .error: return "Needs you"
-            case .working: return "Active"
-            case .idle: return "Idle"
-            }
+    static func latestReceipts(_ receipts: [ReceiptJSON]) -> [String: ReceiptJSON] {
+        var latest: [String: ReceiptJSON] = [:]
+        for receipt in receipts {
+            guard let at = ISODateCache.parse(receipt.finished_at) else { continue }
+            if let current = latest[receipt.project], let previous = ISODateCache.parse(current.finished_at),
+               previous >= at { continue }
+            latest[receipt.project] = receipt
         }
-        func order(_ title: String) -> (Int, String) {
-            if userGroups { return (title == ungrouped ? 1 : 0, title) }
-            return (["Needs you", "Active", "Idle"].firstIndex(of: title) ?? 3, title)
-        }
-        let cards = scoped.map { BridgeFleetCard(project: $0, waiting: waiting[$0.name] ?? 0) }
-        let sorted = cards.sorted { a, b in
-            let (ga, gb) = (order(groupTitle(a.project)), order(groupTitle(b.project)))
-            if ga != gb { return ga < gb }
-            if (a.waiting > 0) != (b.waiting > 0) { return a.waiting > 0 }
-            if a.project.state.rank != b.project.state.rank { return a.project.state.rank < b.project.state.rank }
-            let (ta, tb) = (a.project.lastActivity ?? "", b.project.lastActivity ?? "")
-            if ta != tb { return ta > tb }
-            return a.project.name < b.project.name
-        }
-        let shown = Array(sorted.prefix(cap))
-        var groups: [BridgeFleetGroup] = []
-        for card in shown {
-            let title = groupTitle(card.project)
-            if let i = groups.firstIndex(where: { $0.title == title }) {
-                groups[i] = BridgeFleetGroup(title: title, cards: groups[i].cards + [card])
+        return latest
+    }
+
+    private static func recent(_ stamp: String?, within seconds: TimeInterval, now: Date) -> Bool {
+        guard let stamp, let at = ISODateCache.parse(stamp) else { return false }
+        let elapsed = now.timeIntervalSince(at)
+        return elapsed >= 0 && elapsed <= seconds
+    }
+
+    static func select(_ projects: [BridgeFleetProject], input: BridgeInput, scope: BridgeScope,
+                       now: Date, cap: Int = cardCap) -> BridgeFleetSelection {
+        let waiting = Dictionary(grouping: input.needsYou.filter(BridgePlan.isWaitingOnYou), by: \.project)
+        let runs = Dictionary(grouping: input.runs.filter {
+            $0.isInFlight && $0.phase != AgentPhase.waitingQuota.rawValue
+        }, by: \.project)
+        let latest = input.fleetLatestReceipts ?? latestReceipts(input.recent ?? [])
+        let failures = latestReceipts((input.failedRecent ?? input.recent ?? []).filter {
+            ReviewPlan.isFailure($0.reason) && recent($0.finished_at, within: 24 * 3600, now: now)
+        })
+        let cards = projects.filter { scope.project == nil || $0.name == scope.project }.map { project in
+            let work = runs[project.name] ?? []
+            let count = project.activeChatAgents.count + max(work.count, project.snapshotAgentRunning ? 1 : 0)
+            let waitingItems = waiting[project.name] ?? []
+            let waitCount = max(waitingItems.count, project.waitingChat ? 1 : 0)
+            let waitingForReply = project.waitingChat || waitingItems.contains { $0.kind != .failedRun }
+            let receipt = latest[project.name]
+            let recentFailure = failures[project.name]
+            let action: BridgeAction
+            if count > 0 || waitingForReply {
+                action = BridgeAction(verb: .openChat, targetID: project.name, label: "Open chat")
+            } else if let runID = recentFailure?.run_id, !runID.isEmpty,
+                      receipt.map({ ReviewPlan.isFailure($0.reason) }) != false {
+                action = BridgeAction(verb: .retry, targetID: runID, label: "Retry")
+            } else if let receipt, receipt.branch_state == "open", !ReviewPlan.isFailure(receipt.reason),
+                      let runID = receipt.run_id, !runID.isEmpty {
+                action = BridgeAction(verb: .debrief, targetID: runID, label: "Review")
             } else {
-                groups.append(BridgeFleetGroup(title: title, cards: [card]))
+                action = BridgeAction(verb: .open, targetID: project.name, label: "Open")
             }
-        }
-        return (groups, sorted.count, sorted.count - shown.count)
+            let result = receipt.map { $0.reason == "verify-failed" ? "Check failed" : receiptDisplayLabel($0) }
+            let detail: String?
+            if let running = work.first {
+                let provider = running.agent.flatMap { AgentDisplay.label(for: $0) ?? $0 }
+                detail = [provider, running.task.isEmpty ? nil : running.task].compactMap { $0 }.joined(separator: " on ")
+            } else if let provider = project.activeChatAgents.first {
+                detail = ChatAgentPrefs.label(provider) + " in chat"
+            } else {
+                detail = count > 0 ? project.runningTask : nil
+            }
+            let liveWork = count > 0
+                ? "\(count) \(count == 1 ? "agent running" : "agents running")" + (detail.flatMap { $0.isEmpty ? nil : ": " + $0 } ?? "")
+                : nil
+            let card = BridgeFleetCard(project: project, waiting: waitCount, liveWork: liveWork,
+                                       result: result, resultAt: receipt?.finished_at, action: action)
+            let rank: Int
+            if recentFailure != nil || (input.finished?.failedLastDayByProject[project.name] ?? 0) > 0 { rank = 0 }
+            else if waitCount > 0 { rank = 1 }
+            else if project.mission?.isAtRisk == true { rank = 2 }
+            else if count > 0 { rank = 3 }
+            else if recent(project.lastActivity, within: 7 * 24 * 3600, now: now)
+                        || recent(receipt?.finished_at, within: 7 * 24 * 3600, now: now) { rank = 4 }
+            else { rank = 5 }
+            return (card, rank)
+        }.sorted { ($0.1, $0.0.project.name) < ($1.1, $1.0.project.name) }
+        let active = cards.filter { $0.1 < 5 }.map { $0.0 }
+        let quiet = cards.filter { $0.1 == 5 }.map { $0.0 }
+        return BridgeFleetSelection(active: Array(active.prefix(cap)), quiet: quiet,
+                                    hiddenActive: max(0, active.count - cap))
     }
 }
