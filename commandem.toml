@@ -29096,6 +29096,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
     at = "2026-11-19T16:15:42Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 owner decisions: (1) stop-all with no recorded process records stop requests and keeps the squadron open until lanes leave; (2) readable handles generated from the name (e.g. beta-week), with the hex id kept internally, and verbs accept handle, name or id; (3) squadron card and chip reachable from chats, placed in the composer chip row beside Probes. The Fable spec (/tmp/briefs/squadron-ui-spec.md) found: stop notes never delivered, stop-all would kill nothing then close, a porcelain parse drops a first character, model labels set at join only, no beat history. Go data fixes: claude-3. UI: Opus, after the Bridge dashboard lands."
+    at = "2026-11-20T00:57:03Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"
@@ -29229,5 +29233,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Bridge absorbs Home: one dashboard screen"
   status = "next"
   note = "Owner decision 2026-11-19: Home merges into Bridge. Top to bottom: fleet command bar, then summary tiles, Waiting-on-you cards, Running cards and Squadrons, fleet project cards, and Recently finished. Every default screen reads as a dashboard; Review and Plan follow from Fable specs. Fable review (2026-11-19) must-fixes: unknown is never zero for failed sources, Waiting excludes idle-after-reply noise, approvals hand off to the Inbox until an inline design passes the security suite, the Failed tile and its list share one set, navigation entry points land on Bridge, and soak passes before landing. Builder: claude-5."
+  issue = 0
+
+[[mission]]
+  id = "m-3dcd3ddc"
+  title = "Deadline-aware Timeline: plan vs actual vs check"
+  status = "next"
+  note = "Owner decision 2026-11-19. Trigger: the Timeline showed planned dates for only 11 of 1,810 Missions. The owner wants deadlines from management or a business goal kept, and set beside what actually happened. Design: Campaign and Mission due dates; actual start, land and check-pass times per Mission (new additive step.landed_at from internal/missionstep/land.go); On track, At risk and Late states; At risk and Late tiles on the Plan dashboard. Builder: claude-8. Depends on the PredatesTracking parity fix (claude-2)."
+  issue = 0
+
+[[mission]]
+  id = "m-a64020cd"
+  title = "Plan dashboard strip: tiles, stage strip and decision cards over the Missions document"
+  status = "now"
+  note = "Trigger: owner wants every default screen to read as a dashboard (2026-11-19); Fable's spec /tmp/briefs/plan-dashboard-spec.md. Evidence: Fable finding 1, 120 Commandem Missions graded declared_done by roadmap Commandem --json and legacy by roadmap --board --json. Mechanism: attachCardSteps fed missionstep a Mission with id and status only, so PredatesTracking saw no comments. Change: (1) board passes the card's last comment time; e2e pins equal trust_state across verbs; (2) Plan strip of six tiles, a five-cell stage strip and up to three Needs-a-decision cards above the Missions document, one collapse preference. No timeline card (owner deciding Timeline mode)."
   issue = 0
 # <<< commandem roadmap <<<
