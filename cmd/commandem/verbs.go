@@ -1229,10 +1229,14 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	fmt.Printf("commandem: wrote %s\n", manifestPath)
-	// Per-repo only, never global: lets two branches that each append a Mission
-	// merge without conflict markers. Best effort; a non-git dir is skipped.
-	if res, err := mergedriver.Install(abs, false); err == nil {
+	// Concurrent Mission appends merge through this repository's own driver.
+	res, err := mergedriver.Install(abs, false)
+	switch {
+	case err == nil:
 		fmt.Printf("commandem: merge driver for commandem.toml installed for this repository only (.gitattributes %s, local git config %s)\n", res.Attributes, res.Config)
+	case !errors.Is(err, mergedriver.ErrNotGitRepository):
+		fmt.Fprintf(os.Stderr, "commandem: install merge driver: %v\n", err)
+		return 1
 	}
 	fmt.Println("commandem: edit it (uncomment a mode), then `commandem add " + target + "`.")
 	return 0
