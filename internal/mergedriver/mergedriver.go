@@ -27,10 +27,6 @@ import (
 // Name is the merge driver name used in .gitattributes and git config.
 const Name = "commandem-roadmap"
 
-// Command is the driver line git runs. git substitutes %O (base), %A (ours,
-// and where the result goes), %B (theirs) and %P (the path).
-const Command = "commandem merge-driver roadmap %O %A %B %P"
-
 // mergeFile runs `git merge-file -p` and returns the merged text and the
 // number of conflicts. It writes nothing.
 func mergeFile(ours, base, theirs string, diff3 bool) ([]byte, int, error) {
@@ -124,6 +120,30 @@ type InstallResult struct {
 
 const attributesLine = "commandem.toml merge=" + Name
 
+// ErrNotGitRepository lets init skip setup for a project without Git.
+var ErrNotGitRepository = errors.New("not a git repository")
+
+func installedCommand() (string, error) {
+	executable, err := os.Executable()
+	if err == nil {
+		executable, err = filepath.Abs(executable)
+	}
+	if err == nil {
+		executable, err = filepath.EvalSymlinks(executable)
+	}
+	if err == nil {
+		_, err = exec.LookPath(executable)
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve the running Commandem executable for the merge driver: %w", err)
+	}
+	// Git expands percent placeholders before passing the line to the shell.
+	// Quote the executable as one shell word and protect literal percent signs.
+	executable = strings.ReplaceAll(filepath.ToSlash(executable), "%", "%%")
+	executable = "'" + strings.ReplaceAll(executable, "'", `'\''`) + "'"
+	return executable + " merge-driver roadmap %O %A %B %P", nil
+}
+
 // Install wires the driver into ONE repository: a .gitattributes entry and the
 // repository's own git config. It never touches global config. dryRun reports
 // what would change without writing.
@@ -133,8 +153,18 @@ func Install(repoDir string, dryRun bool) (InstallResult, error) {
 	if err != nil {
 		return res, err
 	}
-	if out, err := exec.Command(git, "-C", repoDir, "rev-parse", "--git-dir").CombinedOutput(); err != nil {
-		return res, fmt.Errorf("%s is not a git repository: %s", repoDir, strings.TrimSpace(string(out)))
+	probe := exec.Command(git, "-C", repoDir, "rev-parse", "--git-dir")
+	probe.Env = append(os.Environ(), "LC_ALL=C")
+	if out, err := probe.CombinedOutput(); err != nil {
+		diagnostic := strings.TrimSpace(string(out))
+		if strings.HasPrefix(diagnostic, "fatal: not a git repository") {
+			return res, fmt.Errorf("%s: %w", repoDir, ErrNotGitRepository)
+		}
+		return res, fmt.Errorf("inspect git repository %s: %w: %s", repoDir, err, diagnostic)
+	}
+	command, err := installedCommand()
+	if err != nil {
+		return res, err
 	}
 	raw, _ := os.ReadFile(res.Path)
 	res.Attributes = "present"
@@ -143,7 +173,7 @@ func Install(repoDir string, dryRun bool) (InstallResult, error) {
 	}
 	cur, _ := exec.Command(git, "-C", repoDir, "config", "--local", "--get", "merge."+Name+".driver").Output()
 	res.Config = "present"
-	if strings.TrimSpace(string(cur)) != Command {
+	if strings.TrimSpace(string(cur)) != command {
 		res.Config = "set"
 	}
 	if dryRun {
@@ -162,7 +192,7 @@ func Install(repoDir string, dryRun bool) (InstallResult, error) {
 	if res.Config == "set" {
 		for _, kv := range [][2]string{
 			{"merge." + Name + ".name", "commandem roadmap three-way merge"},
-			{"merge." + Name + ".driver", Command},
+			{"merge." + Name + ".driver", command},
 		} {
 			if out, err := exec.Command(git, "-C", repoDir, "config", "--local", kv[0], kv[1]).CombinedOutput(); err != nil {
 				return res, fmt.Errorf("git config %s: %v: %s", kv[0], err, strings.TrimSpace(string(out)))
