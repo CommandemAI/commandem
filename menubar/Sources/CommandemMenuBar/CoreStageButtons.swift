@@ -67,7 +67,7 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
     var help: String {
         switch self {
         case .plan: "Plan: all projects. The cross-project roadmap (table, kanban, timeline)"
-        case .bridge: "Bridge: what is waiting, broken, running and queued"
+        case .bridge: "Bridge: what is waiting, broken, running and queued. Cmd-Opt-B or Cmd-Shift-H"
         case .review: "Review: finished work to merge, reject or debrief"
         case .monitor: "All signals: all projects. Health, activity, and recovery across every project"
         case .week: "Week: your weekly review"
@@ -77,7 +77,7 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
     var accessibilityIdentifier: String { "commandcenter.toolbar.\(rawValue)" }
 }
 
-/// One-tap row of the core-stage buttons, inserted between Home and the
+/// One-tap row of the core-stage buttons, next to the
 /// combined Inbox button (titled "Needs You" from 2026-10-28 to
 /// 2026-10-29) in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
 /// a separate, stateless file/type (not inlined into `CommandemWindow.body`
