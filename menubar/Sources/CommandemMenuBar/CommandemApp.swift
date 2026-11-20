@@ -408,9 +408,15 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         var lastKey: AnyHashable?
         private weak var window: NSWindow?
         private var container: TitlebarPassthroughView?
-        private var leadingHost: NSHostingView<L>?
-        private var centerHost: NSHostingView<C>?
+        private var leadingHost: NSHostingView<TitlebarDensityScope<L>>?
+        private var centerHost: NSHostingView<TitlebarDensityScope<C>>?
         private var trailingHost: NSHostingView<T>?
+        // Latest section roots and the density the hosts currently show. Widths
+        // per density come from throwaway probe hosts (a live host's
+        // fittingSize lags a density change), cached until the roots change.
+        private var density: TitlebarDensity = .full
+        private var roots: (L, C)?
+        private var probeSizes: [Int: NSSize] = [:]
         private var observers: [NSObjectProtocol] = []
 
         func install(in win: NSWindow, leading: L, center: C, trailing: T) {
@@ -425,8 +431,9 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             // static constant was never enough here).
             let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: commandemTitlebarMinAccessoryHeight))
             container.autoresizesSubviews = false
-            let lh = NSHostingView(rootView: leading)
-            let ch = NSHostingView(rootView: center)
+            roots = (leading, center)
+            let lh = NSHostingView(rootView: TitlebarDensityScope(density: .full, content: leading))
+            let ch = NSHostingView(rootView: TitlebarDensityScope(density: .full, content: center))
             let th = NSHostingView(rootView: trailing)
             for h in [lh, ch, th] {
                 h.translatesAutoresizingMaskIntoConstraints = true
@@ -460,8 +467,10 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         }
 
         func update(leading: L, center: C, trailing: T) {
-            leadingHost?.rootView = leading
-            centerHost?.rootView = center
+            roots = (leading, center)
+            probeSizes.removeAll()
+            leadingHost?.rootView = TitlebarDensityScope(density: density, content: leading)
+            centerHost?.rootView = TitlebarDensityScope(density: density, content: center)
             trailingHost?.rootView = trailing
             // COALESCED (2026-08-02): this ran the full layout() -- three
             // NSHostingView.fittingSize forcing synchronous SwiftUI layout,
@@ -518,9 +527,21 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             }()
             let rightPad: CGFloat = 6
             let cw = max(1, w - inset - rightPad)
-            lh.setFrameSize(lh.fittingSize)
-            ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
+            // Solve the placement first: it picks the density, and the live
+            // hosts are sized from the probe measurements at that density.
+            let sidebarEdge = sidebarRightEdge() ?? 260
+            let placement = TitlebarPlacement.solve(
+                windowWidth: w, inset: inset, sidebarEdge: sidebarEdge, rightWidth: th.frame.width,
+                leftWidth: { self.probe($0, leading: true).width },
+                centerWidth: { self.probe($0, leading: false).width })
+            if placement.density != density, let roots {
+                density = placement.density
+                lh.rootView = TitlebarDensityScope(density: density, content: roots.0)
+                ch.rootView = TitlebarDensityScope(density: density, content: roots.1)
+            }
+            lh.setFrameSize(probe(density, leading: true))
+            ch.setFrameSize(probe(density, leading: false))
             let contentHeight = max(lh.frame.height, ch.frame.height, th.frame.height)
             // FILL the title bar, then center on the traffic lights (Mission 675
             // follow-up, 2026-10-07, measured with a probe + an owner
@@ -560,15 +581,25 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             // Left group: right edge sits a margin INSIDE the sidebar's right
             // edge (not flush -- flush overlaps the divider and reads as
             // spilling into the detail). Never tuck under the traffic lights.
-            let sidebarEdge = sidebarRightEdge() ?? 260
-            let sidebarInnerMargin: CGFloat = 14
-            let leftX = max(6, (sidebarEdge - sidebarInnerMargin - inset) - lh.frame.width)
-            lh.setFrameOrigin(NSPoint(x: leftX, y: midY(lh)))
-            // Palette: window center.
-            ch.setFrameOrigin(NSPoint(x: (w / 2 - inset) - ch.frame.width / 2, y: midY(ch)))
+            // The placement keeps the three groups apart (see TitlebarDensity.swift).
+            lh.setFrameOrigin(NSPoint(x: placement.leftX, y: midY(lh)))
+            // Palette: window center unless that would cover a neighbor.
+            ch.setFrameOrigin(NSPoint(x: placement.centerX, y: midY(ch)))
             // Right group: far right edge (small margin).
-            let rightMargin: CGFloat = 14
-            th.setFrameOrigin(NSPoint(x: (w - rightMargin - inset) - th.frame.width, y: midY(th)))
+            th.setFrameOrigin(NSPoint(x: placement.rightX, y: midY(th)))
+        }
+
+        // Natural size of the leading or center group at a density, measured on
+        // a throwaway host and cached until the section roots change.
+        private func probe(_ d: TitlebarDensity, leading: Bool) -> NSSize {
+            let key = d.rawValue * 2 + (leading ? 0 : 1)
+            if let s = probeSizes[key] { return s }
+            guard let roots else { return .zero }
+            let size: NSSize = leading
+                ? NSHostingView(rootView: TitlebarDensityScope(density: d, content: roots.0)).fittingSize
+                : NSHostingView(rootView: TitlebarDensityScope(density: d, content: roots.1)).fittingSize
+            probeSizes[key] = size
+            return size
         }
 
         // The sidebar's right edge in window-x: the first pane of the window's
@@ -623,22 +654,31 @@ final class TitlebarPassthroughView: NSView {
 // the title-bar accessory (it can't reach the view's @State across the hosting
 // boundary, so it takes an action closure).
 struct TitlebarPalettePill: View {
+    @Environment(\.titlebarDensity) private var density
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.caption)
-                Text("Search projects or run a command").font(.caption)
-                Spacer(minLength: 12)
-                // The ⌘K shortcut hint lives in the .help tooltip below, not on
-                // the pill -- the inline glyph was low-legibility on the bar.
+            if let width = density.pillWidth {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.caption)
+                    Text("Search projects or run a command").font(.caption).lineLimit(1)
+                    Spacer(minLength: 12)
+                    // The ⌘K shortcut hint lives in the .help tooltip below, not on
+                    // the pill -- the inline glyph was low-legibility on the bar.
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.vertical, Space.xs)
+                .frame(width: width, height: 22)
+                .background(Color.secondary.opacity(0.18), in: Capsule())
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.3)))
+                .contentShape(Capsule())
+            } else {
+                // Icon-only: the narrowest the title bar gets.
+                Image(systemName: "magnifyingglass").font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 22)
+                    .contentShape(Rectangle())
             }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, Space.xs)
-            .frame(width: 320, height: 22)
-            .background(Color.secondary.opacity(0.18), in: Capsule())
-            .overlay(Capsule().strokeBorder(.secondary.opacity(0.3)))
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .help("Command palette (⌘K) — search projects or run a command")
