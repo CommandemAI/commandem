@@ -29318,4 +29318,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner 2026-11-19: small dots on chat messages that show more information on hover, such as agent, model, account, timing, tools, automatic origin, receipt and trust, and the sender and route of agent-to-agent notes. Fable design first; it must stay inside the one-document transcript (one NSTextView) and pass soak. Build on Opus."
   issue = 0
+
+[[mission]]
+  id = "m-9a2ac5fa"
+  title = "Keep the replacement web server running after a late exit callback"
+  status = "done"
+  note = "A stopped web server could deliver its exit callback after a replacement starts. The callback cleared the replacement state and dropped its process handle. Qualify the launch generation guard from archived commit 5896cc547 against current main."
+  issue = 0
+
+  [[mission.comment]]
+    text = "On main 21acc9ac0 the fake predecessor callback failed the replacement state and handle assertions. The generation check scopes process exits and async reachability to their own launch. WebServerSupervisorTests passed 17 of 17 after the fix. Private release and coordinator review precede landing."
+    at = "2026-11-20T11:06:17Z"
 # <<< commandem roadmap <<<
