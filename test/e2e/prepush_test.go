@@ -381,3 +381,43 @@ func TestPrePushRoadmapBindingMissionID(t *testing.T) {
 		t.Errorf("refusal does not name the unknown id\nstderr: %s", errb)
 	}
 }
+
+func seedSplitHookRoadmap(t *testing.T, home, repo string) {
+	t.Helper()
+	const dir = ".commandem/roadmap/"
+	if err := os.MkdirAll(filepath.Join(repo, dir, "missions"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(repo, "commandem.toml"), "manifest_schema = 2\nname = \"hookproj\"\n")
+	writeF(t, filepath.Join(repo, dir, "roadmap.toml"), "schema = 1\nlayout = \"split-v1\"\n")
+	writeF(t, filepath.Join(repo, dir, "missions/m-aaaaaaaa.toml"),
+		"schema = 1\norder = 2048\nid = \"m-aaaaaaaa\"\ntitle = \"Later current task\"\nstatus = \"now\"\nissue = 99\n")
+	writeF(t, filepath.Join(repo, dir, "missions/m-bbbbbbbb.toml"),
+		"schema = 1\norder = 1024\nid = \"m-bbbbbbbb\"\ntitle = \"First current task\"\nstatus = \"now\"\nissue = 12\n")
+	mustHookGit(t, home, repo, "add", "-A")
+	mustHookGit(t, home, repo, "commit", "-qm", "chore: split roadmap")
+}
+
+func TestPrePushSplitRoadmapBinding(t *testing.T) {
+	home := t.TempDir()
+	work := newHookRepo(t, home, "hookproj", prePushManifest)
+	seedSplitHookRoadmap(t, home, work)
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+	commitFile(t, home, work, "change.go", "package main\n", "fix: unbound")
+	if _, stderr, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code == 0 ||
+		!strings.Contains(stderr, "roadmap-commit binding") {
+		t.Fatalf("unbound split push was not refused: exit=%d %s", code, stderr)
+	}
+	mustHookGit(t, home, work, "commit", "--amend", "-qm", "fix: split stable binding\n\nMission: m-bbbbbbbb")
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+	commitFile(t, home, work, "numeric.go", "package main\n", "fix: split ordinal binding\n\nMission: 2")
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+	commitFile(t, home, work, "ticket.go", "package main\n", "fix: split ticket binding\n\nTicket: project#12")
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+
+	commitFile(t, home, work, "roadwork.go", "package main\n", "fix: change tracked by roadmap file")
+	stageFile(t, home, work, ".commandem/roadmap/missions/m-bbbbbbbb.toml",
+		"schema = 1\norder = 1024\nid = \"m-bbbbbbbb\"\ntitle = \"First current task\"\nstatus = \"done\"\nissue = 12\n")
+	mustHookGit(t, home, work, "commit", "-qm", "chore: roadmap")
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+}
