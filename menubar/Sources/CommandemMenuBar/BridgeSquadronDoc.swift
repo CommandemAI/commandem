@@ -135,31 +135,34 @@ extension BridgeDoc {
         return run
     }
 
-    static func squadronText(_ sq: BridgeSquadron, now: Date, columns: Int, expanded: Bool) -> AttributedString {
+    static func squadronText(_ sq: BridgeSquadron, now: Date, columns: Int,
+                             expanded: Bool, includeHeader: Bool = true) -> AttributedString {
         let taskLimit = min(taskCap, max(40, columns * 2))
         var out = AttributedString()
-        // Header: the whole line toggles expansion.
-        var head = AttributedString((expanded ? "v " : "> ") + clip(sq.title, 80))
-        head.font = .subheadline
-        head.link = squadronURL(sq.id)
-        out += head
-        var facts: [String] = [sq.project]
-        facts.append(sq.missionRef.flatMap { $0.isEmpty ? nil : $0 } ?? "(no Mission)")
-        if let c = sq.coordinator, !c.isEmpty { facts.append("coordinator: " + clip(c, 40)) }
-        if let at = sq.createdAt, !at.isEmpty {
-            let age = monitorAgo(at, now: now)
-            if age != "?" { facts.append("started " + age) }
-        }
-        out += piece("   " + facts.joined(separator: "  ") + "\n", .caption, .secondary)
-        if let silent = sq.coordinatorSilent, !silent.isEmpty {
-            out += piece("  " + clip(silent, 100) + "\n", .caption, StatusPalette.warn)
-        }
-        var counts = "  " + squadronCountsLine(sq)
-        if let g = squadronGradeLine(sq) { counts += "   " + g }
-        out += piece(counts + "\n", .caption, .secondary)
-        if !sq.overlaps.isEmpty {
-            let n = sq.overlaps.count
-            out += piece("  ! \(n) overlap\(n == 1 ? "" : "s")\n", .caption, StatusPalette.warn)
+        if includeHeader {
+            // Header: the whole line toggles expansion.
+            var head = AttributedString((expanded ? "v " : "> ") + clip(sq.title, 80))
+            head.font = .subheadline
+            head.link = squadronURL(sq.id)
+            out += head
+            var facts: [String] = [sq.project]
+            facts.append(sq.missionRef.flatMap { $0.isEmpty ? nil : $0 } ?? "(no Mission)")
+            if let c = sq.coordinator, !c.isEmpty { facts.append("coordinator: " + clip(c, 40)) }
+            if let at = sq.createdAt, !at.isEmpty {
+                let age = monitorAgo(at, now: now)
+                if age != "?" { facts.append("started " + age) }
+            }
+            out += piece("   " + facts.joined(separator: "  ") + "\n", .caption, .secondary)
+            if let silent = sq.coordinatorSilent, !silent.isEmpty {
+                out += piece("  " + clip(silent, 100) + "\n", .caption, StatusPalette.warn)
+            }
+            var counts = "  " + squadronCountsLine(sq)
+            if let g = squadronGradeLine(sq) { counts += "   " + g }
+            out += piece(counts + "\n", .caption, .secondary)
+            if !sq.overlaps.isEmpty {
+                let n = sq.overlaps.count
+                out += piece("  ! \(n) overlap\(n == 1 ? "" : "s")\n", .caption, StatusPalette.warn)
+            }
         }
         guard expanded else {
             if let stop = sq.stopAll {
@@ -256,7 +259,7 @@ extension BridgeDoc {
         if sawInProcess {
             out += piece("  * runs inside the coordinator's process; usage is not split per member\n", .caption2, .secondary)
         }
-        if let stop = sq.stopAll { out += AttributedString("  ") + link(stop) + AttributedString("  ") }
+        if includeHeader, let stop = sq.stopAll { out += AttributedString("  ") + link(stop) + AttributedString("  ") }
         out += link(BridgeAction(verb: .closeSquadron, targetID: sq.id, label: "Close squadron", confirm: true))
         out += AttributedString("\n")
         return out

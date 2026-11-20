@@ -2491,6 +2491,15 @@ enum Snapshot {
         var activity = crowded
         activity.title = "Recorded beats"
         activity.members = Array(crowded.members.prefix(3))
+        activity.members[0].heartbeat_at = formatter.string(from: now.addingTimeInterval(-24))
+        activity.coordinator_silent = nil
+        activity.summary = SquadronSummaryJSON()
+        activity.summary?.members = 3
+        activity.summary?.running = 1
+        activity.summary?.blocked = 1
+        activity.summary?.waiting_owner = 1
+        activity.overlap_files = [.init(path: "App.swift", members: ["lane-1", "lane-2"], reserved: false)]
+        activity.landing_order = [.init(member: "lane-1", rank: 1, shared_files: 1, ready: false, why: "still running")]
         for i in activity.members.indices {
             let spanStart = now.addingTimeInterval(Double(-(i + 5)) * 900)
             activity.members[i].track = [
@@ -2510,7 +2519,20 @@ enum Snapshot {
                 .preferredColorScheme(dark ? .dark : .light)
             }
         }
-        card("84a-squadron-card-busy-light", BridgeFixtures.squadronBeta, dark: false)
+        var busy = crowded
+        busy.title = "Eleven active lanes"
+        busy.members = Array(crowded.members.prefix(11))
+        busy.coordinator_silent = nil
+        busy.summary = SquadronSummaryJSON()
+        busy.summary?.members = 11
+        busy.summary?.running = 2
+        busy.summary?.blocked = 2
+        busy.summary?.waiting_owner = 2
+        busy.summary?.waiting_build_slot = 2
+        busy.summary?.done = 2
+        busy.summary?.stopped = 1
+        busy.members[0].heartbeat_at = formatter.string(from: now.addingTimeInterval(-24))
+        card("84a-squadron-card-busy-light", busy, dark: false)
         card("84b-squadron-card-crowded-dark", crowded, dark: true)
         card("84c-squadron-detail-activity-dark", activity, dark: true, expand: true, height: 880)
         for i in activity.members.indices { activity.members[i].track = nil }
