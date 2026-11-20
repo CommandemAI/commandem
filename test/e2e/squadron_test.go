@@ -975,3 +975,29 @@ func TestSquadronLsBriefSkipsGitAndStaysDecodable(t *testing.T) {
 		t.Fatalf("brief keeps the same keys: %+v", brief.Squadrons[0])
 	}
 }
+
+// A best-effort squadron note (here: COMMANDEM_SQUADRON names a squadron that
+// does not exist) must go to stderr only; --json stdout stays one object.
+func TestSquadronAutoJoinNoteNeverReachesJSONStdout(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	env := []string{"COMMANDEM_SQUADRON=sq-deadbeef", "COMMANDEM_SQUADRON_MEMBER=claude-1"}
+	out, e, code := c.runEnv(env, "workbench", "take", "claude", "alpha", "--json")
+	if code != 0 {
+		t.Fatalf("take: %d %s", code, e)
+	}
+	var r struct {
+		Take map[string]any `json:"take"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Take == nil {
+		t.Fatalf("stdout must be only the JSON object: %v\n%s", err, out)
+	}
+	if !strings.Contains(e, "was not joined") {
+		t.Fatalf("the note should be on stderr: %q", e)
+	}
+	// The coordinator auto-beat is silent on both streams.
+	out, e, _ = c.runEnv(env, "announce", "--history", "--json")
+	if strings.Contains(out+e, "squadron") {
+		t.Fatalf("auto-beat must be silent: %q %q", out, e)
+	}
+}
