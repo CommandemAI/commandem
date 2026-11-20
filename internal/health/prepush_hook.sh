@@ -167,6 +167,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         continue
     fi
 
+    split_root=.commandem/roadmap
+    split=false
+    if git cat-file -e "$local_sha:$split_root/roadmap.toml" 2>/dev/null; then
+        split=true
+    fi
+    if [ "$split" = true ]; then
+        if [ -z "$base" ] || ! git diff --quiet "$base" "$local_sha" -- "$split_root"; then
+            continue
+        fi
+    fi
+
     # (b) Does some outgoing commit carry a trailer binding it to the
     # roadmap? Two accepted forms:
     #   `Mission: <n>` -- stored 1-based [[mission]] index (the `commandem
@@ -186,6 +197,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     issues="$(git show "$local_sha:$manifest" 2>/dev/null \
         | grep -E '^[[:space:]]*issue[[:space:]]*=[[:space:]]*[1-9][0-9]*[[:space:]]*$' \
         | grep -oE '[0-9]+' || true)"
+    if [ "$split" = true ]; then
+        issues="$(git grep -h -E '^issue[[:space:]]*=[[:space:]]*[1-9][0-9]*[[:space:]]*$'             "$local_sha" -- "$split_root/missions" | grep -oE '[0-9]+' || true)"
+    fi
+    if [ "$split" = true ]; then
+        split_ids="$(git ls-tree -r --name-only "$local_sha" -- "$split_root/missions"             | sed -nE 's@^\.commandem/roadmap/missions/(m-[0-9a-f]{8})\.toml$@\1@p')"
+        count="$(printf '%s\n' "$split_ids" | grep -c . || true)"
+    fi
     body="$(git log --format='%B' "${range[@]}" 2>/dev/null || true)"
     trailers="$(printf '%s\n' "$body" \
         | grep -E '^(Mission|Phase):[[:space:]]*[0-9]+[[:space:]]*$' \
@@ -208,6 +226,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     ids="$(git show "$local_sha:$manifest" 2>/dev/null \
         | grep -oE '^[[:space:]]*id[[:space:]]*=[[:space:]]*"m-[0-9a-f]+"' \
         | grep -oE 'm-[0-9a-f]+' || true)"
+    if [ "$split" = true ]; then
+        ids="$split_ids"
+    fi
     idtrailers="$(printf '%s\n' "$body" \
         | grep -E '^(Mission|Mission-ID):[[:space:]]*m-[0-9a-f]+[[:space:]]*$' \
         | grep -oE 'm-[0-9a-f]+' || true)"
