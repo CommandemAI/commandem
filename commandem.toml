@@ -29196,6 +29196,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-3a43f229"
     title = "After the 2026-11-19 talk: draft new homepage headline options without 'command center'. The phrase is crowded: cc.dev Command Center, Maestro, Omnara, PostHog, GitHub Agent HQ, OrbitDock 'mission control'. Lead with the check story; candidates include the tagline 'Command 'em. Then check 'em.' and 'Many agents. One chain of command.'"
 
+  [[mission.task]]
+    id = "t-b9bc45e1"
+    title = "Website screenshots show agent-to-agent interactions and squadrons (owner 2026-11-19): a chat with operator-note cards from other lanes and a Commandem system notice, the Bridge squadron card, and the composer squadron chip once built. Fictional fixture data only."
+
 [[mission]]
   id = "m-8a56f05c"
   title = "Dead sidebar and menus that need a force quit: find the cause"
@@ -29254,5 +29258,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "A broken commandem.toml never blocks a project"
   status = "next"
   note = "Trigger: 2026-11-18 and 2026-11-19, merge conflict markers in the primary commandem.toml made the policy hook refuse every tool call for every lane. A user's git merge or pull can do the same. Owner decision 2026-11-19, all four now: (1) keep enforcing the last good policy instead of blocking; block only when no good version exists; (2) name the cause (conflict markers at lines X-Y) and offer fixes in the app, CLI and doctor; (3) a git merge driver that keeps both sides of roadmap entries appended at the same spot, plus the roadmap split into one file per Mission, so roadmap merges never touch the safety policy; (4) the writer refuses to save a broken file, and a pre-commit check blocks conflict markers. Builders: claude-7 (1, 2, 4 and the merge driver); the roadmap split from a Fable design, built on Opus."
+  issue = 0
+
+[[mission]]
+  id = "m-54747e22"
+  title = "Chat message hover dots: per-message details on hover"
+  status = "next"
+  note = "Owner 2026-11-19: small dots on chat messages that show more information on hover, such as agent, model, account, timing, tools, automatic origin, receipt and trust, and the sender and route of agent-to-agent notes. Fable design first; it must stay inside the one-document transcript (one NSTextView) and pass soak. Build on Opus."
   issue = 0
 # <<< commandem roadmap <<<
