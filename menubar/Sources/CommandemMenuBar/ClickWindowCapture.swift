@@ -156,8 +156,9 @@ enum ClickWindowCapture {
                   live: "reading sync.py", minutesAgo: 6),
             F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued"),
         ].compactMap { $0 }
-        input.squadrons = [F.squadron(
-            id: "sq-6a4b0a01", title: "Harbor launch readiness", project: "Harbor Desk", mission: nil,
+        // demo_workspace.py gives "Explain a desk checkout" this id.
+        var squadron = F.squadron(
+            id: "sq-6a4b0a01", title: "Harbor launch readiness", project: "Harbor Desk", mission: "m-f4e69ce5",
             coordinator: "claude-1",
             members: [
                 F.squadronMember(id: "claude-1", role: "coordinator", task: "Show the return date on checkout", runID: "run-h1", commit: "a1b2c3d"),
@@ -167,7 +168,16 @@ enum ClickWindowCapture {
                                  commitMinutesAgo: 15, gradeState: "verified",
                                  gradeLabel: "Verified by check (failed on base 1a88, passed on work 0a9b)", failFirst: "seen"),
             ],
-            summary: "{\"members\":3,\"live\":3,\"running\":2,\"done\":1}", minutesAgo: 40)].compactMap { $0 }
+            summary: "{\"members\":3,\"live\":3,\"running\":2,\"done\":1}", minutesAgo: 40)
+        if var fixture = squadron {
+            // Snapshot the CLI's recorded-process projection. No provider
+            // child is started or given a real PID by the capture harness.
+            for i in fixture.members.indices where fixture.members[i].statusVocab == .running {
+                fixture.members[i].stop_mode = "pid"
+            }
+            squadron = fixture
+        }
+        input.squadrons = squadron.map { [$0] } ?? []
         bridge = input
         review = ReviewInput(
             receipts: [
@@ -212,8 +222,8 @@ enum ClickWindowCapture {
                   current: "Show the return date on checkout", run: "run-h1"),
             D.row(kind: "run", id: "run-h2", agent: "codex", state: "executing", live: true,
                   current: "Link the Pocket pickup", run: "run-h2"),
-            D.row(kind: "run", id: "run-h5", agent: "gemini", state: "executing", live: true,
-                  current: "Review the pickup wording", run: "run-h5"),
+            D.row(kind: "run", id: "run-h6", agent: "gemini", state: "done",
+                  recorded: "Review the pickup wording", run: "run-h6"),
         ].joined(separator: ",") + "]"
         let missions = """
         [{"id":"m-h2","title":"Explain a desk checkout","status":"now","done":2,"total":3},
@@ -236,20 +246,23 @@ enum ClickWindowCapture {
         }
         out.checks = .ok([OverviewCheck(name: "rules", ok: true), OverviewCheck(name: "lint", ok: true),
                           OverviewCheck(name: "types", ok: true)])
-        func rc(_ i: Int, _ days: Double, _ title: String, _ outcome: String) -> String {
+        func rc(_ run: String, _ days: Double, _ title: String, _ outcome: String, agent: String) -> String {
             let at = D.iso(now.addingTimeInterval(-days * 86400))
             let trust = outcome == "verified"
                 ? ",\"trust_state\":\"verified\",\"trust_label\":\"Verified by check\",\"known_by\":\"check failed on base, passed on work\"" : ""
-            return "{\"project\":\"Harbor Desk\",\"task\":\"\(title)\",\"reason\":\"done\",\"run_id\":\"hr\(i)\",\"finished_at\":\"\(at)\",\"agent\":\"\(i % 3 == 0 ? "codex" : "claude")\",\"kind\":\"autopilot\",\"diff_stat\":\"2 files changed, 40 insertions(+)\",\"title\":\"\(title)\",\"verdict\":{\"outcome\":\"\(outcome)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\"\(trust)}}"
+            return "{\"project\":\"Harbor Desk\",\"task\":\"\(title)\",\"reason\":\"done\",\"run_id\":\"\(run)\",\"finished_at\":\"\(at)\",\"agent\":\"\(agent)\",\"kind\":\"autopilot\",\"diff_stat\":\"2 files changed, 40 insertions(+)\",\"title\":\"\(title)\",\"verdict\":{\"outcome\":\"\(outcome)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\"\(trust)}}"
         }
         let plan: [(Double, String, String)] = [
             (0.2, "Show the return date", "verified"), (0.6, "Match Pocket terminology", "verified"),
             (1.1, "Avoid collecting borrower identity", "verified"), (1.7, "Add return-date labels", "verified"),
             (2.4, "Describe the equipment catalog", "verified"), (3.3, "Draft the notice wording", "unverified"),
             (4.2, "Keep borrower identity out", "verified"), (5.1, "Link the desk guide", "verified"),
-            (6.0, "Review quiet hours", "unverified"),
         ]
-        let rj = "[" + plan.enumerated().map { rc($0.offset, $0.element.0, $0.element.1, $0.element.2) }.joined(separator: ",") + "]"
+        let otherReceipts = plan.enumerated().map { index, job in
+            rc("hr\(index)", job.0, job.1, job.2, agent: index % 3 == 0 ? "codex" : "claude")
+        }
+        let reviewReceipt = rc("run-h6", 0.003, "Review the pickup wording", "verified", agent: "gemini")
+        let rj = "[" + ([reviewReceipt] + otherReceipts).joined(separator: ",") + "]"
         if let rs = try? JSONDecoder().decode([OverviewReceipt].self, from: Data(rj.utf8)) { out.receipts = .ok(rs) }
         out.commitDates = .ok(D.commitDates(now: now))
         let usage = UsageFixtures.report(now: now, days: 30, scale: 0.0055, weekendDip: true)

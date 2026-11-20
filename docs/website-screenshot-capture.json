@@ -323,7 +323,7 @@
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "8b310bd2126b9d9deec4eb5d1c70d44ce74f0572b0af56e9cf90e1c768e4a1b9",
+      "png_sha256": "9c9463799e92ee4d981f261423031e74f642c83ef1373b7cdb1745d598452a86",
       "pixels": [
         1440,
         900
@@ -377,12 +377,12 @@
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "2482cb6f4169c229bfd43a07eeec71e9df8fefda197b094e8425c7224b852cc2",
+      "png_sha256": "b2f649bca0f99296a746c7d9a6a26b30176499928555bbd02cfb385c10b75c6c",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Bridge scrolled to the Harbor launch readiness squadron card."
+      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Bridge scrolled to the Harbor launch readiness squadron card. The fixture links to Harbor Desk Mission m-f4e69ce5 and records process-backed running members."
     },
     "cw-review-expanded.png": {
       "source_case": "clickwindow-review",
@@ -431,12 +431,12 @@
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "e5e9e611dc0ad92b6d90d4d48ee66681e41fcc2182591b94bf19bdcab01cba6f",
+      "png_sha256": "56e5c335d17aa50a143b9bc0553791f88c69dcaa2c3eb16d61f7b82d6ec6028a",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip."
+      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip. Overview shows the Gemini review as done and verified."
     },
     "cw-overview-dual.png": {
       "source_case": "clickwindow-overview",

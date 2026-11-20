@@ -94,17 +94,23 @@ def isolated_build(root):
                                   cwd=root, capture_output=True, timeout=120)
         if compiled.returncode:
             raise ValueError("source CLI build failed")
-        # recipe export is builtin-only in cmd/commandem/recipe.go. Never seed
-        # this build from the caller's possibly merged or stale recipes.json.
-        exported = subprocess.run([str(binary), "recipe", "export", "--json"],
-                                  cwd=root, capture_output=True, timeout=30)
-        if exported.returncode:
-            raise ValueError("fresh CLI builtin recipe export failed")
-        (output / "recipes.json").write_bytes(exported.stdout)
+        # Generate both reviewed catalog inputs with the fresh source CLI.
+        # The caller's dist may contain stale or merged catalog data.
+        for name, args in (
+            ("recipes.json", ("recipe", "export", "--json")),
+            ("official-plugins.json", ("plugins", "official", "--json")),
+        ):
+            exported = subprocess.run([str(binary), *args], cwd=root,
+                                      capture_output=True, timeout=30)
+            if exported.returncode:
+                raise ValueError(f"fresh CLI export failed for {name}")
+            (output / name).write_bytes(exported.stdout)
         built = subprocess.run([sys.executable, str(fixture / "scripts/build-gallery.py")],
                                cwd=fixture, capture_output=True, timeout=60)
         if built.returncode:
-            raise ValueError("isolated website build failed; inspect source inputs and registry configuration")
+            details = built.stderr.decode(errors="replace").strip().splitlines()
+            reason = details[-1][:500] if details else f"exit {built.returncode}"
+            raise ValueError(f"isolated website build failed: {reason}")
         yield output
 
 
