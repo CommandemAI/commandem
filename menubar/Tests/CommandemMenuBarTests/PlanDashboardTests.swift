@@ -168,4 +168,24 @@ final class PlanDashboardTests: XCTestCase {
     func testStripHeightStaysBounded() {
         XCTAssertLessThanOrEqual(PlanDashboardStrip.maxHeight, 270)
     }
+    // Mission m-3dcd3ddc: At risk and Late come from PlanDeadline, count the
+    // inherited Campaign deadline, and filter the document the same way.
+    func testDeadlineTilesCountAtRiskAndLate() {
+        let now = PlanDeadline.timestamp("2026-11-19T12:00:00Z")!
+        func m(_ id: String, _ index: Int, due: String? = nil, campaignDue: String? = nil) -> CommandemRoadmapBoard.Mission {
+            CommandemRoadmapBoard.Mission(project: "P", workingDir: "", missionID: id, index: index, title: id,
+                                          status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+                                          due: due, campaign: campaignDue == nil ? nil : "C", campaignDue: campaignDue)
+        }
+        let cards = [m("m-late", 1, due: "2026-11-01"), m("m-late2", 2, campaignDue: "2026-11-10"),
+                     m("m-risk", 3, due: "2026-11-21"), m("m-later", 4, due: "2027-01-01"), m("m-none", 5)]
+        let s = PlanDashboard.derive(cards: cards, activeNow: [], scope: .project("P"), now: now)
+        XCTAssertEqual(s.tiles.map(\.id), PlanDashboard.Bucket.allCases)
+        XCTAssertEqual(tile(s, .late)?.value, "2")
+        XCTAssertEqual(tile(s, .atRisk)?.value, "1")
+        XCTAssertEqual(tile(s, .late)?.tone, .bad)
+        XCTAssertEqual(cards.filter { PlanDashboard.matches(.tile(.late), $0, now: now) }.map(\.missionID), ["m-late", "m-late2"])
+        XCTAssertEqual(cards.filter { PlanDashboard.matches(.tile(.atRisk), $0, now: now) }.map(\.missionID), ["m-risk"])
+    }
 }
+
