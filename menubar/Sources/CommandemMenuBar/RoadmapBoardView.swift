@@ -268,7 +268,8 @@ struct RoadmapBoardView: View {
 
     private func recomputeDashboard() {
         let next = PlanDashboard.derive(cards: cards, activeNow: activeNow,
-                                        missionLastRun: missionLastRun, scope: dashboardScope)
+                                        missionLastRun: missionLastRun, scope: dashboardScope,
+                                        now: previewNow ?? Date())
         if next != dashboard { dashboard = next }
     }
 
@@ -276,7 +277,7 @@ struct RoadmapBoardView: View {
     /// scope the tiles count (not the scope rail), Done included, narrowed to
     /// the clicked bucket. In project scope the typed query still applies.
     private func dashboardFilteredCards(_ filter: PlanDashboard.Filter) -> [CommandemRoadmapBoard.Mission] {
-        var base = PlanDashboard.scoped(cards, scope: dashboardScope).filter { PlanDashboard.matches(filter, $0) }
+        var base = PlanDashboard.scoped(cards, scope: dashboardScope).filter { PlanDashboard.matches(filter, $0, now: previewNow ?? Date()) }
         if let project = projectScope {
             base = PlanMissionsDoc.projectScoped(base, project: project, showDone: true, query: searchText)
         }
