@@ -812,6 +812,28 @@ enum LiveSnapshot {
         await settle(0.3)
     }
 
+#if DEBUG
+    @MainActor private static func captureMessageInfo(model: CommandemModel) async -> Bool {
+        guard let project = model.projects.first?.name else { return false }
+        model.navigate(to: project)
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        let chat = ChatRegistry.shared.chat(for: project)
+        chat.messages = MessageInfoFixture.messages + [MessageInfoFixture.finalReply]
+        try? await Task.sleep(for: .seconds(2))
+        let first = outcomes.count
+        capture("live-message-info-rows")
+        guard let window = mainWindow(), TranscriptTextView.showMessageInfoInKeyWindow(window) else {
+            log("message info: keyboard route did not open the native popover")
+            return false
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+        captureOverlay("live-message-info-popover")
+        let results = Array(outcomes.dropFirst(first))
+        return results.map(\.name) == ["live-message-info-rows", "live-message-info-popover"]
+            && results.allSatisfy { $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor }
+    }
+#endif
+
     private static var hasRun = false
 
     /// Explicit, named opt-out (Mission m-59b6972f): when an incomplete
@@ -2685,6 +2707,15 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+#if DEBUG
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "chat-message-info" {
+                let passed = await captureMessageInfo(model: model)
+                log("message info: " + (passed ? "both captures complete" : "capture incomplete"))
+                if !passed { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+#endif
             // Probes chip, chat options and notice row in the real window. Harness-only.
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "probes" {
                 await captureProbes(model: model)

@@ -56,6 +56,8 @@ struct ChatRowActions {
     /// the complexity lives outside the body where it costs nothing.
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
     var openSquadron: ((String) -> Bool)? = nil
+    var recordedMessageInfo: ((UUID) -> ChatTurnMeta?)? = nil
+    var messageInfoTranscript: (() -> [CommandemChat.ChatMessage])? = nil
     /// Share this message's content through the system share sheet
     /// (NSSharingServicePicker: Messages, Mail, Notes, AirDrop, ...).
     ///
@@ -2556,6 +2558,8 @@ extension ChatPaneView {
                 vs.tab = .roadmap
             },
             openSquadron: { SquadronStore.shared.present($0, for: chat) },
+            recordedMessageInfo: { chat.recordedMessageInfo(for: $0) },
+            messageInfoTranscript: { chat.messages },
             share: { text in
                 ShareContent.present(text)
             },

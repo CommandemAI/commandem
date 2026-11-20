@@ -2386,6 +2386,8 @@ struct CommandemCommands: Commands {
             Divider()
             Button("Command Palette…") { run("palette") }
                 .keyboardShortcut("k", modifiers: .command)
+            Button("Show Message Info") { TranscriptTextView.showMessageInfoInKeyWindow() }
+                .keyboardShortcut("i", modifiers: .command)
             Divider()
             // Sidebar navigation. Commandem is keyboard-first with 40+
             // projects and had NO keyboard path BETWEEN them: Cmd-1..9

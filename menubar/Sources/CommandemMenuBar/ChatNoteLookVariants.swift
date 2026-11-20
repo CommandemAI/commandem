@@ -452,6 +452,10 @@ extension TranscriptDoc {
             line.append(b("  " + bannerText(parsed.body), font: style.body.withSize(max(style.bodySize - 1, 11)),
                           color: pal.noteInk(.ink, on: bannerBase), link: toggle))
             line.append(b("  " + timeText, font: timeFont, color: pal.noteInk(.meta, on: bannerBase)))
+            if style.showInfoDot {
+                line.append(infoDot(m.id, automatic: true, style: style, paragraph: bannerPara,
+                                    ink: pal.noteInk(.meta, on: bannerBase)))
+            }
             line.append(b("  \u{25BE} Expand", font: buttonFont, color: pal.noteInk(.link, on: bannerBase), link: toggle))
             line.addAttribute(bubbleAttr,
                 value: BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: m.id, foldable: false,
@@ -478,7 +482,11 @@ extension TranscriptDoc {
             chip("via note", token: hue, over: headerContext)
             if kind != .note { chip(kind.rawValue, token: pal.noteKindToken(kind, hue: hue), over: headerContext) }
         }
-        out.append(plain("  " + timeText + "\n", font: timeFont, color: metaInk, para: chipPara))
+        out.append(plain("  " + timeText, font: timeFont, color: metaInk, para: chipPara))
+        if style.showInfoDot {
+            out.append(infoDot(m.id, automatic: true, style: style, paragraph: chipPara, ink: metaInk))
+        }
+        out.append(plain("\n", font: timeFont, color: metaInk, para: chipPara))
 
         // ---- body ----
         let folded = NoteLookCaps.shouldFold(parsed.body) && !expanded
