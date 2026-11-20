@@ -160,10 +160,158 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertEqual(SquadronStopCommand.rememberArguments, ["prefs", "--set", "squadron_stop_without_asking", "true"])
     }
 
-    func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() {
-        let s = text(BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]), open: [BridgeFixtures.squadronBeta.id])
+    func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() throws {
+        let member = BridgeFixtures.squadronMember(id: "owned-process", task: "Check the fixture")
+            .replacingOccurrences(of: "\"run_id\":null", with: "\"stop_mode\":\"pid\",\"run_id\":null")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0001", title: "Process fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"running\":1}"))
+        let s = text(BridgeFixtures.withSquadrons([squadron]), open: [squadron.id])
         XCTAssertTrue(s.contains("Stop whole squadron"))
         XCTAssertEqual(s.components(separatedBy: "Stop whole squadron").count - 1, 1)
+    }
+
+    func testAllNoteSquadronOffersARequestRatherThanAProcessStop() throws {
+        let member = BridgeFixtures.squadronMember(id: "note-only", task: "Check the fixture")
+            .replacingOccurrences(of: "\"run_id\":null", with: "\"stop_mode\":\"note\",\"run_id\":null")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0002", title: "Note-only fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"running\":1}"))
+        let output = text(BridgeFixtures.withSquadrons([squadron]), open: [squadron.id])
+        XCTAssertTrue(output.contains("Ask all to stop"))
+        XCTAssertFalse(output.contains("Stop whole squadron"))
+    }
+
+    func testDoneCountDoesNotCountStalenessAgainAsStopped() throws {
+        let member = BridgeFixtures.squadronMember(id: "finished", task: "Finished fixture", status: "done")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0003", title: "Count fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"done\":1,\"dead\":1}"))
+        let output = text(BridgeFixtures.withSquadrons([squadron]))
+        XCTAssertTrue(output.contains("1 claimed done"))
+        XCTAssertFalse(output.contains("1 stopped"))
+    }
+
+    func testDetailShowsUnreportedModelAndFileGroupedOverlap() throws {
+        let first = BridgeFixtures.squadronMember(id: "lane-a", model: "", task: "Inspect the fixture")
+        let second = BridgeFixtures.squadronMember(id: "lane-b", task: "Write a fixture")
+        let third = BridgeFixtures.squadronMember(id: "lane-c", task: "Review the fixture")
+        let base = try XCTUnwrap(BridgeFixtures.squadron(id: "sq-00001234", title: "Detail fixture",
+            members: [first, second, third], summary: "{\"members\":3,\"live\":3,\"running\":3}"))
+        let raw = """
+        {"id":"sq-00001234","title":"Detail fixture","project":"Commandem","open":true,
+        "members":[\(first),\(second),\(third)],"summary":{"members":3,"live":3,"running":3},
+        "overlap_files":[{"path":"Sources/Example.swift","members":["lane-a","lane-b","lane-c"],"reserved":false}]}
+        """
+        let squadron = try JSONDecoder().decode(SquadronJSON.self, from: Data(raw.utf8))
+        let output = text(BridgeFixtures.withSquadrons([squadron]), open: [base.id])
+        XCTAssertTrue(output.contains("model not reported"))
+        XCTAssertTrue(output.contains("Sources/Example.swift"))
+        XCTAssertTrue(output.contains("lane-a · lane-b · lane-c"))
+    }
+
+    func testCompactSquadronShowsOnlyTwelveChipsWithProblemsFirst() throws {
+        let specs = [
+            ("slot", "waiting_build_slot", "fresh"), ("done", "done", "fresh"),
+            ("active", "running", "fresh"), ("waiting", "waiting_owner", "fresh"),
+            ("blocked", "blocked", "fresh"), ("stale", "running", "stale"),
+            ("dead", "running", "dead"),
+        ] + (1...13).map { ("finished-\($0)", "done", "fresh") }
+        let members = try specs.map { id, status, staleness in
+            let fixture = BridgeFixtures.squadronMember(id: id, task: "fixture", status: status, staleness: staleness)
+            let decoded = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(fixture.utf8))
+            return BridgeSquadronMember(member: decoded)
+        }
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Twenty lanes", project: "fixture", members: members)
+        let chips = BridgeDoc.squadronChips(squadron)
+        XCTAssertEqual(chips.count, 12, "COMPACT_SQUADRON_CHIP_CAP")
+        XCTAssertEqual(squadron.members.count - chips.count, 8)
+        XCTAssertEqual(Array(chips.prefix(6).map(\.id)), ["dead", "stale", "blocked", "waiting", "active", "slot"],
+                       "COMPACT_SQUADRON_PROBLEM_ORDER")
+    }
+
+    func testCompactSquadronSummarizesSharedFilesAndLandingOrderOnOneLine() throws {
+        let overlap = try JSONDecoder().decode(SquadronOverlapJSON.self, from: Data(#"{"members":["lane-a","lane-b"],"paths":["a.swift"]}"#.utf8))
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Shared changes", project: "fixture",
+                                     overlaps: [overlap, overlap],
+                                     overlapFiles: [
+                                         SquadronOverlapFileJSON(path: "a.swift", members: ["lane-a", "lane-b"], reserved: false),
+                                         SquadronOverlapFileJSON(path: "b.swift", members: ["lane-a", "lane-c"], reserved: false),
+                                     ],
+                                     landingOrder: [
+                                         SquadronLandingStepJSON(member: "lane-b", rank: 1, shared_files: 1, ready: false, why: "waiting"),
+                                     ])
+        XCTAssertEqual(BridgeDoc.squadronCardWarning(squadron), "2 shared files across 3 lanes · next to land: lane-b",
+                       "COMPACT_SQUADRON_SHARED_FILE_LINE")
+    }
+
+    func testCompactSquadronProgressKeepsStaleAndDeadInsideTheirStatus() throws {
+        let descriptions = [("active", "running", "fresh"), ("quiet", "running", "stale"),
+                            ("ended", "stopped", "dead"), ("finished", "done", "fresh")]
+        var members = try descriptions.map { id, status, freshness in
+            let fixture = BridgeFixtures.squadronMember(id: id, task: "fixture", status: status, staleness: freshness)
+            return try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(fixture.utf8))
+        }
+        var dismissed = members[1]
+        dismissed.dismissed = true
+        members.append(dismissed)
+        var summary = SquadronSummaryJSON()
+        summary.members = 5
+        summary.running = 2
+        summary.stopped = 1
+        summary.done = 1
+        summary.stale = 1
+        summary.dead = 1
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Recorded progress", project: "fixture",
+                                     summary: summary, members: members.map { BridgeSquadronMember(member: $0) })
+        XCTAssertEqual(squadron.progressSegments.reduce(0) { $0 + $1.count }, 4,
+                       "SQUADRON_PROGRESS_COUNTS_STATUS_ONLY")
+        XCTAssertEqual(squadron.progressSegments.first { $0.status == .running },
+                       SquadronProgressSegment(status: .running, count: 2, stale: 1),
+                       "SQUADRON_PROGRESS_STALE_OVERLAY")
+        XCTAssertEqual(squadron.progressSegments.first { $0.status == .stopped },
+                       SquadronProgressSegment(status: .stopped, count: 1, dead: 1),
+                       "SQUADRON_PROGRESS_DEAD_OVERLAY")
+    }
+
+    func testDetailOffersChatAndWorkbenchLinksOnlyForRecordedTargets() throws {
+        let plain = BridgeFixtures.squadronMember(id: "plain", task: "No link targets")
+        let recorded = BridgeFixtures.squadronMember(id: "recorded", task: "Known targets")
+        var squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-0827e9d4", title: "Fixture", members: [plain, recorded], summary: "{}"))
+        squadron.members[1].session_id = "known-session"
+        squadron.members[1].workbench_dir = "/fixture/workbench"
+
+        let planned = BridgePlan.squadronPlan(squadron, runs: [], stopWithoutAsking: false)
+        let noTarget = try XCTUnwrap(planned.members.first { $0.id == "plain" })
+        let target = try XCTUnwrap(planned.members.first { $0.id == "recorded" })
+        XCTAssertFalse(noTarget.actions.contains { [.openSquadronChat, .openSquadronWorkbench].contains($0.verb) })
+        XCTAssertTrue(target.actions.contains { $0.verb == .openSquadronChat }, "SQUADRON_RECORDED_CHAT")
+        XCTAssertTrue(target.actions.contains { $0.verb == .openSquadronWorkbench }, "SQUADRON_RECORDED_WORKBENCH")
+        let text = BridgeDoc.squadronText(planned, now: BridgeFixtures.now, columns: 65, expanded: true)
+        XCTAssertTrue(String(text.characters).contains("Close squadron"), "SQUADRON_DETAIL_CLOSE")
+    }
+
+    func testDetailActivityUsesRecordedTrackAndCapsBothDimensions() throws {
+        let raw = BridgeFixtures.squadronMember(id: "fixture", task: "Fixture")
+        var member = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(raw.utf8))
+        XCTAssertTrue(SquadronActivity.lanes([BridgeSquadronMember(member: member)]).isEmpty)
+        member.track = (0...48).map {
+            .init(from: "\($0)", to: "\($0 + 1)", status: "running")
+        }
+        let members = Array(repeating: BridgeSquadronMember(member: member), count: 25)
+        let lanes = SquadronActivity.lanes(members)
+        XCTAssertEqual(lanes.count, 24, "SQUADRON_ACTIVITY_LANE_CAP")
+        XCTAssertEqual(lanes.first?.spans.count, 48, "SQUADRON_ACTIVITY_SPAN_CAP")
+        XCTAssertEqual(lanes.first?.spans.first?.from, "1")
+    }
+
+    func testStopReceiptUsesTheCLIActionAndDetailForEveryMember() {
+        let payload = #"{"stop":{"members":[{"member":"one","action":"note","detail":"recorded only"},{"member":"two","action":"refused","detail":"pid changed"},{"member":"three","action":"already_ended"}]}}"#
+        XCTAssertEqual(SquadronStopReceipt.lines(payload),
+                       ["one · note · recorded only", "two · refused · pid changed", "three · already_ended"],
+                       "SQUADRON_STOP_RECEIPT")
+        XCTAssertNil(SquadronStopReceipt.lines("malformed"))
     }
 
     // MARK: vocab

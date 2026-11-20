@@ -2465,12 +2465,114 @@ enum Snapshot {
                      open: [BridgeFixtures.squadronStale.id], height: 760)
         squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
                      open: [BridgeFixtures.squadronConflict.id], height: 760)
+        renderSquadronCardAndComposerSamples(into: dir)
+    }
+
+    private static func renderSquadronCardAndComposerSamples(into dir: String) {
+        let now = BridgeFixtures.now
+        let formatter = ISO8601DateFormatter()
+        let roles = ["running", "blocked", "waiting_owner", "waiting_build_slot", "done", "stopped"]
+        let members = (0..<20).map { i in
+            BridgeFixtures.squadronMember(id: "lane-\(i + 1)", task: "Fixture work for lane \(i + 1)",
+                                          status: roles[i % roles.count],
+                                          staleness: i == 18 ? "stale" : i == 19 ? "dead" : "fresh")
+        }
+        let summary = #"{"members":20,"running":4,"blocked":4,"waiting_owner":3,"waiting_build_slot":3,"done":3,"stopped":3,"stale":1,"dead":1}"#
+        guard var crowded = BridgeFixtures.squadron(id: "sq-91b8c53a", title: "Twenty lanes", project: "Sample work",
+                                                     mission: nil, coordinator: "lane-1", members: members,
+                                                     summary: summary, coordinatorSilent: "Coordinator last checked in 2 hours ago")
+        else { return }
+        crowded.overlap_files = [
+            .init(path: "App.swift", members: ["lane-1", "lane-4", "lane-5"], reserved: false),
+            .init(path: "Support.swift", members: ["lane-3", "lane-4"], reserved: false),
+        ]
+        crowded.landing_order = [.init(member: "lane-5", rank: 1, shared_files: 1, ready: true, why: "ready")]
+        for i in crowded.members.indices { crowded.members[i].stop_mode = "note" }
+        var activity = crowded
+        activity.title = "Recorded beats"
+        activity.members = Array(crowded.members.prefix(3))
+        activity.members[0].heartbeat_at = formatter.string(from: now.addingTimeInterval(-24))
+        activity.coordinator_silent = nil
+        activity.summary = SquadronSummaryJSON()
+        activity.summary?.members = 3
+        activity.summary?.running = 1
+        activity.summary?.blocked = 1
+        activity.summary?.waiting_owner = 1
+        activity.overlap_files = [.init(path: "App.swift", members: ["lane-1", "lane-2"], reserved: false)]
+        activity.landing_order = [.init(member: "lane-1", rank: 1, shared_files: 1, ready: false, why: "still running")]
+        for i in activity.members.indices {
+            let spanStart = now.addingTimeInterval(Double(-(i + 5)) * 900)
+            activity.members[i].track = [
+                .init(from: formatter.string(from: spanStart), to: formatter.string(from: spanStart.addingTimeInterval(900)), status: "running"),
+                .init(from: formatter.string(from: spanStart.addingTimeInterval(1800)), to: formatter.string(from: spanStart.addingTimeInterval(2700)), status: "blocked"),
+            ]
+        }
+        func card(_ id: String, _ squadron: SquadronJSON, dark: Bool, expand: Bool = false, height: CGFloat = 320) {
+            let plan = BridgePlan.squadronPlan(squadron, runs: [], stopWithoutAsking: false)
+            shot(id, into: dir, size: CGSize(width: 720, height: height)) {
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    ScrollView {
+                        BridgeSquadronCard(squadron: plan, now: now, expanded: expand, toggle: {})
+                            .padding(18)
+                    }
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        var busy = crowded
+        busy.title = "Eleven active lanes"
+        busy.members = Array(crowded.members.prefix(11))
+        busy.coordinator_silent = nil
+        busy.summary = SquadronSummaryJSON()
+        busy.summary?.members = 11
+        busy.summary?.running = 2
+        busy.summary?.blocked = 2
+        busy.summary?.waiting_owner = 2
+        busy.summary?.waiting_build_slot = 2
+        busy.summary?.done = 2
+        busy.summary?.stopped = 1
+        busy.members[0].heartbeat_at = formatter.string(from: now.addingTimeInterval(-24))
+        card("84a-squadron-card-busy-light", busy, dark: false)
+        card("84b-squadron-card-crowded-dark", crowded, dark: true)
+        card("84c-squadron-detail-activity-dark", activity, dark: true, expand: true, height: 880)
+        for i in activity.members.indices { activity.members[i].track = nil }
+        card("84d-squadron-detail-no-track-light", activity, dark: false, expand: true, height: 880)
+
+        var composer = activity
+        composer.title = "Beta week lanes"
+        composer.coordinator = composer.members[0].id
+        composer.members[0].chat_address = "codex@coordinator"
+        composer.members[1].chat_address = "codex@member"
+        composer.members[2].chat_address = "codex@host"
+        composer.members[2].in_process = true
+        func composerShot(_ id: String, address: String, width: CGFloat, dark: Bool) {
+            let match = SquadronChatMatch.resolve(.init(address: address), in: [composer])
+            shot(id, into: dir, size: CGSize(width: width, height: 100)) {
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    HStack(spacing: 8) {
+                        Text("Codex").composerChip()
+                        Text("Workbench").composerChip()
+                        if let match {
+                            ComposerSquadronButton(match: match, compact: width < 560, open: {})
+                        }
+                        Image(systemName: "scope").composerChip().accessibilityLabel("Probes")
+                        Spacer()
+                    }
+                    .padding(16)
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        composerShot("84e-squadron-composer-member-light", address: "codex@member", width: 720, dark: false)
+        composerShot("84f-squadron-composer-coordinator-dark", address: "codex@coordinator", width: 720, dark: true)
+        composerShot("84g-squadron-composer-host-narrow-dark", address: "codex@host", width: 540, dark: true)
+        composerShot("84h-squadron-composer-unmatched-light", address: "codex@absent", width: 720, dark: false)
     }
 
     static func renderAll(into dir: String) {
 #if DEBUG
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-squadrons" {
-            // shot() reads the same variable as a name prefix; clear it so all five cases render.
+            // shot() reads the same variable as a name prefix; clear it so every squadron case renders.
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderBridgeSquadronSamples(into: dir)
             return

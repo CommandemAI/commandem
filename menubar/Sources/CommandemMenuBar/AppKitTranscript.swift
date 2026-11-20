@@ -803,6 +803,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 actions?.copyToComposer(text)
                 return true
             }
+            if TranscriptLinkRouter.routeSquadron(url, open: actions?.openSquadron, flash: actions?.flash) {
+                return true
+            }
             // ROADMAP REFERENCES: "mission 4", "#4.2", "C2" in prose. Routed to
             // the pane rather than handled here, because opening a tab and
             // selecting a row is the window's business, not the text view's.

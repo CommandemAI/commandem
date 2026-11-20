@@ -29112,6 +29112,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed d8ffd1f70: handles (beta-week), delivered stop notes, stop-all stays open, model_source, chat address, coordinator auto-beat, behind, overlap_files, landing_order, track, link and rename, ls --brief. Squadron linked to m-92ecc379. UI (card, detail, composer chip) next, from /tmp/briefs/squadron-ui-spec.md."
     at = "2026-11-20T05:50:03Z"
 
+  [[mission.comment]]
+    text = "In the private Squadron UI workbench, stop-all now distinguishes note requests from recorded process stops, status totals avoid counting dead overlays as stopped again, and the detail document reports missing model data, grouped shared files, branch divergence and suggested landing order. The focused BridgeSquadron tests went red first and pass. Compact status bar, composer, routing, snapshots and soak remain open."
+    at = "2026-11-20T09:07:33Z"
+
+  [[mission.comment]]
+    text = "The Swift lane now caps and prioritizes squadron chips, uses recorded status and activity, shows individual stop results, and matches composer membership by address, session, then active workbench. Transcript references open a local popover. The mounted streaming control measured 100 unwanted leaf evaluations with the deliberate subscription. Qualification remains open until release, visual checks, and the quiet-machine soak close."
+    at = "2026-11-20T11:53:16Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"

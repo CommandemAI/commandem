@@ -331,7 +331,7 @@ extension BridgePlan {
         BridgeSectionPlan(section: id, rows: rows, total: rows.count)
     }
 
-    private static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
+    static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
         let byID = Dictionary(runs.map { ($0.run_id, $0) }, uniquingKeysWith: { a, _ in a })
         var members: [BridgeSquadronMember] = []
         for m in sq.members where m.dismissed != true {
@@ -341,20 +341,32 @@ extension BridgePlan {
                 let branches = Set([m.branch, m.git_branch].compactMap { $0 }.filter { !$0.isEmpty })
                 run = runs.first { branches.contains($0.worktree_branch ?? "") }
             }
-            var actions = [BridgeAction(verb: .open, targetID: sq.project, label: "Open")]
+            let target = "\(sq.id)/\(m.id)"
+            var actions: [BridgeAction] = []
+            if [m.session_id, m.chat_address].contains(where: { $0?.isEmpty == false }) {
+                actions.append(BridgeAction(verb: .openSquadronChat, targetID: target, label: "Open chat"))
+            }
+            if m.workbench_dir?.isEmpty == false {
+                actions.append(BridgeAction(verb: .openSquadronWorkbench, targetID: target, label: "Open workbench"))
+            }
             let live = m.isLive && m.statusVocab != .done && m.statusVocab != .stopped
             if live {
                 // Per member: no confirmation. The CLI sends a stop note for an
                 // in-process lane and stops a recorded pid tree otherwise.
-                actions.append(BridgeAction(verb: .stopMember, targetID: "\(sq.id)/\(m.id)", label: "Stop"))
+                actions.append(BridgeAction(verb: .stopMember, targetID: target,
+                                            label: m.stop_mode == "note" ? "Ask to stop" : "Stop"))
             }
             members.append(BridgeSquadronMember(member: m, run: run, actions: actions))
         }
         var out = BridgeSquadron(id: sq.id, title: sq.title, project: sq.project, missionRef: sq.mission_ref,
                                  coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
                                  overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
+        out.overlapFiles = sq.overlap_files
+        out.landingOrder = sq.landing_order
         if members.contains(where: { $0.actions.contains { $0.verb == .stopMember } }) {
-            out.stopAll = BridgeAction(verb: .stopSquadron, targetID: sq.id, label: "Stop whole squadron",
+            let hasProcess = members.contains { $0.member.isLive && $0.member.stop_mode == "pid" }
+            let label = hasProcess ? "Stop whole squadron" : "Ask all to stop"
+            out.stopAll = BridgeAction(verb: .stopSquadron, targetID: sq.id, label: label,
                                        confirm: SquadronStopCommand.needsConfirmation(stopWithoutAsking: stopWithoutAsking))
         }
         return out
