@@ -38,10 +38,19 @@ final class SquadronStore {
     }
 
     func refresh(commandemPath: String?) async {
-        guard commandemPath != nil, !refreshing else { return }
+        guard !ClickWindowCapture.active, commandemPath != nil, !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
         guard let next = await Self.load(commandemPath: commandemPath, brief: true), !Task.isCancelled else { return }
+        apply(next)
+    }
+
+    func installClickWindowSquadron(_ squadron: SquadronJSON) {
+        guard ClickWindowCapture.active else { return }
+        apply([squadron])
+    }
+
+    private func apply(_ next: [SquadronJSON]) {
         let open = next.filter { $0.open != false }
         guard open != openSquadrons else { return }
         openSquadrons = open

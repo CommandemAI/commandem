@@ -2033,6 +2033,9 @@ enum LiveSnapshot {
             chats[tab.agent] = c
         }
         let chat = chats["claude"] ?? ChatRegistry.shared.chat(for: name)
+        if name == "Harbor Desk" {
+            ClickWindowCapture.linkHarborChat(address: chat.announceAddress)
+        }
         func resetChats() {
             for (agent, c) in chats { c.messages = ClickWindowCapture.conversation(agent: agent, now: Date()); c.pendingConfirm = nil }
         }
@@ -2062,6 +2065,23 @@ enum LiveSnapshot {
                 resetSecondary()
             }
             await settle(3.0)
+        }
+        if ClickWindowCapture.onlyCoordination {
+            model.pendingWindowCommand = "sidebar:expanded"
+            await settle(1.5)
+            resetChats()
+            ChatTabStore.select(tabIDs[0], in: pane)
+            for dual in [true, false] {
+                await arrange(dual: dual, left: .chat, right: .overview)
+                chat.messages = Array(ClickWindowCapture.conversation(agent: "claude", now: Date()).suffix(5))
+                await settle(1.0)
+                capture(dual ? "cw-chat-dual-expanded" : "cw-chat-expanded")
+            }
+            model.pendingWindowCommand = WorkPane.bridge.command
+            await settle(3.0)
+            capture("cw-bridge-expanded")
+            model.pendingWindowCommand = WorkPane.closeCommand
+            return
         }
         // Dual pane is the default view; the single-pane captures stay as variants. Each combination
         // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
