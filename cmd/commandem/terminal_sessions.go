@@ -25,8 +25,8 @@ func cmdTerminalSession(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	}
-	if action != "list" && action != "create" && action != "attach" && action != "close" {
-		fmt.Fprintln(os.Stderr, "commandem: shell-session requires list, create, attach or close")
+	if action != "list" && action != "create" && action != "attach" && action != "close" && action != "close-all" {
+		fmt.Fprintln(os.Stderr, "commandem: shell-session requires list, create, attach, close or close-all")
 		return 2
 	}
 	if (action == "attach" || action == "close") != (id != "") {
@@ -36,6 +36,20 @@ func cmdTerminalSession(cmd *cobra.Command, args []string) int {
 	if (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") && action != "list" {
 		fmt.Fprintln(os.Stderr, "commandem: persistent terminals are explicit owner actions")
 		return 1
+	}
+	if action == "close-all" {
+		if len(args) != 0 || fleet {
+			fmt.Fprintln(os.Stderr, "commandem: close-all takes no project or --fleet")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+		defer cancel()
+		closed, retained, e := terminals.Default().CloseAll(ctx)
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "commandem: terminal:", e)
+			return 1
+		}
+		return emitJSON(map[string]any{"closed": closed, "retained": retained})
 	}
 	project, root := "@fleet", ""
 	var err error

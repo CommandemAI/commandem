@@ -29096,6 +29096,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
     at = "2026-11-19T16:15:42Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 owner decisions: (1) stop-all with no recorded process records stop requests and keeps the squadron open until lanes leave; (2) readable handles generated from the name (e.g. beta-week), with the hex id kept internally, and verbs accept handle, name or id; (3) squadron card and chip reachable from chats, placed in the composer chip row beside Probes. The Fable spec (/tmp/briefs/squadron-ui-spec.md) found: stop notes never delivered, stop-all would kill nothing then close, a porcelain parse drops a first character, model labels set at join only, no beat history. Go data fixes: claude-3. UI: Opus, after the Bridge dashboard lands."
+    at = "2026-11-20T00:57:03Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"
@@ -29192,6 +29196,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-3a43f229"
     title = "After the 2026-11-19 talk: draft new homepage headline options without 'command center'. The phrase is crowded: cc.dev Command Center, Maestro, Omnara, PostHog, GitHub Agent HQ, OrbitDock 'mission control'. Lead with the check story; candidates include the tagline 'Command 'em. Then check 'em.' and 'Many agents. One chain of command.'"
 
+  [[mission.task]]
+    id = "t-b9bc45e1"
+    title = "Website screenshots show agent-to-agent interactions and squadrons (owner 2026-11-19): a chat with operator-note cards from other lanes and a Commandem system notice, the Bridge squadron card, and the composer squadron chip once built. Fictional fixture data only."
+
 [[mission]]
   id = "m-8a56f05c"
   title = "Dead sidebar and menus that need a force quit: find the cause"
@@ -29222,5 +29230,40 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Site test debt: reference pages, verify-site and e2e pins back in step with source"
   status = "next"
   note = "Trigger: 117 Python site-test failures and 4 Go Site e2e failures on main. Evidence: reference pages stale against man --json (176 verbs), Settings, Bridge and Review panes; verify-site predated clean links; skiplinks and docs pin predated the storefront and restyle. Change: content brought to source, stale tests replaced with current equivalents. Confidence: Python 494 pass, Go Site e2e ok, verify-site pass."
+  issue = 0
+
+[[mission]]
+  id = "m-fd46e6ce"
+  title = "Bridge absorbs Home: one dashboard screen"
+  status = "next"
+  note = "Owner decision 2026-11-19: Home merges into Bridge. Top to bottom: fleet command bar, then summary tiles, Waiting-on-you cards, Running cards and Squadrons, fleet project cards, and Recently finished. Every default screen reads as a dashboard; Review and Plan follow from Fable specs. Fable review (2026-11-19) must-fixes: unknown is never zero for failed sources, Waiting excludes idle-after-reply noise, approvals hand off to the Inbox until an inline design passes the security suite, the Failed tile and its list share one set, navigation entry points land on Bridge, and soak passes before landing. Builder: claude-5."
+  issue = 0
+
+[[mission]]
+  id = "m-3dcd3ddc"
+  title = "Deadline-aware Timeline: plan vs actual vs check"
+  status = "next"
+  note = "Owner decision 2026-11-19. Trigger: the Timeline showed planned dates for only 11 of 1,810 Missions. The owner wants deadlines from management or a business goal kept, and set beside what actually happened. Design: Campaign and Mission due dates; actual start, land and check-pass times per Mission (new additive step.landed_at from internal/missionstep/land.go); On track, At risk and Late states; At risk and Late tiles on the Plan dashboard. Builder: claude-8. Depends on the PredatesTracking parity fix (claude-2)."
+  issue = 0
+
+[[mission]]
+  id = "m-a64020cd"
+  title = "Plan dashboard strip: tiles, stage strip and decision cards over the Missions document"
+  status = "now"
+  note = "Trigger: owner wants every default screen to read as a dashboard (2026-11-19); Fable's spec /tmp/briefs/plan-dashboard-spec.md. Evidence: Fable finding 1, 120 Commandem Missions graded declared_done by roadmap Commandem --json and legacy by roadmap --board --json. Mechanism: attachCardSteps fed missionstep a Mission with id and status only, so PredatesTracking saw no comments. Change: (1) board passes the card's last comment time; e2e pins equal trust_state across verbs; (2) Plan strip of six tiles, a five-cell stage strip and up to three Needs-a-decision cards above the Missions document, one collapse preference. No timeline card (owner deciding Timeline mode)."
+  issue = 0
+
+[[mission]]
+  id = "m-b84cffa0"
+  title = "A broken commandem.toml never blocks a project"
+  status = "next"
+  note = "Trigger: 2026-11-18 and 2026-11-19, merge conflict markers in the primary commandem.toml made the policy hook refuse every tool call for every lane. A user's git merge or pull can do the same. Owner decision 2026-11-19, all four now: (1) keep enforcing the last good policy instead of blocking; block only when no good version exists; (2) name the cause (conflict markers at lines X-Y) and offer fixes in the app, CLI and doctor; (3) a git merge driver that keeps both sides of roadmap entries appended at the same spot, plus the roadmap split into one file per Mission, so roadmap merges never touch the safety policy; (4) the writer refuses to save a broken file, and a pre-commit check blocks conflict markers. Builders: claude-7 (1, 2, 4 and the merge driver); the roadmap split from a Fable design, built on Opus."
+  issue = 0
+
+[[mission]]
+  id = "m-54747e22"
+  title = "Chat message hover dots: per-message details on hover"
+  status = "next"
+  note = "Owner 2026-11-19: small dots on chat messages that show more information on hover, such as agent, model, account, timing, tools, automatic origin, receipt and trust, and the sender and route of agent-to-agent notes. Fable design first; it must stay inside the one-document transcript (one NSTextView) and pass soak. Build on Opus."
   issue = 0
 # <<< commandem roadmap <<<

@@ -4535,6 +4535,12 @@ struct CommandemWindowView: View {
 #endif
             case "clickwindowCapture:single" where ClickWindowCapture.active:
                 hideSecondPane()
+            case "clickwindowReset" where ClickWindowCapture.active:
+                // Harness only: back to the plain project window after Inbox, Week, Settings or a work pane.
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+            case "clickwindowPaletteClose" where ClickWindowCapture.active:
+                showPalette = false
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()

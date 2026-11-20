@@ -30,13 +30,13 @@ final class ToolbarRestructureTests: XCTestCase {
     // are DIRECT section buttons whose entries are the strip's own list.
     func testSectionButtonsAreDirectAndKeepTheWorkLoopContents() {
         let g = ProjectTabBar.groups
-        XCTAssertEqual(g.map(\.section), [nil, nil, .plan, .monitor, .review, nil, nil])
+        XCTAssertEqual(g.map(\.section), [nil, nil, .plan, .monitor, .review, .code, nil])
         XCTAssertEqual(g[2].entries.map(\.title), ["Missions", "Campaigns", "Notes", "Links"])
         XCTAssertEqual(g[3].entries.map(\.title), ["Control", "Messages", "Checks", "Output", "Config"])
         XCTAssertEqual(g[4].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
-        XCTAssertEqual(g[5].menuEntries.map(\.title), ["Files", "Search", "Diff"], "Code stays a pull-down")
-        XCTAssertEqual(g[2].help, "Plan: this project. Missions, Campaigns, Notes, Links")
-        XCTAssertEqual(g[1].help, "Overview: this project")
+        XCTAssertEqual(g[5].entries.map(\.title), ["Files", "Search", "Diff"], "Code is a direct section button")
+        XCTAssertEqual(g[2].axHelp, "Plan: this project. Missions, Campaigns, Notes, Links")
+        XCTAssertEqual(g[3].axHelp, "Bridge: this project. Control, Messages, Checks, Output, Config")
         XCTAssertEqual(Tab.controlTitle, "Control")
         XCTAssertNil(Tab(rawValue: "Comms"), "no Comms tab exists")
         XCTAssertNil(Tab(rawValue: "Review"))
@@ -51,6 +51,7 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectNavStrip.Section.plan.entries.count, 4)
         XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.count, 5)
         XCTAssertEqual(ProjectNavStrip.Section.review.entries.count, 4)
+        XCTAssertEqual(ProjectNavStrip.Section.code.entries.count, 3)
     }
 
     func testEachPaneIsInExactlyOneSectionAndOverviewHasNone() {
@@ -62,7 +63,10 @@ final class ToolbarRestructureTests: XCTestCase {
             XCTAssertNotNil(e, "\(t) shows a strip")
             XCTAssertEqual(ProjectNavStrip.Section.allCases.filter { $0.entries.contains(e!) }.count, 1)
         }
-        for t in [Tab.overview, .chat, .files, .search, .diff, .shell] {
+        for t in [Tab.files, .search, .diff] {
+            XCTAssertEqual(ProjectNavStrip.entry(for: t), .tab(t), "\(t) shows the Code strip")
+        }
+        for t in [Tab.overview, .chat, .shell] {
             XCTAssertNil(ProjectNavStrip.entry(for: t), "\(t) shows no strip")
         }
         // Roadmap decides by sub-tab: Missions/Campaigns are Plan, News is Review.
@@ -299,7 +303,7 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectGroupChipView.title(group: g[1], activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
         XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .chat, roadmapSub: .missions, newsUnread: 0), "Code")
         XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .files, roadmapSub: .missions, newsUnread: 0),
-                       "Files", "the Code pull-down still shows its selected member")
+                       "Code", "Code is a section button: it always shows its own name")
         // A REAL chip view reports the same text through accessibility.
         let chip = ProjectGroupChipView(group: review, activeTab: .roadmap, iconsOnly: false, iconPointSize: 13,
                                         accent: .systemBlue, style: .glass, liveDotChat: nil,

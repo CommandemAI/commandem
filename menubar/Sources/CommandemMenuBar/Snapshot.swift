@@ -139,6 +139,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             AppResponsivenessEvidence.didFinishLaunching()
             MouseHitLogger.install()
             closeCommandemTerminalWindows()
+            // Off by default: a holder left by a crash or an earlier build is
+            // closed here, before any pane can offer to restore it.
+            if !SeededDemoWorkspace.active {
+                TerminalPersistence.sweepUnlessKept(
+                    runner: TerminalPersistence.processRunner(commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch()))
+            }
             return
         }
         let dir = (out as NSString).expandingTildeInPath
@@ -194,6 +200,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 // method has actually returned .terminateLater below.
                 DispatchQueue.main.async {
                     TerminalRegistry.shared.stopAll()
+                    TerminalRegistry.shared.sweepHoldersForQuit()
                     WebServerSupervisor.shared.stopAll()
                     CommandemStream.active?.stop()
                     CommandemStream.active = nil
@@ -224,6 +231,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             ChatLastRead.flushAll()
             ChatRegistry.shared.stopAll(preserveForRelaunch: true)
             TerminalRegistry.shared.stopAll()
+            TerminalRegistry.shared.sweepHoldersForQuit()
             WebServerSupervisor.shared.stopAll()
             CommandemStream.active?.stop()
             CommandemStream.active = nil
@@ -776,6 +784,9 @@ enum Snapshot {
         let roles = RolesSettingsPayload(
             roles: [.init(role: "worker", agent: "local", model: "fixture:32b-q4_K_M", source: "global")],
             tasks: [.init(kind: "implement", role: "worker", source: "default")])
+        shot("settings-terminal-persistence", into: dir, size: CGSize(width: 640, height: 150)) {
+            Form { TerminalPersistenceSettingsRow() }.formStyle(.grouped)
+        }
         shot("local-role-binding", into: dir, size: CGSize(width: 900, height: 700)) {
             AgentModelSettingsView(projects: ["Fixture"], commandemPath: nil,
                                    initialAgent: "roles", rolesFixture: roles)
@@ -8838,11 +8849,23 @@ enum Snapshot {
                                       ("monitor-560", 560.0, .tab(.actions)),
                                       ("monitor-420", 420.0, .tab(.config)),
                                       ("plan-420", 420.0, .roadmap(.campaigns)),
-                                      ("review-420", 420.0, .roadmap(.news))] {
+                                      ("review-420", 420.0, .roadmap(.news)),
+                                      ("code-420", 420.0, .tab(.diff))] {
             trace("59e3-nav-strip-\(name)")
             shot("59e3-nav-strip-\(name)", into: dir, size: CGSize(width: width, height: 36)) {
                 ProjectNavStrip(selected: entry, newsBadge: 3, select: { _ in })
             }
+        }
+        // 59e4: the toolbar with the Code section button lit (Code is a direct
+        // section button like Plan, Bridge and Review, no pull-down), over the
+        // Code pane's own strip (Files | Search | Diff) so the pair reads as one.
+        trace("59e4-toolbar-code-active")
+        shot("59e4-toolbar-code-active", into: dir, size: CGSize(width: 1000, height: 84)) {
+            VStack(alignment: .leading, spacing: 0) {
+                ProjectTabBar(chat: CommandemChat(), tab: .constant(.files))
+                ProjectNavStrip(selected: .tab(.files), newsBadge: 0, select: { _ in })
+            }
+            .padding(Space.sm)
         }
         // 59f-59i: TOOLBAR STYLE (owner decision 2026-10-15, after
         // docs/toolbar-style-mockups.html -- mirrored at

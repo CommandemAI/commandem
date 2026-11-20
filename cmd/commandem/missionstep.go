@@ -106,6 +106,22 @@ func attachMissionSteps(views []roadmap.MissionView, steps map[string]missionste
 	return out
 }
 
+// cardStepMission rebuilds the slice of a registry.Mission that
+// missionstep.Derive reads from a board card: id, status and the newest
+// comment's time. PredatesTracking compares only the LAST comment's
+// timestamp to the project's earliest trailer, so the card's LastCommentAt
+// is exactly the input the project verb sees. Before 2026-11-19 the board
+// passed id and status only; with no comments the rule always answered
+// legacy, and 120 Commandem Missions read legacy on the board but
+// declared_done in `roadmap Commandem --json`.
+func cardStepMission(c roadmap.MissionCard) registry.Mission {
+	m := registry.Mission{Id: c.ID, Status: c.Status}
+	if c.LastCommentAt != "" {
+		m.Comments = []registry.MissionComment{{At: c.LastCommentAt}}
+	}
+	return m
+}
+
 // missionCardStep is the board-card analog of missionViewStep.
 type missionCardStep struct {
 	roadmap.MissionCard
@@ -154,7 +170,7 @@ func attachCardSteps(cards []roadmap.MissionCard, ev missionstep.Evidence) []mis
 		proj := registry.ProjectConfig{Name: k.project, WorkingDir: k.dir}
 		missions := make([]registry.Mission, 0, len(idxs))
 		for _, i := range idxs {
-			missions = append(missions, registry.Mission{Id: cards[i].ID, Status: cards[i].Status})
+			missions = append(missions, cardStepMission(cards[i]))
 		}
 		jobs = append(jobs, job{proj: proj, missions: missions, idxs: idxs})
 	}

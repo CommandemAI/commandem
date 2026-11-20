@@ -259,7 +259,7 @@ func subcommands() []*cobra.Command {
 			}, cmdStatus)),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
-				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder.")
+				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.")
 				fs.String("session-id", "", "Exact terminal epoch for shell-session attach/close.")
 				fs.Bool("fleet", false, "With shell-session, use the app-level terminal rooted in the home directory.")
 				fs.Bool("json", false, "Emit terminal-session references as JSON; attach is a PTY operation.")
