@@ -39,25 +39,25 @@ window.COMMANDEM_CLICKWINDOW = {
   caption: "Example data. Screenshots, not a live app.",
   screens: [
     { id: "chat", label: "Chat",
-      alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
       src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
       variants: {
       "dual-expanded": {
-        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
         src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
         hotspots: [
-          { target: "chat", label: "Chat", x: 26.88, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "plan", label: "Plan", x: 32.22, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 33.82, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 36.67, y: 5.00, w: 2.36, h: 3.33 },
           { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
           { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "@sidebar", label: "Sidebar", x: 14.93, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "@panes", label: "Panes", x: 19.51, y: 0.78, w: 1.81, h: 2.89 },
           { target: "@state", label: "Needs you filter", state: "needs", x: 2.01, y: 5.33, w: 6.25, h: 2.44 },
-          { target: "@state", label: "Active filter", state: "active", x: 8.19, y: 5.33, w: 4.17, h: 2.44 },
-          { target: "@state", label: "Codex tab", state: "codex", x: 26.60, y: 10.33, w: 4.86, h: 3.11 },
-          { target: "@state", label: "Gemini tab", state: "gemini", x: 33.19, y: 10.33, w: 5.00, h: 3.11 },
+          { target: "@state", label: "Active filter", state: "active", x: 10.07, y: 5.33, w: 4.17, h: 2.44 },
+          { target: "@state", label: "Codex tab", state: "codex", x: 30.83, y: 10.44, w: 4.86, h: 3.11 },
+          { target: "@state", label: "Gemini tab", state: "gemini", x: 37.43, y: 10.44, w: 5.00, h: 3.11 },
           { target: "@state", label: "Notifications", state: "notifications", x: 43.54, y: 0.67, w: 1.94, h: 3.11 },
           { target: "@state", label: "Search or run a command", state: "palette", x: 46.18, y: 1.00, w: 22.22, h: 2.44 },
           { target: "@state", label: "Profile menu", state: "profile", x: 0.28, y: 96.22, w: 17.08, h: 3.33 }
@@ -75,17 +75,17 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
         ] },
       "single-expanded": {
-        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and the Harbor launch squadron chip. Example data.",
         src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 1440, height: 900,
         hotspots: [
-          { target: "chat", label: "Chat", x: 26.81, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "overview", label: "Overview", x: 29.65, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "plan", label: "Plan", x: 32.50, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "overview", label: "Overview", x: 33.82, y: 5.00, w: 2.36, h: 3.33 },
+          { target: "plan", label: "Plan", x: 36.67, y: 5.00, w: 2.36, h: 3.33 },
           { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
           { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 }
+          { target: "@sidebar", label: "Sidebar", x: 14.93, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "@panes", label: "Panes", x: 19.51, y: 0.78, w: 1.81, h: 2.89 }
         ] },
       "single-collapsed": {
         alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
@@ -245,19 +245,19 @@ window.COMMANDEM_CLICKWINDOW = {
         { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 }
       ] },
     { id: "bridge", label: "Bridge",
-      alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+      alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
       src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
       variants: {
       "dual-expanded": {
-        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
         src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
         hotspots: [
           { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
           { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
+          { target: "@sidebar", label: "Sidebar", x: 14.93, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "@panes", label: "Panes", x: 19.51, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.89, w: 16.53, h: 4.44 }
         ] },
       "dual-collapsed": {
         alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
@@ -270,15 +270,15 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "overview", label: "Harbor Desk", x: 0.28, y: 29.11, w: 3.33, h: 4.44 }
         ] },
       "single-expanded": {
-        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
+        alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
         src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
         hotspots: [
           { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
           { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "@sidebar", label: "Sidebar", x: 15.35, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 },
-          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
+          { target: "@sidebar", label: "Sidebar", x: 14.93, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "@panes", label: "Panes", x: 19.51, y: 0.78, w: 1.81, h: 2.89 },
+          { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.89, w: 16.53, h: 4.44 }
         ] },
       "single-collapsed": {
         alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar is collapsed to project icons with status badges. Example data.",

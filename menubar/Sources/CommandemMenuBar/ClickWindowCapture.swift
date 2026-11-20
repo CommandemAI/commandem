@@ -20,6 +20,10 @@ enum ClickWindowCapture {
     /// COMMANDEM_CW_STATES=1 also captures the clickable states (menus, filters, tabs).
     static var captureStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_STATES"] == "1" }
     static var onlyStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_STATES"] == "1" }
+    static var onlyCoordination: Bool {
+        ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_COORDINATION"] == "1"
+    }
+
     static let windowSize = CGSize(width: 1440, height: 900)
 
     static var active: Bool {
@@ -88,10 +92,30 @@ enum ClickWindowCapture {
                 m("user", "What happens if the API reports zero available units?", 1100),
                 tool("Bash", "python3 -I -c \"from harbor import can_checkout; print(can_checkout(0, False))\"", "False", "cl-2"),
                 m("assistant", "The desk refuses the checkout and keeps the item on the shelf list. Three things matter here:\n\n- **Zero units:** `can_checkout(0, False)` is `False`, so no loan is created.\n- **Overdue:** `can_checkout(2, True)` is also `False`.\n- **Neither:** the borrower gets the return-date label, which is the new text.", 1050),
-                m("user", "Good. Have Codex draft the pickup window in Harbor API, and ask Gemini to review the wording.", 400),
-                m("assistant", "Both are started and tracked as separate runs, so neither can touch your checkout change:\n\n- **Codex:** Link the Pocket pickup (Harbor Desk)\n- **Gemini:** Review the pickup wording (Harbor Desk)\n\nQueued as the next Mission, with the same check as its gate: failing before the change, passing after.", 340),
+                m("user", "Have Codex draft the pickup window and ask Gemini to review the wording.", 400),
+                m("system", "Commandem: Opened Harbor launch readiness and linked the pickup and wording lanes.", 390),
+                note("@codex-1", lane: "codex@3f1b5000-0000-4000-8000-000000000001", "The pickup window closes at the stated minute. Both boundary checks passed.", 340, now),
+                note("@gemini-1", lane: "gemini@3f1b5000-0000-4000-8000-000000000002", "Use ‘Ready until 4:30 PM’ on the pickup screen. It tells borrowers when to arrive.", 270, now),
+                m("assistant", "I added the pickup rule and the reviewed wording to the Harbor Desk handoff.", 210),
             ]
         }
+    }
+
+    private static func note(_ sender: String, lane: String, _ text: String, _ secondsAgo: Double, _ now: Date)
+        -> CommandemChat.ChatMessage {
+        let hint = "\n\n(To reply to \(sender) only: commandem announce --to \(sender) --yes -- Commandem \"<your reply>\"; its current lane address is \(lane))"
+        return .init(role: "user", text: ChatAutomaticReason.operatorNote.wirePrefix
+                        + "[operator from \(sender)] " + text + hint,
+              timestamp: now.addingTimeInterval(-secondsAgo), automaticReason: .operatorNote)
+    }
+
+    @MainActor static func linkHarborChat(address: String) {
+        guard active, var input = bridge, var squadron = input.squadrons?.first,
+              let owner = squadron.members.firstIndex(where: { $0.id == squadron.coordinator }) else { return }
+        squadron.members[owner].chat_address = address
+        input.squadrons = [squadron]
+        bridge = input
+        SquadronStore.shared.installClickWindowSquadron(squadron)
     }
 
     /// Builds the fixtures against the real clock so ages read as minutes.
@@ -126,19 +150,20 @@ enum ClickWindowCapture {
                   live: "editing harbor.py", minutesAgo: 18),
             F.run(id: "run-h2", project: "Harbor Desk", task: "Link the Pocket pickup", phase: "executing",
                   live: "running checks.py", minutesAgo: 9),
-            F.run(id: "run-h5", project: "Harbor Desk", task: "Review the pickup wording", phase: "executing",
-                  live: "reading the Guide wording", minutesAgo: 4),
+            F.run(id: "run-h5", project: "Harbor Guide", task: "Update the late-return page", phase: "executing",
+                  live: "editing the return checklist", minutesAgo: 4),
             F.run(id: "run-h3", project: "Mooring Sync", task: "Resume interrupted syncs", phase: "executing",
                   live: "reading sync.py", minutesAgo: 6),
             F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued"),
         ].compactMap { $0 }
         input.squadrons = [F.squadron(
-            id: "sq-harbor01", title: "Harbor launch readiness", project: "Harbor Desk", mission: nil,
-            coordinator: "claude (main chat)",
+            id: "sq-6a4b0a01", title: "Harbor launch readiness", project: "Harbor Desk", mission: nil,
+            coordinator: "claude-1",
             members: [
-                F.squadronMember(id: "claude-1", task: "Show the return date on checkout", commit: "a1b2c3d"),
-                F.squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Link the Pocket pickup"),
-                F.squadronMember(id: "claude-2", task: "Document the expiry boundary", status: "done", commit: "0a9b8c7",
+                F.squadronMember(id: "claude-1", role: "coordinator", task: "Show the return date on checkout", runID: "run-h1", commit: "a1b2c3d"),
+                F.squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Link the Pocket pickup", runID: "run-h2"),
+                F.squadronMember(id: "gemini-1", role: "reviewer", agent: "gemini", model: "gemini-2.5-pro",
+                                 task: "Review the pickup wording", status: "done", commit: "0a9b8c7",
                                  commitMinutesAgo: 15, gradeState: "verified",
                                  gradeLabel: "Verified by check (failed on base 1a88, passed on work 0a9b)", failFirst: "seen"),
             ],
