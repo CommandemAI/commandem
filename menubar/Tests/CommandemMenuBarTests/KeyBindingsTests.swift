@@ -131,19 +131,19 @@ final class KeyBindingsTests: XCTestCase {
             ToolbarShortcuts.buttonTarget(index: n, hiddenRaw: hidden, orderRaw: order)
         }
         XCTAssertEqual((1...7).map { t($0) }, [.tab(.chat), .tab(.overview), .section(.plan), .section(.monitor),
-                                               .section(.review), .tab(.files), .tab(.shell)])
+                                               .section(.review), .section(.code), .tab(.shell)])
         XCTAssertNil(t(8))
         XCTAssertNil(t(0))
         let order = "Terminal\nReview\nChat\nOverview\nPlan\nMonitor\nCode"
         XCTAssertEqual(t(1, order: order), .tab(.shell))
         XCTAssertEqual(t(2, order: order), .section(.review))
-        XCTAssertEqual(t(7, order: order), .tab(.files))
+        XCTAssertEqual(t(7, order: order), .section(.code))
         XCTAssertEqual(t(3, order: "Chat\nProject\nCode\nTerminal"), .section(.plan), "a saved v3 order")
         let hidePlan = "Roadmap\nNotes\nLinks"
         XCTAssertEqual(t(3, hidden: hidePlan), .section(.monitor), "later digits move up")
-        XCTAssertEqual(t(5, hidden: hidePlan), .tab(.files))
+        XCTAssertEqual(t(5, hidden: hidePlan), .section(.code))
         XCTAssertNil(t(7, hidden: hidePlan), "six buttons are showing")
-        XCTAssertEqual(t(6, hidden: "Files"), .tab(.search), "Code opens its first VISIBLE tab")
+        XCTAssertEqual(t(6, hidden: "Files"), .section(.code), "Code is a section; its click resolves the first VISIBLE pane")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: hidePlan, orderRaw: ""),
                        "Chat ⌘1, Overview ⌘2, Bridge ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: "", orderRaw: order),
