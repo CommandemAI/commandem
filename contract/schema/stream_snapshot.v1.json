@@ -175,6 +175,9 @@
           },
           "claude": {
             "properties": {
+              "ended_early": {
+                "type": "boolean"
+              },
               "last_activity": {
                 "format": "date-time",
                 "type": "string"
@@ -341,6 +344,9 @@
             "type": "string"
           },
           "last_completion": {
+            "type": "string"
+          },
+          "last_completion_at": {
             "type": "string"
           },
           "links": {

@@ -991,7 +991,7 @@ struct CommandemWindowView: View {
     // the SAME buckets, never re-read from the color (which is now a palette
     // value that may not == .orange under color-blind-safe).
     private func statusText(_ p: CommandemProject) -> String {
-        if model.attentionNames.contains(p.name) { return "needs attention" }
+        if model.attentionNames.contains(p.name) { return "waiting on you" }
         if p.hasWaitingChat { return "waiting for input" }
         if model.activeNames.contains(p.name) { return "active" }
         return "idle"
@@ -3169,11 +3169,13 @@ struct CommandemWindowView: View {
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
             SidebarFilterOption(value: SidebarFilter.attention, label: needsProjection.filterLabel,
                                 id: "commandcenter.sidebar.filter.attention",
-                                shortLabel: "Needs", compactLabel: "Needs you",
-                                count: needsProjection.projectCount),
+                                shortLabel: BucketLabel.attention.short, compactLabel: BucketLabel.attention.long,
+                                count: needsProjection.projectCount,
+                                icon: BucketLabel.attention.icon, word: BucketLabel.attention.short),
             SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(activeCount))",
                                 id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active", compactLabel: "Active", count: activeCount),
+                                shortLabel: "Active", compactLabel: "Active", count: activeCount,
+                                icon: BucketLabel.active.icon, word: BucketLabel.active.short),
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {
@@ -3725,7 +3727,7 @@ struct CommandemWindowView: View {
         List(selection: userProjectSelection) {
             if filter == .attention {
                 // One project list in this filter, including waiting pins once.
-                Section("Needs you") {
+                Section(BucketLabel.attention.long) {
                     ForEach(arrange(sidebarNeedsYouProjection.projects, dropPinned: false)) { p in
                         projectRow(p)
                     }
@@ -3770,7 +3772,7 @@ struct CommandemWindowView: View {
                         }, dropPinned: false))
                 }
                 if filter == .all || filter == .attention {
-                    section("Needs you",
+                    section(BucketLabel.attention.long,
                             arrange(sidebarNeedsYouProjection.projects, dropPinned: true))
                 }
                 if filter == .all || filter == .active {

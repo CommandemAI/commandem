@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// The sidebar's top row: the All / Needs you / Active (N) filter and its icon buttons.
+// The sidebar's top row: the All / Waiting / Active (N) filter and its icon buttons.
 //
 // Trigger (owner report 2026-11-13, "we still have this issue with buttons"; capture
 // /tmp/owner-shots/sidebar-top.png): at the sidebar's real minimum width (258 pt; the capture is a
@@ -28,7 +28,16 @@ struct SidebarFilterOption<S: Hashable> {
     var compactLabel: String? = nil
     /// Count is separate from visual text; label remains the full accessibility label.
     var count: Int? = nil
+    /// SF Symbol for the icon tiers. nil keeps the text-only tiers (the "All" segment).
+    var icon: String? = nil
+    /// The one word shown beside the icon when the row is wide; icon and count only when narrow.
+    var word: String? = nil
 }
+
+/// How much of an iconed segment is drawn. `.classic` is the text-only tiers; the other two apply
+/// only to options that carry an `icon`. The header tries them widest first and takes the first
+/// that fits, so a word is never truncated and never overlaps a neighbor.
+enum SidebarFilterDetail { case classic, iconWordCount, iconCount }
 
 extension View {
     /// Every sidebar header icon button gets the same 24 pt hit frame.
@@ -114,6 +123,7 @@ struct CompactSegmentedFilter<S: Hashable>: View {
     let padding: CGFloat
     let short: Bool
     var compact = false
+    var detail: SidebarFilterDetail = .classic
 
     var body: some View {
         HStack(spacing: 0) {
@@ -123,11 +133,23 @@ struct CompactSegmentedFilter<S: Hashable>: View {
                 let caption = o.count != nil
                     ? (short ? (o.shortLabel ?? o.compactLabel ?? o.label) : (o.compactLabel ?? o.label))
                     : (compact ? (o.compactLabel ?? o.label) : (short ? (o.shortLabel ?? o.label) : o.label))
+                let iconed = detail != .classic && o.icon != nil
                 Button { selection = o.value } label: {
                     HStack(spacing: 3) {
-                        Text(caption)
-                            .font(.system(size: 12, weight: on ? .semibold : .regular))
-                            .lineLimit(1).fixedSize()
+                        if iconed, let icon = o.icon {
+                            Image(systemName: icon)
+                                .font(.system(size: 11, weight: on ? .semibold : .regular))
+                                .fixedSize()
+                            if detail == .iconWordCount {
+                                Text(o.word ?? caption)
+                                    .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                    .lineLimit(1).fixedSize()
+                            }
+                        } else {
+                            Text(caption)
+                                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                .lineLimit(1).fixedSize()
+                        }
                         if let count = o.count, count > 0 {
                             ProjectUnreadBadge(count: count, density: .expanded, maximum: nil)
                                 .fixedSize()
@@ -140,10 +162,12 @@ struct CompactSegmentedFilter<S: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(o.label)
                 .accessibilityLabel(o.label)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
                 .accessibilityIdentifier(o.id)
-                .probed("segment.\(i)", optionID: o.id, caption: caption)
+                .probed("segment.\(i)", optionID: o.id,
+                        caption: iconed ? "[\(o.icon ?? "")]" + (detail == .iconWordCount ? " \(o.word ?? caption)" : "") : caption)
             }
         }
         .padding(1)
@@ -164,6 +188,14 @@ struct SidebarFilterHeader<S: Hashable, Trailing: View>: View {
     /// stays in one structural location so an open popover and pending selection keep their owner.
     private var fittingFilter: some View {
         ViewThatFits(in: .horizontal) {
+            if options.contains(where: { $0.icon != nil }) {
+                // Wide: icon, word and count. Narrow: icon and count. Widest first; the first that
+                // fits wins, so nothing is ever truncated or overlapped.
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 8, short: false, detail: .iconWordCount)
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 4, short: false, detail: .iconWordCount)
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 8, short: false, detail: .iconCount)
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 4, short: false, detail: .iconCount)
+            }
             CompactSegmentedFilter(selection: $selection, options: options, padding: 8, short: false)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 5, short: false)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 2, short: false, compact: true)
@@ -228,9 +260,12 @@ struct SidebarFilterHeaderPreview: View {
     var body: some View {
         SidebarFilterHeader(selection: $choice, options: [
             SidebarFilterOption(value: Choice.all, label: "All", id: "p.all"),
-            SidebarFilterOption(value: Choice.attention, label: "Needs you", id: "p.attention"),
+            SidebarFilterOption(value: Choice.attention, label: "Waiting on you (\(activeCount))", id: "p.attention",
+                                shortLabel: "Waiting", compactLabel: "Waiting", count: activeCount,
+                                icon: BucketLabel.attention.icon, word: BucketLabel.attention.short),
             SidebarFilterOption(value: Choice.active, label: "Active (\(activeCount))", id: "p.active",
-                                shortLabel: "Active \(activeCount)"),
+                                shortLabel: "Active", compactLabel: "Active", count: activeCount,
+                                icon: BucketLabel.active.icon, word: BucketLabel.active.short),
         ]) {
             Button {} label: { Image(systemName: "rectangle.3.group") }
                 .accessibilityLabel("Workspaces").sidebarIconHit().probed("workspaces")

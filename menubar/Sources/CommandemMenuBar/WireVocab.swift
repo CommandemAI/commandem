@@ -83,6 +83,29 @@ enum AttentionBucket: String, CaseIterable {
     case quiet
 }
 
+/// How a bucket is named and drawn. The wire value ("attention") never changes; these words do.
+/// Mirrors contract/vocab.json `bucket_labels` and Go's rules.BucketLabels; WireVocabTests asserts both.
+struct BucketLabel: Equatable {
+    /// Chip text where space is tight.
+    let short: String
+    /// Text where there is room (Bridge tile, Home card).
+    let long: String
+    /// SF Symbol name.
+    let icon: String
+
+    static let attention = BucketLabel(short: "Waiting", long: "Waiting on you", icon: "exclamationmark.bubble.fill")
+    static let active = BucketLabel(short: "Active", long: "Active", icon: "waveform")
+
+    /// nil for the quiet bucket, which has no chip.
+    static func of(_ bucket: AttentionBucket) -> BucketLabel? {
+        switch bucket {
+        case .attention: return .attention
+        case .active: return .active
+        case .quiet: return nil
+        }
+    }
+}
+
 enum CheckStatus: String, CaseIterable {
     case pass
     case fail
