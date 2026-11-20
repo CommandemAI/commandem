@@ -8,7 +8,7 @@ Flags:
       --add-campaign string       Add a Campaign with this title.
       --add-comment string        Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.
       --add-task string           With --set N: add a checklist task to Mission N.
-      --apply                     With --migrate-task-ids: write the exact deterministic backfill preview.
+      --apply                     With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).
       --approve-design            Approve the current design body (owner only, with --set N).
       --board                     With no project: emit Missions as kanban cards (workbenches hidden by default).
       --campaign-title string     New Campaign title (with --set-campaign).
@@ -23,6 +23,7 @@ Flags:
   -h, --help                      help for roadmap
       --include-workbenches       With no project: include agent-workbench lanes in the board or rollup; hidden by default.
       --json                      Emit the roadmap (Campaigns + Missions) as JSON.
+      --keep-both                 With the repair action (roadmap repair <pattern>): resolve merge conflict markers by keeping both sides, only when each side appended complete Mission or Campaign blocks inside the roadmap; dry run unless --apply.
       --migrate-task-ids          Preview durable ID backfill for legacy tasks; no write unless --apply.
       --model string              With --suggest: LLM provider (claude|gemini|openai|local|auto). (default "auto")
       --move int                  Move Mission N (1-indexed)...
