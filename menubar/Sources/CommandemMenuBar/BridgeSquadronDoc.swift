@@ -136,7 +136,8 @@ extension BridgeDoc {
     }
 
     static func squadronText(_ sq: BridgeSquadron, now: Date, columns: Int,
-                             expanded: Bool, includeHeader: Bool = true) -> AttributedString {
+                             expanded: Bool, includeHeader: Bool = true,
+                             appearance: OverviewAppearance = .neutral) -> AttributedString {
         let taskLimit = min(taskCap, max(40, columns * 2))
         var out = AttributedString()
         if includeHeader {
@@ -172,7 +173,9 @@ extension BridgeDoc {
             return out
         }
 
-        out += piece("  Members (\(sq.members.count))\n", .subheadline, .primary)
+        out += piece("  Members (\(sq.members.count))\n",
+                     includeHeader ? .subheadline : .system(size: 13, weight: .semibold),
+                     includeHeader ? .primary : appearance.heading)
         var sawInProcess = false
         for entry in sq.members.prefix(squadronMemberCap) {
             let m = entry.member
@@ -193,9 +196,17 @@ extension BridgeDoc {
                 default: return .primary
                 }
             }()
-            let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who)\(star)  \(word)  \(clip(task, taskLimit))\n"
-            out += piece(line1, .system(.caption, design: .monospaced), tone)
+            if includeHeader {
+                let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who)\(star)  \(word)  \(clip(task, taskLimit))\n"
+                out += piece(line1, .system(.caption, design: .monospaced), tone)
+            } else {
+                out += piece("  " + clip(m.id, 24), .system(size: 13, weight: .semibold), appearance.primary)
+                out += piece("  ·  " + word + "\n", .system(size: 11, weight: .medium),
+                             appearance.dash(BridgeSquadronCard.tone(m)))
+                out += piece("  " + clip(task, taskLimit) + "\n", .system(size: 13), appearance.primary)
+            }
             var notes: [String] = []
+            if !includeHeader { notes.append("\(m.role ?? "member") · \(who)\(star)") }
             if let heartbeat = m.heartbeat_at, monitorAgo(heartbeat, now: now) != "?" {
                 notes.append("beat " + monitorAgo(heartbeat, now: now))
             }
@@ -216,10 +227,16 @@ extension BridgeDoc {
                 notes.append("fail-first: " + (ff == "claimed" ? "claimed, not seen" : ff))
             }
             if let run = entry.run { notes.append("run \(run.phase)" + ((run.live ?? "").isEmpty ? "" : ": " + clip(run.live ?? "", 80))) }
-            if !notes.isEmpty { out += piece("    " + notes.joined(separator: " · ") + "\n", .caption, .secondary) }
+            if !notes.isEmpty {
+                out += piece("    " + notes.joined(separator: " · ") + "\n",
+                             includeHeader ? .caption : .system(size: 11),
+                             includeHeader ? .secondary : appearance.secondary)
+            }
             if let grade = m.grade, !grade.label.isEmpty {
                 let verified = MissionTrustStateVocab.from(grade.state) == .verified
-                out += piece("    grade: " + clip(grade.label, 120) + "\n", .caption, verified ? StatusPalette.good : .secondary)
+                out += piece("    grade: " + clip(grade.label, 120) + "\n", .caption,
+                             includeHeader ? (verified ? StatusPalette.good : .secondary)
+                                           : (verified ? appearance.dash(.good) : appearance.secondary))
             } else if m.statusVocab == .done {
                 out += piece("    grade: done (claimed)\n", .caption, .secondary)
             }
@@ -228,7 +245,7 @@ extension BridgeDoc {
                 if i > 0 { line += AttributedString("  ") }
                 line += link(a)
             }
-            out += line + AttributedString("\n")
+            out += line + AttributedString(includeHeader ? "\n" : "\n\n")
         }
         if sq.members.count > squadronMemberCap {
             out += piece("  \(sq.members.count - squadronMemberCap) more members not shown here.\n", .caption, .secondary)
