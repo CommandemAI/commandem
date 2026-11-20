@@ -16,6 +16,7 @@ struct BridgeAction: Equatable {
         case reviewApproval
         /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
         case stopMember, stopSquadron
+        case openSquadronChat, openSquadronWorkbench, closeSquadron
     }
     let verb: Verb
     let targetID: String
@@ -77,5 +78,33 @@ struct BridgeSquadron: Equatable, Identifiable {
     var overlaps: [SquadronOverlapJSON] = []
     var coordinatorSilent: String? = nil
     var members: [BridgeSquadronMember] = []
+    var overlapFiles: [SquadronOverlapFileJSON] = []
+    var landingOrder: [SquadronLandingStepJSON] = []
     var stopAll: BridgeAction? = nil
+}
+
+struct SquadronProgressSegment: Equatable {
+    let status: SquadronMemberStatusVocab
+    let count: Int
+    var stale: Int = 0
+    var dead: Int = 0
+}
+
+extension BridgeSquadron {
+    var progressSegments: [SquadronProgressSegment] {
+        let counts: [(SquadronMemberStatusVocab, Int)] = [
+            (.running, summary.running), (.waitingBuildSlot, summary.waiting_build_slot),
+            (.waitingOwner, summary.waiting_owner), (.blocked, summary.blocked),
+            (.done, summary.done), (.stopped, summary.stopped),
+        ]
+        let membersByStatus = Dictionary(grouping: members.filter { $0.member.dismissed != true },
+                                         by: { $0.member.statusVocab })
+        return counts.compactMap { status, count in
+            guard count > 0 else { return nil }
+            let entries = membersByStatus[status] ?? []
+            let dead = min(count, entries.count { $0.member.stalenessVocab == .dead })
+            let stale = min(count - dead, entries.count { $0.member.stalenessVocab == .stale })
+            return SquadronProgressSegment(status: status, count: count, stale: stale, dead: dead)
+        }
+    }
 }

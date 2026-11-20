@@ -222,18 +222,36 @@ struct BridgeSquadronCard: View {
                         .foregroundStyle(appearance.primary).lineLimit(1)
                     Text(facts).font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     if let c = squadron.coordinator, !c.isEmpty {
-                        Label("Coordinator: " + BridgeDoc.clip(c, 40), systemImage: "star.circle")
+                        let heartbeat = squadron.members.first { $0.id == c }?.member.heartbeat_at
+                        let beat = dashAge(heartbeat, now: now).map { " · beat " + $0 } ?? ""
+                        Label("Coordinator: " + BridgeDoc.clip(c, 40) + beat, systemImage: "star.circle")
                             .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: Space.sm)
                 if let stop = squadron.stopAll {
-                    DashActions(actions: [stop], subject: squadron.title)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        DashActions(actions: [stop], subject: squadron.title)
+                        if stop.label == "Ask all to stop" {
+                            Text("No process is recorded. This records a request.")
+                                .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(2)
+                        }
+                    }
                 }
             }
+            let progress = squadron.progressSegments
+            if !progress.isEmpty {
+                SquadronProgressBar(segments: progress)
+            }
+            let chips = BridgeDoc.squadronChips(squadron)
+            let hidden = squadron.members.count - chips.count
             OverviewFlowLayout(spacing: 6) {
-                ForEach(squadron.members.prefix(BridgeDoc.squadronMemberCap)) { entry in
+                ForEach(chips) { entry in
                     memberChip(entry.member)
+                }
+                if hidden > 0 {
+                    Text("+\(hidden) more").font(.system(size: 11))
+                        .foregroundStyle(appearance.secondary).fixedSize()
                 }
             }
             HStack(spacing: Space.sm) {
@@ -241,23 +259,18 @@ struct BridgeSquadronCard: View {
                     .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(2)
                 Spacer(minLength: Space.sm)
                 Button(action: toggle) {
-                    Label(expanded ? "Hide members" : "Show members", systemImage: expanded ? "chevron.up" : "chevron.down")
+                    Label(expanded ? "Hide details" : "Open", systemImage: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.link)
                 .accessibilityIdentifier("bridge.squadron.toggle")
             }
-            if let silent = squadron.coordinatorSilent, !silent.isEmpty {
-                warning(BridgeDoc.clip(silent, 100))
-            }
-            ForEach(Array(squadron.overlaps.enumerated()), id: \.offset) { _, o in
-                warning(BridgeDoc.overlapLine(o).replacingOccurrences(of: "! OVERLAP  ", with: "Overlap: "))
+            if let line = BridgeDoc.squadronCardWarning(squadron) {
+                warning(line)
             }
             if expanded {
                 Divider().opacity(0.5)
-                ForEach(squadron.members.prefix(BridgeDoc.squadronMemberCap)) { entry in
-                    memberRow(entry)
-                }
+                SquadronDetail(squadron: squadron, now: now)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -268,7 +281,8 @@ struct BridgeSquadronCard: View {
 
     private func warning(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.system(size: 11)).foregroundStyle(appearance.dash(.needsYou)).lineLimit(2)
+            .font(.system(size: 11)).foregroundStyle(appearance.dash(.needsYou)).lineLimit(1)
+            .help(text)
     }
 
     private func memberChip(_ m: SquadronMemberJSON) -> some View {
@@ -289,24 +303,56 @@ struct BridgeSquadronCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func memberRow(_ entry: BridgeSquadronMember) -> some View {
-        let m = entry.member
-        let task = m.task.flatMap { $0.isEmpty ? nil : $0 } ?? entry.run?.task ?? "no task reported"
-        return HStack(alignment: .top, spacing: Space.sm) {
-            Circle().fill(appearance.dash(Self.tone(m))).frame(width: 7, height: 7).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(m.role ?? "member") · \(BridgeDoc.clip(m.id, 24)) · \(BridgeDoc.memberStatusWord(m))")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(appearance.primary)
-                Text(BridgeDoc.clip(task, BridgeDoc.taskCap)).font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                    .lineLimit(2)
-                if let g = m.grade, !g.label.isEmpty {
-                    Text("Grade: " + BridgeDoc.clip(g.label, 120)).font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                        .lineLimit(1)
-                }
+}
+
+private struct SquadronProgressBar: View {
+    let segments: [SquadronProgressSegment]
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        Canvas { context, size in
+            let total = segments.reduce(0) { $0 + $1.count }
+            guard total > 0 else { return }
+            let width = size.width / CGFloat(total)
+            var x: CGFloat = 0
+            for segment in segments {
+                let end = x + CGFloat(segment.count) * width
+                let part = CGRect(x: x, y: 0, width: end - x, height: size.height)
+                context.fill(Path(part), with: .color(appearance.dash(Self.tone(segment.status)).opacity(0.55)))
+
+                let dead = CGFloat(segment.dead) * width
+                let stale = CGFloat(segment.stale) * width
+                hatch(context, CGRect(x: end - stale - dead, y: 0, width: stale, height: size.height),
+                      color: appearance.dashInk(.needsYou))
+                hatch(context, CGRect(x: end - dead, y: 0, width: dead, height: size.height),
+                      color: appearance.dashInk(.failed))
+                x = end
             }
-            Spacer(minLength: Space.sm)
-            DashActions(actions: entry.actions.filter { $0.verb == .stopMember }, subject: m.id)
         }
+        .frame(height: 6)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+
+    private static func tone(_ status: SquadronMemberStatusVocab) -> DashTone {
+        switch status {
+        case .running: return .info
+        case .waitingOwner, .blocked: return .needsYou
+        case .stopped: return .failed
+        case .waitingBuildSlot, .done: return .neutral
+        }
+    }
+
+    private func hatch(_ context: GraphicsContext, _ rect: CGRect, color: Color) {
+        guard rect.width > 0 else { return }
+        var clipped = context
+        clipped.clip(to: Path(rect))
+        var stripes = Path()
+        for x in stride(from: rect.minX - rect.height, to: rect.maxX, by: 4) {
+            stripes.move(to: CGPoint(x: x, y: rect.maxY))
+            stripes.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+        }
+        clipped.stroke(stripes, with: .color(color), lineWidth: 1)
     }
 }
 
