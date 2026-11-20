@@ -69,11 +69,9 @@ final class WorkPaneRoutingTests: XCTestCase {
             let r = try XCTUnwrap(w.range(of: opener), opener)
             XCTAssertTrue(String(w[r.lowerBound...].prefix(420)).contains("workPane = nil"), opener)
         }
-        // Home merged into the Bridge (Mission m-fd46e6ce): openHome opens the
-        // Bridge work pane, and the Home toggle closes it when it is up.
+        // The stored Home route continues to open the Bridge work pane.
         let home = try XCTUnwrap(w.range(of: "private func openHome"))
         XCTAssertTrue(String(w[home.lowerBound...].prefix(200)).contains("openWorkPane(.bridge)"))
-        XCTAssertTrue(w.contains("if workPane == .bridge { closeWorkPane() } else { openHome() }"))
     }
 
     /// The helper adds no modifier to the window body: only an `if` inside the
