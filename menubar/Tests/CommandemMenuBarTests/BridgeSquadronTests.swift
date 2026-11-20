@@ -160,10 +160,36 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertEqual(SquadronStopCommand.rememberArguments, ["prefs", "--set", "squadron_stop_without_asking", "true"])
     }
 
-    func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() {
-        let s = text(BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta]), open: [BridgeFixtures.squadronBeta.id])
+    func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() throws {
+        let member = BridgeFixtures.squadronMember(id: "owned-process", task: "Check the fixture")
+            .replacingOccurrences(of: "\"run_id\":null", with: "\"stop_mode\":\"pid\",\"run_id\":null")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0001", title: "Process fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"running\":1}"))
+        let s = text(BridgeFixtures.withSquadrons([squadron]), open: [squadron.id])
         XCTAssertTrue(s.contains("Stop whole squadron"))
         XCTAssertEqual(s.components(separatedBy: "Stop whole squadron").count - 1, 1)
+    }
+
+    func testAllNoteSquadronOffersARequestRatherThanAProcessStop() throws {
+        let member = BridgeFixtures.squadronMember(id: "note-only", task: "Check the fixture")
+            .replacingOccurrences(of: "\"run_id\":null", with: "\"stop_mode\":\"note\",\"run_id\":null")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0002", title: "Note-only fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"running\":1}"))
+        let output = text(BridgeFixtures.withSquadrons([squadron]), open: [squadron.id])
+        XCTAssertTrue(output.contains("Ask all to stop"))
+        XCTAssertFalse(output.contains("Stop whole squadron"))
+    }
+
+    func testDoneCountDoesNotCountStalenessAgainAsStopped() throws {
+        let member = BridgeFixtures.squadronMember(id: "finished", task: "Finished fixture", status: "done")
+        let squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-bbbb0003", title: "Count fixture", members: [member],
+            summary: "{\"members\":1,\"live\":1,\"done\":1,\"dead\":1}"))
+        let output = text(BridgeFixtures.withSquadrons([squadron]))
+        XCTAssertTrue(output.contains("1 claimed done"))
+        XCTAssertFalse(output.contains("1 stopped"))
     }
 
     // MARK: vocab

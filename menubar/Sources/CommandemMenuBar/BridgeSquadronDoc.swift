@@ -44,7 +44,7 @@ extension BridgeDoc {
         add(s.waiting_owner, "waiting on you")
         add(s.blocked, "blocked")
         add(s.stale, "stale")
-        add(s.dead + s.stopped, "stopped")
+        add(s.stopped, "stopped")
         let head = "\(total) \(total == 1 ? "member" : "members")"
         return parts.isEmpty ? head : head + ": " + parts.joined(separator: ", ")
     }

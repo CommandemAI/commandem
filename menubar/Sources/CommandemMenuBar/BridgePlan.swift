@@ -354,7 +354,9 @@ extension BridgePlan {
                                  coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
                                  overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
         if members.contains(where: { $0.actions.contains { $0.verb == .stopMember } }) {
-            out.stopAll = BridgeAction(verb: .stopSquadron, targetID: sq.id, label: "Stop whole squadron",
+            let hasProcess = members.contains { $0.member.isLive && $0.member.stop_mode == "pid" }
+            let label = hasProcess ? "Stop whole squadron" : "Ask all to stop"
+            out.stopAll = BridgeAction(verb: .stopSquadron, targetID: sq.id, label: label,
                                        confirm: SquadronStopCommand.needsConfirmation(stopWithoutAsking: stopWithoutAsking))
         }
         return out
