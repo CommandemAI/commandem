@@ -60,12 +60,24 @@ extension DashTileButton where Extra == EmptyView {
     }
 }
 
-/// The tile row: the Overview's adaptive grid.
-struct DashTileGrid<Content: View>: View {
-    let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+/// The tile row: one even row when the pane is wide enough for every tile
+/// (no empty trailing column), otherwise the Overview's adaptive grid.
+struct DashTileGrid<Tile: View>: View {
+    let tiles: [OverviewTile]
+    let tile: (OverviewTile) -> Tile
+    init(tiles: [OverviewTile], @ViewBuilder tile: @escaping (OverviewTile) -> Tile) {
+        self.tiles = tiles; self.tile = tile
+    }
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: Space.sm)], spacing: Space.sm) { content }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: Space.sm) {
+                ForEach(tiles) { t in tile(t).frame(minWidth: 128, maxWidth: .infinity, maxHeight: .infinity) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.sm)], spacing: Space.sm) {
+                ForEach(tiles) { t in tile(t) }
+            }
+        }
     }
 }
 
