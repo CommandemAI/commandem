@@ -91,6 +91,8 @@ code,:where(html:not(.home)) kbd,:where(html:not(.home)) samp{font-family:var(--
 :where(html:not(.home)) main th{font-weight:650;color:var(--fg);background:var(--bg2);white-space:nowrap}
 :where(html:not(.home)) main tbody tr:last-child td,:where(html:not(.home)) main tbody tr:last-child th{border-bottom:0}
 :where(html:not(.home)) main td{color:var(--muted)}
+:where(html:not(.home)) main tbody tr:nth-child(even){background:color-mix(in srgb,var(--fg) 4%,transparent)}
+:where(html:not(.home)) main tbody th{background:transparent}
 :where(html:not(.home)) main td code{white-space:normal}
 :where(html:not(.home)) /* Callouts,:where(html:not(.home)) tiles,:where(html:not(.home)) topics: the one card style */
 .notice,:where(html:not(.home)) .recovery,:where(html:not(.home)) .note.callout,:where(html:not(.home)) .privacy-callout{border:1px solid var(--border);border-left:3px solid var(--accent);background:var(--card);border-radius:var(--radius);padding:16px 20px;margin:24px 0;font-size:var(--small);line-height:1.6;max-width:72ch;color:var(--fg)}

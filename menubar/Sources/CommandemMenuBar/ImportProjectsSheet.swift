@@ -380,7 +380,7 @@ struct ImportProjectsSheet: View {
                 )
                 .equatable()
             }
-            .listStyle(.inset)
+            .listStyle(.inset(alternatesRowBackgrounds: true))
             .frame(minHeight: 260, maxHeight: .infinity)
         }
     }
