@@ -223,7 +223,7 @@ SOCIAL_LINKS = [
     "https://github.com/CommandemAI",
     "https://x.com/CommandemAI",
     "https://bsky.app/profile/commandem.ai",
-    "https://www.linkedin.com/company/143924767",
+    "https://www.linkedin.com/company/commandem",
     "https://commandem.ai/discord",
     "https://www.youtube.com/@CommandemAI",
 ]
