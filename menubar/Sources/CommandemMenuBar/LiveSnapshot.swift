@@ -2462,6 +2462,21 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            // Scoped title-bar check (COMMANDEM_LIVE_SNAPSHOT_ONLY=titlebar): the
+            // real window at several widths, one capture each, then exit.
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "titlebar" {
+                model.pendingWindowCommand = "nextProject"
+                await settle(1.0)
+                if let w = mainWindow() {
+                    for width in [1600.0, 1280.0, 1080.0, 900.0] {
+                        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: width, height: w.frame.height), display: true)
+                        await settle(1.2)
+                        capture("live-titlebar-\(Int(width))")
+                    }
+                }
+                NSApp.terminate(nil)
+                return
+            }
             model.pendingWindowCommand = "overview"
             await settle(2.5) // fleet-feed first poll + the flow's 2s tick
             capture("live-00-home")
