@@ -331,7 +331,7 @@ extension BridgePlan {
         BridgeSectionPlan(section: id, rows: rows, total: rows.count)
     }
 
-    private static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
+    static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
         let byID = Dictionary(runs.map { ($0.run_id, $0) }, uniquingKeysWith: { a, _ in a })
         var members: [BridgeSquadronMember] = []
         for m in sq.members where m.dismissed != true {
