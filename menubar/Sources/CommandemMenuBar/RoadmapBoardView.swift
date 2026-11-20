@@ -62,6 +62,9 @@ struct RoadmapBoardView: View {
     /// Harness-only deterministic fixture (LiveSnapshot's Plan census): when
     /// set, a pane mounted by the window uses the preview path (no CLI, no poll).
     @MainActor static var harnessCards: [CommandemRoadmapBoard.Mission]?
+    /// Harness-only: the Plan mode the harness pane opens in (the soak's
+    /// COMMANDEM_SOAK_PLAN_MODE). nil keeps the preview default.
+    @MainActor static var harnessPlanMode: String?
     private var inPane: Bool { paneHost != nil }
     private func closeBoard() { if let paneHost { paneHost.close() } else { dismiss() } }
     // Injected fixture cards for the snapshot harness (skips the async load).
