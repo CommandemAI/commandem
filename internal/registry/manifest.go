@@ -240,6 +240,9 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
 	}
 	if split, selected, roadmapErr := loadSplitRoadmap(repoPath); selected {
+		if len(cfg.Missions) != 0 || len(cfg.Campaigns) != 0 {
+			roadmapErr = errors.Join(roadmapErr, errors.New("inline roadmap tables are present alongside the split roadmap"))
+		}
 		cfg.Missions, cfg.Campaigns = split.Missions, split.Campaigns
 		cfg.RoadmapErr = roadmapErr
 	}
