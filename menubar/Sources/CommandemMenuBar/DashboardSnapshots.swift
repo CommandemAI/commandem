@@ -70,7 +70,8 @@ extension Snapshot {
                             BridgePaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
                                            previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
                                            previewRolePayload: RolesSettingsPayload.fixture,
-                                           previewDebriefFailed: debriefFailed)
+                                           previewDebriefFailed: debriefFailed,
+                                           previewStartWorkOpen: state == "empty")
                         }
                         .themedSurface(.base, fallback: Color.clear)
                         .themedForeground()
