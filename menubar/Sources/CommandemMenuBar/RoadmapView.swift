@@ -2313,6 +2313,7 @@ struct RoadmapView: View {
                     DispatchQueue.main.async { localCommentTarget = target }
                 },
                 onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
+                onSaveDue: { due in Task { await setCampaignDue(ref.index, due) } },
                 onOpenMission: { i in
                     detailCampaign = nil
                     // A campaign's mission link used to only set selectedOpen
@@ -4986,6 +4987,14 @@ struct RoadmapView: View {
         guard mi < campaigns.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--why", why])
+        busy = false
+        await reload()
+    }
+
+    private func setCampaignDue(_ mi: Int, _ due: String) async {
+        guard mi < campaigns.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--due", due])
         busy = false
         await reload()
     }

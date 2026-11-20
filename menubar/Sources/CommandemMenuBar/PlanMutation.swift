@@ -131,7 +131,9 @@ extension CommandemRoadmapBoard.Mission {
             estimate: estimate ?? self.estimate, plannedStart: plannedStart ?? self.plannedStart,
             plannedEnd: plannedEnd ?? self.plannedEnd, dependsOn: dependsOn ?? self.dependsOn,
             dependencyIssues: dependencyIssues, gateID: gateID, gateReadiness: gateReadiness,
-            lastComment: lastComment, lastCommentAt: lastCommentAt)
+            lastComment: lastComment, lastCommentAt: lastCommentAt,
+            localCommentCount: localCommentCount, step: step, pinned: pinned,
+            theater: theater, campaign: campaign, campaignDue: campaignDue)
     }
 }
 

@@ -154,7 +154,7 @@ type Evidence struct {
 // offline-tolerant posture `commandem fleet`'s node pulls use.
 func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, branch string) map[string]Result {
 	scan, _ := scanLand(project.WorkingDir, branch)
-	return deriveAllFromLand(project, missions, ev, scan.Land, scan.EarliestTrailerAt)
+	return deriveAllFromLand(project, missions, ev, scan)
 }
 
 // DeriveAllCached is DeriveAll's cached counterpart (the fix for the
@@ -167,15 +167,16 @@ func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev E
 // <project> --json` path) uses this; DeriveAll stays uncached for tests
 // and any caller that deliberately wants no cache-file interaction.
 func DeriveAllCached(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, cache *LandCache) map[string]Result {
-	land, _, earliestTrailerAt := cache.Resolve(project.Name, project.WorkingDir)
-	return deriveAllFromLand(project, missions, ev, land, earliestTrailerAt)
+	scan, _ := cache.ResolveScan(project.Name, project.WorkingDir)
+	return deriveAllFromLand(project, missions, ev, scan)
 }
 
 // deriveAllFromLand is the shared core both DeriveAll and DeriveAllCached
 // reduce to once Land evidence is in hand (fresh or cached) -- filtering
 // the project's own runs/receipts/anchors and calling Derive once per
 // Mission.
-func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, land map[string]string, earliestTrailerAt time.Time) map[string]Result {
+func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, scan LandScan) map[string]Result {
+	land, earliestTrailerAt := scan.Land, scan.EarliestTrailerAt
 	runs := RunsForProject(ev.Runs, project.Name)
 	receipts := ReceiptsForProject(ev.Receipts, project.Name)
 	anchors := AnchorsForProject(ev.Anchors, project.Name)
@@ -187,7 +188,7 @@ func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Missi
 		}
 		li := LandInfo{}
 		if sha, ok := land[m.Id]; ok {
-			li.Landed, li.SHA = true, sha
+			li.Landed, li.SHA, li.At = true, sha, scan.LandAt[m.Id]
 		}
 		out[m.Id] = Derive(Input{
 			Project:           project,
