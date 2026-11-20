@@ -71,6 +71,7 @@ func ObserveGit(dir string) (GitState, bool) {
 	if trunk != "" && trunk != branch {
 		if counts, err := gitOut(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch); err == nil {
 			if f := strings.Fields(counts); len(f) == 2 {
+				g.Behind, _ = strconv.Atoi(f[0])
 				g.Ahead, _ = strconv.Atoi(f[1])
 			}
 		}
