@@ -225,6 +225,7 @@ SOCIAL_LINKS = [
     "https://bsky.app/profile/commandem.ai",
     "https://www.linkedin.com/company/143924767",
     "https://commandem.ai/discord",
+    "https://www.youtube.com/@CommandemAI",
 ]
 
 
@@ -245,7 +246,7 @@ class FooterSocialLinkTests(unittest.TestCase):
                 self.assertIn('href="%s"' % url, community, "%s community line lacks %s" % (page.name, url))
                 self.assertNotIn(url, main_row, "%s main footer row still carries %s" % (page.name, url))
             labels = re.findall(r">([A-Za-z]+)</a>", community)
-            self.assertEqual(labels, ["Discord", "GitHub", "X", "Bluesky", "LinkedIn"], page.name)
+            self.assertEqual(labels, ["Discord", "GitHub", "X", "Bluesky", "LinkedIn", "YouTube"], page.name)
             self.assertNotIn("<script", footer, page.name)
             self.assertNotIn("<iframe", footer, page.name)
         self.assertGreater(checked, 30)
