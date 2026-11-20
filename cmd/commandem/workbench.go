@@ -308,6 +308,7 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 // SAME safety path as `workbench rm` -- see landRemoveIfRequested -- so a
 // per-task workbench doesn't linger once its work has reached trunk.
 func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) int {
+	squadronCoordinatorBeat() // the coordinator landing is alive; best-effort, silent
 	repo := base.WorkingDir
 	st, code := workbenchState(repo, agent)
 	if st == nil {
