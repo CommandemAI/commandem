@@ -12,6 +12,8 @@ struct BridgeAction: Equatable {
         case allow, deny, stop, retry, retryOtherAccount
         case runCheck, checkNow, fix, goTo, nudge, showError
         case diff, merge, reject
+        /// Open the Inbox approval record for a tool call (no decision is made here).
+        case reviewApproval
         /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
         case stopMember, stopSquadron
     }
@@ -47,6 +49,10 @@ struct BridgeRow: Equatable, Identifiable {
     var forSummary: String? = nil
     /// Title of the squadron this run belongs to, when it is a member's run.
     var squadronTitle: String? = nil
+    /// Run rows only: the engine, model and account `queue --json` reported. nil = not reported.
+    var agent: String? = nil
+    var model: String? = nil
+    var account: String? = nil
 }
 
 /// One member as the Bridge lays it out. `run` is the member's own run when one

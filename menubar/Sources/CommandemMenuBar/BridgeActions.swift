@@ -47,7 +47,7 @@ enum BridgeActionMap {
             return .cli(["approve", "--run", id, "--context", "reviewed_matrix"], success: "Approved with the reviewed context")
         case .cancelContext:
             return .cli(["approve", "--run", id, "--context", "cancel"], success: "Run canceled")
-        case .allow, .deny:
+        case .allow, .deny, .reviewApproval:
             // A tool decision needs the approval record the Inbox holds.
             return .handoff(.approvals)
         case .stop:

@@ -1,0 +1,57 @@
+import SwiftUI
+
+// Snapshot cases for the Bridge and Review dashboards (Mission m-92ecc379):
+// empty, busy and many-items states, plus one with a tile filter on, each in
+// the Midnight (dark) and Paper (light) themes. Fixture data only; the real
+// panes render through their preview seams inside the work-pane chrome.
+// COMMANDEM_SNAPSHOT_ONLY=dashboards renders just these.
+
+enum DashboardSnapshotCatalog {
+    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed"]
+
+    static var names: [String] {
+        var out: [String] = []
+        for dark in [true, false] {
+            let scheme = dark ? "dark" : "light"
+            out += bridgeStates.map { "dashboard-bridge-\($0)-\(scheme).png" }
+        }
+        return out
+    }
+}
+
+extension Snapshot {
+    static func renderDashboardSamples(into dir: String) {
+        let model = CommandemModel()
+        let bridgeCases: [(String, BridgeInput, Bool, CGFloat)] = [
+            ("empty", BridgeFixtures.dashboardEmpty, false, 1000),
+            ("busy", BridgeFixtures.dashboardBusy, false, 2600),
+            ("crowded", BridgeFixtures.dashboardCrowded, false, 2600),
+            ("failed-sources", BridgeFixtures.dashboardFailedSources, false, 1300),
+            ("debrief-failed", BridgeFixtures.dashboardBusy, true, 2600),
+        ]
+        let prior = ThemeStore.verificationOverride
+        defer { ThemeStore.verificationOverride = prior }
+        for dark in [true, false] {
+            let theme = toolbarFixtureThemeForBar(dark: dark)
+            ThemeStore.verificationOverride = theme
+            let scheme = dark ? "dark" : "light"
+            withAppearancePref(dark: dark) {
+                for (state, input, debriefFailed, height) in bridgeCases {
+                    let name = "dashboard-bridge-\(state)-\(scheme)"
+                    shot(name, into: dir, size: CGSize(width: 980, height: height)) {
+                        SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                            BridgePaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
+                                           previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
+                                           previewRolePayload: RolesSettingsPayload.fixture,
+                                           previewDebriefFailed: debriefFailed)
+                        }
+                        .themedSurface(.base, fallback: Color.clear)
+                        .themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+            }
+        }
+    }
+}
