@@ -292,6 +292,38 @@ enum PlanLoadFixture {
                 priority: i % 4 == 0 ? 2 : nil, estimate: i % 3 == 0 ? "M" : nil)
         }
     }
+
+    /// The same fixture with deadline Timeline inputs (Mission m-3dcd3ddc):
+    /// every third Mission has a due date, every fifth a planned range, every
+    /// fourth a landing (half of those verified), so the soak's Timeline arm
+    /// draws the capped dated rows and the Recently landed lane at once.
+    /// Dates are spread around `now` so every state appears.
+    static func timelineMissions(count: Int = 1522, now: Date = Date()) -> [CommandemRoadmapBoard.Mission] {
+        let day: TimeInterval = 86_400
+        let dayFormat = DateFormatter()
+        dayFormat.locale = Locale(identifier: "en_US_POSIX")
+        dayFormat.dateFormat = "yyyy-MM-dd"
+        let iso = ISO8601DateFormatter()
+        return missions(count: count).enumerated().map { i, base in
+            var m = base
+            if i % 3 == 0 {
+                m = m.replacing(due: .some(dayFormat.string(from: now.addingTimeInterval(Double(i % 41 - 20) * day))))
+            }
+            if i % 5 == 0 {
+                m.plannedStart = dayFormat.string(from: now.addingTimeInterval(Double(i % 29 - 18) * day))
+                m.plannedEnd = dayFormat.string(from: now.addingTimeInterval(Double(i % 29 - 12) * day))
+            }
+            if i % 4 == 0 {
+                let landed = now.addingTimeInterval(-Double(i % 23) * day)
+                let verified = i % 8 == 0
+                m.step = MissionStepJSON(step: "land", step_index: 3, trust: verified ? "verified" : "unverified",
+                                         trust_state: verified ? "verified" : "claimed",
+                                         landed_sha: "abc1234", landed_at: iso.string(from: landed),
+                                         checked_at: verified ? iso.string(from: landed.addingTimeInterval(3600)) : nil)
+            }
+            return m
+        }
+    }
 }
 
 extension LiveSnapshot {
