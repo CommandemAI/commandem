@@ -237,6 +237,10 @@ struct BridgeSquadronCard: View {
                     }
                 }
             }
+            let progress = squadron.progressSegments
+            if !progress.isEmpty {
+                SquadronProgressBar(segments: progress)
+            }
             let chips = BridgeDoc.squadronChips(squadron)
             let hidden = squadron.members.count - chips.count
             OverviewFlowLayout(spacing: 6) {
@@ -317,6 +321,57 @@ struct BridgeSquadronCard: View {
             Spacer(minLength: Space.sm)
             DashActions(actions: entry.actions.filter { $0.verb == .stopMember }, subject: m.id)
         }
+    }
+}
+
+private struct SquadronProgressBar: View {
+    let segments: [SquadronProgressSegment]
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        Canvas { context, size in
+            let total = segments.reduce(0) { $0 + $1.count }
+            guard total > 0 else { return }
+            let width = size.width / CGFloat(total)
+            var x: CGFloat = 0
+            for segment in segments {
+                let end = x + CGFloat(segment.count) * width
+                let part = CGRect(x: x, y: 0, width: end - x, height: size.height)
+                context.fill(Path(part), with: .color(appearance.dash(Self.tone(segment.status)).opacity(0.55)))
+
+                let dead = CGFloat(segment.dead) * width
+                let stale = CGFloat(segment.stale) * width
+                hatch(context, CGRect(x: end - stale - dead, y: 0, width: stale, height: size.height),
+                      color: appearance.dashInk(.needsYou))
+                hatch(context, CGRect(x: end - dead, y: 0, width: dead, height: size.height),
+                      color: appearance.dashInk(.failed))
+                x = end
+            }
+        }
+        .frame(height: 6)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+
+    private static func tone(_ status: SquadronMemberStatusVocab) -> DashTone {
+        switch status {
+        case .running: return .info
+        case .waitingOwner, .blocked: return .needsYou
+        case .stopped: return .failed
+        case .waitingBuildSlot, .done: return .neutral
+        }
+    }
+
+    private func hatch(_ context: GraphicsContext, _ rect: CGRect, color: Color) {
+        guard rect.width > 0 else { return }
+        var clipped = context
+        clipped.clip(to: Path(rect))
+        var stripes = Path()
+        for x in stride(from: rect.minX - rect.height, to: rect.maxX, by: 4) {
+            stripes.move(to: CGPoint(x: x, y: rect.maxY))
+            stripes.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+        }
+        clipped.stroke(stripes, with: .color(color), lineWidth: 1)
     }
 }
 
