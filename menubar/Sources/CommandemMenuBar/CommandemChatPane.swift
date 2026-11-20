@@ -1030,6 +1030,8 @@ struct ChatPaneView: View {
                             .foregroundStyle(.secondary)
                             .help("The selected account will apply after this turn. Open the agent selector to review it.")
                     }
+                    // Small icon chips (Probes now; a squadron chip slots in inside ComposerChips).
+                    ComposerChips(chat: chat).equatable()
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
                                             sessionLabel: sessionLabel, chatAgent: chatAgent,
@@ -1668,11 +1670,6 @@ struct ChatPaneView: View {
                 .equatable()
                 .id(noticeOwner)
 
-            HStack {
-                ChatProbeStrip(chat: chat)
-                Spacer()
-                chatHeaderOverflowMenu
-            }.padding(.horizontal, Space.md).padding(.vertical, 3)
 
             if showFind { findBar }
 
@@ -2521,6 +2518,11 @@ struct ChatPaneView: View {
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
         .background(agentSetupPresentation)
+        // Chat options floats at the pane's top corner now that the header row is gone (it appears
+        // only for a probe notice). It takes no layout space, so the transcript keeps the height.
+        .overlay(alignment: .topTrailing) {
+            chatHeaderOverflowMenu.padding(.trailing, Space.md).padding(.top, 3)
+        }
         .background(missionChecksPresentation)
         .background(savedActivityPresentation)
         .background(ChatHistoryPaneBinding(
