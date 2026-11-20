@@ -418,6 +418,13 @@ enum MissionTrustVocab: String, CaseIterable {
     case legacy
 }
 
+/// Readiness reported by the Go Gate contract.
+enum GateReadinessVocab: String, CaseIterable {
+    case missing, draft
+    case needsReview = "needs_review"
+    case preflighted, stale, failed
+}
+
 /// Mirrors missiongrade.AllTrustStates() (contract/vocab.json
 /// `mission_trust_states`): the named evidence state behind the card's
 /// coarse `mission_trust` word. Go decides it (missiongrade.Trust, the one

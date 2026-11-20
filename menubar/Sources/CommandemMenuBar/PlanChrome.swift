@@ -50,7 +50,7 @@ enum PlanCountsRow {
         out.append(Stat(label: "Done", count: counts["done"] ?? 0, tone: .normal, help: nil))
         if atRisk > 0 {
             out.append(Stat(label: "At risk", count: atRisk, tone: .bad,
-                            help: "Overdue, or due within a week."))
+                            help: "Missions due within \(PlanDeadline.defaultRiskDays) days that still need to land or pass a verified check."))
         }
         return out
     }
