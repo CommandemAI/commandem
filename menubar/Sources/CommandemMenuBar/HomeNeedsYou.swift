@@ -546,7 +546,7 @@ struct NeedsYouPanel: View {
                                 onRetry: { Task { await refresh() } })
                     .homeCardSurface(tint: HomeTone.failed.color)
             } else {
-                HomeCard("Needs you", systemImage: "hand.raised.fill", count: list.count, tone: .needsYou) {
+                HomeCard(BucketLabel.attention.long, systemImage: BucketLabel.attention.icon, count: list.count, tone: .needsYou) {
                     if let fail {
                         HomeFailureLine(source: "the latest list", detail: fail.message,
                                         staleNote: fail.staleNote, onRetry: { Task { await refresh() } })

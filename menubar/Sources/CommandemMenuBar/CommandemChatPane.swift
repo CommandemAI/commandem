@@ -1030,6 +1030,8 @@ struct ChatPaneView: View {
                             .foregroundStyle(.secondary)
                             .help("The selected account will apply after this turn. Open the agent selector to review it.")
                     }
+                    // Small icon chips (Probes now; a squadron chip slots in inside ComposerChips).
+                    ComposerChips(chat: chat).equatable()
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
                                             sessionLabel: sessionLabel, chatAgent: chatAgent,
@@ -1040,6 +1042,9 @@ struct ChatPaneView: View {
                                             },
                                             compact: compact)
                         .equatable()
+                    // Chat options sits in the chip row, not a corner overlay (a pane banner's trailing
+                    // button and the scrollbar collided with it in the live capture).
+                    chatHeaderOverflowMenu
                     Spacer(minLength: 6)
                     if !compact {
                         if SeededDemoWorkspace.active {
@@ -1668,11 +1673,6 @@ struct ChatPaneView: View {
                 .equatable()
                 .id(noticeOwner)
 
-            HStack {
-                ChatProbeStrip(chat: chat)
-                Spacer()
-                chatHeaderOverflowMenu
-            }.padding(.horizontal, Space.md).padding(.vertical, 3)
 
             if showFind { findBar }
 

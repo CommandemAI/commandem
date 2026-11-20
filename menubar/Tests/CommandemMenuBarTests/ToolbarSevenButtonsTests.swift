@@ -132,7 +132,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(resolve(.plan, project: "C", memory: raw), .roadmap(.missions), "C has no memory")
         // Entries outside every section record nothing.
         XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.overview)), raw)
-        XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.files)), raw)
+        XCTAssertEqual(ProjectSectionMemory.updating(raw, project: "A", entry: .tab(.shell)), raw)
     }
 
     func testRememberedEntryThatNoLongerExistsOrIsHiddenFallsBackToFirstVisible() {

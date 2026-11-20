@@ -569,6 +569,13 @@
       "takes_project": false
     },
     {
+      "name": "merge-driver",
+      "short": "Git merge driver for commandem.toml: keeps both sides when each only appended Missions; real conflicts stay conflicts. `install` wires one repository, never global.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": false
+    },
+    {
       "name": "metrics",
       "short": "Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
       "group": "status",

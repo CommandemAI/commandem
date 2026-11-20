@@ -88,3 +88,47 @@ func idleAfterReply(p project.Project, now time.Time) bool {
 // IdleAfterReply reports whether the agent finished a step and nothing moved.
 // Exported for `commandem stalled` and the Home stalled widget.
 func IdleAfterReply(p project.Project) bool { return idleAfterReply(p, time.Now()) }
+
+// agentSpokeIdle reports whether the AGENT spoke last, nothing is in flight,
+// and the session has been quiet past the model-tiered window but inside
+// stallMaxAge. It is the shared first half of idle_after_reply and
+// asksOwner, so the two read one definition of "the agent's turn is over".
+func agentSpokeIdle(p project.Project, now time.Time) bool {
+	if p.Claude == nil || stalledSession(p, now) || inFlightAgent(p) {
+		return false
+	}
+	c := p.Claude
+	if !c.WaitingInput && c.LastRole != "assistant" {
+		return false
+	}
+	d := stallElapsed(p, now)
+	if d <= 0 || d >= stallMaxAge {
+		return false
+	}
+	return d > stallWindowForModel(c.LastModel)
+}
+
+// asksOwner reports whether the agent's last turn actually asks something of
+// the owner: a question or hand-back phrase, an options block, or a turn that
+// ended early (limit, error, or a stop before the final result). A complete
+// final reply is NOT an ask: it is a quiet "your turn" (see idleAfterReply),
+// which is why the old rule flagged finished agents as needing attention
+// (2026-11-19: 5 of 7 "Needs attention" projects had simply finished).
+// Deterministic and transcript-only; no model output feeds it.
+func asksOwner(p project.Project, now time.Time) bool {
+	if !agentSpokeIdle(p, now) {
+		return false
+	}
+	c := p.Claude
+	if c.EndedEarly {
+		return true
+	}
+	switch continuation.HaltReason(c.LastAssistantTail) {
+	case continuation.HaltOptions, continuation.HaltAwaitingDecision:
+		return true
+	}
+	return false
+}
+
+// AsksOwner is the exported form for the inbox and status surfaces.
+func AsksOwner(p project.Project) bool { return asksOwner(p, time.Now()) }

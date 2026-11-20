@@ -368,9 +368,9 @@ func Urgency(p project.Project) int {
 		return 100 // blocked mid-turn on your Allow/Deny -- most urgent
 	case stalledSession(p, now):
 		return 90 // mid-work, needs a push
-	case idleAfterReply(p, now):
-		// Below waiting_on_agent on purpose: this is the AGENT's silence
-		// after finishing a step, not yours. It needs a nudge, not an answer.
+	case asksOwner(p, now):
+		// Below waiting_on_agent on purpose: the agent is waiting on an
+		// answer from you, not wedged.
 		return 85
 	case monitorDown(p):
 		return 80 // a service is down
@@ -396,7 +396,7 @@ func Urgency(p project.Project) int {
 		return 55
 	case failingChecks(p):
 		return 50
-	case p.LastCompletion != "" && p.RunningPID == nil:
+	case finishedRunNeedsAttention(p, now):
 		return 45 // a finished run to review
 	case workbenchNeedsLand(p):
 		return 40 // an agent workbench with commits to land
@@ -569,6 +569,29 @@ func killedNeedsAttention(p project.Project) bool {
 	return time.Since(p.Agent.UpdatedAt) < KilledAttentionMaxAge
 }
 
+// FinishedRunAttentionMaxAge is how long a finished long-running run stays in
+// the attention bucket, the same 48h window a killed run gets
+// (KilledAttentionMaxAge). Before it, a finished run headlined attention
+// forever (2026-11-19: finished runs were most of the noise in the group).
+const FinishedRunAttentionMaxAge = 48 * time.Hour
+
+// finishedRunNeedsAttention reports whether a finished run (a completion log
+// and no running PID) is recent enough to review. An unknown or unparsable
+// timestamp stays visible: unknown must never read as "resolved".
+func finishedRunNeedsAttention(p project.Project, now time.Time) bool {
+	if p.LastCompletion == "" || p.RunningPID != nil {
+		return false
+	}
+	if p.LastCompletionAt == "" {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339, p.LastCompletionAt)
+	if err != nil {
+		return true
+	}
+	return now.Sub(t) < FinishedRunAttentionMaxAge
+}
+
 // The attention-condition predicates. Each was inlined (identically) in
 // BOTH baseBucket and Suggest -- the "decide-and-explain computed twice"
 // smell. Named here once so the (error-prone) multi-clause checks live in a
@@ -694,7 +717,7 @@ func baseBucket(p project.Project) string {
 	// it requires a standing goal, a stamped tail that is neither a question
 	// nor an options fence nor a done declaration, and idle past the tiered
 	// window. Absent inputs mean parked, so this can only fire on evidence.
-	if idleAfterReply(p, time.Now()) {
+	if asksOwner(p, time.Now()) {
 		return BucketAttention
 	}
 	// Checked before periodic/long-run state so a quiet project with a
@@ -728,6 +751,11 @@ func baseBucket(p project.Project) string {
 	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.WaitingQuota, agents.Queued) {
 		return BucketActive
 	}
+	// The agent finished its reply and asked nothing: a quiet "your turn",
+	// Active rather than attention (owner decision 2026-11-19).
+	if idleAfterReply(p, time.Now()) {
+		return BucketActive
+	}
 	if p.IsPeriodic {
 		if failingChecks(p) {
 			return BucketAttention
@@ -737,7 +765,7 @@ func baseBucket(p project.Project) string {
 	if p.RunningPID != nil {
 		return BucketActive
 	}
-	if p.LastCompletion != "" {
+	if finishedRunNeedsAttention(p, time.Now()) {
 		return BucketAttention
 	}
 	return BucketQuiet
@@ -769,12 +797,9 @@ func Suggest(p project.Project) string {
 		}
 		return fmt.Sprintf("session idle %s mid-task - `commandem chat %s` to adopt (see `commandem stalled`)", ago, p.Name)
 	}
-	if idleAfterReply(p, time.Now()) {
+	if asksOwner(p, time.Now()) {
 		ago := CompactSince(stallElapsed(p, time.Now()))
-		if p.Claude != nil && p.Claude.OwnedSession != "" {
-			return fmt.Sprintf("agent idle %s after its last reply - `commandem nudge %s` to continue it", ago, p.Name)
-		}
-		return fmt.Sprintf("agent idle %s after its last reply - `commandem chat %s` to pick it up", ago, p.Name)
+		return fmt.Sprintf("agent asked you something %s ago - `commandem chat %s` to answer it", ago, p.Name)
 	}
 	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `commandem monitor --history %s`", p.Name)
@@ -846,7 +871,7 @@ func Suggest(p project.Project) string {
 		}
 		return fmt.Sprintf("checks are failing - `commandem check %s`", p.Name)
 	}
-	if p.LastCompletion != "" && p.RunningPID == nil {
+	if finishedRunNeedsAttention(p, time.Now()) {
 		return fmt.Sprintf("review the finished run: `commandem log %s`, then `commandem next %s`", p.Name, p.Name)
 	}
 	if workbenchNeedsLand(p) {
@@ -930,11 +955,8 @@ func SuggestAction(p project.Project) contract.SuggestionAction {
 		}
 		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Adopt session"}
 	}
-	if idleAfterReply(p, time.Now()) {
-		if p.Claude != nil && p.Claude.OwnedSession != "" {
-			return contract.SuggestionAction{Kind: SuggestActionNudge, Ref: p.Name, Label: "Nudge"}
-		}
-		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Pick up chat"}
+	if asksOwner(p, time.Now()) {
+		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Answer in chat"}
 	}
 	if monitorDown(p) {
 		return contract.SuggestionAction{Kind: SuggestActionMonitor, Ref: p.Name, Label: "View monitor history"}
@@ -974,7 +996,7 @@ func SuggestAction(p project.Project) contract.SuggestionAction {
 	if failingChecks(p) {
 		return contract.SuggestionAction{Kind: SuggestActionCheck, Ref: p.Name, Label: "Run checks"}
 	}
-	if p.LastCompletion != "" && p.RunningPID == nil {
+	if finishedRunNeedsAttention(p, time.Now()) {
 		return contract.SuggestionAction{Kind: SuggestActionLog, Ref: p.Name, Label: "Review finished run"}
 	}
 	if workbenchNeedsLand(p) {
@@ -1078,8 +1100,8 @@ func Hash(p project.Project) string {
 	// Stalled folds in as a BOOLEAN (never the elapsed time), so a non-stalled
 	// project's hash stays byte-identical, a stalled ack holds across ticks, and
 	// it auto-invalidates the moment the session un-stalls (you reply / it runs).
-	if idleAfterReply(p, time.Now()) {
-		fmt.Fprint(h, "idle_after_reply\n")
+	if asksOwner(p, time.Now()) {
+		fmt.Fprint(h, "asks_owner\n")
 	}
 	if stalledSession(p, time.Now()) {
 		fmt.Fprint(h, "stalled\n")

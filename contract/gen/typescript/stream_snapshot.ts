@@ -59,6 +59,7 @@ export interface CommandemStreamSnapshotEventV1 {
             }[]
           | null;
         claude?: {
+          ended_early?: boolean;
           last_activity: string;
           last_assistant_tail?: string;
           last_model?: string;
@@ -112,6 +113,7 @@ export interface CommandemStreamSnapshotEventV1 {
         last_action_summary?: string;
         last_action_time?: string;
         last_completion: string;
+        last_completion_at?: string;
         links?: {
           broken_count?: number;
           errored?: boolean;

@@ -383,3 +383,50 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 	p, _ := m.record(s.ID)
 	return os.Remove(p)
 }
+
+// CloseAll closes every holder this namespace's own references name, through
+// the same quit path as Close. It matches only Commandem's references
+// ("cmterm-<id>" sockets under the private namespace), so a screen session
+// Commandem did not create is never addressed. Holders whose liveness is
+// unknown are retained, as with Close. It reports how many were closed and how
+// many were retained.
+func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error) {
+	if err = privateDir(m.Root); err != nil {
+		return 0, 0, err
+	}
+	if err = privateDir(m.Sockets); err != nil {
+		return 0, 0, err
+	}
+	entries, err := os.ReadDir(m.Root)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		s, e := m.load(strings.TrimSuffix(entry.Name(), ".json"))
+		if e != nil {
+			continue
+		}
+		s.Socket = m.discover(s)
+		state := m.probe(s)
+		if state == "unknown" {
+			retained++
+			continue
+		}
+		if state == "running" {
+			cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "quit")
+			cmd.Env = m.env()
+			cmd.WaitDelay = time.Second
+			if cmd.Run() != nil {
+				retained++
+				continue
+			}
+		}
+		if p, perr := m.record(s.ID); perr == nil && os.Remove(p) == nil {
+			closed++
+		}
+	}
+	return closed, retained, nil
+}

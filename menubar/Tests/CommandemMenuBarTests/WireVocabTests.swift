@@ -11,6 +11,8 @@ final class WireVocabTests: XCTestCase {
         let source_availability_reasons: [String]
         let run_failure_kinds: [String]
         let buckets: [String]
+        struct BucketLabelJSON: Decodable { let short: String; let long: String; let icon: String }
+        let bucket_labels: [String: BucketLabelJSON]
         let agent_phases: [String]
         let check_statuses: [String]
         let monitor_statuses: [String]
@@ -95,6 +97,17 @@ final class WireVocabTests: XCTestCase {
         assertSet("run_failure_kinds", RunFailureKindVocab.allCases.map(\.rawValue), try loadFixture().run_failure_kinds)
         let v = try loadFixture()
         assertSet("buckets", AttentionBucket.allCases.map(\.rawValue), v.buckets)
+        // Labels and icons: additive vocabulary, wire value stays "attention".
+        for bucket in AttentionBucket.allCases {
+            let want = v.bucket_labels[bucket.rawValue]
+            let got = BucketLabel.of(bucket)
+            XCTAssertEqual(got?.short, want?.short, "bucket_labels.\(bucket.rawValue).short drifted from contract/vocab.json")
+            XCTAssertEqual(got?.long, want?.long, "bucket_labels.\(bucket.rawValue).long drifted from contract/vocab.json")
+            XCTAssertEqual(got?.icon, want?.icon, "bucket_labels.\(bucket.rawValue).icon drifted from contract/vocab.json")
+        }
+        XCTAssertEqual(BucketLabel.attention, BucketLabel(short: "Waiting", long: "Waiting on you", icon: "exclamationmark.bubble.fill"))
+        XCTAssertEqual(BucketLabel.active, BucketLabel(short: "Active", long: "Active", icon: "waveform"))
+        XCTAssertEqual(AttentionBucket.attention.rawValue, "attention", "the wire value is frozen")
         assertSet("agent_phases", AgentPhase.allCases.map(\.rawValue), v.agent_phases)
         assertSet("check_statuses", CheckStatus.allCases.map(\.rawValue), v.check_statuses)
         assertSet("monitor_statuses", MonitorStatus.allCases.map(\.rawValue), v.monitor_statuses)

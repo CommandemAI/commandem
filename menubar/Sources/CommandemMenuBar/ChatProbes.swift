@@ -223,43 +223,77 @@ import SwiftUI
 
 enum ProbeTurnOff { case thisChat, everywhere }
 
-// MARK: - The strip: a badge for chats that have Probes on, and the one line with Undo
+// MARK: - The badge (tab bar) and the notice row (pane)
 
-struct ChatProbeStrip: View {
+/// What the tab-bar badge shows, decided in one pure place so the tint, the words and the tests agree.
+struct ProbeBadgeState: Equatable {
+    enum Tint: Equatable { case active, dimmed }
+    let on: Bool
+    let tint: Tint
+    let tooltip: String
+    let accessibilityLabel: String
+
+    static func resolve(override: ProbePrefs.ChatOverride?, masterOn: Bool) -> ProbeBadgeState {
+        let on = override == .on || (override != .off && masterOn)
+        let words: String
+        switch override {
+        case .on?: words = "on for this chat"
+        case .off?: words = "off for this chat"
+        case nil: words = on ? "on, following Settings" : "off, following Settings"
+        }
+        return ProbeBadgeState(on: on, tint: on ? .active : .dimmed, tooltip: ProbeVocab.feature,
+                               accessibilityLabel: "\(ProbeVocab.feature), \(words)")
+    }
+}
+
+/// The icon-only Probes control that sits with "+" in the chat tab bar. A leaf: it reads only the chat's
+/// probe override (Observation tracks per property, so streaming flushes never invalidate it).
+struct ChatProbeBadge: View {
     let chat: CommandemChat
     @AppStorage(ProbePrefs.enabledKey) private var masterOn = true
 
     var body: some View {
-        let on = chat.probeOverride == .on || (chat.probeOverride != .off && masterOn)
-        HStack(spacing: Space.sm) {
-            if on || chat.probeNotice != nil {
-                badge(on: on)
-            }
-            if let notice = chat.probeNotice {
-                ProbeLineView(notice: notice,
-                              onUndo: { chat.undoProbe() },
-                              onUndoAndOffChat: { chat.undoProbe(turnOff: .thisChat) },
-                              onUndoAndOffAlways: { chat.undoProbe(turnOff: .everywhere) },
-                              onDismiss: { chat.dismissProbeNotice() })
-            }
-        }
-    }
-
-    private func badge(on: Bool) -> some View {
+        let state = ProbeBadgeState.resolve(override: chat.probeOverride, masterOn: masterOn)
         Menu {
             Button(chat.probeOverride == .off ? "Turn Probes on for this chat" : "Turn Probes off for this chat") {
                 chat.setProbeOverride(chat.probeOverride == .off ? .on : .off)
             }
             if chat.probeOverride != nil { Button("Follow Settings") { chat.setProbeOverride(nil) } }
         } label: {
-            Label(ProbeVocab.feature, systemImage: "scope")
-                .font(.caption2)
-                .foregroundStyle(on ? .secondary : .tertiary)
+            Image(systemName: "scope")
+                .font(.system(size: 13))
+                .foregroundStyle(state.tint == .active ? Color.accentColor : Color.secondary.opacity(0.4))
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(on ? "Probes keep this chat moving on its own. Click to change." : "Probes are off for this chat.")
+        .composerChip()
+        .help(state.tooltip)
+        .accessibilityLabel(state.accessibilityLabel)
+        .accessibilityIdentifier("chat.probes.badge")
+    }
+}
+
+/// The notice row: present only while a probe has something to act on (pending, just sent, or gave up).
+/// With no notice it is an empty view and takes no height.
+struct ChatProbeStrip: View {
+    let chat: CommandemChat
+
+    static func showsRow(notice: ProbeNotice?) -> Bool { notice != nil }
+
+    var body: some View {
+        if let notice = chat.probeNotice {
+            HStack(spacing: Space.sm) {
+                ProbeLineView(notice: notice,
+                              onUndo: { chat.undoProbe() },
+                              onUndoAndOffChat: { chat.undoProbe(turnOff: .thisChat) },
+                              onUndoAndOffAlways: { chat.undoProbe(turnOff: .everywhere) },
+                              onDismiss: { chat.dismissProbeNotice() })
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, 3)
+        }
     }
 }
 
