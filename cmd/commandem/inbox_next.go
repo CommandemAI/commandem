@@ -160,6 +160,12 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 		rows := collectStalled(snap, st, now)
 		rows = append(rows, src.agents(snap, st, now)...)
 		for _, s := range rows {
+			// A finished reply that asked nothing is a quiet "your turn", not
+			// an inbox item (rules.Bucket files it under Active), so Bridge
+			// and the Inbox agree. A reply that ASKS is added below.
+			if s.State == rules.StateIdleAfterReply {
+				continue
+			}
 			stalledRows++
 			srcName := s.Source
 			if srcName == "" {
@@ -174,6 +180,19 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			})
 		}
 		for _, p := range snap.Projects {
+			if !p.AttentionExcluded && rules.AsksOwner(p) {
+				if muted, _ := isMuted(p, st, now); !muted {
+					stalledRows++
+					idle := formatDuration(rules.StallElapsed(p))
+					others = append(others, nextitem.Item{
+						ID:     "asked:" + p.Name,
+						Source: "stalled", Kind: "stalled", Tier: nextitem.TierBlocked, Project: p.Name,
+						Urgency: nextitem.UrgencyStalledIdleReply,
+						Reason:  nextitem.AskedReason(idle), ReasonKind: nextitem.ReasonWaitingOnYou,
+						Age: idle, Action: rules.Suggest(p),
+					})
+				}
+			}
 			if muted, _ := isMuted(p, st, now); muted {
 				if rules.SessionState(p, now) != rules.StateParked {
 					res.MutedCount++

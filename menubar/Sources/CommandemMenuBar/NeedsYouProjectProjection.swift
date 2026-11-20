@@ -32,8 +32,8 @@ struct NeedsYouProjectProjection {
     let inboxOnlyItems: [NeedsYouInboxOnlyItem]
     var projectCount: Int { projects.count }
     var inboxOnlyItemCount: Int { inboxOnlyItems.count }
-    var filterLabel: String { "Needs you (\(projectCount))" }
-    var shortFilterLabel: String { "Needs \(projectCount)" }
+    var filterLabel: String { "\(BucketLabel.attention.long) (\(projectCount))" }
+    var shortFilterLabel: String { "\(BucketLabel.attention.short) \(projectCount)" }
     var sidebarLine: String? {
         guard rawItemCountIsKnown, rawItemCount > 0 else { return nil }
         let items = "\(rawItemCount) \(rawItemCount == 1 ? "item" : "items")"
