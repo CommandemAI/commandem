@@ -103,6 +103,7 @@ type Receipt struct {
 	NearLimitRoute    *NearLimitRoute          `json:"near_limit_route,omitempty"`
 	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
 	Evaluations       []EvaluationReceipt      `json:"evaluations,omitempty"`
+	OperationVerdict  *OperationReceiptVerdict `json:"operation_verdict,omitempty"`
 	// ProtectedFiles are run-directory-relative paths mechanically denied
 	// writes by the full OS sandbox. Empty means no protected-file wall was
 	// requested; it must never be inferred from pristine-test restoration.

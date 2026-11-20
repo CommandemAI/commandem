@@ -1277,6 +1277,13 @@ every other owner-facing decision in this project already uses.
 
 ### 9.3 A week-end report
 
+After an integration, the lane's receipt carries its recorded base and
+branch verdicts. To attach saved verdicts to older receipts, preview with
+`commandem op report <id> --backfill-receipts`, then add `--apply` to write
+the attachments. The backfill requires the original run, project, branch
+and pinned lane revision. It does not rerun the Operation or copy evidence
+to other receipts for the same Mission.
+
 `commandem op report <id> [--md] [--json]` composes, pure (no I/O
 beyond reads already gathered): the operation header (name, week, status,
 total spend vs. budget, wall time spanning however many windows it took),
