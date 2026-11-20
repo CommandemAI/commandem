@@ -672,7 +672,7 @@ func (m Model) viewInboxList(w, h int) string {
 	}
 	b.WriteString("\n")
 	if len(m.inboxItems) == 0 {
-		b.WriteString(dim.Render("  (nothing needs you)\n"))
+		b.WriteString(dim.Render("  (nothing waiting on you)\n"))
 	}
 	for i, it := range m.inboxItems {
 		cursor := " "
@@ -881,7 +881,7 @@ func (m Model) viewHelp() string {
 func bucketTitle(b string) string {
 	switch b {
 	case "attention":
-		return "Needs attention"
+		return rules.BucketLabels[rules.BucketAttention].Long
 	case "active":
 		return "Active"
 	default:
