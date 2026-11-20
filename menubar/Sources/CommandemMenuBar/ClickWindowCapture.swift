@@ -24,6 +24,10 @@ enum ClickWindowCapture {
         ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_COORDINATION"] == "1"
     }
 
+    static var expandSquadron: Bool {
+        ProcessInfo.processInfo.environment["COMMANDEM_CW_EXPAND_SQUADRON"] == "1"
+    }
+
     static let windowSize = CGSize(width: 1440, height: 900)
 
     static var active: Bool {
