@@ -94,9 +94,6 @@ struct RoadmapBoardView: View {
     var projectScope: String? = nil
     /// The owning project loader's failure, not a fleet aggregate string.
     var projectReadError: String? = nil
-    /// Open Missions past due or due within a week, computed by the host from the
-    /// same roadmap read. Shown as "At risk" in the counts row only when above zero.
-    var projectAtRisk = 0
     /// Project-only sections of the details panel (checklist, history, campaign,
     /// trust, design), supplied by the host so the existing implementations are
     /// mounted once for the selected Mission instead of being copied here.
@@ -1402,7 +1399,7 @@ struct RoadmapBoardView: View {
     /// The ONE control row: counts (Now, Next, Later, Done; At risk only above
     /// zero), then search and sort in project scope, then Show Done.
     private func missionsCountsRow(counts: [String: Int]) -> some View {
-        let stats = PlanCountsRow.stats(counts: counts, atRisk: inProject ? projectAtRisk : 0,
+        let stats = PlanCountsRow.stats(counts: counts, atRisk: inProject ? dashboard.deadlines.atRisk : 0,
                                         wipSoftLimit: RoadmapPulse.wipSoftLimit)
         func row(search: Bool) -> some View {
             HStack(spacing: Space.md) {

@@ -168,6 +168,15 @@ final class PlanDashboardTests: XCTestCase {
     func testStripHeightStaysBounded() {
         XCTAssertLessThanOrEqual(PlanDashboardStrip.maxHeight, 270)
     }
+    func testDeadlineTilesAreVisibleBeforeHorizontalScrolling() {
+        let summary = PlanDashboard.derive(cards: [], activeNow: [], scope: .fleet)
+        XCTAssertEqual(Array(summary.tiles.prefix(3).map(\.id)), [.inNow, .atRisk, .late],
+                       "Both deadline tiles must lead the initial viewport.")
+        let leadingWidth = 3 * PlanDashboardStrip.tileWidth + 2 * PlanDashboardStrip.spacing
+        XCTAssertLessThan(leadingWidth, 1160 - 318,
+                          "The leading tiles fit after a 318-point sidebar.")
+    }
+
     // Mission m-3dcd3ddc: At risk and Late come from PlanDeadline, count the
     // inherited Campaign deadline, and filter the document the same way.
     func testDeadlineTilesCountAtRiskAndLate() {

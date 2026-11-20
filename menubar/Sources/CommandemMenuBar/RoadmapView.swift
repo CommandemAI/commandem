@@ -2078,11 +2078,10 @@ struct RoadmapView: View {
 
     private var projectBoard: some View {
         var board = RoadmapBoardView(
-                    model: model, previewCards: preview == nil ? nil : Self.boardCards(project: project, missions: missions),
+                    model: model, previewCards: preview == nil ? nil : Self.boardCards(project: project, missions: missions, campaigns: campaigns),
                     previewTasks: preview == nil ? nil : Self.boardTasks(project: project, missions: missions),
                     projectScope: project,
                     projectReadError: loadError,
-                    projectAtRisk: Self.memoPulse(missions: missions, campaigns: campaigns).atRisk,
                     projectExtras: { card in projectExtras(card) },
                     reloadToken: dataGen,
                     externalSelectID: selectedOpen.flatMap { Self.boardID(project: project, missions: missions, index: $0) },
@@ -2104,13 +2103,17 @@ struct RoadmapView: View {
     }
 
     /// Plan cards for the fixture path (preview only; live data comes from the CLI).
-    static func boardCards(project: String, missions: [RoadmapMission]) -> [CommandemRoadmapBoard.Mission] {
-        missions.enumerated().map { i, m in
+    static func boardCards(project: String, missions: [RoadmapMission],
+                           campaigns: [RoadmapCampaign] = []) -> [CommandemRoadmapBoard.Mission] {
+        var campaignDue: [String: String] = [:]
+        for campaign in campaigns { campaignDue[campaign.title] = campaign.due }
+        return missions.enumerated().map { i, m in
             var c = CommandemRoadmapBoard.Mission(
                 project: project, workingDir: "", missionID: m.stableID, index: i + 1, title: m.title,
                 status: m.status, note: m.note, issue: m.issue,
                 tasksDone: (m.tasks?.isEmpty ?? true) ? nil : m.tasks!.filter { $0.effectiveState == "done" }.count,
-                tasksTotal: (m.tasks?.isEmpty ?? true) ? nil : m.tasks!.count, due: m.due, priority: m.priority)
+                tasksTotal: (m.tasks?.isEmpty ?? true) ? nil : m.tasks!.count, due: m.due, priority: m.priority,
+                campaign: m.campaign, campaignDue: m.campaign.flatMap { campaignDue[$0] })
             c.pinned = m.pinned
             c.step = m.step
             return c

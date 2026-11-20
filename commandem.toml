@@ -29274,6 +29274,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed 2da891305 (2026-11-20): landed_at and checked_at, deadline inheritance, five states, the Timeline view, and At risk/Late tiles. Soak PASS with the Timeline mode on 1,522 Missions. Open: start time not recorded; the new tiles sit past the visible edge at 1,160pt; projectAtRisk still uses its own rule."
     at = "2026-11-20T05:49:56Z"
 
+  [[mission.comment]]
+    text = "Follow-up receiver reproduced the dashboard putting the deadline tiles after the initial viewport and the project count showing 3 instead of 1. The count used a separate week-based campaign/overdue rule. Testing leading deadline tiles, the shared PlanDeadline counts, and matching Go/Swift readiness vocabulary."
+    at = "2026-11-20T13:26:10Z"
+
+  [[mission.comment]]
+    text = "Both affected Plan receivers now pass. The adjacent first-Mission chrome budget failed identically on the unchanged baseline and candidate (341 pt versus 141 pt), so it is outside this follow-up. Readiness contract tests passed on Go and Swift."
+    at = "2026-11-20T13:34:47Z"
+
 [[mission]]
   id = "m-a64020cd"
   title = "Plan dashboard strip: tiles, stage strip and decision cards over the Missions document"
