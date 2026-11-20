@@ -56,6 +56,35 @@ final class TranscriptLinkRoutingTests: XCTestCase {
         return out
     }
 
+    func testSquadronReferencesRespectAuthoredLinksAndTheMessageCap() {
+        let text = "Lanes: sq-0827e9d4 and sq-short. [sq-01234567](https://example.com/first)\n\n"
+            + Array(repeating: "sq-a1b2c3d4", count: 60).joined(separator: " ")
+        let out = NSMutableAttributedString()
+        TranscriptDoc.appendMarkdown(text, into: out, style: style())
+        let l = links(out)
+        XCTAssertEqual(l.filter { BridgeDoc.squadronToggle(from: $0.url) != nil }.count, 50,
+                       "SQUADRON_REFERENCE_CAP")
+        XCTAssertEqual(l.first?.shown, "sq-0827e9d4")
+        XCTAssertEqual(l.first { $0.shown == "sq-01234567" }?.url.absoluteString, "https://example.com/first")
+        XCTAssertFalse(l.contains { $0.shown == "sq-short" })
+    }
+
+    func testSquadronReferenceUsesTheLocalSinkAndDisclosesAnUnknownID() throws {
+        let url = try XCTUnwrap(BridgeDoc.squadronURL("sq-0827e9d4"))
+        var opened: [String] = []
+        var flashes: [String] = []
+        let known = TranscriptLinkRouter.Sinks(openSquadron: { opened.append($0); return true },
+                                               flash: { flashes.append($0) })
+        XCTAssertTrue(TranscriptLinkRouter.clicked(url, sinks: known))
+        XCTAssertEqual(opened, ["sq-0827e9d4"], "SQUADRON_REFERENCE_LOCAL_SINK")
+        XCTAssertTrue(flashes.isEmpty)
+
+        let unknown = TranscriptLinkRouter.Sinks(openSquadron: { _ in false }, flash: { flashes.append($0) })
+        XCTAssertTrue(TranscriptLinkRouter.clicked(url, sinks: unknown))
+        XCTAssertEqual(flashes, ["No open squadron with that id"])
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 0, "SQUADRON_REFERENCE_NO_EXTERNAL_ACTIVATION")
+    }
+
     // MARK: A1, one choke point
 
     /// Note-authored targets outside the project stay plain before a click can

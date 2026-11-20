@@ -641,6 +641,10 @@ extension TranscriptDoc {
             return url.host?.isEmpty == false ? url : nil
         }
         guard url.query == nil, url.fragment == nil else { return nil }
+        if let id = BridgeDoc.squadronToggle(from: url),
+           id.range(of: #"^sq-[0-9a-f]{8}$"#, options: .regularExpression) != nil {
+            return url
+        }
         let reference: String
         if let path = FileLinkOpen.localPath(fromMarkdownURL: url) {
             reference = path
