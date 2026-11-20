@@ -159,6 +159,15 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a commandem.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
+	if cfg.RoadmapErr != nil {
+		if releaseRoadmap != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot edit a partial roadmap: %v\n", cfg.RoadmapErr)
+			return 1
+		}
+		if jsonOut, _ := cmd.Flags().GetBool("json"); !jsonOut {
+			fmt.Fprintf(os.Stderr, "commandem: roadmap is partial: %v\n", cfg.RoadmapErr)
+		}
+	}
 	missions := cfg.Missions
 	campaigns := cfg.Campaigns
 
@@ -716,6 +725,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if doc := findRoadmapDoc(wd, explicit); doc != nil {
 			out["doc"] = doc
+		}
+		if cfg.RoadmapErr != nil {
+			partialOK, _ := cmd.Flags().GetBool("partial-ok")
+			return emitRoadmapReadResult(out, map[string]string{p.Name: cfg.RoadmapErr.Error()}, partialOK)
 		}
 		return emitJSON(out)
 	}

@@ -239,6 +239,10 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	if err := Validate(cfg); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
 	}
+	if split, selected, roadmapErr := loadSplitRoadmap(repoPath); selected {
+		cfg.Missions, cfg.Campaigns = split.Missions, split.Campaigns
+		cfg.RoadmapErr = roadmapErr
+	}
 	return cfg, nil
 }
 
@@ -289,6 +293,13 @@ func loadCampaigns(repoPath string) []Campaign {
 // hand-write roadmap arrays outside it or they'll be read twice. The
 // manifest must already exist.
 func WriteRoadmap(repoPath string, r Roadmap) error {
+	if _, err := os.Lstat(filepath.Join(splitRoadmapRoot(repoPath), "roadmap.toml")); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return fmt.Errorf("check split roadmap before write: %w", err)
+		}
+		return errors.New("split roadmap writes are not yet supported")
+	}
+
 	// Data-level de-dup backstop against the managed-block duplication class.
 	// stripManagedBlock removes duplicate BLOCKS, but the historical
 	// legacy-marker bug also left files with ONE block holding N copies of each

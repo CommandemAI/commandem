@@ -552,9 +552,11 @@ type ProjectConfig struct {
 	PinnedLinks       []string // per-project pinned URLs (docs/dashboards/tickets)
 	Campaigns         []Campaign
 	Missions          []Mission
-	Roadmap           RoadmapConfig
-	RoadmapDoc        string // optional ROADMAP.md companion path (relative to WorkingDir)
-	Attention         AttentionConfig
+	// RoadmapErr reports a partial or unavailable split roadmap. Manifest consumers still get the project.
+	RoadmapErr error `json:"-" toml:"-"`
+	Roadmap    RoadmapConfig
+	RoadmapDoc string // optional ROADMAP.md companion path (relative to WorkingDir)
+	Attention  AttentionConfig
 	// Forge is the code-forge the project couples to ("github" default,
 	// "none" to quiet-skip the forge-coupled surfaces). Empty = the default;
 	// use ForgeOrDefault to normalize.
