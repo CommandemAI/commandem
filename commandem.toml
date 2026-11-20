@@ -29297,6 +29297,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Landed dbe10d782 (2026-11-19): Plan strip of six tiles, stage strip and decision cards; board and project verbs grade identically. Soak PASS with the Plan arm on 1,522 Missions."
     at = "2026-11-20T05:49:58Z"
 
+  [[mission.comment]]
+    text = "The pre-dashboard Plan chrome check capped the whole view at 141pt. Mounted measurements on f213a4359 show 173pt with the dashboard collapsed and 341pt expanded. The 20pt disclosure and 12pt board gap explain the collapsed offset, while expanding contributes a further 168pt within the dashboard cap. The receiver keeps the 141pt budget outside the dashboard and checks the expanded increment separately."
+    at = "2026-11-20T14:46:14Z"
+
 [[mission]]
   id = "m-b84cffa0"
   title = "A broken commandem.toml never blocks a project"
