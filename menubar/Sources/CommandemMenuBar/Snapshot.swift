@@ -2079,16 +2079,8 @@ enum Snapshot {
 
                 Spacer(minLength: 8)
 
-                // Center group: Home, then the REAL CoreStageButtonsBar
-                // (plan/monitor/week only, post-consolidation), then the
-                // combined Inbox icon (titled "Needs You" 2026-10-28 to
-                // 2026-10-29) and the search pill -- the shipped order in
-                // CommandemWindow.titlebarCenterGroup.
+                // Match the window's core stages, Inbox, and search pill.
                 HStack(spacing: 10) {
-                    Image(systemName: isActive("home") ? "house.fill" : "house")
-                        .foregroundStyle(isActive("home") ? Color.accentColor : .secondary)
-                        .help("Home: the Command Center over your panes. Cmd-Shift-H")
-                        .accessibilityLabel("Home")
                     CoreStageButtonsBar(
                         windowWidth: windowWidth,
                         isActive: { isActive($0.rawValue) },

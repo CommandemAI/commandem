@@ -184,7 +184,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("branchReview", ProductWorkspace.review.title, "review",
               KeyBinding(key: "r", cmd: true, opt: true)),
         .init("runner", "Runner settings", "runner"),
-        .init("home", ProductWorkspace.commandCenter.title, "home"),
+        .init("home", "Bridge (alternate shortcut)", "home"),
         .init("broadcast", "Broadcast across projects", "broadcast"),
         .init("announce", "Announce to active chats", "announce"),
         .init("runMonitor", "Run signals", "runMonitor"),
