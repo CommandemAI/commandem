@@ -151,8 +151,7 @@ func RollupChecked(opts Options) (rows []RollupRow, done, total, active, hidden 
 	for _, c := range configs {
 		now, d, t, readErr := ProgressChecked(c.WorkingDir)
 		if readErr != nil {
-			sourceErrors[c.Name] = "commandem.toml could not be read or parsed; inspect the project manifest locally"
-			continue
+			sourceErrors[c.Name] = readErr.Error()
 		}
 		if t == 0 {
 			continue // no roadmap in this project
@@ -434,6 +433,9 @@ func BoardDataChecked(opts Options) ([]MissionCard, []CampaignCard, int, map[str
 				sourceErrors[c.Name] = "commandem.toml could not be read or parsed; inspect the project manifest locally"
 			}
 			continue
+		}
+		if cfg.RoadmapErr != nil {
+			sourceErrors[c.Name] = cfg.RoadmapErr.Error()
 		}
 		scannedProjects[c.Name] = true
 		// byCampaignTitle resolves a mission's own Campaign (a title string,
