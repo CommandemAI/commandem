@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/CommandemAI/commandem/internal/gitbin"
 	"github.com/CommandemAI/commandem/internal/manifestfix"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -55,10 +57,47 @@ func mergeFile(ours, base, theirs string, diff3 bool) ([]byte, int, error) {
 	return nil, 0, fmt.Errorf("git merge-file: %v: %s", err, strings.TrimSpace(errb.String()))
 }
 
+// ErrPortRequired leaves the valid split manifest in the output path while
+// making Git stop the merge. The caller must port the inline-era branch.
+var ErrPortRequired = errors.New("roadmap layouts differ; retained the split manifest; run commandem roadmap port before merging")
+
+func isSplitManifest(raw []byte) bool {
+	if !bytes.Contains(raw, []byte("manifest_schema")) {
+		return false
+	}
+	var doc map[string]any
+	if _, err := toml.Decode(string(raw), &doc); err != nil || doc["manifest_schema"] != int64(2) {
+		return false
+	}
+	for _, key := range []string{"mission", "campaign", "phase", "milestone"} {
+		if _, exists := doc[key]; exists {
+			return false
+		}
+	}
+	return true
+}
+
 // MergeRoadmap three-way merges the manifest, writing the result to oursPath.
 // merged is true when the result has no conflict markers. On a real conflict
 // it writes git's standard conflict output and returns merged=false.
 func MergeRoadmap(basePath, oursPath, theirsPath string) (merged bool, err error) {
+	ours, err := os.ReadFile(oursPath)
+	if err != nil {
+		return false, err
+	}
+	theirs, err := os.ReadFile(theirsPath)
+	if err != nil {
+		return false, err
+	}
+	oursSplit, theirsSplit := isSplitManifest(ours), isSplitManifest(theirs)
+	if oursSplit != theirsSplit {
+		if theirsSplit {
+			if err := store.WriteAtomic(oursPath, theirs, 0o644); err != nil {
+				return false, err
+			}
+		}
+		return false, ErrPortRequired
+	}
 	out, conflicts, err := mergeFile(oursPath, basePath, theirsPath, true)
 	if err != nil {
 		return false, err

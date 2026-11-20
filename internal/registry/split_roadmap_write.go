@@ -14,7 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/store"
 )
 
-const splitOrderStep int64 = 1024
+const splitOrderStep int64 = 1 << 32
 
 type splitChange struct {
 	path string

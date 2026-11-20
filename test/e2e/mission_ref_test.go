@@ -110,3 +110,21 @@ func TestEnqueueMissionFlagRefusesDanglingMission(t *testing.T) {
 		t.Errorf("a refused --mission enqueue must not have queued anything:\n%s", qOut)
 	}
 }
+
+func TestMissionTicketStampUsesAuthoredOrderInBothLayouts(t *testing.T) {
+	for _, layout := range []string{"inline", "split"} {
+		t.Run(layout, func(t *testing.T) {
+			home := t.TempDir()
+			work := newHookRepo(t, home, "stampproj", stampManifest)
+			if layout == "split" {
+				seedSplitHookRoadmap(t, home, work)
+			}
+			installTicketStamp(t, work)
+			commitFile(t, home, work, "revision.go", "package main\n", "fix: authored binding")
+			msg := lastMessage(t, home, work)
+			if !strings.Contains(msg, "Ticket: ") || !strings.Contains(msg, "#12") || strings.Contains(msg, "#99") {
+				t.Fatalf("wrong ticket stamp for %s: %s", layout, msg)
+			}
+		})
+	}
+}

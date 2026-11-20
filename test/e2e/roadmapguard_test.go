@@ -10,6 +10,7 @@ package e2e
 // applied to scripts/git-hooks/pre-push.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -239,5 +240,42 @@ func TestRoadmapGuardSplitLayoutPreservesIDs(t *testing.T) {
 	stageFile(t, home, work, "commandem.toml", "manifest_schema = 2\n"+guardFixture)
 	if _, stderr, code := runGuard(t, home, work, t.TempDir()); code == 0 || !strings.Contains(stderr, "inline roadmap") {
 		t.Fatalf("stale inline write not refused: code=%d %s", code, stderr)
+	}
+}
+
+func TestRoadmapGuardReadsSplitBlobsInOneBatch(t *testing.T) {
+	home := t.TempDir()
+	work := newGuardRepo(t, home, "guardproj", "manifest_schema = 2\nname = \"guardproj\"\n")
+	const prefix = ".commandem/roadmap/"
+	if err := os.MkdirAll(filepath.Join(work, prefix, "missions"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	stageFile(t, home, work, prefix+"roadmap.toml", "schema = 1\nlayout = \"split-v1\"\n")
+	for i := 1; i <= 16; i++ {
+		id := fmt.Sprintf("m-%08x", i)
+		stageFile(t, home, work, prefix+"missions/"+id+".toml",
+			fmt.Sprintf("schema = 1\norder = %d\nid = %q\ntitle = \"Fixture\"\nstatus = \"now\"\n", i*1024, id))
+	}
+	mustHookGit(t, home, work, "commit", "-qm", "chore: split")
+	bin := t.TempDir()
+	log := filepath.Join(home, "git-calls")
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shim := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$FIXTURE_GIT_CALLS\"\nexec \"$FIXTURE_REAL_GIT\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(shim), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := runGuard(t, home, work, t.TempDir(),
+		"PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE_GIT_CALLS="+log, "FIXTURE_REAL_GIT="+realGit); code != 0 {
+		t.Fatalf("roadmap guard refused valid rows: %s", stderr)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(calls), "cat-file --batch\n") != 1 || strings.Contains(string(calls), "\nshow ") {
+		t.Fatalf("expected one batch and zero show calls, got:\n%s", calls)
 	}
 }
