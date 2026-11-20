@@ -34,6 +34,9 @@ type Project struct {
 	ProgressDone   *int          `json:"progress_done"`
 	ProgressTotal  *int          `json:"progress_total"`
 	LastCompletion string        `json:"last_completion"`
+	// LastCompletionAt is when that run's log last changed (RFC3339), so a
+	// finished run can age out of attention. Additive; empty when unknown.
+	LastCompletionAt string `json:"last_completion_at,omitempty"`
 	// LogGlob mirrors the manifest's log_glob (relative to working_dir).
 	// `commandem log` falls back to this when LastCompletion is empty so
 	// long-running projects can still tail their freshest log even
@@ -478,6 +481,12 @@ type ClaudeStatus struct {
 	// A session with no standing goal has nothing to continue TOWARD, so it
 	// is parked rather than idle_after_reply.
 	StandingGoal string `json:"standing_goal,omitempty"`
+	// EndedEarly is true when the newest assistant turn stopped before a
+	// final reply: a token limit, a refusal, an API error, or a tool call
+	// that never got its result. Computed in Go from a bounded transcript
+	// tail, stamped alongside the tail; additive. rules.asksOwner counts it
+	// as the agent needing you.
+	EndedEarly bool `json:"ended_early,omitempty"`
 }
 
 // MarshalJSON omits LastActivity/WaitingSince/LastTurnAt when zero (no

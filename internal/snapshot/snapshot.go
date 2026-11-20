@@ -796,6 +796,7 @@ func mergeStallInputs(projects []project.Project) {
 			// actually change state, never on the hot path.
 			if role == "assistant" && idle >= rules.MinStallWindow() {
 				p.Claude.StandingGoal, p.Claude.LastAssistantTail = tailInputs(path)
+				p.Claude.EndedEarly = claude.LastTurnEndedEarly(path)
 			}
 		}
 	}

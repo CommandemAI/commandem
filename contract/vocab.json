@@ -9,6 +9,10 @@
     "active",
     "quiet"
   ],
+  "bucket_labels": {
+    "attention": {"short": "Waiting", "long": "Waiting on you", "icon": "exclamationmark.bubble.fill"},
+    "active": {"short": "Active", "long": "Active", "icon": "waveform"}
+  },
   "agent_phases": [
     "queued",
     "planning",

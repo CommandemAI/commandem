@@ -124,11 +124,16 @@ func TestIdleAfterReplyUrgencyBelowWaiting(t *testing.T) {
 	if got := SessionState(after, now); got != StateIdleAfterReply {
 		t.Fatalf("fixture drift: idle project is %q", got)
 	}
-	uw, ui := Urgency(waiting), Urgency(after)
-	if !(ui < uw) {
-		t.Fatalf("idle_after_reply urgency %d must sit below waiting_on_agent %d", ui, uw)
+	asked := after
+	asked.Claude = &project.ClaudeStatus{}
+	*asked.Claude = *after.Claude
+	asked.Claude.LastAssistantTail = "Should I bump the major version?"
+	uw, ua := Urgency(waiting), Urgency(asked)
+	if !(ua < uw) {
+		t.Fatalf("an ask urgency %d must sit below waiting_on_agent %d", ua, uw)
 	}
-	if Bucket(after) != BucketAttention {
-		t.Fatalf("idle_after_reply must reach attention, got %q", Bucket(after))
+	// A finished reply that asks nothing is a quiet "your turn", not attention.
+	if Bucket(after) != BucketActive {
+		t.Fatalf("idle_after_reply is Active, got %q", Bucket(after))
 	}
 }
