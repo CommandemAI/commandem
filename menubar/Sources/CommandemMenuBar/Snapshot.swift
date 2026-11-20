@@ -2328,7 +2328,7 @@ enum Snapshot {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text("All").padding(.horizontal, 8)
-                                Text("Needs you").fontWeight(.semibold).padding(.horizontal, 8)
+                                Text(BucketLabel.attention.short).fontWeight(.semibold).padding(.horizontal, 8)
                                 Text("Active (4)").padding(.horizontal, 8)
                             }
                             if let line = summary.sidebarLine {
@@ -2400,7 +2400,7 @@ enum Snapshot {
                                     SidebarFilterHeader(selection: Binding.constant(1), options: [
                                         SidebarFilterOption(value: 0, label: "All", id: "scope.all"),
                                         SidebarFilterOption(value: 1, label: projection.filterLabel, id: "scope.needs",
-                                                            shortLabel: projection.shortFilterLabel, compactLabel: "Needs you \(projection.projectCount)"),
+                                                            shortLabel: projection.shortFilterLabel, compactLabel: "\(BucketLabel.attention.short) \(projection.projectCount)"),
                                         SidebarFilterOption(value: 2, label: "Active (0)", id: "scope.active", shortLabel: "Active 0", compactLabel: "Active 0"),
                                     ]) {
                                         Button {} label: { Image(systemName: "rectangle.3.group") }.sidebarIconHit()
@@ -2494,6 +2494,10 @@ enum Snapshot {
             renderPlanReviewCards(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-dash" {
+            renderPlanDashboardSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
             renderMissionsPaneSamples(into: dir)
             return
@@ -2553,6 +2557,7 @@ enum Snapshot {
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
+        renderPlanDashboardSamples(into: dir)
         renderLimitSettingsSamples(into: dir)
         renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
@@ -4250,7 +4255,7 @@ enum Snapshot {
                            m.projects.filter { $0.smartGroups?.contains(g) ?? false },
                            .purple)
                 }
-                bucket("Needs attention", m.attentionProjects, .orange)
+                bucket(BucketLabel.attention.long, m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
                 bucket("Idle", m.quietProjects, .secondary)
             }
@@ -4286,7 +4291,7 @@ enum Snapshot {
         }
 
         // Sidebar header: actual one-row control, both themes and one/three-digit counts.
-        for width in [CGFloat(258), 280, 320] {
+        for width in [CGFloat(258), 280, 320, 420] {
             for count in [1, 128] {
                 for (tag, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
                     let name = "90-sidebar-filter-\(Int(width))-n\(count)-\(tag)"

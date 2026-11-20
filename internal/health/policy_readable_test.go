@@ -117,3 +117,29 @@ func TestFleetChecksReportAGlobalPolicyOnce(t *testing.T) {
 		t.Fatalf("a readable global file passes: %+v", got)
 	}
 }
+
+func TestCheckPolicyReadableNamesConflictMarkersAndFallback(t *testing.T) {
+	good := "name = \"x\"\n[policy]\ndeny = [\"make deploy\"]\n"
+	bad := good + "<<<<<<< HEAD\n[[mission]]\nid = \"m-1\"\n=======\n[[mission]]\nid = \"m-2\"\n>>>>>>> f\n"
+
+	dir := policyFixture(t, "", bad)
+	r := checkPolicyReadable(dir)
+	if r.Status != StatusFail || !strings.Contains(r.Message, "git conflict markers from a merge at lines 4-10") {
+		t.Fatalf("no cache: %s %q", r.Status, r.Message)
+	}
+	if !strings.Contains(r.FixHint, "roadmap repair") {
+		t.Errorf("fix hint = %q", r.FixHint)
+	}
+
+	dir = policyFixture(t, "", good)
+	if r := checkPolicyReadable(dir); r.Status != StatusPass {
+		t.Fatalf("good: %s %q", r.Status, r.Message)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = checkPolicyReadable(dir)
+	if r.Status != StatusFail || !strings.Contains(r.Message, "last-known-good") || !strings.Contains(r.Message, "lines 4-10") {
+		t.Fatalf("fallback must be a visible finding: %s %q", r.Status, r.Message)
+	}
+}
