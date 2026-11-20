@@ -7,36 +7,28 @@ import XCTest
 final class ToolbarRestructureTests: XCTestCase {
     typealias Tab = ProjectDetailView.Tab
 
-    // CHANGED 2026-11-05 (owner: seven direct buttons): the group table was four
-    // groups with a Project pull-down; it is now Chat, Overview, Plan, Monitor,
-    // Review, Code, Terminal.
     func testGroupTableOrderAndMembers() {
         let g = ProjectTabBar.groups
-        XCTAssertEqual(g.map(\.title), ["Chat", "Overview", "Plan", "Monitor", "Review", "Code", "Terminal"])
-        XCTAssertEqual(g[1].tabs, [.overview])
+        XCTAssertEqual(g.map(\.title), ["Chat", "Monitor", "Plan", "Review", "Code", "Terminal"])
+        XCTAssertEqual(g[1].tabs, [.overview, .actions, .board, .activity, .log, .config])
         XCTAssertEqual(g[2].tabs, [.roadmap, .notes, .links])
-        XCTAssertEqual(g[3].tabs, [.actions, .board, .activity, .log, .config])
-        XCTAssertEqual(g[4].tabs, [.roadmap, .history, .stats, .graph])
-        XCTAssertEqual(g[5].tabs, [.files, .search, .diff])
-        XCTAssertEqual(g[6].tabs, [.shell])
-        XCTAssertEqual(g[1].icon, "list.bullet.rectangle", "never a house")
-        // Distinct from the all-projects Plan and Monitor windows' glyphs.
+        XCTAssertEqual(g[3].tabs, [.roadmap, .history, .stats, .graph])
+        XCTAssertEqual(g[4].tabs, [.files, .search, .diff])
+        XCTAssertEqual(g[5].tabs, [.shell])
+        XCTAssertNotEqual(g[1].icon, CoreStageDestination.bridge.systemImage)
         XCTAssertNotEqual(g[2].icon, CoreStageDestination.plan.systemImage)
-        XCTAssertNotEqual(g[3].icon, CoreStageDestination.monitor.systemImage)
         XCTAssertEqual(Set(g.map(\.icon)).count, g.count, "every button has its own icon")
     }
 
-    // CHANGED 2026-11-05: the Project pull-down is gone. Plan, Monitor and Review
-    // are DIRECT section buttons whose entries are the strip's own list.
     func testSectionButtonsAreDirectAndKeepTheWorkLoopContents() {
         let g = ProjectTabBar.groups
-        XCTAssertEqual(g.map(\.section), [nil, nil, .plan, .monitor, .review, .code, nil])
+        XCTAssertEqual(g.map(\.section), [nil, .monitor, .plan, .review, .code, nil])
+        XCTAssertEqual(g[1].entries.map(\.title), ["Overview", "Control", "Messages", "Checks", "Output", "Config"])
         XCTAssertEqual(g[2].entries.map(\.title), ["Missions", "Campaigns", "Notes", "Links"])
-        XCTAssertEqual(g[3].entries.map(\.title), ["Control", "Messages", "Checks", "Output", "Config"])
-        XCTAssertEqual(g[4].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
-        XCTAssertEqual(g[5].entries.map(\.title), ["Files", "Search", "Diff"], "Code is a direct section button")
+        XCTAssertEqual(g[3].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
+        XCTAssertEqual(g[4].entries.map(\.title), ["Files", "Search", "Diff"], "Code is a direct section button")
+        XCTAssertEqual(g[1].axHelp, "Bridge: this project. Overview, Control, Messages, Checks, Output, Config")
         XCTAssertEqual(g[2].axHelp, "Plan: this project. Missions, Campaigns, Notes, Links")
-        XCTAssertEqual(g[3].axHelp, "Bridge: this project. Control, Messages, Checks, Output, Config")
         XCTAssertEqual(Tab.controlTitle, "Control")
         XCTAssertNil(Tab(rawValue: "Comms"), "no Comms tab exists")
         XCTAssertNil(Tab(rawValue: "Review"))
@@ -49,16 +41,16 @@ final class ToolbarRestructureTests: XCTestCase {
             XCTAssertEqual(group?.entries, section.entries, "\(section.title): button and strip cannot drift")
         }
         XCTAssertEqual(ProjectNavStrip.Section.plan.entries.count, 4)
-        XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.count, 5)
+        XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.count, 6)
         XCTAssertEqual(ProjectNavStrip.Section.review.entries.count, 4)
         XCTAssertEqual(ProjectNavStrip.Section.code.entries.count, 3)
     }
 
-    func testEachPaneIsInExactlyOneSectionAndOverviewHasNone() {
+    func testEachSectionPaneHasExactlyOneStrip() {
         var seen: [ProjectNavStrip.Entry] = []
         for section in ProjectNavStrip.Section.allCases { seen += section.entries }
         XCTAssertEqual(seen.count, Set(seen).count, "no entry in two sections")
-        for t in [Tab.notes, .links, .actions, .board, .activity, .log, .config, .history, .stats, .graph] {
+        for t in [Tab.overview, .notes, .links, .actions, .board, .activity, .log, .config, .history, .stats, .graph] {
             let e = ProjectNavStrip.entry(for: t)
             XCTAssertNotNil(e, "\(t) shows a strip")
             XCTAssertEqual(ProjectNavStrip.Section.allCases.filter { $0.entries.contains(e!) }.count, 1)
@@ -66,7 +58,7 @@ final class ToolbarRestructureTests: XCTestCase {
         for t in [Tab.files, .search, .diff] {
             XCTAssertEqual(ProjectNavStrip.entry(for: t), .tab(t), "\(t) shows the Code strip")
         }
-        for t in [Tab.overview, .chat, .shell] {
+        for t in [Tab.chat, .shell] {
             XCTAssertNil(ProjectNavStrip.entry(for: t), "\(t) shows no strip")
         }
         // Roadmap decides by sub-tab: Missions/Campaigns are Plan, News is Review.
@@ -84,11 +76,11 @@ final class ToolbarRestructureTests: XCTestCase {
                           ProjectNavStrip(selected: .tab(.config), select: { _ in }))
         XCTAssertNotEqual(ProjectNavStrip(selected: .roadmap(.news), newsBadge: 2, select: { _ in }),
                           ProjectNavStrip(selected: .roadmap(.news), newsBadge: 0, select: { _ in }))
-        let monitor = ProjectTabBar.groups[3]
-        for t in [Tab.config, .board, .log, .actions, .activity] {
+        let monitor = ProjectTabBar.groups[1]
+        for t in [Tab.overview, .config, .board, .log, .actions, .activity] {
             XCTAssertTrue(monitor.isActive(t), "\(t) lights Monitor")
         }
-        XCTAssertFalse(ProjectTabBar.groups[5].isActive(.config))
+        XCTAssertFalse(ProjectTabBar.groups[4].isActive(.config))
     }
 
     func testRememberWritesTheSubTab() {
@@ -177,18 +169,18 @@ final class ToolbarRestructureTests: XCTestCase {
         let legacy = ["Board", "Chat", "Code", "Terminal", "Activity", "Insights", "Actions", "Roadmap"]
             .joined(separator: "\n")
         let out = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title }, orderRaw: legacy).map(\.title)
-        XCTAssertEqual(out, ["Monitor", "Chat", "Code", "Terminal", "Review", "Plan", "Overview"],
+        XCTAssertEqual(out, ["Monitor", "Chat", "Code", "Terminal", "Review", "Plan"],
                        "the user's own relative order is kept; every group appears exactly once")
         XCTAssertEqual(TabLayoutPrefs.orderList("Chat\nActivity\nInsights\nActions"), ["Chat", "Monitor", "Review"])
         XCTAssertEqual(TabLayoutPrefs.orderList("Overview\nComms\nMore\nManage"), ["Overview", "Monitor"],
-                       "Overview is a current title and never translates")
+                       "the retired title remains unchanged in the stored order")
     }
 
     func testCurrentVocabularyOrderIsUntouchedAndUnknownTitlesHarmless() {
         let saved = "Terminal\nGhost\nChat"
         XCTAssertEqual(TabLayoutPrefs.orderList(saved), ["Terminal", "Ghost", "Chat"])
         let out = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title }, orderRaw: saved)
-        XCTAssertEqual(out.map(\.title), ["Terminal", "Chat", "Overview", "Plan", "Monitor", "Review", "Code"])
+        XCTAssertEqual(out.map(\.title), ["Terminal", "Chat", "Monitor", "Plan", "Review", "Code"])
     }
 
     func testMovingAGroupFromALegacyOrderNeverLoopsOrLosesGroups() {
@@ -221,9 +213,9 @@ final class ToolbarRestructureTests: XCTestCase {
         let visible = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups,
             hiddenRaw: "Actions\nBoard\nLog", orderRaw: "")
         let monitor = visible.first { $0.title == "Monitor" }
-        XCTAssertEqual(monitor?.tabs, [.activity, .config])
+        XCTAssertEqual(monitor?.tabs, [.overview, .activity, .config])
         let entries = monitor?.entries.map(\.title) ?? []
-        XCTAssertEqual(entries, ["Checks", "Config"])
+        XCTAssertEqual(entries, ["Overview", "Checks", "Config"])
         XCTAssertFalse(entries.contains("Control"))
         XCTAssertFalse(entries.contains("Messages"))
         XCTAssertEqual(monitor?.section, .monitor)
@@ -295,12 +287,12 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 3), "News 3")
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 0), "News")
         let g = ProjectTabBar.groups
-        let plan = g[2], review = g[4], code = g[5]
+        let plan = g[2], review = g[3], code = g[4]
         XCTAssertEqual(ProjectGroupChipView.title(group: plan, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 0), "Plan")
         XCTAssertEqual(ProjectGroupChipView.title(group: review, activeTab: .files, roadmapSub: .missions, newsUnread: 4),
                        "Review \u{00B7} 4 news", "a count beside Review must not read as four reviews")
         XCTAssertEqual(ProjectGroupChipView.title(group: review, activeTab: .roadmap, roadmapSub: .news, newsUnread: 0), "Review")
-        XCTAssertEqual(ProjectGroupChipView.title(group: g[1], activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
+        XCTAssertEqual(ProjectGroupChipView.title(group: g[1], activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Bridge")
         XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .chat, roadmapSub: .missions, newsUnread: 0), "Code")
         XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .files, roadmapSub: .missions, newsUnread: 0),
                        "Code", "Code is a section button: it always shows its own name")
