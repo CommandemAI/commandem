@@ -47,6 +47,9 @@ func (st *Store) Create(s *Squadron) error {
 	if err := os.MkdirAll(st.dir, 0o755); err != nil {
 		return fmt.Errorf("squadron: mkdir %s: %w", st.dir, err)
 	}
+	if s.Handle == "" {
+		s.Handle = UniqueHandle(Slug(s.Title), st.openHandles(s.ID))
+	}
 	return store.WithLock(p, func() error {
 		if _, err := os.Stat(p); err == nil {
 			return fmt.Errorf("%w: %s", ErrExists, s.ID)
@@ -63,7 +66,59 @@ func (st *Store) Load(id string) (*Squadron, error) {
 	if err != nil {
 		return nil, err
 	}
-	return read(p)
+	sq, err := read(p)
+	if err != nil {
+		return nil, err
+	}
+	if sq.Handle == "" {
+		sq = st.backfill(sq)
+	}
+	return sq, nil
+}
+
+// openHandles is the set of handles held by open squadrons other than except.
+func (st *Store) openHandles(except string) map[string]bool {
+	taken := map[string]bool{}
+	for _, o := range st.listRaw() {
+		if o.ID != except && !o.Closed() && o.Handle != "" {
+			taken[o.Handle] = true
+		}
+	}
+	return taken
+}
+
+// OpenHandles is openHandles for callers renaming a squadron.
+func (st *Store) OpenHandles(except string) map[string]bool { return st.openHandles(except) }
+
+// backfill gives a record read without a handle one, stores it, and returns the
+// updated record. Failing to store (a newer schema, a read-only file) leaves the
+// record as read; it is retried on the next read.
+func (st *Store) backfill(sq *Squadron) *Squadron {
+	taken := st.openHandles(sq.ID)
+	if sq.Closed() {
+		// A closed squadron may reuse a handle, but prefer a free one.
+		for _, o := range st.listRaw() {
+			if o.ID != sq.ID && o.Handle != "" {
+				taken[o.Handle] = true
+			}
+		}
+	}
+	h := UniqueHandle(Slug(sq.Title), taken)
+	err := st.Update(sq.ID, func(s *Squadron) error {
+		if s.Handle != "" {
+			return ErrSkipWrite
+		}
+		s.Handle = h
+		return nil
+	})
+	if err != nil {
+		return sq
+	}
+	if fresh, rerr := read(filepath.Join(st.dir, sq.ID+".json")); rerr == nil {
+		return fresh
+	}
+	sq.Handle = h
+	return sq
 }
 
 // Update runs fn against the freshly reloaded record under its lock and writes
@@ -100,6 +155,25 @@ var ErrSkipWrite = errNoChange
 // List returns every readable record, newest first. Corrupt files are
 // quarantined and skipped; a missing directory is empty.
 func (st *Store) List() ([]*Squadron, error) {
+	out, err := st.listAll()
+	if err != nil {
+		return nil, err
+	}
+	// Backfill oldest first so the earliest squadron keeps the plain handle.
+	for i := len(out) - 1; i >= 0; i-- {
+		if out[i].Handle == "" {
+			out[i] = st.backfill(out[i])
+		}
+	}
+	return out, nil
+}
+
+func (st *Store) listRaw() []*Squadron {
+	out, _ := st.listAll()
+	return out
+}
+
+func (st *Store) listAll() ([]*Squadron, error) {
 	entries, err := os.ReadDir(st.dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -128,7 +202,10 @@ func (st *Store) List() ([]*Squadron, error) {
 	return out, nil
 }
 
-// Resolve finds a record by exact id, then unique id prefix.
+// Resolve finds a record by reference, the way projects resolve: exact first
+// (id, handle or name), then a unique prefix, then a unique substring (of the
+// handle or name). More than one match at a tier is refused, listing the
+// candidates.
 func (st *Store) Resolve(ref string) (*Squadron, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -141,23 +218,47 @@ func (st *Store) Resolve(ref string) (*Squadron, error) {
 	if err != nil {
 		return nil, err
 	}
-	var hits []*Squadron
-	for _, s := range all {
-		if strings.HasPrefix(s.ID, ref) {
-			hits = append(hits, s)
+	low := strings.ToLower(ref)
+	tiers := []func(s *Squadron) bool{
+		func(s *Squadron) bool {
+			return s.ID == ref || strings.ToLower(s.Handle) == low || strings.ToLower(s.Title) == low
+		},
+		func(s *Squadron) bool {
+			return strings.HasPrefix(s.ID, ref) || strings.HasPrefix(strings.ToLower(s.Handle), low) ||
+				strings.HasPrefix(strings.ToLower(s.Title), low)
+		},
+		func(s *Squadron) bool {
+			return strings.Contains(strings.ToLower(s.Handle), low) || strings.Contains(strings.ToLower(s.Title), low)
+		},
+	}
+	for ti, match := range tiers {
+		var hits []*Squadron
+		for _, s := range all {
+			if match(s) {
+				hits = append(hits, s)
+			}
 		}
+		if ti == 0 && len(hits) > 1 {
+			// A closed squadron may share a name with the open one: the open one wins.
+			var open []*Squadron
+			for _, h := range hits {
+				if !h.Closed() {
+					open = append(open, h)
+				}
+			}
+			if len(open) == 1 {
+				hits = open
+			}
+		}
+		switch len(hits) {
+		case 0:
+			continue
+		case 1:
+			return hits[0], nil
+		}
+		return nil, fmt.Errorf("%w %q matches %d squadrons: %s", ErrAmbiguous, ref, len(hits), candidateList(hits))
 	}
-	switch len(hits) {
-	case 0:
-		return nil, fmt.Errorf("%w: %q", ErrNotFound, ref)
-	case 1:
-		return hits[0], nil
-	}
-	ids := make([]string, len(hits))
-	for i, h := range hits {
-		ids[i] = h.ID
-	}
-	return nil, fmt.Errorf("%w %q matches %d squadrons: %s", ErrAmbiguous, ref, len(hits), strings.Join(ids, ", "))
+	return nil, fmt.Errorf("%w: %q", ErrNotFound, ref)
 }
 
 func read(p string) (*Squadron, error) {
