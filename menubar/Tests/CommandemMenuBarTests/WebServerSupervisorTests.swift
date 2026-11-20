@@ -1,3 +1,5 @@
+import Darwin
+import Foundation
 import XCTest
 @testable import CommandemMenuBar
 
@@ -253,5 +255,52 @@ final class WebServerSupervisorTests: XCTestCase {
         sup.noteReachable(true)
         sup.updateBoundURL("http://mac.tailnet.ts.net:7375")
         XCTAssertEqual(sup.state, .running(url: "http://mac.tailnet.ts.net:7375"))
+    }
+    @MainActor
+    func testLatePredecessorExitCannotClearItsRunningSuccessor() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("web-owner-generation-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let variables = ["COMMANDEM_HOME": root.path, "COMMANDEM_SUPPORT_DIR": root.path,
+                         "POLARIS_HOME": "", "POLARIS_SUPPORT_DIR": ""]
+        let previous = variables.keys.map { ($0, getenv($0).map { String(cString: $0) }) }
+        for (key, value) in variables { setenv(key, value, 1) }
+        defer {
+            for (key, value) in previous {
+                if let value { setenv(key, value, 1) } else { unsetenv(key) }
+            }
+        }
+        guard CommandemSupportDir.resolved.path == root.path else {
+            XCTFail("INSTRUMENT_INVALID: private supervisor support root was not selected")
+            return
+        }
+        let supervisor = WebServerSupervisor()
+        guard supervisor.tokenFileURL.deletingLastPathComponent().path == root.path else {
+            XCTFail("INSTRUMENT_INVALID: actual token destination was not private")
+            return
+        }
+        let predecessor = FakeLauncher()
+        let successor = FakeLauncher()
+        // Synchronous MainActor scope: the reachability tasks cannot run before
+        // they are canceled by stop, so no real loopback service is queried.
+        defer { supervisor.stopAll() }
+        supervisor.start(commandemPath: "/usr/bin/false", boundURL: "http://fixture.invalid:7375",
+                         launcher: predecessor)
+        let oldExit = try XCTUnwrap(predecessor.onExit)
+        supervisor.stop()
+        XCTAssertEqual(predecessor.handle.terminateCount, 1)
+        supervisor.start(commandemPath: "/usr/bin/false", boundURL: "http://successor.invalid:7375",
+                         launcher: successor)
+        supervisor.noteReachable(true)
+        XCTAssertEqual(successor.launched, 1)
+        XCTAssertEqual(supervisor.state, .running(url: "http://successor.invalid:7375"))
+        oldExit(17)
+        XCTAssertEqual(supervisor.state, .running(url: "http://successor.invalid:7375"),
+                       "PREDECESSOR_EXIT_CLEARED_SUCCESSOR_STATE")
+        supervisor.stop()
+        XCTAssertEqual(successor.handle.terminateCount, 1,
+                       "PREDECESSOR_EXIT_LOST_SUCCESSOR_OWNERSHIP")
     }
 }
