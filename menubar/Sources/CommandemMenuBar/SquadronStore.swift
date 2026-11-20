@@ -23,24 +23,43 @@ final class SquadronStore {
         return true
     }
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var refreshing = false
 
     func start(commandemPath: @escaping () -> String?) {
         guard loop == nil else { return }
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                let next = await Self.load(commandemPath: commandemPath(), brief: true)
-                guard !Task.isCancelled, let self else { return }
-                if let next {
-                    let open = next.filter { $0.open != false }
-                    if open != self.openSquadrons {
-                        self.openSquadrons = open
-                        self.revision += 1
-                    }
-                }
+                guard let self else { return }
+                await self.refresh(commandemPath: commandemPath())
                 do { try await Task.sleep(for: .seconds(60)) }
                 catch { return }
             }
         }
+    }
+
+    func refresh(commandemPath: String?) async {
+        guard commandemPath != nil, !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        guard let next = await Self.load(commandemPath: commandemPath, brief: true), !Task.isCancelled else { return }
+        let open = next.filter { $0.open != false }
+        guard open != openSquadrons else { return }
+        openSquadrons = open
+        revision += 1
+    }
+
+    private struct DetailReply: Decodable { let squadron: SquadronJSON }
+
+    nonisolated static func loadDetail(commandemPath: String?, project: String, id: String) async -> SquadronJSON? {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                 ["squadron", "show", project, id, "--json"], timeout: 30)
+        return result.ok ? decodeDetail(result.output, project: project, id: id) : nil
+    }
+
+    nonisolated static func decodeDetail(_ output: String, project: String, id: String) -> SquadronJSON? {
+        guard let reply = try? JSONDecoder().decode(DetailReply.self, from: Data(output.utf8)),
+              reply.squadron.project == project, reply.squadron.id == id, reply.squadron.open != false else { return nil }
+        return reply.squadron
     }
 
     nonisolated static func load(commandemPath: String?, brief: Bool) async -> [SquadronJSON]? {

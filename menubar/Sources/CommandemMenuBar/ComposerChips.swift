@@ -14,13 +14,13 @@ struct ComposerChips: View, Equatable {
 
     var body: some View {
         HStack(spacing: 6) {
-            ComposerSquadronChip(identity: identity, compact: compact, model: model, chat: chat)
+            ComposerSquadronChip(identity: identity, compact: compact, model: model, chat: chat).equatable()
             ChatProbeBadge(chat: chat)
         }
     }
 }
 
-private struct ComposerSquadronChip: View {
+struct ComposerSquadronChip: View, Equatable {
     let identity: SquadronChatIdentity
     let compact: Bool
     let model: CommandemModel
@@ -28,14 +28,33 @@ private struct ComposerSquadronChip: View {
     @State private var match: SquadronChatMatch?
     @State private var presented: SquadronJSON?
     @State private var expanded = false
+    @State private var detail: SquadronJSON?
     @AppStorage(ProbePrefs.enabledKey) private var probesEnabled = true
+
+    static func == (lhs: ComposerSquadronChip, rhs: ComposerSquadronChip) -> Bool {
+        lhs.identity == rhs.identity && lhs.compact == rhs.compact && lhs.chat === rhs.chat
+    }
+
+    #if DEBUG
+    @MainActor static var onBodyForTesting: (() -> Void)?
+    @MainActor static var onMatchCheckForTesting: (() -> Void)?
+    #endif
 
     private struct MatchInput: Equatable {
         let identity: SquadronChatIdentity
         let revision: Int
     }
 
+    private struct DetailInput: Equatable {
+        let id: String
+        let revision: Int
+        let expanded: Bool
+    }
+
     var body: some View {
+        #if DEBUG
+        let _ = Self.onBodyForTesting?()
+        #endif
         let store = SquadronStore.shared
         let key = MatchInput(identity: identity, revision: store.revision)
         Group {
@@ -43,6 +62,7 @@ private struct ComposerSquadronChip: View {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
                     ComposerSquadronButton(match: match, compact: compact) {
                         expanded = false
+                        detail = nil
                         presented = match.squadron
                     }
                 }
@@ -55,10 +75,15 @@ private struct ComposerSquadronChip: View {
         .onChange(of: store.presentation) { _, request in
             guard let request, request.chat == ObjectIdentifier(chat) else { return }
             expanded = false
+            detail = nil
             presented = request.squadron
         }
         .task(id: key) {
-            match = SquadronChatMatch.resolve(identity, in: store.openSquadrons)
+            let next = SquadronChatMatch.resolve(identity, in: store.openSquadrons)
+            if next != match { match = next }
+            #if DEBUG
+            Self.onMatchCheckForTesting?()
+            #endif
         }
         .popover(item: $presented) { squadron in
             OverviewAppearanceBoundary(appearanceOverride: nil) {
@@ -68,7 +93,9 @@ private struct ComposerSquadronChip: View {
     }
 
     private func squadronPopover(_ squadron: SquadronJSON) -> some View {
-        let current = SquadronStore.shared.openSquadrons.first { $0.id == squadron.id } ?? squadron
+        let store = SquadronStore.shared
+        let current = detail ?? store.openSquadrons.first { $0.id == squadron.id } ?? squadron
+        let key = DetailInput(id: squadron.id, revision: store.revision, expanded: expanded)
         let card = BridgePlan.squadronPlan(current, runs: [], stopWithoutAsking: false)
         var context = BridgeActionContext()
         context.register(current)
@@ -86,11 +113,25 @@ private struct ComposerSquadronChip: View {
         }
         .frame(width: 480)
         .frame(maxHeight: 540)
-        .bridgeActions(model: model, paneHost: nil, context: context)
+        .bridgeActions(model: model, paneHost: nil, context: context, onChanged: {
+            Task { await store.refresh(commandemPath: model.commandemPath) }
+        })
+        .task(id: key) {
+            guard key.expanded else { return }
+            let loaded = await SquadronStore.loadDetail(commandemPath: model.commandemPath,
+                                                        project: squadron.project, id: key.id)
+            if !Task.isCancelled { detail = loaded }
+        }
+        .onChange(of: store.revision) {
+            if !store.openSquadrons.contains(where: { $0.id == squadron.id }) {
+                presented = nil
+                detail = nil
+            }
+        }
     }
 }
 
-private struct ComposerSquadronButton: View {
+struct ComposerSquadronButton: View {
     let match: SquadronChatMatch
     let compact: Bool
     let open: () -> Void
