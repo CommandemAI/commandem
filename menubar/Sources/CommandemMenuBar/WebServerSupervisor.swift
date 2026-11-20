@@ -282,6 +282,7 @@ final class WebServerSupervisor: ObservableObject {
     @Published private(set) var state: WebServerState = .stopped
 
     private var handle: WebProcessHandle?
+    private var activeLaunch: UUID?
     private var launcher: WebProcessLauncher = RealWebProcessLauncher()
     private var userStopped = false
     private var boundURL: String = ""
@@ -331,13 +332,16 @@ final class WebServerSupervisor: ObservableObject {
             return
         }
         state = .starting
+        let launch = UUID()
+        activeLaunch = launch
         do {
             handle = try launcher.launch(commandemPath: commandemPath,
                                          tokenFile: tokenFile.path) { [weak self] code in
-                self?.processDidExit(code)
+                self?.processDidExit(code, launch: launch)
             }
-            beginReachabilityMonitoring()
+            beginReachabilityMonitoring(launch: launch)
         } catch {
+            activeLaunch = nil
             handle = nil
             state = .failed("could not start the server")
         }
@@ -346,6 +350,7 @@ final class WebServerSupervisor: ObservableObject {
     /// Explicit user stop. Terminates the child; the exit handler is treated as
     /// intentional (state -> stopped, not failed).
     func stop() {
+        activeLaunch = nil
         userStopped = true
         reachabilityTask?.cancel()
         reachabilityTask = nil
@@ -373,7 +378,9 @@ final class WebServerSupervisor: ObservableObject {
         if case .running = state { state = .running(url: next) }
     }
 
-    private func processDidExit(_ code: Int32) {
+    private func processDidExit(_ code: Int32, launch: UUID) {
+        guard activeLaunch == launch else { return }
+        activeLaunch = nil
         reachabilityTask?.cancel()
         reachabilityTask = nil
         let failureDetail = handle?.failureDetail
@@ -390,6 +397,7 @@ final class WebServerSupervisor: ObservableObject {
     /// (the TerminalRegistry.stopAll / ChatRegistry.stopAll discipline).
     /// Idempotent.
     func stopAll() {
+        activeLaunch = nil
         userStopped = true
         reachabilityTask?.cancel()
         reachabilityTask = nil
@@ -401,12 +409,13 @@ final class WebServerSupervisor: ObservableObject {
     /// Keep status truthful even when the pairing sheet is closed. This
     /// matters for launch restoration: no view has to appear before Home can
     /// report that the listener is reachable.
-    private func beginReachabilityMonitoring() {
+    private func beginReachabilityMonitoring(launch: UUID) {
         reachabilityTask?.cancel()
         reachabilityTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self, self.state.isActive else { return }
+                guard let self, self.activeLaunch == launch, self.state.isActive else { return }
                 let reachable = await Self.loopbackReachable()
+                guard self.activeLaunch == launch, !Task.isCancelled else { return }
                 self.noteReachable(reachable)
                 if reachable { return }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
