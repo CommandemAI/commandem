@@ -27,6 +27,13 @@ import SwiftUI
 ///   a render cap.
 enum PlanTableDoc {
     static let rowCap = 200
+    /// Faint tint of the label color over every other row (3 to 5 percent).
+    static let zebraAlpha: CGFloat = 0.04
+    /// Resolved per drawing appearance: white over a dark background, black over a light one.
+    static let zebraFill = NSColor(name: nil) { appearance in
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return (dark ? NSColor.white : NSColor.black).withAlphaComponent(zebraAlpha)
+    }
     static let titleCap = PlanMissionsDoc.titleCap
     static let projectCap = PlanMissionsDoc.projectCap
 
@@ -225,6 +232,7 @@ enum PlanTableDoc {
         var ids: [String] = []
         var labels: [String: String] = [:]
         var remaining = rows.count
+        var rowIndex = 0
         for g in inputs.groups where remaining > 0 {
             if let label = g.label {
                 out.append(NSAttributedString(string: "\(label)   \(g.cards.count)\n", attributes: [
@@ -249,6 +257,12 @@ enum PlanTableDoc {
                 }
                 let range = NSRange(location: start, length: out.length - start)
                 out.addAttribute(PlanMissionsDoc.missionIDAttr, value: m.id, range: range)
+                if rowIndex % 2 == 1 {
+                    // Zebra: a faint ink tint on every other row; a selected row replaces it below.
+                    out.addAttribute(DocDecor.cardAttr, value: CardDecoration(
+                        fill: zebraFill), range: range)
+                }
+                rowIndex += 1
                 if selected {
                     out.addAttribute(DocDecor.cardAttr, value: CardDecoration(
                         fill: NSColor.controlAccentColor.withAlphaComponent(0.14),
