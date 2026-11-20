@@ -365,6 +365,8 @@ extension ChatPaneView {
             // Profile / workbench / Agent / Model / Effort / live telemetry /
             // session) -- formerly a separate banner above the transcript,
             // consolidated here (owner, 2026-10-05).
+            // The Probes notice (Undo / More) sits just above the composer, only while one exists.
+            ChatProbeStrip(chat: chat)
             chatContextHeader
             if let bridge = matrixBridgePreview {
                 MatrixBridgeReviewCard(

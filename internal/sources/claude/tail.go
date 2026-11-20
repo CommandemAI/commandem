@@ -234,3 +234,56 @@ func LiveContextBytes(path string, maxScan int64) int64 {
 	}
 	return size - lastBoundaryEnd
 }
+
+// LastTurnEndedEarly reports whether the newest assistant entry in the
+// transcript tail stopped before a final reply: a token limit
+// (stop_reason max_tokens), a refusal, a synthetic API-error message, or a
+// tool call with nothing after it (stop_reason tool_use as the last entry).
+// Reads only the last 256KB, like TailTurns, so cost never scales with
+// session size. Deterministic; false when the tail is unreadable.
+func LastTurnEndedEarly(path string) bool {
+	const tailBytes = 256 * 1024
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > tailBytes {
+		if _, err := f.Seek(st.Size()-tailBytes, 0); err != nil {
+			return false
+		}
+	}
+	type entry struct {
+		Type    string `json:"type"`
+		IsError bool   `json:"isApiErrorMessage"`
+		Message struct {
+			Role       string `json:"role"`
+			StopReason string `json:"stop_reason"`
+		} `json:"message"`
+	}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	var last entry
+	seen := false
+	for sc.Scan() {
+		var e entry
+		if json.Unmarshal(sc.Bytes(), &e) != nil {
+			continue // includes the torn first line after a seek
+		}
+		if e.Type != "assistant" && e.Type != "user" {
+			continue
+		}
+		last, seen = e, true
+	}
+	if !seen || last.Type != "assistant" {
+		return false
+	}
+	if last.IsError {
+		return true
+	}
+	switch last.Message.StopReason {
+	case "max_tokens", "refusal", "tool_use":
+		return true
+	}
+	return false
+}

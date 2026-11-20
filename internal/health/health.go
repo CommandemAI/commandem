@@ -32,6 +32,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/experiment"
 	"github.com/CommandemAI/commandem/internal/gitro"
 	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/manifestfix"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
@@ -1102,6 +1103,22 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 // here, deterministically (no model output), naming file and repair.
 func checkPolicyReadable(workingDir string) Result {
 	r := Result{Name: "policy_readable"}
+	// A manifest that no longer parses is named here with its cause (git
+	// conflict markers with line spans, or a TOML line and column) whether or
+	// not a last-known-good policy is carrying the project meanwhile.
+	var cause, fix string
+	if raw, err := os.ReadFile(registry.ManifestPath(workingDir)); err == nil {
+		if d := manifestfix.Diagnose(raw); d.Kind != manifestfix.KindOK {
+			cause = d.Message(registry.ManifestName)
+			fix = d.Fix("<project>", manifestfix.MergeInProgress(workingDir))
+		}
+	}
+	if note, ok := policy.ProjectFallback(workingDir); ok {
+		r.Status = StatusFail
+		r.Message = "running on the last-known-good project policy (Deny and Ask only, saved " + note.SnapshotFrom + "): " + note.Cause
+		r.FixHint = "repair commandem.toml; the snapshot refreshes when it parses again. " + fix
+		return r
+	}
 	err := policy.ProjectReadError(workingDir)
 	if err == nil {
 		r.Status = StatusPass
@@ -1111,6 +1128,10 @@ func checkPolicyReadable(workingDir string) Result {
 	r.Status = StatusFail
 	r.Message = "policy unavailable, dispatch is refused until repaired: " + err.Error()
 	r.FixHint = "repair this project's commandem.toml: open the file named above and fix the invalid or unreadable [policy] table"
+	if cause != "" {
+		r.Message = "policy unavailable, dispatch is refused until repaired: " + cause
+		r.FixHint = fix
+	}
 	return r
 }
 
