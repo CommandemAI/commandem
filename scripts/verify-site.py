@@ -247,8 +247,8 @@ def main():
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
-        "local-first orchestration layer for coding agents",
-        "Command 'em. ", "Then check 'em.", "Chat", "Plan", "Review",
+        "open-source agentic orchestrator",
+        "Command 'em all.", "Chat", "Plan", "Review",
         "Works with the agents you already use", "Runs on your Mac",
     ]
     for phrase in required_copy:
@@ -257,7 +257,8 @@ def main():
     for retired in (
         "Session graph", "No hosted backend, no telemetry",
         "Commandem never sees your code", "local-first command center for",
-        "sovereign agentic-orchestration layer",
+        "sovereign agentic-orchestration layer", "Then check 'em.",
+        "local-first orchestration layer",
     ):
         if retired in homepage:
             errors.append(f"homepage contains retired or overbroad claim: {retired}")
@@ -269,7 +270,7 @@ def main():
     if "sovereign agentic-orchestration layer" in readme:
         errors.append("README contains the retired primary category")
     manifest = (DIST / "manifest.webmanifest").read_text()
-    if "local-first orchestration layer for coding agents" not in manifest:
+    if "open-source agentic orchestrator" not in manifest:
         errors.append("manifest is not aligned to the public product category")
     if 'rel="canonical"' not in homepage:
         errors.append("homepage has no canonical URL")

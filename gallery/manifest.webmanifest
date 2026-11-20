@@ -1,7 +1,7 @@
 {
   "name": "Commandem",
   "short_name": "Commandem",
-  "description": "The local-first orchestration layer for coding agents across providers, accounts, projects, and machines.",
+  "description": "The local-first, open-source agentic orchestrator for coding agents across providers, accounts, projects, and machines.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
