@@ -301,6 +301,7 @@ final class SnapshotTests: XCTestCase {
         expected += QuestionCalloutFixture.names
         expected += WordmarkSnapshotCatalog.names
         expected += MissionsPaneSnapshotCatalog.names
+        expected += PlanDashboardSnapshotCatalog.names
         expected += LimitSettingsSnapshotCatalog.names
         expected += ChatModelBulkSnapshotCatalog.names
         expected += NativeStatusSnapshotCatalog.names

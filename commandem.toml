@@ -29257,6 +29257,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: owner wants every default screen to read as a dashboard (2026-11-19); Fable's spec /tmp/briefs/plan-dashboard-spec.md. Evidence: Fable finding 1, 120 Commandem Missions graded declared_done by roadmap Commandem --json and legacy by roadmap --board --json. Mechanism: attachCardSteps fed missionstep a Mission with id and status only, so PredatesTracking saw no comments. Change: (1) board passes the card's last comment time; e2e pins equal trust_state across verbs; (2) Plan strip of six tiles, a five-cell stage strip and up to three Needs-a-decision cards above the Missions document, one collapse preference. No timeline card (owner deciding Timeline mode)."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-19 claude-2: board/project trust parity fixed (219a8b567, e2e seen red then green; 0 of 1,163 differ on real data). Plan strip built: PlanDashboard.derive, PlanDashboardStrip, mounted above the fleet Missions document and once above both project layouts. PlanDashboardTests 10/10; six of them seen red under five deliberate model bugs. 17 plan-dash snapshots rendered and inspected. Soak refused by its preflight (load 56%, other lanes building); owed on a quiet machine. No timeline card (owner deciding Timeline mode). Follow-up: gate readiness words are not yet in contract/vocab.json."
+    at = "2026-11-20T02:45:19Z"
+
 [[mission]]
   id = "m-b84cffa0"
   title = "A broken commandem.toml never blocks a project"
