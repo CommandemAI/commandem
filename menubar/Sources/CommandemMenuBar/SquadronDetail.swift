@@ -9,7 +9,7 @@ struct SquadronDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            Text(BridgeDoc.squadronText(squadron, now: now, columns: 65, expanded: true))
+            Text(BridgeDoc.squadronText(squadron, now: now, columns: 65, expanded: true, includeHeader: false))
                 .textSelection(.enabled)
             let lanes = SquadronActivity.lanes(squadron.members)
             if lanes.isEmpty {

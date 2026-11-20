@@ -222,7 +222,9 @@ struct BridgeSquadronCard: View {
                         .foregroundStyle(appearance.primary).lineLimit(1)
                     Text(facts).font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     if let c = squadron.coordinator, !c.isEmpty {
-                        Label("Coordinator: " + BridgeDoc.clip(c, 40), systemImage: "star.circle")
+                        let heartbeat = squadron.members.first { $0.id == c }?.member.heartbeat_at
+                        let beat = dashAge(heartbeat, now: now).map { " · beat " + $0 } ?? ""
+                        Label("Coordinator: " + BridgeDoc.clip(c, 40) + beat, systemImage: "star.circle")
                             .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     }
                 }
