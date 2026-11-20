@@ -162,11 +162,11 @@ extension HelpView {
         ),
         HelpTopic(
             icon: "rectangle.split.2x1",
-            title: "Panes, tabs & the \(ProductWorkspace.commandCenter.title)",
+            title: "Panes, tabs & Bridge",
             body: """
-            The **sidebar** lists projects grouped by attention. Selecting one opens its **detail** — the toolbar buttons switch with \(ToolbarShortcuts.helpSummary) (the digits follow the buttons the bar shows, in its order; Plan, Monitor and Review open the last pane used there, Code its first tab); the remaining digits are unassigned. ⌘⌥[ and ⌘⌥] step through the visible tabs in toolbar order. Every binding is editable in the ⌘/ shortcut list. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's Overview.
+            The **sidebar** lists projects grouped by attention. Selecting one opens its **detail** — the toolbar buttons switch with \(ToolbarShortcuts.helpSummary) (the digits follow the buttons the bar shows, in its order; Plan, Bridge and Review open the last pane used there, Code its first tab); the remaining digits are unassigned. ⌘⌥[ and ⌘⌥] step through the visible tabs in toolbar order. Every binding is editable in the ⌘/ shortcut list. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's Overview.
 
-            **Home** (the house button, ⌘⇧H) opens the **Command Center** over your panes: broadcast a goal or a command across projects, message any project, and watch the live Fleet. **Matrix** connects conversations and handoffs across projects and agents while preserving the source session behind every node. Opening a project closes the Command Center.
+            **Bridge** opens over your panes from its toolbar button, ⌘⌥B, or ⌘⇧H. Start work or send a message across projects, and see what is waiting, running, or queued. **Matrix** connects conversations and handoffs across projects and agents while preserving the source session behind every node. Opening a project closes Bridge.
             """,
             commands: ["commandem ui   # the same, in a terminal"]
         ),
@@ -174,7 +174,7 @@ extension HelpView {
             icon: "list.bullet.rectangle",
             title: "The feed & activity",
             body: """
-            The home **Feed** is a cross-project timeline — commits, finished agent runs, deploys, and check failures/recoveries. It's curated to what's worth a glance by default; routine check polling is folded away behind **Show N routine updates**. You can attach a local note to any event.
+            The **Log** is a cross-project timeline — commits, finished agent runs, deploys, and check failures/recoveries. It's curated to what's worth a glance by default; routine check polling is folded away behind **Show N routine updates**. You can attach a local note to any event.
             """,
             commands: ["commandem activity", "commandem digest   # the weekly summary"]
         ),
