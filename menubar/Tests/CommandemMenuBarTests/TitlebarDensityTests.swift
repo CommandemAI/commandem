@@ -12,7 +12,11 @@ import XCTest
 @MainActor
 final class TitlebarDensityTests: XCTestCase {
     private let inset: CGFloat = 72
-    private let rightWidth: CGFloat = 64
+    // Measured from the real trailing control: the overflow menu button.
+    private var rightWidth: CGFloat {
+        NSHostingView(rootView: Menu { Button("x") {} } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize()).fittingSize.width
+    }
 
     private func width<V: View>(_ v: V, _ d: TitlebarDensity) -> CGFloat {
         NSHostingView(rootView: TitlebarDensityScope(density: d, content: v)).fittingSize.width
