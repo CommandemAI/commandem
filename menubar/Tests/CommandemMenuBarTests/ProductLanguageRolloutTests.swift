@@ -83,7 +83,7 @@ final class ProductLanguageRolloutTests: XCTestCase {
         XCTAssertEqual(ProjectDetailView.Tab.graph.rawValue, "Graph")
 
         let palette = Dictionary(uniqueKeysWithValues: KBCommandAction.palette.map { ($0.id, $0) })
-        XCTAssertEqual(palette["home"]?.title, ProductWorkspace.commandCenter.title)
+        XCTAssertEqual(palette["home"]?.title, "Bridge (alternate shortcut)")
         XCTAssertEqual(palette["home"]?.command, "home")
         XCTAssertEqual(palette["monitor"]?.title, ProductWorkspace.monitor.title)
         XCTAssertEqual(palette["monitor"]?.command, "monitor")

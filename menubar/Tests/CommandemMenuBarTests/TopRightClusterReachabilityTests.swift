@@ -16,7 +16,7 @@ final class TopRightClusterReachabilityTests: XCTestCase {
     private func trailing() throws -> String {
         let w = try source("CommandemWindow.swift")
         let start = try XCTUnwrap(w.range(of: "@ViewBuilder private var titlebarTrailingButtons"))
-        let end = try XCTUnwrap(w.range(of: "// The titlebar CENTER group", range: start.upperBound..<w.endIndex))
+        let end = try XCTUnwrap(w.range(of: "@ViewBuilder private var titlebarCenterGroup", range: start.upperBound..<w.endIndex))
         return String(w[start.lowerBound..<end.lowerBound])
     }
 
@@ -50,12 +50,11 @@ final class TopRightClusterReachabilityTests: XCTestCase {
         XCTAssertFalse(t.contains("ProductWorkspace.commandCenter.title"))
         XCTAssertFalse(t.contains("Inbox (approvals, review, notifications)"))
         let w = try source("CommandemWindow.swift")
-        XCTAssertTrue(w.contains(#"accessibilityIdentifier("commandcenter.toolbar.home")"#), "Home icon")
+        XCTAssertTrue(try source("CoreStageButtons.swift").contains(#"case .bridge: ProductWorkspace.bridge.systemImage"#), "Bridge icon")
         XCTAssertTrue(w.contains("Inbox: approvals, review, and notification history"), "Inbox icon")
         XCTAssertTrue(try source("CoreStageButtons.swift").contains(#"case .plan: "roadmapBoard""#), "Plan icon")
         XCTAssertTrue(w.contains(#"PaletteCommand(title: "Plan")"#))
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.commandCenter.title)")
-                      || KBCommandAction.palette.contains { $0.command == "home" })
+        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title)"))
     }
 
     func testUsageRoutesToMonitorProvidersWithUsageDetails() throws {
@@ -78,7 +77,7 @@ final class TopRightClusterReachabilityTests: XCTestCase {
     func testGlobalDisplayRenames() throws {
         let t = try trailing()
         XCTAssertTrue(t.contains(#"Label("All projects", systemImage: "rectangle.grid.2x2")"#))
-        XCTAssertFalse(t.contains(#"Label("Home""#), "the top-bar house is the only Home")
+        XCTAssertFalse(t.contains(#"Label("Home""#))
         XCTAssertEqual(KBCommandAction.palette.first { $0.id == "overview" }?.title, "All projects")
         XCTAssertFalse(t.contains(#"Label("Overview""#))
         XCTAssertTrue(t.contains(#"Label("Log""#))

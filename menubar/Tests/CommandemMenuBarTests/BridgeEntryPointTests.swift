@@ -37,6 +37,28 @@ final class BridgeEntryPointTests: XCTestCase {
         }
     }
 
+    func testToolbarHasOneBridgeControlAndKeepsTheLegacyShortcut() throws {
+        let window = try source("CommandemWindow.swift")
+        let start = try XCTUnwrap(window.range(of: "@ViewBuilder private var titlebarCenterGroup"))
+        let end = try XCTUnwrap(window.range(of: "CoreStageButtonsBar(", range: start.upperBound..<window.endIndex))
+        let beforeStages = window[start.upperBound..<end.lowerBound]
+        let bridgeStages = CoreStageDestination.allCases.filter { WorkPane.forCommand($0.command) == .bridge }
+        let legacyButtons = beforeStages.contains(#"accessibilityIdentifier("commandcenter.toolbar.home")"#) ? 1 : 0
+        XCTAssertEqual(bridgeStages.count + legacyButtons, 1)
+        let alias = try XCTUnwrap(KBCommandAction.palette.first { $0.id == "home" })
+        let shortcuts = try XCTUnwrap(window.range(of: "@ViewBuilder private var shortcutButtons"))
+        let shortcutEnd = try XCTUnwrap(window.range(of: ".accessibilityHidden(true)", range: shortcuts.upperBound..<window.endIndex))
+        let hidden = window[shortcuts.upperBound..<shortcutEnd.upperBound]
+        XCTAssertTrue(hidden.contains("""
+            Button("") { openHome() }
+                            .keyboardShortcut("h", modifiers: [.command, .shift])
+            """))
+        XCTAssertEqual(alias.command, "home")
+        XCTAssertTrue(window.contains(#"case "home": openHome()"#))
+        let route = try XCTUnwrap(window.range(of: "private func openHome("))
+        XCTAssertTrue(window[route.upperBound...].prefix(240).contains("openWorkPane(.bridge)"))
+    }
+
     func testPaletteMenuAndKeyBindingEntriesExist() throws {
         let w = try source("CommandemWindow.swift")
         XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) }"))

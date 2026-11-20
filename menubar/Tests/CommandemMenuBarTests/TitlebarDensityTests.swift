@@ -28,9 +28,11 @@ final class TitlebarDensityTests: XCTestCase {
             splitDisabled: false, toggleSecondPane: {}, openImage: {}, toggleSidebar: {})
     }
 
-    private var center: some View {
+    private func center(includeLegacyHome: Bool = false) -> some View {
         TitlebarDensityStack(kind: .center) {
-            Button {} label: { Image(systemName: "house") }.buttonStyle(.borderless)
+            if includeLegacyHome {
+                Button {} label: { Image(systemName: "house") }.buttonStyle(.borderless)
+            }
             CoreStageButtonsBar(windowWidth: 1600, isActive: { _ in false }, onSelect: { _ in })
             Button {} label: {
                 NotificationBadgeIcon(count: 3, active: false, countIsLowerBound: false)
@@ -42,7 +44,7 @@ final class TitlebarDensityTests: XCTestCase {
     private func solve(_ w: CGFloat, sidebar: CGFloat) -> TitlebarPlacement {
         TitlebarPlacement.solve(
             windowWidth: w, inset: inset, sidebarEdge: sidebar, rightWidth: rightWidth,
-            leftWidth: { self.width(self.leading, $0) }, centerWidth: { self.width(self.center, $0) })
+            leftWidth: { self.width(self.leading, $0) }, centerWidth: { self.width(self.center(), $0) })
     }
 
     func testGroupsNeverOverlapOrClipAtAnyWidth() {
@@ -50,7 +52,7 @@ final class TitlebarDensityTests: XCTestCase {
             for sidebar: CGFloat in [58, 260, 318, 360] {
                 let p = solve(w, sidebar: sidebar)
                 let l = NSRect(x: p.leftX, y: 0, width: width(leading, p.density), height: 20)
-                let c = NSRect(x: p.centerX, y: 0, width: width(center, p.density), height: 20)
+                let c = NSRect(x: p.centerX, y: 0, width: width(center(), p.density), height: 20)
                 let r = NSRect(x: p.rightX, y: 0, width: rightWidth, height: 20)
                 let label = "window \(w) sidebar \(sidebar) density \(p.density)"
                 XCTAssertFalse(l.intersects(c), "left over center at \(label): \(l) \(c)")
@@ -68,7 +70,7 @@ final class TitlebarDensityTests: XCTestCase {
     /// center the middle group on the window, no cross-check) overlaps at
     /// 1080pt with a 318pt sidebar. Proves the fixture can see the bug.
     func testLegacyPlacementOverlapsAtTheReportedWidth() {
-        let lw = width(leading, .full), cw = width(center, .full)
+        let lw = width(leading, .full), cw = width(center(includeLegacyHome: true), .full)
         let leftX = max(6, (318 - 14 - inset) - lw)
         let centerX = (1080 / 2 - inset) - cw / 2
         XCTAssertGreaterThan(leftX + lw, centerX, "legacy placement must overlap here")
