@@ -3,6 +3,21 @@ import SwiftUI
 
 enum PaneSplitGeometry {
     static let defaultMinFraction: Double = 0.18
+
+    // The assembled project panes expanded to these widths when given less.
+    // The secondary project carries its own additional controls.
+    static let projectMinimumWidths = (first: CGFloat(450), second: CGFloat(500))
+}
+
+private struct SplitPaneHiddenKey: EnvironmentKey {
+    static let defaultValue: Bool? = nil
+}
+
+extension EnvironmentValues {
+    var splitPaneHidden: Bool? {
+        get { self[SplitPaneHiddenKey.self] }
+        set { self[SplitPaneHiddenKey.self] = newValue }
+    }
 }
 
 // DraggableSplit shows two panes split by a draggable divider with a PERSISTED
@@ -26,6 +41,7 @@ struct DraggableSplit<First: View, Second: View>: View {
     // switch that showed/hid the roadmap companion. Collapsing in place keeps the
     // primary pane at the same tree position, so no teardown, no flash.
     var collapsed: Bool = false
+    var horizontalMinimums: (first: CGFloat, second: CGFloat)? = nil
     @ViewBuilder var first: () -> First
     @ViewBuilder var second: () -> Second
 
@@ -34,10 +50,21 @@ struct DraggableSplit<First: View, Second: View>: View {
     var body: some View {
         GeometryReader { geo in
             let total = axis == .horizontal ? geo.size.width : geo.size.height
-            let dividerThickness: CGFloat = collapsed ? 0 : 9
-            let f = collapsed ? 1 : min(max(fraction, minFraction), 1 - minFraction)
-            let firstSize = max(0, (total - dividerThickness) * f)
-            let secondSize = max(0, total - dividerThickness - firstSize)
+            let minima = axis == .horizontal ? horizontalMinimums : nil
+            let splitDivider: CGFloat = 9
+            let hiddenForWidth = minima.map { total < $0.first + $0.second + splitDivider } ?? false
+            let single = collapsed || hiddenForWidth
+            let dividerThickness = single ? 0 : splitDivider
+            let available = max(0, total - dividerThickness)
+            let f = min(max(fraction, minFraction), 1 - minFraction)
+            let firstSize: CGFloat = if single {
+                available
+            } else if let minima {
+                min(max(available * f, minima.first), available - minima.second)
+            } else {
+                available * f
+            }
+            let secondSize = max(0, available - firstSize)
 
             let divider = ZStack {
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
@@ -53,7 +80,7 @@ struct DraggableSplit<First: View, Second: View>: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { v in
-                        if dragBase == nil { dragBase = f }
+                        if dragBase == nil { dragBase = available > 0 ? firstSize / available : f }
                         let move = axis == .horizontal ? v.translation.width : v.translation.height
                         let delta = Double(move) / Double(max(total, 1))
                         fraction = min(max((dragBase ?? f) + delta, minFraction), 1 - minFraction)
@@ -73,13 +100,25 @@ struct DraggableSplit<First: View, Second: View>: View {
                         .background(LayoutBeaconProbe(sub: .split))
                     first().frame(width: firstSize).frame(maxHeight: .infinity)
                     divider.frame(width: dividerThickness)
-                    second().frame(width: secondSize).frame(maxHeight: .infinity)
+                    second()
+                        .environment(\.splitPaneHidden, !collapsed && hiddenForWidth)
+                        .accessibilityHidden(!collapsed && hiddenForWidth)
+                        .frame(width: secondSize).frame(maxHeight: .infinity)
                 }
+#if DEBUG
+                .background {
+                    if DualPaneWidthProbe.enabled {
+                        DualPaneWidthProbe.Proposal(available: total, left: firstSize, right: secondSize,
+                                                    divider: dividerThickness)
+                    }
+                }
+#endif
             } else {
                 VStack(spacing: 0) {
                     first().frame(height: firstSize).frame(maxWidth: .infinity)
                     divider.frame(height: dividerThickness)
-                    second().frame(height: secondSize).frame(maxWidth: .infinity)
+                    second().environment(\.splitPaneHidden, false)
+                        .frame(height: secondSize).frame(maxWidth: .infinity)
                 }
             }
         }

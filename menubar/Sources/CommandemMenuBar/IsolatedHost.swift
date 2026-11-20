@@ -83,6 +83,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     /// the plumbing is not free, and the cheaper plumbing is the AppKit one.
     /// nil = the default fill-only behaviour, unchanged.
     var onHeight: ((CGFloat) -> Void)?
+    @Environment(\.splitPaneHidden) private var splitPaneHidden
 
     init(key: some Hashable, label: String = "", names: [String] = [],
          colorScheme: ColorScheme? = nil,
@@ -127,6 +128,12 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // client's traversal actually enters our tree, which is why the counter
         // lives here rather than in a synthetic probe.
         let host = CountingHostingView(rootView: content)
+        if let splitPaneHidden { host.isHidden = splitPaneHidden }
+#if DEBUG
+        if DualPaneWidthProbe.enabled && (label == "primary" || label == "second") {
+            host.identifier = NSUserInterfaceItemIdentifier("dual-pane." + label)
+        }
+#endif
         host.appearance = Self.appKitAppearance(for: colorScheme)
         host.translatesAutoresizingMaskIntoConstraints = false
         // Report NO sizing to the outer layout. Without this the hosting view
@@ -151,6 +158,19 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ host: NSHostingView<Content>, context: Context) {
+        // Width-only collapse preserves the host and its editor. A hidden
+        // secondary composer must release keyboard input while it is hidden.
+        if let splitPaneHidden, host.isHidden != splitPaneHidden {
+            host.isHidden = splitPaneHidden
+            if splitPaneHidden {
+                DispatchQueue.main.async { [weak host] in
+                    guard let host, host.isHidden, let window = host.window,
+                          let responder = window.firstResponder as? NSView,
+                          responder.isDescendant(of: host) else { return }
+                    window.makeFirstResponder(nil)
+                }
+            }
+        }
         // This is AppKit state, independent of rootView reassignment. Clear the
         // explicit appearance when the caller returns to system mode.
         host.appearance = Self.appKitAppearance(for: colorScheme)
