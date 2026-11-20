@@ -29096,6 +29096,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
     at = "2026-11-19T16:15:42Z"
 
+  [[mission.comment]]
+    text = "2026-11-19 owner decisions: (1) stop-all with no recorded process records stop requests and keeps the squadron open until lanes leave; (2) readable handles generated from the name (e.g. beta-week), with the hex id kept internally, and verbs accept handle, name or id; (3) squadron card and chip reachable from chats, placed in the composer chip row beside Probes. The Fable spec (/tmp/briefs/squadron-ui-spec.md) found: stop notes never delivered, stop-all would kill nothing then close, a porcelain parse drops a first character, model labels set at join only, no beat history. Go data fixes: claude-3. UI: Opus, after the Bridge dashboard lands."
+    at = "2026-11-20T00:57:03Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"
