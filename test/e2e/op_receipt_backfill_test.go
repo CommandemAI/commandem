@@ -50,4 +50,16 @@ func TestOpReportBackfillsOnlyTheBoundReceipt(t *testing.T) {
 		!bytes.HasSuffix(got, []byte(other+"\n")) {
 		t.Fatalf("backfill failed to isolate the bound receipt: %s", got)
 	}
+	for _, args := range [][]string{
+		{"op", "report", id, "--backfill-receipts"},
+		{"op", "report", id, "--backfill-receipts", "--apply"},
+	} {
+		out, stderr, code := c.runEnv(append(env, "COMMANDEM_TEST_FAIL_ATOMIC_WRITE=receipts.jsonl"), args...)
+		if code != 0 || !strings.Contains(out, "already attached bound-run") {
+			t.Errorf("repeat %v: %d %s %s", args, code, out, stderr)
+		}
+		if !bytes.Equal(got, read()) {
+			t.Fatal("repeat backfill changed receipt history")
+		}
+	}
 }
