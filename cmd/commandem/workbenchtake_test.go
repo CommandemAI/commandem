@@ -14,7 +14,8 @@ import (
 
 func takeJSON(t *testing.T, provider, project string) (int, map[string]any) {
 	t.Helper()
-	code, out := execVerb(t, "workbench", "take", provider, project, "--json")
+	// Stdout only: --json must carry just the object; notes belong on stderr.
+	code, out := execVerbStdout(t, "workbench", "take", provider, project, "--json")
 	var res struct {
 		Take map[string]any `json:"take"`
 	}
