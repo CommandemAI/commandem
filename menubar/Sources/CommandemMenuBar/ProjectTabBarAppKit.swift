@@ -215,7 +215,7 @@ final class ProjectGroupChipBarView: NSStackView {
     private weak var chatForDot: CommandemChat?
 
     private var onSelectTabCallback: ((ProjectDetailView.Tab) -> Void)?
-    /// A Plan / Monitor / Review button was clicked.
+    /// A Plan / Bridge / Review / Code button was clicked.
     var onSelectSectionCallback: ((ProjectNavStrip.Section) -> Void)?
     /// The remembered Roadmap sub-tab (it decides which of Plan and Review is
     /// lit while Roadmap is selected) and the unread News count, set by the
@@ -379,7 +379,8 @@ final class ProjectGroupChipBarView: NSStackView {
             let chip = ProjectGroupChipView(group: group, activeTab: activeTab, iconsOnly: iconsOnly,
                 iconPointSize: iconPointSize, accent: accent, style: style,
                 liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil,
-                roadmapSub: roadmapSub, newsUnread: group.section == .review ? newsUnread : 0)
+                roadmapSub: roadmapSub, newsUnread: group.section == .review ? newsUnread : 0,
+                shortcut: (visibleGroups.firstIndex { $0.title == group.title } ?? 0) + 1)
             chip.bar = self
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.barHeight).isActive = true
@@ -481,7 +482,6 @@ final class ProjectGroupChipBarView: NSStackView {
     func activate(_ group: ProjectTabBar.Group) {
         if let section = group.section { onSelectSectionCallback?(section) }
         else if group.tabs.count == 1 { onSelectTabCallback?(group.tabs[0]) }
-        else if let chip = chipViews.first(where: { $0.group.title == group.title }) { openGroupMenu(for: group, in: chip) }
     }
 
     /// Harness entry (LiveSnapshot): press the button titled `title`, exactly as
@@ -491,42 +491,6 @@ final class ProjectGroupChipBarView: NSStackView {
         guard let chip = chipViews.first(where: { $0.group.title == title }) else { return false }
         activate(chip.group)
         return true
-    }
-
-    /// A multi-tab group's left-click-without-drag menu -- the same content
-    /// (each member, a checkmark on the active one) the old SwiftUI `Menu`
-    /// showed.
-    /// The menu currently tracking, kept only so the live-snapshot harness can
-    /// dismiss it after photographing it (an NSMenu blocks its caller).
-    weak var presentedMenu: NSMenu?
-
-    /// Harness entry (LiveSnapshot): open the pull-down of the group with this
-    /// title, exactly as a click would. Returns false when no such chip exists.
-    @discardableResult
-    func openGroupMenuForHarness(titled title: String) -> Bool {
-        guard let chip = chipViews.first(where: { $0.group.title == title }),
-              chip.group.tabs.count > 1 else { return false }
-        openGroupMenu(for: chip.group, in: chip)
-        return true
-    }
-
-    func openGroupMenu(for group: ProjectTabBar.Group, in view: NSView) {
-        let menu = NSMenu()
-        presentedMenu = menu
-        for entry in group.menuEntries {
-            let item = menu.addItem(withTitle: entry.title, action: #selector(pickTabFromMenu(_:)),
-                                    keyEquivalent: "")
-            item.target = self
-            item.representedObject = entry.tab.rawValue
-            item.state = (entry.tab == activeTab) ? .on : .off
-        }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height), in: view)
-    }
-
-    @objc private func pickTabFromMenu(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let t = ProjectDetailView.Tab(rawValue: raw) else { return }
-        onSelectTabCallback?(t)
     }
 
     // MARK: drag / drop (group reorder)
@@ -707,21 +671,18 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
 
     /// The chip's visible text. A section button always shows its own name (the
     /// strip, not the button, names the pane inside it); Review carries the
-    /// unread News count. A pull-down (Code) shows its selected member's name.
+    /// unread News count.
     static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
                       roadmapSub: RoadmapTab, newsUnread: Int) -> String {
         if group.section != nil {
             return ProjectNewsBadge.chipLabel(group.label, count: newsUnread, isNews: false)
-        }
-        if group.tabs.count > 1, group.isActive(activeTab, roadmapSub: roadmapSub) {
-            return activeTab.displayName
         }
         return group.label
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
          iconPointSize: CGFloat, accent: NSColor, style: ToolbarChromeStyle, liveDotChat: CommandemChat?,
-         roadmapSub: RoadmapTab = .missions, newsUnread: Int = 0) {
+         roadmapSub: RoadmapTab = .missions, newsUnread: Int = 0, shortcut: Int? = nil) {
         self.group = group
         self.activeTab = activeTab
         self.roadmapSub = roadmapSub
@@ -738,7 +699,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
             layer?.borderWidth = 1
             layer?.borderColor = border.cgColor
         }
-        toolTip = group.help ?? displayTitle
+        toolTip = group.tooltip(shortcut: shortcut)
         build(iconsOnly: iconsOnly, iconPointSize: iconPointSize, accent: accent, active: active,
               liveDotChat: liveDotChat)
         if style == .underline && active {
@@ -920,7 +881,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? { displayTitle }
-    override func accessibilityHelp() -> String? { group.help }
+    override func accessibilityHelp() -> String? { group.axHelp }
     override func isAccessibilitySelected() -> Bool { isSelected }
     override func accessibilityPerformPress() -> Bool {
         bar?.activate(group)

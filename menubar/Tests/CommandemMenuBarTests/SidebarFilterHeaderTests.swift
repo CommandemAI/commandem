@@ -42,7 +42,9 @@ final class SidebarFilterHeaderTests: XCTestCase {
                         XCTAssertEqual(frame.height, 24, accuracy: 0.5, "24 pt native hit height: \(key)")
                     }
                 }
-                XCTAssertGreaterThan(m.filter.width, 150, "all three segments, not a pop-up: \(tag)")
+                // The narrow tier is icon plus count (about 130 pt), so the old 150 pt bar no longer
+                // separates segments from a pop-up; the three real segment frames asserted above do.
+                XCTAssertGreaterThan(m.filter.width, 100, "all three segments, not a pop-up: \(tag)")
                 XCTAssertGreaterThanOrEqual(m.filter.minX, inset - 0.5, tag)
                 XCTAssertLessThanOrEqual(m.filter.maxX, m.trailing.minX - 1, "filter overlaps the icons: \(tag)")
                 // Owner report 2026-11-18: widening the sidebar pushed the icons

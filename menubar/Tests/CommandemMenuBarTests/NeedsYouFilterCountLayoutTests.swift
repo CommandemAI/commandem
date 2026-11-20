@@ -91,7 +91,7 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
             let projection = NeedsYouProjectProjection.build(summary: summary, registered: registered,
                 visibleNames: Set(registered.map(\.name)), fallback: [], cachedWorkbenchParents: [:])
             XCTAssertEqual(projection.projectCount, count)
-            XCTAssertEqual(projection.filterLabel, "Needs you (\(count))")
+            XCTAssertEqual(projection.filterLabel, "Waiting on you (\(count))")
             for scheme in [ColorScheme.light, .dark] {
                 let theme = scheme == .light ? "light" : "dark"
                 var frames: [String: CGRect] = [:]
