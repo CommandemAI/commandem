@@ -230,6 +230,26 @@ final class ActivityRefreshW0MountedTests: XCTestCase {
         XCTAssertEqual(f.capturedCounts.last, 3)
         XCTAssertEqual(ProjectNewsUnreadStore.count(for: f.project), 3, "Old held data must not erase the later event")
     }
+    func testSplitRoadmapDirectoriesAdvanceManifestWatch() async throws {
+        let f = try await fixture()
+        let roadmap = f.root.appendingPathComponent(".commandem/roadmap")
+        let missions = roadmap.appendingPathComponent("missions")
+        let campaigns = roadmap.appendingPathComponent("campaigns")
+        for directory in [missions, campaigns] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try Data("schema = 1\nlayout = \"split-v1\"\n".utf8)
+            .write(to: roadmap.appendingPathComponent("roadmap.toml"))
+        let before = try XCTUnwrap(RoadmapManifestWatch.modified(project: f.project, model: f.model))
+        let later = Date().addingTimeInterval(60)
+        try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: missions.path)
+        let afterMission = try XCTUnwrap(RoadmapManifestWatch.modified(project: f.project, model: f.model))
+        XCTAssertGreaterThan(afterMission, before, "A Mission file replacement must refresh the watch")
+        try FileManager.default.setAttributes([.modificationDate: later.addingTimeInterval(60)], ofItemAtPath: campaigns.path)
+        let afterCampaign = try XCTUnwrap(RoadmapManifestWatch.modified(project: f.project, model: f.model))
+        XCTAssertGreaterThan(afterCampaign, afterMission, "A Campaign file replacement must refresh the watch")
+    }
+
     func testManifestEventDuringHeldOldReadQueuesOneFreshReadAfterClosure() async throws {
         let f = try await fixture(); let before = f.calls.count
         f.returnedCount = 2; f.holdNext = true
