@@ -130,6 +130,20 @@ final class BridgeDashboardTests: XCTestCase {
         XCTAssertLessThanOrEqual(d.items.count, 40, "the screen never composes hundreds of cards")
     }
 
+    func testFiftyProjectFleetStaysCapped() {
+        let d = derive(BridgeFixtures.dashboardCrowded)
+        guard case .fleet(let groups, let total, let hidden)? = d.items.first(where: { if case .fleet = $0 { return true }; return false })
+        else { return XCTFail("Fleet missing") }
+        XCTAssertEqual(total, 50)
+        XCTAssertEqual(groups.flatMap(\.cards).count, BridgeFleet.cardCap)
+        XCTAssertEqual(hidden, 50 - BridgeFleet.cardCap)
+        XCTAssertLessThanOrEqual(d.items.filter { if case .squadron = $0 { return true }; return false }.count, BridgeDashboard.squadronCap)
+        XCTAssertLessThanOrEqual(rows(d.items).count, 4 * BridgeDashboard.cardCap, "every card section capped")
+        let start = Date()
+        for _ in 0..<20 { _ = derive(BridgeFixtures.dashboardCrowded) }
+        XCTAssertLessThan(Date().timeIntervalSince(start) / 20, 0.05, "deriving the crowded screen stays under 50 ms")
+    }
+
     func testDerivedScreenIsCachedPerInput() {
         let cache = BridgeDashboardCache()
         let input = BridgeFixtures.dashboardBusy
