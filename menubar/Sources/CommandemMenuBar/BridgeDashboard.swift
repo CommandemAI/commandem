@@ -79,7 +79,7 @@ enum BridgeDashItem: Equatable, Identifiable {
     case squadron(BridgeSquadron)
     /// "Show all N": opens the one-document view of the section.
     case more(BridgeSectionID, hidden: Int)
-    case fleet([BridgeFleetGroup], total: Int, hidden: Int)
+    case fleet(BridgeFleetSelection)
     case debrief(BridgeDebrief)
     case quiet([String])
 
@@ -121,12 +121,12 @@ enum BridgeDashboard {
     static let squadronCap = 4
     static let debriefShown = 6
 
-    static func derive(input: BridgeInput, scope: BridgeScope, debriefFailedOnly: Bool) -> BridgeDerived {
+    static func derive(input: BridgeInput, scope: BridgeScope, debriefFailedOnly: Bool, now: Date = Date()) -> BridgeDerived {
         let plan = BridgePlan.plan(input: input, scope: scope)
         let counts = counts(plan: plan, input: input, scope: scope)
         return BridgeDerived(plan: plan, counts: counts,
                              items: items(plan: plan, input: input, scope: scope, counts: counts,
-                                          debriefFailedOnly: debriefFailedOnly))
+                                          debriefFailedOnly: debriefFailedOnly, now: now))
     }
 
     // MARK: counts
@@ -269,7 +269,7 @@ enum BridgeDashboard {
     // MARK: items
 
     static func items(plan: BridgePlan, input: BridgeInput, scope: BridgeScope, counts: BridgeTileCounts,
-                      debriefFailedOnly: Bool) -> [BridgeDashItem] {
+                      debriefFailedOnly: Bool, now: Date) -> [BridgeDashItem] {
         var out: [BridgeDashItem] = []
         if let note = plan.healthNote { out.append(.note(note)) }
         if case .failed(let why) = input.runsState {
@@ -303,10 +303,7 @@ enum BridgeDashboard {
             }
         }
         if let fleet = input.fleet {
-            let waitingRows = BridgePlan.section(.waiting, in: plan)?.rows ?? []
-            let waitingByProject = Dictionary(grouping: waitingRows, by: \.project).mapValues(\.count)
-            let built = BridgeFleet.groups(fleet, scope: scope, waiting: waitingByProject, cap: BridgeFleet.cardCap)
-            out.append(.fleet(built.groups, total: built.total, hidden: built.hidden))
+            out.append(.fleet(BridgeFleet.select(fleet, input: input, scope: scope, now: now)))
         }
         if let d = debrief(input: input, scope: scope, failedOnly: debriefFailedOnly, failedCount: counts.failedLastDay) {
             out.append(.debrief(d))
@@ -326,6 +323,7 @@ final class BridgeDashboardCache {
         let input: BridgeInput
         let scope: String
         let debriefFailedOnly: Bool
+        var minute: Int = 0
     }
     private var key: Key?
     private var value: BridgeDerived?

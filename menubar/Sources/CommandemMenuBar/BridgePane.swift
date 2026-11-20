@@ -103,6 +103,7 @@ enum BridgeLive {
            let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
             input.finished = finished(from: payload.receipts, now: now)
             input.recent = recent(from: payload.receipts)
+            input.fleetLatestReceipts = BridgeFleet.latestReceipts(payload.receipts)
             input.failedRecent = failedLastDay(from: payload.receipts, now: now)
         }
         if let snap = await observed {
@@ -164,6 +165,7 @@ struct BridgePaneView: View {
     @State private var held: BridgeLive.Result?
     @State private var hovering = false
     @State private var expandedSquadrons: Set<String> = []
+    @SceneStorage("commandem.bridge.quietProjectsExpanded") private var quietProjectsExpanded = false
     /// "Show all" for a section: the one-document view of the full plan.
     @State private var documentSection: BridgeSectionID?
     @State private var debriefFailedOnly = false
@@ -203,12 +205,13 @@ struct BridgePaneView: View {
     @ViewBuilder private func content(_ result: BridgeLive.Result) -> some View {
         let input = withNeedsYou(result.input)
         let failedOnly = debriefFailedOnly || previewDebriefFailed
-        // Derived once per input change, never per body evaluation.
-        let derived = cache.derived(.init(input: input, scope: scope.project ?? "", debriefFailedOnly: failedOnly)) {
-            BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly)
+        // Ages and membership cutoffs share the dashboard clock.
+        let now = previewNow ?? Date()
+        let minute = Int(now.timeIntervalSince1970 / 60)
+        let derived = cache.derived(.init(input: input, scope: scope.project ?? "",
+                                          debriefFailedOnly: failedOnly, minute: minute)) {
+            BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly, now: now)
         }
-        // Ages move once a minute.
-        let now = previewNow ?? Date(timeIntervalSince1970: TimeInterval(Int(Date().timeIntervalSince1970 / 60) * 60))
         BridgeHeader(runnerLine: derived.plan.runnerLine, showStopAll: derived.plan.showStopAll,
                      showAllowAgain: derived.plan.showAllowAgain, busy: busy,
                      stopAll: { stopAll() }, allowAgain: { allowAgain() },
@@ -239,7 +242,7 @@ struct BridgePaneView: View {
                                 },
                                 setDebriefFailedOnly: { debriefFailedOnly = $0 },
                                 openReview: { paneHost?.handoff(.pane(.review)) },
-                                openProject: { model.navigate(to: $0, reason: "opened from the Bridge") })
+                                quietProjectsExpanded: $quietProjectsExpanded)
                         }
                     }
                     .padding(Space.md)
@@ -335,7 +338,13 @@ struct BridgePaneView: View {
         captureAvatars()
         var fresh = await BridgeLive.load(commandemPath: model.commandemPath, snapshotOverride: model.monitorSnapshot)
         if Task.isCancelled { return }
-        fresh.input.fleet = model.projects.map { BridgeLive.fleetProject($0, group: model.effectiveGroup($0), mission: boardMissions[$0.name]) }
+        let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
+            $0.chat.isRunning && $0.chat.busy
+        }, by: \.project)
+        fresh.input.fleet = model.projects.map { project in
+            let agents = activeChats[project.name]?.map { $0.chat.thinkingProvider } ?? []
+            return BridgeLive.fleetProject(project, mission: boardMissions[project.name], activeChatAgents: agents)
+        }
         if hovering, loaded != nil {
             if held != fresh { held = fresh }
         } else if loaded != fresh {
@@ -374,17 +383,22 @@ struct BridgePaneView: View {
 
 extension BridgeLive {
     /// The Fleet card's facts from the project snapshot (no new read).
-    static func fleetProject(_ p: CommandemProject, group: String?, mission: BridgeMissionProgress?) -> BridgeFleetProject {
-        var f = BridgeFleetProject(name: p.name, group: group, bucket: p.bucket,
-                                   error: (p.error ?? "").isEmpty == false || p.dirMissing == true,
-                                   emoji: p.iconEmoji, imagePath: p.iconImage, colorHex: p.iconColor, monogram: p.monogram)
-        if let d = activityDate(p) { f.lastActivity = ISO8601DateFormatter().string(from: d) }
+    static func fleetProject(_ p: CommandemProject, mission: BridgeMissionProgress?,
+                             activeChatAgents: [String]) -> BridgeFleetProject {
+        var f = BridgeFleetProject(name: p.name, emoji: p.iconEmoji, imagePath: p.iconImage,
+                                   colorHex: p.iconColor, monogram: p.monogram)
+        f.lastActivity = activityDate(p)?.ISO8601Format()
         f.lastSummary = p.lastActionSummary
+        f.snapshotAgentRunning = p.agent?.phase != AgentPhase.waitingQuota.rawValue
+            && AgentPhase.matches(p.agent?.phase, AgentPhase.inFlight)
+        f.runningTask = p.agent?.task
+        f.activeChatAgents = activeChatAgents
+        f.waitingChat = p.hasWaitingChat
+        f.aheadOfUpstream = p.git?.ahead
+        f.uncommitted = p.git?.dirty == true
         if let results = p.checkResults, !results.isEmpty {
-            f.checksPassing = results.filter(\.ok).count
             f.checksFailing = results.filter { !$0.ok }.count
         } else if let ok = p.checkOK {
-            f.checksPassing = ok ? 1 : 0
             f.checksFailing = ok ? 0 : 1
         }
         f.mission = mission

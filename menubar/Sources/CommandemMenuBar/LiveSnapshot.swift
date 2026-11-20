@@ -2755,6 +2755,34 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "bridge-fleet" {
+                guard let window = mainWindow() else { log("Fleet cards: no main window"); exit(1) }
+                let previousNow = BridgeFixtures.nowOverride
+                BridgeFixtures.nowOverride = Date()
+                BridgePaneView.harnessInput = BridgeFixtures.dashboardFleetCards
+                BridgeFixtures.nowOverride = previousNow
+                window.setContentSize(NSSize(width: 1280, height: 900))
+                model.pendingWindowCommand = WorkPane.bridge.command
+                await settle(2.0)
+                let start = outcomes.count
+                do {
+                    let toggle = try setupButton(in: window, identifier: "bridge.fleet.quiet")
+                    capture("live-bridge-fleet-collapsed", window: window)
+                    try pressSetupButton(toggle, in: window)
+                    await settle(0.8)
+                    capture("live-bridge-fleet-expanded", window: window)
+                } catch {
+                    log("Fleet cards: quiet toggle unavailable: \(error)")
+                    exit(1)
+                }
+                let shots = Array(outcomes.dropFirst(start))
+                guard shots.count == 2, shots.allSatisfy({
+                    $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor
+                }) else { log("Fleet cards: incomplete capture"); exit(1) }
+                log("Fleet cards: collapsed and expanded captures complete")
+                NSApp.terminate(nil)
+                return
+            }
             // Scoped title-bar check (COMMANDEM_LIVE_SNAPSHOT_ONLY=titlebar): the
             // real window at several widths, one capture each, then exit.
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "titlebar" {

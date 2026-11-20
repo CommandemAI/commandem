@@ -228,33 +228,51 @@ enum BridgeFixtures {
         return input
     }
 
-    /// The Fleet: four projects with Missions, checks and activity.
+    /// Running work, a project waiting on the owner, a check, and one quiet project.
     static var fleet: [BridgeFleetProject] {
-        [BridgeFleetProject(name: "Commandem", bucket: "active", colorHex: "#7c9cff", monogram: "C",
+        [BridgeFleetProject(name: "Commandem", colorHex: "#7c9cff", monogram: "C",
                             lastActivity: ago(3), lastSummary: "Port the receipts pane to one document",
-                            checksPassing: 3, checksFailing: 0,
-                            mission: BridgeMissionProgress(title: "Bridge absorbs Home", done: 2, total: 5)),
-         BridgeFleetProject(name: "Pathem", bucket: "attention", colorHex: "#4dd5a7", monogram: "P",
-                            lastActivity: ago(12), lastSummary: "Plan ready to approve",
-                            checksPassing: 1, checksFailing: 1,
-                            mission: BridgeMissionProgress(title: "Retry the upload path", done: 1, total: 3)),
-         BridgeFleetProject(name: "Docs Site", bucket: "active", colorHex: "#ff8a5b", monogram: "D",
-                            lastActivity: ago(6), lastSummary: "Fix broken anchors", checksPassing: 2, checksFailing: 0),
-         BridgeFleetProject(name: "Data Pipeline", bucket: "quiet", colorHex: "#c792ea", monogram: "D",
-                            lastActivity: ago(300), lastSummary: "Add a schema test",
-                            mission: BridgeMissionProgress(title: "Schema tests for every table", done: 4, total: 4))]
+                            mission: BridgeMissionProgress(title: "Bridge absorbs Home", deadline: .atRisk),
+                            aheadOfUpstream: 3, uncommitted: true),
+         BridgeFleetProject(name: "Pathem", colorHex: "#4dd5a7", monogram: "P",
+                            lastActivity: ago(12), checksFailing: 1,
+                            mission: BridgeMissionProgress(title: "Retry the upload path", deadline: .late)),
+         BridgeFleetProject(name: "Docs Site", colorHex: "#ff8a5c", monogram: "D", lastActivity: ago(6)),
+         BridgeFleetProject(name: "Data Pipeline", colorHex: "#c792ea", monogram: "D", lastActivity: ago(300)),
+         BridgeFleetProject(name: "Quiet Example", monogram: "Q", lastActivity: ago(8 * 24 * 60))]
     }
 
-    /// Fifty projects across user groups, past every cap.
+    static var dashboardFleetCards: BridgeInput {
+        let recent = [
+            receipt(id: "fleet-failed", project: "Harbor Desk", task: "Check the build",
+                    reason: "verify-failed", minutesAgo: 20),
+            receipt(id: "fleet-verified", project: "Lake Kit", task: "Check the migration",
+                    reason: "done", branch: "work/migration", branchState: "open", minutesAgo: 120,
+                    trust: "verified", trustState: "verified", trustLabel: "Verified")
+        ].compactMap { $0 }
+        return BridgeInput(
+            failedRecent: recent.filter { ReviewPlan.isFailure($0.reason) },
+            fleet: [
+                BridgeFleetProject(name: "Harbor Desk", monogram: "H"),
+                BridgeFleetProject(name: "Northstar", monogram: "N", waitingChat: true),
+                BridgeFleetProject(name: "Lake Kit", monogram: "L",
+                                   mission: BridgeMissionProgress(title: "Land migration", deadline: .late)),
+                BridgeFleetProject(name: "Pine Studio", monogram: "P", activeChatAgents: ["claude"],
+                                   aheadOfUpstream: 3, uncommitted: true),
+                BridgeFleetProject(name: "Field Notes", monogram: "F", lastActivity: ago(8 * 24 * 60)),
+            ],
+            signals: [], bridgeSchema: 1,
+            finished: BridgeLive.finished(from: recent, now: now),
+            recent: recent)
+    }
+
+    /// Fifty projects, past the default card cap.
     static var crowdedFleet: [BridgeFleetProject] {
-        let groups = ["Work", "Research", "Personal", ""]
-        let colors = ["#7c9cff", "#4dd5a7", "#ff8a5b", "#c792ea", "#5ed3d3"]
+        let colors = ["#7c9cff", "#4dd5a7", "#ff8a5c", "#c792ea", "#5ed3d3"]
         return (0..<50).map { i in
-            BridgeFleetProject(name: "Project \(i + 1)", group: groups[i % 4].isEmpty ? nil : groups[i % 4],
-                               bucket: ["active", "quiet", "attention", "quiet"][i % 4], colorHex: colors[i % 5],
+            BridgeFleetProject(name: "Project \(i + 1)", colorHex: colors[i % 5],
                                monogram: "P", lastActivity: ago(i * 7), lastSummary: "fixture change \(i + 1)",
-                               checksPassing: i % 3 == 0 ? 2 : nil, checksFailing: i % 7 == 0 ? 1 : nil,
-                               mission: i % 2 == 0 ? BridgeMissionProgress(title: "Fixture Mission \(i + 1)", done: i % 5, total: 5) : nil)
+                               checksFailing: i % 6 == 0 ? 1 : nil)
         }
     }
 
