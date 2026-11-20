@@ -116,13 +116,13 @@ final class KeyBindingsTests: XCTestCase {
         }
         let digits = KBCommandAction.all.compactMap { $0.defaultBinding }
             .filter { $0.cmd && !$0.ctrl && !$0.opt && !$0.shift && Int($0.key) != nil }.map(\.key)
-        XCTAssertEqual(digits.sorted(), ["1", "2", "3", "4", "5", "6", "7"])
+        XCTAssertEqual(digits.sorted(), ["1", "2", "3", "4", "5", "6"])
         for raw in ["Config", "Stats", "History", "Activity", "Log", "Graph", "Actions", "Board", "Roadmap", "Search", "Diff"] {
             XCTAssertNotNil(tabAction(raw), raw)
             XCTAssertNil(tabAction(raw)?.defaultBinding, raw)
         }
         let firsts = ProjectTabBar.groups.map { $0.tabs[0].rawValue }
-        XCTAssertEqual(firsts, ["Chat", "Overview", "Roadmap", "Actions", "Roadmap", "Files", "Shell"])
+        XCTAssertEqual(firsts, ["Chat", "Overview", "Roadmap", "Roadmap", "Files", "Shell"])
     }
 
     func testDigitsOpenTheNthVisibleButtonInTheBarsOwnOrder() {
@@ -130,28 +130,29 @@ final class KeyBindingsTests: XCTestCase {
         func t(_ n: Int, hidden: String = "", order: String = "") -> T? {
             ToolbarShortcuts.buttonTarget(index: n, hiddenRaw: hidden, orderRaw: order)
         }
-        XCTAssertEqual((1...7).map { t($0) }, [.tab(.chat), .tab(.overview), .section(.plan), .section(.monitor),
+        XCTAssertEqual((1...6).map { t($0) }, [.tab(.chat), .section(.monitor), .section(.plan),
                                                .section(.review), .section(.code), .tab(.shell)])
+        XCTAssertNil(t(7))
         XCTAssertNil(t(8))
         XCTAssertNil(t(0))
         let order = "Terminal\nReview\nChat\nOverview\nPlan\nMonitor\nCode"
         XCTAssertEqual(t(1, order: order), .tab(.shell))
         XCTAssertEqual(t(2, order: order), .section(.review))
-        XCTAssertEqual(t(7, order: order), .section(.code))
-        XCTAssertEqual(t(3, order: "Chat\nProject\nCode\nTerminal"), .section(.plan), "a saved v3 order")
+        XCTAssertEqual(t(6, order: order), .section(.code))
+        XCTAssertEqual(t(2, order: "Chat\nProject\nCode\nTerminal"), .section(.plan), "a saved v3 order")
         let hidePlan = "Roadmap\nNotes\nLinks"
-        XCTAssertEqual(t(3, hidden: hidePlan), .section(.monitor), "later digits move up")
-        XCTAssertEqual(t(5, hidden: hidePlan), .section(.code))
-        XCTAssertNil(t(7, hidden: hidePlan), "six buttons are showing")
-        XCTAssertEqual(t(6, hidden: "Files"), .section(.code), "Code is a section; its click resolves the first VISIBLE pane")
+        XCTAssertEqual(t(2, hidden: hidePlan), .section(.monitor))
+        XCTAssertEqual(t(4, hidden: hidePlan), .section(.code), "later digits move up")
+        XCTAssertNil(t(6, hidden: hidePlan), "five buttons are showing")
+        XCTAssertEqual(t(5, hidden: "Files"), .section(.code), "Code is a section; its click resolves the first VISIBLE pane")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: hidePlan, orderRaw: ""),
-                       "Chat ⌘1, Overview ⌘2, Bridge ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
+                       "Chat ⌘1, Bridge ⌘2, Review ⌘3, Code ⌘4, Terminal ⌘5")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: "", orderRaw: order),
-                       "Terminal ⌘1, Review ⌘2, Chat ⌘3, Overview ⌘4, Plan ⌘5, Bridge ⌘6, Code ⌘7")
+                       "Terminal ⌘1, Review ⌘2, Chat ⌘3, Plan ⌘4, Bridge ⌘5, Code ⌘6")
     }
 
-    func testCmd5To7DoNotCollideWithAnyOtherDefaultBinding() {
-        for key in ["5", "6", "7"] {
+    func testCmd5And6DoNotCollideWithAnotherDefaultBinding() {
+        for key in ["5", "6"] {
             let claimants = KBCommandAction.all.filter {
                 $0.defaultBinding == KeyBinding(key: key, cmd: true)
             }.map(\.id)
@@ -161,7 +162,7 @@ final class KeyBindingsTests: XCTestCase {
             }
         }
         XCTAssertEqual(KBCommandAction.toolbarButtons.map(\.defaultBinding?.display),
-                       ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7"])
+                       ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6"])
     }
 
     func testHelpSummaryComesFromTheGroupTable() {
@@ -169,7 +170,7 @@ final class KeyBindingsTests: XCTestCase {
         for (i, g) in ProjectTabBar.groups.prefix(8).enumerated() {
             XCTAssertTrue(summary.contains("\(g.label) ⌘\(i + 1)"))
         }
-        XCTAssertEqual(summary, "Chat ⌘1, Overview ⌘2, Plan ⌘3, Bridge ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
+        XCTAssertEqual(summary, "Chat ⌘1, Bridge ⌘2, Plan ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
     }
 
     func testCustomizedTabBindingsSurviveTheDefaultChange() {
