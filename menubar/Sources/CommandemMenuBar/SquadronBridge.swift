@@ -41,6 +41,11 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var staleness: String? = nil
     var why: String? = nil
     var silent_seconds: Int? = nil
+    var model_source: String? = nil
+    var heartbeat_at: String? = nil
+    var ahead: Int? = nil
+    var behind: Int? = nil
+    var dirty: Bool? = nil
     var stop_mode: String? = nil
     var blocked_reason: String? = nil
     var run_id: String? = nil
@@ -75,6 +80,20 @@ struct SquadronOverlapJSON: Decodable, Equatable {
         paths = try c.decodeIfPresent([String].self, forKey: .paths)
         reserved = try c.decodeIfPresent([String].self, forKey: .reserved)
     }
+}
+
+struct SquadronOverlapFileJSON: Decodable, Equatable {
+    let path: String
+    let members: [String]
+    let reserved: Bool?
+}
+
+struct SquadronLandingStepJSON: Decodable, Equatable {
+    let member: String
+    let rank: Int
+    let shared_files: Int
+    let ready: Bool
+    let why: String
 }
 
 struct SquadronSummaryJSON: Decodable, Equatable {
@@ -115,8 +134,11 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var members: [SquadronMemberJSON] = []
     var overlaps: [SquadronOverlapJSON]? = nil
     var summary: SquadronSummaryJSON? = nil
+    var overlap_files: [SquadronOverlapFileJSON] = []
+    var landing_order: [SquadronLandingStepJSON] = []
     var coordinator_silent: String? = nil
     enum CodingKeys: String, CodingKey {
+        case overlap_files, landing_order
         case id, title, project, mission_ref, coordinator, created_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
@@ -131,6 +153,8 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         members = try c.decodeIfPresent([SquadronMemberJSON].self, forKey: .members) ?? []
         overlaps = try c.decodeIfPresent([SquadronOverlapJSON].self, forKey: .overlaps)
         summary = try c.decodeIfPresent(SquadronSummaryJSON.self, forKey: .summary)
+        overlap_files = try c.decodeIfPresent([SquadronOverlapFileJSON].self, forKey: .overlap_files) ?? []
+        landing_order = try c.decodeIfPresent([SquadronLandingStepJSON].self, forKey: .landing_order) ?? []
         coordinator_silent = try c.decodeIfPresent(String.self, forKey: .coordinator_silent)
     }
 }
