@@ -156,8 +156,7 @@ enum ClickWindowCapture {
                   live: "reading sync.py", minutesAgo: 6),
             F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued"),
         ].compactMap { $0 }
-        // demo_workspace.py gives the second Harbor Desk Mission ("Add a
-        // reservation handoff") this deterministic id.
+        // demo_workspace.py gives "Explain a desk checkout" this id.
         var squadron = F.squadron(
             id: "sq-6a4b0a01", title: "Harbor launch readiness", project: "Harbor Desk", mission: "m-f4e69ce5",
             coordinator: "claude-1",
