@@ -14,13 +14,39 @@ import (
 )
 
 func gitOut(dir string, args ...string) (string, error) {
+	out, err := gitRaw(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitRaw returns git's stdout untouched. Porcelain output starts with a space
+// that is part of the status column, so it must never be trimmed.
+func gitRaw(dir string, args ...string) (string, error) {
 	cmd := safegit.Command(nil, dir, args...)
 	gitro.Apply(cmd) // read-only observer: never hold index.lock against the lane committing there
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
+}
+
+// parsePorcelainZ returns the paths in `git status --porcelain -z` output. Each
+// entry is "XY path"; a rename or copy is followed by an extra entry holding
+// the old path, which is skipped (the new path is what changed).
+func parsePorcelainZ(out string) []string {
+	var paths []string
+	entries := strings.Split(out, "\x00")
+	for i := 0; i < len(entries); i++ {
+		e := entries[i]
+		if len(e) < 4 {
+			continue
+		}
+		if x := e[0]; x == 'R' || x == 'C' || e[1] == 'R' || e[1] == 'C' {
+			i++ // skip the old path
+		}
+		paths = append(paths, e[3:])
+	}
+	return paths
 }
 
 // ObserveGit reads the git state of a member's workbench the same way
@@ -64,20 +90,10 @@ func ObserveGit(dir string) (GitState, bool) {
 			}
 		}
 	}
-	if status, err := gitOut(dir, "status", "--porcelain"); err == nil && status != "" {
+	if status, err := gitRaw(dir, "status", "--porcelain", "-z"); err == nil && status != "" {
 		g.Dirty = true
-		for _, line := range strings.Split(status, "\n") {
-			if len(line) < 4 {
-				continue
-			}
-			p := strings.TrimSpace(line[3:])
-			if i := strings.LastIndex(p, " -> "); i >= 0 {
-				p = p[i+4:]
-			}
-			p = strings.Trim(p, `"`)
-			if p != "" {
-				touched[p] = true
-			}
+		for _, p := range parsePorcelainZ(status) {
+			touched[p] = true
 		}
 	}
 	for p := range touched {
