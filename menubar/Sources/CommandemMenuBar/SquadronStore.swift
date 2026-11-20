@@ -9,6 +9,19 @@ final class SquadronStore {
 
     private(set) var openSquadrons: [SquadronJSON] = []
     private(set) var revision = 0
+    private(set) var presentation: Presentation?
+
+    struct Presentation: Equatable {
+        let nonce = UUID()
+        let chat: ObjectIdentifier
+        let squadron: SquadronJSON
+    }
+
+    func present(_ id: String, for chat: CommandemChat) -> Bool {
+        guard let squadron = openSquadrons.first(where: { $0.id == id }) else { return false }
+        presentation = Presentation(chat: ObjectIdentifier(chat), squadron: squadron)
+        return true
+    }
     @ObservationIgnored private var loop: Task<Void, Never>?
 
     func start(commandemPath: @escaping () -> String?) {
