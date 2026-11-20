@@ -23,14 +23,18 @@ type splitChange struct {
 }
 
 func writeSplitRoadmap(repo string, before, next Roadmap) error {
+	return writeSplitRoadmapWithExtras(repo, before, next, nil)
+}
+
+func writeSplitRoadmapWithExtras(repo string, before, next Roadmap, extras map[string][]string) error {
 	root := splitRoadmapRoot(repo)
-	missions, err := planSplitChanges(filepath.Join(root, "missions"), "m-", before.Missions, next.Missions,
+	missions, err := planSplitChanges(filepath.Join(root, "missions"), "m-", before.Missions, next.Missions, extras,
 		func(m Mission) string { return m.Id },
 		func(meta splitRoadmapRow, m Mission) any { return splitMissionRecord{meta, m} })
 	if err != nil {
 		return err
 	}
-	campaigns, err := planSplitChanges(filepath.Join(root, "campaigns"), "c-", before.Campaigns, next.Campaigns,
+	campaigns, err := planSplitChanges(filepath.Join(root, "campaigns"), "c-", before.Campaigns, next.Campaigns, nil,
 		func(c Campaign) string { return c.Id },
 		func(meta splitRoadmapRow, c Campaign) any { return splitCampaignRecord{meta, c} })
 	if err != nil {
@@ -62,7 +66,7 @@ func applySplitChange(path string, data []byte) error {
 	return store.WriteAtomic(path, data, 0644)
 }
 
-func planSplitChanges[T any](dir, prefix string, before, next []T, idOf func(T) string, makeRecord func(splitRoadmapRow, T) any) ([]splitChange, error) {
+func planSplitChanges[T any](dir, prefix string, before, next []T, extras map[string][]string, idOf func(T) string, makeRecord func(splitRoadmapRow, T) any) ([]splitChange, error) {
 	oldRows := make(map[string]T, len(before))
 	oldData := make(map[string][]byte, len(before))
 	oldOrder := make(map[string]int64, len(before))
@@ -99,7 +103,7 @@ func planSplitChanges[T any](dir, prefix string, before, next []T, idOf func(T) 
 		if raw != nil && oldOrder[id] == orders[i] && reflect.DeepEqual(oldRows[id], row) {
 			continue
 		}
-		data, err := encodeSplitRow(makeRecord(splitRoadmapRow{Schema: splitRoadmapSchema, Order: &orders[i]}, row), raw)
+		data, err := encodeSplitRow(makeRecord(splitRoadmapRow{Schema: splitRoadmapSchema, Order: &orders[i]}, row), raw, extras[id])
 		if err != nil {
 			return nil, fmt.Errorf("encode split roadmap %s: %w", id, err)
 		}
@@ -186,7 +190,7 @@ func searchSplitOrder(tails []int, ids []string, prior map[string]int64, id stri
 	return low
 }
 
-func encodeSplitRow(record any, previous []byte) ([]byte, error) {
+func encodeSplitRow(record any, previous []byte, carried []string) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(record); err != nil {
 		return nil, err
@@ -214,6 +218,9 @@ func encodeSplitRow(record any, previous []byte) ([]byte, error) {
 		keys[key] = true
 	}
 	var extras strings.Builder
+	for _, line := range carried {
+		extras.WriteString(line + "\n")
+	}
 	for _, line := range strings.Split(string(previous), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "[") {
