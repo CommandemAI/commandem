@@ -165,7 +165,9 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertFalse(pane.contains("@AppStorage"), "no preference subscription in a pane body")
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"BridgeView\")"))
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"ReviewView\")"))
-        XCTAssertTrue(pane.contains("\"squadron\", \"ls\", \"--json\""))
+        XCTAssertTrue(pane.contains("SquadronStore.load(commandemPath: commandemPath, brief: false)"))
+        let store = try source("SquadronStore.swift")
+        XCTAssertTrue(store.contains("\"squadron\", \"ls\", \"--json\""))
         XCTAssertTrue(pane.contains("model.needsYou.items"), "the needs-you list is read, never recounted")
     }
 

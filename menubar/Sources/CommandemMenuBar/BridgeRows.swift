@@ -16,6 +16,7 @@ struct BridgeAction: Equatable {
         case reviewApproval
         /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
         case stopMember, stopSquadron
+        case openSquadronChat, openSquadronWorkbench, closeSquadron
     }
     let verb: Verb
     let targetID: String

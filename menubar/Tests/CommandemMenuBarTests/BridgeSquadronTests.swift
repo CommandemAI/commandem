@@ -274,6 +274,46 @@ final class BridgeSquadronTests: XCTestCase {
                        "SQUADRON_PROGRESS_DEAD_OVERLAY")
     }
 
+    func testDetailOffersChatAndWorkbenchLinksOnlyForRecordedTargets() throws {
+        let plain = BridgeFixtures.squadronMember(id: "plain", task: "No link targets")
+        let recorded = BridgeFixtures.squadronMember(id: "recorded", task: "Known targets")
+        var squadron = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-0827e9d4", title: "Fixture", members: [plain, recorded], summary: "{}"))
+        squadron.members[1].session_id = "known-session"
+        squadron.members[1].workbench_dir = "/fixture/workbench"
+
+        let planned = BridgePlan.squadronPlan(squadron, runs: [], stopWithoutAsking: false)
+        let noTarget = try XCTUnwrap(planned.members.first { $0.id == "plain" })
+        let target = try XCTUnwrap(planned.members.first { $0.id == "recorded" })
+        XCTAssertFalse(noTarget.actions.contains { [.openSquadronChat, .openSquadronWorkbench].contains($0.verb) })
+        XCTAssertTrue(target.actions.contains { $0.verb == .openSquadronChat }, "SQUADRON_RECORDED_CHAT")
+        XCTAssertTrue(target.actions.contains { $0.verb == .openSquadronWorkbench }, "SQUADRON_RECORDED_WORKBENCH")
+        let text = BridgeDoc.squadronText(planned, now: BridgeFixtures.now, columns: 65, expanded: true)
+        XCTAssertTrue(String(text.characters).contains("Close squadron"), "SQUADRON_DETAIL_CLOSE")
+    }
+
+    func testDetailActivityUsesRecordedTrackAndCapsBothDimensions() throws {
+        let raw = BridgeFixtures.squadronMember(id: "fixture", task: "Fixture")
+        var member = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(raw.utf8))
+        XCTAssertTrue(SquadronActivity.lanes([BridgeSquadronMember(member: member)]).isEmpty)
+        member.track = (0...48).map {
+            .init(from: "\($0)", to: "\($0 + 1)", status: "running")
+        }
+        let members = Array(repeating: BridgeSquadronMember(member: member), count: 25)
+        let lanes = SquadronActivity.lanes(members)
+        XCTAssertEqual(lanes.count, 24, "SQUADRON_ACTIVITY_LANE_CAP")
+        XCTAssertEqual(lanes.first?.spans.count, 48, "SQUADRON_ACTIVITY_SPAN_CAP")
+        XCTAssertEqual(lanes.first?.spans.first?.from, "1")
+    }
+
+    func testStopReceiptUsesTheCLIActionAndDetailForEveryMember() {
+        let payload = #"{"stop":{"members":[{"member":"one","action":"note","detail":"recorded only"},{"member":"two","action":"refused","detail":"pid changed"},{"member":"three","action":"already_ended"}]}}"#
+        XCTAssertEqual(SquadronStopReceipt.lines(payload),
+                       ["one · note · recorded only", "two · refused · pid changed", "three · already_ended"],
+                       "SQUADRON_STOP_RECEIPT")
+        XCTAssertNil(SquadronStopReceipt.lines("malformed"))
+    }
+
     // MARK: vocab
 
     /// Layout goes through the vocab enums. Every wire value gets its own words,

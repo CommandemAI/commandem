@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Actions for the hosted Bridge and Review documents (design-review 10, entry
@@ -14,6 +15,8 @@ enum BridgeEffect: Equatable {
     case selectProject(String)
     case debrief(String)
     case handoff(WorkPaneHandoff)
+    case revealSquadronWorkbench(String)
+    case openSquadronChat(project: String, member: SquadronMemberJSON)
     /// Stop a whole squadron: asks first unless the remembered answer says never ask.
     case stopSquadron(project: String, squadron: String, confirm: Bool)
     case flash(String)
@@ -25,6 +28,15 @@ struct BridgeActionContext: Equatable {
     var runProjects: [String: String] = [:]
     /// squadron id -> project.
     var squadronProjects: [String: String] = [:]
+    var squadronMembers: [String: SquadronMemberJSON] = [:]
+    var confirmSquadronMemberStops = false
+
+    mutating func register(_ squadron: SquadronJSON) {
+        squadronProjects[squadron.id] = squadron.project
+        for member in squadron.members where member.dismissed != true {
+            squadronMembers["\(squadron.id)/\(member.id)"] = member
+        }
+    }
     /// Pull request ids (`Project#12`): Diff on one of these opens Peer review.
     var pullRequestIDs: Set<String> = []
     var stopWithoutAsking = false
@@ -68,6 +80,21 @@ enum BridgeActionMap {
             }
             return .cli(SquadronStopCommand.member(project: project, squadron: parts[0], member: parts[1]),
                         success: "Stop sent")
+        case .openSquadronChat:
+            let squadronID = String(id.prefix(while: { $0 != "/" }))
+            guard let member = context.squadronMembers[id], let project = context.squadronProjects[squadronID],
+                  [member.chat_address, member.session_id].contains(where: { $0?.isEmpty == false }) else {
+                return .flash("This member has no recorded chat.")
+            }
+            return .openSquadronChat(project: project, member: member)
+        case .openSquadronWorkbench:
+            guard let path = context.squadronMembers[id]?.workbench_dir, !path.isEmpty else {
+                return .flash("This member has no recorded workbench.")
+            }
+            return .revealSquadronWorkbench(path)
+        case .closeSquadron:
+            guard let project = context.squadronProjects[id] else { return .flash("That squadron is no longer listed.") }
+            return .cli(["squadron", "close", project, id], success: "Squadron closed")
         case .stopSquadron:
             guard let project = context.squadronProjects[id] else { return .flash("That squadron is no longer listed.") }
             return .stopSquadron(project: project, squadron: id,
@@ -80,6 +107,8 @@ enum BridgeActionMap {
         switch verb {
         case .approve: return "Approve this plan?"
         case .stop: return "Stop this run?"
+        case .stopMember: return "Send this squadron member a stop request?"
+        case .closeSquadron: return "Close this squadron?"
         case .allow: return "Allow this tool call?"
         case .taskOnly: return "Approve with the task only?"
         case .reviewedMatrix: return "Transfer the reviewed context?"
@@ -116,6 +145,12 @@ struct BridgeActionHost: ViewModifier {
 
     @State private var pending: BridgePendingAction?
     @State private var debriefRunID: String?
+    @State private var stopReport: StopReport?
+
+    private struct StopReport: Identifiable {
+        let id = UUID()
+        let lines: [String]
+    }
 
     func body(content: Content) -> some View {
         content
@@ -137,11 +172,28 @@ struct BridgeActionHost: ViewModifier {
             .sheet(isPresented: Binding(get: { debriefRunID != nil }, set: { if !$0 { debriefRunID = nil } })) {
                 if let debriefRunID { DebriefView(model: model, runID: debriefRunID) }
             }
+            .sheet(item: $stopReport) { report in
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    HStack {
+                        Text("Squadron stop results").font(.headline)
+                        Spacer()
+                        Button("Done") { stopReport = nil }
+                    }
+                    ScrollView {
+                        Text(report.lines.isEmpty ? "No member results were returned." : report.lines.joined(separator: "\n"))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(Space.md)
+                .frame(width: 480, height: 220)
+            }
     }
 
     private func perform(verb: BridgeAction.Verb, id: String) {
         let effect = BridgeActionMap.effect(verb: verb, id: id, context: context)
-        let needsAsk = [BridgeAction.Verb.approve, .stop, .taskOnly, .reviewedMatrix].contains(verb)
+        let needsAsk = [BridgeAction.Verb.approve, .stop, .taskOnly, .reviewedMatrix, .closeSquadron].contains(verb)
+            || (verb == .stopMember && context.confirmSquadronMemberStops)
         // Merge, Reject and Diff hand off to the pane that owns the confirmation.
         if needsAsk, case .cli = effect {
             pending = BridgePendingAction(title: BridgeActionMap.confirmationTitle(for: verb),
@@ -162,13 +214,21 @@ struct BridgeActionHost: ViewModifier {
             debriefRunID = id
         case .handoff(let h):
             if let paneHost { paneHost.handoff(h) }
+        case .revealSquadronWorkbench(let path):
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
+        case .openSquadronChat(let project, let member):
+            openSquadronChat(project: project, member: member)
         case .flash(let message):
             model.flash(message)
         case .stopSquadron(let project, let squadron, let confirm):
             if confirm {
+                let hasProcess = context.squadronMembers.contains { key, member in
+                    key.hasPrefix(squadron + "/") && member.isLive && member.stop_mode == "pid"
+                }
                 pending = BridgePendingAction(
-                    title: "Stop every member of this squadron?", confirmLabel: "Stop all members",
-                    destructive: true, offersAlways: true,
+                    title: hasProcess ? "Stop every member of this squadron?" : "Ask all members to stop?",
+                    confirmLabel: hasProcess ? "Stop all members" : "Send stop requests",
+                    destructive: true, offersAlways: !context.confirmSquadronMemberStops,
                     run: { Task { await runCLI(SquadronStopCommand.whole(project: project, squadron: squadron, confirmed: true),
                                                success: "Squadron stop sent") } },
                     runAlways: {
@@ -185,10 +245,43 @@ struct BridgeActionHost: ViewModifier {
         }
     }
 
+    private func openSquadronChat(project: String, member: SquadronMemberJSON) {
+        let registry = ChatRegistry.shared
+        let addresses = [member.chat_address, member.session_id].compactMap { $0 }
+        let chat = addresses.lazy.compactMap { registry.runningChat(announceAddress: $0) }.first
+        if let chat, !chat.registryPreferenceKey.isEmpty {
+            let namespace = chat.registryPreferenceKey
+            let pane = ChatTabStore.currentOwner(of: namespace) ?? ChatRegistry.basePaneKey(namespace)
+            let tabs = ChatTabStore.state(for: pane)
+            if let tab = tabs.ids.first(where: { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == namespace }) {
+                ChatTabStore.select(tab, in: pane)
+                registry.viewState(project: project, key: namespace).tab = .chat
+                model.navigate(to: project, reason: "opened from the squadron")
+                return
+            }
+        }
+        guard let session = member.session_id, !session.isEmpty,
+              session != member.chat_address,
+              session.range(of: #"^[a-z][a-z0-9:_-]*@[0-9a-f-]{36}$"#, options: .regularExpression) == nil else {
+            model.flash("This squadron chat is no longer open.")
+            return
+        }
+        registry.viewState(for: project).selectSession(session, agent: member.agent, account: member.account)
+        model.navigate(to: project, reason: "opened from the squadron")
+    }
+
     private func runCLI(_ args: [String], success: String) async {
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: 60)
+        let squadronStop = args.prefix(2).elementsEqual(["squadron", "stop"])
+        let command = squadronStop ? args + ["--json"] : args
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, command, timeout: 60)
         await MainActor.run {
-            if r.ok {
+            if r.ok, squadronStop {
+                if let lines = SquadronStopReceipt.lines(r.output) {
+                    stopReport = StopReport(lines: lines)
+                } else {
+                    model.flash("The stop request returned unreadable results.")
+                }
+            } else if r.ok {
                 model.flash(success)
             } else {
                 let why = r.combined.trimmingCharacters(in: .whitespacesAndNewlines)

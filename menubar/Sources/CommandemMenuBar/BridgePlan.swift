@@ -341,12 +341,20 @@ extension BridgePlan {
                 let branches = Set([m.branch, m.git_branch].compactMap { $0 }.filter { !$0.isEmpty })
                 run = runs.first { branches.contains($0.worktree_branch ?? "") }
             }
-            var actions = [BridgeAction(verb: .open, targetID: sq.project, label: "Open")]
+            let target = "\(sq.id)/\(m.id)"
+            var actions: [BridgeAction] = []
+            if [m.session_id, m.chat_address].contains(where: { $0?.isEmpty == false }) {
+                actions.append(BridgeAction(verb: .openSquadronChat, targetID: target, label: "Open chat"))
+            }
+            if m.workbench_dir?.isEmpty == false {
+                actions.append(BridgeAction(verb: .openSquadronWorkbench, targetID: target, label: "Open workbench"))
+            }
             let live = m.isLive && m.statusVocab != .done && m.statusVocab != .stopped
             if live {
                 // Per member: no confirmation. The CLI sends a stop note for an
                 // in-process lane and stops a recorded pid tree otherwise.
-                actions.append(BridgeAction(verb: .stopMember, targetID: "\(sq.id)/\(m.id)", label: "Stop"))
+                actions.append(BridgeAction(verb: .stopMember, targetID: target,
+                                            label: m.stop_mode == "note" ? "Ask to stop" : "Stop"))
             }
             members.append(BridgeSquadronMember(member: m, run: run, actions: actions))
         }

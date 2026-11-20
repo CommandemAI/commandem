@@ -71,7 +71,8 @@ private struct ComposerSquadronChip: View {
         let current = SquadronStore.shared.openSquadrons.first { $0.id == squadron.id } ?? squadron
         let card = BridgePlan.squadronPlan(current, runs: [], stopWithoutAsking: false)
         var context = BridgeActionContext()
-        context.squadronProjects[current.id] = current.project
+        context.register(current)
+        context.confirmSquadronMemberStops = true
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.sm) {
                 BridgeSquadronCard(squadron: card, now: Date(), expanded: expanded) { expanded.toggle() }
