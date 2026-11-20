@@ -24,6 +24,8 @@ export interface CommandemApiRoadmapV1 {
     | null;
   missions:
     | {
+        campaign?: string;
+        campaign_due?: string;
         dependency_issues?: string[];
         depends_on?: string[];
         due?: string;
