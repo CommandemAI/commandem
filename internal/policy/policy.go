@@ -35,12 +35,14 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/CommandemAI/commandem/internal/manifestfix"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -147,12 +149,13 @@ func hardFloorSet() map[string]bool {
 // FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
 // forms ("Bash(git push:*)"); NormalizeEntry maps between them.
 type Policy struct {
-	readErr            error    // unavailable owner rules must never be mistaken for defaults
-	refusedUnsafeAllow []string // changed after authorization; disclosed as refusals
-	Deny               []string `toml:"deny"`
-	Ask                []string `toml:"ask"`
-	Allow              []string `toml:"allow"`
-	UnsafeAllow        []string `toml:"unsafe_allow"`
+	readErr            error         // unavailable owner rules must never be mistaken for defaults
+	fallback           *FallbackNote // set when Deny/Ask come from the last-known-good snapshot
+	refusedUnsafeAllow []string      // changed after authorization; disclosed as refusals
+	Deny               []string      `toml:"deny"`
+	Ask                []string      `toml:"ask"`
+	Allow              []string      `toml:"allow"`
+	UnsafeAllow        []string      `toml:"unsafe_allow"`
 	// FloorMode scopes the HARD floor's hardness to the user's posture
 	// (owner decision 2026-07-27: strictness is a chosen persona, not a
 	// universal -- corporate/regulated keeps the immutable wall, a solo/
@@ -180,9 +183,12 @@ type Rule struct {
 // Effective is the merged policy for one project.
 type Effective struct {
 	ReadErrors []string `json:"read_errors,omitempty"`
-	Deny       []Rule   `json:"deny"`
-	Ask        []Rule   `json:"ask"`
-	Allow      []Rule   `json:"allow"`
+	// Fallbacks name a project policy enforced from its last-known-good
+	// snapshot because the manifest no longer parses. Never silent.
+	Fallbacks []string `json:"fallbacks,omitempty"`
+	Deny      []Rule   `json:"deny"`
+	Ask       []Rule   `json:"ask"`
+	Allow     []Rule   `json:"allow"`
 	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
 	// payload: enforcement callers print these at run start.
 	Lifts []Rule `json:"lifts"`
@@ -216,8 +222,12 @@ func LoadGlobal() Policy {
 }
 
 // LoadProject reads the hand-authored [policy] table. Missing is optional;
-// unreadable/invalid is unavailable, not an empty owner policy.
-func LoadProject(workingDir string) Policy {
+// unreadable/invalid is unavailable, not an empty owner policy, unless a
+// last-known-good snapshot exists (cache.go), which is enforced instead and
+// announced.
+func LoadProject(workingDir string) Policy { return loadProject(workingDir, true) }
+
+func loadProject(workingDir string, announce bool) Policy {
 	if strings.TrimSpace(workingDir) == "" {
 		return Policy{}
 	}
@@ -233,8 +243,22 @@ func LoadProject(workingDir string) Policy {
 		return Policy{readErr: fmt.Errorf("project policy cannot be read: %w", err)}
 	}
 	if err := toml.Unmarshal(b, &wrap); err != nil {
-		return Policy{readErr: fmt.Errorf("project policy %s is invalid TOML; repair it before dispatch", path)}
+		cause := brokenManifestError(path, b)
+		rec, ok := readCache(path)
+		if !ok {
+			return Policy{readErr: cause}
+		}
+		d := manifestfix.Diagnose(b)
+		note := &FallbackNote{ManifestPath: path, Cause: d.Message(filepath.Base(path)), SnapshotFrom: rec.SavedAt}
+		if d.Kind == manifestfix.KindOK {
+			note.Cause = filepath.Base(path) + " has an invalid [policy] table"
+		}
+		if announce {
+			announceFallback(*note)
+		}
+		return Policy{Deny: rec.Deny, Ask: rec.Ask, fallback: note}
 	}
+	saveGoodPolicy(path, b, wrap.Policy)
 	return wrap.Policy
 }
 
@@ -391,7 +415,7 @@ func GlobalReadError() error { return LoadGlobal().readErr }
 
 // ProjectReadError is this project's own commandem.toml [policy] read or
 // parse error, if any.
-func ProjectReadError(workingDir string) error { return LoadProject(workingDir).readErr }
+func ProjectReadError(workingDir string) error { return loadProject(workingDir, false).readErr }
 
 // EffectiveMerge merges two explicit tiers -- the exported form of the merge
 // for callers/tests that construct policies in memory (EffectiveFor is the
@@ -404,6 +428,9 @@ func effective(global, project Policy) Effective {
 		if p.readErr != nil {
 			eff.ReadErrors = append(eff.ReadErrors, p.readErr.Error())
 		}
+	}
+	if project.fallback != nil {
+		eff.Fallbacks = append(eff.Fallbacks, project.fallback.Line())
 	}
 	for _, s := range global.refusedUnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
@@ -549,6 +576,7 @@ func (e Effective) DisclosureLines() []string {
 	if err := e.ReadError(); err != nil {
 		out = append(out, err.Error())
 	}
+	out = append(out, e.Fallbacks...)
 	for _, l := range e.Lifts {
 		out = append(out, fmt.Sprintf(
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
