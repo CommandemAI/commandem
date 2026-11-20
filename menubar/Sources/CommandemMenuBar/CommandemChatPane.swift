@@ -1042,6 +1042,9 @@ struct ChatPaneView: View {
                                             },
                                             compact: compact)
                         .equatable()
+                    // Chat options sits in the chip row, not a corner overlay (a pane banner's trailing
+                    // button and the scrollbar collided with it in the live capture).
+                    chatHeaderOverflowMenu
                     Spacer(minLength: 6)
                     if !compact {
                         if SeededDemoWorkspace.active {
@@ -2518,11 +2521,6 @@ struct ChatPaneView: View {
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
         .background(agentSetupPresentation)
-        // Chat options floats at the pane's top corner now that the header row is gone (it appears
-        // only for a probe notice). It takes no layout space, so the transcript keeps the height.
-        .overlay(alignment: .topTrailing) {
-            chatHeaderOverflowMenu.padding(.trailing, Space.md).padding(.top, 3)
-        }
         .background(missionChecksPresentation)
         .background(savedActivityPresentation)
         .background(ChatHistoryPaneBinding(
