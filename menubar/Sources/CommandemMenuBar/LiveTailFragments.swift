@@ -91,6 +91,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         var onNoteAction: ((String, UUID) -> Bool)?
         var onOpenFileRef: ((String) -> Void)?
         var onOpenRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+        var onOpenSquadron: ((String) -> Bool)?
         /// What a refused link says (the pane's flash).
         var onFlash: ((String) -> Void)?
         var onOpenPath: ((String) -> Void)?
@@ -107,7 +108,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
 
         var linkSinks: TranscriptLinkRouter.Sinks {
             .init(toggleRun: onToggleRun, toggleFold: onToggleFold, toggleTool: onToggleTool,
-                  openRoadmapRef: onOpenRoadmapRef, openPath: onOpenPath,
+                  openRoadmapRef: onOpenRoadmapRef, openSquadron: onOpenSquadron, openPath: onOpenPath,
                   noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
                   rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
@@ -392,6 +393,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         coordinator.onOpenPath = noteActions?.openFile
         coordinator.onProjectRoots = noteActions?.linkRoute?.ownProjectRoots
         coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
+        coordinator.onOpenSquadron = noteActions?.openSquadron
         coordinator.onFlash = noteActions?.flash
         coordinator.onCopyToComposer = noteActions?.copyToComposer
         coordinator.onOptionsSelectionChanged = noteActions?.onOptionsSelectionChanged

@@ -1164,6 +1164,7 @@ enum TranscriptDoc {
                                style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false,
                                allowsInferredCallouts: Bool = false) {
         let linkPolicy: InlineLinkPolicy = restrictNoteLinks ? .note(root: style.fileRoot) : .message
+        let bodyStart = out.length
         var tableOrdinal = -1
         let blocks = MarkdownText.cachedBlocks(text)
         // Colour layer. `pal` is nil for surfaces that opt out (colour .off).
@@ -1438,6 +1439,32 @@ enum TranscriptDoc {
                     out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
                 }
             }
+        }
+        if text.contains("sq-") { linkSquadronRefs(out, startingAt: bodyStart) }
+    }
+
+    private static let squadronRefPattern = try? NSRegularExpression(pattern: #"\bsq-[0-9a-f]{8}\b"#)
+
+    /// One pass across the message, including copied command output in fences.
+    /// Work stays on the attributed text and existing links keep their targets.
+    private static func linkSquadronRefs(_ out: NSMutableAttributedString, startingAt start: Int) {
+        guard let pattern = squadronRefPattern, start < out.length else { return }
+        let range = NSRange(location: start, length: out.length - start)
+        let body = (out.string as NSString).substring(with: range) as NSString
+        var linked = 0
+        pattern.enumerateMatches(in: body as String, range: NSRange(location: 0, length: body.length)) { match, _, stop in
+            guard let match else { return }
+            let target = NSRange(location: start + match.range.location, length: match.range.length)
+            var occupied = false
+            let marked = out.attribute(noteMarkdownLinkAttr, at: target.location, effectiveRange: nil) != nil
+            out.enumerateAttribute(.link, in: target) { value, _, end in
+                if value != nil { occupied = true; end.pointee = true }
+            }
+            guard !occupied, !marked, let url = BridgeDoc.squadronURL(body.substring(with: match.range)) else { return }
+            out.addAttributes([.link: url, .foregroundColor: NSColor.linkColor,
+                               .underlineStyle: NSUnderlineStyle.single.rawValue], range: target)
+            linked += 1
+            if linked == 50 { stop.pointee = true }
         }
     }
 
@@ -5361,6 +5388,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// A roadmap reference in prose ("mission 4"): the pane shows the Roadmap tab. It used to reach the
         /// OS as an unopenable `commandem-roadmap://` URL from this renderer.
         var onOpenRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+        var onOpenSquadron: ((String) -> Bool)?
 
         /// Link help names the modifier clicks and the Open With menu. Appended
         /// at display time so the document build carries no extra attributes.
@@ -5375,7 +5403,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// The sinks this document offers the shared link dispatch (TranscriptLinkRouter.clicked).
         var linkSinks: TranscriptLinkRouter.Sinks {
             .init(dismantled: dismantled, toggleRun: onToggleRun, toggleFold: onToggleFold,
-                  openRoadmapRef: onOpenRoadmapRef, openFile: onOpenFile,
+                  openRoadmapRef: onOpenRoadmapRef, openSquadron: onOpenSquadron, openFile: onOpenFile,
                   openPath: onOpenPath, noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
                   rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
@@ -5571,6 +5599,7 @@ struct TranscriptDocView: NSViewRepresentable {
         let noteActions = rowActions
         context.coordinator.onFlash = noteActions?.flash
         context.coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
+        context.coordinator.onOpenSquadron = noteActions?.openSquadron
         context.coordinator.onNoteAction = { action, id in
             guard let noteActions, let m = msgs.first(where: { $0.id == id }) else { return false }
             return OperatorNoteCard.perform(action, message: m, actions: noteActions)

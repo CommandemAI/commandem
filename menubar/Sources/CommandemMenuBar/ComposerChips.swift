@@ -46,7 +46,16 @@ private struct ComposerSquadronChip: View {
                         presented = match.squadron
                     }
                 }
+            } else if presented != nil {
+                // Give a transcript-opened popover an anchor in a chat whose
+                // own identity does not match any squadron.
+                Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
             }
+        }
+        .onChange(of: store.presentation) { _, request in
+            guard let request, request.chat == ObjectIdentifier(chat) else { return }
+            expanded = false
+            presented = request.squadron
         }
         .task(id: key) {
             match = SquadronChatMatch.resolve(identity, in: store.openSquadrons)

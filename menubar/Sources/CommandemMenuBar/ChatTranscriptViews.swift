@@ -55,6 +55,7 @@ struct ChatRowActions {
     /// struct is ALREADY passed, and it is built in a computed property, so
     /// the complexity lives outside the body where it costs nothing.
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+    var openSquadron: ((String) -> Bool)? = nil
     /// Share this message's content through the system share sheet
     /// (NSSharingServicePicker: Messages, Mail, Notes, AirDrop, ...).
     ///
@@ -2554,6 +2555,7 @@ extension ChatPaneView {
                 vs.roadmapFocus = ref
                 vs.tab = .roadmap
             },
+            openSquadron: { SquadronStore.shared.present($0, for: chat) },
             share: { text in
                 ShareContent.present(text)
             },
