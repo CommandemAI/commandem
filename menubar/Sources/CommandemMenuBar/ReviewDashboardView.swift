@@ -14,10 +14,8 @@ struct ReviewDashboardContent: View {
     var selectTile: (String) -> Void = { _ in }
 
     var body: some View {
-        DashTileGrid {
-            ForEach(ReviewDashboard.tiles(derived.counts, now: now)) { tile in
-                DashTileButton(tile: tile, selected: filter?.rawValue == tile.id, action: { selectTile(tile.id) })
-            }
+        DashTileGrid(tiles: ReviewDashboard.tiles(derived.counts, now: now)) { tile in
+            DashTileButton(tile: tile, selected: filter?.rawValue == tile.id, action: { selectTile(tile.id) })
         }
         if filter == nil || filter == .toDecide {
             DashSectionHeader(title: "To decide", systemImage: "arrow.triangle.merge", count: derived.counts.toDecide,

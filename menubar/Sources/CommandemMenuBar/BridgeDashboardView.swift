@@ -20,11 +20,9 @@ struct BridgeDashboardContent: View {
     var openProject: (String) -> Void = { _ in }
 
     var body: some View {
-        DashTileGrid {
-            ForEach(BridgeDashboard.tiles(derived.counts)) { tile in
-                DashTileButton(tile: tile, selected: false, action: { selectTile(tile.id) }) {
-                    if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }
-                }
+        DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts)) { tile in
+            DashTileButton(tile: tile, selected: false, action: { selectTile(tile.id) }) {
+                if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }
             }
         }
         .id("dashboard.tiles")
