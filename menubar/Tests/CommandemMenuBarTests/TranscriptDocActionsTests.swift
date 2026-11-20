@@ -43,6 +43,31 @@ final class TranscriptDocActionsTests: XCTestCase {
         XCTAssertEqual(back?.id, id, "a typo here is a control that looks live and does nothing")
     }
 
+    func testInfoDotsCarryDifferentMessageIDsEvenForIdenticalReplies() throws {
+        var first = msg("assistant", "Same reply")
+        var second = msg("assistant", "Same reply")
+        first.timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        second.timestamp = first.timestamp.addingTimeInterval(3600)
+        var shown = style
+        shown.showInfoDot = true
+        let doc = TranscriptDoc.build([first, second], style: shown, newMarker: nil)
+        XCTAssertEqual(links(doc).filter { $0.0 == "info" }.map { $0.1 }, [first.id, second.id],
+                       "MESSAGE_INFO_LINK_TARGETS")
+    }
+
+    func testInfoDotPreferenceInvalidatesTheFragmentAndGroupedMessagesStayGrouped() {
+        let m = msg("assistant", "Same reply")
+        var shown = style
+        shown.showInfoDot = true
+        let plain = TranscriptDoc.fragmentKey(m, style: shown)
+        var without = shown
+        without.showInfoDot = false
+        XCTAssertNotEqual(plain, TranscriptDoc.fragmentKey(m, style: without), "MESSAGE_INFO_FRAGMENT_PREF")
+        let document = TranscriptDoc.build([m, msg("assistant", "Second reply")], style: shown, newMarker: nil)
+        XCTAssertEqual(links(document).filter { $0.0 == "info" }.map { $0.1 }, [m.id],
+                       "The second, grouped message keeps its existing header-free layout")
+    }
+
     func testForeignURLsAreRejectedNotMisread() {
         XCTAssertNil(TranscriptDoc.parseLink(URL(string: "https://example.com")!))
         XCTAssertNil(TranscriptDoc.parseLink(URL(string: "commandem-msg://copy/not-a-uuid")!))
