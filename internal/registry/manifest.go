@@ -398,6 +398,14 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		return writeSplitRoadmap(repoPath, before, r)
 	}
 	extras := extractMissionExtraLines(raw)
+	out, err := renderInlineRoadmap(raw, r, extras)
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(mp, out, 0o644)
+}
+
+func renderInlineRoadmap(raw []byte, r Roadmap, extras map[string][]string) ([]byte, error) {
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -415,7 +423,7 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 			Campaign []Campaign `toml:"campaign,omitempty"`
 			Mission  []Mission  `toml:"mission,omitempty"`
 		}{r.Campaigns, r.Missions}); err != nil {
-			return fmt.Errorf("encode roadmap: %w", err)
+			return nil, fmt.Errorf("encode roadmap: %w", err)
 		}
 		finalBlock := strings.TrimRight(spliceMissionExtras(pb.String(), extras), "\n")
 		b.WriteString("\n\n" + missionBlockStart + "\n")
@@ -427,9 +435,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	// Refuse a malformed rewrite before replacing the user's manifest.
 	var validated map[string]any
 	if _, err := toml.Decode(b.String(), &validated); err != nil {
-		return fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
+		return nil, fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
 	}
-	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
+	return []byte(b.String()), nil
 }
 
 func validCampaignID(id string) bool {

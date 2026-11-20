@@ -95,6 +95,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if len(args) >= 1 && args[0] == "repair" {
 		return cmdRoadmapRepair(cmd, args[1:])
 	}
+	if len(args) >= 1 && (args[0] == "migrate" || args[0] == "unsplit") {
+		return cmdRoadmapLayout(cmd, args)
+	}
 	// Scheduled polling + the field-level-merge conflict surface run BEFORE the
 	// single-project path (several are fleet-wide).
 	if code, handled := roadmapPollDispatch(cmd, args); handled {
