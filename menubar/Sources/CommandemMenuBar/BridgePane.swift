@@ -146,6 +146,10 @@ struct BridgePaneView: View {
     /// Snapshot seam: a prepared input renders without shelling or polling.
     var previewInput: BridgeInput? = nil
     var scope: BridgeScope = .all
+    /// Soak seam (LiveSoak COMMANDEM_SOAK_BRIDGE=1): a fixed input for the
+    /// real window's Bridge, so the soak measures render cost with no CLI.
+    @MainActor static var harnessInput: BridgeInput?
+    private var fixedInput: BridgeInput? { previewInput ?? Self.harnessInput }
     /// Snapshot seam: project identities for the cards.
     var previewAvatars: [String: ProjectAvatar]? = nil
     /// Snapshot seam: the fixture clock, so ages are stable.
@@ -175,7 +179,7 @@ struct BridgePaneView: View {
 
     var body: some View {
         let _ = RenderWatch.tick("BridgeView")
-        let result = previewInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
+        let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
             if let result {
                 content(result)
@@ -244,7 +248,7 @@ struct BridgePaneView: View {
     /// the chosen section expanded to its hard cap.
     @ViewBuilder private func documentView(_ plan: BridgePlan, section: BridgeSectionID, now: Date) -> some View {
         let minute = Int(now.timeIntervalSince1970 / 60)
-        let doc = docCache.document(key: BridgeDocKey(input: plan.sections.isEmpty ? BridgeInput() : (loaded?.input ?? previewInput ?? BridgeInput()),
+        let doc = docCache.document(key: BridgeDocKey(input: plan.sections.isEmpty ? BridgeInput() : (loaded?.input ?? fixedInput ?? BridgeInput()),
                                                       scope: scope.project ?? "", sections: [section],
                                                       squadrons: expandedSquadrons, minute: minute)) {
             BridgeDoc.build(plan: plan, now: now, width: 700, expanded: [section], expandedSquadrons: expandedSquadrons)
@@ -271,7 +275,7 @@ struct BridgePaneView: View {
     /// Bridge reads it and never recounts. Its phase travels with it, so a
     /// failed read is never shown as nothing waiting.
     private func withNeedsYou(_ base: BridgeInput) -> BridgeInput {
-        guard previewInput == nil else { return base }
+        guard fixedInput == nil else { return base }
         var input = base
         input.needsYou = model.needsYou.items
         input.needsYouPhase = model.needsYou.phase
@@ -291,7 +295,7 @@ struct BridgePaneView: View {
     }
 
     private func poll() async {
-        guard previewInput == nil else { return }
+        guard fixedInput == nil else { return }
         while !Task.isCancelled {
             await reload()
             try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)

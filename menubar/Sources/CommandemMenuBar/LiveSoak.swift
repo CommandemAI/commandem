@@ -1172,6 +1172,17 @@ enum LiveSoak {
                 log("plan: ARMED (COMMANDEM_SOAK_PLAN=1) -- fixture \(RoadmapBoardView.harnessCards?.count ?? 0) Missions, pane re-opened every 5s")
             }
 
+            // BRIDGE ARM (COMMANDEM_SOAK_BRIDGE=1, Mission m-fd46e6ce): keep the
+            // Bridge dashboard open on the crowded fixture (30 waiting, 60 runs,
+            // 5 squadrons, 50 Fleet projects) so the soak gates its render and
+            // layout cost beside the typing and churn. Same 5s re-open as Plan.
+            let bridgeEnabled = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_BRIDGE"] == "1"
+            var lastBridge = -100.0
+            if bridgeEnabled {
+                BridgePaneView.harnessInput = BridgeFixtures.dashboardCrowded
+                log("bridge: ARMED (COMMANDEM_SOAK_BRIDGE=1) -- crowded fixture, \(BridgeFixtures.dashboardCrowded.fleet?.count ?? 0) projects, pane re-opened every 5s")
+            }
+
             let corpus = Array("the quick brown fox fixes layout depth over and over ")
             var ci = 0
             var elapsed = 0.0
@@ -1216,6 +1227,10 @@ enum LiveSoak {
                 if planEnabled, elapsed - lastPlan >= 5.0 {
                     lastPlan = elapsed
                     model.pendingWindowCommand = WorkPane.plan.command
+                }
+                if bridgeEnabled, elapsed - lastBridge >= 5.0 {
+                    lastBridge = elapsed
+                    model.pendingWindowCommand = WorkPane.bridge.command
                 }
 
                 // Snapshot churn at the real stream cadence (default 3s), the
