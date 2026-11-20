@@ -61,9 +61,7 @@ func stageFile(t *testing.T, home, work, file, content string) {
 
 // runGuard invokes roadmap-guard.sh directly (not through the pre-commit
 // framework binary, which this repo doesn't otherwise depend on for tests).
-// tmpdir is passed as the script's own TMPDIR: its temp files use a
-// non-unique "${TMPDIR:-/tmp}" name, harmless for a real single commit but a
-// latent parallel-test race worth avoiding here.
+// TMPDIR stays private for subprocesses invoked by the guard.
 func runGuard(t *testing.T, home, work, tmpdir string, extraEnv ...string) (string, string, int) {
 	t.Helper()
 	cmd := exec.Command("sh", guardHookSource(t), "commandem.toml")
@@ -216,5 +214,30 @@ status = "next"
 	_, errb, code := runGuard(t, home, work, t.TempDir(), "COMMANDEM_ALLOW_ROADMAP_SHRINK=1")
 	if code != 0 {
 		t.Fatalf("escape hatch didn't allow id drop (exit %d)\nstderr: %s", code, errb)
+	}
+}
+
+func TestRoadmapGuardSplitLayoutPreservesIDs(t *testing.T) {
+	home := t.TempDir()
+	work := newGuardRepo(t, home, "guardproj", guardFixture)
+	const prefix = ".commandem/roadmap/"
+	if err := os.MkdirAll(filepath.Join(work, prefix, "missions"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	stageFile(t, home, work, "commandem.toml", "manifest_schema = 2\nname = \"guardproj\"\n")
+	stageFile(t, home, work, prefix+"roadmap.toml", "schema = 1\nlayout = \"split-v1\"\n")
+	stageFile(t, home, work, prefix+"missions/m-aaaaaaaa.toml", "schema = 1\norder = 1024\nid = \"m-aaaaaaaa\"\ntitle = \"First mission\"\nstatus = \"now\"\n")
+	stageFile(t, home, work, prefix+"missions/m-bbbbbbbb.toml", "schema = 1\norder = 2048\nid = \"m-bbbbbbbb\"\ntitle = \"Second mission\"\nstatus = \"next\"\n")
+	if _, stderr, code := runGuard(t, home, work, t.TempDir()); code != 0 {
+		t.Fatalf("lossless migration refused: %s", stderr)
+	}
+	mustHookGit(t, home, work, "commit", "-qm", "chore: migrate")
+	mustHookGit(t, home, work, "rm", prefix+"missions/m-bbbbbbbb.toml")
+	if _, stderr, code := runGuard(t, home, work, t.TempDir()); code == 0 || !strings.Contains(stderr, "SHRINK") {
+		t.Fatalf("staged split deletion not refused: code=%d %s", code, stderr)
+	}
+	stageFile(t, home, work, "commandem.toml", "manifest_schema = 2\n"+guardFixture)
+	if _, stderr, code := runGuard(t, home, work, t.TempDir()); code == 0 || !strings.Contains(stderr, "inline roadmap") {
+		t.Fatalf("stale inline write not refused: code=%d %s", code, stderr)
 	}
 }
