@@ -70,6 +70,10 @@ struct BridgeFinished: Equatable {
     var since: String?
     /// nil = every project; a name = this project only.
     var project: String?
+    /// Failed or stopped runs that finished in the last 24 hours; nil = not read.
+    var failedLastDay: Int? = nil
+    /// The same count per project, for a project-scoped Bridge.
+    var failedLastDayByProject: [String: Int] = [:]
 }
 
 struct BridgeOutpost: Equatable {
@@ -85,8 +89,26 @@ enum BridgeChecksState: Equatable {
     case results(passing: Int, failing: Int)
 }
 
+/// Whether a source the Bridge counts from was read. A failed read is never
+/// shown as zero.
+enum BridgeSourceState: Equatable {
+    case ok, notRead
+    case failed(String)
+    var isOK: Bool { self == .ok }
+}
+
 struct BridgeInput: Equatable {
     var needsYou: [NeedsYouItem] = []
+    /// The needs-you store's phase: loading or failed means the Waiting count is unknown or partial.
+    var needsYouPhase: NeedsYouTally.Phase = .ok
+    /// `queue --json`: failed or not read means Running and Queued are unknown.
+    var runsState: BridgeSourceState = .ok
+    /// Every failed or stopped run from the last 24 hours, newest first (capped
+    /// at BridgeLive.failedListCap). nil = receipts not read.
+    var failedRecent: [ReceiptJSON]? = nil
+    /// The Fleet section's projects (snapshot plus the board's current
+    /// Missions), mapped by the pane. nil = not built yet.
+    var fleet: [BridgeFleetProject]? = nil
     /// nil = `observe` not read yet. Non-nil with `bridgeSchema == nil` = a CLI
     /// that predates tiers: runs and needs-you only, plus the update sentence.
     var signals: [CommandemMonitor.Signal]? = nil
@@ -95,6 +117,9 @@ struct BridgeInput: Equatable {
     var sourceErrors: [String: String] = [:]
     var runs: [AgentRunJSON] = []
     var finished: BridgeFinished? = nil
+    /// The most recent finished runs (newest first, capped at load), from the
+    /// receipts the Bridge already reads. nil = not read.
+    var recent: [ReceiptJSON]? = nil
     /// nil = `fleet --json` not read (or zero Outposts, which draws nothing).
     var outposts: [BridgeOutpost]? = nil
     /// Legacy count (`fleet --json`), used only while `squadrons` is nil.
@@ -132,7 +157,15 @@ struct BridgePlan: Equatable {
 }
 
 extension BridgePlan {
-    private static let waitingKinds: Set<NeedsYouItem.Kind> = [.approval, .plan, .blocked, .failedRun, .stalled]
+    /// Waiting on you is a decision queued for the owner: approval, plan,
+    /// blocked and failed-run items, and only when Go's reason_kind says
+    /// waiting_on_you (or the row predates reason_kind). Stalled sessions
+    /// (agent_silent, stopped_mid_job) are left out until the owner settles
+    /// their label (coordinator, 2026-11-19); no Swift heuristic decides it.
+    private static let waitingKinds: Set<NeedsYouItem.Kind> = [.approval, .plan, .blocked, .failedRun]
+    static func isWaitingOnYou(_ item: NeedsYouItem) -> Bool {
+        waitingKinds.contains(item.kind) && (item.reasonKind == nil || item.reasonKind == "waiting_on_you")
+    }
 
     /// Trouble ordering: kind rank (site, check, quota, Outpost), then oldest
     /// first, then id.
@@ -165,7 +198,7 @@ extension BridgePlan {
             r.forSummary = summaryByID[id]
             return r
         }
-        for item in input.needsYou where waitingKinds.contains(item.kind) && inScope(item.project) {
+        for item in input.needsYou where isWaitingOnYou(item) && inScope(item.project) {
             var row = linked(waitingRow(item, run: runByID[item.ref ?? item.id], signals: input.signals ?? []))
             row.ageLabel = item.age
             if let sid = ownerOf[item.ref ?? item.id] { row.squadronTitle = squadronTitles[sid] }
@@ -276,7 +309,7 @@ extension BridgePlan {
             sections: sections,
             healthNote: note,
             windowNote: hasWaiting ? NeedsYouSummary.windowNote : nil,
-            idleLine: runsEmpty ? "Nothing running or waiting." : nil,
+            idleLine: runsEmpty && input.runsState.isOK && input.needsYouPhase == .ok ? "Nothing running or waiting." : nil,
             showStopAll: !running.isEmpty || !queued.isEmpty || input.runnerUp == true,
             showAllowAgain: input.stopInForce == true,
             runnerLine: runnerLine(input.runnerUp))
@@ -340,10 +373,12 @@ extension BridgePlan {
         let open = BridgeAction(verb: .open, targetID: item.project, label: "Open")
         switch item.kind {
         case .approval:
+            // The decision stays in the Inbox approval record (the one owner
+            // path); the card shows what would run and hands off to it.
             return BridgeRow(id: item.id, kind: .waitingTool, project: item.project, headline: item.reason,
-                             stamp: nil, actions: [
-                                BridgeAction(verb: .allow, targetID: target, label: "Allow", confirm: true),
-                                BridgeAction(verb: .deny, targetID: target, label: "Deny"),
+                             detail: item.preview ?? "", stamp: nil, actions: [
+                                BridgeAction(verb: .reviewApproval, targetID: target, label: "Review in Inbox"),
+                                open,
                              ])
         case .plan:
             if run?.phase == AgentPhase.awaitingContextReview.rawValue {
@@ -418,12 +453,16 @@ extension BridgePlan {
     }
 
     private static func runRow(_ r: AgentRunJSON, kind: BridgeRow.Kind) -> BridgeRow {
-        BridgeRow(id: r.id, kind: kind, project: r.project, headline: r.task,
+        var row = BridgeRow(id: r.id, kind: kind, project: r.project, headline: r.task,
                   detail: r.live ?? "",
                   // A queued run carries Go's zero time, not an absent field: startedDate guards it.
                   stamp: r.startedDate == nil ? nil : r.started_at, forSignal: r.origin_signal, node: r.node, phase: r.phase,
                   actions: [BridgeAction(verb: .open, targetID: r.project, label: "Open"),
                             BridgeAction(verb: .stop, targetID: r.run_id, label: "Stop", confirm: true)])
+        row.agent = r.agent
+        row.model = r.model
+        row.account = r.account
+        return row
     }
 
     private static func finishedLine(_ f: BridgeFinished?, project: String?) -> String {

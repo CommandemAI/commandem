@@ -10,15 +10,18 @@ final class ReviewDocTests: XCTestCase {
         String(ReviewDoc.build(sections: sections(input), now: now).text.characters)
     }
 
-    func testToDecideShowsOpenAndUnknownBranchStatesButNotMerged() {
+    func testToDecideShowsOpenBranchesAndUnknownStatesSeparately() {
+        // Fable spec (2026-11-19): only an open branch is to decide; a branch
+        // whose state Go could not read is its own section, without Merge.
         let s = sections(BridgeFixtures.review)
         let toDecide = s.first { $0.section == .toDecide }
-        XCTAssertEqual(toDecide?.rows.map(\.id).sorted(), ["run-b1", "run-b2"])
+        XCTAssertEqual(toDecide?.rows.map(\.id), ["run-b1"])
         XCTAssertFalse(toDecide?.rows.contains { $0.id == "run-m1" } == true, "a merged branch is decided, not to decide")
-        let unknown = toDecide?.rows.first { $0.id == "run-b2" }
+        XCTAssertEqual(toDecide?.rows.first?.detail, "branch open")
+        let unknown = s.first { $0.section == .branchUnknown }?.rows.first { $0.id == "run-b2" }
         XCTAssertNil(unknown?.branchState)
         XCTAssertEqual(unknown?.detail, "branch state unknown", "an absent branch_state is never shown as open")
-        XCTAssertEqual(toDecide?.rows.first { $0.id == "run-b1" }?.detail, "branch open")
+        XCTAssertEqual(unknown?.actions.map(\.verb), [.diff, .reject, .debrief, .retry])
     }
 
     func testFailedWindowIsFortyEightHours() {
@@ -41,14 +44,14 @@ final class ReviewDocTests: XCTestCase {
     func testEmptyStateSentenceAndDecidedLine() {
         let t = text(BridgeFixtures.reviewEmpty)
         XCTAssertTrue(t.hasPrefix("Nothing to review."))
-        XCTAssertTrue(t.contains("Decided: 9 in 7 days, 6 merged, 2 rejected"))
+        XCTAssertTrue(t.contains("Runs from 7 days: 6 merged, 2 rejected, by run finish time"))
         XCTAssertEqual(ReviewPlan.emptyLine(lastDecided: "Pathem, merged yesterday"), "Nothing to review. Last decided: Pathem, merged yesterday.")
     }
 
     func testUnknownDecidedFactsReadUnknown() {
         XCTAssertEqual(ReviewPlan.decidedLine(ReviewDecided(period: "7 days", count: 5, merged: nil, rejected: nil, estimatedCostUSD: nil)),
-                       "Decided: 5 in 7 days, merged unknown, rejected unknown")
-        XCTAssertEqual(ReviewPlan.decidedLine(nil), "Decided: not read yet.")
+                       "Runs from 7 days: merged unknown, rejected unknown, by run finish time")
+        XCTAssertEqual(ReviewPlan.decidedLine(nil), "Runs from 7 days: not read yet.")
     }
 
     func testUnreadPullRequestsAreOneSentenceNotAnEmptyList() {

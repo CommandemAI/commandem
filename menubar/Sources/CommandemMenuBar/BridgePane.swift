@@ -47,10 +47,35 @@ enum BridgeLive {
             guard let at = ISODateCache.parse($0.finished_at) else { return false }
             return now.timeIntervalSince(at) <= 48 * 3600
         }
+        var lastDay: [String: Int] = [:]
+        for r in recent where ReviewPlan.isFailure(r.reason) {
+            guard let at = ISODateCache.parse(r.finished_at), now.timeIntervalSince(at) <= 24 * 3600 else { continue }
+            lastDay[r.project, default: 0] += 1
+        }
         return BridgeFinished(count: recent.count,
                               failed: recent.filter { ReviewPlan.isFailure($0.reason) }.count,
                               withBranch: recent.filter { !($0.branch ?? "").isEmpty }.count,
-                              since: "2 days ago", project: nil)
+                              since: "2 days ago", project: nil,
+                              failedLastDay: lastDay.values.reduce(0, +), failedLastDayByProject: lastDay)
+    }
+
+    /// Every failed or stopped run of the last 24 hours, newest first: the
+    /// same set the Failed tile counts, so the tile and its list agree.
+    static let failedListCap = 80
+    static func failedLastDay(from receipts: [ReceiptJSON], now: Date) -> [ReceiptJSON] {
+        let failed = receipts.filter {
+            guard ReviewPlan.isFailure($0.reason), let at = ISODateCache.parse($0.finished_at) else { return false }
+            return now.timeIntervalSince(at) <= 24 * 3600
+        }
+        return Array(failed.sorted { $0.finished_at > $1.finished_at }.prefix(failedListCap))
+    }
+
+    /// The newest finished runs for the Recently finished timeline. A render
+    /// cap applied at load, so the Equatable input stays small.
+    static let recentCap = 12
+    static func recent(from receipts: [ReceiptJSON]?) -> [ReceiptJSON]? {
+        guard let receipts else { return nil }
+        return Array(receipts.sorted { $0.finished_at > $1.finished_at }.prefix(recentCap))
     }
 
     static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
@@ -65,6 +90,11 @@ enum BridgeLive {
         let q = await queue
         let runs = q.ok ? decodeRuns(q.output) : nil
         input.runs = runs ?? []
+        // A failed or undecodable queue read is never "0 running".
+        if runs == nil {
+            let why = q.ok ? "the queue output could not be read" : q.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            input.runsState = .failed(String((why.isEmpty ? "commandem queue failed" : why).prefix(160)))
+        }
         let sq = await squadrons
         input.squadrons = sq.ok ? decodeSquadrons(sq.output) : nil
         let p = await prefs
@@ -73,6 +103,8 @@ enum BridgeLive {
         if r.ok, let data = r.output.data(using: .utf8),
            let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
             input.finished = finished(from: payload.receipts, now: now)
+            input.recent = recent(from: payload.receipts)
+            input.failedRecent = failedLastDay(from: payload.receipts, now: now)
         }
         if let snap = await observed {
             input.signals = snap.signals
@@ -114,22 +146,47 @@ struct BridgePaneView: View {
     /// Snapshot seam: a prepared input renders without shelling or polling.
     var previewInput: BridgeInput? = nil
     var scope: BridgeScope = .all
+    /// Soak seam (LiveSoak COMMANDEM_SOAK_BRIDGE=1): a fixed input for the
+    /// real window's Bridge, so the soak measures render cost with no CLI.
+    @MainActor static var harnessInput: BridgeInput?
+    private var fixedInput: BridgeInput? { previewInput ?? Self.harnessInput }
+    /// Snapshot seam: project identities for the cards.
+    var previewAvatars: [String: ProjectAvatar]? = nil
+    /// Snapshot seam: the fixture clock, so ages are stable.
+    var previewNow: Date? = nil
+    /// Snapshot seam: the command bar's role caption without its async load.
+    var previewRolePayload: RolesSettingsPayload? = nil
+    /// Snapshot seam: the Debrief card on its failed view.
+    var previewDebriefFailed = false
+    /// Snapshot seam: the Start work bar open.
+    var previewStartWorkOpen = false
 
     @State private var loaded: BridgeLive.Result?
     @State private var held: BridgeLive.Result?
     @State private var hovering = false
-    @State private var expandedSections: Set<BridgeSectionID> = []
     @State private var expandedSquadrons: Set<String> = []
-    @State private var cache = BridgeDocCache()
+    /// "Show all" for a section: the one-document view of the full plan.
+    @State private var documentSection: BridgeSectionID?
+    @State private var debriefFailedOnly = false
+    @State private var cache = BridgeDashboardCache()
+    @State private var docCache = BridgeDocCache()
     @State private var busy = false
+    @State private var avatars: [String: ProjectAvatar] = [:]
+    @State private var boardMissions: [String: BridgeMissionProgress] = [:]
+    @State private var polls = 0
+    /// The dashboard is derived after the first frame, so opening the Bridge
+    /// (at launch it is the landing screen) paints its header first.
+    @State private var firstFrameDone = false
 
     private static let pollSeconds: UInt64 = 10
+    /// The roadmap board is one heavier subprocess; read it every sixth poll.
+    private static let boardEvery = 6
 
     var body: some View {
         let _ = RenderWatch.tick("BridgeView")
-        let result = previewInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
+        let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
-            if let result {
+            if let result, firstFrameDone || previewInput != nil {
                 content(result)
             } else {
                 Text("Loading the Bridge…").font(.callout).foregroundStyle(.secondary).padding(Space.md)
@@ -137,29 +194,59 @@ struct BridgePaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task { await poll() }
+        .task {
+            await Task.yield()
+            firstFrameDone = true
+            await poll()
+        }
     }
 
     @ViewBuilder private func content(_ result: BridgeLive.Result) -> some View {
         let input = withNeedsYou(result.input)
-        let plan = BridgePlan.plan(input: input, scope: scope)
-        let bucket = Int(Date().timeIntervalSince1970 / 60)
-        let doc = cache.document(key: BridgeDocKey(input: input, scope: scope.project ?? "", sections: expandedSections,
-                                                   squadrons: expandedSquadrons, minute: bucket)) {
-            BridgeDoc.build(plan: plan, now: Date(), width: 700, expanded: expandedSections, expandedSquadrons: expandedSquadrons)
+        let failedOnly = debriefFailedOnly || previewDebriefFailed
+        // Derived once per input change, never per body evaluation.
+        let derived = cache.derived(.init(input: input, scope: scope.project ?? "", debriefFailedOnly: failedOnly)) {
+            BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly)
         }
-        BridgeHeader(runnerLine: plan.runnerLine, showStopAll: plan.showStopAll, showAllowAgain: plan.showAllowAgain, busy: busy,
+        // Ages move once a minute.
+        let now = previewNow ?? Date(timeIntervalSince1970: TimeInterval(Int(Date().timeIntervalSince1970 / 60) * 60))
+        BridgeHeader(runnerLine: derived.plan.runnerLine, showStopAll: derived.plan.showStopAll,
+                     showAllowAgain: derived.plan.showAllowAgain, busy: busy,
                      stopAll: { stopAll() }, allowAgain: { allowAgain() },
                      runnerSettings: { paneHost?.handoff(.pane(.runner)) })
         if hovering && held != nil {
             Text("Updates are held while the pointer is over the list.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.md).padding(.bottom, 4)
         }
-        ScrollView {
-            Text(doc.text)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Space.md)
+        OverviewAppearanceBoundary(appearanceOverride: nil) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        BridgeCommandCard(model: model, previewRolePayload: previewRolePayload,
+                                          openPane: { paneHost?.handoff(.pane($0)) },
+                                          windowCommand: { model.pendingWindowCommand = $0 },
+                                          previewExpanded: previewStartWorkOpen)
+                        if let section = documentSection {
+                            documentView(derived.plan, section: section, now: now)
+                        } else {
+                            BridgeDashboardContent(
+                                derived: derived, now: now, avatars: previewAvatars ?? avatars,
+                                expandedSquadrons: expandedSquadrons, debriefFailedOnly: failedOnly,
+                                selectTile: { id in selectTile(id, items: derived.items, proxy: proxy) },
+                                showAll: { documentSection = $0 },
+                                showAllProjects: { model.pendingWindowCommand = "monitor:projects" },
+                                toggleSquadron: { id in
+                                    if expandedSquadrons.contains(id) { expandedSquadrons.remove(id) } else { expandedSquadrons.insert(id) }
+                                },
+                                setDebriefFailedOnly: { debriefFailedOnly = $0 },
+                                openReview: { paneHost?.handoff(.pane(.review)) },
+                                openProject: { model.navigate(to: $0, reason: "opened from the Bridge") })
+                        }
+                    }
+                    .padding(Space.md)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
         }
         .onHover { hovering = $0; if !$0, let held { loaded = held; self.held = nil } }
         .bridgeActions(model: model, paneHost: paneHost,
@@ -167,12 +254,41 @@ struct BridgePaneView: View {
                        local: { handleLocal($0) }, onChanged: { Task { await reload() } })
     }
 
+    /// The full list behind "Show all": the existing one-document Bridge, with
+    /// the chosen section expanded to its hard cap.
+    @ViewBuilder private func documentView(_ plan: BridgePlan, section: BridgeSectionID, now: Date) -> some View {
+        let minute = Int(now.timeIntervalSince1970 / 60)
+        let doc = docCache.document(key: BridgeDocKey(input: plan.sections.isEmpty ? BridgeInput() : (loaded?.input ?? fixedInput ?? BridgeInput()),
+                                                      scope: scope.project ?? "", sections: [section],
+                                                      squadrons: expandedSquadrons, minute: minute)) {
+            BridgeDoc.build(plan: plan, now: now, width: 700, expanded: [section], expandedSquadrons: expandedSquadrons)
+        }
+        HStack {
+            Button { documentSection = nil } label: { Label("Back to the dashboard", systemImage: "chevron.left") }
+                .buttonStyle(.link)
+            Spacer()
+        }
+        .padding(.top, Space.sm)
+        Text(doc.text)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func selectTile(_ id: String, items: [BridgeDashItem], proxy: ScrollViewProxy) {
+        if id == "usage" { paneHost?.handoff(.pane(.usage)); return }
+        if id == "failed" { debriefFailedOnly = true }
+        guard let target = BridgeDashboard.target(forTile: id, in: items) else { return }
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { proxy.scrollTo(target, anchor: .top) }
+    }
+
     /// The needs-you list is the app's one reduced value (NeedsYouStore); the
-    /// Bridge reads it and never recounts.
+    /// Bridge reads it and never recounts. Its phase travels with it, so a
+    /// failed read is never shown as nothing waiting.
     private func withNeedsYou(_ base: BridgeInput) -> BridgeInput {
-        guard previewInput == nil else { return base }
+        guard fixedInput == nil else { return base }
         var input = base
         input.needsYou = model.needsYou.items
+        input.needsYouPhase = model.needsYou.phase
         return input
     }
 
@@ -182,14 +298,14 @@ struct BridgePaneView: View {
             return true
         }
         if let section = BridgeDoc.moreSection(from: url) {
-            expandedSections.insert(section)
+            documentSection = section
             return true
         }
         return false
     }
 
     private func poll() async {
-        guard previewInput == nil else { return }
+        guard fixedInput == nil else { return }
         while !Task.isCancelled {
             await reload()
             try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
@@ -197,13 +313,31 @@ struct BridgePaneView: View {
     }
 
     private func reload() async {
-        let fresh = await BridgeLive.load(commandemPath: model.commandemPath, snapshotOverride: model.monitorSnapshot)
+        if polls % Self.boardEvery == 0 {
+            let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: model.commandemPath)
+            if let snap {
+                let next = BridgeFleet.currentMissions(snap.missions)
+                if next != boardMissions { boardMissions = next }
+            }
+        }
+        polls += 1
+        captureAvatars()
+        var fresh = await BridgeLive.load(commandemPath: model.commandemPath, snapshotOverride: model.monitorSnapshot)
         if Task.isCancelled { return }
+        fresh.input.fleet = model.projects.map { BridgeLive.fleetProject($0, group: model.effectiveGroup($0), mission: boardMissions[$0.name]) }
         if hovering, loaded != nil {
             if held != fresh { held = fresh }
         } else if loaded != fresh {
             loaded = fresh
         }
+    }
+
+    /// Project identity from the sidebar's already-loaded projects, captured on
+    /// the poll (never read per body evaluation).
+    private func captureAvatars() {
+        var next: [String: ProjectAvatar] = [:]
+        for p in model.projects { next[p.name] = ProjectAvatar(p, size: 22) }
+        if next != avatars { avatars = next }
     }
 
     private func stopAll() {
@@ -224,6 +358,26 @@ struct BridgePaneView: View {
             busy = false
             await reload()
         }
+    }
+}
+
+extension BridgeLive {
+    /// The Fleet card's facts from the project snapshot (no new read).
+    static func fleetProject(_ p: CommandemProject, group: String?, mission: BridgeMissionProgress?) -> BridgeFleetProject {
+        var f = BridgeFleetProject(name: p.name, group: group, bucket: p.bucket,
+                                   error: (p.error ?? "").isEmpty == false || p.dirMissing == true,
+                                   emoji: p.iconEmoji, imagePath: p.iconImage, colorHex: p.iconColor, monogram: p.monogram)
+        if let d = activityDate(p) { f.lastActivity = ISO8601DateFormatter().string(from: d) }
+        f.lastSummary = p.lastActionSummary
+        if let results = p.checkResults, !results.isEmpty {
+            f.checksPassing = results.filter(\.ok).count
+            f.checksFailing = results.filter { !$0.ok }.count
+        } else if let ok = p.checkOK {
+            f.checksPassing = ok ? 1 : 0
+            f.checksFailing = ok ? 0 : 1
+        }
+        f.mission = mission
+        return f
     }
 }
 
@@ -314,10 +468,17 @@ struct ReviewPaneView: View {
     /// Snapshot seam: a prepared input renders without shelling.
     var previewInput: ReviewInput? = nil
     var scope: BridgeScope = .all
+    /// Snapshot seams: card identities and the fixture clock.
+    var previewAvatars: [String: ProjectAvatar]? = nil
+    var previewNow: Date? = nil
 
     @State private var input: ReviewInput?
     @State private var failed = false
-    @State private var expanded: Set<ReviewSectionID> = []
+    @State private var filter: ReviewFilter?
+    @State private var avatars: [String: ProjectAvatar] = [:]
+    /// Derived on load and on a filter change, never in body (Fable spec).
+    @State private var derived: ReviewDerived?
+    @State private var derivedFor: ReviewDashboardKey?
 
     private static let pollSeconds: UInt64 = 20
 
@@ -326,14 +487,16 @@ struct ReviewPaneView: View {
         let shown = previewInput ?? input
         VStack(alignment: .leading, spacing: 0) {
             if let shown {
-                let now = Date()
-                let sections = ReviewPlan.plan(input: shown, scope: scope, now: now)
-                let doc = ReviewDoc.build(sections: sections, now: now, expanded: expanded)
-                ScrollView {
-                    Text(doc.text)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                let view = derivedView(shown)
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Space.sm) {
+                            ReviewDashboardContent(derived: view, now: now, avatars: previewAvatars ?? avatars,
+                                                   filter: filter, selectTile: selectTile)
+                        }
                         .padding(Space.md)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
                 }
                 .bridgeActions(model: model, paneHost: paneHost, context: context(shown),
                                onChanged: { Task { await reloadReceipts() } })
@@ -350,6 +513,34 @@ struct ReviewPaneView: View {
         .task { await load() }
     }
 
+    private var now: Date {
+        previewNow ?? Date(timeIntervalSince1970: TimeInterval(Int(Date().timeIntervalSince1970 / 60) * 60))
+    }
+
+    /// The stored derivation when it matches; a preview (snapshot) derives
+    /// once inline because no load runs there.
+    private func derivedView(_ shown: ReviewInput) -> ReviewDerived {
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+                                     minute: Int(now.timeIntervalSince1970 / 60))
+        if let derived, derivedFor == key { return derived }
+        return ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+    }
+
+    private func rederive() {
+        guard let shown = previewInput ?? input else { return }
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+                                     minute: Int(now.timeIntervalSince1970 / 60))
+        guard key != derivedFor else { return }
+        derived = ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+        derivedFor = key
+    }
+
+    private func selectTile(_ id: String) {
+        if id == "decided" { paneHost?.handoff(.pane(.receipts)); return }
+        filter = ReviewDashboard.toggled(filter, tile: id)
+        rederive()
+    }
+
     private func context(_ input: ReviewInput) -> BridgeActionContext {
         var c = BridgeActionContext()
         c.pullRequestIDs = Set((input.pullRequests ?? []).map(\.id))
@@ -358,13 +549,19 @@ struct ReviewPaneView: View {
 
     private func load() async {
         guard previewInput == nil else { return }
+        var next: [String: ProjectAvatar] = [:]
+        for p in model.projects { next[p.name] = ProjectAvatar(p, size: 22) }
+        if next != avatars { avatars = next }
         // Receipts first (fast); the pull-request fan-out can take a minute and
-        // fills its section in when it lands.
+        // fills its section in when it lands. A failed read is said, not hidden.
         await reloadReceipts()
-        let prs = await ReviewLive.loadPullRequests(commandemPath: model.commandemPath)
-        if !Task.isCancelled, let prs, var current = input, current.pullRequests != prs {
-            current.pullRequests = prs
-            input = current
+        let outcome = await CommandemReviews.listOutcome(commandemPath: model.commandemPath)
+        if !Task.isCancelled, var current = input {
+            switch outcome {
+            case .loaded(let prs): current.pullRequests = prs; current.pullRequestError = nil
+            case .failed(let why): current.pullRequests = nil; current.pullRequestError = why.isEmpty ? "the reviews command failed" : why
+            }
+            if current != input { input = current; rederive() }
         }
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
@@ -380,7 +577,16 @@ struct ReviewPaneView: View {
         }
         if Task.isCancelled { return }
         fresh.pullRequests = input?.pullRequests
+        fresh.pullRequestError = input?.pullRequestError
         failed = false
         if input != fresh { input = fresh }
+        rederive()
     }
+}
+
+struct ReviewDashboardKey: Equatable {
+    let input: ReviewInput
+    let scope: String
+    let filter: ReviewFilter?
+    let minute: Int
 }

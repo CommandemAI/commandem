@@ -65,13 +65,15 @@ final class WorkPaneRoutingTests: XCTestCase {
         for flag in ["homeActive = false", "weekActive = false", "settingsActive = false", "needsYouActive = false"] {
             XCTAssertTrue(openBody.contains(flag), flag)
         }
-        for opener in ["private func openHome", "private func showSettingsPane",
-                       "private func openWeek", "private func openNeedsYou"] {
+        for opener in ["private func showSettingsPane", "private func openWeek", "private func openNeedsYou"] {
             let r = try XCTUnwrap(w.range(of: opener), opener)
             XCTAssertTrue(String(w[r.lowerBound...].prefix(420)).contains("workPane = nil"), opener)
         }
-        // The Home toggle also clears a pane.
-        XCTAssertTrue(w.contains("workPane = nil\n                model.cancelCreatedProjectOpen()"))
+        // Home merged into the Bridge (Mission m-fd46e6ce): openHome opens the
+        // Bridge work pane, and the Home toggle closes it when it is up.
+        let home = try XCTUnwrap(w.range(of: "private func openHome"))
+        XCTAssertTrue(String(w[home.lowerBound...].prefix(200)).contains("openWorkPane(.bridge)"))
+        XCTAssertTrue(w.contains("if workPane == .bridge { closeWorkPane() } else { openHome() }"))
     }
 
     /// The helper adds no modifier to the window body: only an `if` inside the
@@ -196,9 +198,10 @@ final class WorkPaneRoutingTests: XCTestCase {
         for gone in ["showMonitor", "showUsage", "showActivity"] {
             XCTAssertFalse(w.contains(gone), "\(gone) sheet state removed")
         }
-        // Home's Details link goes through openUsage(project: nil), which resets any
-        // project scope a previous open left and then calls the one opener.
-        XCTAssertTrue(w.contains("onUsage: { openUsage(project: nil) }"), "Home usage")
+        // Home merged into the Bridge (Mission m-fd46e6ce): its Usage quick link
+        // and the Usage tile open the Usage pane through the pane host.
+        let bridge = try source("BridgeDashboardView.swift")
+        XCTAssertTrue(bridge.contains("link(\"Usage\", \"chart.bar\") { openPane(.usage) }"), "Bridge usage link")
         let opener = try XCTUnwrap(w.range(of: "private func openUsage(project: String?)"))
         XCTAssertTrue(String(w[opener.lowerBound...].prefix(300)).contains("openWorkPane(.usage)"), "openUsage opens the Usage pane")
         XCTAssertTrue(w.contains("openWorkPane(.activity)"), "activity entry")
