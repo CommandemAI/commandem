@@ -245,6 +245,35 @@ final class BridgeSquadronTests: XCTestCase {
                        "COMPACT_SQUADRON_SHARED_FILE_LINE")
     }
 
+    func testCompactSquadronProgressKeepsStaleAndDeadInsideTheirStatus() throws {
+        let descriptions = [("active", "running", "fresh"), ("quiet", "running", "stale"),
+                            ("ended", "stopped", "dead"), ("finished", "done", "fresh")]
+        var members = try descriptions.map { id, status, freshness in
+            let fixture = BridgeFixtures.squadronMember(id: id, task: "fixture", status: status, staleness: freshness)
+            return try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(fixture.utf8))
+        }
+        var dismissed = members[1]
+        dismissed.dismissed = true
+        members.append(dismissed)
+        var summary = SquadronSummaryJSON()
+        summary.members = 5
+        summary.running = 2
+        summary.stopped = 1
+        summary.done = 1
+        summary.stale = 1
+        summary.dead = 1
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Recorded progress", project: "fixture",
+                                     summary: summary, members: members.map { BridgeSquadronMember(member: $0) })
+        XCTAssertEqual(squadron.progressSegments.reduce(0) { $0 + $1.count }, 4,
+                       "SQUADRON_PROGRESS_COUNTS_STATUS_ONLY")
+        XCTAssertEqual(squadron.progressSegments.first { $0.status == .running },
+                       SquadronProgressSegment(status: .running, count: 2, stale: 1),
+                       "SQUADRON_PROGRESS_STALE_OVERLAY")
+        XCTAssertEqual(squadron.progressSegments.first { $0.status == .stopped },
+                       SquadronProgressSegment(status: .stopped, count: 1, dead: 1),
+                       "SQUADRON_PROGRESS_DEAD_OVERLAY")
+    }
+
     // MARK: vocab
 
     /// Layout goes through the vocab enums. Every wire value gets its own words,
