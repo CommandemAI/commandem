@@ -45,28 +45,33 @@ type wireVocab struct {
 	ReceiptBranchStates       []string `json:"receipt_branch_states"`
 	BridgeFixStates           []string `json:"bridge_fix_states"`
 	Buckets                   []string `json:"buckets"`
-	AgentPhases               []string `json:"agent_phases"`
-	CheckStatuses             []string `json:"check_statuses"`
-	MonitorStatuses           []string `json:"monitor_statuses"`
-	StreamEvents              []string `json:"stream_events"`
-	ChatLaneStates            []string `json:"chat_lane_states"`
-	ChatPrivacyPhases         []string `json:"chat_privacy_phases"`
-	ChatPrivacyAuthorship     []string `json:"chat_privacy_authorship"`
-	PrivacyTriggerKinds       []string `json:"privacy_trigger_kinds"`
-	PrivacyOwnerRules         []string `json:"privacy_owner_messages_rules"`
-	PrivacyRuleSources        []string `json:"privacy_rule_sources"`
-	PrivacyRuleIDs            []string `json:"privacy_rule_ids"`
-	PrivacyCauses             []string `json:"privacy_decision_causes"`
-	RunPrivacy                []string `json:"run_privacy"`
-	LaunchEnforcedBy          []string `json:"launch_enforced_by"`
-	LaunchDoneStates          []string `json:"launch_done_states"`
-	LaunchHistory             []string `json:"launch_history_states"`
-	OutcomeCheck              []string `json:"agentdef_outcome_check_states"`
-	UsageLaneCoverage         []string `json:"usage_lane_coverage_states"`
-	ActivityKinds             []string `json:"activity_kinds"`
-	InstructionWriters        []string `json:"instruction_change_writers"`
-	ProbeKinds                []string `json:"probe_kinds"`
-	ProbeNoun                 struct {
+	BucketLabels              map[string]struct {
+		Short string `json:"short"`
+		Long  string `json:"long"`
+		Icon  string `json:"icon"`
+	} `json:"bucket_labels"`
+	AgentPhases           []string `json:"agent_phases"`
+	CheckStatuses         []string `json:"check_statuses"`
+	MonitorStatuses       []string `json:"monitor_statuses"`
+	StreamEvents          []string `json:"stream_events"`
+	ChatLaneStates        []string `json:"chat_lane_states"`
+	ChatPrivacyPhases     []string `json:"chat_privacy_phases"`
+	ChatPrivacyAuthorship []string `json:"chat_privacy_authorship"`
+	PrivacyTriggerKinds   []string `json:"privacy_trigger_kinds"`
+	PrivacyOwnerRules     []string `json:"privacy_owner_messages_rules"`
+	PrivacyRuleSources    []string `json:"privacy_rule_sources"`
+	PrivacyRuleIDs        []string `json:"privacy_rule_ids"`
+	PrivacyCauses         []string `json:"privacy_decision_causes"`
+	RunPrivacy            []string `json:"run_privacy"`
+	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
+	LaunchDoneStates      []string `json:"launch_done_states"`
+	LaunchHistory         []string `json:"launch_history_states"`
+	OutcomeCheck          []string `json:"agentdef_outcome_check_states"`
+	UsageLaneCoverage     []string `json:"usage_lane_coverage_states"`
+	ActivityKinds         []string `json:"activity_kinds"`
+	InstructionWriters    []string `json:"instruction_change_writers"`
+	ProbeKinds            []string `json:"probe_kinds"`
+	ProbeNoun             struct {
 		Feature  string `json:"feature"`
 		Singular string `json:"singular"`
 		Plural   string `json:"plural"`
@@ -134,6 +139,16 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "buckets",
 		[]string{rules.BucketAttention, rules.BucketActive, rules.BucketQuiet},
 		v.Buckets)
+
+	if len(v.BucketLabels) != len(rules.BucketLabels) {
+		t.Errorf("bucket_labels: contract has %d entries, rules.BucketLabels %d", len(v.BucketLabels), len(rules.BucketLabels))
+	}
+	for k, want := range rules.BucketLabels {
+		got, ok := v.BucketLabels[k]
+		if !ok || got.Short != want.Short || got.Long != want.Long || got.Icon != want.Icon {
+			t.Errorf("bucket_labels[%q]: contract %+v, rules %+v", k, got, want)
+		}
+	}
 
 	assertSetEqual(t, "agent_phases", []string{
 		string(agents.Queued), string(agents.Planning), string(agents.Planned),

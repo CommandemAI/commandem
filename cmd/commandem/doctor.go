@@ -535,6 +535,8 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 		staleMembers = []workspace.StaleMember{}
 	}
 
+	manifestProblems := sweepManifestProblems(projects)
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
@@ -565,9 +567,10 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 			"links":                   linkJSON(linkRep, linkErr),
 			"archived_failures":       archFail,
 			"stale_workspace_members": staleMembers,
+			"manifest_problems":       manifestProblems,
 		}, "", "  ")
 		fmt.Println(string(out))
-		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
+		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 || len(manifestProblems) > 0 {
 			return 1
 		}
 		return 0
@@ -688,6 +691,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	}
 
 	printPushAuditFindings(pushAuditResults)
+	printManifestProblems(manifestProblems)
 
 	fmt.Println()
 	fmt.Println(archivedFailureCoverageText(archFail))
@@ -704,6 +708,9 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	}
 	if applyFailed > 0 || deadWBFailed > 0 {
 		return 1
+	}
+	if len(manifestProblems) > 0 {
+		return 1 // apply cannot repair a merge conflict; the finding stands until fixed
 	}
 	if hadInvalid {
 		// Unreadable registry files are a real problem doctor exists to

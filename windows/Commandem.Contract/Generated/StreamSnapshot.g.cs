@@ -88,6 +88,9 @@ public sealed record StreamProject
     [JsonPropertyName("last_completion")]
     public string LastCompletion { get; init; } = "";
 
+    [JsonPropertyName("last_completion_at")]
+    public string? LastCompletionAt { get; init; }
+
     [JsonPropertyName("log_glob")]
     public string? LogGlob { get; init; }
 
@@ -330,6 +333,9 @@ public sealed record ClaudeStatus
 
     [JsonPropertyName("standing_goal")]
     public string? StandingGoal { get; init; }
+
+    [JsonPropertyName("ended_early")]
+    public bool? EndedEarly { get; init; }
 }
 
 public sealed record AgentStatus

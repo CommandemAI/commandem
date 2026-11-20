@@ -74,8 +74,12 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronStop(cmd, rest)
 	case "close":
 		return squadronClose(cmd, rest)
+	case "link":
+		return squadronLink(cmd, rest)
+	case "rename":
+		return squadronRename(cmd, rest)
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close, link, rename)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
@@ -145,7 +149,7 @@ func squadronResolveRef(cmd *cobra.Command, positionalID string) (*squadron.Squa
 		ref = os.Getenv("COMMANDEM_SQUADRON")
 	}
 	if ref == "" {
-		return nil, squadronUsage("a squadron id is required (--squadron ID or COMMANDEM_SQUADRON)")
+		return nil, squadronUsage("a squadron id, handle or name is required (--squadron REF or COMMANDEM_SQUADRON)")
 	}
 	sq, err := squadron.Open().Resolve(ref)
 	if err != nil {
@@ -222,7 +226,11 @@ func squadronWarn(cmd *cobra.Command, ws []squadron.ClaimWarning) {
 // squadronDeps wires the real observations into squadron.Derive. Each is lazy
 // and cached for the one command invocation, so `ls` over many squadrons costs
 // at most one process inventory, one receipts read and one git read per dir.
-func squadronDeps() squadron.Deps {
+func squadronDeps() squadron.Deps { return squadronDepsFor(false) }
+
+// squadronDepsFor is squadronDeps; brief skips git observation (the slow part
+// of `ls`), so git-derived fields are absent from the output.
+func squadronDepsFor(brief bool) squadron.Deps {
 	prefs, _ := support.LoadPreferences()
 	var (
 		laneOnce sync.Once
@@ -237,6 +245,9 @@ func squadronDeps() squadron.Deps {
 		receipts []agents.Receipt
 	)
 	gitOf := func(dir string) (squadron.GitState, bool) {
+		if brief {
+			return squadron.GitState{}, false
+		}
 		gitMu.Lock()
 		defer gitMu.Unlock()
 		if g, ok := gitCache[dir]; ok {
@@ -365,7 +376,11 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	}
 	sq.AddEvent(now, squadron.EventCreated, sq.Coordinator, sq.Title)
 	if sq.Coordinator != "" {
-		if _, err := sq.Join(squadron.JoinInput{ID: sq.Coordinator, Role: "coordinator"}, now); err != nil {
+		ci := squadron.JoinInput{ID: sq.Coordinator, Role: "coordinator", ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))}
+		if v, _ := cmd.Flags().GetString("chat-address"); v != "" {
+			ci.ChatAddress = v
+		}
+		if _, err := sq.Join(ci, now); err != nil {
 			return squadronErr(err)
 		}
 	}
@@ -421,12 +436,23 @@ func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput
 	inProc, _ := cmd.Flags().GetBool("in-process")
 	in := squadron.JoinInput{
 		ID: member, Role: str("role"), Agent: str("agent"), Model: str("model"), Account: str("account"),
-		Dir: str("dir"), SessionID: str("session"), Task: str("task"), TaskRef: str("task-ref"), BuildLabel: str("build-label"),
+		ChatAddress: str("chat-address"),
+		Dir:         str("dir"), SessionID: str("session"), Task: str("task"), TaskRef: str("task-ref"), BuildLabel: str("build-label"),
 		Claims: claims, Paths: paths, InProcess: inProc, Status: squadron.Status(str("status")),
 	}
 	if pid > 0 {
 		in.PID, in.PIDStarted = pid, agents.ProcLstart(pid)
 	}
+	// A launcher that cannot pass flags (heavy.sh's auto-join) names the lane
+	// through the environment. An explicit flag always wins.
+	envDefault := func(dst *string, name string) {
+		if *dst == "" {
+			*dst = strings.TrimSpace(os.Getenv(name))
+		}
+	}
+	envDefault(&in.Agent, "COMMANDEM_SQUADRON_AGENT")
+	envDefault(&in.Model, "COMMANDEM_SQUADRON_MODEL")
+	envDefault(&in.ChatAddress, "COMMANDEM_CHAT_ADDRESS")
 	if in.Dir == "" {
 		if _, d := squadronCwdLane(); d != "" {
 			in.Dir = d
@@ -478,7 +504,7 @@ func squadronEmitMember(id, member string, warns []squadron.ClaimWarning, jsonOu
 	for _, m := range v.Members {
 		if m.ID == member {
 			if jsonOut {
-				return emitJSON(map[string]any{"member": m, "squadron_id": id, "warnings": squadronJSONWarnings(warns)})
+				return emitJSON(map[string]any{"member": m, "squadron_id": id, "squadron_handle": sq.Handle, "warnings": squadronJSONWarnings(warns)})
 			}
 			fmt.Printf("%s %s %s (%s)\n", member, verb, id, m.Status)
 			return 0
@@ -543,6 +569,15 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		v, _ := f.GetString("session")
 		in.SessionID = &v
 	}
+	for _, a := range []struct {
+		flag string
+		dst  **string
+	}{{"agent", &in.Agent}, {"model", &in.Model}, {"account", &in.Account}, {"chat-address", &in.ChatAddress}} {
+		if f.Changed(a.flag) {
+			v, _ := f.GetString(a.flag)
+			*a.dst = &v
+		}
+	}
 	if pid, _ := f.GetInt("pid"); pid > 0 {
 		in.PID, in.PIDStarted = pid, agents.ProcLstart(pid)
 	}
@@ -582,7 +617,7 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 	squadronWarn(cmd, warns)
 	if !wrote {
 		if jsonOut {
-			return emitJSON(map[string]any{"member": nil, "squadron_id": sq.ID, "changed": false, "warnings": squadronJSONWarnings(nil)})
+			return emitJSON(map[string]any{"member": nil, "squadron_id": sq.ID, "squadron_handle": sq.Handle, "changed": false, "warnings": squadronJSONWarnings(nil)})
 		}
 		fmt.Println("no change")
 		return 0
@@ -631,10 +666,9 @@ func squadronSplit(rest []string) (project, id string) {
 	case 0:
 		return "", ""
 	case 1:
-		if strings.HasPrefix(rest[0], "sq-") {
-			return "", rest[0]
-		}
-		return rest[0], ""
+		// Every verb that splits needs a squadron, so a lone argument is the
+		// squadron's id, handle or name.
+		return "", rest[0]
 	}
 	return rest[0], rest[1]
 }
@@ -642,8 +676,9 @@ func squadronSplit(rest []string) (project, id string) {
 func squadronLs(cmd *cobra.Command, rest []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	all, _ := cmd.Flags().GetBool("all")
+	brief, _ := cmd.Flags().GetBool("brief")
 	if len(rest) > 1 {
-		return squadronUsage("usage: commandem squadron ls [<project>] [--all] [--json]")
+		return squadronUsage("usage: commandem squadron ls [<project>] [--all] [--brief] [--json]")
 	}
 	base := ""
 	if len(rest) == 1 {
@@ -665,7 +700,11 @@ func squadronLs(cmd *cobra.Command, rest []string) int {
 		if sq.Closed() && !all {
 			continue
 		}
-		views = append(views, squadronView(sq))
+		if brief {
+			views = append(views, squadron.Derive(sq, time.Now(), squadronDepsFor(true)))
+		} else {
+			views = append(views, squadronView(sq))
+		}
 	}
 	if jsonOut {
 		return emitJSON(map[string]any{"squadrons": views})
@@ -708,6 +747,9 @@ func squadronHeadline(v squadron.View) string {
 		mix = "no members"
 	}
 	line := fmt.Sprintf("%s  %s  %s  %s  %s  %d member(s): %s", v.ID, v.Title, v.Project, mission, state, s.Members, mix)
+	if v.Handle != "" {
+		line = fmt.Sprintf("%s  %s", v.ID, v.Handle) + strings.TrimPrefix(line, v.ID)
+	}
 	if s.Overlap > 0 {
 		line += fmt.Sprintf("  ! %d overlap(s)", s.Overlap)
 	}
@@ -718,7 +760,7 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	pattern, id := squadronSplit(rest)
 	if id == "" {
-		return squadronUsage("usage: commandem squadron show [<project>] <id> [--json]")
+		return squadronUsage("usage: commandem squadron show [<project>] <id|handle|name> [--json]")
 	}
 	sq, code := squadronResolveRef(cmd, id)
 	if sq == nil {
@@ -852,12 +894,12 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 		plan = append(plan, squadronPlanStop(m, deps))
 	}
 	if dry {
-		return squadronEmitStop(sq.ID, plan, true, false, jsonOut)
+		return squadronEmitStop(sq, plan, true, false, jsonOut)
 	}
 	if all && !yes {
 		prefs, _ := support.LoadPreferences()
 		if !prefs.SquadronStopWithoutAsking {
-			fmt.Fprintf(os.Stderr, "Stop all %d live member(s) of %s (%s) and close it? [y/N] ", len(targets), sq.ID, sq.Title)
+			fmt.Fprintf(os.Stderr, "Stop all %d live member(s) of %s (%s)? It closes only when every lane has ended or left. [y/N] ", len(targets), sq.ID, sq.Title)
 			if !confirmStdin() {
 				fmt.Fprintln(os.Stderr, "commandem: not confirmed; nothing was stopped.")
 				return 1
@@ -885,6 +927,12 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 		}
 	}
 	now := time.Now()
+	closeAfter := all
+	for _, r := range plan {
+		if r.Action != "killed" && r.Action != "already_ended" {
+			closeAfter = false
+		}
+	}
 	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
 		for _, r := range plan {
 			switch r.Action {
@@ -896,7 +944,10 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 				_ = s.RecordStop(r.Member, "stop note: "+r.Detail, false, now)
 			}
 		}
-		if all && !s.Closed() {
+		// Owner decision 2026-11-19: close only when every member actually ended
+		// or left. A recorded request is not a stop, so the squadron stays open
+		// until the lanes comply and leave.
+		if closeAfter && !s.Closed() {
 			return s.Close(now)
 		}
 		return nil
@@ -904,7 +955,7 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 	if err != nil {
 		return squadronErr(err)
 	}
-	return squadronEmitStop(sq.ID, plan, false, all, jsonOut)
+	return squadronEmitStop(sq, plan, false, closeAfter, jsonOut)
 }
 
 // squadronPlanStop classifies one member. Only a recorded pid whose start time
@@ -933,9 +984,10 @@ func squadronPlanStop(m squadron.Member, d squadron.Deps) squadronStopResult {
 	return r
 }
 
-func squadronEmitStop(id string, plan []squadronStopResult, dry, closed, jsonOut bool) int {
+func squadronEmitStop(sq *squadron.Squadron, plan []squadronStopResult, dry, closed, jsonOut bool) int {
+	id := sq.ID
 	if jsonOut {
-		return emitJSON(map[string]any{"stop": map[string]any{"squadron_id": id, "dry_run": dry, "closed": closed, "members": plan}})
+		return emitJSON(map[string]any{"stop": map[string]any{"squadron_id": id, "squadron_handle": sq.Handle, "dry_run": dry, "closed": closed, "members": plan}})
 	}
 	verb := "stopped"
 	if dry {
@@ -950,6 +1002,16 @@ func squadronEmitStop(id string, plan []squadronStopResult, dry, closed, jsonOut
 	}
 	if closed {
 		fmt.Printf("closed %s\n", id)
+	} else if !dry {
+		kept := 0
+		for _, r := range plan {
+			if r.Action != "killed" && r.Action != "already_ended" {
+				kept++
+			}
+		}
+		if kept > 0 {
+			fmt.Printf("kept %s open: %d lane(s) have not ended or left; stop requests are recorded, not carried out\n", id, kept)
+		}
 	}
 	return 0
 }
@@ -968,7 +1030,7 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	if err != nil {
 		return "recorded in the squadron only; could not locate commandem to deliver it"
 	}
-	out, err := exec.Command(exe, "announce", "--to", coord.ChatAddress, sq.Project, text).CombinedOutput()
+	out, err := exec.Command(exe, "announce", "--to", coord.ChatAddress, "--yes", sq.Project, text).CombinedOutput()
 	if err != nil {
 		return "recorded in the squadron; delivery to the coordinator failed: " + strings.TrimSpace(string(out))
 	}
@@ -1073,7 +1135,7 @@ func squadronJoinOnTake(baseName string, r takeResult) {
 		fmt.Fprintf(os.Stderr, "commandem: note: squadron %s belongs to %s, not %s; %s was not joined.\n", sq.ID, sq.Project, baseName, r.Agent)
 		return
 	}
-	in := squadron.JoinInput{ID: r.Agent, Agent: r.Provider, Dir: r.Dir, Branch: r.Branch, Role: os.Getenv("COMMANDEM_SQUADRON_ROLE"), Task: os.Getenv("COMMANDEM_SQUADRON_TASK")}
+	in := squadron.JoinInput{ID: r.Agent, Agent: r.Provider, Model: strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON_MODEL")), Dir: r.Dir, Branch: r.Branch, Role: os.Getenv("COMMANDEM_SQUADRON_ROLE"), Task: os.Getenv("COMMANDEM_SQUADRON_TASK")}
 	var warns []squadron.ClaimWarning
 	if err := st.Update(sq.ID, func(s *squadron.Squadron) error {
 		var err error
@@ -1106,4 +1168,94 @@ func squadronSessionProcess(lanes []chatlanes.Entry, m squadron.Member, alive fu
 		return pid, true
 	}
 	return 0, false
+}
+
+// ---- link, rename ---------------------------------------------------------
+
+func squadronLink(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	missionArg, _ := cmd.Flags().GetString("mission")
+	pattern, id := squadronSplit(rest)
+	if id == "" || strings.TrimSpace(missionArg) == "" {
+		return squadronUsage("usage: commandem squadron link [<project>] <id|handle|name> --mission M")
+	}
+	sq, code := squadronResolveRef(cmd, id)
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	_, cfg, ccode := squadronBaseName(sq.Project)
+	if cfg == nil {
+		return ccode
+	}
+	ref, tasks, err := squadronMissionTasks(cfg, missionArg)
+	if err != nil {
+		return squadronErr(err)
+	}
+	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error { return s.LinkMission(ref, tasks) }); err != nil {
+		return squadronErr(err)
+	}
+	linked, err := squadron.Open().Load(sq.ID)
+	if err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"squadron": squadronView(linked)})
+	}
+	fmt.Printf("linked %s to %s with %d open task(s) to assign\n", linked.ID, ref, len(linked.PlannedTasks))
+	return 0
+}
+
+func squadronRename(cmd *cobra.Command, rest []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	title, _ := cmd.Flags().GetString("title")
+	pattern, id := squadronSplit(rest)
+	if id == "" || strings.TrimSpace(title) == "" {
+		return squadronUsage("usage: commandem squadron rename [<project>] <id|handle|name> --title NEW")
+	}
+	sq, code := squadronResolveRef(cmd, id)
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	st := squadron.Open()
+	if err := st.Update(sq.ID, func(s *squadron.Squadron) error { return s.Rename(title, st.OpenHandles(s.ID)) }); err != nil {
+		return squadronErr(err)
+	}
+	renamed, err := st.Load(sq.ID)
+	if err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"squadron": squadronView(renamed)})
+	}
+	fmt.Printf("renamed %s: %q, handle %s\n", renamed.ID, renamed.Title, renamed.Handle)
+	return 0
+}
+
+// squadronCoordinatorBeat refreshes the coordinator's heartbeat from a verb the
+// coordinator runs anyway (workbench land, announce). It acts only when
+// COMMANDEM_SQUADRON_MEMBER names the squadron's coordinator, so a builder's
+// verb never beats for the coordinator. Best-effort and silent.
+func squadronCoordinatorBeat() {
+	ref, member := os.Getenv("COMMANDEM_SQUADRON"), os.Getenv("COMMANDEM_SQUADRON_MEMBER")
+	if ref == "" || member == "" {
+		return
+	}
+	st := squadron.Open()
+	sq, err := st.Resolve(ref)
+	if err != nil || sq.Closed() || sq.Coordinator != member || sq.Member(member) == nil {
+		return
+	}
+	_ = st.Update(sq.ID, func(s *squadron.Squadron) error {
+		changed, _, err := s.Beat(squadron.BeatInput{ID: member}, time.Now())
+		if err != nil || !changed {
+			return squadron.ErrSkipWrite
+		}
+		return nil
+	})
 }
