@@ -297,6 +297,8 @@ final class SnapshotTests: XCTestCase {
         // failures), the exchange hairline per look, and the agent-start row, each dark and light.
         expected += ChatLookCohort.names
         expected += BadgeIconSnapshotCatalog.names
+        // Bridge and Review dashboards: empty, busy, many and filtered, Midnight and Paper.
+        expected += DashboardSnapshotCatalog.names
 #if DEBUG
         expected += QuestionCalloutFixture.names
         expected += WordmarkSnapshotCatalog.names

@@ -35,7 +35,9 @@ final class BridgeDocTests: XCTestCase {
             if let url = run.link, let (verb, id) = BridgeDoc.action(from: url) { seen.insert("\(verb.rawValue)/\(id)") }
         }
         XCTAssertTrue(seen.contains("approve/run-plan-1"))
-        XCTAssertTrue(seen.contains("allow/appr-1"))
+        // A tool approval hands off to the Inbox record; no inline decision (Fable, 2026-11-19).
+        XCTAssertTrue(seen.contains("reviewApproval/appr-1"))
+        XCTAssertFalse(seen.contains("allow/appr-1"))
         XCTAssertTrue(seen.contains("retry/run-fail-1"))
         // Awkward ids survive the URL.
         for id in ["Pathem#3", "a b/c:d", "run:with:colons", "unicode-é"] {
