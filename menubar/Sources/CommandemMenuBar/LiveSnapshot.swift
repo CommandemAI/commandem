@@ -1616,54 +1616,6 @@ enum LiveSnapshot {
         }
     }
 
-    /// Photographs a project-toolbar pull-down while it is OPEN. An NSMenu
-    /// blocks its caller in a tracking loop, so a common-mode timer fires
-    /// inside that loop, grabs the on-screen pixels (the menu is its own
-    /// window server window, so a window-only capture would miss it), then
-    /// dismisses the menu. Needs the same Screen Recording grant as the
-    /// composited path; without it the PNG is blank and is reported as such.
-    @MainActor
-    static func captureGroupMenu(_ name: String, groupTitled title: String) {
-        guard let dir, let win = mainWindow(), let content = win.contentView else {
-            record(name, source: "none", fraction: 0); return
-        }
-        func findBar(_ v: NSView) -> ProjectGroupChipBarView? {
-            if let b = v as? ProjectGroupChipBarView { return b }
-            for sub in v.subviews { if let b = findBar(sub) { return b } }
-            return nil
-        }
-        guard let bar = findBar(content) else {
-            log("no project tab bar for \(name)"); record(name, source: "none", fraction: 0); return
-        }
-        let out = URL(fileURLWithPath: dir)
-        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let dst = out.appendingPathComponent("\(name).png")
-        let screenH = NSScreen.screens.first?.frame.height ?? 0
-        let f = win.frame
-        // Global display space has its origin at the top-left of the primary screen.
-        let rect = CGRect(x: f.minX, y: screenH - f.maxY, width: f.width, height: min(f.height, 520))
-        final class Flag { var value = false }
-        let written = Flag()
-        let timer = Timer(timeInterval: 0.9, repeats: false) { _ in MainActor.assumeIsolated {
-            if let cg = CGWindowListCreateImage(rect, .optionOnScreenOnly, kCGNullWindowID, [.bestResolution]) {
-                let bitmap = NSBitmapImageRep(cgImage: cg)
-                let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
-                if let png = bitmap.representation(using: .png, properties: [:]) {
-                    try? png.write(to: dst); written.value = true
-                    record(name, source: "screen-menu", fraction: fraction)
-                    log("wrote \(name).png (screen region with the open menu, opaque=\(pct(fraction))%)")
-                }
-            }
-            bar.presentedMenu?.cancelTracking()
-        } }
-        RunLoop.main.add(timer, forMode: .common)
-        if !bar.openGroupMenuForHarness(titled: title) {
-            timer.invalidate()
-            log("no \(title) group menu for \(name)")
-        }
-        if !written.value { record(name, source: "none", fraction: 0) }
-    }
-
     private static func pct(_ fraction: Double) -> Int { Int((fraction * 100).rounded()) }
 
     // compositedImage grabs the fully-composited window via the window
@@ -2955,8 +2907,11 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .files
                 await settle(1.2)
                 capture("live-15h-bar7-6-code-files")
-                captureGroupMenu("live-15h2-bar7-code-pulldown", groupTitled: "Code")
-                await settle(0.5)
+                pressProjectButton("Overview")
+                await settle(1.0)
+                pressProjectButton(ProjectNavStrip.Section.code.key)        // remembered: Files
+                await settle(1.2)
+                capture("live-15h2-bar7-code-button-strip")
                 pressProjectButton("Terminal")
                 await settle(1.5)
                 capture("live-15i-bar7-7-terminal")

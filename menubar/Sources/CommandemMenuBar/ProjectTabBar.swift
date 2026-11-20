@@ -110,13 +110,29 @@ struct ProjectTabBar: View {
         let title: String
         let icon: String
         let tabs: [Tab]
-        /// Non-nil for Plan, Monitor and Review: a DIRECT button (no pull-down)
+        /// Non-nil for Plan, Monitor, Review and Code: a DIRECT button
         /// that opens the last entry used in that section for the project.
         var section: ProjectNavStrip.Section? = nil
         /// A section group's visible entries, in strip order. Empty otherwise.
         var entries: [ProjectNavStrip.Entry] = []
-        /// Tooltip / accessibility help; nil means the title alone.
+        /// Optional 3-5 word tooltip hint after the label; nil means the label
+        /// alone. Tooltips stay short (see `tooltip`); VoiceOver gets the long
+        /// description from `axHelp`.
         var help: String? = nil
+        /// What VoiceOver reads after the label: a section lists its panes.
+        var axHelp: String {
+            guard let section else { return label }
+            return "\(section.title): this project. " + entries.map(\.title).joined(separator: ", ")
+        }
+        /// Toolbar tooltip cap, enforced by a test so wordy text cannot grow back.
+        static let tooltipLimit = 40
+        /// "Plan (⌘3)": the short label, an optional hint, and the digit shortcut
+        /// of the Nth visible button (`shortcut` is 1-based; nil past Cmd-8).
+        func tooltip(shortcut: Int?) -> String {
+            var t = help.map { "\(label): \($0)" } ?? label
+            if let n = shortcut, n >= 1, n <= ToolbarShortcuts.maxGroupDigit { t += " (\u{2318}\(n))" }
+            return t
+        }
         /// What the owner reads on the button. `title` is the stable key the
         /// saved order and drag payloads use; a section's label is its own.
         var label: String { section?.title ?? title }
@@ -134,9 +150,7 @@ struct ProjectTabBar: View {
             let entries = s.entries
             var tabs: [Tab] = []
             for e in entries where !tabs.contains(e.projectTab) { tabs.append(e.projectTab) }
-            return Group(title: s.key, icon: icon, tabs: tabs, section: s, entries: entries,
-                         help: "\(s.title): this project. "
-                             + entries.map(\.title).joined(separator: ", "))
+            return Group(title: s.key, icon: icon, tabs: tabs, section: s, entries: entries)
         }
 
         /// Whether this button is the lit one for the current location. A section
@@ -151,35 +165,25 @@ struct ProjectTabBar: View {
             }
             return tabs.contains(tab)
         }
-
-        /// The pull-down's rows, in order (Code only; section buttons have none).
-        struct MenuEntry: Equatable {
-            let title: String
-            let tab: Tab
-        }
-
-        var menuEntries: [MenuEntry] {
-            tabs.map { MenuEntry(title: $0.displayName, tab: $0) }
-        }
     }
 
     /// FINAL v4 (owner 2026-11-05, "wait i thought we would have buttons for
     /// plan, monitor and review for each project"): seven direct buttons.
-    /// Overview is a plain tab; Plan, Monitor and Review are direct section
+    /// Overview is a plain tab; Plan, Monitor, Review and Code are direct section
     /// buttons (one click opens the last pane used in that section; the strip
-    /// moves within it); Code stays a pull-down. Icons are distinct from the
+    /// moves within it). Code was a pull-down until 2026-11-19 (owner: a menu
+    /// of three felt unlike the other buttons); its saved order key stays "Code". Icons are distinct from the
     /// all-projects Plan (`rectangle.3.group`) and Monitor
     /// (`antenna.radiowaves.left.and.right`) windows at the top right.
     static let groups: [Group] = [
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
         Group(title: "Overview", icon: "list.bullet.rectangle",
-              tabs: [.overview], help: "Overview: this project"),
+              tabs: [.overview]),
         .section(.plan, icon: "checklist"),
         .section(.monitor, icon: "waveform.path.ecg"),
         .section(.review, icon: "eye"),
-        Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
-              tabs: [.files, .search, .diff]),
+        .section(.code, icon: "chevron.left.forwardslash.chevron.right"),
         Group(title: "Terminal", icon: "terminal",
               tabs: [.shell]),
     ]
