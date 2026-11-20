@@ -153,7 +153,7 @@
     "cw-bridge.png": {
       "source_case": "clickwindow-bridge",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -161,17 +161,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "f35b46997c572f8351ea052201719952c39040867de2b667ca61c78707451882",
+      "png_sha256": "3ba82f4fe8dd019a5fa50faa8acb2936313e385bfa6ae0e8b8b8af0d87de9017",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar collapsed to icons, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
     },
     "cw-chat.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -179,17 +179,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "05d9421edd9535bf8658fd421eda169aa2a5f9439cb4ee9b9cd4ea7552903352",
+      "png_sha256": "1e08e46c30c6e7a9fe4938f1bec12fa35b4ee1ab9fb7b045928afb187fa81f99",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar collapsed to icons, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
     },
     "cw-overview.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -197,17 +197,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "89e15a4de8a756ccce5731749837789446b1eb50dda17885820034c5ac555472",
+      "png_sha256": "32a2a9525df61e8582e14f72d94a19dd890a1601a7fc3d9433ab8038fc518fbd",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar collapsed to icons, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
     },
     "cw-plan.png": {
       "source_case": "clickwindow-plan",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -215,17 +215,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "ecfc11acea0fd736a4aa6064649292c525180492f51aa821447693d84698f5e2",
+      "png_sha256": "7ad175dfb70028472f0cea7edd928f5e521c768f9f141bcd1c1aff92b2af83c8",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar collapsed to icons, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
     },
     "cw-review.png": {
       "source_case": "clickwindow-review",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -233,17 +233,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "4a865ba7bec96506643831f40195de50e6b94a79b54a326c65a1db1d0dfc0b5f",
+      "png_sha256": "93d1291462558c251a280aad7d2974fcfe006ee916ccec0e4cc57a3b8c62e4cc",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar collapsed to icons, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
     },
     "crop-chat.png": {
       "source_case": "homepage-crop-chat",
       "source_file": "ClickWindowCapture harness composite (fictional Harbor fleet)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -251,7 +251,7 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "20b4ef0ee72fd02bbf006efd9b13c54c13ff47d814a276211783da9b150be29d",
+      "png_sha256": "51de18a48f8c76d2464a939cafadec87988bd8771917b1ad1b529a83edc91aba",
       "pixels": [
         1154,
         680
@@ -261,7 +261,7 @@
     "crop-chat-approval.png": {
       "source_case": "homepage-crop-chat-approval",
       "source_file": "ClickWindowCapture harness composite (fictional Harbor fleet)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -269,7 +269,7 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "869bad260b2aa3d5488f9bbbab690c3036260f76c500d2a4fbf15f6256a7ed05",
+      "png_sha256": "6282a2d045e37aa901429aadd3f416284d22dd9356b213c4c635c83f71bf27f3",
       "pixels": [
         1154,
         324
@@ -279,7 +279,7 @@
     "crop-plan-board.png": {
       "source_case": "homepage-crop-plan-board",
       "source_file": "ClickWindowCapture harness composite (fictional Harbor fleet)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -297,7 +297,7 @@
     "crop-review.png": {
       "source_case": "homepage-crop-review",
       "source_file": "ClickWindowCapture harness composite (fictional Harbor fleet)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -305,7 +305,7 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "bdb614d969c9bf468c5e603fe37354080645514337d2ae3397de4c525cd4c3be",
+      "png_sha256": "deb119aeb590d4b8d64ec822a2f339552df6ffe8ef0faec359e3e99933398cb7",
       "pixels": [
         580,
         156
@@ -315,7 +315,7 @@
     "cw-chat-expanded.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -323,17 +323,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "e2ef2e504e831ad325bb7f3eaecfdc1ff0e77ea210aced2d8ef406878c3adacf",
+      "png_sha256": "b5bb839cc9e03efa6a2792c982262f4eee6b2e6f607d0a90c9f3ff1c4c56b6f6",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar expanded, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
     },
     "cw-overview-expanded.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -341,17 +341,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "2528e3f0b058c93cf58ffa4afdf2d4263aa24b36ae8fe519d28d7d46adca9dfa",
+      "png_sha256": "ce8f7b4cc4e2480733b1d1a6f3662861125c7353b2b64252961744241b49ece5",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar expanded, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
     },
     "cw-plan-expanded.png": {
       "source_case": "clickwindow-plan",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -359,17 +359,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "4cd271f60a9adb671c4ba2a1130abd16bed9e39bd6537a747c25327222560064",
+      "png_sha256": "2928b1f929cbcbf47ead4a5583764d89b48428a8359a786e9656c5bc7af765cf",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar expanded, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
     },
     "cw-bridge-expanded.png": {
       "source_case": "clickwindow-bridge",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -377,17 +377,17 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "93eeda404cb0ae5f724d45a5e858677d55789651de8c41a8c9fcd9f10aa9b28d",
+      "png_sha256": "41c21e065597559c24b0b6e128eba544e617321fd6d22c441fef11cb8a49d5f3",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar expanded, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
     },
     "cw-review-expanded.png": {
       "source_case": "clickwindow-review",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all 12 shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
       "source_revision": null,
       "captured": "2026-11-19",
       "appearance": "dark",
@@ -395,12 +395,246 @@
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "484540615377218c93019bc2987a346eed5cf405f62b780d5cbf363648da2015",
+      "png_sha256": "ebec961a68402258c0992f465f9616ce19fdb92a1a10f0d732dca289480ab75b",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen, sidebar expanded, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
+    },
+    "cw-chat-dual.png": {
+      "source_case": "clickwindow-chat",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "391a285f31148c00121fb2588b9fd979eb73418a9188cf8cfad03d49405f9849",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, collapsed sidebar, 1440x900 at 1x."
+    },
+    "cw-chat-dual-expanded.png": {
+      "source_case": "clickwindow-chat",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "cf2e5ea4f9905e62b23de484a5521052f2d7e1d66ff3e1d672cac430733d97c1",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, expanded sidebar, 1440x900 at 1x."
+    },
+    "cw-overview-dual.png": {
+      "source_case": "clickwindow-overview",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "bca8eb3635e6789093d13028dd7e946b50c26c98f7adec31732190b736c47060",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, collapsed sidebar, 1440x900 at 1x."
+    },
+    "cw-overview-dual-expanded.png": {
+      "source_case": "clickwindow-overview",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "cfd4061af360ad2cbf93a23e3f4583da63a7ac2688532006150c14b05627bb50",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, expanded sidebar, 1440x900 at 1x."
+    },
+    "cw-plan-dual.png": {
+      "source_case": "clickwindow-plan",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "6c284c697fed4013e45c22cc66d7948b6d09d9e5e7d52d0ed564ec295b5d5dbf",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, collapsed sidebar, 1440x900 at 1x."
+    },
+    "cw-plan-dual-expanded.png": {
+      "source_case": "clickwindow-plan",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "ab73ae2a05894776516b450da28d8898cf199a22ca8412e98145bdf19a6e137c",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, expanded sidebar, 1440x900 at 1x."
+    },
+    "cw-state-needs.png": {
+      "source_case": "clickwindow-state-needs",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "b75d849e46ff1f49b37345b52eeaf264dbbc1cc369df4ae0a4f04138efe47748",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-active.png": {
+      "source_case": "clickwindow-state-active",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "bc235b57e4973f3821a0eb82d4d813a547eee5ce3fc6b857a366f126ddd0751e",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-codex.png": {
+      "source_case": "clickwindow-state-codex",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "b36c06aa6ab2835c2656dc454b1e7a6d36019ac7bb0c9df6dfe91979f02f3a03",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-gemini.png": {
+      "source_case": "clickwindow-state-gemini",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "3ad1d89fcd3e624d5aade2dbcaad51dda2233704701c74ec0548f54fd0baf40b",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-notifications.png": {
+      "source_case": "clickwindow-state-notifications",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "532f1654c1023756dab966c1b7ddae16da7a4e936af8acc3c7eef721005b9b2e",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-palette.png": {
+      "source_case": "clickwindow-state-palette",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "19d68cf41ced8e4f0d41d9a1809ad884ed3ec7a52ab775dd6877b76b75b7757e",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+    },
+    "cw-state-profile.png": {
+      "source_case": "clickwindow-state-profile",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "source_revision": null,
+      "captured": "2026-11-19",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "a4350f17c48b34e068a18eeaa7df2f09a480bd7b715ea8148172c473d7d58b0b",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
     }
   }
 }
