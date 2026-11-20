@@ -245,6 +245,15 @@ struct BridgePaneView: View {
                     .padding(Space.md)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .task {
+                    guard ClickWindowCapture.active, ClickWindowCapture.onlyCoordination,
+                          let squadron = fixedInput?.squadrons?.first else { return }
+                    guard let card = derived.items.first(where: {
+                        if case .squadron(let candidate) = $0 { return candidate.id == squadron.id }
+                        return false
+                    }) else { return }
+                    proxy.scrollTo(card.id, anchor: .center)
+                }
             }
         }
         .onHover { hovering = $0; if !$0, let held { loaded = held; self.held = nil } }
