@@ -24,6 +24,31 @@ final class PrivacyLabelRenderInvalidationTests: XCTestCase {
         [CommandemChat.ChatMessage(role: "user", text: marker)]
     }
 
+    func testResultAddsOnlyFinalMessageInfoWithoutChangingSettledFragmentKeys() throws {
+        let chat = CommandemChat()
+        chat.setLastStartArgsForTesting(agent: "codex", account: "work")
+        chat.busy = true
+        chat.handle(Data(#"{"event":"message","role":"assistant","text":"First answer"}"#.utf8))
+        chat.handle(Data(#"{"event":"message","role":"assistant","text":"Final answer"}"#.utf8))
+        let current = chat.messages.filter { $0.role == "assistant" }
+        XCTAssertEqual(current.count, 2)
+        let final = try XCTUnwrap(current.last)
+        let before = TranscriptDoc.fragmentKey(final, style: style)
+        let docBefore = TranscriptDoc.docKey(chat.messages, style: style, newMarker: nil)
+        chat.handle(Data(#"{"event":"result","usage_reported":true,"prompt_tokens":123,"output_tokens":42,"context_window":300}"#.utf8))
+        XCTAssertNil(chat.recordedMessageInfo(for: try XCTUnwrap(current.first).id))
+        let meta = try XCTUnwrap(chat.recordedMessageInfo(for: final.id), "MESSAGE_INFO_RESULT_IS_BOUND_TO_FINAL_REPLY")
+        XCTAssertEqual(meta.agent, "Codex")
+        XCTAssertEqual(meta.account, "work")
+        XCTAssertEqual(meta.promptTokens, 123)
+        XCTAssertEqual(meta.outputTokens, 42)
+        XCTAssertEqual(meta.contextPercent, 41)
+        XCTAssertEqual(TranscriptDoc.fragmentKey(final, style: style), before)
+        XCTAssertEqual(TranscriptDoc.docKey(chat.messages, style: style, newMarker: nil), docBefore)
+        chat.handle(Data(#"{"event":"result","usage_reported":true,"prompt_tokens":999}"#.utf8))
+        XCTAssertEqual(chat.recordedMessageInfo(for: final.id), meta, "a duplicate result cannot replace the recorded turn")
+    }
+
     func testSettledOwnerKeyTracksTheLateLabelAndKeepsUnchangedInputsStable() {
         let original = rows()
         var changed = original
