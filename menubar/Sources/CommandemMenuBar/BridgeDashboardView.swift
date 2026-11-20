@@ -17,7 +17,7 @@ struct BridgeDashboardContent: View {
     var toggleSquadron: (String) -> Void = { _ in }
     var setDebriefFailedOnly: (Bool) -> Void = { _ in }
     var openReview: () -> Void = {}
-    var openProject: (String) -> Void = { _ in }
+    @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
         DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts)) { tile in
@@ -58,9 +58,9 @@ struct BridgeDashboardContent: View {
         case .more(let id, let hidden):
             DashShowAllButton(title: "Show all \(hidden + (id == .squadrons ? BridgeDashboard.squadronCap : BridgeDashboard.cardCap))",
                               hint: "\(hidden) more in the full list", action: { showAll(id) })
-        case .fleet(let groups, let total, let hidden):
-            BridgeFleetSection(groups: groups, total: total, hidden: hidden, now: now,
-                               open: openProject, showAll: showAllProjects)
+        case .fleet(let fleet):
+            BridgeFleetSection(fleet: fleet, now: now, quietExpanded: $quietProjectsExpanded,
+                               showAll: showAllProjects)
         case .debrief(let d):
             BridgeDebriefCard(debrief: d, now: now, setFailedOnly: setDebriefFailedOnly, openReview: openReview)
         case .quiet(let lines):
@@ -443,32 +443,45 @@ struct BridgeDebriefCard: View {
 // MARK: fleet
 
 struct BridgeFleetSection: View {
-    let groups: [BridgeFleetGroup]
-    let total: Int
-    let hidden: Int
+    let fleet: BridgeFleetSelection
     let now: Date
-    let open: (String) -> Void
+    @Binding var quietExpanded: Bool
     let showAll: () -> Void
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            DashSectionHeader(title: "Fleet", systemImage: "square.grid.2x2", count: total)
-            if groups.isEmpty {
+            DashSectionHeader(title: "Fleet", systemImage: "square.grid.2x2", count: fleet.total)
+            if fleet.total == 0 {
                 Text("No projects registered yet. Use Add project in the command bar.")
                     .font(HomeType.secondary).foregroundStyle(appearance.secondary)
             }
-            ForEach(groups) { group in
-                Text(group.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(appearance.secondary)
-                    .textCase(.uppercase).padding(.top, 4).padding(.horizontal, 2)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Space.sm)], spacing: Space.sm) {
-                    ForEach(group.cards) { card in
-                        BridgeFleetCardView(card: card, now: now, open: { open(card.project.name) })
-                    }
-                }
+            grid(fleet.active)
+            if fleet.hiddenActive > 0 {
+                DashShowAllButton(title: "Show all \(fleet.total) projects",
+                                  hint: "\(fleet.hiddenActive) more active projects", action: showAll)
             }
-            if hidden > 0 {
-                DashShowAllButton(title: "Show all \(total) projects", hint: "\(hidden) more in the projects list", action: showAll)
+            if !fleet.quiet.isEmpty {
+                Button {
+                    quietExpanded.toggle()
+                } label: {
+                    let count = fleet.quiet.count
+                    Label(count == 1 ? "1 quiet project" : "\(count) quiet projects",
+                          systemImage: quietExpanded ? "chevron.down" : "chevron.right")
+                        .font(HomeType.secondary).foregroundStyle(appearance.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(quietExpanded ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier("bridge.fleet.quiet")
+                if quietExpanded { grid(fleet.quiet) }
+            }
+        }
+    }
+
+    private func grid(_ cards: [BridgeFleetCard]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Space.sm)], spacing: Space.sm) {
+            ForEach(cards) { card in
+                BridgeFleetCardView(card: card, now: now)
             }
         }
     }
@@ -477,93 +490,55 @@ struct BridgeFleetSection: View {
 struct BridgeFleetCardView: View {
     let card: BridgeFleetCard
     let now: Date
-    let open: () -> Void
     @Environment(\.overviewAppearance) private var appearance
-
-    private var stateTone: DashTone {
-        switch card.project.state {
-        case .needsYou: return .needsYou
-        case .working: return .info
-        case .idle: return .neutral
-        case .error: return .failed
-        }
-    }
 
     var body: some View {
         let p = card.project
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: Space.sm) {
-                    p.avatar
-                    Text(p.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if card.waiting > 0 {
-                        DashChip(text: "\(card.waiting) waiting", systemImage: "exclamationmark.bubble.fill", tone: .needsYou,
-                                 help: "\(card.waiting) in Waiting on you")
-                    } else {
-                        DashChip(text: p.state.label, systemImage: p.state == .working ? "waveform" : nil, tone: stateTone)
-                    }
-                }
-                if let m = p.mission {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "flag").font(.system(size: 10)).foregroundStyle(appearance.secondary)
-                            Text(BridgeDoc.clip(m.title, 80)).font(.system(size: 11)).foregroundStyle(appearance.primary).lineLimit(1)
-                            Spacer(minLength: 4)
-                            if let d = m.done, let t = m.total, t > 0 {
-                                Text("\(d) of \(t)").font(.system(size: 11).monospacedDigit()).foregroundStyle(appearance.secondary)
-                            }
-                        }
-                        if let d = m.done, let t = m.total, t > 0 {
-                            ProgressMeter(fraction: Double(d) / Double(t))
-                        }
-                    }
-                } else {
-                    Text("No Mission in Now").font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                }
-                HStack(spacing: 6) {
-                    if let fail = p.checksFailing, fail > 0 {
-                        DashChip(text: "\(fail) failing", systemImage: "xmark.circle", tone: .failed)
-                    } else if let pass = p.checksPassing, pass > 0 {
-                        DashChip(text: "Checks pass", systemImage: "checkmark.circle", tone: .good)
-                    }
-                    Text(activityLine(p)).font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
-                    Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                p.avatar
+                Text(p.name).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(appearance.primary).lineLimit(1)
+                Spacer(minLength: 4)
+                if card.waiting > 0 {
+                    DashChip(text: "\(card.waiting) waiting", systemImage: "exclamationmark.bubble.fill", tone: .needsYou)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .overviewCardSurface(tone: card.waiting > 0 ? .needsYou : .neutral)
-            .contentShape(Rectangle())
+            if let work = card.liveWork {
+                detail(work)
+            }
+            if let result = card.result {
+                detail([result, dashAge(card.resultAt, now: now)].compactMap { $0 }.joined(separator: " "))
+            } else if let failures = p.checksFailing, failures > 0 {
+                detail(failures == 1 ? "Check failed" : "\(failures) checks failed")
+            } else if let age = dashAge(p.lastActivity, now: now) {
+                detail([age, p.lastSummary].compactMap { $0 }.joined(separator: " · "))
+            }
+            if let mission = p.mission, mission.isAtRisk, let state = mission.deadline {
+                HStack(spacing: Space.xs) {
+                    DashChip(text: state.label, systemImage: "flag", tone: state == .late ? .failed : .needsYou)
+                    detail(mission.title)
+                }
+            }
+            if let ahead = p.aheadOfUpstream, ahead > 0 {
+                detail(ahead == 1 ? "1 commit ahead of upstream" : "\(ahead) commits ahead of upstream")
+            }
+            if p.uncommitted { detail("Uncommitted changes") }
+            if let url = BridgeDoc.url(for: card.action) {
+                Link(card.action.label, destination: url)
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityIdentifier("bridge.fleet.action")
+            }
         }
-        .buttonStyle(.plain)
-        .help("Open \(p.name)")
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overviewCardSurface(tone: card.waiting > 0 ? .needsYou : .neutral)
         .accessibilityIdentifier("bridge.fleet.card")
     }
 
-    private func activityLine(_ p: BridgeFleetProject) -> String {
-        let age = dashAge(p.lastActivity, now: now)
-        let what = p.lastSummary.flatMap { $0.isEmpty ? nil : BridgeDoc.clip($0, 60) }
-        switch (age, what) {
-        case let (a?, w?): return "\(a) · \(w)"
-        case let (a?, nil): return "Active \(a)"
-        case let (nil, w?): return w
-        default: return "No activity recorded"
-        }
-    }
-}
-
-/// A full-width progress bar in the card's ink (the Overview Missions bar).
-private struct ProgressMeter: View {
-    let fraction: Double
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.22))
-                Capsule().fill(Color.accentColor).frame(width: g.size.width * CGFloat(min(1, max(0, fraction))))
-            }
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+    private func detail(_ text: String) -> some View {
+        Text(BridgeDoc.clip(text, 120))
+            .font(.system(size: 11)).foregroundStyle(appearance.secondary)
+            .lineLimit(2)
     }
 }
 
