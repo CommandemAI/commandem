@@ -31,6 +31,7 @@ enum TranscriptLinkRouter {
         /// A message's second disclosure (the reply route under a user turn).
         var toggleTool: ((UUID) -> Void)?
         var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+        var openSquadron: ((String) -> Bool)?
         /// A tool row's file, by message id.
         var openFile: ((UUID) -> Void)?
         /// An absolute local path (a Markdown file link, a resolved file reference).
@@ -86,6 +87,12 @@ enum TranscriptLinkRouter {
         return true
     }
 
+    static func routeSquadron(_ url: URL, open: ((String) -> Bool)?, flash: ((String) -> Void)?) -> Bool {
+        guard let id = BridgeDoc.squadronToggle(from: url) else { return false }
+        if open?(id) != true { (flash ?? LinkOpen.system.notice)("No open squadron with that id") }
+        return true
+    }
+
     /// A click on a link in a transcript text view (the settled document or a live-tail fragment).
     /// True means "taken": for a URL that is always the answer.
     static func clicked(_ link: Any, sinks: Sinks) -> Bool {
@@ -93,6 +100,8 @@ enum TranscriptLinkRouter {
         guard let url = LinkOpen.clickedURL(link) else { return true }
         if let taken = relativeLink(url, openPath: sinks.openPath, flash: sinks.flash,
                                     projectRoots: sinks.projectRoots) { return taken }
+
+        if routeSquadron(url, open: sinks.openSquadron, flash: sinks.flash) { return true }
 
         // A roadmap reference in prose ("mission 4"): the pane shows the Roadmap tab.
         if let ref = TranscriptDoc.parseRoadmapRef(url) {

@@ -43,8 +43,8 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) }"))
         XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"))
         XCTAssertTrue(w.contains("Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title"))
-        XCTAssertTrue(w.contains("case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost))"))
-        XCTAssertTrue(w.contains("case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost))"))
+        XCTAssertTrue(w.contains("case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))"))
+        XCTAssertTrue(w.contains("case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))"))
         let app = try source("CommandemApp.swift")
         XCTAssertTrue(app.contains(#"Button(ProductWorkspace.bridge.title + "…") { run("bridge") }"#))
         XCTAssertTrue(app.contains(#"Button(ProductWorkspace.review.title + "…") { run("review") }"#))
@@ -165,7 +165,9 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertFalse(pane.contains("@AppStorage"), "no preference subscription in a pane body")
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"BridgeView\")"))
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"ReviewView\")"))
-        XCTAssertTrue(pane.contains("\"squadron\", \"ls\", \"--json\""))
+        XCTAssertTrue(pane.contains("SquadronStore.load(commandemPath: commandemPath, brief: false)"))
+        let store = try source("SquadronStore.swift")
+        XCTAssertTrue(store.contains("\"squadron\", \"ls\", \"--json\""))
         XCTAssertTrue(pane.contains("model.needsYou.items"), "the needs-you list is read, never recounted")
     }
 

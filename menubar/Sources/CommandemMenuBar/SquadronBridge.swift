@@ -41,6 +41,23 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var staleness: String? = nil
     var why: String? = nil
     var silent_seconds: Int? = nil
+    var model_source: String? = nil
+    var session_id: String? = nil
+    var chat_address: String? = nil
+    var workbench_dir: String? = nil
+    var account: String? = nil
+    var track: [TrackSpan]? = nil
+
+    struct TrackSpan: Decodable, Equatable {
+        let from: String
+        let to: String
+        let status: String
+    }
+    var heartbeat_at: String? = nil
+    var ahead: Int? = nil
+    var behind: Int? = nil
+    var dirty: Bool? = nil
+    var stop_mode: String? = nil
     var blocked_reason: String? = nil
     var run_id: String? = nil
     var branch: String? = nil
@@ -74,6 +91,20 @@ struct SquadronOverlapJSON: Decodable, Equatable {
         paths = try c.decodeIfPresent([String].self, forKey: .paths)
         reserved = try c.decodeIfPresent([String].self, forKey: .reserved)
     }
+}
+
+struct SquadronOverlapFileJSON: Decodable, Equatable {
+    let path: String
+    let members: [String]
+    let reserved: Bool?
+}
+
+struct SquadronLandingStepJSON: Decodable, Equatable {
+    let member: String
+    let rank: Int
+    let shared_files: Int
+    let ready: Bool
+    let why: String
 }
 
 struct SquadronSummaryJSON: Decodable, Equatable {
@@ -114,8 +145,11 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var members: [SquadronMemberJSON] = []
     var overlaps: [SquadronOverlapJSON]? = nil
     var summary: SquadronSummaryJSON? = nil
+    var overlap_files: [SquadronOverlapFileJSON] = []
+    var landing_order: [SquadronLandingStepJSON] = []
     var coordinator_silent: String? = nil
     enum CodingKeys: String, CodingKey {
+        case overlap_files, landing_order
         case id, title, project, mission_ref, coordinator, created_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
@@ -130,6 +164,8 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         members = try c.decodeIfPresent([SquadronMemberJSON].self, forKey: .members) ?? []
         overlaps = try c.decodeIfPresent([SquadronOverlapJSON].self, forKey: .overlaps)
         summary = try c.decodeIfPresent(SquadronSummaryJSON.self, forKey: .summary)
+        overlap_files = try c.decodeIfPresent([SquadronOverlapFileJSON].self, forKey: .overlap_files) ?? []
+        landing_order = try c.decodeIfPresent([SquadronLandingStepJSON].self, forKey: .landing_order) ?? []
         coordinator_silent = try c.decodeIfPresent(String.self, forKey: .coordinator_silent)
     }
 }
@@ -189,4 +225,94 @@ enum SquadronStopCommand {
     static let rememberArguments = ["prefs", "--set", "squadron_stop_without_asking", "true"]
 
     static func needsConfirmation(stopWithoutAsking: Bool) -> Bool { !stopWithoutAsking }
+}
+
+struct SquadronChatIdentity: Equatable {
+    var address: String
+    var session: String?
+    var workbench: String?
+}
+
+struct SquadronChatMatch: Equatable {
+    enum Source: Equatable { case address, session, workbench }
+    enum Role: Equatable { case coordinator, member, host }
+    let squadron: SquadronJSON
+    let member: SquadronMemberJSON
+    let source: Source
+    let role: Role
+    var hostedMembers: Int = 0
+
+    static func resolve(_ identity: SquadronChatIdentity, in squadrons: [SquadronJSON]) -> Self? {
+        func same(_ lhs: String?, _ rhs: String?) -> Bool {
+            guard let lhs, !lhs.isEmpty else { return false }
+            return lhs == rhs
+        }
+        let selectors: [(Source, (SquadronMemberJSON) -> Bool)] = [
+            (.address, { same(identity.address, $0.chat_address) }),
+            (.session, { same(identity.session, $0.session_id) || same(identity.address, $0.session_id) }),
+            (.workbench, { same(identity.workbench, $0.workbench_dir) }),
+        ]
+        for (source, matches) in selectors {
+            for squadron in squadrons where squadron.open != false {
+                let matching = squadron.members.filter { $0.isLive && matches($0) }
+                if let coordinator = matching.first(where: { $0.id == squadron.coordinator && $0.in_process != true }) {
+                    return Self(squadron: squadron, member: coordinator, source: source, role: .coordinator)
+                }
+                if let member = matching.first(where: { $0.in_process != true }) {
+                    return Self(squadron: squadron, member: member, source: source, role: .member)
+                }
+                if let host = matching.first {
+                    return Self(squadron: squadron, member: host, source: source, role: .host, hostedMembers: matching.count)
+                }
+            }
+        }
+        return nil
+    }
+
+    var description: String {
+        let match = source == .workbench ? ", matched by workbench" : ""
+        if role == .host { return "This chat hosts \(hostedMembers) \(hostedMembers == 1 ? "lane" : "lanes")" + match }
+        let title = role == .coordinator ? "coordinator" : (member.role ?? "member")
+        return "This chat: \(member.id), \(title)" + match
+    }
+
+    var tone: DashTone {
+        if role == .member { return BridgeSquadronCard.tone(member) }
+        let tones = squadron.members.filter { $0.dismissed != true }.map(BridgeSquadronCard.tone)
+        return [.failed, .needsYou, .info, .good].first { tones.contains($0) } ?? .neutral
+    }
+}
+
+struct SquadronActivity: Equatable {
+    struct Lane: Equatable {
+        let id: String
+        let spans: [SquadronMemberJSON.TrackSpan]
+    }
+    static func lanes(_ members: [BridgeSquadronMember]) -> [Lane] {
+        Array(members.lazy.compactMap { entry -> Lane? in
+            guard let track = entry.member.track, !track.isEmpty else { return nil }
+            return Lane(id: entry.id, spans: Array(track.suffix(48)))
+        }.prefix(24))
+    }
+}
+
+enum SquadronStopReceipt {
+    private struct Result: Decodable {
+        struct Stop: Decodable {
+            struct Member: Decodable {
+                let member: String
+                let action: String
+                let detail: String?
+            }
+            let members: [Member]
+        }
+        let stop: Stop
+    }
+
+    static func lines(_ output: String) -> [String]? {
+        guard let reply = try? JSONDecoder().decode(Result.self, from: Data(output.utf8)) else { return nil }
+        return reply.stop.members.map { member in
+            [member.member, member.action, member.detail].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
 }
