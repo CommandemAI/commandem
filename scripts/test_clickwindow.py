@@ -22,7 +22,9 @@ def manifest():
     return json.loads(out)
 
 
-SPECIAL_TARGETS = {"@sidebar"}  # the sidebar collapse/expand toggle, not a screen
+SPECIAL_TARGETS = {"@sidebar", "@panes", "@state"}  # view toggles and state openers, not screens
+PANES = ("dual", "single")
+SIDEBARS = ("expanded", "collapsed")
 
 
 class ClickWindowTests(unittest.TestCase):
@@ -74,46 +76,76 @@ class ClickWindowTests(unittest.TestCase):
         self.assertIn('alt="%s"' % first["alt"], mount[0])
         self.assertIn("not a live app", mount[0])
 
-    def test_every_screen_has_both_sidebar_variants_with_a_toggle(self):
+    def test_every_screen_has_all_four_variants(self):
+        want = {"%s-%s" % (p, sb) for p in PANES for sb in SIDEBARS}
         ids = {s["id"] for s in self.screens}
+        states = {st["id"] for st in self.m.get("states", [])}
         for s in self.screens:
             variants = s.get("variants") or {}
-            self.assertEqual(sorted(variants), ["collapsed", "expanded"], s["id"])
-            for name, v in variants.items():
-                suffix = "-expanded" if name == "expanded" else ""
-                self.assertEqual(v["src"], "./shots/cw-%s%s.png" % (s["id"], suffix))
-                self.assertEqual(v["webp"], "./shots/cw-%s%s.webp" % (s["id"], suffix))
-                for key in ("src", "webp"):
-                    shot = v[key].removeprefix("./shots/")
+            self.assertEqual(set(variants), want, s["id"] + " must carry every panes x sidebar variant")
+            for key, v in variants.items():
+                for k in ("src", "webp"):
+                    shot = v[k].removeprefix("./shots/")
                     self.assertIn(shot, site_screenshots.SCREENSHOTS, shot)
                     self.assertTrue((GALLERY / "shots" / shot).is_file(), shot)
-                self.assertGreaterEqual(len(v["alt"].strip()), 20, s["id"] + " " + name + " needs alt text")
+                self.assertGreaterEqual(len(v["alt"].strip()), 20, s["id"] + " " + key + " needs alt text")
                 toggles = [h for h in v["hotspots"] if h["target"] == "@sidebar"]
-                self.assertEqual(len(toggles), 1, "%s/%s needs exactly one sidebar toggle" % (s["id"], name))
+                self.assertEqual(len(toggles), 1, "%s/%s needs exactly one sidebar toggle" % (s["id"], key))
+                panes = [h for h in v["hotspots"] if h["target"] == "@panes"]
+                # The titlebar pane button exists only with the expanded sidebar.
+                self.assertEqual(len(panes), 1 if key.endswith("expanded") else 0, (s["id"], key))
                 for h in v["hotspots"]:
-                    self.assertIn(h["target"], ids | SPECIAL_TARGETS, (s["id"], name, h))
+                    self.assertIn(h["target"], ids | SPECIAL_TARGETS, (s["id"], key, h))
+                    if h["target"] == "@state":
+                        self.assertIn(h["state"], states, (s["id"], key, h))
                     for k in ("x", "y", "w", "h"):
-                        self.assertTrue(0 <= h[k] <= 100, (s["id"], name, h))
+                        self.assertTrue(0 <= h[k] <= 100, (s["id"], key, h))
                     self.assertLessEqual(h["x"] + h["w"], 100)
                     self.assertLessEqual(h["y"] + h["h"], 100)
-            # The toolbar buttons shift with the sidebar width, so the two variants
-            # must not share hotspot geometry for the same tab chip.
-            exp = {h["label"]: h["x"] for h in variants["expanded"]["hotspots"]}
-            col = {h["label"]: h["x"] for h in variants["collapsed"]["hotspots"]}
-            for label in set(exp) & set(col):
-                if label in ("Chat", "Overview", "Plan"):
-                    self.assertNotEqual(exp[label], col[label], s["id"] + " " + label)
 
-    def test_default_is_expanded_and_matches_the_no_js_image(self):
+    def test_toolbar_hotspots_shift_with_the_sidebar(self):
+        for s in self.screens:
+            v = s["variants"]
+            for p in PANES:
+                exp = {h["label"]: h["x"] for h in v[p + "-expanded"]["hotspots"]}
+                col = {h["label"]: h["x"] for h in v[p + "-collapsed"]["hotspots"]}
+                for label in set(exp) & set(col):
+                    if label in ("Chat", "Overview", "Plan"):
+                        self.assertNotEqual(exp[label], col[label], (s["id"], p, label))
+
+    def test_default_is_dual_expanded_and_matches_the_no_js_image(self):
         first = self.screens[0]
-        self.assertEqual(first["src"], first["variants"]["expanded"]["src"])
+        self.assertEqual(self.m.get("defaultPanes"), "dual")
         self.assertEqual(self.m.get("defaultSidebar"), "expanded")
+        self.assertEqual(first["src"], first["variants"]["dual-expanded"]["src"])
 
-    def test_script_keeps_the_toggle_state_and_is_keyboard_reachable(self):
+    def test_states_have_no_dangling_references(self):
+        states = self.m.get("states", [])
+        self.assertGreaterEqual(len(states), 5)
+        by_id = {st["id"]: st for st in states}
+        self.assertEqual(len(by_id), len(states), "duplicate state id")
+        opened = set()
+        for s in self.screens:
+            for key, v in s["variants"].items():
+                for h in v["hotspots"]:
+                    if h["target"] == "@state":
+                        opened.add(h["state"])
+                        st = by_id[h["state"]]
+                        self.assertEqual((st["from"], st["variant"]), (s["id"], key),
+                                         "state %s opens from %s/%s" % (st["id"], s["id"], key))
+        self.assertEqual(opened, set(by_id), "every state needs an opener and every opener a state")
+        for st in states:
+            self.assertTrue(st["label"].strip())
+            self.assertGreaterEqual(len(st["alt"].strip()), 20, st["id"])
+            for k in ("src", "webp"):
+                shot = st[k].removeprefix("./shots/")
+                self.assertIn(shot, site_screenshots.SCREENSHOTS, shot)
+                self.assertTrue((GALLERY / "shots" / shot).is_file(), shot)
+
+    def test_script_handles_both_toggles_states_and_escape(self):
         js = (GALLERY / "clickwindow.js").read_text()
-        self.assertIn("@sidebar", js)
-        self.assertIn("aria-pressed", js)
-        self.assertIn("cw-sidebar", js)  # a real button beside the tab chips
+        for needle in ("@sidebar", "@panes", "defaultPanes", "Escape", "aria-pressed", "cw-sidebar", "cw-panes", "cw-state-close"):
+            self.assertIn(needle, js)
 
     def test_no_shipped_caption_claims_real_project_data(self):
         """Captures are example data with cost figures hidden; a caption or alt
