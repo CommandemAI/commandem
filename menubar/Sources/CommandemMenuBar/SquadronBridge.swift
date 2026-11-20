@@ -42,6 +42,9 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var why: String? = nil
     var silent_seconds: Int? = nil
     var model_source: String? = nil
+    var session_id: String? = nil
+    var chat_address: String? = nil
+    var workbench_dir: String? = nil
     var heartbeat_at: String? = nil
     var ahead: Int? = nil
     var behind: Int? = nil
@@ -214,4 +217,60 @@ enum SquadronStopCommand {
     static let rememberArguments = ["prefs", "--set", "squadron_stop_without_asking", "true"]
 
     static func needsConfirmation(stopWithoutAsking: Bool) -> Bool { !stopWithoutAsking }
+}
+
+struct SquadronChatIdentity: Equatable {
+    var address: String
+    var session: String?
+    var workbench: String?
+}
+
+struct SquadronChatMatch: Equatable {
+    enum Source: Equatable { case address, session, workbench }
+    enum Role: Equatable { case coordinator, member, host }
+    let squadron: SquadronJSON
+    let member: SquadronMemberJSON
+    let source: Source
+    let role: Role
+    var hostedMembers: Int = 0
+
+    static func resolve(_ identity: SquadronChatIdentity, in squadrons: [SquadronJSON]) -> Self? {
+        func same(_ lhs: String?, _ rhs: String?) -> Bool {
+            guard let lhs, !lhs.isEmpty else { return false }
+            return lhs == rhs
+        }
+        let selectors: [(Source, (SquadronMemberJSON) -> Bool)] = [
+            (.address, { same(identity.address, $0.chat_address) }),
+            (.session, { same(identity.session, $0.session_id) || same(identity.address, $0.session_id) }),
+            (.workbench, { same(identity.workbench, $0.workbench_dir) }),
+        ]
+        for (source, matches) in selectors {
+            for squadron in squadrons where squadron.open != false {
+                let matching = squadron.members.filter { $0.isLive && matches($0) }
+                if let coordinator = matching.first(where: { $0.id == squadron.coordinator && $0.in_process != true }) {
+                    return Self(squadron: squadron, member: coordinator, source: source, role: .coordinator)
+                }
+                if let member = matching.first(where: { $0.in_process != true }) {
+                    return Self(squadron: squadron, member: member, source: source, role: .member)
+                }
+                if let host = matching.first {
+                    return Self(squadron: squadron, member: host, source: source, role: .host, hostedMembers: matching.count)
+                }
+            }
+        }
+        return nil
+    }
+
+    var description: String {
+        let match = source == .workbench ? ", matched by workbench" : ""
+        if role == .host { return "This chat hosts \(hostedMembers) \(hostedMembers == 1 ? "lane" : "lanes")" + match }
+        let title = role == .coordinator ? "coordinator" : (member.role ?? "member")
+        return "This chat: \(member.id), \(title)" + match
+    }
+
+    var tone: DashTone {
+        if role == .member { return BridgeSquadronCard.tone(member) }
+        let tones = squadron.members.filter { $0.dismissed != true }.map(BridgeSquadronCard.tone)
+        return [.failed, .needsYou, .info, .good].first { tones.contains($0) } ?? .neutral
+    }
 }
