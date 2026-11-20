@@ -228,7 +228,13 @@ struct BridgeSquadronCard: View {
                 }
                 Spacer(minLength: Space.sm)
                 if let stop = squadron.stopAll {
-                    DashActions(actions: [stop], subject: squadron.title)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        DashActions(actions: [stop], subject: squadron.title)
+                        if stop.label == "Ask all to stop" {
+                            Text("No process is recorded. This records a request.")
+                                .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(2)
+                        }
+                    }
                 }
             }
             OverviewFlowLayout(spacing: 6) {
