@@ -1,0 +1,50 @@
+package mergedriver
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestMergeRoadmapAppendAndConflict(t *testing.T) {
+	const base = "[[mission]]\nid = \"m-a64020cd\"\ntitle = \"Original\"\n"
+	const comment = "\n  [[mission.comment]]\n  text = \"Keep this comment\"\n"
+	const missions = "\n[[mission]]\nid = \"m-b84cffa0\"\ntitle = \"First\"\n\n[[mission]]\nid = \"m-54747e22\"\ntitle = \"Second\"\n"
+	const campaign = "\n[[campaign]]\nid = \"c-new\"\ntitle = \"New campaign\"\n"
+	for _, tc := range []struct {
+		name, ours, theirs string
+		want               string
+	}{
+		{"comment and missions", base + comment, base + missions, base + comment + missions},
+		{"swapped sides", base + missions, base + comment, base + comment + missions},
+		{"comment and campaign", base + comment, base + campaign, base + comment + campaign},
+		{"two comments", base + comment, base + strings.Replace(comment, "Keep this comment", "Another comment", 1), base + strings.Replace(comment, "Keep this comment", "Another comment", 1) + comment},
+		{"same field", strings.Replace(base, "Original", "Ours", 1), strings.Replace(base, "Original", "Theirs", 1), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(name, content string) string {
+				t.Helper()
+				path := filepath.Join(dir, name)
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			ours := write("ours", tc.ours)
+			merged, err := MergeRoadmap(write("base", base), ours, write("theirs", tc.theirs))
+			got, readErr := os.ReadFile(ours)
+			if err != nil || readErr != nil {
+				t.Fatalf("merge error = %v, read error = %v", err, readErr)
+			}
+			if tc.want == "" {
+				if merged || !strings.Contains(string(got), "<<<<<<< ours") {
+					t.Fatalf("field conflict unexpectedly resolved: %s", got)
+				}
+			} else if !merged || strings.TrimSpace(string(got)) != strings.TrimSpace(tc.want) {
+				t.Fatalf("merged = %t, got:\n%s\nwant:\n%s", merged, got, tc.want)
+			}
+		})
+	}
+}

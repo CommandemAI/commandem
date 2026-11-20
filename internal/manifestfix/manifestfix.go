@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -240,10 +239,10 @@ func isTopHeader(t string) bool {
 }
 
 // sideBlocks validates one side of a region as a run of complete roadmap
-// blocks and returns it split per top-level block. A side may hold only
-// blocks, comments and blank lines, and must start with a block header.
-func sideBlocks(side []string) ([][]string, error) {
+// blocks, optionally preceded by comments appended to the current Mission.
+func sideBlocks(side []string, allowMissionComments bool) ([][]string, error) {
 	var blocks [][]string
+	seenTop := false
 	for _, l := range side {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "[") {
@@ -251,8 +250,11 @@ func sideBlocks(side []string) ([][]string, error) {
 				return nil, fmt.Errorf("a conflicted side holds the table %s, not only Mission or Campaign blocks", t)
 			}
 			if isTopHeader(t) {
+				seenTop = true
 				blocks = append(blocks, nil)
-			} else if len(blocks) == 0 {
+			} else if !seenTop && allowMissionComments && t == "[[mission.comment]]" {
+				blocks = append(blocks, nil)
+			} else if !seenTop {
 				return nil, fmt.Errorf("a conflicted side starts inside a block (%s)", t)
 			}
 		} else if len(blocks) == 0 {
@@ -272,6 +274,9 @@ func sideBlocks(side []string) ([][]string, error) {
 }
 
 func blockID(b []string) string {
+	if !isTopHeader(strings.TrimSpace(b[0])) {
+		return ""
+	}
 	for _, l := range b[1:] {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "[") {
@@ -298,23 +303,65 @@ func trimBlank(l []string) []string {
 // ordered by their first block id, so the result is the same whichever side a
 // merge calls "ours".
 func mergeSides(ours, theirs [][]string) []string {
-	type side struct {
-		key    string
-		blocks [][]string
-	}
-	sides := []side{{blockID(ours[0]), ours}, {blockID(theirs[0]), theirs}}
-	sort.SliceStable(sides, func(i, j int) bool { return sides[i].key < sides[j].key })
+	// Leading comments belong to the base Mission. Emit them before either
+	// side introduces a new Mission, or TOML binds them to the new one.
 	var out []string
-	for _, s := range sides {
-		for _, b := range s.blocks {
-			b = trimBlank(b)
-			if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) != "" {
-				out = append(out, "")
-			}
-			out = append(out, b...)
+	appendBlock := func(block []string) {
+		if len(out) > 0 {
+			out = append(out, "")
 		}
+		out = append(out, trimBlank(block)...)
+	}
+	comments, ours := splitLeadingComments(ours)
+	theirComments, theirs := splitLeadingComments(theirs)
+	if strings.Join(flattenBlocks(comments), "\n") > strings.Join(flattenBlocks(theirComments), "\n") {
+		comments, theirComments = theirComments, comments
+	}
+	for _, block := range append(comments, theirComments...) {
+		appendBlock(block)
+	}
+	if len(ours) > 0 && len(theirs) > 0 && blockID(ours[0]) > blockID(theirs[0]) {
+		ours, theirs = theirs, ours
+	}
+	for _, block := range append(ours, theirs...) {
+		appendBlock(block)
 	}
 	return out
+}
+
+func splitLeadingComments(blocks [][]string) (comments, tables [][]string) {
+	i := 0
+	for i < len(blocks) && strings.TrimSpace(blocks[i][0]) == "[[mission.comment]]" {
+		i++
+	}
+	return blocks[:i:i], blocks[i:]
+}
+
+func startsWithBlank(lines []string) bool {
+	return len(lines) > 0 && strings.TrimSpace(lines[0]) == ""
+}
+
+func flattenBlocks(blocks [][]string) []string {
+	var lines []string
+	for _, block := range blocks {
+		lines = append(lines, block...)
+	}
+	return lines
+}
+
+func hasMissionParent(lines []string) bool {
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(line, "[") {
+			switch line {
+			case "[[mission]]", "[[mission.task]]", "[[mission.comment]]":
+				return true
+			default:
+				return false
+			}
+		}
+	}
+	return false
 }
 
 // inRoadmapSection reports whether line index i (0-based) of lines sits where
@@ -340,7 +387,7 @@ func inRoadmapSection(lines []string, i int) bool {
 }
 
 // RepairKeepBoth resolves conflicts where both sides appended complete
-// Mission or Campaign blocks inside the roadmap section, keeping both. It
+// Mission or Campaign blocks, or complete comments on an existing Mission. It
 // refuses everything else, and refuses a result that does not parse. n is the
 // number of regions resolved.
 func RepairKeepBoth(raw []byte) (out []byte, n int, err error) {
@@ -361,11 +408,14 @@ func RepairKeepBoth(raw []byte) (out []byte, n int, err error) {
 		if !inRoadmapSection(lines, r.Start-1) {
 			return nil, 0, fmt.Errorf("lines %d-%d: the conflict is outside the roadmap section", r.Start, r.End)
 		}
-		ours, err := sideBlocks(r.Ours)
+		// Nested tables require a diff3 insertion and an existing Mission.
+		res = append(res, lines[cursor:r.Start-1]...)
+		allowComments := r.BaseStart != 0 && hasMissionParent(res)
+		ours, err := sideBlocks(r.Ours, allowComments)
 		if err != nil {
 			return nil, 0, fmt.Errorf("lines %d-%d: %w", r.Start, r.End, err)
 		}
-		theirs, err := sideBlocks(r.Theirs)
+		theirs, err := sideBlocks(r.Theirs, allowComments)
 		if err != nil {
 			return nil, 0, fmt.Errorf("lines %d-%d: %w", r.Start, r.End, err)
 		}
@@ -380,7 +430,10 @@ func RepairKeepBoth(raw []byte) (out []byte, n int, err error) {
 				return nil, 0, fmt.Errorf("lines %d-%d: both sides carry %s with different content; resolve by hand", r.Start, r.End, id)
 			}
 		}
-		res = append(res, lines[cursor:r.Start-1]...)
+		if allowComments && len(res) > 0 && strings.TrimSpace(res[len(res)-1]) != "" &&
+			(startsWithBlank(r.Ours) || startsWithBlank(r.Theirs)) {
+			res = append(res, "")
+		}
 		res = append(res, mergeSides(ours, theirs)...)
 		cursor = r.End
 	}
