@@ -12,7 +12,7 @@ import (
 // existed. Shipping the guard first means a binary that predates a later
 // layout change (for example one-file-per-Mission) refuses to rewrite a
 // migrated manifest instead of writing the old layout back over it.
-const CurrentManifestSchema = 1
+const CurrentManifestSchema = 2
 
 // ManifestSchemaVersion reads the manifest_schema key from raw manifest bytes.
 // Absent, unreadable or non-positive values read as 1: this function only

@@ -1208,10 +1208,13 @@ func checkPolarisManifest(workingDir string) Result {
 // docs/). Fixable by seeding a starter Mission.
 func checkRoadmap(workingDir string) Result {
 	r := Result{Name: "roadmap"}
-	hasPhases := false
-	if m, err := registry.LoadManifest(workingDir); err == nil && len(m.Missions) > 0 {
-		hasPhases = true
+	m, err := registry.LoadManifest(workingDir)
+	if err == nil && m.RoadmapErr != nil {
+		r.Status = StatusFail
+		r.Message = "partial roadmap: " + m.RoadmapErr.Error()
+		return r
 	}
+	hasPhases := err == nil && len(m.Missions) > 0
 	hasDoc := false
 	for _, name := range []string{"ROADMAP.md", filepath.Join("docs", "ROADMAP.md")} {
 		if _, err := os.Stat(filepath.Join(workingDir, name)); err == nil {
@@ -1396,6 +1399,10 @@ func applyFixRoadmap(workingDir string, c *Result) bool {
 	current, err := registry.LoadManifest(workingDir)
 	if err != nil {
 		c.Message = "read current roadmap: " + err.Error()
+		return false
+	}
+	if current.RoadmapErr != nil {
+		c.Message = "read current roadmap: " + current.RoadmapErr.Error()
 		return false
 	}
 	if len(current.Missions) > 0 {

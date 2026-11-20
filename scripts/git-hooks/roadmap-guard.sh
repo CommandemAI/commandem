@@ -13,60 +13,117 @@
 # unknown-TOML-key rewrite (see internal/registry.WriteRoadmap's unknown-key
 # round-trip fix for the writer-side half of the same fix).
 set -eu
-case " $* " in *" commandem.toml "*) ;; *) exit 0 ;; esac
-staged=$(git show :commandem.toml 2>/dev/null) || exit 0
-head_=$(git show HEAD:commandem.toml 2>/dev/null || true)
-printf '%s' "$staged" > "${TMPDIR:-/tmp}/roadmap-guard-staged.toml"
-printf '%s' "$head_"  > "${TMPDIR:-/tmp}/roadmap-guard-head.toml"
-python3 - "${TMPDIR:-/tmp}/roadmap-guard-staged.toml" "${TMPDIR:-/tmp}/roadmap-guard-head.toml" <<'PY'
-import sys, os, tomllib
-staged_p, head_p = sys.argv[1], sys.argv[2]
-def load(p):
-    with open(p, "rb") as f:
-        raw = f.read()
-    if not raw.strip():
-        return None
-    return tomllib.load(open(p, "rb"))
-try:
-    doc = load(staged_p)
-except tomllib.TOMLDecodeError as e:
-    sys.exit(f"roadmap guard: commandem.toml is not valid TOML: {e}")
-if doc is None:
+python3 - "$@" <<'PYTHON'
+import os, re, subprocess, sys, tomllib
+
+root = ".commandem/roadmap/"
+
+def git(*args):
+    return subprocess.run(("git", *args), check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE).stdout
+
+def relevant(path):
+    return path == "commandem.toml" or path.startswith(root)
+
+paths = git("diff", "--cached", "--name-only", "-z").decode().split("\0")
+if not any(relevant(p) for p in paths + sys.argv[1:]):
     sys.exit(0)
+if git("ls-files", "-u", "--", "commandem.toml", root):
+    sys.exit("roadmap guard: unresolved roadmap index entries")
+
+def read_blob(ref):
+    batch.stdin.write(ref.encode() + b"\n")
+    batch.stdin.flush()
+    header = batch.stdout.readline().rstrip(b"\n")
+    if header.endswith(b" missing"):
+        return None
+    parts = header.split()
+    if len(parts) != 3 or parts[1] != b"blob":
+        raise ValueError(f"cannot read Git blob {ref}")
+    size = int(parts[2])
+    raw = batch.stdout.read(size)
+    if len(raw) != size or batch.stdout.read(1) != b"\n":
+        raise ValueError(f"incomplete Git blob {ref}")
+    return raw
+
 def canonical_or_legacy(value, canonical, legacy):
-    current = value.get(canonical, []) or []
-    return current if current else (value.get(legacy, []) or [])
+    return value.get(canonical, []) or value.get(legacy, []) or []
 
-ms = canonical_or_legacy(doc, "campaign", "milestone")
-ph = canonical_or_legacy(doc, "mission", "phase")
-titles = {m.get("title") for m in ms}
-dangling = sorted({(p.get("campaign") or p.get("milestone")) for p in ph
-                   if (p.get("campaign") or p.get("milestone"))
-                   and (p.get("campaign") or p.get("milestone")) not in titles})
-if dangling:
-    sys.exit("roadmap guard: Missions reference Campaigns that do not exist: " + ", ".join(dangling))
-try:
-    prev = load(head_p)
-except tomllib.TOMLDecodeError:
-    prev = None
-if prev is not None:
-    prev_ms = canonical_or_legacy(prev, "campaign", "milestone")
-    prev_ph = canonical_or_legacy(prev, "mission", "phase")
-    pm, pp = len(prev_ms), len(prev_ph)
-    if (len(ms) < pm or len(ph) < pp) and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
-        lost = sorted({m.get("title") for m in prev_ms} - titles)
-        sys.exit(f"roadmap guard: the roadmap would SHRINK (Campaigns {pm}->{len(ms)}, Missions {pp}->{len(ph)})"
-                 + (f"; missing Campaigns: {lost}" if lost else "")
-                 + ". If this removal is deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
+def load(revision):
+    colon = revision + ":"
+    raw = read_blob(colon + "commandem.toml")
+    if raw is None:
+        return None
+    doc = tomllib.loads(raw.decode())
+    campaigns = canonical_or_legacy(doc, "campaign", "milestone")
+    missions = canonical_or_legacy(doc, "mission", "phase")
+    marker = read_blob(colon + root + "roadmap.toml")
+    if marker is None:
+        if doc.get("manifest_schema") == 2:
+            raise ValueError("manifest_schema = 2 requires the split roadmap marker")
+        return campaigns, missions
+    if any(key in doc for key in ("mission", "campaign", "phase", "milestone")):
+        raise ValueError("inline roadmap tables are not allowed with a split roadmap")
+    if doc.get("manifest_schema") != 2 or tomllib.loads(marker.decode()) != {"schema": 1, "layout": "split-v1"}:
+        raise ValueError("invalid split roadmap marker or manifest schema")
+    names = (git("ls-tree", "-r", "--name-only", "-z", revision, "--", root) if revision
+             else git("ls-files", "-z", "--", root))
+    for path in names.decode().split("\0"):
+        match = re.fullmatch(re.escape(root) + r"(missions|campaigns)/([mc]-[0-9a-f]{8})\.toml", path)
+        if not match:
+            if path.endswith(".toml") and path.startswith((root + "missions/", root + "campaigns/")):
+                raise ValueError(f"invalid split roadmap path: {path}")
+            continue
+        kind, identity = match.groups()
+        raw = read_blob(colon + path)
+        if raw is None:
+            raise ValueError(f"cannot read {path}")
+        row = tomllib.loads(raw.decode())
+        expected_prefix = "m-" if kind == "missions" else "c-"
+        if row.get("id") != identity or not identity.startswith(expected_prefix) or row.get("schema") != 1 or type(row.get("order")) is not int:
+            raise ValueError(f"invalid identity, schema, or order in {path}")
+        (missions if kind == "missions" else campaigns).append(row)
+    return campaigns, missions
 
-    def id_set(items):
-        return {p.get("id") for p in items if p.get("id")}
+# Keep one Git process for both views; request each blob only as needed.
+with subprocess.Popen(("git", "cat-file", "--batch"), stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE) as batch:
+    try:
+        current = load("")
+    except (ValueError, UnicodeError) as err:
+        sys.exit(f"roadmap guard: commandem.toml or staged roadmap is not valid TOML or layout: {err}")
+    if current is None:
+        sys.exit(0)
+    ms, ph = current
+    titles = {m.get("title") for m in ms}
+    dangling = sorted({(p.get("campaign") or p.get("milestone")) for p in ph
+                       if (p.get("campaign") or p.get("milestone"))
+                       and (p.get("campaign") or p.get("milestone")) not in titles})
+    if dangling:
+        sys.exit("roadmap guard: Missions reference Campaigns that do not exist: " + ", ".join(dangling))
+    try:
+        prev = load("HEAD")
+    except (ValueError, UnicodeError) as err:
+        if read_blob("HEAD:" + root + "roadmap.toml") is not None:
+            sys.exit(f"roadmap guard: cannot verify the prior split roadmap: {err}")
+        prev = None
+    if prev is not None:
+        prev_ms, prev_ph = prev
+        pm, pp = len(prev_ms), len(prev_ph)
+        if (len(ms) < pm or len(ph) < pp) and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
+            lost = sorted({m.get("title") for m in prev_ms} - titles)
+            sys.exit(f"roadmap guard: the roadmap would SHRINK (Campaigns {pm}->{len(ms)}, Missions {pp}->{len(ph)})"
+                     + (f"; missing Campaigns: {lost}" if lost else "")
+                     + ". If this removal is deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
 
-    for kind, prior_items, current_items in (("Campaign", prev_ms, ms), ("Mission", prev_ph, ph)):
-        lost_ids = sorted(id_set(prior_items) - id_set(current_items))
-        if lost_ids and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
-            sys.exit(f"roadmap guard: the roadmap would DROP {kind} id(s) present at HEAD: " + ", ".join(lost_ids)
-                     + f". Checked independently of {kind} count (a same-count id swap/loss is still a silent"
-                     + " identity loss). If deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
-print(f"roadmap guard: ok ({len(ms)} Campaigns, {len(ph)} Missions, no dangling refs, no dropped ids)")
-PY
+        def id_set(items):
+            return {p.get("id") for p in items if p.get("id")}
+
+        for kind, prior_items, current_items in (("Campaign", prev_ms, ms), ("Mission", prev_ph, ph)):
+            lost_ids = sorted(id_set(prior_items) - id_set(current_items))
+            if lost_ids and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
+                sys.exit(f"roadmap guard: the roadmap would DROP {kind} id(s) present at HEAD: " + ", ".join(lost_ids)
+                         + f". Checked independently of {kind} count (a same-count id swap/loss is still a silent"
+                         + " identity loss). If deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
+    print(f"roadmap guard: ok ({len(ms)} Campaigns, {len(ph)} Missions, no dangling refs, no dropped ids)")
+PYTHON
