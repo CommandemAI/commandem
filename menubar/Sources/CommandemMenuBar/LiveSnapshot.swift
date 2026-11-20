@@ -2079,7 +2079,7 @@ enum LiveSnapshot {
             }
             model.pendingWindowCommand = WorkPane.bridge.command
             await settle(3.0)
-            capture("cw-bridge-expanded")
+            capture(ClickWindowCapture.expandSquadron ? "cw-squadron-detail" : "cw-bridge-expanded")
             model.pendingWindowCommand = WorkPane.closeCommand
             return
         }
