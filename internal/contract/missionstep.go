@@ -41,4 +41,9 @@ type MissionStep struct {
 	RunRef        string `json:"run_ref,omitempty"`
 	ReceiptRef    string `json:"receipt_ref,omitempty"`
 	LandedSHA     string `json:"landed_sha,omitempty"`
+	// LandedAt is the Land commit's committer time and CheckedAt the time
+	// a verified result was recorded (set only when TrustState is
+	// verified). RFC3339; empty when unknown. Additive (Mission m-3dcd3ddc).
+	LandedAt  string `json:"landed_at,omitempty"`
+	CheckedAt string `json:"checked_at,omitempty"`
 }

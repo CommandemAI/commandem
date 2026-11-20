@@ -82,6 +82,11 @@ type LandCacheEntry struct {
 	// recently declared done with no evidence at all (the alarming
 	// "unverified" mismatch) -- see Derive's doc comment.
 	EarliestTrailerAt string `json:"earliest_trailer_at,omitempty"`
+	// LandAt is each landed Mission's landing commit time, RFC3339 (Mission
+	// m-3dcd3ddc). Additive: an entry written before this field has a Land
+	// set and no LandAt, and ResolveScan re-scans it once instead of
+	// reporting landings with no time.
+	LandAt map[string]string `json:"land_at,omitempty"`
 }
 
 type landCacheFile struct {
@@ -147,32 +152,52 @@ func LoadLandCache() *LandCache {
 // treat "no Land evidence" as the honest, expected state for most
 // Missions today (see missionstep.go's "Honest gaps"), not a fault.
 func (c *LandCache) Resolve(project, workingDir string) (land map[string]string, branch string, earliestTrailerAt time.Time) {
+	scan, branch := c.ResolveScan(project, workingDir)
+	return scan.Land, branch, scan.EarliestTrailerAt
+}
+
+// ResolveScan is Resolve returning the full LandScan, including each
+// landed Mission's commit time (LandAt). A cached entry written before
+// land_at existed (Land set, LandAt nil) is treated as a miss and re-scanned
+// once, so a warm cache never reports landings with no time.
+func (c *LandCache) ResolveScan(project, workingDir string) (LandScan, string) {
 	sha, branch, err := headInfo(workingDir)
 	if err != nil {
-		return nil, "", time.Time{}
+		return LandScan{}, ""
 	}
 
 	c.mu.Lock()
 	entry, ok := c.data.Projects[project]
 	c.mu.Unlock()
-	if ok && entry.HeadSHA == sha && entry.Branch == branch {
+	staleShape := len(entry.Land) > 0 && entry.LandAt == nil
+	if ok && entry.HeadSHA == sha && entry.Branch == branch && !staleShape {
 		t, _ := time.Parse(time.RFC3339, entry.EarliestTrailerAt)
-		return entry.Land, branch, t
+		landAt := make(map[string]time.Time, len(entry.LandAt))
+		for id, raw := range entry.LandAt {
+			if at, err := time.Parse(time.RFC3339, raw); err == nil {
+				landAt[id] = at
+			}
+		}
+		return LandScan{Land: entry.Land, LandAt: landAt, EarliestTrailerAt: t}, branch
 	}
 
 	scan, err := scanLand(workingDir, branch)
 	if err != nil {
-		return nil, branch, time.Time{}
+		return LandScan{}, branch
 	}
 	entryEarliest := ""
 	if !scan.EarliestTrailerAt.IsZero() {
 		entryEarliest = scan.EarliestTrailerAt.Format(time.RFC3339)
 	}
+	landAt := make(map[string]string, len(scan.LandAt))
+	for id, at := range scan.LandAt {
+		landAt[id] = at.Format(time.RFC3339)
+	}
 	c.mu.Lock()
-	c.data.Projects[project] = LandCacheEntry{HeadSHA: sha, Branch: branch, Land: scan.Land, EarliestTrailerAt: entryEarliest}
+	c.data.Projects[project] = LandCacheEntry{HeadSHA: sha, Branch: branch, Land: scan.Land, EarliestTrailerAt: entryEarliest, LandAt: landAt}
 	c.dirty = true
 	c.mu.Unlock()
-	return scan.Land, branch, scan.EarliestTrailerAt
+	return scan, branch
 }
 
 // Save persists the cache, but only if Resolve actually recorded a new

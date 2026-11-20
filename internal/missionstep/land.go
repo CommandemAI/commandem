@@ -131,7 +131,12 @@ func LandEvidenceSet(workingDir, branch string) (map[string]string, error) {
 // m-id trailer at all (either it never adopted the convention, or only
 // ever used the legacy numeric/`Phase:` forms scanLand does not resolve).
 type LandScan struct {
-	Land              map[string]string
+	Land map[string]string
+	// LandAt is the committer time of each Mission's Land commit (the same
+	// earliest commit Land names). Mission m-3dcd3ddc: the Timeline's
+	// "actually landed" marker. A Mission in Land always has an entry when
+	// the commit's %cI parsed; a parse failure leaves it absent, never zero.
+	LandAt            map[string]time.Time
 	EarliestTrailerAt time.Time
 }
 
@@ -169,7 +174,7 @@ func scanLand(workingDir, branch string) (LandScan, error) {
 	if err != nil {
 		return LandScan{}, err
 	}
-	scan := LandScan{Land: map[string]string{}}
+	scan := LandScan{Land: map[string]string{}, LandAt: map[string]time.Time{}}
 	for _, rec := range strings.Split(out, recordSep) {
 		rec = strings.TrimPrefix(rec, "\n")
 		if strings.TrimSpace(rec) == "" {
@@ -184,16 +189,21 @@ func scanLand(workingDir, branch string) (LandScan, error) {
 			continue
 		}
 		ids := extractMissionIDs(body)
-		if len(ids) > 0 && scan.EarliestTrailerAt.IsZero() {
+		if len(ids) == 0 {
+			continue
+		}
+		at, atErr := time.Parse(time.RFC3339, committedAt)
+		if atErr == nil && scan.EarliestTrailerAt.IsZero() {
 			// --reverse means the first commit we see with >=1 id IS the
-			// earliest such commit; parse once and keep it.
-			if t, err := time.Parse(time.RFC3339, committedAt); err == nil {
-				scan.EarliestTrailerAt = t
-			}
+			// earliest such commit; keep its time.
+			scan.EarliestTrailerAt = at
 		}
 		for _, id := range ids {
 			if _, exists := scan.Land[id]; !exists {
 				scan.Land[id] = sha
+				if atErr == nil {
+					scan.LandAt[id] = at
+				}
 			}
 		}
 	}

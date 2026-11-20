@@ -215,3 +215,36 @@ func TestBoardDataResolvesMissionTheaterFromCampaign(t *testing.T) {
 		t.Errorf("CampaignCard Theater = %q, want empty", got)
 	}
 }
+
+// Mission m-3dcd3ddc: a Mission's effective deadline is its own due, else its
+// Campaign's. The board card carries its Campaign title and that Campaign's
+// due so the Timeline can inherit without a client-side join; the card's own
+// `due` stays exactly the Mission's own value.
+func TestBoardDataCarriesCampaignAndCampaignDue(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mkProject(t, "DueCo",
+		"[[campaign]]\ntitle=\"Launch\"\nstatus=\"now\"\ndue=\"2026-12-01\"\n"+
+			"[[campaign]]\ntitle=\"Undated\"\nstatus=\"now\"\n"+
+			"[[mission]]\ntitle=\"Inherits\"\nstatus=\"now\"\ncampaign=\"Launch\"\n"+
+			"[[mission]]\ntitle=\"Own due\"\nstatus=\"now\"\ncampaign=\"Launch\"\ndue=\"2026-11-25\"\n"+
+			"[[mission]]\ntitle=\"Undated campaign\"\nstatus=\"now\"\ncampaign=\"Undated\"\n"+
+			"[[mission]]\ntitle=\"Loose\"\nstatus=\"now\"\n")
+
+	cards, _ := BoardData()
+	byTitle := map[string]MissionCard{}
+	for _, c := range cards {
+		byTitle[c.Title] = c
+	}
+	if c := byTitle["Inherits"]; c.Campaign != "Launch" || c.CampaignDue != "2026-12-01" || c.Due != "" {
+		t.Errorf("Inherits: campaign=%q campaign_due=%q due=%q, want Launch/2026-12-01/empty", c.Campaign, c.CampaignDue, c.Due)
+	}
+	if c := byTitle["Own due"]; c.Due != "2026-11-25" || c.CampaignDue != "2026-12-01" {
+		t.Errorf("Own due: due=%q campaign_due=%q", c.Due, c.CampaignDue)
+	}
+	if c := byTitle["Undated campaign"]; c.Campaign != "Undated" || c.CampaignDue != "" {
+		t.Errorf("Undated campaign: campaign=%q campaign_due=%q", c.Campaign, c.CampaignDue)
+	}
+	if c := byTitle["Loose"]; c.Campaign != "" || c.CampaignDue != "" {
+		t.Errorf("Loose: campaign=%q campaign_due=%q, want empty", c.Campaign, c.CampaignDue)
+	}
+}

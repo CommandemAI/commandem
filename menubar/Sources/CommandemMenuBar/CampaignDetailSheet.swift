@@ -17,13 +17,18 @@ struct CampaignDetailSheet: View {
     var localCommentCount: Int = 0
     var onOpenLocalComments: () -> Void = {}
     var onSaveWhy: (String) -> Void
+    /// Saves the Campaign's due date ("" clears it). Missions without their
+    /// own due inherit it as their deadline (Mission m-3dcd3ddc).
+    var onSaveDue: (String) -> Void = { _ in }
     var onOpenMission: (Int) -> Void
     var onClose: () -> Void
     @State private var whyDraft: String
+    @State private var dueDraft: String
 
     init(campaign: RoadmapCampaign, index: Int, missions: [RoadmapMission],
          localCommentCount: Int = 0, onOpenLocalComments: @escaping () -> Void = {},
          onSaveWhy: @escaping (String) -> Void,
+         onSaveDue: @escaping (String) -> Void = { _ in },
          onOpenMission: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
         self.campaign = campaign
         self.index = index
@@ -31,10 +36,14 @@ struct CampaignDetailSheet: View {
         self.localCommentCount = localCommentCount
         self.onOpenLocalComments = onOpenLocalComments
         self.onSaveWhy = onSaveWhy
+        self.onSaveDue = onSaveDue
         self.onOpenMission = onOpenMission
         self.onClose = onClose
         _whyDraft = State(initialValue: campaign.why ?? "")
+        _dueDraft = State(initialValue: campaign.due ?? "")
     }
+
+    private var dueTrimmed: String { dueDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -75,6 +84,26 @@ struct CampaignDetailSheet: View {
                         onSaveWhy(whyDraft.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     .disabled(whyDraft == (campaign.why ?? ""))
+                }
+                Text("Deadline").font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    TextField("YYYY-MM-DD", text: $dueDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 140)
+                        .accessibilityIdentifier("campaign-detail.due")
+                    Text("Missions without their own due date inherit it.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    if !(campaign.due ?? "").isEmpty {
+                        Button("Clear") { dueDraft = ""; onSaveDue("") }
+                    }
+                    Button("Save deadline") { onSaveDue(dueTrimmed) }
+                        .disabled(dueTrimmed == (campaign.due ?? "") || !RoadmapView.validDue(dueTrimmed))
+                }
+                if !RoadmapView.validDue(dueTrimmed) {
+                    Text("Use a real date in YYYY-MM-DD format.")
+                        .font(.caption2).foregroundStyle(.red)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)

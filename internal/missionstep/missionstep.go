@@ -141,6 +141,8 @@ func Sources() []string {
 type LandInfo struct {
 	Landed bool
 	SHA    string
+	// At is the Land commit's committer time; zero when not recorded.
+	At time.Time
 }
 
 // Result is the derived step/trust for one Mission. Additive JSON shape
@@ -171,6 +173,14 @@ type Result struct {
 	RunRef     string `json:"run_ref,omitempty"`
 	ReceiptRef string `json:"receipt_ref,omitempty"`
 	LandedSHA  string `json:"landed_sha,omitempty"`
+	// LandedAt is the committer time (RFC3339) of the LandedSHA commit, the
+	// earliest default-branch commit carrying this Mission's trailer
+	// (Mission m-3dcd3ddc). Empty when not landed or the time is unknown.
+	LandedAt string `json:"landed_at,omitempty"`
+	// CheckedAt is when the verifier's discriminating result was recorded
+	// (the verdict's StackedAt) and is set ONLY when TrustState is verified.
+	// Empty when not verified or the record carries no time.
+	CheckedAt string `json:"checked_at,omitempty"`
 
 	// GateResult is the full evidence for the hover card/context menu
 	// (claims, limitations, evidence refs) -- never rendered always-visible
@@ -787,6 +797,9 @@ func Derive(in Input) Result {
 	if in.Land.Landed {
 		r.Step = StepLand
 		r.LandedSHA = in.Land.SHA
+		if !in.Land.At.IsZero() {
+			r.LandedAt = in.Land.At.UTC().Format(time.RFC3339)
+		}
 	}
 	if in.Mission.Status == "done" && in.Land.Landed {
 		r.Step = StepDone
@@ -811,6 +824,11 @@ func Derive(in Input) Result {
 	})
 	r.Trust, r.TrustState, r.TrustLabel, r.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
 	r.CheckApproved = tr.Approved
+	// checked_at is the time the deciding verified finding was recorded.
+	// Only the verified state counts as checked (Mission m-3dcd3ddc).
+	if tr.State == missiongrade.TrustStateVerified && tr.Finding != nil && !tr.Finding.At.IsZero() {
+		r.CheckedAt = tr.Finding.At.UTC().Format(time.RFC3339)
+	}
 	if tr.Finding != nil && missiongrade.TrustStrength(tr.State) > 0 {
 		switch tr.Finding.Kind {
 		case missiongrade.FindingOutcomeGate:
