@@ -239,6 +239,13 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	if err := Validate(cfg); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
 	}
+	if split, selected, roadmapErr := loadSplitRoadmap(repoPath); selected {
+		if len(cfg.Missions) != 0 || len(cfg.Campaigns) != 0 {
+			roadmapErr = errors.Join(roadmapErr, errors.New("inline roadmap tables are present alongside the split roadmap"))
+		}
+		cfg.Missions, cfg.Campaigns = split.Missions, split.Campaigns
+		cfg.RoadmapErr = roadmapErr
+	}
 	return cfg, nil
 }
 
@@ -307,22 +314,23 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err := checkManifestWritable(mp, raw); err != nil {
 		return err
 	}
-	// Derive BEFORE stripping/dedup: a scalar key inside a [[mission]] table
-	// that the current Mission struct doesn't model (a newer schema field this
-	// binary can't decode) would otherwise be silently dropped by the re-encode
-	// below -- mission 542's 2026-09-23 hazard, where "id" was exactly such a
-	// field before it was added to the struct.
-	extras := extractMissionExtraLines(raw)
-	// Validate the CURRENT file before deriving a replacement from it. A parse
-	// failure used to look like an empty roadmap to best-effort callers, which
-	// could then turn a read error into a successful destructive write. Also
-	// reject a multi-item shrink: every interactive roadmap mutation removes at
-	// most one mission or campaign, so dropping two or more identities in one
-	// rewrite is evidence of a truncated/stale read, not a user edit. This is the
-	// runtime counterpart to the repository's commit-time roadmap shrink guard.
-	before, err := roadmapForRewriteGuard(raw)
+	before, split, err := loadSplitRoadmap(repoPath)
 	if err != nil {
-		return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
+		return fmt.Errorf("validate split roadmap (original preserved): %w", err)
+	}
+	if !split && ManifestSchemaVersion(raw) == 2 {
+		return errors.New("manifest_schema = 2 requires the split roadmap marker")
+	}
+	if split {
+		inline, err := roadmapForRewriteGuard(raw)
+		if err != nil || len(inline.Missions) != 0 || len(inline.Campaigns) != 0 || ManifestSchemaVersion(raw) != 2 {
+			return errors.New("split roadmap requires manifest_schema = 2 and no inline roadmap tables")
+		}
+	} else {
+		before, err = roadmapForRewriteGuard(raw)
+		if err != nil {
+			return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
+		}
 	}
 	if dropped := len(before.Missions) - len(r.Missions); dropped > 1 {
 		return fmt.Errorf("refusing roadmap rewrite that would drop %d Missions at once (%d -> %d); original preserved",
@@ -389,6 +397,18 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err := ValidateTaskIDs(r.Missions); err != nil {
 		return err
 	}
+	if split {
+		return writeSplitRoadmap(repoPath, before, r)
+	}
+	extras := extractMissionExtraLines(raw)
+	out, err := renderInlineRoadmap(raw, r, extras)
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(mp, out, 0o644)
+}
+
+func renderInlineRoadmap(raw []byte, r Roadmap, extras map[string][]string) ([]byte, error) {
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -406,7 +426,7 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 			Campaign []Campaign `toml:"campaign,omitempty"`
 			Mission  []Mission  `toml:"mission,omitempty"`
 		}{r.Campaigns, r.Missions}); err != nil {
-			return fmt.Errorf("encode roadmap: %w", err)
+			return nil, fmt.Errorf("encode roadmap: %w", err)
 		}
 		finalBlock := strings.TrimRight(spliceMissionExtras(pb.String(), extras), "\n")
 		b.WriteString("\n\n" + missionBlockStart + "\n")
@@ -418,9 +438,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	// Refuse a malformed rewrite before replacing the user's manifest.
 	var validated map[string]any
 	if _, err := toml.Decode(b.String(), &validated); err != nil {
-		return fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
+		return nil, fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
 	}
-	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
+	return []byte(b.String()), nil
 }
 
 func validCampaignID(id string) bool {

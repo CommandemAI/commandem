@@ -28,6 +28,7 @@ Flags:
       --model string              With --suggest: LLM provider (claude|gemini|openai|local|auto). (default "auto")
       --move int                  Move Mission N (1-indexed)...
       --note string               Mission note (with --add/--set).
+      --onto string               Target branch for roadmap port <workbench-project>. (default "main")
       --partial-ok                With no project and --json: exit 0 when some projects' manifests are unreadable. The payload still names each one under source_errors and stderr still reports it; the default exits 1 so scripts never mistake a partial read for a full one.
       --pin int                   Pin Mission N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders.
       --pin-campaign int          Pin Campaign N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders.
