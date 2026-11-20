@@ -13,6 +13,13 @@ enum ClickWindowCapture {
     static var overviewScroll: CGFloat {
         CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 256)
     }
+    /// Dual-pane Overview scroll: lands a card gap on the window's last row.
+    static var dualOverviewScroll: CGFloat {
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_DUAL_SCROLL"] ?? "") ?? 205)
+    }
+    /// COMMANDEM_CW_STATES=1 also captures the clickable states (menus, filters, tabs).
+    static var captureStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_STATES"] == "1" }
+    static var onlyStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_STATES"] == "1" }
     static let windowSize = CGSize(width: 1440, height: 900)
 
     static var active: Bool {
@@ -58,6 +65,13 @@ enum ClickWindowCapture {
                 m("assistant", "Drafted `pickup_window(opens, closes, now)`. It returns the remaining minutes, or 0 once the window has closed. The edge case is a window that closes exactly at `now`, which counts as closed.", 2300),
                 tool("Bash", "python3 -I checks.py", "ok: 2 tests", "cx-1"),
                 m("assistant", "Both offline checks pass. Pocket can call it without knowing about time zones.", 2280),
+            ]
+        case "side":
+            return [
+                m("user", "Draft a one-line notice for borrowers when equipment is overdue.", 900),
+                m("assistant", "Here is a short one, with no names and no penalty wording:\n\n> Your loan is past its return date. Please bring it back to the desk, or ask us for more time.\n\nI kept it to one sentence so it fits the Pocket reminder.", 840),
+                m("user", "Good. Keep that wording for the guide too.", 300),
+                m("assistant", "Done. I will reuse the same sentence in the late-return page, so the two never drift apart.", 240),
             ]
         case "gemini":
             return [

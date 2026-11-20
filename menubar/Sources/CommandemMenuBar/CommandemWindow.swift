@@ -991,7 +991,7 @@ struct CommandemWindowView: View {
     // the SAME buckets, never re-read from the color (which is now a palette
     // value that may not == .orange under color-blind-safe).
     private func statusText(_ p: CommandemProject) -> String {
-        if model.attentionNames.contains(p.name) { return "needs attention" }
+        if model.attentionNames.contains(p.name) { return "waiting on you" }
         if p.hasWaitingChat { return "waiting for input" }
         if model.activeNames.contains(p.name) { return "active" }
         return "idle"
@@ -3169,11 +3169,13 @@ struct CommandemWindowView: View {
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
             SidebarFilterOption(value: SidebarFilter.attention, label: needsProjection.filterLabel,
                                 id: "commandcenter.sidebar.filter.attention",
-                                shortLabel: "Needs", compactLabel: "Needs you",
-                                count: needsProjection.projectCount),
+                                shortLabel: BucketLabel.attention.short, compactLabel: BucketLabel.attention.long,
+                                count: needsProjection.projectCount,
+                                icon: BucketLabel.attention.icon, word: BucketLabel.attention.short),
             SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(activeCount))",
                                 id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active", compactLabel: "Active", count: activeCount),
+                                shortLabel: "Active", compactLabel: "Active", count: activeCount,
+                                icon: BucketLabel.active.icon, word: BucketLabel.active.short),
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {
@@ -3354,35 +3356,18 @@ struct CommandemWindowView: View {
     // Order: split, image, then the sidebar toggle LAST (right at the sidebar's
     // right edge, where the group is aligned).
     @ViewBuilder private var titlebarLeadingButtons: some View {
-        HStack(spacing: 14) {
-            // The 58pt compact rail has room for one title-bar control. Pane
-            // actions remain available through Cmd-\\ and the palette; showing
-            // all four here would push them under the traffic lights.
-            if !sidebarCollapsed {
-                Button { toggleSecondPane() } label: {
-                    Image(systemName: secondPaneShowing
-                          ? "rectangle"
-                          : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
-                }
-                .help(secondPaneShowing
-                      ? "Close the second pane"
-                      : "Split: open the current project with its own toolbar")
-                .disabled(selection == nil && !secondPaneShowing)
-                Button { openImageInPane() } label: { Image(systemName: "photo") }
-                    .help("Open an image in the second pane (preview / analyze)")
-            }
-            Button {
+        TitlebarLeadingCluster(
+            sidebarCollapsed: sidebarCollapsed,
+            secondPaneShowing: secondPaneShowing,
+            paneSplitVertical: paneSplitVertical,
+            splitDisabled: selection == nil && !secondPaneShowing,
+            toggleSecondPane: { toggleSecondPane() },
+            openImage: { openImageInPane() },
+            toggleSidebar: {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     sidebarCollapsed.toggle()
                 }
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .help(sidebarCollapsed
-                  ? "Show current sidebar (names and status)"
-                  : "Use condensed sidebar (icons only)")
-        }
-        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
+            })
     }
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
@@ -3519,7 +3504,7 @@ struct CommandemWindowView: View {
     // overflow menu's matching items already use, so there is no new
     // dispatch path to drift from the existing one.
     @ViewBuilder private var titlebarCenterGroup: some View {
-        HStack(spacing: 10) {
+        TitlebarDensityStack(kind: .center) {
             // Home: toggle the command-center SUPER-PANE over the dual
             // panes (sidebar stays). Right beside the search pill; tinted
             // when it's up. Cmd-Shift-H.
@@ -3742,7 +3727,7 @@ struct CommandemWindowView: View {
         List(selection: userProjectSelection) {
             if filter == .attention {
                 // One project list in this filter, including waiting pins once.
-                Section("Needs you") {
+                Section(BucketLabel.attention.long) {
                     ForEach(arrange(sidebarNeedsYouProjection.projects, dropPinned: false)) { p in
                         projectRow(p)
                     }
@@ -3787,7 +3772,7 @@ struct CommandemWindowView: View {
                         }, dropPinned: false))
                 }
                 if filter == .all || filter == .attention {
-                    section("Needs you",
+                    section(BucketLabel.attention.long,
                             arrange(sidebarNeedsYouProjection.projects, dropPinned: true))
                 }
                 if filter == .all || filter == .active {
@@ -4535,6 +4520,12 @@ struct CommandemWindowView: View {
 #endif
             case "clickwindowCapture:single" where ClickWindowCapture.active:
                 hideSecondPane()
+            case "clickwindowReset" where ClickWindowCapture.active:
+                // Harness only: back to the plain project window after Inbox, Week, Settings or a work pane.
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+            case "clickwindowPaletteClose" where ClickWindowCapture.active:
+                showPalette = false
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()

@@ -59,6 +59,50 @@ contract has a drift surface. The doctrine, so future changes keep it:
   The contract is pinned to a claude version in code comments;
   re-verify on upgrade.
 
+## A broken commandem.toml never blocks a project
+
+Trigger: on 2026-11-18 and 2026-11-19 git conflict markers in a project's
+`commandem.toml` made the policy hook refuse every tool call, stalling every
+lane. The file holds the project `[policy]` and the roadmap; the roadmap changes
+constantly and so conflicts often.
+
+- **Last-known-good policy.** Whenever the project `[policy]` parses, its Deny
+  and Ask entries are snapshotted to `<support>/policy_cache/<hash of manifest
+  path>.json` (0600, `store.WriteAtomic`, with the source file's SHA-256 and
+  mtime). When the file later fails to parse, that snapshot is enforced on top
+  of the shipped floor. Shipped defaults are never substituted for owner rules,
+  and with no snapshot the refusal stands unchanged. Allow and `unsafe_allow`
+  are not carried over, so a fallback can only be stricter than the real file.
+- **Never silent.** A fallback is a run-start disclosure line
+  (`Effective.Fallbacks`), a one-line stderr note at most once a minute per
+  manifest, and a failing `policy_readable` health check naming the cause.
+- **Tamper analysis.** The cache sits in the support directory, which an agent
+  with ordinary write tools can already write; the same agent can already edit
+  the project `[policy]`. The cache adds no capability because a fallback only
+  enforces Deny and Ask. A cache file that is group or world writable, not a
+  regular file, or not owned by this user is ignored (the refusal stands).
+- **Named cause.** `internal/manifestfix` reports "commandem.toml has git
+  conflict markers from a merge at lines A-B" (each region) or the TOML line and
+  column, in the hook text, `commandem doctor` (`--json` key
+  `manifest_problems`) and `commandem health` (`policy_readable`). With a merge
+  in progress it suggests `git merge --abort`.
+- **Repair.** `commandem roadmap repair <project> --keep-both [--apply]` keeps
+  both sides only when each is complete `[[mission]]`/`[[campaign]]` blocks
+  inside the roadmap section, with no shared id, and the result must parse.
+  Anything else is refused with the reason.
+- **Merge driver.** `commandem merge-driver roadmap %O %A %B %P` three-way
+  merges via `git merge-file`; two branches that each only appended blocks merge
+  cleanly (ordered by id), and any real conflict falls back to git's markers and
+  a non-zero exit. It is wired per repository, never globally: `make hooks` and
+  `commandem init` write `.gitattributes` (`commandem.toml merge=commandem-roadmap`)
+  and the repository's own `merge.commandem-roadmap.driver`;
+  `commandem merge-driver install [dir] [--dry-run]` does the same by hand.
+  Without the config git falls back to its ordinary text merge.
+- **No broken writes.** `registry.WriteRoadmap` refuses to rewrite an
+  unparseable manifest and leaves the original; the pre-commit hook
+  `scripts/git-hooks/conflict-markers.sh` blocks staged text files holding
+  conflict markers (`COMMANDEM_SKIP_CONFLICT_CHECK=1` to override).
+
 ## Fleet usage lane coverage
 
 For `usage --fleet --json`, the existing `lanes_at_limit_status` reports only

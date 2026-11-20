@@ -75,6 +75,7 @@ type GitState struct {
 	Branch  string
 	Dirty   bool
 	Ahead   int
+	Behind  int // commits on trunk this branch does not have
 	Commit  *Commit
 	Touched []string // changed against trunk, plus dirty files
 }
@@ -126,6 +127,7 @@ type MemberView struct {
 	GitBranch     string   `json:"git_branch,omitempty"`
 	Dirty         bool     `json:"dirty,omitempty"`
 	Ahead         int      `json:"ahead,omitempty"`
+	Behind        int      `json:"behind,omitempty"`
 	LastCommit    *Commit  `json:"last_commit,omitempty"`
 	TouchedPaths  []string `json:"touched_paths,omitempty"`
 	TouchedSource string   `json:"touched_source,omitempty"` // git | reported
@@ -133,6 +135,13 @@ type MemberView struct {
 	FailFirst     string   `json:"fail_first,omitempty"` // seen | claimed | none
 	ClaimedDone   bool     `json:"claimed_done,omitempty"`
 	TokensSource  string   `json:"usage_source,omitempty"` // receipts | reported
+	// ModelSource is "reported" when the lane (or its launcher) named a model;
+	// empty means the model is not reported. It is never inferred from the name.
+	ModelSource string `json:"model_source,omitempty"`
+	// StopMode is what `squadron stop` would do: pid (a recorded process is
+	// ended), note (a request is recorded; the lane must comply) or none (the
+	// member already left).
+	StopMode string `json:"stop_mode,omitempty"`
 }
 
 // Overlap names members touching the same files or claiming the same unit.
@@ -163,6 +172,7 @@ type View struct {
 	SchemaVersion int           `json:"schema_version"`
 	ID            string        `json:"id"`
 	Title         string        `json:"title"`
+	Handle        string        `json:"handle,omitempty"`
 	Project       string        `json:"project"`
 	MissionRef    string        `json:"mission_ref,omitempty"`
 	SwarmID       string        `json:"swarm_id,omitempty"`
@@ -174,10 +184,24 @@ type View struct {
 	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
 	Members       []MemberView  `json:"members"`
 	Overlaps      []Overlap     `json:"overlaps"`
+	OverlapFiles  []OverlapFile `json:"overlap_files"`
+	LandingOrder  []LandingStep `json:"landing_order"`
 	Summary       Summary       `json:"summary"`
 	Events        []Event       `json:"events,omitempty"`
 	// CoordinatorSilent is set when the coordinator member is stale or dead.
 	CoordinatorSilent string `json:"coordinator_silent,omitempty"`
+	// CoordinatorStaleness reads the coordinator's own beat, softened to quiet
+	// when an in-process lane beat within the threshold (it is working inside
+	// the coordinator's process, so the coordinator is busy, not gone).
+	CoordinatorStaleness     Staleness `json:"coordinator_staleness,omitempty"`
+	CoordinatorSilentSeconds int       `json:"coordinator_silent_seconds,omitempty"`
+}
+
+// OverlapFile is one touched file and every live lane touching it.
+type OverlapFile struct {
+	Path     string   `json:"path"`
+	Members  []string `json:"members"`
+	Reserved bool     `json:"reserved,omitempty"`
 }
 
 // ReservedFiles are one-lane-at-a-time files (CLAUDE.md). A path equal to one
@@ -206,12 +230,15 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, Open: !s.Closed(), StaleMinutes: mins,
 		PlannedTasks: s.PlannedTasks, Events: s.Events,
-		Members: []MemberView{}, Overlaps: []Overlap{},
+		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
 	}
 	for _, m := range s.Members {
 		v.Members = append(v.Members, deriveMember(m, now, thr, d))
 	}
 	v.Overlaps = overlaps(v.Members)
+	v.OverlapFiles = overlapFiles(v.Members, v.Overlaps)
+	v.LandingOrder = LandingOrder(v.Members)
+	v.Handle = s.Handle
 	for _, mv := range v.Members {
 		v.Summary.Members++
 		if mv.Dismissed {
@@ -245,7 +272,33 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 		}
 	}
 	v.Summary.Overlap = len(v.Overlaps)
+	v.CoordinatorStaleness, v.CoordinatorSilentSeconds = coordinatorLiveness(s.Coordinator, v.Members, now, thr)
 	return v
+}
+
+// coordinatorLiveness reads the coordinator's staleness and silence. A stale
+// coordinator reads quiet, never stale, while an in-process lane beat within
+// the threshold: that lane runs inside the coordinator's process.
+func coordinatorLiveness(coordinator string, ms []MemberView, now time.Time, thr time.Duration) (Staleness, int) {
+	var c *MemberView
+	for i := range ms {
+		if ms[i].ID == coordinator {
+			c = &ms[i]
+		}
+	}
+	if c == nil || coordinator == "" || !c.Live() {
+		return "", 0
+	}
+	st := c.Staleness
+	if st == StalenessStale {
+		for _, m := range ms {
+			if m.InProcess && m.Live() && !m.Dismissed && now.Sub(m.HeartbeatAt) < thr {
+				st = StalenessQuiet
+				break
+			}
+		}
+	}
+	return st, c.SilentSeconds
 }
 
 func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView {
@@ -291,7 +344,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	}
 	if m.WorkbenchDir != "" && d.Git != nil {
 		if g, ok := d.Git(m.WorkbenchDir); ok {
-			mv.GitBranch, mv.Dirty, mv.Ahead, mv.LastCommit = g.Branch, g.Dirty, g.Ahead, g.Commit
+			mv.GitBranch, mv.Dirty, mv.Ahead, mv.Behind, mv.LastCommit = g.Branch, g.Dirty, g.Ahead, g.Behind, g.Commit
 			seen := map[string]bool{}
 			var merged []string
 			for _, p := range append(append([]string(nil), g.Touched...), m.Paths...) {
@@ -306,6 +359,17 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 			}
 			mv.TouchedPaths, mv.TouchedSource = merged, "git"
 		}
+	}
+	if m.Model != "" {
+		mv.ModelSource = "reported"
+	}
+	switch {
+	case !m.Live():
+		mv.StopMode = "none"
+	case m.PID > 0 && !m.InProcess:
+		mv.StopMode = "pid"
+	default:
+		mv.StopMode = "note"
 	}
 	mv.FailFirst = "none"
 	if m.FailFirstClaimed != "" {
@@ -422,5 +486,50 @@ func unionSorted(a, b []string) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// overlapFiles regroups the pairwise overlaps by file: one entry per file with
+// every lane touching it. Reserved files touched by two or more lanes appear
+// too, with the lanes that touch each. Largest group first, then path.
+func overlapFiles(ms []MemberView, pairs []Overlap) []OverlapFile {
+	byPath := map[string]map[string]bool{}
+	add := func(p string, members ...string) {
+		if byPath[p] == nil {
+			byPath[p] = map[string]bool{}
+		}
+		for _, m := range members {
+			byPath[p][m] = true
+		}
+	}
+	for _, o := range pairs {
+		for _, p := range o.Paths {
+			add(p, o.Members...)
+		}
+		for _, r := range o.Reserved {
+			for _, m := range ms {
+				for _, tp := range m.TouchedPaths {
+					if tp == r && m.Live() && !m.Dismissed {
+						add(r, m.ID)
+					}
+				}
+			}
+		}
+	}
+	out := []OverlapFile{}
+	for p, set := range byPath {
+		f := OverlapFile{Path: p, Reserved: isReserved(p)}
+		for m := range set {
+			f.Members = append(f.Members, m)
+		}
+		sort.Strings(f.Members)
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if len(out[i].Members) != len(out[j].Members) {
+			return len(out[i].Members) > len(out[j].Members)
+		}
+		return out[i].Path < out[j].Path
+	})
 	return out
 }

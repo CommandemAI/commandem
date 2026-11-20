@@ -29096,6 +29096,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-19: squadron membership now survives a chat relaunch (session identity, restarted state), landed 3b3570a7b. Note: that work and the squadron overlap fix carry trailers 'Mission: 1143' or '1150' by coordinator error; they belong to this Mission."
     at = "2026-11-19T16:15:42Z"
 
+  [[mission.comment]]
+    text = "Data fixes (agent/claude-3-squadron-data, Fable audit 2026-11-19). Trigger: audit of live sq-0827e9d4. Evidence: porcelain path lost its first character; stop notes never deliverable (no chat address, and announce prompted); stop --all closed the squadron after only recording notes; model label join-only; no behind, track or handle. Change: additive fields (track, handle, behind, model_source, stop_mode, overlap_files, landing_order, coordinator_staleness), beat --agent/--model/--account/--chat-address, env fallbacks, coordinator auto-beat on land and announce, link and rename verbs, ls --brief, handle resolution; stop --all closes only when every lane ended or left (owner decision 2026-11-19). Confidence: unit and e2e tests, red seen by mutation or real failure. Swift UI is a later lane."
+    at = "2026-11-20T01:30:35Z"
+
+  [[mission.comment]]
+    text = "2026-11-19 owner decisions: (1) stop-all with no recorded process records stop requests and keeps the squadron open until lanes leave; (2) readable handles generated from the name (e.g. beta-week), with the hex id kept internally, and verbs accept handle, name or id; (3) squadron card and chip reachable from chats, placed in the composer chip row beside Probes. The Fable spec (/tmp/briefs/squadron-ui-spec.md) found: stop notes never delivered, stop-all would kill nothing then close, a porcelain parse drops a first character, model labels set at join only, no beat history. Go data fixes: claude-3. UI: Opus, after the Bridge dashboard lands."
+    at = "2026-11-20T00:57:03Z"
+
 [[mission]]
   id = "m-4637214e"
   title = "Diff line comments and Last turn scope"
@@ -29192,6 +29200,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-3a43f229"
     title = "After the 2026-11-19 talk: draft new homepage headline options without 'command center'. The phrase is crowded: cc.dev Command Center, Maestro, Omnara, PostHog, GitHub Agent HQ, OrbitDock 'mission control'. Lead with the check story; candidates include the tagline 'Command 'em. Then check 'em.' and 'Many agents. One chain of command.'"
 
+  [[mission.task]]
+    id = "t-b9bc45e1"
+    title = "Website screenshots show agent-to-agent interactions and squadrons (owner 2026-11-19): a chat with operator-note cards from other lanes and a Commandem system notice, the Bridge squadron card, and the composer squadron chip once built. Fictional fixture data only."
+
 [[mission]]
   id = "m-8a56f05c"
   title = "Dead sidebar and menus that need a force quit: find the cause"
@@ -29232,6 +29244,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-3dcd3ddc"
+  title = "Deadline-aware Timeline: plan vs actual vs check"
+  status = "next"
+  note = "Owner decision 2026-11-19. Trigger: the Timeline showed planned dates for only 11 of 1,810 Missions. The owner wants deadlines from management or a business goal kept, and set beside what actually happened. Design: Campaign and Mission due dates; actual start, land and check-pass times per Mission (new additive step.landed_at from internal/missionstep/land.go); On track, At risk and Late states; At risk and Late tiles on the Plan dashboard. Builder: claude-8. Depends on the PredatesTracking parity fix (claude-2)."
+  issue = 0
+
+[[mission]]
   id = "m-a64020cd"
   title = "Plan dashboard strip: tiles, stage strip and decision cards over the Missions document"
   status = "now"
@@ -29241,4 +29260,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-19 claude-2: board/project trust parity fixed (219a8b567, e2e seen red then green; 0 of 1,163 differ on real data). Plan strip built: PlanDashboard.derive, PlanDashboardStrip, mounted above the fleet Missions document and once above both project layouts. PlanDashboardTests 10/10; six of them seen red under five deliberate model bugs. 17 plan-dash snapshots rendered and inspected. Soak refused by its preflight (load 56%, other lanes building); owed on a quiet machine. No timeline card (owner deciding Timeline mode). Follow-up: gate readiness words are not yet in contract/vocab.json."
     at = "2026-11-20T02:45:19Z"
+
+[[mission]]
+  id = "m-b84cffa0"
+  title = "A broken commandem.toml never blocks a project"
+  status = "next"
+  note = "Trigger: 2026-11-18 and 2026-11-19, merge conflict markers in the primary commandem.toml made the policy hook refuse every tool call for every lane. A user's git merge or pull can do the same. Owner decision 2026-11-19, all four now: (1) keep enforcing the last good policy instead of blocking; block only when no good version exists; (2) name the cause (conflict markers at lines X-Y) and offer fixes in the app, CLI and doctor; (3) a git merge driver that keeps both sides of roadmap entries appended at the same spot, plus the roadmap split into one file per Mission, so roadmap merges never touch the safety policy; (4) the writer refuses to save a broken file, and a pre-commit check blocks conflict markers. Builders: claude-7 (1, 2, 4 and the merge driver); the roadmap split from a Fable design, built on Opus."
+  issue = 0
+
+[[mission]]
+  id = "m-54747e22"
+  title = "Chat message hover dots: per-message details on hover"
+  status = "next"
+  note = "Owner 2026-11-19: small dots on chat messages that show more information on hover, such as agent, model, account, timing, tools, automatic origin, receipt and trust, and the sender and route of agent-to-agent notes. Fable design first; it must stay inside the one-document transcript (one NSTextView) and pass soak. Build on Opus."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -92,6 +92,9 @@ func roadmapDocOverride(workingDir string) string {
 // 1-indexed and write back via registry.WriteMissions (managed block; the rest of
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
+	if len(args) >= 1 && args[0] == "repair" {
+		return cmdRoadmapRepair(cmd, args[1:])
+	}
 	// Scheduled polling + the field-level-merge conflict surface run BEFORE the
 	// single-project path (several are fleet-wide).
 	if code, handled := roadmapPollDispatch(cmd, args); handled {

@@ -20,6 +20,16 @@ repos:
       # (a deliberate widening past `.go$` alone) so a dependency-only
       # commit still reaches the script and gets the ./... fallback,
       # rather than skipping vet outright.
+      # Conflict-marker gate (Mission m-b84cffa0): merge markers left in a
+      # staged text file, notably commandem.toml, stopped every lane in a
+      # project on 2026-11-18 and 2026-11-19. One `git grep --cached` per
+      # staged file; see the script header. Skip: COMMANDEM_SKIP_CONFLICT_CHECK=1.
+      - id: conflict-markers
+        name: no unresolved merge conflict markers
+        entry: scripts/git-hooks/conflict-markers.sh
+        language: script
+        pass_filenames: true
+        types: [text]
       - id: go-vet-changed
         name: go vet (changed packages + dependents)
         entry: scripts/git-hooks/go-vet-changed.sh
