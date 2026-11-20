@@ -38,6 +38,15 @@ final class SquadronChatIdentityTests: XCTestCase {
         XCTAssertEqual(SquadronChatMatch.resolve(identity, in: [group])?.hostedMembers, 1)
     }
 
+    func testDetailResponseMustMatchTheRequestedProjectAndSquadron() {
+        let payload = #"{"squadron":{"id":"sq-0827e9d4","project":"Fixture","title":"Fixture","open":true}}"#
+        XCTAssertEqual(SquadronStore.decodeDetail(payload, project: "Fixture", id: "sq-0827e9d4")?.id, "sq-0827e9d4")
+        XCTAssertNil(SquadronStore.decodeDetail(payload, project: "Other", id: "sq-0827e9d4"))
+        XCTAssertNil(SquadronStore.decodeDetail(payload, project: "Fixture", id: "sq-00000000"))
+        XCTAssertNil(SquadronStore.decodeDetail(payload.replacingOccurrences(of: "true", with: "false"),
+                                               project: "Fixture", id: "sq-0827e9d4"))
+    }
+
     func testSessionCanHoldLaneAddressAndClosedOrDepartedGroupsHide() throws {
         var group = try squadron(member: "named")
         group.members[0].session_id = "codex@fixture"
