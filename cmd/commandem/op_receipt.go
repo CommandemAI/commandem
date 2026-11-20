@@ -64,8 +64,11 @@ func opBackfillReceipts(cmd *cobra.Command, op *operation.Operation) int {
 			case matches != 1:
 				item.Error = "multiple verdicts identify this lane"
 			default:
-				if err := update(lane.RunID, lane.Project, lane.Branch, opReceiptEvidence(op.ID, lane, verdict)); err != nil {
+				alreadyAttached, err := update(lane.RunID, lane.Project, lane.Branch, opReceiptEvidence(op.ID, lane, verdict))
+				if err != nil {
 					item.Error = err.Error()
+				} else if alreadyAttached {
+					item.Action = "already attached"
 				}
 			}
 			if item.Error != "" {
