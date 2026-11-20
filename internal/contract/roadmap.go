@@ -59,6 +59,12 @@ type RoadmapMission struct {
 	// (owner decision 5, `op plan --theater`, commit 020821481). Empty =
 	// no Campaign, or a Campaign with no Theater.
 	Theater string `json:"theater,omitempty"`
+	// Campaign and CampaignDue mirror internal/roadmap.MissionCard: the
+	// supported Campaign's title and that Campaign's own due date. A
+	// Mission's effective deadline is Due, else CampaignDue (Mission
+	// m-3dcd3ddc). Additive/omitempty.
+	Campaign    string `json:"campaign,omitempty"`
+	CampaignDue string `json:"campaign_due,omitempty"`
 }
 
 // RoadmapCampaign is the mobile-safe projection of one campaign (no host
