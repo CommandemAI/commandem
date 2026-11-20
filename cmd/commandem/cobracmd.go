@@ -214,7 +214,7 @@ var verbGroupID = map[string]string{
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
-	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
+	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
@@ -259,7 +259,7 @@ func subcommands() []*cobra.Command {
 			}, cmdStatus)),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
-				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder.")
+				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.")
 				fs.String("session-id", "", "Exact terminal epoch for shell-session attach/close.")
 				fs.Bool("fleet", false, "With shell-session, use the app-level terminal rooted in the home directory.")
 				fs.Bool("json", false, "Emit terminal-session references as JSON; attach is a PTY operation.")
@@ -440,6 +440,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) as their own rows; hidden by default (shown as a per-base count instead).")
 			}, cmdProjects),
+		leaf("merge-driver <roadmap %O %A %B %P | install [dir] [--dry-run]>", "Git merge driver for commandem.toml: keeps both sides when each only appended Missions; real conflicts stay conflicts. `install` wires one repository, never global.", cmdMergeDriver),
 		leaf("migrate", "Import beacon's project registry into Commandem's.", cmdMigrate),
 		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
@@ -1019,18 +1020,20 @@ func subcommands() []*cobra.Command {
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")
 			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: edit a draft route, or drop/add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nExact selection: repeat `--mission Project@m-id` to narrow the existing opt-in before gate and study resolution. Unknown, stale or ineligible refs refuse the preview. An unresolved dependency outside the selection defers its lane; dependencies are never added automatically. Without --mission, existing fleet planning is unchanged. Plan JSON discloses actual quota-sizing inputs and configured route hints. Claude/Codex routes can be edited on a draft with --lane, --agent/--model/--account and --if-route-revision. Start freezes their locally validated selectors and Profile bindings; unknown or unresolved choices refuse. Other agents are not editable: their reviewed adapter is honored, while model and Profile resolve at dispatch. Frozen Claude/Codex routes refuse super escalation in v1; the worker receives guidance to continue on its authorized route. A non-Claude lane requires its actual frozen, reviewed Mission outcome gate. Old authorized Operations require a new reviewed draft, never route recapture on resume.\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further; `--theater NAME` filters further still, to only Missions whose own Campaign declares that theater (`theater = \"NAME\"` on a [[campaign]], owner decision 5, docs/design-operation-runner.md) -- a cross-project grouping of Campaigns, distinct from a workspace (a workspace scopes what every view SHOWS; a theater scopes what an op PLANS). All three compose as an INTERSECTION; an unknown theater name is a refused error naming the theaters that do exist. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md."),
-		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close] [<project>] [<id>]", "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
+		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close|link|rename] [<project>] [<id>]", "A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member or stop).")
-				fs.String("title", "", "With new: the squadron's title.")
-				fs.String("mission", "", "With new: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
+				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
+				fs.String("mission", "", "With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
 				fs.String("swarm", "", "With new: link a launched swarm by id.")
-				fs.String("squadron", "", "Squadron id or unique id prefix (default COMMANDEM_SQUADRON).")
+				fs.String("squadron", "", "Squadron id, handle or name; exact, then unique prefix, then unique substring (default COMMANDEM_SQUADRON).")
 				fs.String("as", "", "Member name (default COMMANDEM_SQUADRON_MEMBER, else the workbench slot name). With new: the coordinator.")
 				fs.String("role", "", "With join: free-text role (builder, auditor, research, ...).")
-				fs.String("agent", "", "With join: agent name (claude, codex, gemini, ...).")
-				fs.String("model", "", "With join: model name.")
-				fs.String("account", "", "With join: account the lane runs on.")
+				fs.String("agent", "", "With join/beat: agent name (claude, codex, gemini, ...). Join defaults to COMMANDEM_SQUADRON_AGENT; beat corrects it.")
+				fs.String("model", "", "With join/beat: model name. Join defaults to COMMANDEM_SQUADRON_MODEL; beat corrects it. Never inferred: an empty model reads \"model not reported\".")
+				fs.String("account", "", "With join/beat: account the lane runs on.")
+				fs.String("chat-address", "", "With join/beat: the lane's chat address (agent@lane), so a stop note can be delivered. Join defaults to COMMANDEM_CHAT_ADDRESS.")
+				fs.Bool("brief", false, "With ls --json: skip git observation (fast); git-derived fields are absent.")
 				fs.String("dir", "", "With join: the lane's workbench directory (default: the workbench cwd).")
 				fs.String("task", "", "The member's current one-line task (200 bytes).")
 				fs.String("task-ref", "", "With join/beat: a planned Mission task (its number), which also fills --task.")
@@ -1049,7 +1052,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("always", false, "Remember the answer: with a claim warning, proceed without warning; with stop --all, do not ask again.")
 				fs.Bool("done", false, "With leave: the lane claims it finished.")
 				fs.String("stopped", "", "With leave: the lane left without finishing, with the reason.")
-				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member, then close (one confirmation).")
+				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member (one confirmation); the squadron closes only if every lane ended or left, otherwise it stays open and each lane is reported.")
 				fs.String("member", "", "With stop: stop only this member.")
 				fs.Bool("dry-run", false, "With stop: show what would be stopped.")
 				fs.Bool("yes", false, "With stop --all: skip the confirmation.")
@@ -1985,6 +1988,7 @@ func subcommands() []*cobra.Command {
 			"Show or edit a project's roadmap: its Campaigns and the Missions that support them.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the roadmap (Campaigns + Missions) as JSON.")
+				fs.Bool("keep-both", false, "With the repair action (roadmap repair <pattern>): resolve merge conflict markers by keeping both sides, only when each side appended complete Mission or Campaign blocks inside the roadmap; dry run unless --apply.")
 				fs.String("sort", "order", "With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default).")
 				fs.String("add", "", "Append a Mission with this title.")
 				fs.String("design", "", "Design path/URL with --set/--set-campaign; otherwise Mission N to print.")
@@ -2025,7 +2029,7 @@ func subcommands() []*cobra.Command {
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
-				fs.Bool("apply", false, "With --migrate-task-ids: write the exact deterministic backfill preview.")
+				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
 				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).")
 				fs.String("due", "", "With --set/--add/--*-campaign: a target date (YYYY-MM-DD).")

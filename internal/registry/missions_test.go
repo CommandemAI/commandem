@@ -900,3 +900,28 @@ func TestMissionSyncBaselineRoundTrip(t *testing.T) {
 		t.Errorf("unsynced mission must round-trip a nil baseline, got %+v", cfg.Missions[1].SyncBaseline)
 	}
 }
+
+// A git merge that leaves conflict markers (inside or outside the managed
+// block) must make the roadmap writer refuse and leave the file untouched.
+func TestWriteRoadmapRefusesConflictMarkers(t *testing.T) {
+	for name, body := range map[string]string{
+		"inside the managed block":  "name = \"demo\"\n\n" + missionBlockStart + "\n[[mission]]\nid = \"m-00000001\"\ntitle = \"a\"\nstatus = \"now\"\n<<<<<<< HEAD\n[[mission]]\nid = \"m-00000002\"\n=======\n[[mission]]\nid = \"m-00000003\"\n>>>>>>> f\n" + missionBlockEnd + "\n",
+		"outside the managed block": "name = \"demo\"\n<<<<<<< HEAD\nagent = \"claude\"\n=======\nagent = \"codex\"\n>>>>>>> f\n\n" + missionBlockStart + "\n[[mission]]\nid = \"m-00000001\"\ntitle = \"a\"\nstatus = \"now\"\n" + missionBlockEnd + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, ManifestName)
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := WriteRoadmap(dir, Roadmap{Missions: []Mission{{Id: "m-00000001", Title: "a", Status: "now"}}})
+			if err == nil {
+				t.Fatal("WriteRoadmap wrote over a manifest with conflict markers")
+			}
+			after, _ := os.ReadFile(path)
+			if string(after) != body {
+				t.Fatal("refusal changed the manifest")
+			}
+		})
+	}
+}
