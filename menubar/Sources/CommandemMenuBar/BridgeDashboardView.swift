@@ -257,7 +257,7 @@ struct BridgeSquadronCard: View {
                     .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(2)
                 Spacer(minLength: Space.sm)
                 Button(action: toggle) {
-                    Label(expanded ? "Hide members" : "Show members", systemImage: expanded ? "chevron.up" : "chevron.down")
+                    Label(expanded ? "Hide details" : "Open", systemImage: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.link)
@@ -268,9 +268,7 @@ struct BridgeSquadronCard: View {
             }
             if expanded {
                 Divider().opacity(0.5)
-                ForEach(squadron.members.prefix(BridgeDoc.squadronMemberCap)) { entry in
-                    memberRow(entry)
-                }
+                SquadronDetail(squadron: squadron, now: now)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,25 +301,6 @@ struct BridgeSquadronCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func memberRow(_ entry: BridgeSquadronMember) -> some View {
-        let m = entry.member
-        let task = m.task.flatMap { $0.isEmpty ? nil : $0 } ?? entry.run?.task ?? "no task reported"
-        return HStack(alignment: .top, spacing: Space.sm) {
-            Circle().fill(appearance.dash(Self.tone(m))).frame(width: 7, height: 7).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(m.role ?? "member") · \(BridgeDoc.clip(m.id, 24)) · \(BridgeDoc.memberStatusWord(m))")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(appearance.primary)
-                Text(BridgeDoc.clip(task, BridgeDoc.taskCap)).font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                    .lineLimit(2)
-                if let g = m.grade, !g.label.isEmpty {
-                    Text("Grade: " + BridgeDoc.clip(g.label, 120)).font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: Space.sm)
-            DashActions(actions: entry.actions.filter { $0.verb == .stopMember }, subject: m.id)
-        }
-    }
 }
 
 private struct SquadronProgressBar: View {

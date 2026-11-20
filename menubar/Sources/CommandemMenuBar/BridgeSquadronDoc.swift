@@ -169,6 +169,7 @@ extension BridgeDoc {
             return out
         }
 
+        out += piece("  Members (\(sq.members.count))\n", .subheadline, .primary)
         var sawInProcess = false
         for entry in sq.members.prefix(squadronMemberCap) {
             let m = entry.member
@@ -208,13 +209,17 @@ extension BridgeDoc {
             } else if m.statusVocab == .done || m.stalenessVocab == .dead {
                 notes.append("no commit seen")
             }
-            if let g = m.grade, !g.label.isEmpty {
-                var s = "grade: " + clip(g.label, 120)
-                if let ff = m.fail_first, ff != "none" { s += " · fail-first: " + (ff == "seen" ? "seen" : "claimed, not seen") }
-                notes.append(s)
+            if let ff = m.fail_first, ["none", "claimed", "seen"].contains(ff) {
+                notes.append("fail-first: " + (ff == "claimed" ? "claimed, not seen" : ff))
             }
             if let run = entry.run { notes.append("run \(run.phase)" + ((run.live ?? "").isEmpty ? "" : ": " + clip(run.live ?? "", 80))) }
             if !notes.isEmpty { out += piece("    " + notes.joined(separator: " · ") + "\n", .caption, .secondary) }
+            if let grade = m.grade, !grade.label.isEmpty {
+                let verified = MissionTrustStateVocab.from(grade.state) == .verified
+                out += piece("    grade: " + clip(grade.label, 120) + "\n", .caption, verified ? StatusPalette.good : .secondary)
+            } else if m.statusVocab == .done {
+                out += piece("    grade: done (claimed)\n", .caption, .secondary)
+            }
             var line = AttributedString("    ")
             for (i, a) in entry.actions.enumerated() {
                 if i > 0 { line += AttributedString("  ") }
@@ -251,7 +256,8 @@ extension BridgeDoc {
         if sawInProcess {
             out += piece("  * runs inside the coordinator's process; usage is not split per member\n", .caption2, .secondary)
         }
-        if let stop = sq.stopAll { out += AttributedString("  ") + link(stop) + AttributedString("\n") }
+        if let stop = sq.stopAll { out += AttributedString("  ") + link(stop) + AttributedString("  ") }
+        out += link(BridgeAction(verb: .closeSquadron, targetID: sq.id, label: "Close squadron", confirm: true))
         out += AttributedString("\n")
         return out
     }

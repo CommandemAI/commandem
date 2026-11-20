@@ -45,6 +45,14 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var session_id: String? = nil
     var chat_address: String? = nil
     var workbench_dir: String? = nil
+    var account: String? = nil
+    var track: [TrackSpan]? = nil
+
+    struct TrackSpan: Decodable, Equatable {
+        let from: String
+        let to: String
+        let status: String
+    }
     var heartbeat_at: String? = nil
     var ahead: Int? = nil
     var behind: Int? = nil
@@ -272,5 +280,39 @@ struct SquadronChatMatch: Equatable {
         if role == .member { return BridgeSquadronCard.tone(member) }
         let tones = squadron.members.filter { $0.dismissed != true }.map(BridgeSquadronCard.tone)
         return [.failed, .needsYou, .info, .good].first { tones.contains($0) } ?? .neutral
+    }
+}
+
+struct SquadronActivity: Equatable {
+    struct Lane: Equatable {
+        let id: String
+        let spans: [SquadronMemberJSON.TrackSpan]
+    }
+    static func lanes(_ members: [BridgeSquadronMember]) -> [Lane] {
+        Array(members.lazy.compactMap { entry -> Lane? in
+            guard let track = entry.member.track, !track.isEmpty else { return nil }
+            return Lane(id: entry.id, spans: Array(track.suffix(48)))
+        }.prefix(24))
+    }
+}
+
+enum SquadronStopReceipt {
+    private struct Result: Decodable {
+        struct Stop: Decodable {
+            struct Member: Decodable {
+                let member: String
+                let action: String
+                let detail: String?
+            }
+            let members: [Member]
+        }
+        let stop: Stop
+    }
+
+    static func lines(_ output: String) -> [String]? {
+        guard let reply = try? JSONDecoder().decode(Result.self, from: Data(output.utf8)) else { return nil }
+        return reply.stop.members.map { member in
+            [member.member, member.action, member.detail].compactMap { $0 }.joined(separator: " · ")
+        }
     }
 }

@@ -117,7 +117,7 @@ enum BridgeLive {
     static func context(for input: BridgeInput, runProjects: [String: String]) -> BridgeActionContext {
         var c = BridgeActionContext()
         c.runProjects = runProjects
-        for sq in input.squadrons ?? [] { c.squadronProjects[sq.id] = sq.project }
+        for squadron in input.squadrons ?? [] { c.register(squadron) }
         c.stopWithoutAsking = input.squadronStopWithoutAsking
         return c
     }
