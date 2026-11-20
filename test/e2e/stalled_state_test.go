@@ -105,3 +105,44 @@ func TestStalledStateOptionsFenceParks(t *testing.T) {
 		t.Fatalf("a tail ending in an options fence must be parked (absent from stalled), got state %q", got)
 	}
 }
+
+// TestWaitingSignalStatusBuckets is the e2e half of the "Waiting on you"
+// decision (2026-11-19): through the REAL binary and a REAL transcript, a
+// finished reply that asks nothing is NOT in attention_projects (it is a quiet
+// your-turn), while a reply ending in a question or an options fence IS.
+func TestWaitingSignalStatusBuckets(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.seedIdleSession(c.gitRepo("finished"), "sess-fin", "I moved the call sites onto the new matcher; the package builds and the tests pass.")
+	c.seedIdleSession(c.gitRepo("asks-q"), "sess-q", "Both paths work. Which order should I take these in?")
+	c.seedIdleSession(c.gitRepo("asks-opt"), "sess-o", "Pick one:\n\n```options\nTests first\nRefactor first\n```")
+
+	out, stderr, code := c.run("status", "--json")
+	if code != 0 {
+		t.Fatalf("status --json exited %d: %s", code, stderr)
+	}
+	var decoded struct {
+		Summary struct {
+			AttentionProjects []string `json:"attention_projects"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	in := map[string]bool{}
+	for _, n := range decoded.Summary.AttentionProjects {
+		in[n] = true
+	}
+	if in["finished"] {
+		t.Errorf("a finished reply must not be attention: %v", decoded.Summary.AttentionProjects)
+	}
+	for _, n := range []string{"asks-q", "asks-opt"} {
+		if !in[n] {
+			t.Errorf("%s asks the owner and must be attention: %v", n, decoded.Summary.AttentionProjects)
+		}
+	}
+	text, _, _ := c.run("status")
+	if strings.Contains(text, "Needs attention") || !strings.Contains(text, "Waiting on you (") {
+		t.Errorf("status heading must read 'Waiting on you (N):', got:\n%s", text)
+	}
+}
