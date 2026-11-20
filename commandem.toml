@@ -29097,6 +29097,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-19T16:15:42Z"
 
   [[mission.comment]]
+    text = "Data fixes (agent/claude-3-squadron-data, Fable audit 2026-11-19). Trigger: audit of live sq-0827e9d4. Evidence: porcelain path lost its first character; stop notes never deliverable (no chat address, and announce prompted); stop --all closed the squadron after only recording notes; model label join-only; no behind, track or handle. Change: additive fields (track, handle, behind, model_source, stop_mode, overlap_files, landing_order, coordinator_staleness), beat --agent/--model/--account/--chat-address, env fallbacks, coordinator auto-beat on land and announce, link and rename verbs, ls --brief, handle resolution; stop --all closes only when every lane ended or left (owner decision 2026-11-19). Confidence: unit and e2e tests, red seen by mutation or real failure. Swift UI is a later lane."
+    at = "2026-11-20T01:30:35Z"
+
+  [[mission.comment]]
     text = "2026-11-19 owner decisions: (1) stop-all with no recorded process records stop requests and keeps the squadron open until lanes leave; (2) readable handles generated from the name (e.g. beta-week), with the hex id kept internally, and verbs accept handle, name or id; (3) squadron card and chip reachable from chats, placed in the composer chip row beside Probes. The Fable spec (/tmp/briefs/squadron-ui-spec.md) found: stop notes never delivered, stop-all would kill nothing then close, a porcelain parse drops a first character, model labels set at join only, no beat history. Go data fixes: claude-3. UI: Opus, after the Bridge dashboard lands."
     at = "2026-11-20T00:57:03Z"
 

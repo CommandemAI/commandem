@@ -90,3 +90,35 @@ func TestObserveGitIgnoresFilesReceivedByMergingMain(t *testing.T) {
 		t.Fatalf("true overlap lost: %+v", ov)
 	}
 }
+
+// The first porcelain line starts with a space (" M path"); trimming the whole
+// output used to cost the first dirty file its first character.
+func TestObserveGitDirtyFirstPathKeepsItsFirstCharacter(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixtureGit(t, repo, "init", "-b", "main")
+	if err := os.Mkdir(filepath.Join(repo, "gallery"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixtureWrite(t, repo, "gallery/content.css")
+	fixtureWrite(t, repo, "other.txt")
+	// Tracked modification sorts first in porcelain output: " M gallery/content.css".
+	if err := os.WriteFile(filepath.Join(repo, "gallery/content.css"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "name with space.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fixtureGit(t, repo, "mv", "other.txt", "renamed.txt")
+	g, ok := ObserveGit(repo)
+	if !ok || !g.Dirty {
+		t.Fatalf("ObserveGit ok=%v dirty=%v", ok, g.Dirty)
+	}
+	want := []string{"gallery/content.css", "name with space.txt", "renamed.txt"}
+	if !reflect.DeepEqual(g.Touched, want) {
+		t.Fatalf("touched %v, want %v", g.Touched, want)
+	}
+}
