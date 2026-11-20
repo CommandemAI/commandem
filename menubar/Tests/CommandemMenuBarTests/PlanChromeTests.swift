@@ -115,16 +115,23 @@ final class PlanChromeTests: XCTestCase {
 
     // MARK: first Mission near the top
 
-    /// 13 section 2: the first Mission row at or above y=236 of a 952pt window.
-    /// RoadmapView sits under the project toolbar and check chips (about 95pt in
-    /// the capture), so its own budget is 236 - 95 = 141.
-    private func documentTop(mask: Set<String>?) throws -> CGFloat {
-        RoadmapView.sectionMaskForTesting = mask
-        defer { RoadmapView.sectionMaskForTesting = nil }
-        let model = CommandemModel()
-        let fx = RoadmapGlanceProbeTests.fixture(phaseCount: 12)
-        let view = RoadmapView(project: "probe", model: model, onClose: {}, preview: fx)
-            .frame(width: 1000, height: 857)
+    private func documentTop(dashboardCollapsed: Bool) throws -> CGFloat {
+        let previous = TestPrefsOverride.active
+        let suite = "plan-chrome-budget-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        defer {
+            TestPrefsOverride.active = previous
+            defaults.removePersistentDomain(forName: suite)
+        }
+        defaults.set("list", forKey: "commandem.roadmapPhaseView")
+        defaults.set(dashboardCollapsed, forKey: "commandem.plan.dashboard.collapsed")
+        TestPrefsOverride.active = defaults
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        let fixture = RoadmapGlanceProbeTests.fixture(phaseCount: 12)
+        var roadmap = RoadmapView(project: "probe", model: model, onClose: {}, preview: fixture)
+        roadmap.previewProjectDetailsClosed = true
+        let view = roadmap.defaultAppStorage(defaults).frame(width: 1000, height: 857)
         let hosting = NSHostingView(rootView: AnyView(view))
         hosting.frame = NSRect(x: 0, y: 0, width: 1000, height: 857)
         let win = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -146,11 +153,20 @@ final class PlanChromeTests: XCTestCase {
     }
 
     func testFirstMissionRowStartsInsideTheChromeBudget() throws {
-        let full = try documentTop(mask: nil)
-        print("plan-chrome: document top offset = \(Int(full))pt (budget 141)")
-        for (name, mask) in [("none", Set<String>()), ("banner", ["banner"]), ("health", ["health"]), ("suggest", ["suggest"])] as [(String, Set<String>)] {
-            print("plan-chrome: mask \(name): \(Int(try documentTop(mask: mask)))pt")
-        }
-        XCTAssertLessThanOrEqual(full, 141)
+        let collapsed = try documentTop(dashboardCollapsed: true)
+        let expanded = try documentTop(dashboardCollapsed: false)
+
+        // Design review 13 sets y=236 with 95pt of project toolbar and checks.
+        // The later dashboard adds its disclosure header and one board gap.
+        let otherChromeBudget: CGFloat = 236 - 95
+        let collapsedDashboardHeight = PlanDashboardStrip.headerHeight + Space.md
+        XCTAssertLessThanOrEqual(collapsed - collapsedDashboardHeight, otherChromeBudget,
+                                 "Plan chrome outside the dashboard must stay within the original budget")
+
+        // Compare the same fixture in both states so unused dashboard space
+        // cannot hide extra chrome. The expanded state must include the tiles.
+        let addedHeight = expanded - collapsed
+        XCTAssertGreaterThanOrEqual(addedHeight, PlanDashboardStrip.tileHeight)
+        XCTAssertLessThanOrEqual(addedHeight, PlanDashboardStrip.maxHeight - PlanDashboardStrip.headerHeight)
     }
 }
