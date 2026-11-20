@@ -718,7 +718,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Width reserved for the chat busy dot (the hosted leaf is 0 wide when idle).
+    /// Stable space for the chat busy dot, including while the leaf is idle.
     private static let liveDotReserve: CGFloat = 14
     private static let chipPadding: CGFloat = 8
     private static let iconLabelGap: CGFloat = 4
@@ -750,7 +750,9 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
             field.textColor = active ? .labelColor : .secondaryLabelColor
             field.lineBreakMode = .byTruncatingTail
             field.translatesAutoresizingMaskIntoConstraints = false
-            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            // Keep the measured label width above the chip's priority-749
+            // hug constraint. The fit mode hides labels when space runs out.
+            field.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
             labelField = field
             labelWidth = ceil(field.intrinsicContentSize.width)
             members.append(field)
@@ -767,7 +769,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         if let liveDotChat {
             let host = NSHostingView(rootView: ChatTabLiveDot(chat: liveDotChat))
             host.translatesAutoresizingMaskIntoConstraints = false
-            host.widthAnchor.constraint(lessThanOrEqualToConstant: Self.liveDotReserve).isActive = true
+            host.widthAnchor.constraint(equalToConstant: Self.liveDotReserve).isActive = true
             members.append(host)
             reserve = Self.liveDotReserve
         }
