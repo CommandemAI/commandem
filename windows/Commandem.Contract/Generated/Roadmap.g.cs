@@ -132,6 +132,12 @@ public sealed record RoadmapMission
 
     [JsonPropertyName("theater")]
     public string? Theater { get; init; }
+
+    [JsonPropertyName("campaign")]
+    public string? Campaign { get; init; }
+
+    [JsonPropertyName("campaign_due")]
+    public string? CampaignDue { get; init; }
 }
 
 public sealed record RoadmapCampaign

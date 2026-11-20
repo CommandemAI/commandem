@@ -62,6 +62,12 @@
     "missions": {
       "items": {
         "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "campaign_due": {
+            "type": "string"
+          },
           "dependency_issues": {
             "items": {
               "type": "string"
