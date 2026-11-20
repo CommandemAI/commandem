@@ -237,9 +237,15 @@ struct BridgeSquadronCard: View {
                     }
                 }
             }
+            let chips = BridgeDoc.squadronChips(squadron)
+            let hidden = squadron.members.count - chips.count
             OverviewFlowLayout(spacing: 6) {
-                ForEach(squadron.members.prefix(BridgeDoc.squadronMemberCap)) { entry in
+                ForEach(chips) { entry in
                     memberChip(entry.member)
+                }
+                if hidden > 0 {
+                    Text("+\(hidden) more").font(.system(size: 11))
+                        .foregroundStyle(appearance.secondary).fixedSize()
                 }
             }
             HStack(spacing: Space.sm) {
@@ -253,11 +259,8 @@ struct BridgeSquadronCard: View {
                 .buttonStyle(.link)
                 .accessibilityIdentifier("bridge.squadron.toggle")
             }
-            if let silent = squadron.coordinatorSilent, !silent.isEmpty {
-                warning(BridgeDoc.clip(silent, 100))
-            }
-            ForEach(Array(squadron.overlaps.enumerated()), id: \.offset) { _, o in
-                warning(BridgeDoc.overlapLine(o).replacingOccurrences(of: "! OVERLAP  ", with: "Overlap: "))
+            if let line = BridgeDoc.squadronCardWarning(squadron) {
+                warning(line)
             }
             if expanded {
                 Divider().opacity(0.5)
@@ -274,7 +277,8 @@ struct BridgeSquadronCard: View {
 
     private func warning(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.system(size: 11)).foregroundStyle(appearance.dash(.needsYou)).lineLimit(2)
+            .font(.system(size: 11)).foregroundStyle(appearance.dash(.needsYou)).lineLimit(1)
+            .help(text)
     }
 
     private func memberChip(_ m: SquadronMemberJSON) -> some View {

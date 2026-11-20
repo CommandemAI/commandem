@@ -210,6 +210,41 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertTrue(output.contains("lane-a · lane-b · lane-c"))
     }
 
+    func testCompactSquadronShowsOnlyTwelveChipsWithProblemsFirst() throws {
+        let specs = [
+            ("slot", "waiting_build_slot", "fresh"), ("done", "done", "fresh"),
+            ("active", "running", "fresh"), ("waiting", "waiting_owner", "fresh"),
+            ("blocked", "blocked", "fresh"), ("stale", "running", "stale"),
+            ("dead", "running", "dead"),
+        ] + (1...13).map { ("finished-\($0)", "done", "fresh") }
+        let members = try specs.map { id, status, staleness in
+            let fixture = BridgeFixtures.squadronMember(id: id, task: "fixture", status: status, staleness: staleness)
+            let decoded = try JSONDecoder().decode(SquadronMemberJSON.self, from: Data(fixture.utf8))
+            return BridgeSquadronMember(member: decoded)
+        }
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Twenty lanes", project: "fixture", members: members)
+        let chips = BridgeDoc.squadronChips(squadron)
+        XCTAssertEqual(chips.count, 12, "COMPACT_SQUADRON_CHIP_CAP")
+        XCTAssertEqual(squadron.members.count - chips.count, 8)
+        XCTAssertEqual(Array(chips.prefix(6).map(\.id)), ["dead", "stale", "blocked", "waiting", "active", "slot"],
+                       "COMPACT_SQUADRON_PROBLEM_ORDER")
+    }
+
+    func testCompactSquadronSummarizesSharedFilesAndLandingOrderOnOneLine() throws {
+        let overlap = try JSONDecoder().decode(SquadronOverlapJSON.self, from: Data(#"{"members":["lane-a","lane-b"],"paths":["a.swift"]}"#.utf8))
+        let squadron = BridgeSquadron(id: "sq-1a2b3c4d", title: "Shared changes", project: "fixture",
+                                     overlaps: [overlap, overlap],
+                                     overlapFiles: [
+                                         SquadronOverlapFileJSON(path: "a.swift", members: ["lane-a", "lane-b"], reserved: false),
+                                         SquadronOverlapFileJSON(path: "b.swift", members: ["lane-a", "lane-c"], reserved: false),
+                                     ],
+                                     landingOrder: [
+                                         SquadronLandingStepJSON(member: "lane-b", rank: 1, shared_files: 1, ready: false, why: "waiting"),
+                                     ])
+        XCTAssertEqual(BridgeDoc.squadronCardWarning(squadron), "2 shared files across 3 lanes · next to land: lane-b",
+                       "COMPACT_SQUADRON_SHARED_FILE_LINE")
+    }
+
     // MARK: vocab
 
     /// Layout goes through the vocab enums. Every wire value gets its own words,

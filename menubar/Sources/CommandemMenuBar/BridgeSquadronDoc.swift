@@ -10,6 +10,41 @@ import SwiftUI
 extension BridgeDoc {
     static let squadronMemberCap = 64
 
+    static func squadronChips(_ squadron: BridgeSquadron) -> [BridgeSquadronMember] {
+        func priority(_ member: SquadronMemberJSON) -> Int {
+            switch member.stalenessVocab {
+            case .dead?: return 0
+            case .stale?: return 1
+            default: break
+            }
+            switch member.statusVocab {
+            case .blocked: return 2
+            case .waitingOwner: return 3
+            case .running: return 4
+            case .waitingBuildSlot: return 5
+            case .stopped: return 6
+            case .done: return 7
+            }
+        }
+        let ordered = squadron.members
+            .map { (priority: priority($0.member), entry: $0) }
+            .sorted { ($0.priority, $0.entry.id) < ($1.priority, $1.entry.id) }
+        return ordered.prefix(12).map(\.entry)
+    }
+
+    static func squadronCardWarning(_ squadron: BridgeSquadron) -> String? {
+        var parts: [String] = []
+        if let silent = squadron.coordinatorSilent, !silent.isEmpty { parts.append(clip(silent, 100)) }
+        if let files = squadronSharedFileLine(squadron) {
+            parts.append(files)
+        } else if !squadron.overlaps.isEmpty {
+            let count = squadron.overlaps.count
+            parts.append("\(count) \(count == 1 ? "overlap" : "overlaps")")
+        }
+        if let next = squadron.landingOrder.first { parts.append("next to land: " + clip(next.member, 32)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     // MARK: wording (pure, tested)
 
     /// The status words for a member, through the vocab enums and never literals.
