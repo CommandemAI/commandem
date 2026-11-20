@@ -29223,4 +29223,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: 117 Python site-test failures and 4 Go Site e2e failures on main. Evidence: reference pages stale against man --json (176 verbs), Settings, Bridge and Review panes; verify-site predated clean links; skiplinks and docs pin predated the storefront and restyle. Change: content brought to source, stale tests replaced with current equivalents. Confidence: Python 494 pass, Go Site e2e ok, verify-site pass."
   issue = 0
+
+[[mission]]
+  id = "m-fd46e6ce"
+  title = "Bridge absorbs Home: one dashboard screen"
+  status = "next"
+  note = "Owner decision 2026-11-19: Home merges into Bridge. Top to bottom: fleet command bar, then summary tiles, Waiting-on-you cards, Running cards and Squadrons, fleet project cards, and Recently finished. Every default screen reads as a dashboard; Review and Plan follow from Fable specs. Fable review (2026-11-19) must-fixes: unknown is never zero for failed sources, Waiting excludes idle-after-reply noise, approvals hand off to the Inbox until an inline design passes the security suite, the Failed tile and its list share one set, navigation entry points land on Bridge, and soak passes before landing. Builder: claude-5."
+  issue = 0
 # <<< commandem roadmap <<<
