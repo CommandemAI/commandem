@@ -20,12 +20,12 @@ enum PlanDashboardFixture {
 
     static func card(_ n: Int, project: String = project, status: String, step: String?,
                      trust: String = "ungated", state: String? = "claimed", gate: String? = nil,
-                     title: String? = nil, tasks: (Int, Int)? = nil) -> CommandemRoadmapBoard.Mission {
+                     title: String? = nil, tasks: (Int, Int)? = nil, due: String? = nil) -> CommandemRoadmapBoard.Mission {
         let id = String(format: "m-%08x", n)
         var c = CommandemRoadmapBoard.Mission(
             project: project, workingDir: "/tmp/" + project, missionID: id, index: n,
             title: title ?? "Fixture Mission \(n)", status: status, note: nil, issue: nil,
-            tasksDone: tasks?.0, tasksTotal: tasks?.1, due: nil)
+            tasksDone: tasks?.0, tasksTotal: tasks?.1, due: due)
         c.gateReadiness = gate ?? "missing"
         if let step {
             let index = MissionStepVocab.allCases.firstIndex { $0.rawValue == step } ?? 0
@@ -49,8 +49,8 @@ enum PlanDashboardFixture {
     static func busy(project: String = project) -> [CommandemRoadmapBoard.Mission] {
         var out: [CommandemRoadmapBoard.Mission] = []
         out.append(card(1, project: project, status: "now", step: "land",
-                        title: "Reservation expiry stays visible while the inspector is open", tasks: (4, 5)))
-        out.append(card(2, project: project, status: "next", step: "land", title: "Retry race in the sync runner", tasks: (3, 3)))
+                        title: "Reservation expiry stays visible while the inspector is open", tasks: (4, 5), due: "2026-11-21"))
+        out.append(card(2, project: project, status: "next", step: "land", title: "Retry race in the sync runner", tasks: (3, 3), due: "2026-11-18"))
         out.append(card(3, project: project, status: "now", step: "shape", state: "unknown", title: "Fuzzy search over Mission titles"))
         out.append(card(4, project: project, status: "now", step: "build", gate: "preflighted", title: "Keyboard navigation for the board"))
         out.append(card(5, project: project, status: "now", step: "verify", trust: "failed", state: "failed", title: "Theme import keeps status colors"))
@@ -158,6 +158,7 @@ extension Snapshot {
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
         model.commandemPath = nil
+        let clock = PlanDeadline.timestamp("2026-11-20T12:00:00Z")
 
         func render(_ name: String, fixture: String, fleet: Bool, dark: Bool, width: CGFloat? = nil) {
             let theme = PlanDashboardFixture.theme(dark: dark)
@@ -167,12 +168,12 @@ extension Snapshot {
             shot(name, into: dir, size: size) {
                 Group {
                     if fleet {
-                        RoadmapBoardView(model: model, previewCards: cards,
+                        RoadmapBoardView(model: model, previewCards: cards, previewNow: clock,
                                          previewNoSelection: true, previewPlanMode: "Missions",
                                          previewActiveNow: PlanDashboardFixture.activeNow,
                                          previewMissionLastRun: PlanDashboardFixture.lastRun(cards))
                     } else {
-                        RoadmapBoardView(model: model, previewCards: cards,
+                        RoadmapBoardView(model: model, previewCards: cards, previewNow: clock,
                                          previewNoSelection: true,
                                          previewActiveNow: PlanDashboardFixture.activeNow,
                                          previewMissionLastRun: PlanDashboardFixture.lastRun(cards),
