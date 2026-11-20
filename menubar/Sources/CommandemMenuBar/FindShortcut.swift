@@ -234,11 +234,13 @@ final class PaneMarkerNSView: NSView {
     var routesShortcuts = true
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    static func all(in root: NSView, includingGestureOnly: Bool = false) -> [PaneMarkerNSView] {
+    static func all(in root: NSView, includingGestureOnly: Bool = false,
+                    includingHidden: Bool = false) -> [PaneMarkerNSView] {
         var out: [PaneMarkerNSView] = []
         var stack: [NSView] = [root]
         while let v = stack.popLast() {
             if let m = v as? PaneMarkerNSView, !m.paneID.isEmpty, m.window != nil,
+               includingHidden || !m.isHiddenOrHasHiddenAncestor,
                m.routesShortcuts || includingGestureOnly { out.append(m) }
             stack.append(contentsOf: v.subviews)
         }

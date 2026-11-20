@@ -2708,6 +2708,19 @@ enum LiveSnapshot {
                 return
             }
 #if DEBUG
+            if DualPaneWidthProbe.enabled {
+                guard let window = mainWindow() else { log("DUAL_PANE_INVALID: no main window"); exit(2) }
+                let first = outcomes.count
+                let status = await DualPaneWidthProbe.run(model: model, window: window, log: log)
+                if status == 2 { exit(2) }
+                let shots = Array(outcomes.dropFirst(first))
+                guard shots.map(\.name) == ["live-dual-pane-1080-sidebar-318", "live-dual-pane-900-sidebar-318"],
+                      shots.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor })
+                else { log("DUAL_PANE_INVALID: scoped capture inventory incomplete"); exit(2) }
+                if status != 0 { exit(status) }
+                NSApp.terminate(nil)
+                return
+            }
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "chat-message-info" {
                 let passed = await captureMessageInfo(model: model)
                 log("message info: " + (passed ? "both captures complete" : "capture incomplete"))
