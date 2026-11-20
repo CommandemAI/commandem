@@ -29230,4 +29230,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner decision 2026-11-19: Home merges into Bridge. Top to bottom: fleet command bar, then summary tiles, Waiting-on-you cards, Running cards and Squadrons, fleet project cards, and Recently finished. Every default screen reads as a dashboard; Review and Plan follow from Fable specs. Fable review (2026-11-19) must-fixes: unknown is never zero for failed sources, Waiting excludes idle-after-reply noise, approvals hand off to the Inbox until an inline design passes the security suite, the Failed tile and its list share one set, navigation entry points land on Bridge, and soak passes before landing. Builder: claude-5."
   issue = 0
+
+[[mission]]
+  id = "m-3dcd3ddc"
+  title = "Deadline-aware Timeline: plan vs actual vs check"
+  status = "next"
+  note = "Owner decision 2026-11-19. Trigger: the Timeline showed planned dates for only 11 of 1,810 Missions. The owner wants deadlines from management or a business goal kept, and set beside what actually happened. Design: Campaign and Mission due dates; actual start, land and check-pass times per Mission (new additive step.landed_at from internal/missionstep/land.go); On track, At risk and Late states; At risk and Late tiles on the Plan dashboard. Builder: claude-8. Depends on the PredatesTracking parity fix (claude-2)."
+  issue = 0
 # <<< commandem roadmap <<<
