@@ -2,8 +2,10 @@ package gatecontract
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -250,5 +252,23 @@ func TestReadinessNeedsReview(t *testing.T) {
 	}
 	if got := contract.Readiness(preflight.FinishedAt, 0); got != ReadinessNeedsReview {
 		t.Fatalf("passing evidence readiness = %s", got)
+	}
+}
+
+func TestGateReadinessMatchesVocabulary(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		GateReadiness []Readiness `json:"gate_readiness"`
+	}
+	if err := json.Unmarshal(data, &shared); err != nil {
+		t.Fatal(err)
+	}
+	want := []Readiness{ReadinessMissing, ReadinessDraft, ReadinessNeedsReview,
+		ReadinessPreflighted, ReadinessStale, ReadinessFailed}
+	if !slices.Equal(shared.GateReadiness, want) {
+		t.Fatalf("gate readiness in shared vocabulary = %v, want %v", shared.GateReadiness, want)
 	}
 }

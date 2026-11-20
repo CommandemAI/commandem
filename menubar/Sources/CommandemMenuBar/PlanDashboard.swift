@@ -24,9 +24,7 @@ enum PlanDashboard {
     }
 
     enum Bucket: String, CaseIterable, Hashable {
-        case inNow, landedOpen, nowNoWork, doneProof, checkFailed, checksReady
-        // Deadline tiles (Mission m-3dcd3ddc), decided by PlanDeadline.
-        case atRisk, late
+        case inNow, atRisk, late, landedOpen, nowNoWork, doneProof, checkFailed, checksReady
     }
 
     /// What a tile or stage click narrows the Missions document to.
@@ -79,6 +77,7 @@ enum PlanDashboard {
         var cards: [Card] = []
         /// Decision candidates beyond `cards`.
         var moreCards = 0
+        var deadlines = PlanDeadline.Counts()
         var graded = 0
         var ungraded = 0
         /// Open Missions with no recorded step: counted in no stage cell.
@@ -122,8 +121,8 @@ enum PlanDashboard {
             case .doneProof: return c.status == "done" && c.step != nil && !isLegacy(c)
             case .checkFailed:
                 let trust = c.step.flatMap { MissionTrustVocab(rawValue: $0.trust) }
-                return trust == .failed || trust == .integrityWarning || c.gateReadiness == "failed"
-            case .checksReady: return c.gateReadiness == "preflighted"
+                return trust == .failed || trust == .integrityWarning || c.gateReadiness == GateReadinessVocab.failed.rawValue
+            case .checksReady: return c.gateReadiness == GateReadinessVocab.preflighted.rawValue
             case .atRisk: return PlanDeadline.state(c, now: now) == .atRisk
             case .late: return PlanDeadline.state(c, now: now) == .late
             }
@@ -196,6 +195,19 @@ enum PlanDashboard {
                             support: "\(n(withAgent)) with an agent", help: inNowHelp,
                             systemImage: "bolt.circle", tone: inNowTone, quiet: now.isEmpty))
 
+        // Deadlines: PlanDeadline decides the state (own due, else the
+        // Campaign's; only trust_state verified counts as checked).
+        let deadlines = PlanDeadline.counts(cards, now: clock)
+        s.deadlines = deadlines
+        s.tiles.append(Tile(id: .atRisk, label: tileLabel(.atRisk), value: n(deadlines.atRisk),
+            support: "Due within \(PlanDeadline.defaultRiskDays) days",
+            help: "Missions whose deadline (their own due date, else their Campaign's) is \(PlanDeadline.defaultRiskDays) days away or closer and that are not yet landed and checked. Only a verified check counts. \(deadlines.withDeadline) Missions here have a deadline.",
+            systemImage: "flag", tone: deadlines.atRisk > 0 ? .warn : .neutral, quiet: deadlines.atRisk == 0))
+        s.tiles.append(Tile(id: .late, label: tileLabel(.late), value: n(deadlines.late),
+            support: "Past due, not done",
+            help: "Missions whose deadline has passed and that are not landed and checked. Only a verified check counts, so a Mission marked done without a check still reads late. \(deadlines.doneLate) finished after their deadline.",
+            systemImage: "flag.slash", tone: deadlines.late > 0 ? .bad : .neutral, quiet: deadlines.late == 0))
+
         // Landed, still open
         let landed = cards.filter { matches(.tile(.landedOpen), $0) }
         s.tiles.append(stepTile(.landedOpen, count: landed.count, noSteps: noSteps,
@@ -244,23 +256,11 @@ enum PlanDashboard {
 
         // Checks ready
         let ready = cards.filter { matches(.tile(.checksReady), $0) }.count
-        let stale = cards.filter { $0.gateReadiness == "stale" }.count
+        let stale = cards.filter { $0.gateReadiness == GateReadinessVocab.stale.rawValue }.count
         s.tiles.append(Tile(id: .checksReady, label: tileLabel(.checksReady), value: n(ready),
             support: "\(n(stale)) out of date",
             help: "Missions with a reviewed, preflighted check ready to run. \(stale) checks are out of date and need a new preflight.",
             systemImage: "checklist", tone: .neutral, quiet: ready == 0))
-
-        // Deadlines: PlanDeadline decides the state (own due, else the
-        // Campaign's; only trust_state verified counts as checked).
-        let deadlines = PlanDeadline.counts(cards, now: clock)
-        s.tiles.append(Tile(id: .atRisk, label: tileLabel(.atRisk), value: n(deadlines.atRisk),
-            support: "Due within \(PlanDeadline.defaultRiskDays) days",
-            help: "Missions whose deadline (their own due date, else their Campaign's) is \(PlanDeadline.defaultRiskDays) days away or closer and that are not yet landed and checked. Only a verified check counts. \(deadlines.withDeadline) Missions here have a deadline.",
-            systemImage: "flag", tone: deadlines.atRisk > 0 ? .warn : .neutral, quiet: deadlines.atRisk == 0))
-        s.tiles.append(Tile(id: .late, label: tileLabel(.late), value: n(deadlines.late),
-            support: "Past due, not done",
-            help: "Missions whose deadline has passed and that are not landed and checked. Only a verified check counts, so a Mission marked done without a check still reads late. \(deadlines.doneLate) finished after their deadline.",
-            systemImage: "flag.slash", tone: deadlines.late > 0 ? .bad : .neutral, quiet: deadlines.late == 0))
 
         // Stage strip: open Missions per recorded step. Ungraded cards join none.
         let open = cards.filter { $0.status != "done" }

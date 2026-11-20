@@ -346,6 +346,7 @@
     "project_tests",
     "none"
   ],
+  "gate_readiness": ["missing", "draft", "needs_review", "preflighted", "stale", "failed"],
   "mission_trust_states": ["verified", "check_passed_unproven", "tampered", "could_not_run", "record_untrusted", "no_check", "not_discriminating", "needs_person", "failed", "claimed", "declared_done", "legacy", "unknown"],
   "squadron_member_statuses": ["running", "waiting_build_slot", "waiting_owner", "blocked", "done", "stopped"],
   "squadron_staleness": ["fresh", "quiet", "stale", "dead"],
