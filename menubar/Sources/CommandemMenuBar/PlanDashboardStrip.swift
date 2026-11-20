@@ -93,7 +93,7 @@ struct PlanDashboardStrip: View {
 
     // MARK: Tiles
 
-    /// Six tiles share the row when it is wide enough; otherwise they keep
+    /// Tiles share the row when it is wide enough; otherwise they keep
     /// their 172 pt width and the row scrolls sideways (never wraps).
     private var tiles: some View {
         ViewThatFits(in: .horizontal) {

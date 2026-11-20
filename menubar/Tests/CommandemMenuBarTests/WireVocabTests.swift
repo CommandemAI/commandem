@@ -51,6 +51,7 @@ final class WireVocabTests: XCTestCase {
         let mission_steps: [String]
         let mission_trust: [String]
         let mission_verify_sources: [String]
+        let gate_readiness: [String]
         // Privacy redesign (Mission m-b09be8d3).
         let chat_privacy_authorship: [String]
         let privacy_trigger_kinds: [String]
@@ -91,6 +92,10 @@ final class WireVocabTests: XCTestCase {
         assertSet("source_availability_sources", SourceAvailabilitySource.allCases.map(\.rawValue), v.source_availability_sources)
         assertSet("source_availability_states", SourceAvailabilityState.allCases.map(\.rawValue), v.source_availability_states)
         assertSet("source_availability_reasons", SourceAvailabilityReason.allCases.map(\.rawValue), v.source_availability_reasons)
+    }
+
+    func testGateReadinessMatchesContract() throws {
+        XCTAssertEqual(GateReadinessVocab.allCases.map(\.rawValue), try loadFixture().gate_readiness)
     }
 
     func testWireVocabMatchesContract() throws {

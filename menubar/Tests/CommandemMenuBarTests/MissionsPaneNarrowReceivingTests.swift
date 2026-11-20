@@ -16,6 +16,7 @@ final class MissionsPaneNarrowReceivingTests: XCTestCase {
     }
     private func withPane(width: CGFloat = 700, open: Bool = true, dark: Bool = false,
                           roadmapErrors: [String: String] = [:], planErrors: [String: String] = [:],
+                          missions: [RoadmapMission]? = nil,
                           _ body: (NSHostingView<AnyView>) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "missions-pane-receiver-" + UUID().uuidString
@@ -44,7 +45,8 @@ final class MissionsPaneNarrowReceivingTests: XCTestCase {
         received = [:]
         let root = MissionsPaneFixture.root(model: model, open: open, dark: dark,
             roadmapErrors: roadmapErrors, planErrors: planErrors,
-            frames: { [weak self] values in self?.received.merge(values, uniquingKeysWith: { _, newer in newer }) })
+            frames: { [weak self] values in self?.received.merge(values, uniquingKeysWith: { _, newer in newer }) },
+            missions: missions)
             .defaultAppStorage(defaults)
         let host = NSHostingView(rootView: AnyView(root))
         host.frame = NSRect(x: 0, y: 0, width: width, height: 700)
@@ -106,6 +108,24 @@ final class MissionsPaneNarrowReceivingTests: XCTestCase {
             }
         }
     }
+    func testProjectAtRiskUsesTheDeadlineWindowAndExcludesLate() throws {
+        let date = Date()
+        let calendar = Calendar.current
+        func day(_ offset: Int) throws -> String {
+            let due = try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: date))
+            let parts = calendar.dateComponents([.year, .month, .day], from: due)
+            return String(format: "%04d-%02d-%02d", try XCTUnwrap(parts.year),
+                          try XCTUnwrap(parts.month), try XCTUnwrap(parts.day))
+        }
+        var missions = MissionsPaneFixture.missions()
+        missions[0].due = try day(1)
+        missions[1].due = try day(-1)
+        missions[2].due = try day(5)
+        try withPane(width: 1160, missions: missions) { _ in
+            XCTAssertEqual(received["count:At risk"]?.text, "1")
+        }
+    }
+
     func test700SelectedPaneStacksInspectorAndRetainsTitleRoom() throws {
         try withPane { host in
             let tv = try XCTUnwrap(textViews(host).first)

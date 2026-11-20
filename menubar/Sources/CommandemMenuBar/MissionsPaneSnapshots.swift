@@ -32,8 +32,9 @@ enum MissionsPaneFixture {
     }
     static func root(model: CommandemModel, open: Bool, dark: Bool,
                      roadmapErrors: [String: String] = [:], planErrors: [String: String] = [:],
-                     frames: (([String: MissionsPaneFrameObservation]) -> Void)? = nil) -> AnyView {
-        let missions = missions()
+                     frames: (([String: MissionsPaneFrameObservation]) -> Void)? = nil,
+                     missions fixture: [RoadmapMission]? = nil) -> AnyView {
+        let missions = fixture ?? missions()
         let preview = RoadmapPreview(missions: missions, passed: 1, total: 1, failing: [])
         var view = RoadmapView(project: project, model: model, preview: preview,
                                previewSelect: open ? 0 : nil, previewTab: .missions)
