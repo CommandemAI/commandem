@@ -286,6 +286,20 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if mi == 0 {
 		mi, _ = cmd.Flags().GetInt("set-milestone")
 	}
+	// --due is a calendar date on a Mission (--add/--set) or a Campaign
+	// (--add-campaign/--set-campaign). The Timeline's deadline states read
+	// it as a day, so a value that is not one is refused before any write
+	// (Mission m-3dcd3ddc). Empty clears it.
+	if cmd.Flags().Changed("due") {
+		raw, _ := cmd.Flags().GetString("due")
+		if raw = strings.TrimSpace(raw); raw != "" {
+			if _, err := time.Parse("2006-01-02", raw); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: --due wants YYYY-MM-DD or an empty value to clear (got %q).\n", raw)
+				return 2
+			}
+		}
+		_ = cmd.Flags().Set("due", raw)
+	}
 	failDesign := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: design: %v\n", err); return 1 }
 	preference, err := roadmap.DesignPreference(cfg)
 	if err != nil {

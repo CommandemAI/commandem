@@ -52,6 +52,11 @@ enum CommandemRoadmapBoard {
         // a plain decode, never a client-side join. nil/empty = no
         // Campaign, or a Campaign with no theater.
         var theater: String? = nil
+        // Additive (Mission m-3dcd3ddc): the supported Campaign's title and
+        // that Campaign's own due date, resolved server-side. `due` stays the
+        // Mission's own value; PlanDeadline.effectiveDue does the inheritance.
+        var campaign: String? = nil
+        var campaignDue: String? = nil
 
         var id: String { "\(project)\t\(missionID ?? String(index))" }
         var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
@@ -75,6 +80,8 @@ enum CommandemRoadmapBoard {
             case step
             case pinned
             case theater
+            case campaign
+            case campaignDue = "campaign_due"
         }
 
         // Explicit memberwise init: adding a custom init(from decoder:)
@@ -92,7 +99,8 @@ enum CommandemRoadmapBoard {
              gateID: String? = nil, gateReadiness: String? = nil,
              lastComment: String? = nil, lastCommentAt: String? = nil,
              localCommentCount: Int? = nil, step: MissionStepJSON? = nil,
-             pinned: Bool? = nil, theater: String? = nil) {
+             pinned: Bool? = nil, theater: String? = nil,
+             campaign: String? = nil, campaignDue: String? = nil) {
             self.project = project
             self.workingDir = workingDir
             self.missionID = missionID
@@ -118,6 +126,8 @@ enum CommandemRoadmapBoard {
             self.step = step
             self.pinned = pinned
             self.theater = theater
+            self.campaign = campaign
+            self.campaignDue = campaignDue
         }
 
         // Explicit decoder: the compiler-synthesized Decodable init (the
@@ -157,6 +167,8 @@ enum CommandemRoadmapBoard {
             step = try c.decodeIfPresent(MissionStepJSON.self, forKey: .step)
             pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
             theater = try c.decodeIfPresent(String.self, forKey: .theater)
+            campaign = try c.decodeIfPresent(String.self, forKey: .campaign)
+            campaignDue = try c.decodeIfPresent(String.self, forKey: .campaignDue)
         }
     }
 

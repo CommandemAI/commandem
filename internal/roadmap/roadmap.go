@@ -356,6 +356,13 @@ type MissionCard struct {
 	// declares no theater (the default; an existing manifest is unaffected).
 	// Additive/omitempty: an older client simply never sees the key.
 	Theater string `json:"theater,omitempty"`
+	// Campaign is the title of the Campaign this Mission supports
+	// (registry.Mission.Campaign), and CampaignDue that Campaign's own due
+	// date, resolved within the Mission's own project. A Mission's effective
+	// deadline is its own Due, else CampaignDue (Mission m-3dcd3ddc); Due
+	// itself never inherits. Additive/omitempty.
+	Campaign    string `json:"campaign,omitempty"`
+	CampaignDue string `json:"campaign_due,omitempty"`
 }
 
 // CampaignCard is the searchable cross-project identity of one campaign.
@@ -442,6 +449,12 @@ func BoardDataChecked(opts Options) ([]MissionCard, []CampaignCard, int, map[str
 				byCampaignTitle[m.Title] = m.Theater
 			}
 		}
+		dueByCampaignTitle := make(map[string]string, len(cfg.Campaigns))
+		for _, m := range cfg.Campaigns {
+			if m.Due != "" {
+				dueByCampaignTitle[m.Title] = m.Due
+			}
+		}
 		for i, m := range cfg.Campaigns {
 			done, total := 0, 0
 			for _, mission := range cfg.Missions {
@@ -475,6 +488,7 @@ func BoardDataChecked(opts Options) ([]MissionCard, []CampaignCard, int, map[str
 				PlannedStart: mission.PlannedStart, PlannedEnd: mission.PlannedEnd,
 				DependsOn: append([]string(nil), mission.DependsOn...),
 				Theater:   byCampaignTitle[mission.Campaign],
+				Campaign:  mission.Campaign, CampaignDue: dueByCampaignTitle[mission.Campaign],
 			}
 			missionRef := c.Name + "#" + fmt.Sprint(i+1)
 			if mission.Id != "" {
