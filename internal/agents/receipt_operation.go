@@ -33,35 +33,37 @@ func (v *OperationReceiptVerdict) Verified() bool {
 
 // AttachOperationReceiptVerdict updates the latest receipt for this exact lane
 // run and branch. It uses the append/rotation lock and never duplicates usage,
-// rewrites other rows, or drops newer fields it cannot decode.
-func AttachOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict) error {
+// rewrites other rows, or drops newer fields it cannot decode. The result
+// reports whether the identical verdict was already present.
+func AttachOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict) (alreadyAttached bool, err error) {
 	return updateOperationReceiptVerdict(runID, project, branch, verdict, true)
 }
 
 // PreviewOperationReceiptVerdict checks the same identity and history bounds
-// without taking a write lock or modifying a receipt.
-func PreviewOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict) error {
+// without taking a write lock or modifying a receipt. It also reports
+// whether the identical verdict was already present.
+func PreviewOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict) (alreadyAttached bool, err error) {
 	return updateOperationReceiptVerdict(runID, project, branch, verdict, false)
 }
 
-func updateOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict, apply bool) error {
+func updateOperationReceiptVerdict(runID, project, branch string, verdict OperationReceiptVerdict, apply bool) (alreadyAttached bool, err error) {
 	if runID == "" || project == "" || verdict.OperationID == "" || verdict.LaneID == "" {
-		return errors.New("missing Operation receipt identity")
+		return false, errors.New("missing Operation receipt identity")
 	}
 	path := receiptPath()
 	if apply {
 		if err := support.GuardTestWrite(path); err != nil {
-			return err
+			return false, err
 		}
 		release, err := store.Lock(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer release()
 	}
 	payload, err := json.Marshal(verdict)
 	if err != nil {
-		return err
+		return false, err
 	}
 	remaining := int64(runhistory.DefaultMaxBytes)
 	for _, segment := range runhistory.ReceiptPaths(path) {
@@ -70,7 +72,7 @@ func updateOperationReceiptVerdict(runID, project, branch string, verdict Operat
 			continue
 		}
 		if err != nil {
-			return err
+			return false, err
 		}
 		remaining -= int64(len(data))
 		lines := bytes.SplitAfter(data, []byte("\n"))
@@ -82,32 +84,32 @@ func updateOperationReceiptVerdict(runID, project, branch string, verdict Operat
 			}
 			if old := receipt.OperationVerdict; old != nil {
 				if *old == verdict {
-					return nil
+					return true, nil
 				}
 				if old.OperationID != verdict.OperationID || old.LaneID != verdict.LaneID || old.WorkCommit != verdict.WorkCommit {
-					return errors.New("receipt already carries evidence for a different Operation lane or revision")
+					return false, errors.New("receipt already carries evidence for a different Operation lane or revision")
 				}
 			}
 			if !apply {
-				return nil
+				return false, nil
 			}
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(lines[i], &fields); err != nil {
-				return err
+				return false, err
 			}
 			fields["operation_verdict"] = payload
 			line, err := json.Marshal(fields)
 			if err != nil {
-				return err
+				return false, err
 			}
 			if bytes.HasSuffix(lines[i], []byte("\n")) {
 				line = append(line, '\n')
 			}
 			lines[i] = line
-			return store.WriteAtomic(segment, bytes.Join(lines, nil), 0o600)
+			return false, store.WriteAtomic(segment, bytes.Join(lines, nil), 0o600)
 		}
 	}
-	return fmt.Errorf("no Operation receipt for run %s in bounded history", runID)
+	return false, fmt.Errorf("no Operation receipt for run %s in bounded history", runID)
 }
 
 func readOperationReceiptSegment(path string, remaining int64) ([]byte, error) {

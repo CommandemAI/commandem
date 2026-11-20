@@ -166,7 +166,7 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 				continue
 			}
 			evidence := opReceiptEvidence(o.ID, lane, verdict)
-			if err := agents.AttachOperationReceiptVerdict(lane.RunID, lane.Project, lane.Branch, evidence); err != nil {
+			if _, err := agents.AttachOperationReceiptVerdict(lane.RunID, lane.Project, lane.Branch, evidence); err != nil {
 				merged.Notes = append(merged.Notes, fmt.Sprintf("lane %s: receipt verdict could not be attached: %v", lane.ID, err))
 			}
 		}
