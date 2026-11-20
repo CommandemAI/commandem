@@ -97,7 +97,10 @@ constantly and so conflicts often.
   `commandem init` write `.gitattributes` (`commandem.toml merge=commandem-roadmap`)
   and the repository's own `merge.commandem-roadmap.driver`;
   `commandem merge-driver install [dir] [--dry-run]` does the same by hand.
-  Without the config git falls back to its ordinary text merge.
+  The local driver uses the resolved absolute path of the installer binary,
+  so Git can run it even with a minimal `PATH`. `make hooks` builds and uses
+  the checkout's `./commandem`. Run the installer again if that binary moves.
+  Without the config Git uses its ordinary text merge.
 - **No broken writes.** `registry.WriteRoadmap` refuses to rewrite an
   unparseable manifest and leaves the original; the pre-commit hook
   `scripts/git-hooks/conflict-markers.sh` blocks staged text files holding

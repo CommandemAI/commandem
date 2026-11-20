@@ -174,8 +174,6 @@ func TestMergeDriverKeepsBothAppendedMissionsAndStillConflictsOnEdits(t *testing
 	if out, _, code := c.run("merge-driver", "install", repo); code != 0 {
 		t.Fatalf("install: %s", out)
 	}
-	// The driver must be the binary under test, not whatever is on PATH.
-	git("config", "--local", "merge.commandem-roadmap.driver", binPath+" merge-driver roadmap %O %A %B %P")
 	write(resilienceManifest("drv", ""))
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")

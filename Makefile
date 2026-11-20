@@ -781,8 +781,10 @@ cross-check:
 # must update the managed [[mission]] block or carry a Mission: N trailer).
 # Re-run after a fresh clone. (pre-commit stays framework-managed; an
 # existing pre-push we did not write is left alone -- same courtesy.)
-hooks:
-	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
+hooks: build
+	@set -e; \
+	./commandem merge-driver install "$(CURDIR)"; \
+	HOOKDIR="$$(git rev-parse --git-path hooks)"; \
 	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
 	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"; \
 	install -m 0755 scripts/git-hooks/post-merge "$$HOOKDIR/post-merge"; \
@@ -793,11 +795,7 @@ hooks:
 	else \
 		install -m 0755 scripts/git-hooks/pre-push "$$HOOKDIR/pre-push"; \
 		echo "commandem: installed pre-push hook -> $$HOOKDIR/pre-push"; \
-	fi; \
-	git config --local merge.commandem-roadmap.name "commandem roadmap three-way merge"; \
-	git config --local merge.commandem-roadmap.driver "commandem merge-driver roadmap %O %A %B %P"; \
-	grep -q "merge=commandem-roadmap" .gitattributes 2>/dev/null || printf '%s\n' "commandem.toml merge=commandem-roadmap" >> .gitattributes; \
-	echo "commandem: installed the commandem.toml merge driver for THIS repository only (never global)"
+	fi
 
 # Release notes from git history. The repo commits under Conventional
 # Commits, so the history IS structured changelog data -- generating beats
