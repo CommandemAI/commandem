@@ -343,14 +343,27 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 // --receipts --json` verdict, the weekly review, the macOS Receipts list and
 // Review). It reads the receipt exactly as the card does (applyReceiptEvidence)
 // and asks the same rule (missiongrade), so no surface holds a second copy.
-// A receipt's gate or grade ran on the work only, so this never returns
-// verified.
+// Ordinary gates and grades ran on the work only. Operation evidence can
+// establish the two arms when it was attached to this run.
 func ReceiptTrust(rec agents.Receipt) missiongrade.TrustResult {
 	var ev evidence
 	applyReceiptEvidence(&ev, rec)
 	run := ""
 	if rec.RunID != "" {
 		run = "run " + rec.RunID
+	}
+	if v := rec.OperationVerdict; v.Verified() && rec.Kind == "op" {
+		check := checkName(v.GateID, v.GateRevision)
+		kind := missiongrade.FindingOutcomeGate
+		if check == "" {
+			check = "Operation verification"
+			kind = missiongrade.FindingProjectTests
+		}
+		ev.findings = append(ev.findings, missiongrade.Finding{
+			Kind: kind, Observed: missiongrade.ObservedPassed, BaseRejected: true,
+			Check: check, WorkRef: v.WorkCommit,
+			Run: run + " (" + v.OperationID + "/" + v.LaneID + ")", At: rec.FinishedAt,
+		})
 	}
 	return missiongrade.RunTrust(ev.findings, run)
 }
