@@ -434,6 +434,25 @@ commandem doctor                # audit registry for stale working_dirs,
                               #   whose real file exists); dry-run.
 commandem doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
+commandem doctor --json         # additive key "manifest_problems": every registered
+                              #   project whose commandem.toml does not parse,
+                              #   with the named cause (git conflict markers
+                              #   and line spans, or TOML line/column) + fix.
+commandem roadmap repair <pattern> --keep-both [--apply] [--json]
+                              # resolve merge conflict markers in the roadmap
+                              #   by keeping both sides, ONLY when each side
+                              #   appended complete [[mission]]/[[campaign]]
+                              #   blocks; refuses everything else and any
+                              #   result that does not parse. Dry run by
+                              #   default; --apply writes.
+commandem merge-driver roadmap %O %A %B %P   # the git merge driver git runs
+                              #   for commandem.toml (not run by hand): keeps
+                              #   both sides of concurrent Mission appends,
+                              #   exits non-zero with git's markers otherwise.
+commandem merge-driver install [dir] [--dry-run]   # wire the driver into ONE
+                              #   repository (.gitattributes + local git
+                              #   config); never global. `make hooks` and
+                              #   `commandem init` do the same.
 commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
                               #   801): read-only, never writes/spends.
                               #   Scores notification BUDGET (per-kind

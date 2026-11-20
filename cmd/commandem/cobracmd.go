@@ -214,7 +214,7 @@ var verbGroupID = map[string]string{
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
-	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
+	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
@@ -440,6 +440,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) as their own rows; hidden by default (shown as a per-base count instead).")
 			}, cmdProjects),
+		leaf("merge-driver <roadmap %O %A %B %P | install [dir] [--dry-run]>", "Git merge driver for commandem.toml: keeps both sides when each only appended Missions; real conflicts stay conflicts. `install` wires one repository, never global.", cmdMergeDriver),
 		leaf("migrate", "Import beacon's project registry into Commandem's.", cmdMigrate),
 		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
@@ -1985,6 +1986,7 @@ func subcommands() []*cobra.Command {
 			"Show or edit a project's roadmap: its Campaigns and the Missions that support them.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the roadmap (Campaigns + Missions) as JSON.")
+				fs.Bool("keep-both", false, "With the repair action (roadmap repair <pattern>): resolve merge conflict markers by keeping both sides, only when each side appended complete Mission or Campaign blocks inside the roadmap; dry run unless --apply.")
 				fs.String("sort", "order", "With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default).")
 				fs.String("add", "", "Append a Mission with this title.")
 				fs.String("design", "", "Design path/URL with --set/--set-campaign; otherwise Mission N to print.")
@@ -2025,7 +2027,7 @@ func subcommands() []*cobra.Command {
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
-				fs.Bool("apply", false, "With --migrate-task-ids: write the exact deterministic backfill preview.")
+				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
 				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).")
 				fs.String("due", "", "With --set/--add/--*-campaign: a target date (YYYY-MM-DD).")
