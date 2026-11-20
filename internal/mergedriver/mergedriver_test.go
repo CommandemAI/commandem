@@ -3,6 +3,7 @@ package mergedriver
 import (
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,34 @@ func TestMergeRoadmapRefusesStaleLayoutWithoutMarkers(t *testing.T) {
 			got, readErr := os.ReadFile(ours)
 			if merged || err == nil || !strings.Contains(err.Error(), "roadmap port") || readErr != nil || string(got) != split {
 				t.Fatalf("merged=%t error=%v read=%v result=%q", merged, err, readErr, got)
+			}
+		})
+	}
+}
+
+func TestCleanSourceMatchRequiresTwoCleanGitRevisions(t *testing.T) {
+	build := func(vcs, rev, dirty string) *debug.BuildInfo {
+		return &debug.BuildInfo{Settings: []debug.BuildSetting{
+			{Key: "vcs", Value: vcs},
+			{Key: "vcs.revision", Value: rev},
+			{Key: "vcs.modified", Value: dirty},
+		}}
+	}
+	current := build("git", "current", "false")
+	for _, tc := range []struct {
+		name      string
+		candidate *debug.BuildInfo
+		want      bool
+	}{
+		{"same clean revision", build("git", "current", "false"), true},
+		{"older clean revision", build("git", "older", "false"), false},
+		{"dirty same revision", build("git", "current", "true"), false},
+		{"missing dirtiness", build("git", "current", ""), false},
+		{"no git provenance", build("", "current", "false"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sameCleanSource(current, tc.candidate); got != tc.want {
+				t.Fatalf("sameCleanSource = %v, want %v", got, tc.want)
 			}
 		})
 	}

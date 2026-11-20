@@ -10,11 +10,15 @@ package mergedriver
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"debug/buildinfo"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -123,6 +127,81 @@ const attributesLine = "commandem.toml merge=" + Name
 // ErrNotGitRepository lets init skip setup for a project without Git.
 var ErrNotGitRepository = errors.New("not a git repository")
 
+// Prefer the normal installed path when it is known to contain this source.
+// Keep that path instead of resolving its symlink so an ordinary replacement
+// of the installed CLI does not break the repository's merge driver.
+func preferredExecutable(executable string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return executable
+	}
+	candidate := filepath.Join(home, "go", "bin", "commandem")
+	if _, err := exec.LookPath(candidate); err != nil {
+		return executable
+	}
+	running, ok := debug.ReadBuildInfo()
+	installed, err := buildinfo.ReadFile(candidate)
+	if !ok || err != nil || running.Path != installed.Path || running.Main.Path != installed.Main.Path {
+		return executable
+	}
+	if sameCleanSource(running, installed) || sameBinary(executable, candidate) {
+		return candidate
+	}
+	return executable
+}
+
+func sameCleanSource(a, b *debug.BuildInfo) bool {
+	revision := func(info *debug.BuildInfo) string {
+		var sha, vcs, modified string
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs.revision":
+				sha = setting.Value
+			case "vcs":
+				vcs = setting.Value
+			case "vcs.modified":
+				modified = setting.Value
+			}
+		}
+		if vcs != "git" || modified != "false" {
+			return ""
+		}
+		return sha
+	}
+	sha := revision(a)
+	return sha != "" && sha == revision(b)
+}
+
+func sameBinary(a, b string) bool {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(b)
+	if err != nil || first.Size() != second.Size() {
+		return false
+	}
+	if os.SameFile(first, second) {
+		return true
+	}
+	hash := func(path string) ([]byte, error) {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		digest := sha256.New()
+		_, err = io.Copy(digest, file)
+		return digest.Sum(nil), err
+	}
+	left, err := hash(a)
+	if err != nil {
+		return false
+	}
+	right, err := hash(b)
+	return err == nil && bytes.Equal(left, right)
+}
+
 func installedCommand() (string, error) {
 	executable, err := os.Executable()
 	if err == nil {
@@ -139,7 +218,7 @@ func installedCommand() (string, error) {
 	}
 	// Git expands percent placeholders before passing the line to the shell.
 	// Quote the executable as one shell word and protect literal percent signs.
-	executable = strings.ReplaceAll(filepath.ToSlash(executable), "%", "%%")
+	executable = strings.ReplaceAll(filepath.ToSlash(preferredExecutable(executable)), "%", "%%")
 	executable = "'" + strings.ReplaceAll(executable, "'", `'\''`) + "'"
 	return executable + " merge-driver roadmap %O %A %B %P", nil
 }
