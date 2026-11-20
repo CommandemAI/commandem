@@ -2823,7 +2823,8 @@ struct CommandemWindowView: View {
         case .credentials: return AnyView(CredentialRoutesPane(model: model, paneHost: workPaneHost))
         case .fleetTerminal: return AnyView(FleetTerminalPane(model: model))
         case .plan: return AnyView(RoadmapBoardView(model: model, paneHost: workPaneHost,
-                                                    previewCards: RoadmapBoardView.harnessCards))
+                                                    previewCards: RoadmapBoardView.harnessCards,
+                                                    previewPlanMode: RoadmapBoardView.harnessPlanMode))
         }
     }
 

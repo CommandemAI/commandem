@@ -62,11 +62,16 @@ struct RoadmapBoardView: View {
     /// Harness-only deterministic fixture (LiveSnapshot's Plan census): when
     /// set, a pane mounted by the window uses the preview path (no CLI, no poll).
     @MainActor static var harnessCards: [CommandemRoadmapBoard.Mission]?
+    /// Harness-only: the Plan mode the harness pane opens in (the soak's
+    /// COMMANDEM_SOAK_PLAN_MODE). nil keeps the preview default.
+    @MainActor static var harnessPlanMode: String?
     private var inPane: Bool { paneHost != nil }
     private func closeBoard() { if let paneHost { paneHost.close() } else { dismiss() } }
     // Injected fixture cards for the snapshot harness (skips the async load).
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
+    /// Snapshot seam: a fixed "now" so deadline states render deterministically.
+    var previewNow: Date? = nil
     var previewSearchText: String? = nil
     /// Snapshot fixture: start with no Mission selected (details panel closed).
     var previewNoSelection = false
@@ -230,6 +235,9 @@ struct RoadmapBoardView: View {
     // change-detects the cards assign): as a per-call function this ran a
     // filter + sort once per column per body eval (perf-audit finding).
     @State private var columnCache: [String: [CommandemRoadmapBoard.Mission]] = [:]
+    /// The Timeline snapshot, recomputed with the columns (on card, scope or
+    /// mode change), so the Timeline body never parses dates per frame.
+    @State private var timelineCache = PlanDeadline.Timeline()
     // True once any card carries a derived `step`. False when the board was
     // built from the `plan --json` fallback (which has no step on any
     // Mission) or by an older CLI: the Step sort is then disabled with a
@@ -245,6 +253,13 @@ struct RoadmapBoardView: View {
             next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
         }
         if columnCache != next { columnCache = next }
+        if modeRaw == Mode.timeline.rawValue {
+            // Done Missions stay in: when work landed and was checked is the
+            // point of this view. Scope and theater narrowing still apply.
+            let timeline = PlanDeadline.timeline(cards: scopedCards(includingDone: true), campaigns: campaigns,
+                                                 now: previewNow ?? Date())
+            if timelineCache != timeline { timelineCache = timeline }
+        }
         let steps = PlanBoardSteps.available(in: cards)
         if stepsAvailable != steps { stepsAvailable = steps }
     }
@@ -253,7 +268,8 @@ struct RoadmapBoardView: View {
 
     private func recomputeDashboard() {
         let next = PlanDashboard.derive(cards: cards, activeNow: activeNow,
-                                        missionLastRun: missionLastRun, scope: dashboardScope)
+                                        missionLastRun: missionLastRun, scope: dashboardScope,
+                                        now: previewNow ?? Date())
         if next != dashboard { dashboard = next }
     }
 
@@ -261,7 +277,7 @@ struct RoadmapBoardView: View {
     /// scope the tiles count (not the scope rail), Done included, narrowed to
     /// the clicked bucket. In project scope the typed query still applies.
     private func dashboardFilteredCards(_ filter: PlanDashboard.Filter) -> [CommandemRoadmapBoard.Mission] {
-        var base = PlanDashboard.scoped(cards, scope: dashboardScope).filter { PlanDashboard.matches(filter, $0) }
+        var base = PlanDashboard.scoped(cards, scope: dashboardScope).filter { PlanDashboard.matches(filter, $0, now: previewNow ?? Date()) }
         if let project = projectScope {
             base = PlanMissionsDoc.projectScoped(base, project: project, showDone: true, query: searchText)
         }
@@ -1672,150 +1688,12 @@ struct RoadmapBoardView: View {
         .background(Color.secondary.opacity(0.05))
     }
 
+    /// Plan's Timeline is the deadline accountability view (Mission
+    /// m-3dcd3ddc): plan vs actual vs check. The snapshot is memoized in
+    /// recomputeColumns, never derived in body.
     private var timelineView: some View {
-        let timeline = CommandemRoadmapBoard.timelineSnapshot(scopedCards)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.md) {
-                Label("\(timeline.scheduled.count) scheduled", systemImage: "calendar")
-                Label("\(timeline.unscheduled.count) unscheduled", systemImage: "tray")
-                if !timeline.invalidRanges.isEmpty {
-                    Label("\(timeline.invalidRanges.count) invalid", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(StatusPalette.bad)
-                }
-                Spacer()
-                if let start = timeline.start, let end = timeline.end {
-                    Text("\(timelineDate(start)) – \(timelineDate(end))")
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .font(.caption)
-            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-            .background(Color.secondary.opacity(0.07))
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if let start = timeline.start, let end = timeline.end {
-                        HStack {
-                            Text("SCHEDULE").font(.caption2).fontWeight(.semibold)
-                                .foregroundStyle(.tertiary).frame(width: 164, alignment: .leading)
-                            Text(timelineDate(start)).frame(maxWidth: .infinity, alignment: .leading)
-                            Text(timelineDate(end)).frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .padding(.horizontal, Space.sm).padding(.vertical, 6)
-                        ForEach(timeline.scheduled) { item in
-                            timelineRow(item, windowStart: start, windowEnd: end)
-                        }
-                    } else {
-                        ContentUnavailableCompat(
-                            title: "Nothing scheduled in this scope",
-                            systemImage: "calendar.badge.clock",
-                            description: "Set planned dates in the inspector; estimates alone stay unscheduled.")
-                            .frame(maxWidth: .infinity).padding(.vertical, Space.lg)
-                    }
-
-                    if !timeline.invalidRanges.isEmpty {
-                        timelineTrayHeader("INVALID RANGES", color: StatusPalette.bad)
-                        ForEach(timeline.invalidRanges) { mission in
-                            timelineTrayRow(mission, invalid: true)
-                        }
-                    }
-                    if !timeline.unscheduled.isEmpty {
-                        timelineTrayHeader("UNSCHEDULED", color: .secondary)
-                        ForEach(timeline.unscheduled) { mission in
-                            timelineTrayRow(mission, invalid: false)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func timelineRow(_ item: CommandemRoadmapBoard.TimelineItem,
-                             windowStart: Date, windowEnd: Date) -> some View {
-        let totalDays = max(1, timelineDays(from: windowStart, through: windowEnd))
-        let offsetDays = max(0, timelineDaysBetween(windowStart, item.start))
-        let itemDays = max(1, timelineDays(from: item.start, through: item.end))
-        return Button { selectedCardID = item.id } label: {
-            HStack(spacing: Space.sm) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.mission.title).font(.callout).lineLimit(1)
-                    HStack(spacing: 4) {
-                        Text("\(item.mission.project)#\(item.mission.index)")
-                        if let estimate = item.mission.estimate { Text("· \(estimate)") }
-                    }
-                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                }
-                .frame(width: 156, alignment: .leading)
-
-                GeometryReader { geometry in
-                    let unit = geometry.size.width / CGFloat(totalDays)
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(Color.secondary.opacity(0.10)).frame(height: 1)
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(statusColor(item.mission.status).opacity(0.82))
-                            .frame(width: max(7, unit * CGFloat(itemDays)), height: 12)
-                            .offset(x: unit * CGFloat(offsetDays))
-                    }
-                    .frame(maxHeight: .infinity)
-                }
-                .frame(height: 24)
-                .help("\(timelineDate(item.start)) – \(timelineDate(item.end))")
-            }
-            .padding(.horizontal, Space.sm).padding(.vertical, 7)
-            .contentShape(Rectangle())
-            .background(selectedCardID == item.id ? Color.accentColor.opacity(0.13) : Color.clear)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func timelineTrayHeader(_ title: String, color: Color) -> some View {
-        Text(title).font(.caption2).fontWeight(.semibold).foregroundStyle(color)
-            .padding(.horizontal, Space.sm).padding(.top, Space.md).padding(.bottom, 4)
-    }
-
-    private func timelineTrayRow(_ mission: CommandemRoadmapBoard.Mission,
-                                 invalid: Bool) -> some View {
-        Button { selectedCardID = mission.id } label: {
-            HStack(spacing: Space.sm) {
-                Image(systemName: invalid ? "exclamationmark.triangle.fill" : "tray")
-                    .foregroundStyle(invalid ? StatusPalette.bad : .secondary)
-                    .frame(width: 14)
-                Text("\(mission.project)#\(mission.index)")
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
-                Text(mission.title).font(.callout).lineLimit(1)
-                Spacer()
-                if invalid {
-                    Text([mission.plannedStart, mission.plannedEnd].compactMap { $0 }
-                        .joined(separator: " → "))
-                        .font(.caption.monospaced()).foregroundStyle(StatusPalette.bad)
-                } else if let estimate = mission.estimate {
-                    Text(estimate).font(.caption.monospaced()).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, Space.sm).padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background(selectedCardID == mission.id ? Color.accentColor.opacity(0.13) : Color.clear)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func timelineDaysBetween(_ start: Date, _ end: Date) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.dateComponents([.day], from: start, to: end).day ?? 0
-    }
-
-    private func timelineDays(from start: Date, through end: Date) -> Int {
-        timelineDaysBetween(start, end) + 1
-    }
-
-    private func timelineDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: date)
+        PlanDeadlineTimelineView(timeline: timelineCache, selectedID: selectedCardID,
+                                 onSelect: { selectedCardID = $0 })
     }
 
     /// Blocking chains as ONE document (PlanDependenciesDoc). A Mission nothing
@@ -2095,10 +1973,9 @@ struct RoadmapBoardView: View {
                         .labelsHidden()
                         .disabled(working)
                 }
-                if let due = card.due, !due.isEmpty {
-                    Label("Due \(due)", systemImage: "calendar")
-                        .font(.callout).foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
-                }
+                PlanDueEditor(card: card, disabled: working, now: previewNow ?? Date(),
+                              onSubmit: { mutation in Task { await editPlanning(mutation, card) } })
+                    .id(card.id)
                 PlanPlanningEditor(card: card, disabled: working, onSubmit: { mutation in
                     Task { await editPlanning(mutation, card) }
                 }, onDirtyChange: { dirty in
@@ -2541,9 +2418,11 @@ struct RoadmapBoardView: View {
             let retainedTasks = tasks.filter { unchangedIDs.contains($0.key) }
             if tasks != retainedTasks { tasks = retainedTasks }
             if snapshot.missions != canonicalCards { canonicalCards = snapshot.missions }
-            if snapshot.campaigns != campaigns { campaigns = snapshot.campaigns }
+            let campaignsChanged = snapshot.campaigns != campaigns
+            if campaignsChanged { campaigns = snapshot.campaigns }
             let displayed = scenarioEnabled ? scenario.projecting(snapshot.missions) : snapshot.missions
             if displayed != cards { cards = displayed; recomputeColumns() }
+            else if campaignsChanged { recomputeColumns() } // Campaign due dates feed the Timeline
             setPlanContextState(.pending) // context belongs to the prior snapshot
 
             let targets = commentTargets(snapshot)
@@ -3151,6 +3030,68 @@ private struct PlanPlanningEditor: View {
         }
         .onChange(of: unsubmitted) { _, dirty in onDirtyChange(dirty) }
         .onDisappear { onDirtyChange(false) }
+    }
+}
+
+/// The Mission's deadline in the Plan inspector (Mission m-3dcd3ddc): its own
+/// due date, editable, plus the deadline it inherits from its Campaign and the
+/// accountability state the Timeline colors it by.
+private struct PlanDueEditor: View {
+    let card: CommandemRoadmapBoard.Mission
+    let disabled: Bool
+    let now: Date
+    let onSubmit: (PlanMutation) -> Void
+    @State private var draft: String
+
+    init(card: CommandemRoadmapBoard.Mission, disabled: Bool, now: Date,
+         onSubmit: @escaping (PlanMutation) -> Void) {
+        self.card = card
+        self.disabled = disabled
+        self.now = now
+        self.onSubmit = onSubmit
+        _draft = State(initialValue: card.due ?? "")
+    }
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var valid: Bool { trimmed.isEmpty || PlanMutation.due(trimmed).isValid }
+
+    var body: some View {
+        let state = PlanDeadline.state(card, now: now)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("DEADLINE").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+                if state != .noDeadline {
+                    Text(state.label).font(.caption2.weight(.semibold))
+                        .foregroundStyle(PlanDeadlineTimelineView.color(state))
+                }
+            }
+            HStack(spacing: Space.xs) {
+                Image(systemName: "flag.checkered").foregroundStyle(.secondary)
+                TextField("Due YYYY-MM-DD", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { submit() }
+                    .accessibilityIdentifier("plan.inspector.due")
+                if !(card.due ?? "").isEmpty {
+                    Button("Clear") { draft = ""; submit() }.buttonStyle(.borderless).font(.caption)
+                }
+            }
+            if !valid {
+                Text("Use a real date in YYYY-MM-DD format.").font(.caption2).foregroundStyle(StatusPalette.bad)
+            } else if (card.due ?? "").isEmpty, let inherited = card.campaignDue, !inherited.isEmpty {
+                Text("Inherits \(inherited) from \(card.campaign ?? "its Campaign")")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .disabled(disabled)
+        .onChange(of: card.due) { old, new in
+            // Take a saved change only when the field still shows the old value.
+            if draft == (old ?? "") { draft = new ?? "" }
+        }
+    }
+
+    private func submit() {
+        guard valid, trimmed != (card.due ?? "") else { return }
+        onSubmit(.due(trimmed.isEmpty ? nil : trimmed))
     }
 }
 
