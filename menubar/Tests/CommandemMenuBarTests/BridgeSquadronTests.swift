@@ -192,6 +192,24 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertFalse(output.contains("1 stopped"))
     }
 
+    func testDetailShowsUnreportedModelAndFileGroupedOverlap() throws {
+        let first = BridgeFixtures.squadronMember(id: "lane-a", model: "", task: "Inspect the fixture")
+        let second = BridgeFixtures.squadronMember(id: "lane-b", task: "Write a fixture")
+        let third = BridgeFixtures.squadronMember(id: "lane-c", task: "Review the fixture")
+        let base = try XCTUnwrap(BridgeFixtures.squadron(id: "sq-00001234", title: "Detail fixture",
+            members: [first, second, third], summary: "{\"members\":3,\"live\":3,\"running\":3}"))
+        let raw = """
+        {"id":"sq-00001234","title":"Detail fixture","project":"Commandem","open":true,
+        "members":[\(first),\(second),\(third)],"summary":{"members":3,"live":3,"running":3},
+        "overlap_files":[{"path":"Sources/Example.swift","members":["lane-a","lane-b","lane-c"],"reserved":false}]}
+        """
+        let squadron = try JSONDecoder().decode(SquadronJSON.self, from: Data(raw.utf8))
+        let output = text(BridgeFixtures.withSquadrons([squadron]), open: [base.id])
+        XCTAssertTrue(output.contains("model not reported"))
+        XCTAssertTrue(output.contains("Sources/Example.swift"))
+        XCTAssertTrue(output.contains("lane-a · lane-b · lane-c"))
+    }
+
     // MARK: vocab
 
     /// Layout goes through the vocab enums. Every wire value gets its own words,

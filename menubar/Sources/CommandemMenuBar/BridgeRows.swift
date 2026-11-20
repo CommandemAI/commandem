@@ -77,5 +77,7 @@ struct BridgeSquadron: Equatable, Identifiable {
     var overlaps: [SquadronOverlapJSON] = []
     var coordinatorSilent: String? = nil
     var members: [BridgeSquadronMember] = []
+    var overlapFiles: [SquadronOverlapFileJSON] = []
+    var landingOrder: [SquadronLandingStepJSON] = []
     var stopAll: BridgeAction? = nil
 }

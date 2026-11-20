@@ -353,6 +353,8 @@ extension BridgePlan {
         var out = BridgeSquadron(id: sq.id, title: sq.title, project: sq.project, missionRef: sq.mission_ref,
                                  coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
                                  overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
+        out.overlapFiles = sq.overlap_files
+        out.landingOrder = sq.landing_order
         if members.contains(where: { $0.actions.contains { $0.verb == .stopMember } }) {
             let hasProcess = members.contains { $0.member.isLive && $0.member.stop_mode == "pid" }
             let label = hasProcess ? "Stop whole squadron" : "Ask all to stop"

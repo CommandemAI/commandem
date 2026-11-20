@@ -61,6 +61,19 @@ extension BridgeDoc {
         return parts.joined(separator: ", ")
     }
 
+    static func squadronModelWord(_ member: SquadronMemberJSON) -> String {
+        guard let model = member.model, !model.isEmpty else { return "model not reported" }
+        let name = [member.agent, model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "/")
+        return clip(name, 48) + (member.model_source == "reported" ? " (reported)" : "")
+    }
+
+    static func squadronSharedFileLine(_ sq: BridgeSquadron) -> String? {
+        guard !sq.overlapFiles.isEmpty else { return nil }
+        let files = sq.overlapFiles.count
+        let lanes = Set(sq.overlapFiles.flatMap(\.members)).count
+        return "\(files) shared \(files == 1 ? "file" : "files") across \(lanes) lanes"
+    }
+
     static func overlapLine(_ o: SquadronOverlapJSON) -> String {
         let who = o.members.joined(separator: " and ")
         var what: [String] = []
@@ -124,7 +137,7 @@ extension BridgeDoc {
         var sawInProcess = false
         for entry in sq.members.prefix(squadronMemberCap) {
             let m = entry.member
-            let who = [m.agent, m.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "/")
+            let who = squadronModelWord(m)
             let star = m.in_process == true ? "*" : ""
             if m.in_process == true { sawInProcess = true }
             let word = memberStatusWord(m)
@@ -141,9 +154,16 @@ extension BridgeDoc {
                 default: return .primary
                 }
             }()
-            let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who.isEmpty ? "agent unknown" : who)\(star)  \(word)  \(clip(task, taskLimit))\n"
+            let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who)\(star)  \(word)  \(clip(task, taskLimit))\n"
             out += piece(line1, .system(.caption, design: .monospaced), tone)
             var notes: [String] = []
+            if let heartbeat = m.heartbeat_at, monitorAgo(heartbeat, now: now) != "?" {
+                notes.append("beat " + monitorAgo(heartbeat, now: now))
+            }
+            if m.git_branch != nil || m.ahead != nil || m.behind != nil {
+                let ahead = m.ahead ?? 0, behind = m.behind ?? 0
+                notes.append("branch +\(ahead) -\(behind)" + (m.dirty == true ? " · uncommitted" : ""))
+            }
             if let why = m.why, !why.isEmpty { notes.append(clip(why, 120)) }
             if m.statusVocab == .blocked, let r = m.blocked_reason, !r.isEmpty { notes.append("blocked: " + clip(r, detailCap)) }
             if let c = m.last_commit, !c.sha.isEmpty {
@@ -170,8 +190,28 @@ extension BridgeDoc {
         if sq.members.count > squadronMemberCap {
             out += piece("  \(sq.members.count - squadronMemberCap) more members not shown here.\n", .caption, .secondary)
         }
-        for o in sq.overlaps {
-            out += piece("  " + overlapLine(o) + "\n", .caption, StatusPalette.warn)
+        if let shared = squadronSharedFileLine(sq) {
+            out += piece("  " + shared + "\n", .caption, StatusPalette.warn)
+            for file in sq.overlapFiles.prefix(8) {
+                var lanes = file.members.prefix(5).joined(separator: " · ")
+                if file.members.count > 5 { lanes += " · +\(file.members.count - 5) more" }
+                let reserved = file.reserved == true ? " (reserved)" : ""
+                out += piece("    " + clip(file.path, 100) + reserved + "   " + lanes + "\n", .caption, .secondary)
+            }
+            if sq.overlapFiles.count > 8 {
+                out += piece("    +\(sq.overlapFiles.count - 8) more files\n", .caption, .secondary)
+            }
+        } else {
+            for o in sq.overlaps.prefix(8) {
+                out += piece("  " + overlapLine(o) + "\n", .caption, StatusPalette.warn)
+            }
+        }
+        if !sq.landingOrder.isEmpty {
+            out += piece("  Suggested landing order (not a conflict check)\n", .caption, .secondary)
+            for step in sq.landingOrder.prefix(squadronMemberCap) {
+                let summary = "\(step.rank). \(clip(step.member, 24)) · \(step.shared_files) shared · \(clip(step.why, 100))"
+                out += piece("    " + summary + "\n", .caption, step.ready ? .primary : .secondary)
+            }
         }
         if sawInProcess {
             out += piece("  * runs inside the coordinator's process; usage is not split per member\n", .caption2, .secondary)
