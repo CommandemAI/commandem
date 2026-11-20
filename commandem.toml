@@ -29248,4 +29248,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner wants every default screen to read as a dashboard (2026-11-19); Fable's spec /tmp/briefs/plan-dashboard-spec.md. Evidence: Fable finding 1, 120 Commandem Missions graded declared_done by roadmap Commandem --json and legacy by roadmap --board --json. Mechanism: attachCardSteps fed missionstep a Mission with id and status only, so PredatesTracking saw no comments. Change: (1) board passes the card's last comment time; e2e pins equal trust_state across verbs; (2) Plan strip of six tiles, a five-cell stage strip and up to three Needs-a-decision cards above the Missions document, one collapse preference. No timeline card (owner deciding Timeline mode)."
   issue = 0
+
+[[mission]]
+  id = "m-b84cffa0"
+  title = "A broken commandem.toml never blocks a project"
+  status = "next"
+  note = "Trigger: 2026-11-18 and 2026-11-19, merge conflict markers in the primary commandem.toml made the policy hook refuse every tool call for every lane. A user's git merge or pull can do the same. Owner decision 2026-11-19, all four now: (1) keep enforcing the last good policy instead of blocking; block only when no good version exists; (2) name the cause (conflict markers at lines X-Y) and offer fixes in the app, CLI and doctor; (3) a git merge driver that keeps both sides of roadmap entries appended at the same spot, plus the roadmap split into one file per Mission, so roadmap merges never touch the safety policy; (4) the writer refuses to save a broken file, and a pre-commit check blocks conflict markers. Builders: claude-7 (1, 2, 4 and the merge driver); the roadmap split from a Fable design, built on Opus."
+  issue = 0
 # <<< commandem roadmap <<<
