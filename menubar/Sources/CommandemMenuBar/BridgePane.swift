@@ -80,7 +80,7 @@ enum BridgeLive {
 
     static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
         async let queue = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--json"], timeout: 30)
-        async let squadrons = CommandemExec.capture(commandemPath: commandemPath, ["squadron", "ls", "--json"], timeout: 30)
+        async let squadrons = SquadronStore.load(commandemPath: commandemPath, brief: false)
         async let prefs = CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"], timeout: 15)
         async let receipts = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--receipts", "--json"], timeout: 30)
         async let observed: CommandemMonitor.Snapshot? = snapshotOverride == nil
@@ -95,8 +95,7 @@ enum BridgeLive {
             let why = q.ok ? "the queue output could not be read" : q.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             input.runsState = .failed(String((why.isEmpty ? "commandem queue failed" : why).prefix(160)))
         }
-        let sq = await squadrons
-        input.squadrons = sq.ok ? decodeSquadrons(sq.output) : nil
+        input.squadrons = await squadrons
         let p = await prefs
         input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output)
         let r = await receipts

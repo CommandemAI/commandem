@@ -1030,8 +1030,11 @@ struct ChatPaneView: View {
                             .foregroundStyle(.secondary)
                             .help("The selected account will apply after this turn. Open the agent selector to review it.")
                     }
-                    // Small icon chips (Probes now; a squadron chip slots in inside ComposerChips).
-                    ComposerChips(chat: chat).equatable()
+                    ComposerChips(
+                        chat: chat, model: model, compact: compact,
+                        identity: SquadronChatIdentity(address: chat.announceAddress, session: chat.sessionID,
+                                                       workbench: chatWorkbench ? workbenchInfo?.dir : nil))
+                        .equatable()
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
                                             sessionLabel: sessionLabel, chatAgent: chatAgent,
