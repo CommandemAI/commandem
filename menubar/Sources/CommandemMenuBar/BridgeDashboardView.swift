@@ -534,19 +534,44 @@ struct BridgeCommandCard: View {
     var previewRolePayload: RolesSettingsPayload? = nil
     let openPane: (WorkPane) -> Void
     let windowCommand: (String) -> Void
+    /// Snapshot seam: render with the bar open.
+    var previewExpanded = false
     @Environment(\.overviewAppearance) private var appearance
+    /// Collapsed by default, as inside Home's "Start work": the bar is not
+    /// mounted until opened, so landing on the Bridge at launch does not
+    /// build it (soak 2026-11-20: a 1.0 s launch stall listed HomeCommandBar
+    /// x8). A Broadcast or Announce entry (pendingInletMode) opens it.
+    @SceneStorage("commandem.bridge.startWorkOpen") private var stored = false
+    private var expanded: Bool { previewExpanded || stored }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
-                Image(systemName: "paperplane").font(.system(size: 12)).foregroundStyle(appearance.secondary)
-                Text("Start work").font(.subheadline.weight(.semibold)).foregroundStyle(appearance.heading)
+                Button { stored.toggle() } label: {
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(appearance.secondary).frame(width: 12)
+                        Image(systemName: "paperplane").font(.system(size: 12)).foregroundStyle(appearance.secondary)
+                        Text("Start work").font(.subheadline.weight(.semibold)).foregroundStyle(appearance.heading)
+                        if !expanded {
+                            Text("Broadcast a goal, run a command, queue a task, message a project")
+                                .font(HomeType.secondary).foregroundStyle(appearance.secondary).lineLimit(1)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("bridge.startwork.toggle")
                 Spacer(minLength: Space.sm)
                 quickLinks
             }
-            HomeCommandBar(model: model, onSelect: { model.navigate(to: $0, reason: "opened from the Bridge") },
-                           previewRolePayload: previewRolePayload, embedded: true)
+            if expanded {
+                HomeCommandBar(model: model, onSelect: { model.navigate(to: $0, reason: "opened from the Bridge") },
+                               previewRolePayload: previewRolePayload, embedded: true)
+            }
         }
+        .onAppear { if model.pendingInletMode != nil { stored = true } }
+        .onChange(of: model.pendingInletMode) { _, mode in if mode != nil { stored = true } }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
         .accessibilityIdentifier("bridge.card.command")

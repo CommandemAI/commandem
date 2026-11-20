@@ -158,6 +158,8 @@ struct BridgePaneView: View {
     var previewRolePayload: RolesSettingsPayload? = nil
     /// Snapshot seam: the Debrief card on its failed view.
     var previewDebriefFailed = false
+    /// Snapshot seam: the Start work bar open.
+    var previewStartWorkOpen = false
 
     @State private var loaded: BridgeLive.Result?
     @State private var held: BridgeLive.Result?
@@ -172,6 +174,9 @@ struct BridgePaneView: View {
     @State private var avatars: [String: ProjectAvatar] = [:]
     @State private var boardMissions: [String: BridgeMissionProgress] = [:]
     @State private var polls = 0
+    /// The dashboard is derived after the first frame, so opening the Bridge
+    /// (at launch it is the landing screen) paints its header first.
+    @State private var firstFrameDone = false
 
     private static let pollSeconds: UInt64 = 10
     /// The roadmap board is one heavier subprocess; read it every sixth poll.
@@ -181,7 +186,7 @@ struct BridgePaneView: View {
         let _ = RenderWatch.tick("BridgeView")
         let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
-            if let result {
+            if let result, firstFrameDone || previewInput != nil {
                 content(result)
             } else {
                 Text("Loading the Bridge…").font(.callout).foregroundStyle(.secondary).padding(Space.md)
@@ -189,7 +194,11 @@ struct BridgePaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task { await poll() }
+        .task {
+            await Task.yield()
+            firstFrameDone = true
+            await poll()
+        }
     }
 
     @ViewBuilder private func content(_ result: BridgeLive.Result) -> some View {
@@ -215,7 +224,8 @@ struct BridgePaneView: View {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         BridgeCommandCard(model: model, previewRolePayload: previewRolePayload,
                                           openPane: { paneHost?.handoff(.pane($0)) },
-                                          windowCommand: { model.pendingWindowCommand = $0 })
+                                          windowCommand: { model.pendingWindowCommand = $0 },
+                                          previewExpanded: previewStartWorkOpen)
                         if let section = documentSection {
                             documentView(derived.plan, section: section, now: now)
                         } else {
