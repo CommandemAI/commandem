@@ -264,6 +264,7 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 				p.RunningPID = lr.RunningPID
 				p.RunningElapsed = lr.RunningElapsed
 				p.LastCompletion = lr.LastCompletion
+				p.LastCompletionAt = lr.LastCompletionAt
 				p.ProgressDone = lr.ProgressDone
 				p.ProgressTotal = lr.ProgressTotal
 				if lr.Error != "" {

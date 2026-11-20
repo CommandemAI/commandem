@@ -120,12 +120,13 @@ struct CoreStageButtonsBar: View {
         windowWidth >= narrowWidthThreshold
     }
 
+    @Environment(\.titlebarDensity) private var density
     var windowWidth: CGFloat
     var isActive: (CoreStageDestination) -> Bool
     var onSelect: (CoreStageDestination) -> Void
 
     var body: some View {
-        if Self.fitsStageButtons(windowWidth: windowWidth) {
+        if Self.fitsStageButtons(windowWidth: windowWidth), density.showsStageButtons {
             ForEach(CoreStageDestination.allCases) { destination in
                 Button {
                     onSelect(destination)

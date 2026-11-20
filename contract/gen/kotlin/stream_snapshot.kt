@@ -133,6 +133,9 @@ data class Project (
     @SerialName("last_completion")
     val lastCompletion: String? = null,
 
+    @SerialName("last_completion_at")
+    val lastCompletionAt: String? = null,
+
     val links: Links? = null,
 
     @SerialName("log_glob")
@@ -233,6 +236,9 @@ data class CheckResult (
 
 @Serializable
 data class Claude (
+    @SerialName("ended_early")
+    val endedEarly: Boolean? = null,
+
     @SerialName("last_activity")
     val lastActivity: String? = null,
 

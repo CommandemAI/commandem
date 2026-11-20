@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/support"
 	"sync"
@@ -31,10 +32,13 @@ type State struct {
 	RunningPID     *int
 	RunningElapsed string
 	LastCompletion string
-	Completed      bool // true iff completion_marker found in latest log
-	Error          string
-	ProgressDone   *int
-	ProgressTotal  *int
+	// LastCompletionAt is the latest log's mtime (RFC3339), the clock the
+	// finished-run attention window ages from. Empty when unknown.
+	LastCompletionAt string
+	Completed        bool // true iff completion_marker found in latest log
+	Error            string
+	ProgressDone     *int
+	ProgressTotal    *int
 }
 
 // Inspect returns the long-running state for a project. Nil State + nil
@@ -67,6 +71,9 @@ func Inspect(ctx context.Context, cfg registry.ProjectConfig) (*State, error) {
 		}
 		if latest != "" {
 			state.LastCompletion = filepath.Base(latest)
+			if info, err := os.Stat(latest); err == nil {
+				state.LastCompletionAt = info.ModTime().UTC().Format(time.RFC3339)
+			}
 			if content, err := readTail(latest, 64*1024); err == nil {
 				if cfg.CompletionMarker != "" && strings.Contains(content, cfg.CompletionMarker) {
 					state.Completed = true

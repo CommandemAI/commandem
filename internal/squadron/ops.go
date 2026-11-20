@@ -80,6 +80,12 @@ type BeatInput struct {
 	SessionID  *string
 	// BuildLabel is the heavy.sh label of the build being waited on or run.
 	BuildLabel *string
+	// Agent, Model, Account and ChatAddress correct what the lane reported at
+	// join. A nil or empty value leaves the field alone.
+	Agent       *string
+	Model       *string
+	Account     *string
+	ChatAddress *string
 }
 
 func cleanList(in []string) []string {
@@ -191,6 +197,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	m.Paths, _ = mergeList(m.Paths, paths)
 	m.Status = in.Status
 	m.HeartbeatAt = now.UTC()
+	m.recordTrack(now)
 	s.recordOverlaps(in.ID, warns, now)
 	return warns, nil
 }
@@ -226,6 +233,14 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if in.Task == nil && in.TaskRef != nil {
 		if t := s.plannedTitle(*in.TaskRef); t != "" {
 			in.Task = &t
+		}
+	}
+	for _, f := range []struct {
+		dst *string
+		src *string
+	}{{&m.Agent, in.Agent}, {&m.Model, in.Model}, {&m.Account, in.Account}, {&m.ChatAddress, in.ChatAddress}} {
+		if f.src != nil && *f.src != "" && *f.src != *f.dst {
+			*f.dst, changed = *f.src, true
 		}
 	}
 	claims, paths := cleanList(in.Claims), cleanList(in.Paths)
@@ -283,6 +298,7 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 		return false, nil, nil
 	}
 	m.HeartbeatAt = now.UTC()
+	m.recordTrack(now)
 	s.recordOverlaps(in.ID, warns, now)
 	return true, warns, nil
 }
@@ -303,6 +319,7 @@ func (s *Squadron) Leave(id string, done bool, reason string, now time.Time) err
 		m.Status = StatusStopped
 		s.AddEvent(now, EventLeftStopped, id, reason)
 	}
+	m.recordTrack(now)
 	return nil
 }
 
@@ -378,5 +395,30 @@ func (s *Squadron) RecordStop(id, detail string, killed bool, now time.Time) err
 		m.LeftAt, m.Status, m.LeaveReason = &t, StatusStopped, truncate(detail, MaxReasonBytes)
 	}
 	s.AddEvent(now, EventStopped, id, detail)
+	return nil
+}
+
+// LinkMission sets the squadron's Mission and the planned tasks filled from
+// its open tasks. It replaces planned tasks only when tasks is non-nil.
+func (s *Squadron) LinkMission(ref string, tasks []PlannedTask) error {
+	if s.Closed() {
+		return fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	s.MissionRef = ref
+	if tasks != nil {
+		s.PlannedTasks = tasks
+	}
+	return nil
+}
+
+// Rename changes the title and handle. The id never changes. taken lists the
+// handles of the OTHER open squadrons.
+func (s *Squadron) Rename(title string, taken map[string]bool) error {
+	title = truncate(strings.TrimSpace(title), maxTitleBytes)
+	if title == "" {
+		return fmt.Errorf("a new name is required")
+	}
+	s.Title = title
+	s.Handle = UniqueHandle(Slug(title), taken)
 	return nil
 }

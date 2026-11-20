@@ -293,6 +293,12 @@ func StalledReason(state, idle string) (reason, reasonKind string) {
 	}
 }
 
+// AskedReason words a session whose last reply asks the owner something (a
+// question, an options block, or a turn that ended early).
+func AskedReason(idle string) string {
+	return joinIdle("the agent asked you something and is waiting for your answer", idle)
+}
+
 // StalledUrgency maps a session state onto the mirrored rules.Urgency tier.
 // A row with no state is ranked with idle-after-reply, the lower stalled tier.
 func StalledUrgency(state string) int {
