@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/mergedriver"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"io/fs"
 	"os"
@@ -1228,6 +1229,11 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	fmt.Printf("commandem: wrote %s\n", manifestPath)
+	// Per-repo only, never global: lets two branches that each append a Mission
+	// merge without conflict markers. Best effort; a non-git dir is skipped.
+	if res, err := mergedriver.Install(abs, false); err == nil {
+		fmt.Printf("commandem: merge driver for commandem.toml installed for this repository only (.gitattributes %s, local git config %s)\n", res.Attributes, res.Config)
+	}
 	fmt.Println("commandem: edit it (uncomment a mode), then `commandem add " + target + "`.")
 	return 0
 }
