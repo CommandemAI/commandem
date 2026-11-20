@@ -2474,6 +2474,11 @@ enum Snapshot {
             renderBridgeSquadronSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "dashboards" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderDashboardSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "local-model-label" {
             renderLocalModelLabelSample(into: dir)
             return
@@ -9380,6 +9385,7 @@ enum Snapshot {
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
         renderBridgeSquadronSamples(into: dir)
+        renderDashboardSamples(into: dir)
         // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
         // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
         // their preview seam, so the header, the one document and the pane
@@ -9389,7 +9395,7 @@ enum Snapshot {
             trace(name)
             shot(name, into: dir, size: CGSize(width: 760, height: height)) {
                 SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
-                    BridgePaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: input)
+                    BridgePaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: input, previewNow: BridgeFixtures.now)
                 }
             }
         }
@@ -10032,7 +10038,7 @@ enum Snapshot {
     /// a light case drew its icons with the machine's ambient (dark)
     /// appearance, near-white on white. Proven against the live window
     /// (docs: composer light-mode icons verdict 2026-11-04).
-    private static func withAppearancePref(dark: Bool, _ body: () -> Void) {
+    static func withAppearancePref(dark: Bool, _ body: () -> Void) {
         let d = HarnessPrefs.store
         let prior = d.volatileDomain(forName: UserDefaults.argumentDomain)
         var merged = prior
@@ -10119,7 +10125,7 @@ enum Snapshot {
 
     /// A fixed dark / light theme for the toolbar width cases (same palettes as
     /// the 59f-59i cases' local fixture).
-    private static func toolbarFixtureThemeForBar(dark: Bool) -> LoadedTheme {
+    static func toolbarFixtureThemeForBar(dark: Bool) -> LoadedTheme {
         let bg = dark ? "#0b1020" : "#f7f5ef"
         let fg = dark ? "#dbe7ff" : "#272822"
         let accent = dark ? "#7c9cff" : "#356ae6"

@@ -178,6 +178,12 @@ struct NeedsYouItem: Identifiable, Equatable {
     /// nil = unknown. Only an owned session may be resumed.
     var owned: Bool? = nil
     var isPrivacyRecovery = false
+    /// Go's `reason_kind` (nextitem: waiting_on_you, agent_silent,
+    /// stopped_mid_job, unknown); nil when the row did not come from the wire.
+    var reasonKind: String? = nil
+    /// Go's `detail`: for an approval, the command the tool would run. Shown
+    /// clipped as a preview, the way the Inbox approval card does.
+    var preview: String? = nil
     var primaryLabel: String { isPrivacyRecovery ? "Review in Inbox" : kind.primaryLabel }
 }
 
@@ -243,12 +249,15 @@ enum NeedsYouBuilder {
             if session == nil || session?.isEmpty == true { session = w.ref }
         }
         let reasonText = (w.reason ?? "").isEmpty ? "Needs your attention" : (w.reason ?? "")
-        return NeedsYouItem(id: id, kind: k, project: project,
+        var item = NeedsYouItem(id: id, kind: k, project: project,
                             reason: reasonWithoutAge(reasonText, age: w.age),
                             age: (w.age ?? "").isEmpty ? nil : w.age,
                             agent: (agent ?? "").isEmpty ? nil : agent,
                             ref: w.ref, url: w.url, node: w.node, sessionID: session,
                             owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil)
+        item.reasonKind = (w.reason_kind ?? "").isEmpty ? nil : w.reason_kind
+        if k == .approval, let d = w.detail, !d.isEmpty { item.preview = d }
+        return item
     }
 
     /// Merge. ORDER-PRESERVING by default (the `--next` path): live approvals
