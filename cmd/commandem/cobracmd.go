@@ -1016,6 +1016,8 @@ func subcommands() []*cobra.Command {
 				fs.String("add-lane", "", "op adjust: add a lane (\"<project>=<task>\") to --stage-index, which must not have dispatched yet.")
 				fs.Int("stage-index", 0, "op adjust/integrate: target one stage by its 0-based index.")
 				fs.Bool("json", false, "Emit a named JSON object.")
+				fs.Bool("backfill-receipts", false, "op report: preview attaching saved lane verdicts to their original receipts.")
+				fs.Bool("apply", false, "op report --backfill-receipts: write the attachments to the original receipts.")
 				fs.Bool("md", false, "op report: render as Markdown (reserved; currently same as text).")
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")

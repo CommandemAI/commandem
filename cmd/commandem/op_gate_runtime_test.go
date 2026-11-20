@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/agents"
 
 	"github.com/CommandemAI/commandem/internal/gatecontract"
 	"github.com/CommandemAI/commandem/internal/operation"
@@ -84,6 +87,71 @@ func TestOpMissionGateAutoIntegrationUsesOutcome(t *testing.T) {
 	}
 	if n := opCallCount(t, calls); n != 1 {
 		t.Errorf("provider called %d times, want 1", n)
+	}
+}
+
+func TestOpLaneReceiptCarriesDifferentialVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		name, check string
+		verified    bool
+	}{
+		{"base rejected", "test -f file-a.txt", true},
+		{"base passed", "true", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opGateFixtureEnv(t)
+			opRouteFixturePrivateClaudeCatalog(t)
+			root := opGateFixtureProject(t, "receiptgate", "m-0000000a", "file-a.txt", "")
+			opGateFixtureContract(t, root, "receiptgate", "m-0000000a", "outcome.json", tc.check)
+			fake, _ := opGateFakeProvider(t, true)
+			t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+			id, _ := opGateStage(t)
+			code, out := execVerbStdout(t, "op", "start", id, "--execute", "--yes", "--json")
+			if code != 0 {
+				t.Fatalf("op start: %d %s", code, out)
+			}
+			final := opDecodeOperation(t, out)
+			stage := final.Stages[0]
+			lane := stage.Lanes[0]
+			if lane.RunID == "" || stage.Integration == nil || len(stage.Integration.LaneVerdicts) != 1 {
+				t.Fatalf("missing dispatched run or integration verdict: %+v", stage)
+			}
+			verdict := stage.Integration.LaneVerdicts[0]
+			if verdict.BaseFailed != tc.verified || !verdict.BranchPassed {
+				t.Fatalf("unexpected verifier arms: %+v", verdict)
+			}
+			receipts, err := agents.RecentReceiptsStrict(20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range receiptRows(receipts, time.Now()) {
+				if row.RunID != lane.RunID {
+					continue
+				}
+				raw, err := json.Marshal(row)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var published struct {
+					Operation *struct {
+						BaseFailed   bool `json:"base_failed"`
+						BranchPassed bool `json:"branch_passed"`
+					} `json:"operation_verdict"`
+				}
+				if err := json.Unmarshal(raw, &published); err != nil {
+					t.Fatal(err)
+				}
+				if published.Operation == nil || published.Operation.BaseFailed != tc.verified || !published.Operation.BranchPassed {
+					t.Errorf("receipt missing lane arms: %s", raw)
+				}
+				showsVerified := row.Verdict.Outcome == "verified" && row.Verdict.TrustState == "verified"
+				if showsVerified != tc.verified {
+					t.Errorf("Overview would show Verified=%v, want %v: %+v", showsVerified, tc.verified, row.Verdict)
+				}
+				return
+			}
+			t.Fatal("no receipt for the Operation lane's run")
+		})
 	}
 }
 

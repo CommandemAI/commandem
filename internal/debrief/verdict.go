@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 )
 
@@ -11,9 +12,8 @@ import (
 // surface (the Overview tiles, chart and badges) shares, so they cannot
 // disagree. It reuses Build's own gate reading; it adds no second classifier.
 //
-// Outcome is "verified" only for a PASSED OUTCOME GATE (gate state passed,
-// gate source outcome_gate), exactly the condition Debrief's Mission backing
-// requires. A passing plain verify command or --until command, and a vacuous
+// Outcome is "verified" for a passed outcome gate or qualifying two-arm
+// Operation evidence. A passing plain verify command or --until command, and a vacuous
 // gate, are "unverified" and carry a Note naming what did pass. "failed" is a
 // failing gate or a run that ended in an error-like reason. "unknown" is a
 // receipt whose reason this build does not recognise and that no gate passed.
@@ -55,6 +55,11 @@ func ReceiptVerdict(rc agents.Receipt, now time.Time) Verdict {
 	tr := missionstep.ReceiptTrust(rc)
 	v.Trust, v.TrustState, v.TrustLabel, v.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
 	switch {
+	case rc.Kind == "op" && rc.OperationVerdict.Verified() && tr.State == missiongrade.TrustStateVerified:
+		v.Outcome, v.GateState, v.GateSource = "verified", "passed", "verify_command"
+		if rc.OperationVerdict.GateID != "" {
+			v.GateSource = "outcome_gate"
+		}
 	case g.State == "passed" && g.Source == "outcome_gate":
 		v.Outcome = "verified"
 	case g.State == "failed" || verdictFailedReasons[rc.Reason]:
