@@ -315,20 +315,20 @@
     "cw-chat-expanded.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_ONLY_COORDINATION=1",
       "source_revision": null,
-      "captured": "2026-11-19",
+      "captured": "2026-11-20",
       "appearance": "dark",
       "appearance_forced": "midnight",
-      "stream_connected": null,
+      "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "b5bb839cc9e03efa6a2792c982262f4eee6b2e6f607d0a90c9f3ff1c4c56b6f6",
+      "png_sha256": "8b310bd2126b9d9deec4eb5d1c70d44ce74f0572b0af56e9cf90e1c768e4a1b9",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip."
     },
     "cw-overview-expanded.png": {
       "source_case": "clickwindow-overview",
@@ -369,20 +369,20 @@
     "cw-bridge-expanded.png": {
       "source_case": "clickwindow-bridge",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_ONLY_COORDINATION=1",
       "source_revision": null,
-      "captured": "2026-11-19",
+      "captured": "2026-11-20",
       "appearance": "dark",
       "appearance_forced": "midnight",
-      "stream_connected": null,
+      "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "41c21e065597559c24b0b6e128eba544e617321fd6d22c441fef11cb8a49d5f3",
+      "png_sha256": "2482cb6f4169c229bfd43a07eeec71e9df8fefda197b094e8425c7224b852cc2",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Bridge scrolled to the Harbor launch readiness squadron card."
     },
     "cw-review-expanded.png": {
       "source_case": "clickwindow-review",
@@ -423,20 +423,20 @@
     "cw-chat-dual-expanded.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
+      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_ONLY_COORDINATION=1",
       "source_revision": null,
-      "captured": "2026-11-19",
+      "captured": "2026-11-20",
       "appearance": "dark",
       "appearance_forced": "midnight",
-      "stream_connected": null,
+      "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "cf2e5ea4f9905e62b23de484a5521052f2d7e1d66ff3e1d672cac430733d97c1",
+      "png_sha256": "e5e9e611dc0ad92b6d90d4d48ee66681e41fcc2182591b94bf19bdcab01cba6f",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, expanded sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip."
     },
     "cw-overview-dual.png": {
       "source_case": "clickwindow-overview",
