@@ -408,6 +408,67 @@ enum BridgeFixtures {
                     decided: ReviewDecided(period: "7 days", count: 9, merged: 6, rejected: 2, estimatedCostUSD: nil))
     }
 
+    // MARK: review dashboard inputs (Mission m-fd46e6ce)
+
+    /// Open branches in every trust tier, one blocked with the agent's note.
+    static var reviewDashboard: ReviewInput {
+        let receipts: [ReceiptJSON] = [
+            receipt(id: "rv-1", project: "Commandem", task: "Fix British spelling in four docs", reason: "sentinel",
+                    branch: "agent/spelling", branchState: "open", diffStat: "5 files changed, 8 insertions(+), 8 deletions(-)",
+                    minutesAgo: 180, agent: "claude", model: "sonnet", trust: "unverified", trustState: "declared_done",
+                    trustLabel: "Claimed, not checked", knownBy: "the agent reported done; no check ran on this receipt"),
+            receipt(id: "rv-2", project: "Pathem", task: "Retry the flaky upload test", reason: "done",
+                    branch: "agent/upload-retry", branchState: "open", diffStat: "2 files changed, 41 insertions(+)",
+                    minutesAgo: 60, agent: "codex", model: "gpt-5", trust: "unverified", trustState: "check_passed_unproven",
+                    trustLabel: "Check passed, not shown to discriminate",
+                    knownBy: "go test ./upload passed on the work; it was not run on the unchanged base"),
+            receipt(id: "rv-3", project: "Docs Site", task: "Rebuild the sitemap generator", reason: "blocked",
+                    branch: "agent/sitemap", branchState: "open", diffStat: "1 file changed, 3 insertions(+)",
+                    minutesAgo: 30, agent: "gemini", model: "gemini-3-pro", trust: "unverified", trustState: "declared_done",
+                    trustLabel: "Claimed, not checked", knownBy: "no check ran"),
+            receipt(id: "rv-f1", project: "Data Pipeline", task: "Add a schema test", reason: "gate-rejected", minutesAgo: 90,
+                    agent: "claude", model: "opus"),
+            receipt(id: "rv-m1", project: "Commandem", task: "Rename the log tab", reason: "done", branch: "agent/rename",
+                    branchState: "merged", minutesAgo: 400),
+        ].compactMap { $0 }
+        return ReviewInput(receipts: receipts.map {
+            guard $0.run_id == "rv-3" else { return $0 }
+            var r = $0; r.blocked_note = "the signing secret is not configured here, so the check cannot run"; return r
+        }, pullRequests: [], decided: ReviewDecided(period: "7 days", count: 8, merged: 6, rejected: 2, estimatedCostUSD: nil))
+    }
+
+    static var reviewDashboardEmpty: ReviewInput {
+        ReviewInput(receipts: [receipt(id: "rv-m1", project: "Commandem", task: "Rename the log tab", reason: "done",
+                                       branch: "agent/rename", branchState: "merged", minutesAgo: 400)].compactMap { $0 },
+                    pullRequests: [], decided: ReviewDecided(period: "7 days", count: 1, merged: 1, rejected: 0, estimatedCostUSD: nil))
+    }
+
+    /// Forty open branches: six cards, the rest in the one document.
+    static var reviewDashboardCrowded: ReviewInput {
+        var input = scaledReview(receipts: 40)
+        input.decided = ReviewDecided(period: "7 days", count: 12, merged: 9, rejected: 3, estimatedCostUSD: nil)
+        return input
+    }
+
+    /// Branches whose state Go could not read: listed without Merge, never as cards.
+    static var reviewUnknownBranches: ReviewInput {
+        var input = reviewDashboard
+        input.receipts += [
+            receipt(id: "rv-u1", project: "Pathem", task: "Split the upload worker", reason: "done", branch: "agent/split",
+                    branchState: nil, diffStat: "4 files changed, 120 insertions(+)", minutesAgo: 240),
+            receipt(id: "rv-u2", project: "Docs Site", task: "Move the guide index", reason: "done", branch: "agent/guide",
+                    branchState: nil, minutesAgo: 500),
+        ].compactMap { $0 }
+        return input
+    }
+
+    static var reviewPRFailed: ReviewInput {
+        var input = reviewDashboard
+        input.pullRequests = nil
+        input.pullRequestError = "gh: authentication required for github.com"
+        return input
+    }
+
     // MARK: scale (probes)
 
     static func scaled(runs n: Int) -> BridgeInput {

@@ -454,10 +454,17 @@ struct ReviewPaneView: View {
     /// Snapshot seam: a prepared input renders without shelling.
     var previewInput: ReviewInput? = nil
     var scope: BridgeScope = .all
+    /// Snapshot seams: card identities and the fixture clock.
+    var previewAvatars: [String: ProjectAvatar]? = nil
+    var previewNow: Date? = nil
 
     @State private var input: ReviewInput?
     @State private var failed = false
-    @State private var expanded: Set<ReviewSectionID> = []
+    @State private var filter: ReviewFilter?
+    @State private var avatars: [String: ProjectAvatar] = [:]
+    /// Derived on load and on a filter change, never in body (Fable spec).
+    @State private var derived: ReviewDerived?
+    @State private var derivedFor: ReviewDashboardKey?
 
     private static let pollSeconds: UInt64 = 20
 
@@ -466,14 +473,16 @@ struct ReviewPaneView: View {
         let shown = previewInput ?? input
         VStack(alignment: .leading, spacing: 0) {
             if let shown {
-                let now = Date()
-                let sections = ReviewPlan.plan(input: shown, scope: scope, now: now)
-                let doc = ReviewDoc.build(sections: sections, now: now, expanded: expanded)
-                ScrollView {
-                    Text(doc.text)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                let view = derivedView(shown)
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Space.sm) {
+                            ReviewDashboardContent(derived: view, now: now, avatars: previewAvatars ?? avatars,
+                                                   filter: filter, selectTile: selectTile)
+                        }
                         .padding(Space.md)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
                 }
                 .bridgeActions(model: model, paneHost: paneHost, context: context(shown),
                                onChanged: { Task { await reloadReceipts() } })
@@ -490,6 +499,34 @@ struct ReviewPaneView: View {
         .task { await load() }
     }
 
+    private var now: Date {
+        previewNow ?? Date(timeIntervalSince1970: TimeInterval(Int(Date().timeIntervalSince1970 / 60) * 60))
+    }
+
+    /// The stored derivation when it matches; a preview (snapshot) derives
+    /// once inline because no load runs there.
+    private func derivedView(_ shown: ReviewInput) -> ReviewDerived {
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+                                     minute: Int(now.timeIntervalSince1970 / 60))
+        if let derived, derivedFor == key { return derived }
+        return ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+    }
+
+    private func rederive() {
+        guard let shown = previewInput ?? input else { return }
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+                                     minute: Int(now.timeIntervalSince1970 / 60))
+        guard key != derivedFor else { return }
+        derived = ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+        derivedFor = key
+    }
+
+    private func selectTile(_ id: String) {
+        if id == "decided" { paneHost?.handoff(.pane(.receipts)); return }
+        filter = ReviewDashboard.toggled(filter, tile: id)
+        rederive()
+    }
+
     private func context(_ input: ReviewInput) -> BridgeActionContext {
         var c = BridgeActionContext()
         c.pullRequestIDs = Set((input.pullRequests ?? []).map(\.id))
@@ -498,13 +535,19 @@ struct ReviewPaneView: View {
 
     private func load() async {
         guard previewInput == nil else { return }
+        var next: [String: ProjectAvatar] = [:]
+        for p in model.projects { next[p.name] = ProjectAvatar(p, size: 22) }
+        if next != avatars { avatars = next }
         // Receipts first (fast); the pull-request fan-out can take a minute and
-        // fills its section in when it lands.
+        // fills its section in when it lands. A failed read is said, not hidden.
         await reloadReceipts()
-        let prs = await ReviewLive.loadPullRequests(commandemPath: model.commandemPath)
-        if !Task.isCancelled, let prs, var current = input, current.pullRequests != prs {
-            current.pullRequests = prs
-            input = current
+        let outcome = await CommandemReviews.listOutcome(commandemPath: model.commandemPath)
+        if !Task.isCancelled, var current = input {
+            switch outcome {
+            case .loaded(let prs): current.pullRequests = prs; current.pullRequestError = nil
+            case .failed(let why): current.pullRequests = nil; current.pullRequestError = why.isEmpty ? "the reviews command failed" : why
+            }
+            if current != input { input = current; rederive() }
         }
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
@@ -520,7 +563,16 @@ struct ReviewPaneView: View {
         }
         if Task.isCancelled { return }
         fresh.pullRequests = input?.pullRequests
+        fresh.pullRequestError = input?.pullRequestError
         failed = false
         if input != fresh { input = fresh }
+        rederive()
     }
+}
+
+struct ReviewDashboardKey: Equatable {
+    let input: ReviewInput
+    let scope: String
+    let filter: ReviewFilter?
+    let minute: Int
 }

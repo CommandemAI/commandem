@@ -10,15 +10,18 @@ final class ReviewDocTests: XCTestCase {
         String(ReviewDoc.build(sections: sections(input), now: now).text.characters)
     }
 
-    func testToDecideShowsOpenAndUnknownBranchStatesButNotMerged() {
+    func testToDecideShowsOpenBranchesAndUnknownStatesSeparately() {
+        // Fable spec (2026-11-19): only an open branch is to decide; a branch
+        // whose state Go could not read is its own section, without Merge.
         let s = sections(BridgeFixtures.review)
         let toDecide = s.first { $0.section == .toDecide }
-        XCTAssertEqual(toDecide?.rows.map(\.id).sorted(), ["run-b1", "run-b2"])
+        XCTAssertEqual(toDecide?.rows.map(\.id), ["run-b1"])
         XCTAssertFalse(toDecide?.rows.contains { $0.id == "run-m1" } == true, "a merged branch is decided, not to decide")
-        let unknown = toDecide?.rows.first { $0.id == "run-b2" }
+        XCTAssertEqual(toDecide?.rows.first?.detail, "branch open")
+        let unknown = s.first { $0.section == .branchUnknown }?.rows.first { $0.id == "run-b2" }
         XCTAssertNil(unknown?.branchState)
         XCTAssertEqual(unknown?.detail, "branch state unknown", "an absent branch_state is never shown as open")
-        XCTAssertEqual(toDecide?.rows.first { $0.id == "run-b1" }?.detail, "branch open")
+        XCTAssertEqual(unknown?.actions.map(\.verb), [.diff, .reject, .debrief, .retry])
     }
 
     func testFailedWindowIsFortyEightHours() {

@@ -19,6 +19,8 @@ struct ReviewInput: Equatable {
     var receipts: [ReceiptJSON] = []
     /// nil = `reviews --json` not read.
     var pullRequests: [CommandemReviews.PR]? = nil
+    /// The pull-request read failed: its first line. Never shown as "not read yet".
+    var pullRequestError: String? = nil
     /// Decided summary for the period, nil = not read.
     var decided: ReviewDecided? = nil
 }
@@ -33,10 +35,11 @@ struct ReviewDecided: Equatable {
 }
 
 enum ReviewSectionID: String, CaseIterable, Equatable {
-    case toDecide, failedOrStopped, pullRequests, decided
+    case toDecide, branchUnknown, failedOrStopped, pullRequests, decided
     var title: String {
         switch self {
         case .toDecide: return "To decide"
+        case .branchUnknown: return "Branch state unknown"
         case .failedOrStopped: return "Failed or stopped"
         case .pullRequests: return "Pull requests"
         case .decided: return "Decided"
@@ -86,12 +89,18 @@ enum ReviewPlan {
         // To decide: a receipt with a branch not yet merged, rejected or gone.
         // An absent branch_state is shown as unknown rather than guessed open.
         var decide: [ReviewRow] = []
+        var unknown: [ReviewRow] = []
         var failed: [ReviewRow] = []
         for r in input.receipts where inScope(r.project) {
             let hasBranch = !(r.branch ?? "").isEmpty
             let state = r.branch_state
-            if hasBranch, state == nil || state == "open" {
+            if hasBranch, state == "open" {
                 decide.append(branchRow(r))
+            } else if hasBranch, state == nil {
+                // Go could not read the branch: no Merge until it can.
+                var row = branchRow(r)
+                row.actions.removeAll { $0.verb == .merge }
+                unknown.append(row)
             } else if !hasBranch, isFailure(r.reason), let at = ISODateCache.parse(r.finished_at),
                       now.timeIntervalSince(at) <= failedWindowSeconds {
                 failed.append(failedRow(r))
@@ -99,10 +108,15 @@ enum ReviewPlan {
         }
         decide.sort { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
         failed.sort { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
+        unknown.sort { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
         if !decide.isEmpty { out.append(ReviewSectionPlan(section: .toDecide, rows: decide, total: decide.count)) }
+        if !unknown.isEmpty { out.append(ReviewSectionPlan(section: .branchUnknown, rows: unknown, total: unknown.count)) }
         if !failed.isEmpty { out.append(ReviewSectionPlan(section: .failedOrStopped, rows: failed, total: failed.count)) }
 
         switch input.pullRequests {
+        case nil where input.pullRequestError != nil:
+            out.append(ReviewSectionPlan(section: .pullRequests,
+                                         line: "Pull requests: could not read (\(BridgeDoc.clip(input.pullRequestError ?? "", 160)))."))
         case nil:
             out.append(ReviewSectionPlan(section: .pullRequests, line: "Pull requests: not read yet."))
         case let prs?:
@@ -121,7 +135,7 @@ enum ReviewPlan {
          "gate-rejected", "gate-vacuous", "gate-inconclusive", "gate-tampered"].contains(reason)
     }
 
-    private static func branchRow(_ r: ReceiptJSON) -> ReviewRow {
+    static func branchRow(_ r: ReceiptJSON) -> ReviewRow {
         let id = r.run_id ?? r.id
         let stateWord = r.branch_state == "open" ? "branch open" : "branch state unknown"
         var actions = [
@@ -246,7 +260,8 @@ enum ReviewDoc {
     }
 
     static func build(sections: [ReviewSectionPlan], now: Date,
-                      expanded: Set<ReviewSectionID> = [], lastDecided: String? = nil) -> Document {
+                      expanded: Set<ReviewSectionID> = [], lastDecided: String? = nil,
+                      quietWhenEmpty: Bool = false) -> Document {
         var doc = Document()
         func append(_ piece: AttributedString) -> Bool {
             let bytes = String(piece.characters).utf8.count
@@ -256,7 +271,7 @@ enum ReviewDoc {
             return true
         }
         let hasRows = sections.contains { !$0.rows.isEmpty }
-        if !hasRows {
+        if !hasRows && !quietWhenEmpty {
             var p = AttributedString(ReviewPlan.emptyLine(lastDecided: lastDecided) + "\n\n")
             p.font = .callout
             _ = append(p)
