@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// The small SECTION-SCOPED navigation strip atop the Plan, Monitor and Review panes
+/// The small SECTION-SCOPED navigation strip atop the Plan, Monitor, Review and Code panes
 /// (owner 2026-11-04, "FINAL v3"). It shows only the entries of the section the
 /// current pane belongs to, in menu order, and nothing on Overview:
 ///
 /// - Plan: Missions | Campaigns | Notes | Links
 /// - Monitor: Control | Messages | Checks | Log | Config
 /// - Review: News | History | Stats | Matrix
+/// - Code: Files | Search | Diff
 ///
-/// The toolbar's Plan, Monitor and Review buttons are built from the SAME
+/// The toolbar's Plan, Monitor, Review and Code buttons are built from the SAME
 /// `Section.entries`, so strip and buttons cannot drift. The strip only switches the existing tab (raw
 /// values unchanged); Missions, Campaigns and News are the Roadmap tab's
 /// sub-tabs, so those entries are `.roadmap(sub)`. It hosts nothing and owns no
@@ -41,7 +42,7 @@ struct ProjectNavStrip: View, Equatable {
     }
 
     enum Section: CaseIterable {
-        case plan, monitor, review
+        case plan, monitor, review, code
 
         /// Stable identity: the saved tab-order key, the section-memory key and
         /// the shortcut id derive from it. Never shown; never renamed.
@@ -50,6 +51,7 @@ struct ProjectNavStrip: View, Equatable {
             case .plan: return "Plan"
             case .monitor: return "Monitor"
             case .review: return "Review"
+            case .code: return "Code"
             }
         }
 
@@ -59,6 +61,7 @@ struct ProjectNavStrip: View, Equatable {
             case .plan: return "Plan"
             case .monitor: return "Bridge"
             case .review: return "Review"
+            case .code: return "Code"
             }
         }
 
@@ -67,12 +70,13 @@ struct ProjectNavStrip: View, Equatable {
             case .plan: return [.roadmap(.missions), .roadmap(.campaigns), .tab(.notes), .tab(.links)]
             case .monitor: return [.tab(.actions), .tab(.board), .tab(.activity), .tab(.log), .tab(.config)]
             case .review: return [.roadmap(.news), .tab(.history), .tab(.stats), .tab(.graph)]
+            case .code: return [.tab(.files), .tab(.search), .tab(.diff)]
             }
         }
     }
 
     /// The entry a pane selects, or nil when it shows no strip (Overview, Chat,
-    /// Code, Terminal). For the Roadmap tab pass its current sub-tab.
+    /// Terminal). For the Roadmap tab pass its current sub-tab.
     static func entry(for tab: Tab, roadmapSub: RoadmapTab? = nil) -> Entry? {
         if tab == .roadmap {
             guard let sub = roadmapSub, RoadmapTab.allCases.contains(sub) else { return nil }

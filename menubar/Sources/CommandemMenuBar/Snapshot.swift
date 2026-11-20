@@ -8849,11 +8849,23 @@ enum Snapshot {
                                       ("monitor-560", 560.0, .tab(.actions)),
                                       ("monitor-420", 420.0, .tab(.config)),
                                       ("plan-420", 420.0, .roadmap(.campaigns)),
-                                      ("review-420", 420.0, .roadmap(.news))] {
+                                      ("review-420", 420.0, .roadmap(.news)),
+                                      ("code-420", 420.0, .tab(.diff))] {
             trace("59e3-nav-strip-\(name)")
             shot("59e3-nav-strip-\(name)", into: dir, size: CGSize(width: width, height: 36)) {
                 ProjectNavStrip(selected: entry, newsBadge: 3, select: { _ in })
             }
+        }
+        // 59e4: the toolbar with the Code section button lit (Code is a direct
+        // section button like Plan, Bridge and Review, no pull-down), over the
+        // Code pane's own strip (Files | Search | Diff) so the pair reads as one.
+        trace("59e4-toolbar-code-active")
+        shot("59e4-toolbar-code-active", into: dir, size: CGSize(width: 1000, height: 84)) {
+            VStack(alignment: .leading, spacing: 0) {
+                ProjectTabBar(chat: CommandemChat(), tab: .constant(.files))
+                ProjectNavStrip(selected: .tab(.files), newsBadge: 0, select: { _ in })
+            }
+            .padding(Space.sm)
         }
         // 59f-59i: TOOLBAR STYLE (owner decision 2026-10-15, after
         // docs/toolbar-style-mockups.html -- mirrored at
