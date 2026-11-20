@@ -755,6 +755,31 @@ enum LiveSnapshot {
     }
 #endif
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=probes: the assembled chat pane with the Probes chip, the chat-options
+    /// overlay with and without a pane banner, and a pending probe notice above the composer.
+    @MainActor private static func captureProbes(model: CommandemModel) async {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        guard let name = model.projects.map(\.name).max(by: { a, b in
+            (ChatRegistry.shared.existingChat(for: a)?.messages.count ?? 0)
+                < (ChatRegistry.shared.existingChat(for: b)?.messages.count ?? 0) }) else { return }
+        model.navigate(to: name)
+        ChatRegistry.shared.viewState(for: name).tab = .chat
+        await settle(2.5)
+        let chat = ChatRegistry.shared.chat(for: name)
+        log("probes-live: project=\(name) observeBannerDismissed=\(ObserveBannerDismissals.isDismissed(name))")
+        capture("live-probes-1-composer-chip")
+        chat.interruptedNotice = true
+        await settle(1.0)
+        capture("live-probes-2-options-with-pane-banner")
+        chat.interruptedNotice = false
+        chat.probeNotice = ProbeNotice(kind: .transientRetry,
+                                       state: .pending(deadline: Date().addingTimeInterval(600)), attempt: 2)
+        await settle(1.0)
+        capture("live-probes-3-pending-notice")
+        chat.probeNotice = nil
+        await settle(0.3)
+    }
+
     private static var hasRun = false
 
     /// Explicit, named opt-out (Mission m-59b6972f): when an incomplete
@@ -2625,6 +2650,12 @@ enum LiveSnapshot {
             // at the fixed window size, with fixture projects. Harness-only.
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "clickwindow" {
                 await captureClickWindow(model: model)
+                NSApp.terminate(nil)
+                return
+            }
+            // Probes chip, chat options and notice row in the real window. Harness-only.
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "probes" {
+                await captureProbes(model: model)
                 NSApp.terminate(nil)
                 return
             }
