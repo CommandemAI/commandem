@@ -8913,10 +8913,7 @@ enum Snapshot {
         shot("59e-project-tab-bar-active-in-group", into: dir, size: CGSize(width: 640, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.log))
         }
-        // Toolbar FINAL v4 (owner 2026-11-05): seven direct buttons (Chat,
-        // Overview, Plan, Monitor, Review, Code, Terminal) at 900pt, first with
-        // Overview selected, then with a Monitor pane (Config) selected, where
-        // the Monitor button is lit (the strip names the pane inside it).
+        // Both Overview and Config light the project Bridge button.
         trace("59d2-project-tab-bar-overview")
         shot("59d2-project-tab-bar-overview", into: dir, size: CGSize(width: 900, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.overview))
@@ -8977,8 +8974,22 @@ enum Snapshot {
                 }
             }
         }
-        // Section strips, one per section, to LOOK at fit. Monitor is the longest
-        // (five entries); it is rendered wide, at 560 and at a narrow 420.
+        for dark in [false, true] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "59e4-toolbar-bridge-overview-\(dark ? "dark" : "light")"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 900, height: 84)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ProjectTabBar(chat: CommandemChat(), tab: .constant(.overview))
+                    ProjectNavStrip(selected: .tab(.overview), newsBadge: 0, select: { _ in })
+                }
+                .padding(Space.sm)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorBarTheme
+        // Bridge's six entries are rendered at 760, 560, and 420 points.
         for (name, width, entry) in [("monitor-760", 760.0, ProjectNavStrip.Entry.tab(.log)),
                                       ("monitor-560", 560.0, .tab(.actions)),
                                       ("monitor-420", 420.0, .tab(.config)),
