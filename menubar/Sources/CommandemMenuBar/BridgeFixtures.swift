@@ -25,13 +25,13 @@ enum BridgeFixtures {
     static func signal(id: String, kind: String, state: String, severity: String, summary: String,
                        evidence: String = "", project: String? = nil, provider: String? = nil,
                        tier: Int? = 3, fixState: String? = nil, fixRun: String? = nil,
-                       usedPct: Double? = nil, minutesAgo: Int = 5) -> CommandemMonitor.Signal? {
+                       usedPct: Double? = nil, minutesAgo: Int = 5, account: String? = nil) -> CommandemMonitor.Signal? {
         func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
         let fix = fixState.map { "{\"state\":\"\($0)\",\"run_id\":\(q(fixRun))}" } ?? "null"
         let json = """
         {"id":"\(id)","source":"fixture","kind":"\(kind)","state":"\(state)","severity":"\(severity)",
          "summary":"\(summary)","evidence":"\(evidence)","observed_at":"\(ago(minutesAgo))",
-         "fresh_until":"\(ago(-60))","project":\(q(project)),"provider":\(q(provider)),
+         "fresh_until":"\(ago(-60))","project":\(q(project)),"provider":\(q(provider)),"account":\(q(account)),
          "references":[],"actions":[],"tier":\(tier.map(String.init) ?? "null"),
          "fix":\(fix),"used_pct":\(usedPct.map { String($0) } ?? "null")}
         """
@@ -39,10 +39,12 @@ enum BridgeFixtures {
     }
 
     static func run(id: String, project: String, task: String, phase: String, node: String? = nil,
-                    origin: String? = nil, live: String? = nil, minutesAgo: Int = 12) -> AgentRunJSON? {
+                    origin: String? = nil, live: String? = nil, minutesAgo: Int = 12,
+                    agent: String? = nil, model: String? = nil, account: String? = nil) -> AgentRunJSON? {
         func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
         let json = """
-        {"run_id":"\(id)","project":"\(project)","task":"\(task)","phase":"\(phase)","model":null,
+        {"run_id":"\(id)","project":"\(project)","task":"\(task)","phase":"\(phase)","model":\(q(model)),
+         "agent":\(q(agent)),"account":\(q(account)),
          "out_tokens":null,"started_at":"\(ago(minutesAgo))","live":\(q(live)),
          "node":\(q(node)),"origin_signal":\(q(origin))}
         """
@@ -51,10 +53,16 @@ enum BridgeFixtures {
 
     static func receipt(id: String, project: String, task: String, reason: String, branch: String? = nil,
                         branchState: String? = nil, diffStat: String? = nil, minutesAgo: Int = 90,
-                        origin: String? = nil) -> ReceiptJSON? {
+                        origin: String? = nil, agent: String? = nil, model: String? = nil,
+                        trust: String? = nil, trustState: String? = nil, trustLabel: String? = nil,
+                        knownBy: String? = nil) -> ReceiptJSON? {
         func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        let verdict = trustState.map {
+            "{\"trust\":\(q(trust)),\"trust_state\":\"\($0)\",\"trust_label\":\(q(trustLabel)),\"known_by\":\(q(knownBy))}"
+        } ?? "null"
         let json = """
-        {"project":"\(project)","task":"\(task)","kind":"autopilot","model":null,"reason":"\(reason)",
+        {"project":"\(project)","task":"\(task)","kind":"autopilot","model":\(q(model)),"agent":\(q(agent)),
+         "verdict":\(verdict),"reason":"\(reason)",
          "turns":6,"cost_usd":null,"duration_s":420,"verify_fails":0,"run_id":"\(id)",
          "branch":\(q(branch)),"diff_stat":\(q(diffStat)),"branch_state":\(q(branchState)),
          "origin_signal":\(q(origin)),"finished_at":"\(ago(minutesAgo))"}
@@ -129,6 +137,158 @@ enum BridgeFixtures {
         input.bridgeSchema = nil
         input.signals = (input.signals ?? []).map { var s = $0; s.tier = nil; s.fix = nil; return s }
         return input
+    }
+
+    // MARK: dashboard inputs (Mission m-92ecc379)
+
+    /// Finished runs for the Recently finished timeline: two failures inside 24 hours.
+    static var recentReceipts: [ReceiptJSON] {
+        [receipt(id: "run-d1", project: "Commandem", task: "Port the receipts pane to one document", reason: "done",
+                 branch: "agent/receipts-doc", branchState: "open", minutesAgo: 25, agent: "claude", model: "sonnet",
+                 trust: "unverified", trustState: "check_passed_unproven", trustLabel: "Check passed, not shown to discriminate"),
+         receipt(id: "run-d2", project: "Pathem", task: "Retry the flaky upload test", reason: "error", minutesAgo: 70,
+                 agent: "codex", model: "gpt-5"),
+         receipt(id: "run-d3", project: "Docs Site", task: "Fix broken anchors in the guide", reason: "done", minutesAgo: 140,
+                 agent: "gemini", model: "gemini-3-pro", trust: "unverified", trustState: "no_check", trustLabel: "No check ran"),
+         receipt(id: "run-d4", project: "Data Pipeline", task: "Add a schema test", reason: "stopped", minutesAgo: 300,
+                 agent: "claude", model: "opus"),
+         receipt(id: "run-d5", project: "Commandem", task: "Rename the log tab", reason: "done", branch: "agent/rename",
+                 branchState: "merged", minutesAgo: 600, agent: "claude", model: "sonnet",
+                 trust: "unverified", trustState: "declared_done", trustLabel: "Done, not checked"),
+         receipt(id: "run-d6", project: "Pathem", task: "Bump dependencies", reason: "max-turns", minutesAgo: 2000,
+                 agent: "codex", model: "gpt-5"),
+        ].compactMap { $0 }
+    }
+
+    static var usageSignals: [CommandemMonitor.Signal] {
+        [signal(id: "quota:claude:personal", kind: "capacity", state: "ok", severity: "healthy", summary: "weekly window",
+                provider: "claude", usedPct: 41, account: "personal"),
+         signal(id: "quota:codex:work", kind: "capacity", state: "limited", severity: "warning", summary: "weekly window",
+                provider: "codex", usedPct: 88, account: "work"),
+         signal(id: "quota:gemini", kind: "capacity", state: "ok", severity: "healthy", summary: "daily window",
+                provider: "gemini", usedPct: 12)].compactMap { $0 }
+    }
+
+    static var dashboardEmpty: BridgeInput {
+        var input = idle
+        input.signals = (input.signals ?? []) + usageSignals.prefix(1)
+        input.signals?.removeAll { $0.id == "quota:claude" }
+        input.squadrons = []
+        input.recent = []
+        input.failedRecent = []
+        input.fleet = []
+        input.finished?.failedLastDay = 0
+        input.runnerUp = true
+        return input
+    }
+
+    static var dashboardBusy: BridgeInput {
+        var input = busy
+        input.needsYou = input.needsYou.map {
+            var i = $0
+            if i.kind == .approval { i.preview = "git push origin main" }
+            return i
+        }
+        input.runs = [
+            run(id: "run-plan-1", project: "Pathem", task: "Tighten the retry path and add its test", phase: "awaiting-approval",
+                minutesAgo: 12, agent: "claude", model: "opus"),
+            run(id: "run-r1", project: "Commandem", task: "Port the receipts pane to one document", phase: "executing",
+                live: "editing ReceiptsView.swift", minutesAgo: 41, agent: "claude", model: "sonnet", account: "personal"),
+            run(id: "run-r2", project: "Docs Site", task: "Fix broken anchors", phase: "planning", node: "studio",
+                live: "reading guide/index.md", minutesAgo: 6, agent: "codex", model: "gpt-5", account: "work"),
+            run(id: "run-r3", project: "Data Pipeline", task: "Backfill the schema test fixtures", phase: "executing",
+                live: "running go test ./schema/...", minutesAgo: 18, agent: "gemini", model: "gemini-3-pro"),
+            run(id: "run-q1", project: "Pathem", task: "Bump dependencies", phase: "queued", agent: "codex", model: "gpt-5"),
+            run(id: "run-q2", project: "Data Pipeline", task: "Add a schema test", phase: "queued", agent: "claude", model: "sonnet"),
+            run(id: "run-q3", project: "Commandem", task: "Write the release notes", phase: "queued", agent: "claude", model: "haiku"),
+        ].compactMap { $0 }
+        input.signals = (input.signals ?? []).filter { $0.id != "quota:claude" } + usageSignals
+        input.squadrons = [squadronBeta, squadronWebsite]
+        input.recent = recentReceipts
+        input.failedRecent = recentReceipts.filter { ReviewPlan.isFailure($0.reason) && $0.run_id != "run-d6" }
+        input.fleet = fleet
+        input.finished = BridgeFinished(count: 5, failed: 2, withBranch: 2, since: "2 days ago", project: nil,
+                                        failedLastDay: 2, failedLastDayByProject: ["Pathem": 1, "Data Pipeline": 1])
+        return input
+    }
+
+    /// Far more items than the caps: every section must stay bounded.
+    static var dashboardMany: BridgeInput {
+        var input = dashboardBusy
+        let projects = ["Commandem", "Pathem", "Docs Site", "Data Pipeline"]
+        input.needsYou = (0..<30).map { i in
+            NeedsYouItem(id: "tool-\(i)", kind: .approval, project: projects[i % 4],
+                         reason: "Bash: make deploy target \(i + 1)", age: "\(i + 1)m", ref: "appr-\(i)")
+        }
+        input.runs = (0..<60).compactMap { i in
+            run(id: "many-\(i)", project: projects[i % 4], task: "fixture task \(i + 1): tighten the retry path and its test",
+                phase: i % 3 == 0 ? "executing" : "queued", live: i % 3 == 0 ? "editing file_\(i).swift" : nil,
+                minutesAgo: i % 90, agent: i % 2 == 0 ? "claude" : "codex", model: i % 2 == 0 ? "sonnet" : "gpt-5")
+        }
+        return input
+    }
+
+    /// The Fleet: four projects with Missions, checks and activity.
+    static var fleet: [BridgeFleetProject] {
+        [BridgeFleetProject(name: "Commandem", bucket: "active", colorHex: "#7c9cff", monogram: "C",
+                            lastActivity: ago(3), lastSummary: "Port the receipts pane to one document",
+                            checksPassing: 3, checksFailing: 0,
+                            mission: BridgeMissionProgress(title: "Bridge absorbs Home", done: 2, total: 5)),
+         BridgeFleetProject(name: "Pathem", bucket: "attention", colorHex: "#4dd5a7", monogram: "P",
+                            lastActivity: ago(12), lastSummary: "Plan ready to approve",
+                            checksPassing: 1, checksFailing: 1,
+                            mission: BridgeMissionProgress(title: "Retry the upload path", done: 1, total: 3)),
+         BridgeFleetProject(name: "Docs Site", bucket: "active", colorHex: "#ff8a5b", monogram: "D",
+                            lastActivity: ago(6), lastSummary: "Fix broken anchors", checksPassing: 2, checksFailing: 0),
+         BridgeFleetProject(name: "Data Pipeline", bucket: "quiet", colorHex: "#c792ea", monogram: "D",
+                            lastActivity: ago(300), lastSummary: "Add a schema test",
+                            mission: BridgeMissionProgress(title: "Schema tests for every table", done: 4, total: 4))]
+    }
+
+    /// Fifty projects across user groups, past every cap.
+    static var crowdedFleet: [BridgeFleetProject] {
+        let groups = ["Work", "Research", "Personal", ""]
+        let colors = ["#7c9cff", "#4dd5a7", "#ff8a5b", "#c792ea", "#5ed3d3"]
+        return (0..<50).map { i in
+            BridgeFleetProject(name: "Project \(i + 1)", group: groups[i % 4].isEmpty ? nil : groups[i % 4],
+                               bucket: ["active", "quiet", "attention", "quiet"][i % 4], colorHex: colors[i % 5],
+                               monogram: "P", lastActivity: ago(i * 7), lastSummary: "fixture change \(i + 1)",
+                               checksPassing: i % 3 == 0 ? 2 : nil, checksFailing: i % 7 == 0 ? 1 : nil,
+                               mission: i % 2 == 0 ? BridgeMissionProgress(title: "Fixture Mission \(i + 1)", done: i % 5, total: 5) : nil)
+        }
+    }
+
+    static var dashboardCrowded: BridgeInput {
+        var input = dashboardMany
+        input.fleet = crowdedFleet
+        input.squadrons = [squadronBeta, squadronWebsite, squadronStale, squadronConflict, squadronBeta]
+            .enumerated().map { i, s in
+                guard i == 4 else { return s }
+                return squadron(id: "sq-extra", title: "Fifth squadron", members: [squadronMember(id: "claude-9", task: "Extra")],
+                                summary: "{\"members\":1,\"live\":1,\"running\":1}")!
+            }
+        return input
+    }
+
+    /// Every count source failed: the tiles must read Unknown, never zero.
+    static var dashboardFailedSources: BridgeInput {
+        var input = dashboardBusy
+        input.runs = []
+        input.runsState = .failed("commandem queue --json: exit status 1")
+        input.needsYouPhase = .failed
+        input.finished = nil
+        input.recent = nil
+        input.failedRecent = nil
+        input.signals = (input.signals ?? []).filter { $0.kind != "capacity" }
+        return input
+    }
+
+    /// Sidebar identities for the dashboard snapshots (invented colors and emoji).
+    static var avatars: [String: ProjectAvatar] {
+        ["Commandem": ProjectAvatar(emoji: nil, colorHex: "#7c9cff", monogram: "C", size: 22),
+         "Pathem": ProjectAvatar(emoji: nil, colorHex: "#4dd5a7", monogram: "P", size: 22),
+         "Docs Site": ProjectAvatar(emoji: nil, colorHex: "#ff8a5b", monogram: "D", size: 22),
+         "Data Pipeline": ProjectAvatar(emoji: nil, colorHex: "#c792ea", monogram: "D", size: 22)]
     }
 
     // MARK: squadrons (decoded from JSON, the same path as `squadron ls --json`)
@@ -246,6 +406,67 @@ enum BridgeFixtures {
     static var reviewEmpty: ReviewInput {
         ReviewInput(receipts: [], pullRequests: [],
                     decided: ReviewDecided(period: "7 days", count: 9, merged: 6, rejected: 2, estimatedCostUSD: nil))
+    }
+
+    // MARK: review dashboard inputs (Mission m-fd46e6ce)
+
+    /// Open branches in every trust tier, one blocked with the agent's note.
+    static var reviewDashboard: ReviewInput {
+        let receipts: [ReceiptJSON] = [
+            receipt(id: "rv-1", project: "Commandem", task: "Fix British spelling in four docs", reason: "sentinel",
+                    branch: "agent/spelling", branchState: "open", diffStat: "5 files changed, 8 insertions(+), 8 deletions(-)",
+                    minutesAgo: 180, agent: "claude", model: "sonnet", trust: "unverified", trustState: "declared_done",
+                    trustLabel: "Claimed, not checked", knownBy: "the agent reported done; no check ran on this receipt"),
+            receipt(id: "rv-2", project: "Pathem", task: "Retry the flaky upload test", reason: "done",
+                    branch: "agent/upload-retry", branchState: "open", diffStat: "2 files changed, 41 insertions(+)",
+                    minutesAgo: 60, agent: "codex", model: "gpt-5", trust: "unverified", trustState: "check_passed_unproven",
+                    trustLabel: "Check passed, not shown to discriminate",
+                    knownBy: "go test ./upload passed on the work; it was not run on the unchanged base"),
+            receipt(id: "rv-3", project: "Docs Site", task: "Rebuild the sitemap generator", reason: "blocked",
+                    branch: "agent/sitemap", branchState: "open", diffStat: "1 file changed, 3 insertions(+)",
+                    minutesAgo: 30, agent: "gemini", model: "gemini-3-pro", trust: "unverified", trustState: "declared_done",
+                    trustLabel: "Claimed, not checked", knownBy: "no check ran"),
+            receipt(id: "rv-f1", project: "Data Pipeline", task: "Add a schema test", reason: "gate-rejected", minutesAgo: 90,
+                    agent: "claude", model: "opus"),
+            receipt(id: "rv-m1", project: "Commandem", task: "Rename the log tab", reason: "done", branch: "agent/rename",
+                    branchState: "merged", minutesAgo: 400),
+        ].compactMap { $0 }
+        return ReviewInput(receipts: receipts.map {
+            guard $0.run_id == "rv-3" else { return $0 }
+            var r = $0; r.blocked_note = "the signing secret is not configured here, so the check cannot run"; return r
+        }, pullRequests: [], decided: ReviewDecided(period: "7 days", count: 8, merged: 6, rejected: 2, estimatedCostUSD: nil))
+    }
+
+    static var reviewDashboardEmpty: ReviewInput {
+        ReviewInput(receipts: [receipt(id: "rv-m1", project: "Commandem", task: "Rename the log tab", reason: "done",
+                                       branch: "agent/rename", branchState: "merged", minutesAgo: 400)].compactMap { $0 },
+                    pullRequests: [], decided: ReviewDecided(period: "7 days", count: 1, merged: 1, rejected: 0, estimatedCostUSD: nil))
+    }
+
+    /// Forty open branches: six cards, the rest in the one document.
+    static var reviewDashboardCrowded: ReviewInput {
+        var input = scaledReview(receipts: 40)
+        input.decided = ReviewDecided(period: "7 days", count: 12, merged: 9, rejected: 3, estimatedCostUSD: nil)
+        return input
+    }
+
+    /// Branches whose state Go could not read: listed without Merge, never as cards.
+    static var reviewUnknownBranches: ReviewInput {
+        var input = reviewDashboard
+        input.receipts += [
+            receipt(id: "rv-u1", project: "Pathem", task: "Split the upload worker", reason: "done", branch: "agent/split",
+                    branchState: nil, diffStat: "4 files changed, 120 insertions(+)", minutesAgo: 240),
+            receipt(id: "rv-u2", project: "Docs Site", task: "Move the guide index", reason: "done", branch: "agent/guide",
+                    branchState: nil, minutesAgo: 500),
+        ].compactMap { $0 }
+        return input
+    }
+
+    static var reviewPRFailed: ReviewInput {
+        var input = reviewDashboard
+        input.pullRequests = nil
+        input.pullRequestError = "gh: authentication required for github.com"
+        return input
     }
 
     // MARK: scale (probes)
