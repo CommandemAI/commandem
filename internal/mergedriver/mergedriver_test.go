@@ -48,3 +48,31 @@ func TestMergeRoadmapAppendAndConflict(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeRoadmapRefusesStaleLayoutWithoutMarkers(t *testing.T) {
+	const base = "name = \"Fixture\"\n\n# >>> commandem roadmap >>>\n[[mission]]\nid = \"m-00000001\"\ntitle = \"Base\"\n# <<< commandem roadmap <<<\n"
+	const split = "manifest_schema = 2\nname = \"Fixture\"\n"
+	stale := strings.Replace(base, "title = \"Base\"", "title = \"Lane change\"", 1)
+	for _, inputs := range []struct{ name, ours, theirs string }{
+		{"split target", split, stale},
+		{"split incoming", stale, split},
+	} {
+		t.Run(inputs.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(name, content string) string {
+				t.Helper()
+				path := filepath.Join(dir, name)
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			ours := write("ours", inputs.ours)
+			merged, err := MergeRoadmap(write("base", base), ours, write("theirs", inputs.theirs))
+			got, readErr := os.ReadFile(ours)
+			if merged || err == nil || !strings.Contains(err.Error(), "roadmap port") || readErr != nil || string(got) != split {
+				t.Fatalf("merged=%t error=%v read=%v result=%q", merged, err, readErr, got)
+			}
+		})
+	}
+}
