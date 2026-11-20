@@ -7,7 +7,7 @@ import SwiftUI
 // COMMANDEM_SNAPSHOT_ONLY=dashboards renders just these.
 
 enum DashboardSnapshotCatalog {
-    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed"]
+    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed", "fleet-cards"]
     static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed"]
 
     static var names: [String] {
@@ -30,6 +30,7 @@ extension Snapshot {
             ("crowded", BridgeFixtures.dashboardCrowded, false, 2600),
             ("failed-sources", BridgeFixtures.dashboardFailedSources, false, 1300),
             ("debrief-failed", BridgeFixtures.dashboardBusy, true, 2600),
+            ("fleet-cards", BridgeFixtures.dashboardFleetCards, false, 1150),
         ]
         let reviewCases: [(String, ReviewInput, CGFloat, CGFloat)] = [
             ("empty", BridgeFixtures.reviewDashboardEmpty, 980, 700),
