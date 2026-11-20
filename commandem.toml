@@ -29230,4 +29230,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner decision 2026-11-19: Home merges into Bridge. Top to bottom: fleet command bar, then summary tiles, Waiting-on-you cards, Running cards and Squadrons, fleet project cards, and Recently finished. Every default screen reads as a dashboard; Review and Plan follow from Fable specs. Fable review (2026-11-19) must-fixes: unknown is never zero for failed sources, Waiting excludes idle-after-reply noise, approvals hand off to the Inbox until an inline design passes the security suite, the Failed tile and its list share one set, navigation entry points land on Bridge, and soak passes before landing. Builder: claude-5."
   issue = 0
+
+[[mission]]
+  id = "m-a64020cd"
+  title = "Plan dashboard strip: tiles, stage strip and decision cards over the Missions document"
+  status = "now"
+  note = "Trigger: owner wants every default screen to read as a dashboard (2026-11-19); Fable's spec /tmp/briefs/plan-dashboard-spec.md. Evidence: Fable finding 1, 120 Commandem Missions graded declared_done by roadmap Commandem --json and legacy by roadmap --board --json. Mechanism: attachCardSteps fed missionstep a Mission with id and status only, so PredatesTracking saw no comments. Change: (1) board passes the card's last comment time; e2e pins equal trust_state across verbs; (2) Plan strip of six tiles, a five-cell stage strip and up to three Needs-a-decision cards above the Missions document, one collapse preference. No timeline card (owner deciding Timeline mode)."
+  issue = 0
 # <<< commandem roadmap <<<
