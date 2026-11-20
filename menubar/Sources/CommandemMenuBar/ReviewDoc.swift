@@ -115,7 +115,10 @@ enum ReviewPlan {
     }
 
     static func isFailure(_ reason: String) -> Bool {
-        ["error", "quota_exhausted", "verify-failed", "max-turns", "budget", "stopped", "killed", "failed"].contains(reason)
+        // The gate outcomes mirror DebriefDoc.reasonText: a rejected, vacuous,
+        // inconclusive or tampered check ended the run as failed.
+        ["error", "quota_exhausted", "verify-failed", "max-turns", "budget", "stopped", "killed", "failed",
+         "gate-rejected", "gate-vacuous", "gate-inconclusive", "gate-tampered"].contains(reason)
     }
 
     private static func branchRow(_ r: ReceiptJSON) -> ReviewRow {
@@ -159,13 +162,16 @@ enum ReviewPlan {
 
     /// One line: counts the source gave, `unknown` for the ones it did not.
     static func decidedLine(_ d: ReviewDecided?) -> String {
-        guard let d else { return "Decided: not read yet." }
-        guard let count = d.count else { return "Decided in \(d.period): unknown." }
-        var parts = ["\(count) in \(d.period)"]
+        // Receipts carry no decision time, so the window is the run's finish
+        // time and the line says so.
+        guard let d else { return "Runs from 7 days: not read yet." }
+        guard d.count != nil else { return "Runs from \(d.period): merged and rejected unknown." }
+        var parts: [String] = []
         parts.append(d.merged.map { "\($0) merged" } ?? "merged unknown")
         parts.append(d.rejected.map { "\($0) rejected" } ?? "rejected unknown")
         if let cost = d.estimatedCostUSD { parts.append(String(format: "$%.2f at list price", cost)) }
-        return "Decided: " + parts.joined(separator: ", ")
+        parts.append("by run finish time")
+        return "Runs from \(d.period): " + parts.joined(separator: ", ")
     }
 
     /// Empty-state sentence for the whole screen (spec section 3).

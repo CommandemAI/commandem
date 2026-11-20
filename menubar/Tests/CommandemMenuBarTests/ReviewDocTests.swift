@@ -41,14 +41,14 @@ final class ReviewDocTests: XCTestCase {
     func testEmptyStateSentenceAndDecidedLine() {
         let t = text(BridgeFixtures.reviewEmpty)
         XCTAssertTrue(t.hasPrefix("Nothing to review."))
-        XCTAssertTrue(t.contains("Decided: 9 in 7 days, 6 merged, 2 rejected"))
+        XCTAssertTrue(t.contains("Runs from 7 days: 6 merged, 2 rejected, by run finish time"))
         XCTAssertEqual(ReviewPlan.emptyLine(lastDecided: "Pathem, merged yesterday"), "Nothing to review. Last decided: Pathem, merged yesterday.")
     }
 
     func testUnknownDecidedFactsReadUnknown() {
         XCTAssertEqual(ReviewPlan.decidedLine(ReviewDecided(period: "7 days", count: 5, merged: nil, rejected: nil, estimatedCostUSD: nil)),
-                       "Decided: 5 in 7 days, merged unknown, rejected unknown")
-        XCTAssertEqual(ReviewPlan.decidedLine(nil), "Decided: not read yet.")
+                       "Runs from 7 days: merged unknown, rejected unknown, by run finish time")
+        XCTAssertEqual(ReviewPlan.decidedLine(nil), "Runs from 7 days: not read yet.")
     }
 
     func testUnreadPullRequestsAreOneSentenceNotAnEmptyList() {
