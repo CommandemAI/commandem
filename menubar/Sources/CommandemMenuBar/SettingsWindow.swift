@@ -1001,6 +1001,7 @@ struct SettingsWindowView: View {
                 Toggle("Quit when the window is closed", isOn: $quitOnWindowClose)
                 Text("Off (default): closing the window keeps Commandem running in the menu bar (⭐) + Dock so the status stream, notifications, and chats persist — reopen from the Dock or the menu bar. On: closing the window quits the app entirely. ⌘Q always quits.")
                     .font(.caption).foregroundStyle(.secondary)
+                TerminalPersistenceSettingsRow()
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -1213,7 +1214,7 @@ struct SettingsWindowView: View {
         ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
-        "commandem.quitOnWindowClose",
+        "commandem.quitOnWindowClose", TerminalPersistence.key,
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,
         "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",

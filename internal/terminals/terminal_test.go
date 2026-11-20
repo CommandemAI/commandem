@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -209,5 +210,58 @@ func TestListSkipsCorruptReferenceAndMovedProject(t *testing.T) {
 	}
 	if list, err = m.List("Q", work); err != nil || len(list) != 0 {
 		t.Fatalf("moved project dir must not error: %+v %v", list, err)
+	}
+}
+
+func TestCloseAllClosesOnlyOwnHoldersAndLeavesForeignScreenAlone(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS system screen integration")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	work := t.TempDir()
+	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
+	a, err := m.Create(ctx, "Project", work, "/bin/cat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Create(ctx, "@fleet", work, "/bin/cat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A foreign session in the same private namespace, with no Commandem
+	// reference and a name that is not Commandem's.
+	foreign := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-dmS", "foreign-keep", "/bin/cat")
+	foreign.Env = m.env()
+	if err := foreign.Run(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		q := exec.Command(m.Screen, "-c", "/dev/null", "-S", "foreign-keep", "-X", "quit")
+		q.Env = m.env()
+		_ = q.Run()
+	}()
+	closed, retained, err := m.CloseAll(ctx)
+	if err != nil || closed != 2 || retained != 0 {
+		t.Fatalf("CloseAll = %d closed, %d retained, %v", closed, retained, err)
+	}
+	for _, id := range []string{a.ID, b.ID} {
+		if _, err := m.load(id); err == nil {
+			t.Fatalf("reference %s kept", id)
+		}
+	}
+	ls := exec.Command(m.Screen, "-c", "/dev/null", "-ls")
+	ls.Env = m.env()
+	out, _ := ls.CombinedOutput()
+	if strings.Contains(string(out), ".cmterm-") {
+		t.Fatalf("own holder survived:\n%s", out)
+	}
+	if !strings.Contains(string(out), "foreign-keep") {
+		t.Fatalf("foreign screen session was closed:\n%s", out)
 	}
 }
