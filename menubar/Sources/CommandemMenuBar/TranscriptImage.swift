@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Quartz
 import ImageIO
 
@@ -383,6 +384,113 @@ enum TranscriptImage {
 /// decision reads AppKit's own resolution instead of re-deriving a hit test
 /// (TranscriptImageDoubleClickProbeTests drives a real event through this).
 class TranscriptTextView: NSTextView {
+
+    // These closures expose the host's existing text rows and the live
+    // metadata table only when someone opens Info.
+    var infoMessages: (() -> [CommandemChat.ChatMessage])?
+    var infoRecorded: ((UUID) -> ChatTurnMeta?)?
+    var infoLiveTranscript: (() -> [CommandemChat.ChatMessage])?
+    private var messageInfoPopover: NSPopover?
+
+    func messageInfoTooltip(at index: Int) -> String? {
+        guard let id = messageInfoLinkID(at: index) else { return nil }
+        let rows = messageInfoRows(id)
+        return rows.isEmpty ? MessageInfo.title : rows.map(\.line).joined(separator: "\n")
+    }
+
+    private func messageInfoLinkID(at index: Int) -> UUID? {
+        guard let storage = textStorage, index >= 0, index < storage.length,
+              let url = storage.attribute(.link, at: index, effectiveRange: nil) as? URL,
+              let hit = TranscriptDoc.parseLink(url), hit.action == MessageInfo.action else { return nil }
+        return hit.id
+    }
+
+    func messageInfoRows(_ id: UUID) -> [MessageInfo.Row] {
+        if let live = infoLiveTranscript?() {
+            let rows = MessageInfo.resolve(id, in: live, recorded: infoRecorded)
+            if !rows.isEmpty { return rows }
+        }
+        return MessageInfo.resolve(id, in: infoMessages?() ?? [], recorded: infoRecorded)
+    }
+
+    @discardableResult
+    func openMessageInfoLink(_ link: Any, at index: Int) -> Bool {
+        guard let url = LinkOpen.clickedURL(link), let hit = TranscriptDoc.parseLink(url),
+              hit.action == MessageInfo.action else { return false }
+        showMessageInfo(hit.id, characterIndex: index)
+        return true
+    }
+
+    func showMessageInfo(_ id: UUID, characterIndex: Int? = nil) {
+        guard window != nil else { return }
+        let rows = messageInfoRows(id)
+        guard !rows.isEmpty else { return }
+        var position = visibleRect
+        if let index = characterIndex, let length = textStorage?.length, index >= 0, index < length,
+           let layout = layoutManager as? BubbleLayoutManager, let container = textContainer,
+           let glyph = layout.rect(for: NSRange(location: index, length: 1), in: container,
+                                  origin: textContainerOrigin, dx: 0, dy: 0) {
+            position = glyph
+        } else if let range = (layoutManager as? BubbleLayoutManager)?.hoveredRange,
+                  let storage = textStorage, range.location < storage.length,
+                  let decoration = storage.attribute(TranscriptDoc.bubbleAttr, at: range.location, effectiveRange: nil)
+                    as? BubbleDecoration, decoration.messageID == id,
+                  let layout = layoutManager as? BubbleLayoutManager, let container = textContainer,
+                  let glyph = layout.rect(for: NSRange(location: range.location, length: 1), in: container,
+                                         origin: textContainerOrigin, dx: 0, dy: 0) {
+            position = glyph
+        } else {
+            position = NSRect(x: position.midX, y: position.maxY - 8, width: 1, height: 1)
+        }
+        messageInfoPopover?.close()
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: MessageInfoPopover(rows: rows))
+        messageInfoPopover = popover
+        popover.show(relativeTo: position, of: self, preferredEdge: .maxY)
+    }
+
+    private func messageInfoTarget(at point: NSPoint) -> UUID? {
+        guard visibleRect.contains(point), let storage = textStorage else { return nil }
+        let index = characterIndexForInsertion(at: point)
+        guard index >= 0, index < storage.length else { return nil }
+        if let id = messageInfoLinkID(at: index) { return id }
+        return (storage.attribute(TranscriptDoc.bubbleAttr, at: index, effectiveRange: nil) as? BubbleDecoration)?.messageID
+    }
+
+    private var latestMessageInfoID: UUID? { infoMessages?().last(where: MessageInfo.supports)?.id }
+
+    @objc private func showMessageInfoMenu(_ item: NSMenuItem) {
+        let represented = (item.representedObject as? TranscriptMenuOwnership)?.retainedRepresentedObject
+        if let id = (represented as? UUID) ?? latestMessageInfoID { showMessageInfo(id) }
+    }
+
+    static func showMessageInfoInKeyWindow() {
+        guard let window = NSApp.keyWindow, let content = window.contentView else { return }
+        let pointer = window.mouseLocationOutsideOfEventStream
+        func candidates(_ view: NSView) -> [TranscriptTextView] {
+            guard !view.isHidden, !view.visibleRect.isEmpty else { return [] }
+            if let text = view as? TranscriptTextView, text.latestMessageInfoID != nil { return [text] }
+            return view.subviews.flatMap(candidates)
+        }
+        let texts = candidates(content)
+        for text in texts {
+            if let id = text.messageInfoTarget(at: text.convert(pointer, from: nil)) {
+                text.showMessageInfo(id)
+                return
+            }
+        }
+        let focus = (window.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil).midX }
+        let target = texts.min {
+            let lhs = $0.convert($0.visibleRect, to: nil)
+            let rhs = $1.convert($1.visibleRect, to: nil)
+            if let focus, abs(lhs.midX - focus) != abs(rhs.midX - focus) {
+                return abs(lhs.midX - focus) < abs(rhs.midX - focus)
+            }
+            return lhs.height > rhs.height
+        }
+        if let target, let id = target.latestMessageInfoID { target.showMessageInfo(id) }
+    }
     /// Brackets keyboard paging as USER input for the transcript's pinned-to-
     /// latest intent (set by AppKitTranscriptView; nil elsewhere).
     var userScrollScope: ((() -> Void) -> Void)?
@@ -431,7 +539,11 @@ class TranscriptTextView: NSTextView {
         }
         // The chat or image this view showed is gone: do not leave the system
         // panel open on a file this view opened.
-        if window == nil { TranscriptQuickLook.release(owner: self) }
+        if window == nil {
+            TranscriptQuickLook.release(owner: self)
+            messageInfoPopover?.close()
+            messageInfoPopover = nil
+        }
     }
 
     // Quick Look panel control: only the view that opened the panel takes it.
@@ -536,6 +648,12 @@ class TranscriptTextView: NSTextView {
             let separator = NSMenuItem.separator()
             separator.representedObject = TranscriptMenuOwnership()
             menu.addItem(separator)
+        }
+        if let id = messageInfoTarget(at: point) ?? latestMessageInfoID {
+            let info = NSMenuItem(title: "Show Message Info", action: #selector(showMessageInfoMenu(_:)), keyEquivalent: "i")
+            info.target = self
+            info.representedObject = TranscriptMenuOwnership(retaining: id)
+            menu.addItem(info)
         }
         // Global appearance keeps its existing open-time preference snapshot
         // and app-wide settings callback semantics.

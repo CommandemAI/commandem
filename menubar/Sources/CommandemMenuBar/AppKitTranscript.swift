@@ -132,6 +132,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
               showStamp: ChatAppearancePrefs.showTimestamp,
+              showInfoDot: true,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
               inlineActions: ChatAppearancePrefs.inlineActions,
               agentName: agentName,
@@ -658,6 +659,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 .init(symbol: "doc.on.doc", title: "Copy", action: "copy"),
                 .init(symbol: "arrowshape.turn.up.left", title: "Reply", action: "reply"),
             ]
+            if MessageInfo.supports(m) {
+                items.append(.init(symbol: "info.circle", title: "Message details", action: MessageInfo.action))
+            }
             // Share sits next to Copy because it answers the same question
             // ("get this content OUT of the app") one step further -- copy goes
             // to the clipboard, share goes to Messages/Mail/Notes/AirDrop.
@@ -697,6 +701,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// at display time so the document build carries no extra attributes.
         func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String,
                       forCharacterAt characterIndex: Int) -> String? {
+            if let info = (textView as? TranscriptTextView)?.messageInfoTooltip(at: characterIndex) { return info }
             guard let tv = textView as? TranscriptTextView,
                   let help = LinkOpen.tooltip(forLinkAt: characterIndex, in: tv, resolve: tv.linkTargetResolver)
             else { return tooltip }
@@ -705,6 +710,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
                       at charIndex: Int) -> Bool {
+            if (textView as? TranscriptTextView)?.openMessageInfoLink(link, at: charIndex) == true { return true }
             guard let url = LinkOpen.clickedURL(link) else {
                 traceLinkEvent("clickedOnLink entry: link is not a URL (\(type(of: link)))")
                 return true
@@ -1041,6 +1047,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
         (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
         (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
+        (tv as? TranscriptTextView)?.infoMessages = { [weak c] in
+            guard let c else { return [] }
+            return c.paintedMessages.isEmpty ? c.messages : c.paintedMessages
+        }
+        (tv as? TranscriptTextView)?.infoRecorded = actions?.recordedMessageInfo
         (tv as? TranscriptTextView)?.linkTargetResolver = { [weak c] url in
             guard let c, let route = linkOpenRoute else { return nil }
             return LinkOpen.toolRowTarget(url, messages: c.messages, route: route)
@@ -1074,7 +1085,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         c.canRetry = canRetry
         if let htv = tv as? HoverTextView {
             htv.barSpecProvider = { [weak c] id in c?.barSpec(for: id) }
-            htv.onBarAction = { [weak c] action, id in _ = c?.dispatch(action, id: id) }
+            htv.onBarAction = { [weak c, weak htv] action, id in
+                if action == MessageInfo.action { htv?.showMessageInfo(id) }
+                else { _ = c?.dispatch(action, id: id) }
+            }
             // ⌘C with no selection copies the newest message. Tool rows are
             // skipped -- "the latest message" means something you would quote,
             // not a Bash invocation.

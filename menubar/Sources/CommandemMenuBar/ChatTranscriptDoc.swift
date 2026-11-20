@@ -199,6 +199,7 @@ enum TranscriptDoc {
         /// both off a turn carries no header line at all.
         var showSender: Bool = true
         var showStamp: Bool = true
+        var showInfoDot: Bool = false
         /// Bubble corner radius (the "rectangular boxes" complaint made a
         /// preference): one number for BOTH renderers, so the settled document
         /// and the live SwiftUI tail stop disagreeing (doc drew 12 beside the
@@ -428,7 +429,7 @@ enum TranscriptDoc {
         let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         // A privacy label repaints only its own message.
         let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
-        let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
+        let sourceBase = base + source + ":info=\(style.showInfoDot):steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
@@ -834,6 +835,9 @@ enum TranscriptDoc {
                         .paragraphStyle: headerPara,
                     ]))
                 }
+            }
+            if style.showInfoDot, header.length > 0, MessageInfo.supports(m) {
+                header.append(infoDot(m.id, automatic: presentation.caption != nil, style: style, paragraph: headerPara))
             }
             if m.steering {
                 header.append(NSAttributedString(
@@ -2314,6 +2318,20 @@ enum TranscriptDoc {
         return out
     }
 
+    static func infoDot(_ id: UUID, automatic: Bool, style: Style,
+                        paragraph: NSParagraphStyle, ink: NSColor? = nil) -> NSAttributedString {
+        let size = NSFont.systemFont(ofSize: max(style.bodySize - 3, 9))
+        let out = NSMutableAttributedString(string: "  ", attributes: [.font: size, .paragraphStyle: paragraph])
+        out.append(NSAttributedString(string: automatic ? "◦" : "·", attributes: [
+            .font: size,
+            .foregroundColor: ink ?? (style.colour == .off ? NSColor.secondaryLabelColor : style.palette.color(.meta)),
+            .toolTip: MessageInfo.title,
+            .link: linkURL(action: MessageInfo.action, message: id),
+            .paragraphStyle: paragraph,
+        ]))
+        return out
+    }
+
     static func linkURL(action: String, message id: UUID) -> URL {
         URL(string: "commandem-msg://\(action)/\(id.uuidString)")!
     }
@@ -3464,6 +3482,7 @@ extension TranscriptDoc.Style {
               bubbleName: bubbleName,
               showSender: ChatAppearancePrefs.showSender,
               showStamp: ChatAppearancePrefs.showTimestamp,
+              showInfoDot: true,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
               agentName: agentName,
               foldSteps: foldSteps,
@@ -5394,6 +5413,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// at display time so the document build carries no extra attributes.
         func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String,
                       forCharacterAt characterIndex: Int) -> String? {
+            if let info = (textView as? TranscriptTextView)?.messageInfoTooltip(at: characterIndex) { return info }
             guard let tv = textView as? TranscriptTextView,
                   let help = LinkOpen.tooltip(forLinkAt: characterIndex, in: tv, resolve: tv.linkTargetResolver)
             else { return tooltip }
@@ -5413,6 +5433,7 @@ struct TranscriptDocView: NSViewRepresentable {
         /// Every link click goes through the ONE dispatch the live tail's fragment host uses too. Without a
         /// delegate answer NSTextView hands a URL to the OS; this never returns false for a URL.
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            if (tv as? TranscriptTextView)?.openMessageInfoLink(link, at: charIndex) == true { return true }
             return TranscriptLinkRouter.clicked(link, sinks: linkSinks)
         }
     }
@@ -5597,6 +5618,9 @@ struct TranscriptDocView: NSViewRepresentable {
             openCB?(m.filePath)
         }
         let noteActions = rowActions
+        (tv as? TranscriptTextView)?.infoMessages = { msgs }
+        (tv as? TranscriptTextView)?.infoRecorded = noteActions?.recordedMessageInfo
+        (tv as? TranscriptTextView)?.infoLiveTranscript = noteActions?.messageInfoTranscript
         context.coordinator.onFlash = noteActions?.flash
         context.coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
         context.coordinator.onOpenSquadron = noteActions?.openSquadron

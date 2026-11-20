@@ -265,10 +265,15 @@ extension TranscriptDoc {
             titleAttrs[.foregroundColor] = NSColor.linkColor
         }
         out.append(NSAttributedString(string: "  " + sender.title, attributes: titleAttrs))
+        let stampAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+            .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: headPara,
+        ]
         out.append(NSAttributedString(
-            string: (sender.isOwner ? "  you \u{00B7} " : sender.isSystem ? "  system \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
-            attributes: [.font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
-                         .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: headPara]))
+            string: (sender.isOwner ? "  you \u{00B7} " : sender.isSystem ? "  system \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now),
+            attributes: stampAttributes))
+        if style.showInfoDot { out.append(infoDot(m.id, automatic: true, style: style, paragraph: headPara)) }
+        out.append(NSAttributedString(string: "\n", attributes: stampAttributes))
 
         let folded = ChatMessageRow.shouldFold(card.message) && !expanded
         let shown = folded ? ChatMessageRow.foldedPreview(card.message) : card.message

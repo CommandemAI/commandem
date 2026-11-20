@@ -29315,9 +29315,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-54747e22"
   title = "Chat message hover dots: per-message details on hover"
-  status = "next"
+  status = "now"
   note = "Owner 2026-11-19: small dots on chat messages that show more information on hover, such as agent, model, account, timing, tools, automatic origin, receipt and trust, and the sender and route of agent-to-agent notes. Fable design first; it must stay inside the one-document transcript (one NSTextView) and pass soak. Build on Opus."
   issue = 0
+
+  [[mission.comment]]
+    text = "Build the v1 neutral transcript affordance and keep recorded turn details in a bounded memory-only table. The first quiet-soak preflight refused ambient load. The qualification will compare the same transcript fixture before and after."
+    at = "2026-11-20T12:43:29Z"
 
 [[mission]]
   id = "m-9a2ac5fa"

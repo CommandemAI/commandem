@@ -373,11 +373,13 @@ final class CommandemChat {
                 LiveChatRelaunchRecovery.active?.observed(self)
             }
             if busy && !oldValue {
+                latestTurnReplyForInfo = nil
                 turnStartedAt = Date()
                 lastTurnStartedAt = turnStartedAt
                 lastStreamEventAt = Date()
                 startStuckTurnWatchdog()
             } else if !busy {
+                latestTurnReplyForInfo = nil
                 turnStartedAt = nil
                 stuckWatchTask?.cancel(); stuckWatchTask = nil
                 // A quit-time bounded/drain wait (pauseForQuit) is watching
@@ -1748,6 +1750,41 @@ final class CommandemChat {
     // (send/stop/advanceQueue/sidecar marks/result) call commitLive() first
     // so ordering-sensitive flows never see a stale array.
     @ObservationIgnored private var liveBuf: [ChatMessage] = []
+
+    // Display-only evidence, retained for the newest restorable live replies.
+    // Metadata does not invalidate a message or survive transcript replay.
+    @ObservationIgnored private var turnMetadata: [UUID: ChatTurnMeta] = [:]
+    @ObservationIgnored private var turnMetadataOrder: [UUID] = []
+    @ObservationIgnored private var latestTurnReplyForInfo: UUID?
+
+    func recordedMessageInfo(for id: UUID) -> ChatTurnMeta? { turnMetadata[id] }
+
+    private func recordMessageInfoResult(_ event: ChatEvent) {
+        guard let id = latestTurnReplyForInfo else { return }
+        latestTurnReplyForInfo = nil
+        let args = lastStartArgs
+        let provider = event.provider ?? args?.agent
+        let observedModel = event.model ?? sessionModel
+        let requestedModel = args.map(\.model).flatMap { $0.isEmpty || $0 == "default" ? nil : $0 }
+        let account = event.account ?? args.map { $0.account.isEmpty ? "default" : $0.account }
+        let duration = turnStartedAt.map { Date().timeIntervalSince($0) }
+        let input = event.usageReported == false ? nil : event.promptTokens
+        let output = event.usageReported == false ? nil : event.outputTokens
+        let context: Int?
+        if let input, input >= 0, let window = event.contextWindow, window > 0 {
+            context = Int(min(100, (Double(input) / Double(window) * 100).rounded()))
+        } else {
+            context = nil
+        }
+        turnMetadata[id] = ChatTurnMeta(agent: provider.map(ChatAgentPrefs.label),
+                                        model: observedModel ?? requestedModel, account: account,
+                                        durationSeconds: duration, promptTokens: input, outputTokens: output,
+                                        contextPercent: context, modelWasRequested: observedModel == nil && requestedModel != nil)
+        turnMetadataOrder.append(id)
+        if turnMetadataOrder.count > 512 {
+            turnMetadata.removeValue(forKey: turnMetadataOrder.removeFirst())
+        }
+    }
 
     /// Where the reader left saved history when the tab was switched away
     /// (see ChatHistoryPaging.ReadingMemo). Cleared on jump to latest.
@@ -6998,7 +7035,9 @@ final class CommandemChat {
                     break
                 }
                 if role == "assistant" { commitThinking() }
-                liveBuf.append(ChatMessage(role: role, text: text, timestamp: ts))
+                let row = ChatMessage(role: role, text: text, timestamp: ts)
+                liveBuf.append(row)
+                if role == "assistant", busy { latestTurnReplyForInfo = row.id }
                 // Message events are 1-2 per turn (never the burst source --
                 // that's tools), so they commit SYNCHRONOUSLY: through the
                 // buffer to preserve ordering after coalesced tool rows, then
@@ -7154,10 +7193,12 @@ final class CommandemChat {
             // message has already emptied this buffer.
             let tail = Self.cleanChatText(streamingBuf)
             if !tail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                liveBuf.append(ChatMessage(role: "assistant", text: tail,
-                                           timestamp: parseEventTS(ev.ts)))
+                let row = ChatMessage(role: "assistant", text: tail, timestamp: parseEventTS(ev.ts))
+                liveBuf.append(row)
+                latestTurnReplyForInfo = row.id
             }
             commitLive()  // the turn is over: settle the transcript before the summary state lands
+            recordMessageInfoResult(ev)
             if let c = ev.costUSD { costUSD = c }
             tokenUsageReported = ev.usageReported ?? (ev.promptTokens != nil || ev.outputTokens != nil)
             if ev.usageReported != nil { promptTokens = ev.promptTokens ?? 0; outputTokens = ev.outputTokens ?? 0 }

@@ -118,8 +118,13 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         /// The SAME dispatch as the settled document (TranscriptLinkRouter.clicked): this host used to
         /// return false for every link that was not its own, which handed a `file://`, web or
         /// `javascript:` link in a note to NSTextView's default open.
+        func textView(_ tv: NSTextView, willDisplayToolTip tooltip: String, forCharacterAt index: Int) -> String? {
+            (tv as? TranscriptTextView)?.messageInfoTooltip(at: index) ?? tooltip
+        }
+
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            TranscriptLinkRouter.clicked(link, sinks: linkSinks)
+            if (tv as? TranscriptTextView)?.openMessageInfoLink(link, at: charIndex) == true { return true }
+            return TranscriptLinkRouter.clicked(link, sinks: linkSinks)
         }
     }
 
@@ -378,6 +383,9 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         coordinator.onToggleRun = onToggleRun
         coordinator.onToggleTool = onToggleTool
         let rows = messages, noteActions = rowActions
+        (tv as? TranscriptTextView)?.infoMessages = { rows }
+        (tv as? TranscriptTextView)?.infoRecorded = noteActions?.recordedMessageInfo
+        (tv as? TranscriptTextView)?.infoLiveTranscript = noteActions?.messageInfoTranscript
         // The newest rows use the SAME on-demand Open With host as the settled document.
         // No application list is queried here: the route/resolver are read only on a menu action.
         (tv as? TranscriptTextView)?.linkOpenRoute = noteActions?.linkRoute
