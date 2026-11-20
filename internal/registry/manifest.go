@@ -293,13 +293,6 @@ func loadCampaigns(repoPath string) []Campaign {
 // hand-write roadmap arrays outside it or they'll be read twice. The
 // manifest must already exist.
 func WriteRoadmap(repoPath string, r Roadmap) error {
-	if _, err := os.Lstat(filepath.Join(splitRoadmapRoot(repoPath), "roadmap.toml")); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return fmt.Errorf("check split roadmap before write: %w", err)
-		}
-		return errors.New("split roadmap writes are not yet supported")
-	}
-
 	// Data-level de-dup backstop against the managed-block duplication class.
 	// stripManagedBlock removes duplicate BLOCKS, but the historical
 	// legacy-marker bug also left files with ONE block holding N copies of each
@@ -318,22 +311,23 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err := checkManifestWritable(mp, raw); err != nil {
 		return err
 	}
-	// Derive BEFORE stripping/dedup: a scalar key inside a [[mission]] table
-	// that the current Mission struct doesn't model (a newer schema field this
-	// binary can't decode) would otherwise be silently dropped by the re-encode
-	// below -- mission 542's 2026-09-23 hazard, where "id" was exactly such a
-	// field before it was added to the struct.
-	extras := extractMissionExtraLines(raw)
-	// Validate the CURRENT file before deriving a replacement from it. A parse
-	// failure used to look like an empty roadmap to best-effort callers, which
-	// could then turn a read error into a successful destructive write. Also
-	// reject a multi-item shrink: every interactive roadmap mutation removes at
-	// most one mission or campaign, so dropping two or more identities in one
-	// rewrite is evidence of a truncated/stale read, not a user edit. This is the
-	// runtime counterpart to the repository's commit-time roadmap shrink guard.
-	before, err := roadmapForRewriteGuard(raw)
+	before, split, err := loadSplitRoadmap(repoPath)
 	if err != nil {
-		return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
+		return fmt.Errorf("validate split roadmap (original preserved): %w", err)
+	}
+	if !split && ManifestSchemaVersion(raw) == 2 {
+		return errors.New("manifest_schema = 2 requires the split roadmap marker")
+	}
+	if split {
+		inline, err := roadmapForRewriteGuard(raw)
+		if err != nil || len(inline.Missions) != 0 || len(inline.Campaigns) != 0 || ManifestSchemaVersion(raw) != 2 {
+			return errors.New("split roadmap requires manifest_schema = 2 and no inline roadmap tables")
+		}
+	} else {
+		before, err = roadmapForRewriteGuard(raw)
+		if err != nil {
+			return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
+		}
 	}
 	if dropped := len(before.Missions) - len(r.Missions); dropped > 1 {
 		return fmt.Errorf("refusing roadmap rewrite that would drop %d Missions at once (%d -> %d); original preserved",
@@ -400,6 +394,10 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err := ValidateTaskIDs(r.Missions); err != nil {
 		return err
 	}
+	if split {
+		return writeSplitRoadmap(repoPath, before, r)
+	}
+	extras := extractMissionExtraLines(raw)
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
