@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 import tempfile
 import subprocess
+import sys
 import unittest
+
+# Isolated mode omits the script's directory, where the local fixtures live.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import test_site_content
 import test_reference_inventory
 import test_reference_quality
@@ -125,12 +130,13 @@ class SiteReferencesTests(unittest.TestCase):
             (root / "index.html").write_text('<h1 id="hello-world">Home</h1><a href="/?view=docs#hello%2Dworld">Home</a>')
             self.assertEqual(verify_site.reference_errors(root), [])
 
-    def test_extensionless_paths_do_not_get_an_invented_file_fallback(self):
+    def test_clean_route_needs_a_published_page(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "docs.html").write_text('<h1>Docs</h1>')
-            (root / "index.html").write_text('<a href="./docs">Docs</a>')
-            self.assertEqual(verify_site.reference_errors(root), ['index.html: broken local reference ./docs'])
+            (root / "docs.html").write_text('<h1 id="start">Docs</h1>')
+            (root / "index.html").write_text(
+                '<a href="./docs#start">Docs</a><a href="./missing">Missing</a>')
+            self.assertEqual(verify_site.reference_errors(root), ['index.html: broken local reference ./missing'])
 
     def test_remote_refs_do_not_contact_the_network(self):
         with tempfile.TemporaryDirectory() as folder:

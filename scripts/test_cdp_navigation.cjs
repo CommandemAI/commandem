@@ -59,7 +59,7 @@ function fixture(options = {}) {
         assert.ok(f.worlds.has(params.uniqueContextId), 'evaluation must name a delivered unique context');
         if (options.onEvaluate) { const custom = await options.onEvaluate(f, params); if (custom !== undefined) return custom; }
         const value = vm.runInNewContext(params.expression, {location: {href: state.href}, document: {
-          readyState: state.complete ? 'complete' : 'loading', querySelector(selector) { assert.equal(selector, '.site-nav'); return state.nav ? {} : null; }
+          readyState: state.complete ? 'complete' : 'loading', querySelector(selector) { assert.equal(selector, 'nav.home-nav'); return state.nav ? {} : null; }
         }}, {timeout: 50});
         return {result: {value}};
       }
@@ -221,6 +221,15 @@ async function refuses(promise, reason) {
     const f = make({onNavigate(f) { if (!again) { f.commit(); return {frameId: 'main', loaderId: 'L1'}; } return {frameId: 'main'}; }});
     await f.run(); again = true; await refuses(f.run(), 'no_document_transition'); assert.equal(f.navigationCount, 2);
   });
+  await test('handbook_navigation_expression', async () => {
+    const evaluate = selector => vm.runInNewContext(READY_EXPRESSION, {
+      location: {href: BASE + '/docs'},
+      document: {readyState: 'complete', querySelector: query =>
+        query.split(',').some(part => part.trim() === selector) ? {} : null},
+    }).siteNavigation;
+    assert.equal(evaluate('nav.home-nav'), true, 'the handbook navigation must qualify');
+    assert.equal(evaluate('nav.unrelated'), false, 'an unrelated nav must not qualify');
+  });
   await test('readiness_exhausted', async make => {
     const f = make(); f.state.complete = false; await refuses(f.run(), 'readiness_exhausted');
     assert.equal(f.count('Runtime.evaluate'), 100); assert.deepEqual(f.delays, Array(100).fill(80));
@@ -357,6 +366,6 @@ async function refuses(promise, reason) {
     finally { console.log(JSON.stringify({treatment:'fragment_then_history_before_ack', trace, before, after:{navigations:f.navigationCount,evaluations:f.count('Runtime.evaluate'),isolatedWorlds:f.count('Page.createIsolatedWorld')}, finalLoader:f.state.loader, finalHref:f.state.href})); }
   });
 
-  assert.equal(results.length, selectedControl ? 1 : 31);
+  assert.equal(results.length, selectedControl ? 1 : 32);
   console.log(JSON.stringify({summary: {controls: results.length, pass: results.length, fail: 0}, scope: 'fake CDP/clock only; no browser, network or permission evidence'}));
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });
