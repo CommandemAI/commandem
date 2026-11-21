@@ -140,12 +140,13 @@ func TestTheaterUnknownRefusedNamingKnownTheaters(t *testing.T) {
 	theaterProject(t, "clients-ios", "clients")
 	theaterProject(t, "internal-tools", "internal-only")
 
-	err := Create(Workspace{Name: "typo-ws", Theater: "cilents"})
+	const unknownTheater = "unknown-fixture"
+	err := Create(Workspace{Name: "typo-ws", Theater: unknownTheater})
 	if err == nil {
 		t.Fatal("an unknown theater name should be refused")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "cilents") {
+	if !strings.Contains(msg, unknownTheater) {
 		t.Errorf("error should name the bad value, got %q", msg)
 	}
 	if !strings.Contains(msg, "clients") || !strings.Contains(msg, "internal-only") {

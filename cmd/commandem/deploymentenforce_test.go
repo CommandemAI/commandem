@@ -28,13 +28,13 @@ func stubDeploymentNotifySender(t *testing.T) {
 	t.Cleanup(func() { deploymentNotifySender = original })
 }
 
-// dailyCapFixtureTransport serves exactly the three endpoints
+// isolateDailyCapFixture serves the test endpoints
 // enforceDeploymentDailyCapsForSurface calls: ListDeployments,
 // ListDeploymentRuns, GetSession, plus PauseDeployment (counted via
 // pauseCalls so a test can assert whether a trip fired).
-func dailyCapFixtureTransport(t *testing.T, deploymentID, dailyCapCents, sessionID, sessionListCostCents string, runCreatedAt time.Time, pauseCalls *int) func(*http.Request) (*http.Response, error) {
+func isolateDailyCapFixture(t *testing.T, deploymentID, dailyCapCents, sessionID, sessionListCostCents string, runCreatedAt time.Time, pauseCalls *int) {
 	t.Helper()
-	return func(r *http.Request) (*http.Response, error) {
+	deploymentTestIsolate(t, func(r *http.Request) (*http.Response, error) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/deployments":
 			body := fmt.Sprintf(`{"data":[{"id":%q,"status":"active","metadata":{"commandem_daily_budget_cents":%q}}],"next_page":null}`,
@@ -58,7 +58,7 @@ func dailyCapFixtureTransport(t *testing.T, deploymentID, dailyCapCents, session
 			t.Errorf("unexpected request in daily-cap fixture: %s %s", r.Method, r.URL)
 			return nil, fmt.Errorf("unexpected request")
 		}
-	}
+	})
 }
 
 // TestDaemonDeploymentEnforcementPausesOnTrip is the discrimination
@@ -69,7 +69,7 @@ func TestDaemonDeploymentEnforcementPausesOnTrip(t *testing.T) {
 	runAt := time.Date(2026, 10, 21, 1, 0, 0, 0, time.UTC) // same UTC day as now
 
 	var pauseCalls int
-	deploymentTestIsolate(t, dailyCapFixtureTransport(t, "depl_trip", "5000", "sesn_trip", "5000", runAt, &pauseCalls))
+	isolateDailyCapFixture(t, "depl_trip", "5000", "sesn_trip", "5000", runAt, &pauseCalls)
 	deploymentTestRegisterSurface(t)
 	stubDeploymentNotifySender(t)
 
@@ -91,7 +91,7 @@ func TestDaemonDeploymentEnforcementDoesNotPauseUnderCap(t *testing.T) {
 	runAt := time.Date(2026, 10, 21, 1, 0, 0, 0, time.UTC)
 
 	var pauseCalls int
-	deploymentTestIsolate(t, dailyCapFixtureTransport(t, "depl_safe", "5000", "sesn_safe", "1000", runAt, &pauseCalls))
+	isolateDailyCapFixture(t, "depl_safe", "5000", "sesn_safe", "1000", runAt, &pauseCalls)
 	deploymentTestRegisterSurface(t)
 	stubDeploymentNotifySender(t)
 
@@ -113,7 +113,7 @@ func TestDaemonDeploymentEnforcementRunsImmediatelyOnStart(t *testing.T) {
 	runAt := time.Date(2026, 10, 21, 1, 0, 0, 0, time.UTC)
 
 	var pauseCalls int
-	deploymentTestIsolate(t, dailyCapFixtureTransport(t, "depl_immediate", "100", "sesn_immediate", "500", runAt, &pauseCalls))
+	isolateDailyCapFixture(t, "depl_immediate", "100", "sesn_immediate", "500", runAt, &pauseCalls)
 	deploymentTestRegisterSurface(t)
 	stubDeploymentNotifySender(t)
 
