@@ -1310,8 +1310,12 @@ struct CommandemApp: App {
         // commandem://diagnostics/input-state -- appends one input-state record
         // plus a window capture; works with no menus (Mission 1150).
         if WindowDiagnosticRoute.isInputState(url) {
-            InputDiagnostics.shared.record(reason: "manual", capture: true)
-            model.flash("Input state recorded: diagnostics/input-state.log")
+            InputDiagnostics.shared.record(reason: "manual", capture: true) { result in
+                switch result {
+                case .success: model.flash("Input state recorded: diagnostics/input-state.log")
+                case .failure(let error): model.flash("Could not record input state. \(error.localizedDescription)")
+                }
+            }
             return
         }
         // commandem://install?kind=...&slug=... -- opens Discover's review pane.
