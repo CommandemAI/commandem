@@ -222,14 +222,14 @@ enum AgentAccountPrefs {
     private static func globalKey(_ agent: String) -> String {
         "commandem.agentAccount.\(agent).default"
     }
-    private static func key(agent: String, project: String, preferenceKey: String?) -> String {
+    private static func key(agent: String, project: String, preferenceKey: String?) -> NumberedChatPreferenceKey {
         let owner = (preferenceKey?.isEmpty == false) ? preferenceKey! : project
-        return "commandem.agentAccount.\(agent).project.\(owner)"
+        return .init("commandem.agentAccount.\(agent).project.", owner: owner)
     }
     private static let legacyCodexGlobal = "commandem.codexAccount.default"
-    private static func legacyCodexKey(project: String, preferenceKey: String?) -> String {
+    private static func legacyCodexKey(project: String, preferenceKey: String?) -> NumberedChatPreferenceKey {
         let owner = (preferenceKey?.isEmpty == false) ? preferenceKey! : project
-        return "commandem.codexAccount.project.\(owner)"
+        return .init("commandem.codexAccount.project.", owner: owner)
     }
 
     static func supports(_ agent: String) -> Bool { AgentAccountProfiles.supports(agent) }
@@ -255,36 +255,36 @@ enum AgentAccountPrefs {
     }
     static func account(agent: String, for project: String, preferenceKey: String? = nil) -> String {
         let defaults = TestPrefsOverride.defaults
-        if let value = defaults.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
-            ?? (agent == "codex" ? defaults.string(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) : nil) {
+        if let value = key(agent: agent, project: project, preferenceKey: preferenceKey).read(defaults)
+            ?? (agent == "codex" ? legacyCodexKey(project: project, preferenceKey: preferenceKey).read(defaults) : nil) {
             return value
         }
         if let preferenceKey, !preferenceKey.isEmpty, preferenceKey != project,
-           let value = defaults.string(forKey: key(agent: agent, project: project, preferenceKey: project))
-            ?? (agent == "codex" ? defaults.string(forKey: legacyCodexKey(project: project, preferenceKey: project)) : nil) {
+           let value = key(agent: agent, project: project, preferenceKey: project).read(defaults)
+            ?? (agent == "codex" ? legacyCodexKey(project: project, preferenceKey: project).read(defaults) : nil) {
             return value
         }
         return global(agent: agent)
     }
     static func hasOverride(agent: String, for project: String, preferenceKey: String? = nil) -> Bool {
         let defaults = TestPrefsOverride.defaults
-        return defaults.object(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey)) != nil
-            || (agent == "codex" && defaults.object(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) != nil)
+        return key(agent: agent, project: project, preferenceKey: preferenceKey).read(defaults) != nil
+            || (agent == "codex" && legacyCodexKey(project: project, preferenceKey: preferenceKey).read(defaults) != nil)
     }
     static func set(_ name: String, agent: String, for project: String, preferenceKey: String? = nil,
                     callerFile: String = #fileID, callerLine: Int = #line) {
-        let previous = TestPrefsOverride.defaults.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
+        let previous = TestPrefsOverride.defaults.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey).canonical)
         trace("SET agent=\(agent) project=\(project) key=\(preferenceKey ?? project) \(previous ?? "(unset)")->\(name)",
               callerFile, callerLine)
-        TestPrefsOverride.defaults.set(name, forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
+        key(agent: agent, project: project, preferenceKey: preferenceKey).set(name, in: TestPrefsOverride.defaults)
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
     static func clear(agent: String, for project: String, preferenceKey: String? = nil,
                       callerFile: String = #fileID, callerLine: Int = #line) {
         trace("CLEAR agent=\(agent) project=\(project) key=\(preferenceKey ?? project)", callerFile, callerLine)
         let defaults = TestPrefsOverride.defaults
-        defaults.removeObject(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
-        if agent == "codex" { defaults.removeObject(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) }
+        key(agent: agent, project: project, preferenceKey: preferenceKey).clear(in: defaults)
+        if agent == "codex" { legacyCodexKey(project: project, preferenceKey: preferenceKey).clear(in: defaults) }
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
     /// Every write names its call site in chat_events.log. Added 2026-09-26:
