@@ -1235,7 +1235,7 @@ struct SettingsWindowView: View {
         "commandem.chat.autoContinueCap", "commandem.companionFullPane",
         "commandem.feed.hiddenKinds", "commandem.feed.signalOnly",
         "commandem.files.sortMode", "commandem.longUserBubbleStyle",
-        "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
+        "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone", "commandem.plan.dashboard.collapsed",
         RoadmapTabPrefs.defaultTabKey,
         ResizableSectionsStore.key, // one coalesced section-layout preference
         "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
