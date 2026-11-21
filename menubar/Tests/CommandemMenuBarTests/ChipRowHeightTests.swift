@@ -21,6 +21,21 @@ final class ChipRowHeightTests: XCTestCase {
         return controller.sizeThatFits(in: CGSize(width: 520, height: offered)).height
     }
 
+    func testDefaultReplyChipsUseFixedCopyAndAnIdleOnlyLeaf() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/ChatComposerViews.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        let definition = try XCTUnwrap(text.range(of: "struct DefaultReplyChips: View"),
+                                       "Default reply chips must have their own idle leaf")
+        let leaf = text[definition.lowerBound...]
+        XCTAssertTrue(leaf.contains("[\"Continue\", \"Status check\", \"What's next?\", \"Stop and summarize\"]"))
+        XCTAssertTrue(leaf.contains("!chat.busy"))
+        XCTAssertTrue(leaf.contains("modifierFlags.contains(.option)"))
+        XCTAssertFalse(leaf.contains("requestSmartReplies"))
+        XCTAssertFalse(leaf.contains("chat.streaming"))
+    }
+
     func testReplyChipRowKeepsItsContentHeightWhenOfferedMore() {
         let bar = ChatReplyBar(replies: [ChatReply(text: "Yes", insert: nil),
                                          ChatReply(text: "Add the regression test first", insert: nil)],

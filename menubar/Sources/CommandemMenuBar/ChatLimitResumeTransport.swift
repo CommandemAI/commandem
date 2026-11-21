@@ -16,6 +16,31 @@ enum ChatLimitResumeTransport {
         return input
     }
 
+    static func lookup(commandemPath: String?, project: String, preferenceKey: String,
+                       agent: String, account: String, sessionID: String) async throws -> ChatLimitResumeIntent? {
+        struct Request: Encodable {
+            let action = "lookup"
+            let lookup: [String: String]
+        }
+        struct Response: Decodable {
+            struct Result: Decodable { let intent: ChatLimitResumeIntent? }
+            let schema_version: Int
+            let result: Result
+        }
+        let data = try JSONEncoder().encode(Request(lookup: [
+            "project": project, "preference_key": preferenceKey, "agent": agent,
+            "account": account, "session_id": sessionID,
+        ]))
+        guard data.count <= maximumRequestBytes else { throw Failure.invalidRequest }
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            ["announce", "auto-resume", "--json"], stdin: String(decoding: data, as: UTF8.self), timeout: 12)
+        guard result.ok else { throw Failure.operationFailed }
+        guard result.output.utf8.count <= maximumResponseBytes else { throw Failure.invalidResponse }
+        let reply = try JSONDecoder().decode(Response.self, from: Data(result.output.utf8))
+        guard reply.schema_version == 1 else { throw Failure.invalidResponse }
+        return reply.result.intent
+    }
+
     static func decode(_ output: String) throws -> ChatLimitResumeReply {
         guard output.utf8.count <= maximumResponseBytes,
               let data = output.data(using: .utf8) else { throw Failure.invalidResponse }

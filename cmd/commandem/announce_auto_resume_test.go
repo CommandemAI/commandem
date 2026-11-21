@@ -18,8 +18,11 @@ import (
 func autoResumeCLIFixture(t *testing.T) (announce.AutoResumeSpec, time.Time) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", root)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
 	t.Setenv("POLARIS_HOME", "")
+	t.Setenv("POLARIS_SUPPORT_DIR", "")
 	t.Setenv("COMMANDEM_NO_DOTENV", "1")
 	t.Setenv("COMMANDEM_PLUGIN", "")
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
@@ -117,6 +120,20 @@ func TestAutoResumeCobraProtocolAndUnattendedRefusal(t *testing.T) {
 	var response autoResumeResponse
 	if err := json.Unmarshal(output.Bytes(), &response); err != nil || response.SchemaVersion != 1 || response.Result.ID == "" {
 		t.Fatalf("invalid response: %s err=%v", output.String(), err)
+	}
+	lookup := []byte(`{"action":"lookup","lookup":{"project":"Fixture","preference_key":"Fixture\u0001tab-1","agent":"claude","account":"default","session_id":"session-1"}}`)
+	id := response.Result.ID
+	command.SetIn(bytes.NewReader(lookup))
+	output.Reset()
+	diagnostics.Reset()
+	if code := cmdAnnounceAutoResume(command, nil); code != 0 {
+		t.Fatalf("lookup exit=%d diagnostics=%s", code, diagnostics.String())
+	}
+	response = autoResumeResponse{}
+	if err := json.Unmarshal(output.Bytes(), &response); err != nil || response.SchemaVersion != 1 ||
+		response.Result.Intent == nil || response.Result.Intent.ID != id ||
+		response.Result.Intent.Outcome != "pending" || bytes.Contains(output.Bytes(), []byte("Proceed with the next step")) {
+		t.Fatalf("invalid content-free lookup response: %s err=%v", output.String(), err)
 	}
 	for _, marker := range []string{"COMMANDEM_PLUGIN", "COMMANDEM_AGENT_RUN"} {
 		t.Run(marker, func(t *testing.T) {
