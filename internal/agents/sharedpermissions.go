@@ -82,7 +82,7 @@ func sharedDenied(root string, actions []policy.GrantAction) bool {
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
 	// Availability precedes the action loop, including file-only approvals.
 	// An unreadable source is never authority to reuse a saved permission.
-	if eff.ReadError() != nil {
+	if eff.ApprovalSourceError() != nil {
 		return true
 	}
 	explicit := explicitPolicyView(eff)
@@ -108,7 +108,7 @@ func sharedNamedToolDenyReason(root, tool string) string {
 		return ""
 	}
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
-	if err := eff.ReadError(); err != nil {
+	if err := eff.ApprovalSourceError(); err != nil {
 		return err.Error()
 	}
 	if verdict, rule := explicitPolicyView(eff).Test(tool); verdict == "deny" {
@@ -289,7 +289,7 @@ func scopedAllowRoute(pattern, scope string) string {
 func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, error) {
 	// Recheck after the live offer is claimed and before any owned write or
 	// session mutation. The source may have failed since its card was shown.
-	if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(o.root)).ReadError(); err != nil {
+	if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(o.root)).ApprovalSourceError(); err != nil {
 		return ChatEvent{}, err
 	}
 	if o.root != "" && sharedDenied(o.root, o.actions) {
