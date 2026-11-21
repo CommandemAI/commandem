@@ -240,6 +240,23 @@ final class CommandemExecTests: XCTestCase {
         XCTAssertTrue(r.stderr.hasPrefix("B"))
     }
 
+    func testTimedOutCaptureStopsItsPipeHoldingDescendant() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let entered = dir.appendingPathComponent("entered")
+        let survived = dir.appendingPathComponent("survived")
+        let r = await CommandemExec.captureRaw(binary: "/bin/sh",
+            args: ["-c", #"(echo entered > entered; /bin/sleep 2; echo escaped > survived) & exit 0"#],
+            cwd: dir.path, timeout: 1)
+        XCTAssertEqual(r.exitCode, -1)
+        XCTAssertEqual(r.output, "")
+        XCTAssertEqual(r.stderr, "Subprocess exceeded its capture timeout.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: entered.path), "the fixture child owned the pipe")
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: survived.path), "the expired capture left its descendant alive")
+    }
+
     func testResultOkMatchesExitCode() async {
         let success = await CommandemExec.captureRaw(
             binary: "/usr/bin/true", args: [], cwd: nil)
