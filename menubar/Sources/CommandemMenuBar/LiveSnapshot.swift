@@ -2914,6 +2914,12 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "operation-catalog" {
+                do { try await captureOperationPlan(model: model) }
+                catch { log("Operation catalog scoped run failed: \(error)"); exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "debrief" {
                 let found = await captureDebrief(model: model)
                 guard found else { exit(1) }
