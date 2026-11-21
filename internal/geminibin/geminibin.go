@@ -81,7 +81,7 @@ func EnvAt(bin, home string) []string {
 		env = append(env, kv)
 	}
 	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
-	env = stashguard.PrependPATH(env)
+	env = stashguard.PrependPATH(childenv.WithCommandemPath(env))
 	if home != "" {
 		env = append(env, "GEMINI_CLI_HOME="+home)
 	}
