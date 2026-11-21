@@ -69,6 +69,8 @@ func TestExecTheaterComposesWithTag(t *testing.T) {
 	}
 }
 
+const unknownTheater = "unknown-fixture"
+
 // TestExecTheaterUnknownRefused: an unknown theater is refused up front,
 // naming the theaters that actually exist -- a typo must not silently
 // broadcast to zero (or worse, every) project.
@@ -77,11 +79,11 @@ func TestExecTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "exec-th-known", "clients")
 
-	_, stderr, code := c.run("exec", "--theater", "cilents", "--dry-run", "echo hi")
+	_, stderr, code := c.run("exec", "--theater", unknownTheater, "--dry-run", "echo hi")
 	if code == 0 {
 		t.Fatalf("exec --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
@@ -113,11 +115,11 @@ func TestAnnounceTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "ann-th-known", "clients")
 
-	_, stderr, code := c.run("announce", "--theater", "cilents", "--dry-run", "hi")
+	_, stderr, code := c.run("announce", "--theater", unknownTheater, "--dry-run", "hi")
 	if code == 0 {
 		t.Fatalf("announce --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
@@ -181,11 +183,11 @@ func TestOrchestrateTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "orch-th-known", "clients")
 
-	_, stderr, code := c.run("orchestrate", "--goal", "x", "--theater", "cilents")
+	_, stderr, code := c.run("orchestrate", "--goal", "x", "--theater", unknownTheater)
 	if code == 0 {
 		t.Fatalf("orchestrate --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
@@ -222,11 +224,11 @@ func TestRecipeRunTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "recipe-th-known", "clients")
 
-	_, stderr, code := c.run("recipe", "run", "review-diff", "--theater", "cilents", "--force")
+	_, stderr, code := c.run("recipe", "run", "review-diff", "--theater", unknownTheater, "--force")
 	if code == 0 {
 		t.Fatalf("recipe run --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
@@ -347,11 +349,11 @@ func TestTellTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "tell-th-known", "clients")
 
-	_, stderr, code := c.run("tell", "--theater", "cilents", "hi")
+	_, stderr, code := c.run("tell", "--theater", unknownTheater, "hi")
 	if code == 0 {
 		t.Fatalf("tell --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
