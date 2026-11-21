@@ -192,6 +192,8 @@ V="$(version_of "${APP}")"
 B="$(build_number_of)"
 ARCH_LABEL="$(arch_label_of "${APP}")"
 ARCHS_SEEN="$(archs_of "${APP}")"
+python3 -I "${ROOT}/scripts/verify-bundle-linkage.py" "${APP}" >&2 \
+  || die "the app has unresolved or non-portable Mach-O dependencies."
 ZIP="${OUT}/Commandem-${V}-b${B}-macos-${ARCH_LABEL}.zip"
 echo "package-app: app executable architectures: ${ARCHS_SEEN} (artifact name: ${ARCH_LABEL}); embedded CLI and Sparkle are universal"
 echo "package-app: version ${V} build ${B}; identity ${IDENTITY} (selector only; the certificate label is not printed)"
@@ -223,6 +225,9 @@ if [ "${DRY}" = 0 ]; then
   case " ${archs} " in *" x86_64 "*) ;; *) die "embedded binary lacks x86_64 (${archs})";; esac
 fi
 
+# Recheck after adding the final CLI helper, before any staged signature.
+run python3 -I "${ROOT}/scripts/verify-bundle-linkage.py" "${STAGED_APP}"
+
 # 2b. Info.plist: Sparkle keys + monotonic build number, BEFORE any signature
 # (signing seals the plist). plutil -replace inserts or overwrites.
 PLIST_PATH="${STAGED_APP}/Contents/Info.plist"
@@ -235,6 +240,10 @@ run plutil -replace CFBundleShortVersionString -string "${V}" "${PLIST_PATH}"
 
 # 3. sign nested code first, then the bundle (inside-out; no --deep)
 run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
+for runtime in "${APP}/Contents/Frameworks"/libswift*.dylib; do
+  [ -f "${runtime}" ] || continue
+  run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/Contents/Frameworks/$(basename "${runtime}")"
+done
 # Sparkle 2 for a non-sandboxed app (its "Sign Sparkle" guidance): re-sign with
 # OUR identity, innermost first, hardened runtime + timestamp, no entitlements
 # and no --deep. Same Team ID as the app is what lets library validation load
