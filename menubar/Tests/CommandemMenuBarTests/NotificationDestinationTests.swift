@@ -154,6 +154,6 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(focused.title, "No receipt for run r-1 yet.")
         XCTAssertTrue(focused.detail.contains("may still be arriving"))
         let plain = ReceiptsView.emptyState(filter: "zzz", focusedRun: false, anyReceipts: true)
-        XCTAssertEqual(plain.title, "No receipts match \"zzz\".")
+        XCTAssertEqual(plain.title, "No run reports match \"zzz\".")
     }
 }

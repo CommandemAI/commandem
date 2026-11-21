@@ -127,6 +127,8 @@ struct NotifItem: Identifiable, Equatable {
     /// Private recovery is transient activity. Even its hashed identity must
     /// never enter seen preferences, interaction history or OS delivery.
     var ephemeralRecovery: Bool = false
+    enum InboxBlock: Equatable { case recovery, run }
+    var inboxBlock: InboxBlock? = nil
 }
 
 // App-lifetime source of truth for the unified feed. Keeping these slower,
@@ -757,68 +759,74 @@ struct NotificationCenterView: View {
     @ViewBuilder private func actionBar(_ it: NotifItem) -> some View {
         HStack {
             Spacer()
-            switch it.kind {
-            case .update:
-                Button("Relaunch") { relaunch(it) }
-                    .buttonStyle(.borderedProminent)
-            case .approval:
-                if let pat = it.pattern, !pat.isEmpty {
-                    Menu("Always allow") {
-                        Button("This session") { always(it, "session", pat) }
-                        Button("This project") { always(it, "project", pat) }
-                        Button("All projects") { always(it, "global", pat) }
+            if it.inboxBlock == .recovery {
+                Button("Review") { model.openPrivacyRecovery(it.ref) }.buttonStyle(.borderedProminent)
+            } else if it.inboxBlock == .run {
+                if !it.project.isEmpty { Button("Open project") { openNotificationProject(it) } }
+            } else {
+                switch it.kind {
+                case .update:
+                    Button("Relaunch") { relaunch(it) }
+                        .buttonStyle(.borderedProminent)
+                case .approval:
+                    if let pat = it.pattern, !pat.isEmpty {
+                        Menu("Always allow") {
+                            Button("This session") { always(it, "session", pat) }
+                            Button("This project") { always(it, "project", pat) }
+                            Button("All projects") { always(it, "global", pat) }
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                }
-                Button("Deny", role: .destructive) { deny(it) }.tint(StatusPalette.bad)
-                Button(it.approvalKind == "cap" ? "Touch ID…" : "Allow") { allow(it) }
-                    .buttonStyle(.borderedProminent)
-            case .plan:
-                Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
-                    .disabled(model.isApprovingAgentRun(runID: it.ref, project: it.project))
-                if let result = model.agentPlanApprovalResult(runID: it.ref, project: it.project) {
-                    Text(result.accepted ? "Approval accepted" : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
-                        .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
-                        .lineLimit(3).textSelection(.enabled)
-                }
-            case .review:
-                Button("Open project") { openNotificationProject(it) }
-                Button("Open GitHub") { openReviewExternally(it) }
-                Button("Review") { openReviewWorkspace(it) }.buttonStyle(.borderedProminent)
-            case .fleet:
-                Button("Open project") { openNotificationProject(it) }
-                Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
-            case .attention:
-                Button("Dismiss") { acknowledgeAttention(it, open: false) }
-                Button("Open") { acknowledgeAttention(it, open: true) }
-                    .buttonStyle(.borderedProminent)
-            case .message:
-                Button("Clear messages") { Task { await clearBoardMessages() } }
-                if !it.project.isEmpty {
-                    Button("Open board") { openMessage(it) }.buttonStyle(.borderedProminent)
-                }
-            case .killed, .run:
-                Button("Open project") { openNotificationProject(it) }
-                Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
-            case .blocked:
-                Button("Allow here") { policyAllow(it, project: it.project) }
-                Button("Allow everywhere") { policyAllow(it, project: nil) }
-                Button("Dismiss") { dismissDenial(it) }
-            case .system:
-                Button("Dismiss") { dismissSystem(it) }
-            case .directiveSync:
-                Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
-            case .reminder:
-                Button("Open project") { openNotificationProject(it) }
-                Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
-            case .deployFailed:
-                Button("Open project") { openNotificationProject(it) }.buttonStyle(.borderedProminent)
-            case .conflict:
-                if it.project.isEmpty {
-                    Button("List conflicts") { openConflict(it) }.buttonStyle(.borderedProminent)
-                } else {
-                    Button("Open roadmap") { openConflict(it) }.buttonStyle(.borderedProminent)
+                    Button("Deny", role: .destructive) { deny(it) }.tint(StatusPalette.bad)
+                    Button(it.approvalKind == "cap" ? "Touch ID…" : "Allow") { allow(it) }
+                        .buttonStyle(.borderedProminent)
+                case .plan:
+                    Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
+                        .disabled(model.isApprovingAgentRun(runID: it.ref, project: it.project))
+                    if let result = model.agentPlanApprovalResult(runID: it.ref, project: it.project) {
+                        Text(result.accepted ? "Approval accepted" : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
+                            .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
+                            .lineLimit(3).textSelection(.enabled)
+                    }
+                case .review:
+                    Button("Open project") { openNotificationProject(it) }
+                    Button("Open GitHub") { openReviewExternally(it) }
+                    Button("Review") { openReviewWorkspace(it) }.buttonStyle(.borderedProminent)
+                case .fleet:
+                    Button("Open project") { openNotificationProject(it) }
+                    Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
+                case .attention:
+                    Button("Dismiss") { acknowledgeAttention(it, open: false) }
+                    Button("Open") { acknowledgeAttention(it, open: true) }
+                        .buttonStyle(.borderedProminent)
+                case .message:
+                    Button("Clear messages") { Task { await clearBoardMessages() } }
+                    if !it.project.isEmpty {
+                        Button("Open board") { openMessage(it) }.buttonStyle(.borderedProminent)
+                    }
+                case .killed, .run:
+                    Button("Open project") { openNotificationProject(it) }
+                    Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
+                case .blocked:
+                    Button("Allow here") { policyAllow(it, project: it.project) }
+                    Button("Allow everywhere") { policyAllow(it, project: nil) }
+                    Button("Dismiss") { dismissDenial(it) }
+                case .system:
+                    Button("Dismiss") { dismissSystem(it) }
+                case .directiveSync:
+                    Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
+                case .reminder:
+                    Button("Open project") { openNotificationProject(it) }
+                    Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
+                case .deployFailed:
+                    Button("Open project") { openNotificationProject(it) }.buttonStyle(.borderedProminent)
+                case .conflict:
+                    if it.project.isEmpty {
+                        Button("List conflicts") { openConflict(it) }.buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Open roadmap") { openConflict(it) }.buttonStyle(.borderedProminent)
+                    }
                 }
             }
         }
@@ -858,6 +866,11 @@ struct NotificationCenterView: View {
     }
 
     private func primary(_ it: NotifItem) {
+        if it.inboxBlock == .recovery { model.openPrivacyRecovery(it.ref); return }
+        if it.inboxBlock == .run {
+            if !it.project.isEmpty { openNotificationProject(it) }
+            return
+        }
         switch it.kind {
         case .update: relaunch(it)
         case .approval: allow(it)
@@ -1201,13 +1214,14 @@ struct NotificationCenterView: View {
         // to "" (identity-only dedup, the pre-redesign behavior) when an older
         // CLI sends no episode.
         for it in inbox {
-            let kind = NotifKind(rawValue: it.kind) ?? .run
+            let block: NotifItem.InboxBlock? = it.recovery != nil ? .recovery : (it.kind == "blocked" ? .run : nil)
+            let kind = block == .recovery ? NotifKind.review : (block == .run ? .run : NotifKind(rawValue: it.kind) ?? .run)
             out.append(NotifItem(
                 id: it.id, kind: kind, urgency: it.urgency,
                 project: it.project, title: it.title, detail: it.detail ?? "",
-                age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil,
+                age: it.age ?? "", ref: it.recovery?.descriptor.id ?? it.ref, url: it.url, node: it.node, pattern: nil,
                 action: it.action, revision: it.episode, notify: it.recovery == nil ? it.notify : false,
-                ephemeralRecovery: it.recovery?.descriptor.retention == .ephemeral))
+                ephemeralRecovery: it.recovery?.descriptor.retention == .ephemeral, inboxBlock: block))
         }
 
         // Fleet attention (always additive -- the inbox is local only).
@@ -1401,6 +1415,7 @@ struct NotifRow: View, Equatable {
     }
 
     private var kindLabel: String {
+        if item.inboxBlock == .run { return "BLOCKED" }
         switch item.kind {
         case .update: return "UPDATE"
         case .approval: return "APPROVAL"
@@ -1421,6 +1436,8 @@ struct NotifRow: View, Equatable {
     }
 
     private var glyph: String {
+        if item.inboxBlock == .run { return "nosign" }
+        if item.inboxBlock == .recovery { return "tray.full" }
         switch item.kind {
         case .update: return "arrow.up.circle.fill"
         case .approval: return "hand.raised.fill"
@@ -1443,6 +1460,7 @@ struct NotifRow: View, Equatable {
     // Tint follows the urgency semantics: red at the top (approvals/attention),
     // amber for plans/killed/blocked, blue for review/finished/update.
     private var tint: Color {
+        if item.inboxBlock != nil { return StatusPalette.warn }
         switch item.kind {
         case .approval, .attention, .deployFailed: return StatusPalette.bad
         // reminder joins the plan/killed/blocked amber tier: urgencyReminder

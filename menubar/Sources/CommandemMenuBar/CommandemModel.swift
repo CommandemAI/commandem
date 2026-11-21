@@ -825,6 +825,13 @@ final class CommandemModel {
     /// Run id a finished-run notification wants Run Reports filtered to; read and
     /// cleared by the window's "receipts" command (see NotificationRouteApplier).
     var pendingReceiptsRunID: String? = nil
+    /// Consumed by the Inbox Review list when its exact recovery row arrives.
+    var pendingInboxFocusID: String? = nil
+
+    func openPrivacyRecovery(_ episodeID: String) {
+        pendingInboxFocusID = episodeID
+        pendingWindowCommand = "inbox"
+    }
     /// One-shot: open Run Reports with this text in its filter box (not a run id).
     var pendingReceiptsFilter: String? = nil
     /// Run id whose Debrief the window should open (see openDebrief(runID:)).
