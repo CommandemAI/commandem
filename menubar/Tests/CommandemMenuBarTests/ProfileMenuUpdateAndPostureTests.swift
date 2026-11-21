@@ -40,10 +40,10 @@ final class ProfileMenuUpdateAndPostureTests: XCTestCase {
         XCTAssertEqual(privacy?.submenu[1].enabled, false)
         XCTAssertEqual(privacy?.submenu[1].action, .setPrivacy("incognito"))
         XCTAssertNil(privacy?.action, "a value row opens its submenu; it does not act")
-        let mode = rows.first { $0.title == "Agent mode: Plan" }
+        let mode = rows.first { $0.title == "Agent mode for new chats: Plan" }
         XCTAssertEqual(mode?.submenu.map(\.action), [.setAgentMode("plan"), .setAgentMode("default")])
         let titles = rows.map(\.title)
-        XCTAssertLessThan(titles.firstIndex(of: "Agent mode: Plan")!, titles.firstIndex(of: "Usage…")!)
+        XCTAssertLessThan(titles.firstIndex(of: "Agent mode for new chats: Plan")!, titles.firstIndex(of: "Usage…")!)
     }
 
     func testPostureReadsAndWritesUseTheThrowawaySuite() async {

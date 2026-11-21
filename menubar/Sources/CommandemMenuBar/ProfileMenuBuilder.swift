@@ -234,7 +234,7 @@ enum ProfileMenuBuilder {
         let posture = [
             input.privacy.map { postureRow("Privacy", $0, pick: { .setPrivacy($0) },
                                            footer: ProfileMenuRow(title: "Privacy Settings…", action: .privacySettings)) },
-            input.agentMode.map { postureRow("Agent mode", $0, pick: { .setAgentMode($0) }, footer: nil) },
+            input.agentMode.map { postureRow("Agent mode for new chats", $0, pick: { .setAgentMode($0) }, footer: nil) },
         ].compactMap { $0 }
         if !posture.isEmpty {
             out.append(.separator)
