@@ -5039,6 +5039,7 @@ struct TranscriptDocView: NSViewRepresentable {
     // A fixed, admitted stability allowance, not a measured minimum. Its
     // private allocation receipt is separate from the installed text seal.
     var historyReadingReserve: ChatHistoryViewport.ReadingReserve? = nil
+    var historyPagesInPlace = false
     // Declared only by the renderer owning the first scroll-content inset.
     var historyLeadingInset: CGFloat = 0
     /// The normal prefix continues in native live-tail rows. Whole/saved-reading documents retain
@@ -5727,6 +5728,11 @@ struct TranscriptDocView: NSViewRepresentable {
         }
         let built = TranscriptDoc.buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy)
         coordinator.discardNativeInstallation()
+        // During reading, SwiftUI owns the height from sizeThatFits, including
+        // the admitted scroll reserve. A TextKit edit can otherwise shrink the
+        // view to its body height when the surrounding proposal stays equal.
+        let resizable = reserve == nil || !historyPagesInPlace
+        if tv.isVerticallyResizable != resizable { tv.isVerticallyResizable = resizable }
         tv.textStorage?.setAttributedString(built.text)
         (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintRole = "body"
         (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = built.text.length > 0 ? messages.count : 0
