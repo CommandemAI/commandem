@@ -19,6 +19,7 @@ IDENT_ADHOC = 'commandem_codesign_identity() { printf -- "-\\n"; }\n'
 PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleShortVersionString</key><string>9.8.7</string>
+<key>CFBundleExecutable</key><string>Commandem</string>
 </dict></plist>
 """
 FEED = "https://example.invalid/commandem/appcast.xml"
@@ -29,24 +30,44 @@ ENTITLEMENTS = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n'
 
 
 class PackageAppTests(unittest.TestCase):
-    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None):
+    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None, runtime=None, unresolved=False):
         with tempfile.TemporaryDirectory(prefix="cm-package-") as folder:
             tmp = Path(folder)
             app = tmp / "Commandem.app"
             (app / "Contents/MacOS").mkdir(parents=True)
             (app / "Contents/Info.plist").write_text(PLIST)
-            (app / "Contents/MacOS/Commandem").write_text(app_archs)
-            (tmp / "lipo.sh").write_text('#!/bin/sh\ncat "$2"\n')
+            magic = bytes.fromhex("cffaedfe")
+            (app / "Contents/MacOS/Commandem").write_bytes(magic)
+            (tmp / "lipo.sh").write_text('#!/bin/sh\nprintf "%s\\n" "$FIXTURE_ARCHS"\n')
+            fakebin = tmp / "bin"
+            fakebin.mkdir()
+            (fakebin / "lipo").symlink_to(tmp / "lipo.sh")
+            fakeotool = fakebin / "otool"
+            fakeotool.write_text("""#!/bin/sh
+case "$4" in
+  */MacOS/Commandem) printf 'Load command 0\\n cmd LC_MAIN\\n' ;;
+  *) printf 'Load command 0\\n cmd LC_ID_DYLIB\\n' ;;
+esac
+if [ -n "$FIXTURE_DEPENDENCY" ] && [ "${4##*/}" = Commandem ]; then
+  printf 'Load command 1\\n cmd LC_RPATH\\n path @executable_path/../Frameworks (offset 12)\\n'
+  printf 'Load command 2\\n cmd LC_LOAD_DYLIB\\n name @rpath/%s (offset 24)\\n' "$FIXTURE_DEPENDENCY"
+fi
+""")
+            fakeotool.chmod(0o755)
             (tmp / "lipo.sh").chmod(0o755)
             fw = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
             for rel in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Updater.app"):
                 (fw / rel).mkdir(parents=True)
             (fw / "Autoupdate").write_text("x")
+            if runtime and not unresolved:
+                (app / "Contents/Frameworks" / runtime).write_bytes(magic)
             (app / "Contents/Frameworks/Sparkle.framework/Versions/Current").symlink_to("B")
             (tmp / "ident.sh").write_text(identity)
             (tmp / "e.entitlements").write_text(ENTITLEMENTS)
             env = {
-                "PATH": "/usr/bin:/bin",
+                "PATH": str(fakebin) + ":/usr/bin:/bin",
+                "FIXTURE_ARCHS": app_archs,
+                "FIXTURE_DEPENDENCY": runtime or "",
                 "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
                 "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"),
                 "COMMANDEM_PACKAGE_LIPO": str(tmp / "lipo.sh"),
@@ -64,12 +85,9 @@ class PackageAppTests(unittest.TestCase):
                 (staged / "Contents/Info.plist").write_text(staged_plist)
                 (staged / "Contents/MacOS/Commandem").write_text(app_archs)
             if inferred_build is not None:
-                fakebin = tmp / "bin"
-                fakebin.mkdir()
                 fakegit = fakebin / "git"
                 fakegit.write_text('#!/bin/sh\ncase "$*" in\n*rev-parse*) echo false ;;\n*rev-list*) echo ' + str(inferred_build) + ' ;;\n*describe*) echo fixture ;;\n*) exit 97 ;;\nesac\n')
                 fakegit.chmod(0o755)
-                env["PATH"] = str(fakebin) + ":" + env["PATH"]
             def output_state():
                 return {str(p.relative_to(tmp / "out")): p.read_bytes()
                         for p in (tmp / "out").rglob("*") if p.is_file()}
@@ -120,6 +138,25 @@ class PackageAppTests(unittest.TestCase):
         self.assertIn("/usr/sbin/spctl -a -vv", p.stdout)
         self.assertIn("Commandem-9.8.7-b4242-macos-arm64.zip", p.stdout)
         self.assertIn("shasum -a 256", p.stdout)
+
+    def test_packager_rejects_missing_swift_runtime_before_staging(self):
+        runtime = "libswiftCompatibilitySpan.dylib"
+        result = self.run_script("--dry-run", runtime=runtime, unresolved=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"dependency does not resolve inside the bundle: @rpath/{runtime}", result.stderr)
+        self.assertEqual(self.commands(result), [])
+
+    def test_packager_checks_then_signs_the_bundled_swift_runtime(self):
+        runtime = "libswiftCompatibilitySpan.dylib"
+        result = self.run_script("--dry-run", runtime=runtime)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands(result)
+        check = next(i for i, command in enumerate(commands) if "verify-bundle-linkage.py" in command)
+        inner = next(i for i, command in enumerate(commands) if command.endswith("/" + runtime))
+        outer = next(i for i, command in enumerate(commands) if "codesign --force" in command
+                     and "--entitlements" in command)
+        self.assertLess(check, inner)
+        self.assertLess(inner, outer)
 
     def test_sparkle_helpers_signed_before_framework_before_app(self):
         p = self.run_script("--dry-run")
@@ -206,6 +243,8 @@ class PackageAppTests(unittest.TestCase):
                 (clone / "scripts/release-version.sh").chmod(0o755)
                 (clone / "scripts/check_no_codeedit_languages.py").write_text(
                     (ROOT / "scripts/check_no_codeedit_languages.py").read_text())
+                (clone / "scripts/verify-bundle-linkage.py").write_text(
+                    (ROOT / "scripts/verify-bundle-linkage.py").read_text())
                 p = self.run_script("--dry-run", script=clone / "scripts/package-app.sh",
                                     env_extra={"COMMANDEM_BUILD_NUMBER": ""})
                 if ok:
