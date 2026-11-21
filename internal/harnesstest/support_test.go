@@ -127,7 +127,11 @@ func TestProxyInjectsAndRecords(t *testing.T) {
 	// With injection off the body passes through unchanged (the U19 control run).
 	p2, _ := NewProxy(srv.URL, 7, false, nil)
 	defer p2.Close()
-	_, _ = http.Post(p2.URL+"/chat/completions", "application/json", strings.NewReader(`{"model":"m"}`))
+	resp, err = http.Post(p2.URL+"/chat/completions", "application/json", strings.NewReader(`{"model":"m"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
 	if r := srv.Requests(); r[1].Parsed["seed"] != nil {
 		t.Fatalf("injection off still added a seed: %s", r[1].Body)
 	}

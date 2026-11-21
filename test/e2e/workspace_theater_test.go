@@ -107,11 +107,11 @@ func TestWorkspaceTheaterUnknownRefused(t *testing.T) {
 	c := newCLI(t)
 	writeWorkspaceTheaterRepo(t, c, "ws-theater-known", "clients")
 
-	_, stderr, code := c.run("workspace", "new", "bad-ws", "--theater", "cilents")
+	_, stderr, code := c.run("workspace", "new", "bad-ws", "--theater", unknownTheater)
 	if code == 0 {
 		t.Fatalf("workspace new --theater with an unknown theater should be refused")
 	}
-	if !strings.Contains(stderr, "cilents") || !strings.Contains(stderr, "clients") {
+	if !strings.Contains(stderr, unknownTheater) || !strings.Contains(stderr, "clients") {
 		t.Fatalf("error should name the bad value and the real theater, got %q", stderr)
 	}
 }
