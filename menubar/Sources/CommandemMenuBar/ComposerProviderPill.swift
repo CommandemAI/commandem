@@ -49,6 +49,7 @@ struct ComposerProviderPill: View {
     /// Supplied by the pane for an old open menu's current account check.
     /// A snapshot-only caller keeps its existing account attribution.
     var accountSelection: Binding<String>? = nil
+    var project: String? = nil
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
@@ -146,6 +147,11 @@ struct ComposerProviderPill: View {
             items.append(.separator)
             items.append(.init(title: "Profile", isHeader: true))
             items.append(contentsOf: profileItems())
+        }
+        if mode != nil || chat != nil {
+            items.append(.separator)
+            items.append(contentsOf: Self.accessMenuItems(
+                agent: agent, mode: mode, chat: chat, project: project))
         }
         items.append(.separator)
         items.append(.init(title: "Model", isHeader: true))
@@ -280,16 +286,51 @@ struct ComposerProviderPill: View {
                 }))
             }
         }
-        if let mode, let chat {
-            items.append(.separator)
-            items.append(.init(title: "Mode", isHeader: true))
-            for m in ChatModePrefs.modes(for: agent) {
-                items.append(.init(
-                    title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",
-                    checked: m == ChatModePrefs.effective(mode.wrappedValue, agent: agent)) { mode.wrappedValue = m })
-            }
+        if let chat {
             items.append(.separator)
             items.append(contentsOf: ComposerControlsCluster.autoContinueItems(chat: chat, model: commandemModel))
+        }
+        return items
+    }
+
+    static func accessMenuItems(agent: String, mode: Binding<String>?, chat: CommandemChat?,
+                                project: String? = nil,
+                                onApplied: ((String) -> Void)? = nil) -> [DeferredMenu.Item] {
+        let fallback = mode?.wrappedValue ?? ChatModePrefs.globalMode(for: agent)
+        let effective = chat?.effectiveAccessMode(fallback: fallback, agent: agent)
+            ?? ChatModePrefs.effective(fallback, agent: agent)
+        let currentLabel = ChatModePrefs.providerLabel(effective, agent: agent)
+        var items: [DeferredMenu.Item] = [
+            .init(title: "Access: \(currentLabel)", isHeader: true),
+        ]
+        for m in ChatModePrefs.modes(for: agent) {
+            let label = ChatModePrefs.providerLabel(m, agent: agent)
+            items.append(.init(
+                title: label,
+                checked: m == effective,
+                action: {
+                    if let chat {
+                        _ = chat.requestAccessModeSwitch(
+                            to: m,
+                            agent: agent,
+                            project: project,
+                            preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey,
+                            onApply: { applied in
+                                mode?.wrappedValue = applied
+                                onApplied?(applied)
+                            }
+                        )
+                    } else {
+                        guard !CommandemChat.isUnattendedAgentRun else { return }
+                        if let project, !project.isEmpty {
+                            ChatModePrefs.setMode(m, for: project, agent: agent)
+                        }
+                        mode?.wrappedValue = m
+                        onApplied?(m)
+                    }
+                },
+                toolTip: ChatModePrefs.providerDescription(m, agent: agent)
+            ))
         }
         return items
     }

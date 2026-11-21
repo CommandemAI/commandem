@@ -106,12 +106,21 @@ enum ChatModePrefs {
         return mode
     }
     static func providerLabel(_ mode: String, agent: String) -> String {
-        guard agent == "antigravity" else { return label(mode) }
         switch effective(mode, agent: agent) {
         case "acceptEdits": return "Accept edits"
         case "plan": return "Plan"
+        case "auto": return "Auto"
         case "bypassPermissions": return "Full access"
-        default: return "Default"
+        default: return agent == "antigravity" ? "Default" : "Ask"
+        }
+    }
+    static func badgeLabel(_ mode: String, agent: String) -> String {
+        switch effective(mode, agent: agent) {
+        case "plan": return "Plan"
+        case "acceptEdits": return "Edits"
+        case "auto": return "Auto"
+        case "bypassPermissions": return "Full"
+        default: return "Ask"
         }
     }
     static func providerDescription(_ mode: String, agent: String) -> String {
@@ -203,7 +212,10 @@ enum ChatModePrefs {
         key(project, agent).clear(in: TestPrefsOverride.defaults)
         if agent == "claude" { TestPrefsOverride.defaults.removeObject(forKey: legacyKey(project)) }
     }
-    static func mode(for project: String, agent: String) -> String {
+    static func mode(for project: String, agent: String, preferenceKey: String? = nil) -> String {
+        if let preferenceKey, !preferenceKey.isEmpty, preferenceKey != project,
+           let m = explicitMode(for: preferenceKey, agent: agent),
+           modes(for: agent).contains(m) { return m }
         if let m = explicitMode(for: project, agent: agent),
            modes(for: agent).contains(m) { return m }
         // Preserve the original Claude preference. Never inherit a generic
@@ -214,7 +226,12 @@ enum ChatModePrefs {
            all.contains(m) { return m }
         return globalMode(for: agent)
     }
-    static func setMode(_ m: String, for project: String, agent: String) {
+    static func setMode(_ m: String, for project: String, agent: String, preferenceKey: String? = nil) {
+        if let preferenceKey, !preferenceKey.isEmpty, preferenceKey != project,
+           explicitMode(for: preferenceKey, agent: agent) != nil {
+            key(preferenceKey, agent).set(m, in: TestPrefsOverride.defaults)
+            return
+        }
         key(project, agent).set(m, in: TestPrefsOverride.defaults)
     }
 }
@@ -1481,7 +1498,7 @@ final class ProjectViewState: ObservableObject {
     /// re-selecting that row on every later render.
     @Published var roadmapFocus: TranscriptDoc.RoadmapRef?
     @Published var chatMode: String {
-        didSet { ChatModePrefs.setMode(chatMode, for: prefKey, agent: chatAgent) }
+        didSet { ChatModePrefs.setMode(chatMode, for: project, agent: chatAgent, preferenceKey: prefKey) }
     }
     @Published var chatModel: String {
         didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent, preferenceKey: prefKey) }
@@ -1492,7 +1509,7 @@ final class ProjectViewState: ObservableObject {
     @Published var chatAgent: String {
         didSet {
             ChatAgentPrefs.setAgent(chatAgent, for: prefKey)
-            chatMode = ChatModePrefs.mode(for: prefKey, agent: chatAgent)
+            chatMode = ChatModePrefs.mode(for: project, agent: chatAgent, preferenceKey: prefKey)
             chatModel = ChatModelPrefs.model(for: project, agent: chatAgent, preferenceKey: prefKey)
             // Effort is provider-isolated like the model: switching agents
             // restores THAT provider's effort (395.1), so a Claude "Ultracode"
@@ -1620,7 +1637,7 @@ final class ProjectViewState: ObservableObject {
                 : TestPrefsOverride.defaults.string(forKey: "commandem.lastTab")),
             project: project)
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
-        self.chatMode = ChatModePrefs.mode(for: pk, agent: agent)
+        self.chatMode = ChatModePrefs.mode(for: project, agent: agent, preferenceKey: pk)
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent, preferenceKey: pk)
         self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent, preferenceKey: pk)
         self.chatAgent = agent

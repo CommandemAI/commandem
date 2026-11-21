@@ -1616,6 +1616,135 @@ final class CommandemChat {
     }
     /// The provider of the last start (nil before any). Read by the registry's persona queue.
     var lastStartedAgent: String? { lastStartArgs?.agent }
+    var startedMode: String? { lastStartArgs?.mode }
+
+    struct PendingAccessSwitch: Equatable {
+        let mode: String
+        let agent: String
+        let project: String
+        let preferenceKey: String?
+        var label: String { ChatModePrefs.providerLabel(mode, agent: agent) }
+        var promptText: String {
+            "Restart this chat with \(label)? The current turn stops."
+        }
+    }
+    var pendingAccessSwitch: PendingAccessSwitch? = nil
+    private var pendingAccessSwitchApply: ((String) -> Void)? = nil
+
+    static var isUnattendedAgentRunOverride: Bool? = nil
+    static var isUnattendedAgentRun: Bool {
+        if let override = isUnattendedAgentRunOverride { return override }
+        let value = (ProcessInfo.processInfo.environment["COMMANDEM_AGENT_RUN"] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return !value.isEmpty && value != "0" && value != "false" && value != "no"
+    }
+
+    func effectiveAccessMode(fallback: String, agent: String) -> String {
+        if let started = lastStartArgs?.mode, !started.isEmpty {
+            return ChatModePrefs.effective(started, agent: agent)
+        }
+        return ChatModePrefs.effective(fallback, agent: agent)
+    }
+
+    @discardableResult
+    func requestAccessModeSwitch(to newMode: String, agent: String? = nil,
+                                 project: String? = nil, preferenceKey: String? = nil,
+                                 onApply: ((String) -> Void)? = nil) -> Bool {
+        if Self.isUnattendedAgentRun {
+            notice = "Unattended agent runs cannot change their own access mode."
+            return false
+        }
+        let resolvedAgent = (agent?.isEmpty == false ? agent : nil)
+            ?? lastStartArgs?.agent
+            ?? (registryAgent.isEmpty ? "claude" : registryAgent)
+        let resolvedProject = (project?.isEmpty == false ? project : nil)
+            ?? lastStartArgs?.project
+            ?? (registryProject.isEmpty ? "default" : registryProject)
+        let resolvedPrefKey = (preferenceKey?.isEmpty == false ? preferenceKey : nil)
+            ?? (registryPreferenceKey.isEmpty ? resolvedProject : registryPreferenceKey)
+        let targetMode = ChatModePrefs.effective(newMode, agent: resolvedAgent)
+        if busy {
+            pendingAccessSwitch = PendingAccessSwitch(
+                mode: targetMode,
+                agent: resolvedAgent,
+                project: resolvedProject,
+                preferenceKey: resolvedPrefKey
+            )
+            pendingAccessSwitchApply = onApply
+            return false
+        }
+        pendingAccessSwitch = nil
+        pendingAccessSwitchApply = nil
+        applyAccessModeSwitch(
+            mode: targetMode,
+            agent: resolvedAgent,
+            project: resolvedProject,
+            preferenceKey: resolvedPrefKey,
+            onApply: onApply
+        )
+        return true
+    }
+
+    @discardableResult
+    func confirmPendingAccessSwitch() -> Bool {
+        if Self.isUnattendedAgentRun {
+            notice = "Unattended agent runs cannot change their own access mode."
+            return false
+        }
+        guard let pending = pendingAccessSwitch else { return false }
+        let applyCallback = pendingAccessSwitchApply
+        pendingAccessSwitch = nil
+        pendingAccessSwitchApply = nil
+        busy = false
+        applyAccessModeSwitch(
+            mode: pending.mode,
+            agent: pending.agent,
+            project: pending.project,
+            preferenceKey: pending.preferenceKey,
+            onApply: applyCallback
+        )
+        return true
+    }
+
+    func cancelPendingAccessSwitch() {
+        pendingAccessSwitch = nil
+        pendingAccessSwitchApply = nil
+    }
+
+    private func applyAccessModeSwitch(mode targetMode: String, agent: String,
+                                       project: String, preferenceKey: String?,
+                                       onApply: ((String) -> Void)?) {
+        ChatModePrefs.setMode(targetMode, for: project, agent: agent, preferenceKey: preferenceKey)
+        onApply?(targetMode)
+        let label = ChatModePrefs.providerLabel(targetMode, agent: agent)
+        let savedMessages = messages
+        if let args = lastStartArgs {
+            let sid = args.privacyMode.usesEphemeralRetention ? nil
+                : (checkScopeID != nil ? sessionID : restartResume(
+                    agent: args.agent, pick: .auto, project: args.project, account: args.account))
+            stop()
+            start(commandemPath: args.commandemPath,
+                  project: args.project,
+                  mode: targetMode,
+                  resume: sid,
+                  model: args.model,
+                  effort: args.effort,
+                  agent: args.agent,
+                  account: args.account,
+                  workbench: args.workbench,
+                  noSeed: args.noSeed,
+                  privacyMode: args.privacyMode)
+            if messages.isEmpty && !savedMessages.isEmpty {
+                messages = savedMessages
+            }
+            if preloadedSID == nil {
+                preloadedSID = sid ?? "@latest"
+            }
+            continuingLiveSession = true
+        }
+        messages.append(ChatMessage(role: "system", text: "Access changed to \(label)"))
+    }
     /// From the last hello: the persona slug the process started with, its
     /// enforcement grade (PersonaEnforcementVocab) and the plain label. nil =
     /// no persona on this spawn.
