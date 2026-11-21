@@ -2648,6 +2648,7 @@ final class CommandemChat {
                 args += ["--effort", effort]
             }
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
+            if agent.hasPrefix("acp:"), mode != "plan" { args.append("--approve") }
         }
         if workbench { args.append("--workbench") }
         args.append(project)
