@@ -81,6 +81,8 @@ enum NotificationDestination {
     /// same row's primary button does in the Notifications pane.
     static func destination(for item: NotifItem) -> (destination: String, reference: String?)? {
         let hasProject = !item.project.isEmpty
+        if item.inboxBlock == .recovery { return (inbox, nil) }
+        if item.inboxBlock == .run { return hasProject ? (project, nil) : nil }
         switch item.kind {
         case .approval: return (approval, item.ref)
         // A plan lives in the inbox tab (its row carries "Approve run"); the
