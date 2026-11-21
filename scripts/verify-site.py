@@ -248,7 +248,7 @@ def main():
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
         "open-source agentic orchestrator",
-        "Command 'em all.", "Chat", "Plan", "Review",
+        "Command 'em all", "Chat", "Plan", "Review",
         "Works with the agents you already use", "Runs on your Mac",
     ]
     for phrase in required_copy:
@@ -257,7 +257,7 @@ def main():
     for retired in (
         "Session graph", "No hosted backend, no telemetry",
         "Commandem never sees your code", "local-first command center for",
-        "sovereign agentic-orchestration layer", "Then check 'em.",
+        "sovereign agentic-orchestration layer", "Then check 'em.", "Command 'em all.",
         "local-first orchestration layer",
     ):
         if retired in homepage:
