@@ -1,6 +1,24 @@
 import Darwin
 import Foundation
 
+/// macOS sample has used both a dispatch queue label and an explicit main
+/// thread label. Match either only on a real call-graph thread header.
+enum SampleThreadHeader {
+    private static let prefix = #"^[ \t]*(?:[0-9]+[ \t]+)?Thread[_ ][0-9]+(?=[: \t]|$)"#
+
+    static func label(in line: String) -> String? {
+        guard line.contains("Thread_") || line.contains("Thread "),
+              let start = line.range(of: prefix, options: .regularExpression) else { return nil }
+        return line[start.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: ": \t"))
+    }
+
+    static func isMain(_ line: String) -> Bool {
+        guard let label = label(in: line) else { return false }
+        return label.contains("com.apple.main-thread")
+            || label == "Main Thread" || label.hasPrefix("Main Thread ")
+    }
+}
+
 /// Bounded PID/executable-name/CPU pressure metadata. Raw top output is never persisted.
 enum HangPressureSnapshot {
     struct Row: Equatable { let pid: Int32; let executable: String; let cpu: Double }
@@ -60,11 +78,11 @@ enum HangPressureSnapshot {
     enum MainWait: String { case icuWait = "icu-wait", machMessageWait = "mach-message-wait", renderGraph = "render-graph", mixed, unknown }
     static func mainWait(_ text: String, truncated: Bool = false) -> MainWait {
         let lines = text.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { return .unknown }
+        guard let start = lines.firstIndex(where: { SampleThreadHeader.isMain($0) }) else { return .unknown }
         var main: [String] = [], ended = false
         for line in lines.dropFirst(start + 1) {
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("Binary Images:")
-                || line.range(of: #"^\s*[0-9]*\s*Thread[_ ]"#, options: .regularExpression) != nil { ended = true; break }
+                || SampleThreadHeader.label(in: line) != nil { ended = true; break }
             main.append(line)
         }
         if truncated && !ended { return .unknown }
