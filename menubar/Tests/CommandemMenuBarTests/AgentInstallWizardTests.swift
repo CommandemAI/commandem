@@ -84,6 +84,17 @@ final class AgentInstallWizardTests: XCTestCase {
         XCTAssertFalse(cli.all.contains { $0.contains("--yes") })
     }
 
+    func testAlreadyInstalledACPReportKeepsInstallSheetClosed() async {
+        let report = #"{"schema_version":1,"agents":[{"id":"copilot","label":"Copilot","support":"experimental","support_note":"","docs_url":"https://example.test/","install_method":"npm","installed":true,"on_path":false,"version_state":"unknown","account_state":"not_applicable"}]}"#
+        let m = AgentInstallModel(run: { _, _ in
+            CommandemExec.Result(ok: true, output: report, stderr: "", exitCode: 0)
+        })
+        await m.requestInstall("copilot")
+        XCTAssertNil(m.plan)
+        XCTAssertEqual(m.notices["copilot"], "Already installed.")
+        XCTAssertEqual(m.rows.first?.installed, true)
+    }
+
     func testRefusedPlanShowsNoSheet() async {
         let cli = FakeCLI(); cli.planExit = 2; let m = model(cli)
         await m.requestInstall("muse")

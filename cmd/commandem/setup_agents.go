@@ -11,9 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agentinstall"
 	"github.com/CommandemAI/commandem/internal/agentsignin"
+	"github.com/CommandemAI/commandem/internal/agentspec"
 	"github.com/CommandemAI/commandem/internal/clitracking"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -153,6 +155,9 @@ func resolveSetupAgentBinary(e agentinstall.Entry, extra string) (path string, o
 	}
 	if extra != "" && executableFile(extra) {
 		return extra, onPath
+	}
+	if _, ok := agentspec.LookupACPPreset(e.ID); ok {
+		return (acpagent.Profile{Command: e.Binary}).Path(), onPath
 	}
 	if target, ok := clitracking.Lookup(e.ID); ok {
 		return resolveCLITrackingBinary(target), onPath
@@ -314,6 +319,14 @@ func runSetupAgentInstall(ctx context.Context, id string, jsonOut, yes, plan boo
 		}
 	}
 	if existing, _ := resolveSetupAgentBinary(e, ""); existing != "" {
+		if _, ok := agentspec.LookupACPPreset(id); ok {
+			if jsonOut {
+				row := setupAgentRowFor(ctx, e, existing)
+				return emitJSON(setupAgentsReport{SchemaVersion: setupAgentsSchema, Agents: []setupAgentRow{row}})
+			}
+			say("%s is already installed at %s.", e.Label, existing)
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "commandem: %s is already installed at %s. Update it with `commandem clis --update %s`.\n", e.Label, existing, e.ID)
 		return 2
 	}

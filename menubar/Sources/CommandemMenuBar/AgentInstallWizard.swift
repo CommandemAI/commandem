@@ -128,7 +128,13 @@ final class AgentInstallModel {
         notices[id] = "Fetching the install plan..."
         defer { busy.remove(id) }
         let r = await run(["setup", "agents", "--agent", id, "--install", "--plan", "--json"], 90)
-        guard r.exitCode == 0, let install = Self.decode(r.output)?.install, install.result == "planned" else {
+        let report = Self.decode(r.output)
+        if r.exitCode == 0, report?.install == nil, report?.agents.contains(where: { $0.id == id && $0.installed }) == true {
+            notices[id] = "Already installed."
+            await refresh()
+            return
+        }
+        guard r.exitCode == 0, let install = report?.install, install.result == "planned" else {
             notices[id] = "No install plan: " + Self.firstLine(r.stderr.isEmpty ? r.output : r.stderr)
             return
         }
@@ -154,11 +160,15 @@ final class AgentInstallModel {
             args += ["--sha256", sha]
         }
         let r = await run(args, 660)
-        let result = Self.decode(r.output)?.install
+        let report = Self.decode(r.output)
+        let result = report?.install
         if r.exitCode == 0, result?.result == "installed" {
             var line = "Installed."
             if let note = result?.pathNote { line += " " + note }
             notices[p.agentID] = line
+        } else if r.exitCode == 0, result == nil,
+                  report?.agents.contains(where: { $0.id == p.agentID && $0.installed }) == true {
+            notices[p.agentID] = "Already installed."
         } else {
             notices[p.agentID] = "Install did not complete: " + Self.firstLine(r.stderr.isEmpty ? r.output : r.stderr)
         }
