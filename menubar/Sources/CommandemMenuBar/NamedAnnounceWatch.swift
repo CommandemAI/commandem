@@ -6,6 +6,7 @@ enum NamedAnnounceWatch {
         let preferenceKey: String
         let address: String
         var coldStart: MountedNamedAnnounceStart? = nil
+        var restoredResumeOwner: String? = nil
     }
 
     // Pure resolver. The observational ledger is deliberately not an input:
@@ -17,7 +18,8 @@ enum NamedAnnounceWatch {
         let matching = live.filter {
             $0.project == record.project && $0.preferenceKey == record.preference_key
                 && NamedAnnounceRecord.validAddress($0.address)
-                && (record.auto_resume == nil || record.auto_resume?.ownerAddress == $0.address)
+                && (record.auto_resume == nil || record.auto_resume?.ownerAddress == $0.address
+                    || record.auto_resume?.ownerAddress == $0.restoredResumeOwner)
                 && AnnounceWatch.accepts(agent: $0.address, to: nil, from: record.from)
         }
         return matching.count == 1 ? matching[0] : nil
@@ -66,7 +68,8 @@ enum NamedAnnounceWatch {
                 let chats = ChatRegistry.shared.runningChats(for: lane.project)
                 let snapshots = chats.map {
                     LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
-                             address: $0.announceAddress)
+                             address: $0.announceAddress,
+                             restoredResumeOwner: $0.restoredLimitResumeOwner(record.auto_resume, id: record.id))
                 }
                 guard recipient(record, live: snapshots, now: Date()) == lane,
                       let chat = chats.first(where: { $0.announceAddress == lane.address }),
@@ -96,7 +99,8 @@ enum NamedAnnounceWatch {
         let chats = ChatRegistry.shared.runningChats(for: record.project)
         let snapshots = chats.map {
             LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
-                     address: $0.announceAddress)
+                     address: $0.announceAddress,
+                     restoredResumeOwner: $0.restoredLimitResumeOwner(record.auto_resume, id: record.id))
         }
         guard let lane = recipient(record, live: snapshots, now: Date()),
               let chat = chats.first(where: { $0.announceAddress == lane.address }),
@@ -150,7 +154,8 @@ actor NamedAnnounceDrain {
                   lane.project == record.project, lane.preferenceKey == record.preference_key,
                   NamedAnnounceRecord.validAddress(lane.address),
                   let claimed = try? NamedAnnounceStore.claim(
-                    record, recipient: lane.address, now: now(), directory: directory) else { continue }
+                    record, recipient: lane.restoredResumeOwner ?? lane.address, now: now(), directory: directory)
+            else { continue }
             // Dispatch may schedule a blocked write and return immediately.
             // The acknowledgment captures only the content-free claim, never
             // the original record/body. A false or absent acknowledgment is

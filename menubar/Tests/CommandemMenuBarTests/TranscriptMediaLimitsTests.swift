@@ -58,6 +58,24 @@ final class TranscriptMediaLimitsTests: XCTestCase {
         return file.key
     }
 
+    @MainActor
+    func testDeletedToolImageSettlesAsACompactTextLine() throws {
+        let file = try MediaFixture.png(root.appendingPathComponent("temporary-preview.png"))
+        let bytes = try Data(contentsOf: file).count
+        let reference = ChatImageReference(id: "fixture", path: file.path, mediaType: "image/png", sizeBytes: bytes)
+        try FileManager.default.removeItem(at: file)
+        let loaded = expectation(forNotification: TranscriptMedia.didFinishLoad, object: nil) { note in
+            (note.object as? NSString).map { $0 as String } == file.path
+        }
+        let frame = TranscriptImage.Frame(style: nil)
+        _ = TranscriptMedia.toolPicture(reference, look: frame)
+        wait(for: [loaded], timeout: 3)
+        let compact = try XCTUnwrap(TranscriptMedia.toolPicture(reference, look: frame))
+        XCTAssertEqual(compact.string, "Image no longer available (temporary file was removed) · temporary-preview.png · "
+            + TranscriptMedia.humanSize(bytes) + "\n")
+        XCTAssertNil(compact.attribute(.attachment, at: 0, effectiveRange: nil))
+    }
+
     func testAFileThatNeverFinishesTimesOutIsLabelledAndStallsNothingElse() throws {
         let hang = root.appendingPathComponent("recordings/hang.mp4")
         let later = root.appendingPathComponent("recordings/later.mp4")

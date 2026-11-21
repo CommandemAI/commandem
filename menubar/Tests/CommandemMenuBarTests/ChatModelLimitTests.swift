@@ -194,7 +194,12 @@ final class ChatModelLimitChatTests: XCTestCase {
         agent=claude; prev=""
         for a in "$@"; do [ "$prev" = "--agent" ] && agent="$a"; prev="$a"; done
         printf '%s\n' "$agent" >> "$root/agents.log"
-        printf '%s\n' '{"event":"hello","provider":"claude","resumed":"","capabilities":[]}'
+        resumed=; prev=""
+        for a in "$@"; do
+          if [ "$prev" = "--resume" ] && [ "$a" = "synthetic-limit-session" ]; then resumed="$a"; fi
+          prev="$a"
+        done
+        printf '{"event":"hello","provider":"claude","resumed":"%s","capabilities":[]}\n' "$resumed"
         printf '%s\n' '{"event":"session","session_id":"synthetic-limit-session"}'
         printf '%s\n' '{"event":"ready"}'
         while IFS= read -r line; do
@@ -223,7 +228,9 @@ final class ChatModelLimitChatTests: XCTestCase {
               printf '%s\n' '{"event":"result"}'
             fi
           else
-            printf '%s\n' '{"event":"message","role":"assistant","text":"done on the answering model"}'
+            answer="done on the answering model"
+            case "$line" in *'"second"'*) answer="done with the queued message" ;; esac
+            printf '{"event":"message","role":"assistant","text":"%s"}\n' "$answer"
             printf '%s\n' '{"event":"result"}'
           fi
           # the real proxy hands the next queued message to claude right after a
@@ -426,9 +433,13 @@ final class ChatModelLimitChatTests: XCTestCase {
         chat.sendOwnerMessage("first")
         try await waitFor("first in flight") { chat.busy && self.frames().count == 1 }
         chat.messages.append(.init(role: "user", text: "second", queued: true))
-        try await waitFor("both delivered") {
+        // The fake logs stdin before the app has handled the result events.
+        // The completed-response marker proves the queued turn has settled.
+        try await waitFor("both frames received and the queued turn completed") {
             self.lines("spawns.log") == ["fable", "opus"]
                 && self.frames().compactMap { $0["text"] as? String }.suffix(2) == ["first", "second"]
+                && chat.completedResponseText == "done with the queued message"
+                && !chat.busy
         }
         XCTAssertFalse(chat.messages.contains { $0.queued }, "nothing left queued behind a dead proxy")
         XCTAssertEqual(userBubbles(chat, "second"), 1)

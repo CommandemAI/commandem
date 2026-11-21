@@ -58,10 +58,10 @@ struct ReceiptsView: View {
             return ("No receipt for run \(filter) yet.",
                     "A receipt is written after a run ends, so it may still be arriving. Refresh in a moment. A run that never wrote one (for example one that was stopped abruptly) will not appear here. Clear the filter to see all reports.")
         }
-        if !anyReceipts {
-            return ("No receipts yet.", "Autopilot and the runner write one per finished run.")
-        }
-        return ("No receipts match \"\(filter)\".", "")
+        if !filter.isEmpty { return ("No run reports match \"\(filter)\".", "") }
+        return anyReceipts
+            ? ("No run reports match these filters.", "")
+            : ("No receipts yet.", "Autopilot and the runner write one per finished run.")
     }
 
     private var filtered: [ReceiptJSON] {

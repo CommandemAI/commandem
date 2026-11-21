@@ -340,7 +340,7 @@ enum TranscriptImage {
                        style: TranscriptDoc.Style? = nil) {
         let look = Frame(style: style)
         for reference in references.prefix(4) {
-            guard let picture = TranscriptMedia.toolPicture(reference, look: look) else {
+            guard let picture = TranscriptMedia.toolPicture(reference, look: look, mediaRoot: style?.mediaRoot) else {
                 text.append(NSAttributedString(string: "[image] Image unavailable\n"))
                 continue
             }

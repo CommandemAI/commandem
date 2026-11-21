@@ -184,7 +184,7 @@ struct DashActions: View {
         case .diff: return "plus.forwardslash.minus"
         case .merge: return "arrow.triangle.merge"
         case .nudge: return "bell"
-        case .reviewApproval: return "tray.and.arrow.down"
+        case .reviewApproval, .reviewPrivacyRecovery: return "tray.and.arrow.down"
         default: return nil
         }
     }

@@ -48,6 +48,24 @@ final class SampleQualityTests: XCTestCase {
         + 1596 __workq_kernreturn  (in libsystem_kernel.dylib) + 8
     """
 
+    func testExplicitMainThreadLabelIsRecognizedWithoutTakingTheNextThread() {
+        let sample = """
+        Call graph:
+            601 Thread_71085271: Main Thread   DispatchQueue_<multiple>
+            + 331 GraphHost.flushTransactions (in SwiftUICore)
+            601 Thread_71085272: Worker Thread DispatchQueue_9
+            + 600 __CFRunLoopServiceMachPort
+        """
+        XCTAssertEqual(SampleQuality.classify(sample), .diagnostic)
+        XCTAssertEqual(HangPressureSnapshot.mainWait("""
+            50 Thread 1: Main Thread DispatchQueue_7
+            + 41 mach_msg2_trap
+            50 Thread_2: Background
+            + 49 AttributeGraph
+            """), .machMessageWait)
+        XCTAssertEqual(SampleQuality.classify("Thread_1: Worker\n + 50 Main Thread DispatchQueue_7"), .unknown)
+    }
+
     func testWedgedSampleIsDiagnostic() {
         XCTAssertEqual(SampleQuality.classify(busySample), .diagnostic,
                        "a capture with main inside GraphHost names the wedge and must be graded usable")
