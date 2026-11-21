@@ -173,7 +173,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if err != nil {
 		return sid, err
 	}
-	applyChildCredentials(ctx, cmd, "codex", opts.Unattended)
+	prepareProviderChild(ctx, cmd, "codex", opts.Unattended)
 	if err = cmd.Start(); err != nil {
 		return sid, err
 	}

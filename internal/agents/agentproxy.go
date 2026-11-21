@@ -1106,7 +1106,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	}
 	var stderr geminiStderrBuf
 	cmd.Stderr = &stderr
-	applyChildCredentials(ctx, cmd, agent.Name(), false)
+	prepareProviderChild(ctx, cmd, agent.Name(), false)
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
