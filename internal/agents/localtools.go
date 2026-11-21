@@ -643,7 +643,8 @@ func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
 	// stashguard's doc comment: "-lc" is a LOGIN shell, so a dotfile that
 	// overwrites PATH wholesale (rather than prepending/appending) can push
 	// the shim back off before the command runs -- best-effort, not a wall.
-	cmd.Env = stashguard.PrependPATH(childenv.WithoutServerTokens(os.Environ()))
+	env := childenv.WithoutServerTokens(os.Environ())
+	cmd.Env = stashguard.PrependPATH(childenv.WithCommandemPath(env))
 	var out cappedOutput
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()

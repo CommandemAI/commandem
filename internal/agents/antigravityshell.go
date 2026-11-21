@@ -19,7 +19,7 @@ func antigravityAnalyzeShell(command string) antigravityShellAnalysis {
 }
 
 func antigravityAnalyzeShellDepth(command string, depth int, full bool) (out antigravityShellAnalysis) {
-	segments, uncertain := antigravityShellWords(command)
+	segments, uncertain := antigravityShellWords(command, full)
 	out.Uncertain = uncertain
 	for _, words := range segments {
 		words, redirects, redirectUnknown := antigravitySeparateRedirects(words)
@@ -193,7 +193,7 @@ func antigravityUnwrapCommand(words []string) ([]string, bool) {
 // redirection tokens for the protected-control check. Unsupported grammar is
 // marked uncertain rather than guessed safe. Separators inside quotes remain
 // literal arguments, so printf '%s' 'ssh host' is a healthy opposed control.
-func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
+func antigravityShellWords(s string, full bool) (segments [][]string, uncertain bool) {
 	if len(s) == 0 || len(s) > 65536 {
 		return nil, true
 	}
@@ -245,7 +245,12 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 			if c == quote {
 				quote = 0
 			} else {
-				if (c == '$' || c == '`') && !(len(words) == 0 && word.Len() == 0 && strings.HasPrefix(s[i:], "$HOME/")) {
+				// A quoted reference to the existing search path in an
+				// export assignment is data. The shell does not execute
+				// the expanded value or split it into command segments.
+				pathReference := full && c == '$' && len(words) == 1 && words[0] == "export" &&
+					strings.HasPrefix(word.String(), "PATH=") && antigravityPathReference(s[i:])
+				if (c == '$' || c == '`') && !pathReference && !(len(words) == 0 && word.Len() == 0 && strings.HasPrefix(s[i:], "$HOME/")) {
 					uncertain = true
 				}
 				word.WriteByte(c)
@@ -336,6 +341,14 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 	}
 	finish()
 	return segments, uncertain
+}
+
+func antigravityPathReference(tail string) bool {
+	if strings.HasPrefix(tail, "${PATH}") {
+		return true
+	}
+	rest, ok := strings.CutPrefix(tail, "$PATH")
+	return ok && (strings.HasPrefix(rest, ":") || strings.HasPrefix(rest, `"`))
 }
 
 // These checks recognize a bounded lexical shape, not the behavior of an

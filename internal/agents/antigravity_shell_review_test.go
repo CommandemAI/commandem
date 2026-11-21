@@ -76,3 +76,26 @@ func TestAntigravityStandardPythonScriptAsks(t *testing.T) {
 		t.Fatalf("Standard Python script: %s cards=%d", got.reply.Decision, len(got.confirms))
 	}
 }
+
+func TestAntigravityFullExportHistoryCompound(t *testing.T) {
+	const path = "/Users/example/go/bin:/Users/example/Library/Application Support/commandem/stashguard/bin:/opt/homebrew/bin:/opt/homebrew/bin:/usr/local/bin:/Users/example/.local/bin:/usr/bin:/bin"
+	for _, tc := range []struct {
+		name, path, tail, decision string
+		cards                      int
+	}{
+		{"literal", path, "commandem announce --history", "allow", 0},
+		{"keep existing search path", path + ":$PATH", "commandem announce --history", "allow", 0},
+		{"braced search path", path + ":${PATH}", "commandem announce --history", "allow", 0},
+		{"floor", path + ":$PATH", "echo x; claude --version", "deny", 0},
+		{"unknown segment", path + ":$PATH", `"$PROGRAM" --history`, "deny", 1},
+		{"unknown assignment", path + ":$(printf /tmp)", "commandem announce --history", "deny", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command := `export PATH="` + tc.path + `"; ` + tc.tail
+			r := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": command}, "deny")
+			if r.reply.Decision != tc.decision || len(r.confirms) != tc.cards {
+				t.Fatalf("decision=%q cards=%d; want %q and %d cards", r.reply.Decision, len(r.confirms), tc.decision, tc.cards)
+			}
+		})
+	}
+}

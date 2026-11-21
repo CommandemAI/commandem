@@ -96,7 +96,7 @@ func profileEnvAt(configDir string, guard bool) []string {
 	// disabled/no-op when stashguard has nothing to guard (see its doc
 	// comment for the honest scope).
 	if guard {
-		env = stashguard.PrependPATH(env)
+		env = stashguard.PrependPATH(childenv.WithCommandemPath(env))
 	}
 	if configDir != "" {
 		env = append(env, "CLAUDE_CONFIG_DIR="+configDir)
