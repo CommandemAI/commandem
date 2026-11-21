@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import SwiftUI
+import Vision
 
 #if DEBUG
 // Empty local marker covers every NSHostingView<Content> specialization and
@@ -330,8 +331,8 @@ extension LiveSnapshot {
     /// The RenderWatch tick name each census pane is measured by. Every pane
     /// that opens in the main window has one, so none is reported by silence.
     static func workPaneCensusView(_ pane: WorkPane) -> String? {
-        switch pane {
-        case .agents: return "AgentsView"
+        switch WorkPane.forCommand(pane.command) ?? pane {
+        case .bridge: return "BridgeView"
         case .reviews: return "ReviewsDialog"
         case .automations: return "AutomationsView"
         case .experiments: return "ExperimentsView"
@@ -1833,8 +1834,44 @@ enum LiveSnapshot {
     }
 
     @MainActor
-    private static func captureAgentSetup(from parent: NSWindow) async throws {
-        guard parent.attachedSheet == nil else { throw setupCaptureFailure("Settings already has an attached sheet") }
+    private static func observedSetupDonePoint(in sheet: NSWindow, expectedTitle: String) async throws -> NSPoint? {
+        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow,
+                  CGWindowID(sheet.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { return nil }
+        let frame = sheet.contentRect(forFrameRect: sheet.frame)
+        let button = try await Task.detached(priority: .utility) { () -> CGPoint? in
+            let request = VNRecognizeTextRequest()
+            request.usesCPUOnly = true
+            request.recognitionLevel = .fast
+            request.recognitionLanguages = ["en-US"]
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            let texts = request.results ?? []
+            let titles = texts.filter { $0.topCandidates(1).first?.string == expectedTitle }
+            let done = texts.filter { $0.topCandidates(1).first?.string == "Done" && $0.boundingBox.midY > 0.85 }
+            guard titles.count == 1, done.count == 1, let box = done.first?.boundingBox else { return nil }
+            return CGPoint(x: box.midX, y: box.midY)
+        }.value
+        guard let button, sheet.isVisible, sheet.contentRect(forFrameRect: sheet.frame) == frame else { return nil }
+        return sheet.convertPoint(fromScreen: NSPoint(x: frame.minX + button.x * frame.width,
+                                                      y: frame.minY + button.y * frame.height))
+    }
+
+    @MainActor
+    private static func pressObservedSetupDone(_ point: NSPoint, in sheet: NSWindow) throws {
+        let time = ProcessInfo.processInfo.systemUptime
+        guard let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                timestamp: time, windowNumber: sheet.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+              let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
+                timestamp: time + 0.01, windowNumber: sheet.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 0) else {
+            throw setupCaptureFailure("could not construct a click at the observed Done button")
+        }
+        sheet.sendEvent(down)
+        sheet.sendEvent(up)
+    }
+
+    @MainActor
+    private static func captureAgentSetup() async throws {
         let rawAgent = TestPrefsOverride.defaults.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude"
         let expectedAgent = ChatAgentPrefs.all.contains(rawAgent) ? rawAgent : "claude"
         let expectedProfile = AgentAccountPrefs.global(agent: expectedAgent)
@@ -1842,6 +1879,9 @@ enum LiveSnapshot {
         let originalSheets = Dictionary(uniqueKeysWithValues: NSApp.windows.compactMap { window in
             window.attachedSheet.map { (ObjectIdentifier(window), ObjectIdentifier($0)) }
         })
+        guard let parent = mainWindow(), parent.attachedSheet == nil else {
+            throw setupCaptureFailure("Settings document window missing or already has an attached sheet")
+        }
         func rejectOtherNewSheets() throws {
             for window in NSApp.windows where window !== parent {
                 if let sheet = window.attachedSheet,
@@ -1850,25 +1890,53 @@ enum LiveSnapshot {
                 }
             }
         }
+        try rejectOtherNewSheets()
         NotificationCenter.default.post(name: agentSetupRequest, object: parent)
-        log("agent-setup: requested scripted Settings setup state; no Settings button press")
+        log("agent-setup: requested scripted Settings setup in window \(parent.windowNumber), active=\(NSApp.isActive), key=\(parent.isKeyWindow); no Settings button press")
         let deadline = Date().addingTimeInterval(10)
         var reached: NSWindow?
+        var doneFromPixels: NSPoint?
+        var nextPixelObservation = Date().addingTimeInterval(0.6)
+        var lastObservation = "no attached sheet"
         while Date() < deadline {
             try rejectOtherNewSheets()
-            if let sheet = parent.attachedSheet, sheet.sheetParent === parent, sheet.isVisible,
-               let content = sheet.contentView {
-                let nodes = try setupNodes(content)
-                let titles = nodes.filter { setupRole($0) == .staticText && setupTexts($0).contains(expectedTitle) }
-                if titles.count == 1, (try? setupButton(in: sheet, identifier: "agent.setup.done")) != nil {
-                    reached = sheet
-                    break
+            if let sheet = parent.attachedSheet {
+                lastObservation = "attached sheet parent matches=\(sheet.sheetParent === parent), visible=\(sheet.isVisible)"
+                if sheet.sheetParent === parent, sheet.isVisible, let content = sheet.contentView {
+                    let nodes = try setupNodes(content)
+                    let titles = nodes.filter { setupRole($0) == .staticText && setupTexts($0).contains(expectedTitle) }
+                    let hasDone = (try? setupButton(in: sheet, identifier: "agent.setup.done")) != nil
+                    lastObservation += ", expected title matches=\(titles.count), Done present=\(hasDone)"
+                    if titles.count == 1 && hasDone {
+                        reached = sheet
+                        break
+                    }
+                    // An inactive fixture can render the entire sheet without
+                    // publishing SwiftUI labels or buttons to the local AX tree.
+                    if Date() >= nextPixelObservation {
+                        doneFromPixels = try await observedSetupDonePoint(in: sheet, expectedTitle: expectedTitle)
+                        if doneFromPixels != nil {
+                            reached = sheet
+                            break
+                        }
+                        nextPixelObservation = Date().addingTimeInterval(1)
+                    }
                 }
             }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         guard let sheet = reached, parent.attachedSheet === sheet, sheet.sheetParent === parent else {
-            throw setupCaptureFailure("exact attached setup sheet/title did not appear")
+            let windows = NSApp.windows.map { window in
+                "\(window.windowNumber):visible=\(window.isVisible),key=\(window.isKeyWindow),sheet=\(window.attachedSheet?.windowNumber ?? -1)"
+            }.joined(separator: "; ")
+            log("agent-setup: window topology on timeout: " + windows)
+            if let candidate = parent.attachedSheet {
+                let rootType = candidate.contentView.map { String(describing: type(of: $0)) } ?? "missing"
+                log("agent-setup: unverified sheet frame=\(candidate.frame) root=\(rootType)")
+                capture("agent-setup-unverified-sheet", window: candidate)
+                capture("agent-setup-parent-after-request", window: parent)
+            }
+            throw setupCaptureFailure("exact Agent Setup sheet did not appear: " + lastObservation)
         }
         try rejectOtherNewSheets()
         sheet.contentView?.layoutSubtreeIfNeeded()
@@ -1886,13 +1954,18 @@ enum LiveSnapshot {
         try JSONSerialization.data(withJSONObject: expectation, options: [.sortedKeys, .prettyPrinted])
             .write(to: identityURL, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: identityURL.path)
-        log("agent-setup: observed actual attached title and Done; Profile PNG review required")
+        let observation = doneFromPixels == nil ? "accessibility" : "composited pixels"
+        log("agent-setup: observed actual attached title and Done via \(observation); Profile PNG review required")
         capture("live-14-agent-setup", window: sheet)
         try rejectOtherNewSheets()
         guard parent.attachedSheet === sheet, sheet.sheetParent === parent else {
             throw setupCaptureFailure("exact setup sheet changed before Done")
         }
-        try pressSetupButton(setupButton(in: sheet, identifier: "agent.setup.done"), in: sheet)
+        if let doneFromPixels {
+            try pressObservedSetupDone(doneFromPixels, in: sheet)
+        } else {
+            try pressSetupButton(setupButton(in: sheet, identifier: "agent.setup.done"), in: sheet)
+        }
         let dismissalDeadline = Date().addingTimeInterval(5)
         while Date() < dismissalDeadline, parent.attachedSheet != nil || sheet.isVisible {
             try rejectOtherNewSheets()
@@ -1966,6 +2039,45 @@ enum LiveSnapshot {
         sv.contentView.scroll(to: NSPoint(x: 0, y: target))
         sv.reflectScrolledClipView(sv.contentView)
         log("clickwindow: \(label) scrolled to y=\(target) of doc \(doc.frame.height) (view \(sv.contentView.bounds.height))")
+    }
+
+    @MainActor
+    private static func captureDebrief(model: CommandemModel) async -> Bool {
+        func settle(_ seconds: Double) async {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
+        // Use the real Run Reports handoff with synthetic Debrief contents.
+        DebriefView.liveFixtureLoader = { _ in DebriefFixture.decoded(DebriefFixture.realVacuousVerified) }
+        defer { DebriefView.liveFixtureLoader = nil }
+        model.openDebrief(runID: "r-real")
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        let name = "live-10b-debrief"
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            await settle(0.3)
+            // Two main windows can share a frame. Inspect the actual owner of
+            // the sheet and require the Debrief document in that sheet.
+            let sheets = NSApp.windows.compactMap { host -> NSWindow? in
+                guard host.isVisible, let sheet = host.attachedSheet, sheet.isVisible,
+                      sheet.sheetParent === host, let content = sheet.contentView,
+                      let nodes = try? setupNodes(content),
+                      nodes.contains(where: { setupSelectorText($0, "accessibilityIdentifier") == "debrief.document"
+                          || ($0.accessibilityAttributeValue(.identifier) as? String) == "debrief.document" })
+                else { return nil }
+                return sheet
+            }
+            if sheets.count == 1, let sheet = sheets.first {
+                log("debrief sheet: window=\(sheet.windowNumber) parent=\(sheet.sheetParent?.windowNumber ?? 0)")
+                capture(name, window: sheet)
+                model.pendingWindowCommand = "debriefLiveClose"
+                await settle(0.6)
+                return outcomes.last.map { $0.name == name && $0.fraction >= WindowSelfCapture.completenessFloor } == true
+            }
+        }
+        logAllWindows("debrief sheet missing or ambiguous")
+        record(name, source: "none", fraction: 0)
+        model.pendingWindowCommand = "debriefLiveClose"
+        await settle(0.6)
+        return false
     }
 
     /// The three website clickable-window screens (Chat, Bridge, Review) through
@@ -2755,6 +2867,25 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "agent-setup" {
+                model.pendingWindowCommand = "settings"
+                await settle(0.8)
+                HarnessPrefs.store.set("agents", forKey: "commandem.settingsTab")
+                await settle(0.5)
+                capture("agent-setup-parent")
+                do {
+                    try await captureAgentSetup()
+                    guard let shot = outcomes.last, shot.name == "live-14-agent-setup",
+                          shot.fraction >= WindowSelfCapture.completenessFloor else {
+                        throw setupCaptureFailure("Agent Setup capture incomplete")
+                    }
+                } catch {
+                    log("agent-setup capture FAILED: \(error.localizedDescription)")
+                    exit(1)
+                }
+                NSApp.terminate(nil)
+                return
+            }
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "bridge-fleet" {
                 guard let window = mainWindow() else { log("Fleet cards: no main window"); exit(1) }
                 let previousNow = BridgeFixtures.nowOverride
@@ -2780,6 +2911,18 @@ enum LiveSnapshot {
                     $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor
                 }) else { log("Fleet cards: incomplete capture"); exit(1) }
                 log("Fleet cards: collapsed and expanded captures complete")
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "operation-catalog" {
+                do { try await captureOperationPlan(model: model) }
+                catch { log("Operation catalog scoped run failed: \(error)"); exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "debrief" {
+                let found = await captureDebrief(model: model)
+                guard found else { exit(1) }
                 NSApp.terminate(nil)
                 return
             }
@@ -3393,41 +3536,7 @@ enum LiveSnapshot {
             LiveSnapshot.agentBuilderEditFixture = false
             await settle(0.4)
 
-            // DEBRIEF (work loop unit 7): opened through the REAL path -- the same
-            // CommandemModel.openDebrief a finished-run notification now calls ->
-            // pendingWindowCommand -> Run Reports PANE -> nested Debrief sheet.
-            // The nested sheet is what SwiftUI sometimes ignores when it is true
-            // on first render, so wait for TWO non-main windows. The data comes from
-            // a fixture (DebriefView.liveFixtureLoader) so the owner's runs are untouched.
-            DebriefView.liveFixtureLoader = { _ in DebriefFixture.decoded(DebriefFixture.realVacuousVerified) }
-            let windowBeforeDebrief = mainWindow()
-            model.openDebrief(runID: "r-real")
-            var waitedForDebrief = 0.0
-            var debriefWindow: NSWindow? = nil
-            var sawDebriefSheet = false
-            while waitedForDebrief < 10.0 {
-                await settle(0.3)
-                waitedForDebrief += 0.3
-                let others = NSApp.windows.filter { $0.isVisible && $0 !== windowBeforeDebrief
-                    && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
-                // Run Reports is a main-window PANE now, so the Debrief is the
-                // only attached sheet: one non-main window, not two.
-                // The witness is a sheet ATTACHED to the window that hosts Run Reports,
-                // not merely another visible window (an unrelated second window
-                // would otherwise satisfy this without any Debrief).
-                if let sheet = others.first(where: { $0.sheetParent === windowBeforeDebrief }) {
-                    debriefWindow = sheet
-                    sawDebriefSheet = true
-                    break
-                }
-            }
-            log("debrief sheet: sawNestedSheet=\(sawDebriefSheet) after \(waitedForDebrief)s")
-            await settle(0.6)
-            if !sawDebriefSheet { record("live-10b-debrief", source: "none", fraction: 0) }
-            capture("live-10b-debrief", window: debriefWindow)
-            model.pendingWindowCommand = "debriefLiveClose"
-            await settle(0.6)
-            DebriefView.liveFixtureLoader = nil
+            _ = await captureDebrief(model: model)
 
             // RUN REPORTS / REPLAY / CONTEXT as main-window PANES. Run Reports
             // reads FIXTURE receipts (ReceiptsView.loaderOverride: 12 invented
@@ -3920,10 +4029,7 @@ enum LiveSnapshot {
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
                 if tab == "agents" {
                     do {
-                        guard let settingsWindow = mainWindow() else {
-                            throw setupCaptureFailure("Settings document window was not found")
-                        }
-                        try await captureAgentSetup(from: settingsWindow)
+                        try await captureAgentSetup()
                     } catch {
                         record("live-14-agent-setup", source: "none", fraction: 0)
                         log("agent-setup capture FAILED: \(error.localizedDescription)")
@@ -4028,6 +4134,7 @@ enum LiveSnapshot {
                 contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered, defer: false)
+            fleetSwarmsWindow.isReleasedWhenClosed = false
             fleetSwarmsWindow.title = ProductWorkspace.fleet.title
             fleetSwarmsWindow.contentView = NSHostingView(rootView: swarmsView)
             fleetSwarmsWindow.center()
@@ -4074,6 +4181,7 @@ enum LiveSnapshot {
                 contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered, defer: false)
+            fleetLiveWindow.isReleasedWhenClosed = false
             fleetLiveWindow.title = ProductWorkspace.fleet.title
             fleetLiveWindow.contentView = NSHostingView(rootView: liveView)
             fleetLiveWindow.center()
@@ -4115,8 +4223,29 @@ enum LiveSnapshot {
                     + "COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap and exit 0 anyway.")
                 exit(1)
             }
+            guard HarnessPrefsIsolation.isIsolated else {
+                log("shutdown refused: live snapshot preferences are not isolated")
+                exit(1)
+            }
             log("done")
-            NSApp.terminate(nil)
+            // The full capture sequence can leave AppKit refusing a quit
+            // request before delegate dispatch. Run the same cleanup after
+            // this capture task releases its window references.
+            Task { @MainActor in
+                let stream = CommandemStream.active
+                let attempt = stream?.attemptDiagnostics
+                SnapshotDelegate.cleanupForTermination()
+                await stream?.waitForStop()
+                if let progress = attempt?.snapshot(), let pid = progress.processID {
+                    guard progress.processExited else {
+                        log("shutdown failed: stream exit unconfirmed for pid \(pid)")
+                        exit(1)
+                    }
+                    log("shutdown observed stream exit: pid=\(pid)")
+                }
+                log("shutdown cleanup completed")
+                exit(0)
+            }
         }
     }
 }
