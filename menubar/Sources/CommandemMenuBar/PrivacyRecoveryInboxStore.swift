@@ -29,8 +29,7 @@ struct PrivacyRecoveryDescriptor: Codable, Equatable {
     }
 
     var isValid: Bool {
-        guard schemaVersion == 1, id.utf8.count == 28, id.hasPrefix("pvr-"),
-              id.dropFirst(4).allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }),
+        guard schemaVersion == 1, Self.isEpisodeID(id),
               !project.isEmpty, project.utf8.count <= 256,
               project == project.trimmingCharacters(in: .whitespacesAndNewlines),
               !project.contains("/"), !project.contains("\\"),
@@ -45,6 +44,11 @@ struct PrivacyRecoveryDescriptor: Codable, Equatable {
         }
         guard bytes.count + goEscapingBytes <= 1024 else { return false }
         return true
+    }
+
+    static func isEpisodeID(_ id: String) -> Bool {
+        id.utf8.count == 28 && id.hasPrefix("pvr-")
+            && id.dropFirst(4).allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
     }
 
     static func utcDate(_ value: String) -> Date? {

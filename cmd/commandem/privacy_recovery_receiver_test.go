@@ -125,8 +125,11 @@ func TestPrivacyRecoveryInboxHealthyAuditFailureAndUnavailable(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Kind != "blocked" || items[0].Urgency != urgencyBlocked || items[0].Notify || items[0].PrivacyRecovery == nil || items[0].Ref != e.Descriptor.ID || items[0].Episode != e.Descriptor.ID {
 		t.Fatalf("healthy projection lost blocked identity: %#v %v", items, err)
 	}
-	if !strings.HasPrefix(items[0].Action, "open ") || strings.HasPrefix(items[0].Action, "approve") {
-		t.Fatal("recovery offered authority instead of project fallback")
+	if items[0].Action != "inbox --kind blocked" ||
+		items[0].URL != "commandem://inbox/privacy-recovery/"+e.Descriptor.ID ||
+		!strings.Contains(items[0].Detail, "Review the held message") ||
+		strings.Contains(items[0].Detail, "Open project to continue") {
+		t.Fatal("recovery must lead to review of the held message")
 	}
 	e.Descriptor.AuditFailed = true
 	items, err = inboxPrivacyRecoveryErr(t.Context())

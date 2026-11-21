@@ -15,6 +15,7 @@ enum BridgeEffect: Equatable {
     case selectProject(String)
     case openProjectChat(String)
     case debrief(String)
+    case reviewPrivacyRecovery(String)
     case handoff(WorkPaneHandoff)
     case revealSquadronWorkbench(String)
     case openSquadronChat(project: String, member: SquadronMemberJSON)
@@ -62,6 +63,7 @@ enum BridgeActionMap {
             return .cli(["approve", "--run", id, "--context", "reviewed_matrix"], success: "Approved with the reviewed context")
         case .cancelContext:
             return .cli(["approve", "--run", id, "--context", "cancel"], success: "Run canceled")
+        case .reviewPrivacyRecovery: return .reviewPrivacyRecovery(id)
         case .allow, .deny, .reviewApproval:
             // A tool decision needs the approval record the Inbox holds.
             return .handoff(.approvals)
@@ -218,6 +220,8 @@ struct BridgeActionHost: ViewModifier {
             model.navigate(to: name, reason: "opened from the Bridge")
         case .debrief(let id):
             debriefRunID = id
+        case .reviewPrivacyRecovery(let id):
+            model.openPrivacyRecovery(id)
         case .handoff(let h):
             if let paneHost { paneHost.handoff(h) }
         case .revealSquadronWorkbench(let path):

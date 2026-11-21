@@ -264,14 +264,14 @@ func TestAutoResumeCancellationIsContentFreeAndAudited(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := CancelAutoResume(d.ID, s, now); err != nil {
+			if err := CancelAutoResumeWithSource(d.ID, s, now, "manual_stop"); err != nil {
 				t.Fatal(err)
 			}
-			if err := CancelAutoResume(d.ID, s, now); err != nil {
+			if err := CancelAutoResumeWithSource(d.ID, s, now, "teardown"); err != nil {
 				t.Fatal("cancel not idempotent:", err)
 			}
 			deferred, _ := ListDeferred()
-			if deferred[0].Outcome != DeferredCancelled || deferred[0].Message != "" {
+			if deferred[0].Outcome != DeferredCancelled || deferred[0].Message != "" || deferred[0].CancelSource != "manual_stop" {
 				t.Fatal("cancellation not terminal/content-free")
 			}
 			check, err := CheckAutoResume(context.Background(), d.ID, s, autoReader(t, s, now), now)
@@ -280,7 +280,7 @@ func TestAutoResumeCancellationIsContentFreeAndAudited(t *testing.T) {
 			}
 			if released {
 				named, _ := ListNamed()
-				if named[0].Outcome != OutcomeCancelled || named[0].Message != "" {
+				if named[0].Outcome != OutcomeCancelled || named[0].Message != "" || named[0].CancelSource != "manual_stop" {
 					t.Fatal("named cancellation retained body")
 				}
 				receipts, err := NamedReceipts(now)
@@ -466,4 +466,48 @@ func TestAutoResumeTerminalNativeOutcomesCannotReplayOrCancel(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAutoResumeLookupExactBindingAndExpiry(t *testing.T) {
+	s, now := autoFixture(t)
+	s.Binding.Account = "fixture-account"
+	d := autoStage(t, s, now)
+	key := AutoResumeLookup{Project: s.Project, PreferenceKey: s.PreferenceKey,
+		Agent: s.Binding.Agent, Account: s.Binding.Account, SessionID: s.Binding.SessionID}
+	assert := func(key AutoResumeLookup, at time.Time, outcome string) {
+		t.Helper()
+		intent, err := LookupAutoResume(key, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome == "" {
+			if intent != nil {
+				t.Fatalf("unexpected restored intent: %+v", intent)
+			}
+			return
+		}
+		if intent == nil || intent.ID != d.ID || intent.Outcome != outcome || intent.Spec != s {
+			t.Fatalf("lookup got %+v, want %s for %s", intent, outcome, d.ID)
+		}
+	}
+	assert(key, now, "pending")
+	for _, mismatch := range []AutoResumeLookup{
+		{Project: "Other", PreferenceKey: "Other\x01tab:work", Agent: key.Agent, Account: key.Account, SessionID: key.SessionID},
+		{Project: key.Project, PreferenceKey: "Fixture\x01tab:other", Agent: key.Agent, Account: key.Account, SessionID: key.SessionID},
+		{Project: key.Project, PreferenceKey: key.PreferenceKey, Agent: "claude", Account: key.Account, SessionID: key.SessionID},
+		{Project: key.Project, PreferenceKey: key.PreferenceKey, Agent: key.Agent, Account: "default", SessionID: key.SessionID},
+		{Project: key.Project, PreferenceKey: key.PreferenceKey, Agent: key.Agent, Account: key.Account, SessionID: "other-session"},
+	} {
+		assert(mismatch, now, "")
+	}
+	after := s.Binding.ResetAt.Add(time.Minute)
+	if _, err := ReleaseAutoResume(context.Background(), d.ID, s, autoReader(t, s, after), after); err != nil {
+		t.Fatal(err)
+	}
+	assert(key, after, "stored")
+	assert(key, d.ExpiresAt, "")
+	if err := CancelAutoResumeWithSource(d.ID, s, after, "manual_stop"); err != nil {
+		t.Fatal(err)
+	}
+	assert(key, after, "")
 }

@@ -505,9 +505,13 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 	// (personadelivery_antigravity.go); empty on a resume.
 	args = append(args, opts.personaArgs...)
 	args = append(args, "-p", prompt)
-	cmd := antigravitybin.Command(ctx, args...)
+	cmd := antigravitybin.CommandAt(ctx, opts.AgentHome, args...)
 	cmd.Dir = opts.WorkingDir
-	cmd.Env = append(childenv.WithoutServerTokens(os.Environ()), antigravityApprovalSockEnv+"="+sock)
+	env := os.Environ()
+	if opts.AgentHome != "" {
+		env = cmd.Environ()
+	}
+	cmd.Env = append(childenv.WithoutServerTokens(env), antigravityApprovalSockEnv+"="+sock)
 	return cmd
 }
 
@@ -664,7 +668,7 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 	defer cancelGate()
 	go gate.serve(gateCtx)
 
-	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, "plan", opts.Effort)
+	cmd := agent.commandAt(ctx, opts.AgentHome, opts.WorkingDir, resumeID, text, opts.Model, "plan", opts.Effort)
 	if len(opts.personaArgs) > 0 {
 		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
 	}
