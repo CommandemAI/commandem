@@ -129,6 +129,7 @@ type FallbackNote struct {
 	ManifestPath string `json:"manifest_path"`
 	Cause        string `json:"cause"`
 	SnapshotFrom string `json:"snapshot_from"` // when the snapshot was taken
+	sourceError  error
 }
 
 func (n FallbackNote) Line() string {
