@@ -19,7 +19,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,7 +59,7 @@ type Profile struct {
 	// Label is a short human display name (defaults to Name when empty).
 	Label string `toml:"label" json:"label"`
 	// Command is the executable: an absolute path, or a bare name resolved
-	// on PATH at launch time (never shell-expanded; exec.LookPath only).
+	// on PATH or in a standard install directory (never shell-expanded).
 	Command string `toml:"command" json:"command"`
 	// Args are launch flags appended verbatim on every turn. Commandem does
 	// NOT vendor-translate its own permission mode (plan/default/
@@ -136,9 +138,8 @@ func (p Profile) DisplayLabel() string {
 	return p.Name
 }
 
-// Path resolves the launchable executable: Command unchanged when absolute,
-// else a PATH lookup (never a shell, never cwd-relative). Empty when the
-// binary cannot be found, mirroring internal/agentcli.Agent.Path().
+// Path preserves the selected executable and searches standard install
+// directories when a GUI process has a minimal PATH. It never runs a shell.
 func (p Profile) Path() string {
 	if p.Command == "" {
 		return ""
@@ -150,10 +151,48 @@ func (p Profile) Path() string {
 		return ""
 	}
 	resolved, err := exec.LookPath(p.Command)
-	if err != nil {
-		return ""
+	if err == nil {
+		return resolved
 	}
-	return resolved
+	for _, dir := range standardExecutableDirs() {
+		candidate := filepath.Join(dir, p.Command)
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func standardExecutableDirs() []string {
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+	return append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+}
+
+// LaunchEnv keeps the effective PATH, including an explicit profile override,
+// then adds the selected binary's directory and standard install locations so
+// a launcher using /usr/bin/env can find its runtime.
+func LaunchEnv(env []string, binary string) []string {
+	var path string
+	result := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+			path = value
+		} else {
+			result = append(result, entry)
+		}
+	}
+	dirs := filepath.SplitList(path)
+	fallback := append([]string{filepath.Dir(binary)}, standardExecutableDirs()...)
+	fallback = append(fallback, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
+	for _, dir := range fallback {
+		if filepath.IsAbs(dir) && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return append(result, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
 }
 
 // Available reports whether Path resolves to a real, runnable executable.
