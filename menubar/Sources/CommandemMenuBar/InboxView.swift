@@ -156,6 +156,15 @@ struct InboxView: View {
     @State private var loading = true
     @State private var highlight = 0
 
+    static func recoveryFocusIndex(episodeID: String?, in items: [CommandemInbox.Item]) -> Int? {
+        guard let episodeID else { return nil }
+        return items.firstIndex { $0.recovery?.descriptor.id == episodeID }
+    }
+
+    private var recoveryFocus: Int? {
+        Self.recoveryFocusIndex(episodeID: model.pendingInboxFocusID, in: items)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if embedded {
@@ -303,6 +312,15 @@ struct InboxView: View {
                 .padding()
             }
             .background(inboxKeys(proxy))
+            .onChange(of: recoveryFocus, initial: true) { _, target in
+                guard let target else { return }
+                model.pendingInboxFocusID = nil
+                if highlight == target {
+                    proxy.scrollTo(target, anchor: .center)
+                } else {
+                    highlight = target
+                }
+            }
             .onChange(of: highlight) { _, h in
                 withAnimation(Motion.animation(.easeOut(duration: 0.12))) {
                     proxy.scrollTo(h, anchor: .center)

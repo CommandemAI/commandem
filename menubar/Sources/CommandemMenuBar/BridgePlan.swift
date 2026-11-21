@@ -389,6 +389,10 @@ extension BridgePlan {
     private static func waitingRow(_ item: NeedsYouItem, run: AgentRunJSON?, signals: [CommandemMonitor.Signal]) -> BridgeRow {
         let target = item.ref ?? item.id
         let open = BridgeAction(verb: .open, targetID: item.project, label: "Open")
+        if let id = item.privacyRecoveryID {
+            return BridgeRow(id: item.id, kind: .waitingBlocked, project: item.project, headline: item.reason,
+                actions: [BridgeAction(verb: .reviewPrivacyRecovery, targetID: id, label: "Review")])
+        }
         switch item.kind {
         case .approval:
             // The decision stays in the Inbox approval record (the one owner
