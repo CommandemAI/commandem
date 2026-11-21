@@ -129,7 +129,8 @@ func TestRoadmapWriteKeepsTaskNote(t *testing.T) {
 // Property: parse -> write -> parse keeps every campaign/mission/task/comment
 // field of the real project manifest, whatever keys it carries.
 func TestRoadmapWriteRoundTripRealManifest(t *testing.T) {
-	real, err := os.ReadFile(filepath.Join("..", "..", ManifestName))
+	repo := filepath.Join("..", "..")
+	real, err := os.ReadFile(filepath.Join(repo, ManifestName))
 	if err != nil {
 		t.Skip("repo manifest not available")
 	}
@@ -138,13 +139,50 @@ func TestRoadmapWriteRoundTripRealManifest(t *testing.T) {
 	if err := os.WriteFile(path, real, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	before := decodeRoadmapTables(t, path)
+	split := ManifestSchemaVersion(real) == 2
+	if split {
+		source, destination := splitRoadmapRoot(repo), splitRoadmapRoot(dir)
+		if err := os.CopyFS(destination, os.DirFS(source)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cfg, err := LoadManifest(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteRoadmap(dir, Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}); err != nil {
+	if cfg.RoadmapErr != nil {
+		t.Fatal(cfg.RoadmapErr)
+	}
+	if len(cfg.Missions) == 0 || len(cfg.Campaigns) == 0 {
+		t.Fatal("real roadmap fixture has no Missions or Campaigns")
+	}
+	roadmap := Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}
+	before := decodeRoadmapTables(t, path)
+	tree := splitRoadmapRoot(dir)
+	var splitBefore map[string]string
+	if split {
+		splitBefore = splitRoadmapFiles(t, tree)
+	}
+	if err := WriteRoadmap(dir, roadmap); err != nil {
 		t.Fatal(err)
+	}
+	if split {
+		if after := splitRoadmapFiles(t, tree); !reflect.DeepEqual(splitBefore, after) {
+			t.Fatal("unchanged roadmap write modified the split layout")
+		}
+		if after := decodeRoadmapTables(t, path); !reflect.DeepEqual(before, after) {
+			t.Fatal("split roadmap write modified the root manifest")
+		}
+	}
+	reloaded, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.RoadmapErr != nil {
+		t.Fatal(reloaded.RoadmapErr)
+	}
+	if !reflect.DeepEqual(roadmap, Roadmap{Campaigns: reloaded.Campaigns, Missions: reloaded.Missions}) {
+		t.Fatal("written roadmap reloaded with different Missions or Campaigns")
 	}
 	after := decodeRoadmapTables(t, path)
 	if d := diffRoadmapTables(before, after); len(d) > 0 {
@@ -153,4 +191,23 @@ func TestRoadmapWriteRoundTripRealManifest(t *testing.T) {
 		}
 		t.Fatalf("roadmap write lost or changed fields:\n%s", strings.Join(d, "\n"))
 	}
+}
+
+func splitRoadmapFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := make(map[string]string)
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err == nil {
+			files[path] = string(raw)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
