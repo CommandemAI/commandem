@@ -373,6 +373,7 @@ final class ChatHistoryViewport {
         // Reservation only. Do not launch a child or publish a window here.
         var reserveIntent: (Direction) -> Bool = { _ in false }
         var admitted: (Direction, Snapshot) -> Void = { _, _ in }
+        var scrollAdmitted: ((Direction, Snapshot) -> Void)?
         var unavailable: (Failure) -> Void = { _ in }
         // Only an already installed restore interrupted by a new USER scroll.
         var interrupted: (Token) -> Void = { _ in }
@@ -382,6 +383,7 @@ final class ChatHistoryViewport {
         // it is never acceptance merely because ReadingAnchor.restore returned.
         var restored: (Token, Bool) -> Void = { _, _ in }
         var reachedReadingBottom: () -> Void = {}
+        var hasNewerInlinePage: () -> Bool = { false }
     }
 
     /// One native-admitted viewport of scroll room, never a source row or a
@@ -731,26 +733,19 @@ final class ChatHistoryViewport {
     private func userScrolled() {
         readingBoundsChanged()
         guard !bottomDeliveryPending else { return }
-        guard currentToken != nil, !restoring, let tv = textView,
-              let scroll = scrollView, tv.enclosingScrollView === scroll,
-              let document = scroll.documentView else { return }
+        guard currentToken != nil, !restoring, let near = thresholdState() else { return }
         noteUserIntent()
         guard let motionToken = currentToken else { return }
         scrollIntent.observeMotion(token: motionToken, owner: scrollOwner)
-        let clip = scroll.contentView.bounds
-        let frame = tv.convert(tv.bounds, to: document)
-        guard clip.minY.isFinite, clip.maxY.isFinite, frame.minY.isFinite, frame.maxY.isFinite else { return }
-        let nearOlder = clip.minY - frame.minY <= threshold
-        let nearNewer = frame.maxY - clip.maxY <= threshold
-        if !nearOlder { olderArmed = true }
-        if !nearNewer { newerArmed = true }
+        if !near.older { olderArmed = true }
+        if !near.newer { newerArmed = true }
         guard !reservedIntent else { return }
-        if nearOlder && olderArmed && scrollIntent.claimInitial(.older) {
+        if near.older && olderArmed && scrollIntent.claimInitial(.older) {
             olderArmed = false
-            request(.older)
-        } else if nearNewer && newerArmed && scrollIntent.claimInitial(.newer) {
+            request(.older, fromScroll: true)
+        } else if near.newer && newerArmed && scrollIntent.claimInitial(.newer) {
             newerArmed = false
-            request(.newer)
+            request(.newer, fromScroll: true)
         }
     }
 
@@ -799,8 +794,21 @@ final class ChatHistoryViewport {
                   tv.enclosingScrollView === scroll, scroll.documentView === document,
                   scroll.contentView.bounds == bounds, document.bounds == documentBounds,
                   self.sourceProjectionNow?() === installation,
-                  installation.readingGeometry(view: tv, document: document)?.reserveEnd != nil,
+                  let geometry = installation.readingGeometry(view: tv, document: document),
+                  geometry.reserveEnd != nil,
                   self.authorizes(reserve, view: tv, owner: owner, publication: token.publication) else { return }
+            if self.callbacks.hasNewerInlinePage() {
+                // A scrollbar jump can land entirely in the anchor reserve.
+                // Move back to the end of the actual messages before asking
+                // the ordinary native anchor transaction to load more.
+                let origin = max(documentBounds.minY, geometry.body.maxY - bounds.height)
+                if bounds.minY > origin {
+                    self.restoring = true
+                    scroll.contentView.scroll(to: NSPoint(x: bounds.minX, y: origin))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    self.restoring = false
+                }
+            }
             self.callbacks.reachedReadingBottom()
         }
     }
@@ -810,7 +818,8 @@ final class ChatHistoryViewport {
               tv.enclosingScrollView === scroll, let document = scroll.documentView else { return nil }
         let clip = scroll.contentView.bounds, frame = tv.convert(tv.bounds, to: document)
         guard clip.minY.isFinite, clip.maxY.isFinite, frame.minY.isFinite, frame.maxY.isFinite else { return nil }
-        return (clip.minY - frame.minY <= threshold, frame.maxY - clip.maxY <= threshold)
+        let inlineReserve = callbacks.hasNewerInlinePage() ? readingReserve?.height ?? 0 : 0
+        return (clip.minY - frame.minY <= threshold, frame.maxY - inlineReserve - clip.maxY <= threshold)
     }
 
     private func userEndedScroll() {
@@ -845,7 +854,7 @@ final class ChatHistoryViewport {
             guard HistoryScrollIntentGate.mayDeliver(receipt, token: self.currentToken,
                 owner: self.scrollOwner, nearRequestedThreshold: atThreshold) else { return }
             // Fresh snapshot through the same callback admission, no reused rows.
-            self.request(receipt.direction)
+            self.request(receipt.direction, fromScroll: true)
         }
     }
 
@@ -877,14 +886,15 @@ final class ChatHistoryViewport {
         // do not report its target as an installed/validated frame.
     }
 
-    private func request(_ direction: Direction) {
+    private func request(_ direction: Direction, fromScroll: Bool = false) {
         guard currentToken != nil, !reservedIntent else { return }
         revokeNativeInstallations()
         reservedIntent = true // guard reentrant admission callbacks too
         guard callbacks.reserveIntent(direction) else { reservedIntent = false; return }
         do {
             let snapshot = try snapshotForAdoption()
-            callbacks.admitted(direction, snapshot)
+            let admit = fromScroll ? (callbacks.scrollAdmitted ?? callbacks.admitted) : callbacks.admitted
+            admit(direction, snapshot)
         } catch {
             reservedIntent = false
             callbacks.unavailable(error as? Failure ?? .geometry)

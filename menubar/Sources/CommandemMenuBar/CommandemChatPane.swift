@@ -2601,7 +2601,7 @@ struct ChatPaneView: View {
     /// cannot retire a different chat/project now presented in this pane.
     func leaveSavedHistoryForOwnSend() {
         guard savedHistoryOwner.isPresented(chat: chat, project: project) else { return }
-        if savedHistoryPresentation?.isBrowsing == true {
+        if savedHistoryPresentation?.hasPagedWindow == true {
             savedHistoryPresentation?.jumpLatest()
         } else {
             savedHistoryOwner.navigation.latest()

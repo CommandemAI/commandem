@@ -30,7 +30,8 @@ final class ChatHistoryPresentation {
     let viewport = ChatHistoryViewport()
     private struct State {
         var bindingID: UUID?
-        var isBrowsing = false
+        var hasPagedWindow = false
+        var pagesInPlace = false
         var preservesFoldedRuns = false
         var readingReserve: ChatHistoryViewport.ReadingReserve?
         var isAvailable = false
@@ -42,9 +43,16 @@ final class ChatHistoryPresentation {
     }
     private var state = State()
     var bindingID: UUID? { state.bindingID }
-    var isBrowsing: Bool { state.isBrowsing }
+    /// Paging keeps a bounded native window and a follow veto even when the
+    /// owner did not open the explicit Saved messages reader.
+    var isBrowsing: Bool { state.hasPagedWindow && !state.pagesInPlace }
+    var hasPagedWindow: Bool { state.hasPagedWindow }
+    var pagesInPlace: Bool { state.hasPagedWindow && state.pagesInPlace }
+    private var canAdvanceInline: Bool {
+        pagesInPlace && (batch?.hasCachedAfter == true || batch?.hasUnloadedAfter == true)
+    }
     var preservesFoldedRuns: Bool { state.preservesFoldedRuns }
-    var readingReserve: ChatHistoryViewport.ReadingReserve? { state.isBrowsing ? state.readingReserve : nil }
+    var readingReserve: ChatHistoryViewport.ReadingReserve? { state.hasPagedWindow ? state.readingReserve : nil }
     var isAvailable: Bool { state.isAvailable }
     var canRetryOlder: Bool { state.canRetryOlder } // pure body-safe published value
     var publication: UInt64 { state.publication }
@@ -125,7 +133,7 @@ final class ChatHistoryPresentation {
         if unavailableScope == next {
             // A cached owner cannot silently reauthorize a failed binding.
             self.chat = chat; presentedProject = project; scope = next; executable = owner.executable
-            if !state.isBrowsing { publishUnavailableLatest() }
+            if !state.hasPagedWindow { publishUnavailableLatest() }
             return
         }
         if self.chat === chat, presentedProject == project, scope == next,
@@ -161,7 +169,7 @@ final class ChatHistoryPresentation {
     /// A tab switch tears the pager down, so only the reader's PLACE is kept on
     /// the chat: how many older pages were read, and the anchor row.
     private func rememberReadingPlace() {
-        guard let chat, let memo = controller?.readingMemo() else { return }
+        guard isBrowsing, let chat, let memo = controller?.readingMemo() else { return }
         chat.historyReadingMemo = memo
     }
 
@@ -173,7 +181,7 @@ final class ChatHistoryPresentation {
         chat.historyReadingMemo = nil
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 700_000_000)
-            guard let self, self.chat === chat, self.state.isAvailable, !self.isBrowsing else { return }
+            guard let self, self.chat === chat, self.state.isAvailable, !self.hasPagedWindow else { return }
             self.browseSavedHistory()
             guard let controller = self.controller else { return }
             await controller.resume(memo)
@@ -227,6 +235,10 @@ final class ChatHistoryPresentation {
     /// Root must navigate/remount the new bounded document identified by bindingID.
     func browseSavedHistory() {
         guard !isBrowsing, state.isAvailable, retiring == nil, admitReading(readingBinding) else { return }
+        if pagesInPlace {
+            state.pagesInPlace = false
+            return
+        }
         do {
             let baseline = try captureBaseline()
             let ids = try explicitWindow(baseline.order)
@@ -318,11 +330,11 @@ final class ChatHistoryPresentation {
     private func latchUnavailable(_ expected: ReadingBinding, failure: BindingFailure) {
         guard readingBinding == expected, unavailableScope != expected.scope else { return }
         let preserved = state
-        if preserved.isBrowsing { viewport.blockUnavailableReadingReplacement() }
+        if preserved.hasPagedWindow { viewport.blockUnavailableReadingReplacement() }
         unavailableScope = expected.scope; unavailableReason = failure.message
         retireController() // existing sole Task hold; no child-closure claim
         viewport.deactivate()
-        if preserved.isBrowsing { navigation.enterReading() } // retain follow veto
+        if preserved.hasPagedWindow { navigation.enterReading() } // retain follow veto
         var next = preserved
         next.isAvailable = false; next.canRetryOlder = false; next.failure = failure.message
         state = next // exact prior payload/publication/mode remain installed
@@ -356,16 +368,22 @@ final class ChatHistoryPresentation {
         result.reserveIntent = { [weak self] direction in
             guard let self, self.retiring == nil, self.admitReading(expected) else { return false }
             if let value = self.controller {
-                return self.isBrowsing && !value.batch.loading && !value.batch.restorePending && !value.batch.restoreFailed
+                return self.hasPagedWindow && !value.batch.loading && !value.batch.restorePending && !value.batch.restoreFailed
             }
             switch direction { case .older: return self.isAvailable; case .newer: return false }
         }
         result.reachedReadingBottom = { [weak self] in
-            guard let self, self.isBrowsing, self.readingReserve != nil,
+            guard let self, self.hasPagedWindow, self.readingReserve != nil,
                   self.freshScope() != nil else { return }
-            self.jumpLatest()
+            if self.canAdvanceInline {
+                self.requestNewer()
+            } else {
+                self.jumpLatest()
+            }
         }
-        result.admitted = { [weak self] direction, snapshot in self?.admitted(direction, snapshot) }
+        result.hasNewerInlinePage = { [weak self] in self?.canAdvanceInline == true }
+        result.admitted = { [weak self] direction, snapshot in self?.admitted(direction, snapshot, fromScroll: false) }
+        result.scrollAdmitted = { [weak self] direction, snapshot in self?.admitted(direction, snapshot, fromScroll: true) }
         result.unavailable = { [weak self] _ in self?.refuse("This view cannot preserve a saved-history reading position. Browse saved history explicitly.") }
         result.restored = { [weak self] token, preserves in
             guard let self, let value = self.controller else { return }
@@ -385,7 +403,8 @@ final class ChatHistoryPresentation {
         }
         return result
     }
-    private func admitted(_ direction: HistoryReadingWindow.Direction, _ snapshot: ChatHistoryViewport.Snapshot) {
+    private func admitted(_ direction: HistoryReadingWindow.Direction, _ snapshot: ChatHistoryViewport.Snapshot,
+                          fromScroll: Bool) {
         guard freshScope() != nil else { viewport.finishIntent(); return }
         lastSnapshot = snapshot
         #if DEBUG
@@ -446,12 +465,14 @@ final class ChatHistoryPresentation {
                 admissionPhase = "beginBrowsing"
                 #endif
                 try value.beginBrowsing(currentIDs: snapshot.evidence.currentIDs)
+                state.pagesInPlace = fromScroll
                 handoffSnapshot = nil
             }
             switch direction {
             case .older:
-                if retryOlderIntent { value.retryOlder() } else { value.older() }
-            case .newer: value.newer()
+                if retryOlderIntent { value.retryOlder() }
+                else { value.older(allowsWindowStep: !state.pagesInPlace) }
+            case .newer: value.newer(fetchEvicted: state.pagesInPlace)
             }
             refresh(value)
         } catch {
@@ -459,7 +480,8 @@ final class ChatHistoryPresentation {
             print("HISTORY_PRESENTATION_ADMISSION_REFUSED phase=\(admissionPhase) reason=\(String(describing: error))")
             #endif
             handoffSnapshot = nil
-            if !isBrowsing {
+            if !hasPagedWindow {
+                state.pagesInPlace = false
                 state.readingReserve = nil
                 state.preservesFoldedRuns = false
                 retireController(); navigation.latest()
@@ -556,7 +578,7 @@ final class ChatHistoryPresentation {
         }
         var published = state
         if let bindingID { published.bindingID = bindingID }
-        if state.isBrowsing, state.batch?.windowIDs.isEmpty == true,
+        if state.hasPagedWindow, state.batch?.windowIDs.isEmpty == true,
            !next.windowIDs.isEmpty, state.bindingID != next.token.presentation {
             // First real rows replace an EMPTY explicit reading document. A
             // fresh identity remounts initial native storage; no old anchor or
@@ -565,7 +587,7 @@ final class ChatHistoryPresentation {
             published.readingReserve = nil
             activate(presentation: next.token.presentation, browsing: false)
         }
-        if state.isBrowsing, state.bindingID != next.token.presentation,
+        if state.hasPagedWindow, state.bindingID != next.token.presentation,
            let receipt = value.explicitWindowStep,
            receipt.scope == binding.scope, receipt.fromPublished == state.batch?.token,
            receipt.toPublished == next.token, next.anchorID == nil, !next.restorePending {
@@ -598,7 +620,7 @@ final class ChatHistoryPresentation {
                 payloadIDs = next.windowIDs; payloadKey = key
             }
             published.publication = next.token.publication
-            published.isBrowsing = true; published.failure = nil
+            published.hasPagedWindow = true; published.failure = nil
             state = published // payload + token + mode/status publish atomically
         } catch {
             // No invalid payload reaches native storage. Preserve the prior

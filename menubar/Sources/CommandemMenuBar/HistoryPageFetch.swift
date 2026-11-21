@@ -111,13 +111,12 @@ enum HistoryPageFetch {
     static func adopt(_ fetched: Fetched, store: inout HistoryPageStore,
                       currentScope: HistoryPageStore.Scope, currentRepresentation: String, anchorID: UUID?,
                       protectedIDs: Set<UUID> = [], provenBelowViewport: Set<UUID> = [],
+                      provenAboveViewport: Set<UUID> = [],
                       publish: (HistoryPageStore.Adoption) -> Void) -> Adoption {
         let request = fetched.input.request
         guard !Task.isCancelled, !fetched.originCancelled, currentScope == request.scope,
               currentRepresentation == fetched.input.representation,
-              store.scope == request.scope, store.inFlight == request,
-              store.storeGeneration == request.storeGeneration,
-              store.nextCursor == request.before else { return .stale }
+              store.isCurrent(request, currentScope: currentScope) else { return .stale }
         if let failure = fetched.capture.failure {
             let unresolved = failure == .cleanupUnresolved
             _ = store.fail(request, currentScope: currentScope,
@@ -155,7 +154,8 @@ enum HistoryPageFetch {
             return .failed
         case .page(let page):
             let completion = store.complete(request, currentScope: currentScope, page: page.storePage,
-                anchorID: anchorID, protectedIDs: protectedIDs, provenBelowViewport: provenBelowViewport)
+                anchorID: anchorID, protectedIDs: protectedIDs, provenBelowViewport: provenBelowViewport,
+                provenAboveViewport: provenAboveViewport)
             if case .adopted(let adoption) = completion { publish(adoption) }
             return .completed(completion)
         }

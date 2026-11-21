@@ -1925,13 +1925,28 @@ struct ChatTranscriptView: View, Equatable {
     /// mechanism -- across FallbackScrollConverge's bounded, time-spaced
     /// schedule, so a later pass lands once SwiftUI has actually re-measured.
     /// Bounded and self-terminating by construction: never an unbounded loop.
-    private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool) {
+    private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool,
+                                realizeSettledDocument: Bool = false) {
         let handle = scrollHandle
         let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
         let observationID = FallbackScrollConverge.observationID()
         let permitted = delivery.permitted
         FallbackScrollConverge.observe("reassert_requested", id: observationID, handle: handle, permitted: permitted)
         guard permitted else { return }
+        if realizeSettledDocument {
+            // After a long saved window shrinks, a lazy stack can still have
+            // only an offscreen estimate for the new settled document. Make
+            // that document visible before converging on the live bottom.
+            DispatchQueue.main.async {
+                guard delivery.permitted else { return }
+                proxy.scrollTo("settledDoc", anchor: .top)
+                DispatchQueue.main.async {
+                    guard delivery.permitted else { return }
+                    reassertBottom(proxy, openingConversation: openingConversation)
+                }
+            }
+            return
+        }
         Task { @MainActor in
             let permitted = delivery.permitted
             FallbackScrollConverge.observe("task_entered", id: observationID, handle: handle, permitted: permitted)
@@ -1969,7 +1984,7 @@ struct ChatTranscriptView: View, Equatable {
     private var historyNavigation: ChatHistoryNavigationGate? { navigation ?? history?.navigation }
 
     private func leaveSavedHistory() {
-        if history?.isBrowsing == true { history?.jumpLatest() }
+        if history?.hasPagedWindow == true { history?.jumpLatest() }
         else { historyNavigation?.latest() }
     }
 
@@ -1982,7 +1997,7 @@ struct ChatTranscriptView: View, Equatable {
     }
 
     private func jumpToLatest(_ proxy: ScrollViewProxy) {
-        let wasBrowsing = history?.isBrowsing == true
+        let wasBrowsing = history?.hasPagedWindow == true
         let observationID = FallbackScrollConverge.observationID()
         FallbackScrollConverge.observe(wasBrowsing ? "latest_reading_entry" : "latest_live_entry",
                                       id: observationID, handle: scrollHandle)
@@ -1994,7 +2009,7 @@ struct ChatTranscriptView: View, Equatable {
         if wasBrowsing {
             // The current-live branch must first replace the reading document.
             // Opening=true preserves explicit navigation even in Never mode.
-            reassertBottom(proxy, openingConversation: true)
+            reassertBottom(proxy, openingConversation: true, realizeSettledDocument: true)
         } else {
             let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
             guard delivery.permitted else { return }
@@ -2038,7 +2053,7 @@ struct ChatTranscriptView: View, Equatable {
     private var transcript: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
-        let browsing = history?.isBrowsing == true
+        let browsing = history?.hasPagedWindow == true
         let modelCountHint = chat.messages.count
         let displayed = ChatHistoryTranscriptPolicy.messages(
             saved: browsing ? history?.displayedMessages : nil,
@@ -2072,7 +2087,8 @@ struct ChatTranscriptView: View, Equatable {
         }
         return ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                if let history, history.isAvailable || history.isBrowsing || history.failure != nil {
+                if let history, !history.pagesInPlace,
+                   history.isAvailable || history.isBrowsing || history.failure != nil {
                     ChatSavedHistoryControls(history: history, onLatest: { jumpToLatest(proxy) })
                 }
             ScrollView {
@@ -2175,6 +2191,7 @@ struct ChatTranscriptView: View, Equatable {
                                           },
                                           historyUnfoldToolRuns: browsing && !(history?.preservesFoldedRuns ?? false),
                                           historyReadingReserve: browsing ? history?.readingReserve : nil,
+                                          historyPagesInPlace: history?.pagesInPlace == true,
                                           historyLeadingInset: hiddenCount == 0 ? Space.md : 0,
                                           continuesInLiveTail: split < displayed.count)
                             // This is the actual proxy-owning scope. Reuse the
@@ -2372,18 +2389,18 @@ struct ChatTranscriptView: View, Equatable {
             .onChange(of: browsing) { reading in
                 if reading { readingExitHasScrollRoute = false; return }
                 if readingExitHasScrollRoute { readingExitHasScrollRoute = false; return }
-                guard let history, history.isAvailable, !history.isBrowsing else { return }
+                guard let history, history.isAvailable, !history.hasPagedWindow else { return }
                 let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
                 guard delivery.permitted else { return }
                 // Controller and owned-bottom exits also replace a large lazy
                 // reading document. Converge just as the explicit Latest route
                 // does, including its existing navigation rule in Never mode.
                 setAtBottom(true)
-                reassertBottom(proxy, openingConversation: true)
+                reassertBottom(proxy, openingConversation: true, realizeSettledDocument: true)
             }
             .onChange(of: findScrollTarget) { target in
                 guard let target else { return }
-                let wasBrowsing = history?.isBrowsing == true
+                let wasBrowsing = history?.hasPagedWindow == true
                 if wasBrowsing { readingExitHasScrollRoute = true }
                 leaveSavedHistory()
                 let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
@@ -2461,8 +2478,9 @@ struct ChatTranscriptView: View, Equatable {
             }
                 // Keep the jump control below the viewport so it cannot cover
                 // a message in a short or narrow pane.
-                if Self.showsLatestPill(browsing: browsing, neverAutoScroll: autoScrollMode == .never,
-                                        messageCount: displayed.count, atBottom: atBottom, captureOnly: strictSeededCapture) {
+                if Self.showsLatestPill(browsing: history?.isBrowsing == true, neverAutoScroll: autoScrollMode == .never,
+                                        messageCount: displayed.count, atBottom: atBottom && history?.pagesInPlace != true,
+                                        captureOnly: strictSeededCapture) {
                     Button {
                         jumpToLatest(proxy)
                     } label: {

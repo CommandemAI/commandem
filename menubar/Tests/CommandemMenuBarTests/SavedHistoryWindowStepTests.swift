@@ -5,29 +5,43 @@ import XCTest
 /// Pure controller controls use explicitly supplied geometry premises. Native
 /// installation and actual scroll qualification are covered separately.
 @MainActor final class SavedHistoryWindowStepTests: XCTestCase {
-    nonisolated private static func row(_ n: Int) -> [String: Any] {
-        ["event":"history_activity","role":"assistant","text":"Owned output", "tool":"Read",
+    nonisolated private static func row(_ n: Int, folded: Bool = true) -> [String: Any] {
+        if !folded {
+            return ["event":"message", "role":"assistant", "text":"Saved message \(n)",
+                    "historical":true, "source_id":"source-\(n)", "record_revision":"revision-\(n)"]
+        }
+        return ["event":"history_activity","role":"assistant","text":"Owned output", "tool":"Read",
          "historical":true,"source_id":"source-\(n)","record_revision":"revision-\(n)",
          "history_partial":true,"history_activity_kind":n.isMultiple(of:2) ? "tool_call":"tool_output"]
     }
-    nonisolated private static func object(_ range: Range<Int>, next: String?) -> [String: Any] {
+    nonisolated private static func object(_ range: Range<Int>, next: String?, folded: Bool = true) -> [String: Any] {
         var value: [String: Any] = ["schema_version":1,"provider":"codex","account":"default","session":"owned-session",
-            "representation":"response_item","source_current":true,"rows":range.map(row),"has_more":next != nil,"body_preview_limited":false,
+            "representation":"response_item","source_current":true,"rows":range.map { row($0, folded: folded) },"has_more":next != nil,"body_preview_limited":false,
             "accounting":["lookup_unbounded":true,"lookup_microseconds":0,"source_bytes":1,"metadata_bytes":1,"witness_bytes":1,
                 "discovery_bytes":1,"decoded_records":range.count]]
         if let next { value["next_cursor"]=next }; return value
     }
     private actor Reader {
         var cursors: [String] = []
+        let rowsPerPage: Int
+        let pageCount: Int
+        let folded: Bool
+        init(rowsPerPage: Int, pageCount: Int, folded: Bool) {
+            self.rowsPerPage = rowsPerPage
+            self.pageCount = pageCount
+            self.folded = folded
+        }
         func read(_ input: HistoryPageFetch.Input) -> HistoryPageFetch.Fetched {
             cursors.append(input.request.before)
             let n=Int(input.request.before) ?? -1
-            guard (0..<3).contains(n) else {
+            guard (0..<pageCount).contains(n) else {
                 return .init(input:input,capture:.refused(.invalidRequest),decoded:nil,decodeRejected:false,originCancelled:false)
             }
             do {
-                let high=1200-n*400
-                let data=try JSONSerialization.data(withJSONObject:["schema_version":1,"history_page":SavedHistoryWindowStepTests.object((high-400)..<high,next:n<2 ? String(n+1):nil)])
+                let high = (pageCount - n) * rowsPerPage
+                let page = SavedHistoryWindowStepTests.object((high-rowsPerPage)..<high,
+                    next: n + 1 < pageCount ? String(n + 1) : nil, folded: folded)
+                let data = try JSONSerialization.data(withJSONObject: ["schema_version":1, "history_page":page])
                 let decoded=try HistoryPageWire.decode(data,exitCode:0,expected:.init(account:"default",session:"owned-session",representation:"response_item",before:input.request.before))
                 return .init(input:input,capture:.init(output:data,exitCode:0,failure:nil,trigger:nil,launched:false,childTerminated:false,descriptorsClosed:true),decoded:decoded,decodeRejected:false,originCancelled:false)
             } catch { return .init(input:input,capture:.refused(.read),decoded:nil,decodeRejected:true,originCancelled:false) }
@@ -35,7 +49,7 @@ import XCTest
     }
     @MainActor private final class Fixture {
         let scope=HistoryPageStore.Scope(chatObject:UUID(),commandemIdentity:"owned-cli",project:"owned-project",workbench:false,provider:"codex",account:"default",session:"owned-session",chatGeneration:1,presentationGeneration:1)
-        let reader=Reader()
+        let reader: Reader
         var current: HistoryPageStore.Scope?
         var native: HistoryReadingWindow.Token?
         var pins=Set<UUID>()
@@ -44,14 +58,20 @@ import XCTest
         var cachedIDs: [UUID]=[]
         var cachedRevisions: [String]=[]
         var projection: TranscriptDoc.SourceProjection?
-        init() throws {
+        let folded: Bool
+        var atNewerEdge = false
+        init(folded: Bool = true, rowsPerPage: Int = 400, pageCount: Int = 3) throws {
+            self.folded = folded
+            reader = Reader(rowsPerPage: rowsPerPage, pageCount: pageCount, folded: folded)
             current=scope
-            let wire=try JSONDecoder().decode([HistoryPageWire.Row].self,from:JSONSerialization.data(withJSONObject:(1200..<1600).map(SavedHistoryWindowStepTests.row)))
+            let baseline = (pageCount * rowsPerPage)..<((pageCount + 1) * rowsPerPage)
+            let wire = try JSONDecoder().decode([HistoryPageWire.Row].self, from: JSONSerialization.data(withJSONObject:
+                baseline.map { SavedHistoryWindowStepTests.row($0, folded: folded) }))
             let messages=try ChatHistoryRows.messages(wire,preserving:[])
             initial=Dictionary(uniqueKeysWithValues:messages.map { ($0.id,$0) })
             let reader=self.reader
             value=ChatHistoryPaging(currentScope:{[weak self] in self?.current}, currentViewport:{[weak self] in self?.frame()},
-                currentViewportToken:{[weak self] in self?.native}, rowCost:{_ in 100},
+                currentViewportToken:{[weak self] in self?.native}, rowCost:{_ in folded ? 100 : 300},
                 preparePublication:{ viewport,ids,_ in
                     viewport.window.visibleIDs.union(viewport.window.requiredCoverageIDs).union(viewport.window.protectedIDs).isSubset(of:Set(ids))
                 },finishIntent:{},invalidateNavigation:{},reader:{await reader.read($0)})
@@ -77,11 +97,15 @@ import XCTest
                 projection=TranscriptDoc.buildWithRanges(messages,style:.init(bodySize:13,designName:"System"),newMarker:nil).sourceProjection
                 cachedIDs=batch.windowIDs;cachedRevisions=versions
             }
-            guard let projection,let anchor=projection.orderedPaintedRepresentativeIDs.first else {return nil}
-            let visible=Set(projection.orderedPaintedRepresentativeIDs)
+            guard let projection else { return nil }
+            let painted = projection.orderedPaintedRepresentativeIDs
+            guard let anchor = atNewerEdge ? painted.last : painted.first else { return nil }
+            let visible = folded ? Set(painted) : [anchor]
+            let offscreen = folded ? [] : Set(painted).subtracting(visible)
             let evidence=HistoryReadingWindow.Evidence(token:native,currentIDs:batch.windowIDs,anchorID:anchor,visibleIDs:visible,
-                requiredCoverageIDs:visible,protectedIDs:pins,provenAboveViewport:[],provenBelowViewport:[],coverageComplete:true,sourceProjection:projection)
-            return .init(window:evidence,cacheProvenBelowViewport:[],placement:.sequentialSourceBlocks)
+                requiredCoverageIDs:visible,protectedIDs:pins,provenAboveViewport:atNewerEdge ? offscreen : [],
+                provenBelowViewport:atNewerEdge ? [] : offscreen,coverageComplete:true,sourceProjection:projection)
+            return .init(window:evidence,cacheProvenBelowViewport:evidence.provenBelowViewport,placement:.sequentialSourceBlocks)
         }
         func sourceIDs(_ ids: [UUID]) -> [String] {
             let painted=Dictionary(uniqueKeysWithValues:value.batch.paintedRows.map { ($0.id,$0.source.sourceID) })
@@ -97,6 +121,46 @@ import XCTest
             let actualCursors=await reader.cursors
             XCTAssertEqual(actualCursors,["0"])
         }
+    }
+
+    func testNewerScrollRefetchesEvictedPagesInOrderAndKeepsTheAnchor() async throws {
+        let f = try Fixture(folded: false, rowsPerPage: 40, pageCount: 8)
+        defer { f.value.retire() }
+        for _ in 0..<24 {
+            if f.value.batch.availability == .end { break }
+            f.value.older(); await f.value.waitForPendingRead(); f.settle()
+        }
+        let olderCursors = await f.reader.cursors
+        XCTAssertEqual(olderCursors, (0..<8).map(String.init))
+        XCTAssertTrue(f.value.batch.hasUnloadedAfter, "The fixture must evict newer source pages")
+        XCTAssertEqual(f.value.batch.availability, .end)
+
+        f.atNewerEdge = true
+        var seen = f.sourceIDs(f.value.batch.windowIDs)
+        let start = try XCTUnwrap(seen.first).replacingOccurrences(of: "source-", with: "")
+        for _ in 0..<24 {
+            if !f.value.batch.hasCachedAfter && !f.value.batch.hasUnloadedAfter { break }
+            let before = f.value.batch.token
+            let anchor = try XCTUnwrap(f.frame()?.window.anchorID)
+            f.value.newer(); await f.value.waitForPendingRead()
+            guard f.value.batch.token != before else {
+                XCTFail("Scrolling down must retrieve the next evicted page instead of stopping: \(f.value.batch.status)")
+                return
+            }
+            XCTAssertEqual(f.value.batch.anchorID, anchor)
+            let ids = f.sourceIDs(f.value.batch.windowIDs)
+            XCTAssertEqual(ids.count, Set(ids).count)
+            let anchorSource = try XCTUnwrap(f.sourceIDs([anchor]).first)
+            let offset = try XCTUnwrap(ids.firstIndex(of: anchorSource))
+            seen.append(contentsOf: ids.dropFirst(offset + 1))
+            XCTAssertLessThanOrEqual(f.value.batch.cachedRows.count, 800)
+            XCTAssertLessThanOrEqual(f.value.batch.retainedBytes, 4 * 1024 * 1024)
+            f.settle()
+        }
+        XCTAssertFalse(f.value.batch.hasUnloadedAfter)
+        XCTAssertEqual(seen, (try XCTUnwrap(Int(start))..<360).map { "source-\($0)" })
+        let cursors = await f.reader.cursors
+        XCTAssertEqual(Array(cursors.dropFirst(8)), ["2", "1", "0"])
     }
     func testExplicitOlderStepFreesTheNextPageWithoutClaimingPreservation() async throws {
         let f=try Fixture();defer{f.value.retire()};try await f.firstPage()
@@ -126,7 +190,7 @@ import XCTest
         }
         XCTAssertEqual(f.value.batch.availability,.end)
         XCTAssertTrue(f.value.batch.hasUnloadedAfter,"Evicting newer cache must expose its gap")
-        let before=f.value.batch.windowIDs;f.value.newer();XCTAssertTrue(f.value.batch.windowIDs==before,"Newer cannot invent rows across an unloaded gap")
+        let before=f.value.batch.windowIDs;f.value.newer(fetchEvicted: false);XCTAssertTrue(f.value.batch.windowIDs==before,"The explicit reader still uses its existing gap behavior")
         f.value.jumpLatest();XCTAssertFalse(f.value.batch.browsing)
     }
     /// Owner report 2026-11-17 (Codex chats cannot scroll up): scrolling while a

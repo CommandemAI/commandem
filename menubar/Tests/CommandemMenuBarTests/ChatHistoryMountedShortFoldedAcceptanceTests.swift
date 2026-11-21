@@ -188,14 +188,15 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         }
         return result
     }
-    private static func metadata(session: String, rows: [[String: Any]], more: Bool) -> [String: Any] {
+    private static func metadata(session: String, rows: [[String: Any]], more: Bool,
+                                 nextCursor: String = "fixture-before-initial") -> [String: Any] {
         var result: [String: Any] = ["schema_version": 1, "provider": "codex", "account": "default",
             "session": session, "representation": "response_item", "source_current": true,
             "rows": rows, "has_more": more, "body_preview_limited": false,
             "accounting": ["lookup_unbounded": true, "lookup_microseconds": 0,
                 "source_bytes": 1, "metadata_bytes": 1, "witness_bytes": 1,
                 "discovery_bytes": 1, "decoded_records": rows.count]]
-        if more { result["next_cursor"] = "fixture-before-initial" }
+        if more { result["next_cursor"] = nextCursor }
         return result
     }
 
@@ -216,6 +217,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         let intendedInitialSourceIDs: [String]
         let initialSources: Set<String>
         let olderSources: Set<String>
+        let olderSourcesInOrder: [String]
         let expectedArguments: [String]
         let scriptDigest: String
         let responseDigest: String
@@ -228,7 +230,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         var latestFollowOverflow = false
         var facts: [String: Any] = ["route": "explicit_source_action_not_wheel",
                                   "wheel_route": "UNQUALIFIED", "active_find_ui": "UNQUALIFIED"]
-        init(root: URL, defaults: UserDefaults, wrongSession: Bool, scopedContextMenu: Bool = false) throws {
+        init(root: URL, defaults: UserDefaults, wrongSession: Bool, scopedContextMenu: Bool = false,
+             width: CGFloat = 640, historyPages: Int = 1) throws {
             self.root = root
             executable = root.appendingPathComponent("fake-commandem")
             calls = root.appendingPathComponent("calls")
@@ -241,36 +244,55 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                 // Keep the shipped six-row SwiftUI tail. The first ten source
                 // rows form the actual default settled folded document.
                 + (0..<6).map { Self.messageRow("initial-tail-\($0)", "Recent short row \($0).") }
-            let older = (0..<12).map { index in
-                Self.messageRow("older-\(index)",
-                    "Older saved paragraph \(index).\n" + String(repeating: "A visible older source line.\n", count: 3))
+            let rowsPerPage = historyPages > 1 ? 8 : 12
+            let pages = (0..<historyPages).map { page in
+                (0..<rowsPerPage).map { index in
+                    let ordinal = (historyPages - 1 - page) * rowsPerPage + index
+                    return Self.messageRow("older-\(ordinal)", "Older saved paragraph \(ordinal).\n"
+                        + String(repeating: "A visible older source line.\n", count: 3))
+                }
             }
             initialSources = Set(initial.compactMap { $0["source_id"] as? String })
             intendedInitialRows = try JSONDecoder().decode([HistoryPageWire.Row].self,
                 from: JSONSerialization.data(withJSONObject: initial))
             intendedInitialSourceIDs = initial.compactMap { $0["source_id"] as? String }
-            olderSources = Set(older.compactMap { $0["source_id"] as? String })
+            olderSources = Set(pages[0].compactMap { $0["source_id"] as? String })
+            olderSourcesInOrder = pages.reversed().flatMap { $0.compactMap { $0["source_id"] as? String } }
             expectedArguments = ["sessions", "--view", "--page", "--json", "--agent", "codex",
                 "--account", "default", "--session", session, "--limit", "40", "--before",
                 "fixture-before-initial", "--", project]
-            let payload = try JSONSerialization.data(withJSONObject: ["schema_version": 1,
-                "history_page": ChatHistoryMountedShortFoldedAcceptanceTests.metadata(
-                    session: wrongSession ? "wrong-session" : session, rows: older, more: false)],
-                options: [.sortedKeys])
+            func cursor(_ page: Int) -> String { page == 0 ? "fixture-before-initial" : "fixture-before-\(page)" }
+            let responseSession = wrongSession ? "wrong-session" : session
+            let payloads = try pages.enumerated().map { page, rows in
+                try JSONSerialization.data(withJSONObject: ["schema_version": 1,
+                    "history_page": ChatHistoryMountedShortFoldedAcceptanceTests.metadata(
+                        session: responseSession, rows: rows,
+                        more: page + 1 < historyPages, nextCursor: cursor(page + 1))], options: [.sortedKeys])
+            }
+            let payload = payloads[0]
             responseDigest = ChatHistoryMountedShortFoldedAcceptanceTests.sha(payload)
             expectedCompletion = responseDigest + " " + String(payload.count) + "\n"
             try payload.write(to: response, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: response.path)
             var script = "#!/bin/sh\nset -eu\numask 077\ndir=${0%/*}\nprintf '%s\\n' \"$@\" >> \"$dir/calls\"\n"
             script += "[ \"$#\" -eq \(expectedArguments.count) ] || exit 91\n"
-            for (index, value) in expectedArguments.enumerated() {
+            let cursorPosition = expectedArguments.firstIndex(of: cursor(0))!
+            for (index, value) in expectedArguments.enumerated() where index != cursorPosition {
                 script += "[ \"${\(index + 1)}\" = \(ChatHistoryMountedShortFoldedAcceptanceTests.quote(value)) ] || exit 92\n"
             }
+            script += "case \"${\(cursorPosition + 1)}\" in\n"
+            for (page, data) in payloads.enumerated() {
+                let name = page == 0 ? "response.json" : "response-\(page).json"
+                if page > 0 { try data.write(to: root.appendingPathComponent(name), options: .atomic) }
+                let completion = ChatHistoryMountedShortFoldedAcceptanceTests.sha(data) + " " + String(data.count)
+                script += "\(cursor(page))) file=\(name); completion=\(ChatHistoryMountedShortFoldedAcceptanceTests.quote(completion));;\n"
+            }
+            script += "*) exit 92;;\nesac\n"
             // Marker is written only after cat fully emits the immutable
             // response and reports success. Shell stays the capture's direct
             // child and exits0 only after the completed marker write succeeds.
-            script += "if /bin/cat \"$dir/response.json\"; then\n"
-            script += "  printf '%s\\n' \(ChatHistoryMountedShortFoldedAcceptanceTests.quote(responseDigest + " " + String(payload.count))) > \"$dir/response-completed\"\n"
+            script += "if /bin/cat \"$dir/$file\"; then\n"
+            script += "  printf '%s\\n' \"$completion\" > \"$dir/response-completed\"\n"
             script += "  exit 0\nelse\n  rc=$?\n  printf '%s\\n' \"$rc\" > \"$dir/producer-failure\"\n  exit \"$rc\"\nfi\n"
             let scriptData = Data(script.utf8)
             scriptDigest = ChatHistoryMountedShortFoldedAcceptanceTests.sha(scriptData)
@@ -278,8 +300,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
             chat = CommandemChat()
             host = NSHostingView(rootView: AnyView(EmptyView()))
-            host.frame = NSRect(x: 0, y: 0, width: 640, height: 620)
-            window = OwnedWindow(contentRect: NSRect(x: -10000, y: -10000, width: 640, height: 620),
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 620)
+            window = OwnedWindow(contentRect: NSRect(x: -10000, y: -10000, width: width, height: 620),
                 styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             chat.registryProject = project; chat.registryPreferenceKey = project; chat.registryAgent = "codex"
@@ -294,7 +316,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             history = ChatHistoryPresentation(currentOwner: { [weak self] in
                 guard let self else { return nil }
                 return .init(chat: self.chat, project: self.project, presentationGeneration: 1,
-                    executable: self.executable.path, commandemIdentity: self.scriptDigest)
+                    executable: self.executable.path, commandemIdentity: self.scriptDigest,
+                    placement: historyPages > 1 ? .sequentialSourceBlocks : .unqualified)
             }, validateExecutable: { [weak self] in
                 guard let self, FileManager.default.isExecutableFile(atPath: self.executable.path),
                       let data = try? Data(contentsOf: self.executable) else { return false }
@@ -452,6 +475,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
     }
 
     private func withFixture(wrongSession: Bool = false, scopedContextMenu: Bool = false,
+                             width: CGFloat = 640, historyPages: Int = 1,
                              _ body: (Fixture) throws -> Void) throws {
         try need(TestPrefsOverride.active == nil && !AutoScrollLiveProbe.enabled && !ChatTrace.enabled
             && InteractionEventJournal.pathOverride == nil && HistoryPageCapture.Admission.shared.activeCount == 0,
@@ -592,7 +616,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                let line = String(data: data, encoding: .utf8) { print("MOUNTED_SHORT_FOLDED_CLEANUP " + line) }
         }
         let f = try Fixture(root: root, defaults: defaults, wrongSession: wrongSession,
-            scopedContextMenu: scopedContextMenu); fixture = f
+            scopedContextMenu: scopedContextMenu, width: width, historyPages: historyPages); fixture = f
         f.facts["setup_phase"] = "body_entry"
         do { try body(f); completed = true }
         catch {
@@ -615,7 +639,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                 && Set(intendedNative).isDisjoint(with: intendedTail),
                 "intended sixteen canonical/ten settled/six tail recipe before native acceptance")
         }
-        if ids != nil, f.history.isBrowsing {
+        if ids != nil, f.history.isBrowsing || f.history.readingReserve != nil {
             // Reading native replacements need not issue a bootstrap receipt,
             // including an anchorless controller rejection at publication zero.
             // Initial sixteen/ten/six/bootstrap admission remains a prerequisite.
@@ -741,13 +765,13 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         // incoming action has appended a seventeenth row. Reading installs
         // authenticate through source proof and the closed controller state,
         // not an intentionally absent bootstrap NativeInstallation receipt.
-        let reading = f.history.isBrowsing
+        let reading = f.history.isBrowsing || f.history.readingReserve != nil
         // Preserve the original latch and acceptance conjunction. A persisted
         // mode change can make this wait unsatisfiable; record it before choosing
         // a treatment. The single failure log did not identify its false clause.
         var observedReadingStates: [Bool] = [], readingTraceOverflow = false
         func waitClauses() -> [String: Any] {
-            let current = f.history.isBrowsing
+            let current = f.history.isBrowsing || f.history.readingReserve != nil
             let batch = f.history.batch
             let currentToken = f.history.viewport.currentToken
             let publication = f.history.publication
@@ -914,12 +938,12 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             return observation
         }
         try wait("actual current native source window", diagnostics: waitClauses, file: file, line: line) {
-            let observed = f.history.isBrowsing
+            let observed = f.history.isBrowsing || f.history.readingReserve != nil
             if observedReadingStates.last != observed {
                 if observedReadingStates.count < 8 { observedReadingStates.append(observed) }
                 else { readingTraceOverflow = true }
             }
-            guard f.history.isBrowsing == reading else { return false }
+            guard (f.history.isBrowsing || f.history.readingReserve != nil) == reading else { return false }
             if reading {
                 guard let batch = f.history.batch, !batch.loading,
                       !batch.restorePending, !batch.restoreFailed,
@@ -942,7 +966,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         let text = try XCTUnwrap(candidates.first), owner = try XCTUnwrap(text.delegate as? TranscriptDocView.Coordinator)
         let scroll = try XCTUnwrap(text.enclosingScrollView), document = try XCTUnwrap(scroll.documentView)
         let source = try XCTUnwrap(owner.sourceProjectionInstallation)
-        try need(f.history.isBrowsing == reading && text.window === f.window
+        try need((f.history.isBrowsing || f.history.readingReserve != nil) == reading && text.window === f.window
             && owner.historyViewport === f.history.viewport && owner.historyMessageIDs == exactIDs
             && source.publication == f.history.publication && source.projection.allSourceIDs == exactIDs
             && source.matches(view: text, owner: owner)
@@ -1701,6 +1725,116 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             XCTAssertEqual(rect.minY - after.scroll.contentView.bounds.minY, anchor.offset, accuracy: 2)
             XCTAssertEqual(f.history.batch?.restorePending, false); XCTAssertEqual(f.history.batch?.restoreFailed, false)
             XCTAssertNil(f.chat.processIdentifierForTesting)
+        }
+    }
+
+    func testScrollingAtTranscriptTopPrependsWithoutOpeningSavedMessages() throws {
+        for width in [CGFloat(480), CGFloat(900)] {
+            try withFixture(width: width) { f in
+                let (initial, before, anchor, _) = try prepare(f)
+                let binding = f.history.bindingID
+                // Exercise the production notification route with an owned AppKit
+                // scroll view. This synthesizes the notification, not a wheel event.
+                NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: initial.scroll)
+                try wait("scroll prepended older source rows and restored the native anchor", seconds: 15) {
+                    guard let batch = f.history.batch else { return false }
+                    return !batch.loading && !batch.restorePending && !batch.restoreFailed
+                        && f.history.publication > before.evidence.token.publication
+                        && f.olderSources.isSubset(of: Set(f.history.displayedMessages.map(\.sourceID)))
+                }
+                try assertWitness(f)
+                XCTAssertFalse(f.history.isBrowsing, "Scrolling up must keep the live transcript at width \(width)")
+                XCTAssertEqual(f.history.bindingID, binding)
+                let batch = try XCTUnwrap(f.history.batch)
+                let after = try native(f, ids: batch.windowIDs)
+                XCTAssertTrue(after.text === initial.text)
+                XCTAssertTrue(after.scroll === initial.scroll)
+                XCTAssertEqual(try rect(anchor.id, in: after).minY - after.scroll.contentView.bounds.minY,
+                               anchor.offset, accuracy: 2)
+                let firstCurrent = try XCTUnwrap(f.history.displayedMessages.firstIndex(where: { $0.id == anchor.id }))
+                let beforeAnchor = f.history.displayedMessages.prefix(firstCurrent)
+                XCTAssertTrue(f.olderSources.isSubset(of: Set(beforeAnchor.map(\.sourceID))))
+                try checkCaps(f)
+            }
+        }
+    }
+
+    func testMountedScrollingBackDownRestoresEvictedHistoryInOrder() throws {
+        try withFixture(historyPages: 7) { f in
+            let (initial, _, _, _) = try prepare(f)
+            let binding = f.history.bindingID
+
+            // Move the owning clip, then use the AppKit notification that
+            // delivers live scroll to the same production admission path.
+            @MainActor func scroll(_ n: Native, toBottom: Bool, throughReserve: Bool = false) {
+                let clip = n.scroll.contentView
+                let bottom = max(0, n.document.bounds.maxY - clip.bounds.height)
+                let logicalBottom = max(0, bottom - (f.history.readingReserve?.height ?? 0) - 24)
+                let end = throughReserve ? bottom : logicalBottom
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: toBottom ? end : 0))
+                n.scroll.reflectScrolledClipView(clip)
+                NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: n.scroll)
+                NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: n.scroll)
+            }
+
+            for _ in 0..<24 {
+                if f.history.batch?.availability == .end { break }
+                let n = try native(f, ids: f.history.batch?.windowIDs)
+                let before = f.history.publication
+                let leadingSource = f.history.displayedMessages.first?.sourceID
+                scroll(n, toBottom: false)
+                try wait("mounted history loaded at its older edge", seconds: 8) {
+                    f.history.publication > before && f.history.batch?.restorePending == false
+                        && f.history.batch?.loading == false && f.history.batch?.restoreFailed == false
+                        && f.history.displayedMessages.first?.sourceID != leadingSource
+                }
+            }
+            XCTAssertEqual(f.history.batch?.availability, .end)
+            XCTAssertEqual(f.history.batch?.hasUnloadedAfter, true, "The mounted window must evict a newer page")
+            let expected = f.olderSourcesInOrder
+            var greatestSeen = -1
+            for _ in 0..<24 {
+                let messages = f.history.displayedMessages
+                let ranks = messages.compactMap { expected.firstIndex(of: $0.sourceID) }
+                XCTAssertEqual(ranks.count, Set(ranks).count)
+                if let first = ranks.first, let last = ranks.last, first <= last {
+                    XCTAssertEqual(ranks, Array(first...last))
+                    XCTAssertLessThanOrEqual(first, greatestSeen + 1, "Returning to latest must not skip a saved message")
+                    greatestSeen = max(greatestSeen, last)
+                }
+                guard let current = f.history.batch, current.hasCachedAfter || current.hasUnloadedAfter else { break }
+                let n = try native(f, ids: current.windowIDs)
+                let token = f.history.publication
+                let trailingSource = messages.last?.sourceID
+                let geometry = try XCTUnwrap(n.owner.sourceProjectionInstallation?.readingGeometry(view: n.text, document: n.document))
+                let origin = max(n.document.bounds.minY, geometry.body.maxY - n.scroll.contentView.bounds.height)
+                let offsets = Dictionary(uniqueKeysWithValues: current.windowIDs.compactMap { id in
+                    (try? rect(id, in: n)).map { (id, $0.minY - origin) }
+                })
+                scroll(n, toBottom: true, throughReserve: true)
+                try wait("mounted history advanced to a newer window without jumping to latest", seconds: 8) {
+                    f.history.publication > token && f.history.batch?.restorePending == false
+                        && f.history.batch?.loading == false && f.history.batch?.restoreFailed == false
+                        && f.history.displayedMessages.last?.sourceID != trailingSource
+                }
+                let updated = try XCTUnwrap(f.history.batch)
+                let anchor = try XCTUnwrap(updated.anchorID)
+                let previousOffset = try XCTUnwrap(offsets[anchor])
+                let after = try native(f, ids: updated.windowIDs)
+                XCTAssertEqual(try rect(anchor, in: after).minY - after.scroll.contentView.bounds.minY,
+                               previousOffset, accuracy: 2)
+                XCTAssertTrue(after.text === initial.text && after.scroll === initial.scroll)
+                XCTAssertEqual(f.history.bindingID, binding)
+                XCTAssertFalse(f.history.isBrowsing)
+                try checkCaps(f)
+            }
+            XCTAssertEqual(greatestSeen, expected.count - 1)
+            XCTAssertEqual(f.history.batch?.hasUnloadedAfter, false)
+            let n = try native(f, ids: f.history.batch?.windowIDs)
+            let finishFollowTrace = observeLatestFollow(f, path: "inline_roundtrip_bottom")
+            defer { finishFollowTrace() }
+            scroll(n, toBottom: true, throughReserve: true)
+            _ = try latestNative(f)
         }
     }
 
