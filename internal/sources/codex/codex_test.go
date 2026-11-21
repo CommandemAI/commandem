@@ -48,14 +48,17 @@ func TestSessionsScopedByCwd(t *testing.T) {
 }
 
 func TestDiscoverProjects(t *testing.T) {
-	home := t.TempDir()
-	if runtime.GOOS == "linux" {
+	var home string
+	// The discoverer filters projects under /tmp and /private/tmp.
+	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
 		var err error
 		home, err = os.MkdirTemp("/var/tmp", "commandem-discovery-")
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.RemoveAll(home) })
+	} else {
+		home = t.TempDir()
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("CODEX_HOME", "")
