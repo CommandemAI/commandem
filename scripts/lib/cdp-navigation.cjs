@@ -2,7 +2,7 @@
 // Document ownership for the two site QA clients. No transport or browser I/O.
 const {performance} = require('node:perf_hooks');
 let controllerSequence = 0;
-const READY_EXPRESSION = `({href:location.href,complete:document.readyState==='complete',siteNavigation:!!document.querySelector('.site-nav')})`;
+const READY_EXPRESSION = `({href:location.href,complete:document.readyState==='complete',siteNavigation:!!document.querySelector('nav.home-nav')})`;
 
 function createCdpEventTap() {
   let sequence = 0;

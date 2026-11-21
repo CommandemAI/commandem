@@ -2459,17 +2459,8 @@ struct ChatTranscriptView: View, Equatable {
                                            onResumeLatest: actions.resumeLatest)
                 }
             }
-            .overlay(alignment: .bottom) {
-                // Floating jump-to-latest. Shown when scrolled up (!atBottom)
-                // OR whenever the conversation is long enough to be scrollable
-                // -- because the atBottom sentinel is UNRELIABLE here: the
-                // transcript force-scrolls to the bottom on load, which makes
-                // the LazyVStack lay out top-to-bottom and realize every item,
-                // so the bottom sentinel's onDisappear never fires and atBottom
-                // latches true. Relying on it alone hid the button entirely
-                // ("where's the jump to bottom button???"). The length gate
-                // makes it reliably findable; at the bottom it's a harmless
-                // re-pin.
+                // Keep the jump control below the viewport so it cannot cover
+                // a message in a short or narrow pane.
                 if Self.showsLatestPill(browsing: browsing, neverAutoScroll: autoScrollMode == .never,
                                         messageCount: displayed.count, atBottom: atBottom, captureOnly: strictSeededCapture) {
                     Button {
@@ -2485,10 +2476,10 @@ struct ChatTranscriptView: View, Equatable {
                     .background {
                         if AutoScrollLiveProbe.enabled { AutoScrollLatestProbe() }
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.bottom, Space.sm)
                     .transition(.opacity)
                 }
-            }
             } // saved status is outside the measured native scroll viewport
         }
         // The live tail uses SwiftUI Text while settled messages use the

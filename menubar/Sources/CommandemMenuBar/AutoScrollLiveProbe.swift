@@ -287,6 +287,29 @@ enum AutoScrollLiveProbe {
             window.isReleasedWhenClosed = false
             window.center()
             window.makeKeyAndOrderFront(nil)
+            if ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_LATEST_GEOMETRY"] == "1" {
+                window.setContentSize(NSSize(width: 440, height: 360))
+                let mode = ChatAutoScrollMode.atBottomOnly
+                UserDefaults.standard.set(mode.rawValue, forKey: ChatAutoScrollPrefs.key)
+                let fixture = Fixture(renderer: "fallback", mode: mode)
+                window.contentView = NSHostingView(rootView: TranscriptFixture(fixture: fixture, mode: mode))
+                await settle(1.2)
+                let scroll = try transcriptScroll(window)
+                guard let latest = fallbackLatestFrames.allObjects.first(where: { $0.window === window }),
+                      latest.bounds.width > 4,
+                      let lastRow = fallbackLastRowFrames.allObjects.first(where: {
+                          $0.window === window && lastRowIDs[ObjectIdentifier($0)] == fixture.chat.messages.last?.id
+                      }) else { throw ProbeError("Narrow fixture is missing Latest or the final message.") }
+                let viewport = scroll.contentView.convert(scroll.contentView.bounds, to: nil)
+                let chip = latest.convert(latest.bounds, to: nil)
+                let row = lastRow.convert(lastRow.bounds, to: nil)
+                try capture(window, "latest-narrow", output)
+                log("latest geometry: viewport=\(viewport) chip=\(chip) last-row=\(row)")
+                try require(row.intersects(viewport), "Narrow fixture did not show the final message.")
+                try require(!viewport.intersects(chip), "Latest covers transcript content in the narrow pane.")
+                log("PASS: the Latest chip is outside the narrow transcript viewport")
+                exit(0)
+            }
             let renderers = ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_RENDERERS"]?.split(separator: ",").map(String.init) ?? ["document", "fallback"]
             let control = ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_CONTROLS"] ?? ""
             try require(control.isEmpty || ["navigation", "queue", "busy", "find"].contains(control), "Unknown diagnostic control.")
