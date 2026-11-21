@@ -116,6 +116,18 @@ final class AgentDisplayTests: XCTestCase {
         }
     }
 
+    func testInstalledSetupReportShowsEveryACPPresetWithoutShowAll() throws {
+        let cache = AgentInstallCache()
+        let report = #"{"agents":[{"id":"copilot","installed":true},{"id":"opencode","installed":true},{"id":"cursor","installed":true}]}"#
+        cache.replace(try XCTUnwrap(AgentInstallCache.parse(report)))
+        let rows = AgentPickerMenu.items(preferencesRaw: nil, selected: "claude", showAll: false,
+                                         installed: cache.isInstalled) { _ in }
+        for preset in ACPPresetAgents.all {
+            let row = try XCTUnwrap(rows.first { $0.title == preset.label })
+            XCTAssertFalse(row.subtitle?.hasPrefix("Not installed.") ?? true)
+        }
+    }
+
     func testACPPresetInstallComesFromTheSetupRowNotTheChatID() {
         // `setup agents` keys the row "cursor"; the chat id is "acp:cursor".
         let cache: (String) -> Bool? = { ["cursor": true, "copilot": false][$0] }

@@ -543,6 +543,29 @@ func TestCustomACPSandboxConfinedWrapsAndProxies(t *testing.T) {
 	}
 }
 
+func TestCustomACPLaunchFindsNodeBesideExecutableWithGUIPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", "/usr/bin:/bin")
+	bin := filepath.Join(dir, "fixture-acp")
+	for path, script := range map[string]string{
+		bin:                        "#!/usr/bin/env node\n",
+		filepath.Join(dir, "node"): "#!/bin/sh\nprintf 'fixture runtime'\n",
+	} {
+		if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	profile := acpagent.Profile{Name: "fixture", Command: bin, Sandbox: acpagent.SandboxNone}
+	cmd, cleanup, err := acpCustomCommand(profile)(t.Context(), ChatOpts{WorkingDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "fixture runtime" {
+		t.Fatalf("launch via Node: %q, %v", out, err)
+	}
+}
+
 func TestCustomACPSandboxNoneRunsUnconfined(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -162,9 +162,11 @@ What shipped (Go owns every fact; the app renders):
   posture; no hosts are guessed for a confined one). The answer is the registry
   entry: Yes is remembered as the profile, Cancel changes nothing.
 - **Installed check.** `commandem setup agents --json` carries rows `copilot`,
-  `opencode` and `cursor` (binary `cursor-agent`); `installed` is a live PATH
-  lookup. `internal/agentsignin` no longer states an install state in any claim
-  (`TestNoClaimWritesDownAnInstallState`); `agentsignin.Installed` is the check.
+  `opencode` and `cursor` (binary `cursor-agent`). Setup, registration and
+  launch search PATH, then `~/.local/bin`, `/opt/homebrew/bin` and
+  `/usr/local/bin`. Launch also adds the executable's directory and these
+  locations to the child PATH so Node-based tools can find their runtime.
+  Install requests for an existing ACP preset report its installed status.
 - **Sign-in.** `commandem model --agent copilot|opencode|cursor --sign-in`
   opens that vendor's own login in Terminal (`copilot login`,
   `opencode auth login`, `cursor-agent login`); `--agent goose` opens `goose
