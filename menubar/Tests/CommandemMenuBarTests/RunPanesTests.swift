@@ -10,6 +10,13 @@ final class RunPanesTests: XCTestCase {
 
     private let goodReceipts = #"{"receipts":[],"economics":{"runs":0,"cost_usd":0,"cost_reported_runs":0,"cost_unknown_runs":0,"turns":0,"input_tokens":0,"output_tokens":0,"token_reported_runs":0,"token_unknown_runs":0,"duration_s":0,"completed":0,"verify_fails":0,"quota_exhausted":0}}"#
 
+    func testEmptyReportSearchNamesTheQueryEvenWhenThereAreNoReports() {
+        for anyReceipts in [false, true] {
+            let state = ReceiptsView.emptyState(filter: "no-match", focusedRun: false, anyReceipts: anyReceipts)
+            XCTAssertEqual(state.title, #"No run reports match "no-match"."#)
+        }
+    }
+
     func testAnEmptyButSuccessfulReadIsNotAnError() {
         let p = ReceiptsLoad.parse(receipts: result(goodReceipts), groups: result("garbage"))
         XCTAssertEqual(p.receipts?.count, 0)
