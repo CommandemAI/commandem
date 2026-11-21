@@ -23,6 +23,57 @@ private let chatResetDateTimeFmt: DateFormatter = {
     return f
 }()
 
+/// Build preference keys from the resolved home namespace. A numbered tab may
+/// also have a legacy key that lost the separator before "tab:".
+struct NumberedChatPreferenceKey {
+    let canonical: String
+    private let legacyCandidate: (key: String, owner: String, project: String)?
+    private let family: String
+
+    private var legacy: String? {
+        guard let candidate = legacyCandidate else { return nil }
+        // A literal project named e.g. "Worktab:3" owns this key itself.
+        // Wait for the tab's project to appear in the known project inventory.
+        let names = TranscriptDoc.knownProjectNames
+        guard names.contains(candidate.project), !names.contains(candidate.owner) else { return nil }
+        return candidate.key
+    }
+
+    init(_ prefix: String, owner: String, suffix: String = "") {
+        canonical = prefix + owner + suffix
+        family = prefix
+        if let tab = ChatRegistry.splitChatTabKey(owner),
+           ChatRegistry.chatTabKey(paneKey: tab.pane, tab: tab.tab) == owner {
+            let alias = tab.pane + "tab:" + String(tab.tab)
+            legacyCandidate = (prefix + alias + suffix, alias,
+                               tab.pane.components(separatedBy: "\u{1}")[0])
+        } else {
+            legacyCandidate = nil
+        }
+    }
+
+    func read(_ defaults: UserDefaults, replaceDefault: Bool = false,
+              valid: (String) -> Bool = { !$0.isEmpty }) -> String? {
+        let current = defaults.string(forKey: canonical)
+        guard defaults.object(forKey: canonical) == nil || (replaceDefault && current == "default"),
+              let legacy, let old = defaults.string(forKey: legacy), valid(old) else { return current }
+        defaults.set(old, forKey: canonical)
+        defaults.removeObject(forKey: legacy)
+        NSLog("Migrated numbered chat preference in %@", family)
+        return old
+    }
+
+    func set(_ value: String, in defaults: UserDefaults) {
+        defaults.set(value, forKey: canonical)
+        if let legacy { defaults.removeObject(forKey: legacy) }
+    }
+
+    func clear(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: canonical)
+        if let legacy { defaults.removeObject(forKey: legacy) }
+    }
+}
+
 enum ChatModePrefs {
     // The CURATED set the UI offers, in escalating-autonomy order. claude has
     // six --permission-mode values, but two overlap confusingly: "dontAsk" is
@@ -33,8 +84,8 @@ enum ChatModePrefs {
     static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
     static let defaultKey = "commandem.defaultChatMode"
     private static func legacyKey(_ p: String) -> String { "commandem.chatMode.\(p)" }
-    private static func key(_ p: String, _ agent: String) -> String {
-        "commandem.chatMode.\(p).\(agent)"
+    private static func key(_ p: String, _ agent: String) -> NumberedChatPreferenceKey {
+        .init("commandem.chatMode.", owner: p, suffix: "." + agent)
     }
 
     static func modes(for agent: String) -> [String] {
@@ -146,14 +197,14 @@ enum ChatModePrefs {
         TestPrefsOverride.defaults.set(mode, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitMode(for project: String, agent: String) -> String? {
-        TestPrefsOverride.defaults.string(forKey: key(project, agent))
+        key(project, agent).read(TestPrefsOverride.defaults, replaceDefault: true) { modes(for: agent).contains($0) }
     }
     static func clearMode(for project: String, agent: String) {
-        TestPrefsOverride.defaults.removeObject(forKey: key(project, agent))
+        key(project, agent).clear(in: TestPrefsOverride.defaults)
         if agent == "claude" { TestPrefsOverride.defaults.removeObject(forKey: legacyKey(project)) }
     }
     static func mode(for project: String, agent: String) -> String {
-        if let m = TestPrefsOverride.defaults.string(forKey: key(project, agent)),
+        if let m = explicitMode(for: project, agent: agent),
            modes(for: agent).contains(m) { return m }
         // Preserve the original Claude preference. Never inherit a generic
         // Guarded-auto value into Antigravity: there it means vendor-wide
@@ -164,7 +215,7 @@ enum ChatModePrefs {
         return globalMode(for: agent)
     }
     static func setMode(_ m: String, for project: String, agent: String) {
-        TestPrefsOverride.defaults.set(m, forKey: key(project, agent))
+        key(project, agent).set(m, in: TestPrefsOverride.defaults)
     }
 }
 
@@ -950,7 +1001,9 @@ enum ChatModelPrefs {
     // selections verbatim; the preference overlay preserves explicit custom IDs.
     static var all: [String] { ClaudeModelCatalog.choices }
     static let defaultKey = "commandem.defaultChatModel"
-    private static func key(_ p: String) -> String { "commandem.chatModel.\(p)" }
+    private static func key(_ owner: String, agent: String = "claude") -> NumberedChatPreferenceKey {
+        .init(agent == "claude" ? "commandem.chatModel." : "commandem.chatModel." + agent + ".", owner: owner)
+    }
     // Friendly dropdown label for a stored --model value; the value
     // itself (the tag) is what's passed to claude. "default" means we
     // pass no --model and let claude choose, so say that rather than
@@ -979,10 +1032,10 @@ enum ChatModelPrefs {
         TestPrefsOverride.defaults.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitModel(for project: String, agent: String = "claude") -> String? {
-        TestPrefsOverride.defaults.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+        key(project, agent: agent).read(TestPrefsOverride.defaults)
     }
     static func clearModel(for project: String, agent: String = "claude") {
-        TestPrefsOverride.defaults.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
+        key(project, agent: agent).clear(in: TestPrefsOverride.defaults)
     }
     static func model(for project: String, agent: String = "claude", preferenceKey: String? = nil) -> String {
         if let preferenceKey, preferenceKey != project,
@@ -995,7 +1048,7 @@ enum ChatModelPrefs {
     }
     static func setModel(_ m: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
         let owner = preferenceKey ?? project
-        TestPrefsOverride.defaults.set(m, forKey: key(agent == "claude" ? owner : agent + "." + owner))
+        key(owner, agent: agent).set(m, in: TestPrefsOverride.defaults)
     }
 }
 
@@ -1088,7 +1141,9 @@ enum ChatAgentPrefs {
 enum ChatEffortPrefs {
     static let all = ["default", "low", "medium", "high", "xhigh", "max"]
     static let defaultKey = "commandem.defaultChatEffort"
-    private static func key(_ p: String) -> String { "commandem.chatEffort.\(p)" }
+    private static func key(_ owner: String, agent: String = "claude") -> NumberedChatPreferenceKey {
+        .init(agent == "claude" ? "commandem.chatEffort." : "commandem.chatEffort." + agent + ".", owner: owner)
+    }
     // Friendly labels matching Claude Code's own effort presentation. "default"
     // = pass no --effort (claude picks). The top tier is branded "Ultracode"
     // (Claude Code's name for its highest effort), so commandem reads the same.
@@ -1116,10 +1171,10 @@ enum ChatEffortPrefs {
         TestPrefsOverride.defaults.set(effort, forKey: key)
     }
     static func explicitEffort(for project: String, agent: String = "claude") -> String? {
-        TestPrefsOverride.defaults.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+        key(project, agent: agent).read(TestPrefsOverride.defaults) { all(for: agent).contains($0) }
     }
     static func clearEffort(for project: String, agent: String = "claude") {
-        TestPrefsOverride.defaults.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
+        key(project, agent: agent).clear(in: TestPrefsOverride.defaults)
     }
     // Codex reasoning effort has the VENDOR's own vocabulary
     // (model_reasoning_effort: minimal/low/medium/high). Provider-isolated
@@ -1145,13 +1200,13 @@ enum ChatEffortPrefs {
             let e = explicitEffort(for: project, agent: agent) ?? globalEffort(for: agent)
             return all(for: agent).contains(e) ? e : "default"
         }
-        if let e = TestPrefsOverride.defaults.string(forKey: key(project)),
+        if let e = explicitEffort(for: project),
            all.contains(e) { return e }
         return defaultEffort
     }
     static func setEffort(_ e: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
         let owner = preferenceKey ?? project
-        TestPrefsOverride.defaults.set(e, forKey: key(agent == "claude" ? owner : agent + "." + owner))
+        key(owner, agent: agent).set(e, in: TestPrefsOverride.defaults)
     }
 }
 
