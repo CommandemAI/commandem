@@ -1,9 +1,6 @@
 package privacyrecovery
 
-import (
-	"net/url"
-	"time"
-)
+import "time"
 
 // Item is the Go-owned presentation shared by the final event and Inbox.
 // No prompt, path, account, model, policy text or raw error is copied here.
@@ -59,11 +56,9 @@ func ProjectItem(e Episode) (Item, error) {
 	if e.Descriptor.Retention == Ephemeral {
 		detail += " This notice lasts only for this private chat."
 	}
-	detail += " The exact chat is unavailable here; Open project to continue. Reviewed only dismisses this notice and grants no permission."
-	// Action is a structural native "open " prefix; the rest is one project
-	// argument, never shell source. Quoting here would change the project name.
+	detail += " Review the held message in the Inbox. Reviewed only dismisses this notice and grants no permission."
 	return Item{Kind: "blocked", Urgency: 68, Project: e.Descriptor.Project, Title: title, Detail: detail,
-		Ref: e.Descriptor.ID, Episode: e.Descriptor.ID, Action: "open " + e.Descriptor.Project,
-		URL: "commandem://open/" + url.PathEscape(e.Descriptor.Project), Created: e.Descriptor.CreatedAt,
+		Ref: e.Descriptor.ID, Episode: e.Descriptor.ID, Action: "inbox --kind blocked",
+		URL: "commandem://inbox/privacy-recovery/" + e.Descriptor.ID, Created: e.Descriptor.CreatedAt,
 		Notify: false, PrivacyRecovery: &e}, nil
 }

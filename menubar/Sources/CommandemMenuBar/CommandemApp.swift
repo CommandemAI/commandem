@@ -1383,6 +1383,14 @@ struct CommandemApp: App {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        if url.scheme == "commandem", url.host == "inbox" {
+            let parts = Array(url.pathComponents.dropFirst())
+            guard parts.count == 2, parts[0] == "privacy-recovery",
+                  PrivacyRecoveryDescriptor.isEpisodeID(parts[1]) else { return }
+            model.openPrivacyRecovery(parts[1])
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }
