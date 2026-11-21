@@ -93,12 +93,53 @@ enum MenuTrackingObserver {
         })
     }
 
-    private nonisolated static func storePopup(_ id: CGWindowID, to directory: URL) throws {
-        // WindowServer supplies the actual popup surface; there is deliberately
-        // no view-hierarchy fallback that could paint a menu the user never saw.
-        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, id,
-                                                  [.boundsIgnoreFraming, .bestResolution]),
-              image.width > 1, image.height > 1 else { throw CocoaError(.fileReadUnknown) }
+    struct CaptureTarget: Sendable {
+        let id: CGWindowID
+        /// Menu rectangle in the actual captured window's top-left coordinate space.
+        let crop: CGRect?
+    }
+
+    static func captureTarget(for popup: NSWindow, among windows: [NSWindow]) -> CaptureTarget? {
+        if popup.occlusionState.contains(.visible) {
+            return CaptureTarget(id: CGWindowID(popup.windowNumber), crop: nil)
+        }
+        // On Liquid Glass the logical popup may track without a backing surface.
+        // Its own app's menu-level glass window is the visible composited surface.
+        let surfaces = windows.filter { window in
+            window.windowNumber > 0 && window.isVisible && window.occlusionState.contains(.visible)
+                && window.level == .popUpMenu
+                && String(describing: type(of: window)) == "_NSGlassEffectWindow"
+                && window.frame.contains(popup.frame)
+        }
+        guard surfaces.count == 1, let surface = surfaces.first,
+              surface.frame.width > 0, surface.frame.height > 0 else { return nil }
+        let frame = popup.frame, bounds = surface.frame
+        let relative = CGRect(x: (frame.minX - bounds.minX) / bounds.width,
+                              y: (bounds.maxY - frame.maxY) / bounds.height,
+                              width: frame.width / bounds.width, height: frame.height / bounds.height)
+        return CaptureTarget(id: CGWindowID(surface.windowNumber), crop: relative)
+    }
+
+    private enum CaptureError: LocalizedError {
+        case noPopupPixels
+
+        var errorDescription: String? { "WindowServer returned no popup pixels." }
+    }
+
+    static nonisolated func storePopup(_ target: CaptureTarget, to directory: URL) throws {
+        guard let capture = CGWindowListCreateImage(.null, .optionIncludingWindow, target.id,
+                                                    [.boundsIgnoreFraming, .bestResolution]),
+              capture.width > 1, capture.height > 1 else { throw CaptureError.noPopupPixels }
+        let image: CGImage
+        if let crop = target.crop {
+            let width = CGFloat(capture.width), height = CGFloat(capture.height)
+            let pixels = CGRect(x: crop.minX * width, y: crop.minY * height,
+                                width: crop.width * width, height: crop.height * height).integral
+            guard let cropped = capture.cropping(to: pixels) else { throw CaptureError.noPopupPixels }
+            image = cropped
+        } else {
+            image = capture
+        }
         let png = NSMutableData()
         guard let encoder = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
         else { throw CocoaError(.fileWriteUnknown) }
@@ -127,12 +168,16 @@ enum MenuTrackingObserver {
             return
         }
         let id = CGWindowID(popup.windowNumber)
+        guard let target = captureTarget(for: popup, among: NSApp.windows) else {
+            ChatTrace.note("MENU-TRACK pixels window=\(id) failed=no visible menu surface")
+            return
+        }
         let directory = ThemeStore.supportDir.appendingPathComponent("diagnostics", isDirectory: true)
         let lock = captureLock
         Thread.detachNewThread {
             guard lock.try() else { return }
             defer { lock.unlock() }
-            let result = Result { try storePopup(id, to: directory) }
+            let result = Result { try storePopup(target, to: directory) }
             Task { @MainActor in
                 switch result {
                 case .success: ChatTrace.note("MENU-TRACK pixels window=\(id) file=menu-latest.png")
