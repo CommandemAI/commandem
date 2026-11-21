@@ -96,9 +96,11 @@ extension Snapshot {
             if automatic { m.automaticReason = .operatorNote }
             return m
         }
+        let oldLane = "@example-\(AgentIconKind.claude.rawValue)-2"
+        let newLane = "@example-\(AgentIconKind.grok.rawValue)"
         return [
-            msg(wire + "[operator from @commandem-coord] Hold the release until the reader lands.", minutesAgo: 6, automatic: true),
-            msg(wire + "[operator] @commandem-claude-2 is now @commandem-grok; @commandem-claude-2 still reaches it.\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md",
+            msg(wire + "[operator from @example-coord] Hold the release until the reader lands.", minutesAgo: 6, automatic: true),
+            msg(wire + "[operator] \(oldLane) is now \(newLane); \(oldLane) still reaches it.\n\nLane instructions: docs/lane-rules.md",
                 minutesAgo: 3, automatic: true),
             msg("[operator] I typed this marker myself, so it stays an ordinary message.", minutesAgo: 1, automatic: false),
         ]

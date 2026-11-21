@@ -264,7 +264,7 @@ struct ChatProbeBadge: View {
                 .font(.system(size: 13))
                 .foregroundStyle(state.tint == .active ? Color.accentColor : Color.secondary.opacity(0.4))
         }
-        .menuStyle(.button)
+        .menuStyle(.borderlessButton)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
