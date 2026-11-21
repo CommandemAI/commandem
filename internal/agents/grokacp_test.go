@@ -126,11 +126,20 @@ func TestGrokACPFixture(t *testing.T) {
 			if strings.HasPrefix(scenario, "permission-") {
 				call := map[string]any{"toolCallId": "synthetic-tool-1", "title": "owned synthetic edit", "kind": "edit", "locations": []any{map[string]string{"path": filepath.Join(root, "project", "effect.txt")}}}
 				if strings.HasPrefix(scenario, "permission-full-") {
-					command := "git status"
-					if scenario == "permission-full-floor" {
-						command = "claude -p fixture"
+					kind, title := "execute", "git status"
+					switch scenario {
+					case "permission-full-read", "permission-full-search", "permission-full-list", "permission-full-broken-source":
+						kind = strings.TrimPrefix(scenario, "permission-full-")
+						if kind == "broken-source" {
+							kind = "read"
+						}
+						title = kind + " fixture.txt"
+					case "permission-full-grep":
+						title = "grep -E 'one|two' fixture.txt"
+					case "permission-full-floor":
+						title = "claude -p fixture"
 					}
-					call = map[string]any{"toolCallId": "synthetic-tool-1", "title": command, "kind": "execute"}
+					call = map[string]any{"toolCallId": "synthetic-tool-1", "title": title, "kind": kind}
 				}
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "synthetic-permission-1", "method": "session/request_permission", "params": map[string]any{"sessionId": func() string {
 					if scenario == "permission-foreign" {
@@ -208,6 +217,10 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	if strings.HasPrefix(scenario, "permission-full-") {
 		opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
 		switch scenario {
+		case "permission-full-broken-source":
+			if err := os.WriteFile(filepath.Join(opts.WorkingDir, "commandem.toml"), []byte("[policy\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
 		case "permission-full-deny", "permission-full-ask":
 			rule := strings.TrimPrefix(scenario, "permission-full-")
 			manifest := "[policy]\n" + rule + " = [\"git status\"]\n"
@@ -534,8 +547,13 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		floor  bool
 	}{
 		{"ordinary", "allow", 0, false},
+		{"read", "allow", 0, false},
+		{"search", "allow", 0, false},
+		{"list", "allow", 0, false},
+		{"grep", "allow", 0, false},
 		{"deny", "deny", 0, false},
 		{"ask", "deny", 1, false},
+		{"broken-source", "deny", 1, false},
 		{"floor", "deny", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -561,6 +579,9 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 					cards++
 					if ev.Floor != tc.floor {
 						t.Fatalf("floor = %v, want %v", ev.Floor, tc.floor)
+					}
+					if tc.name == "ask" && !ev.PolicyAsk {
+						t.Fatal("the explicit owner Ask must be the reason for the card")
 					}
 				}
 			}
