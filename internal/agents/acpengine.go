@@ -922,19 +922,19 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				ordinaryCommand := card.Tool == "Bash" && len(actions) > 0 &&
 					ordinaryFullCommandAllowed(effective, call.Title)
 				ordinary := ordinaryCommand
+				switch call.Kind {
+				case "read", "search", "list":
+					ordinary = sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) &&
+						opts.approvalDecisions != nil
+				}
 				if custom {
 					guarded := opts
 					guarded.Autonomy = AutonomyGuarded
 					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
-				} else {
-					switch call.Kind {
-					case "read", "search", "list":
-						ordinary = true
-					}
-					card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
-					if sourceErr != nil {
-						card.PolicyAskNote, card.PolicyAsk = sourceErr.Error(), true
-					}
+				}
+				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
+				if sourceErr != nil {
+					card.PolicyAskNote, card.PolicyAsk = sourceErr.Error(), true
 				}
 				// WebFetch is a named policy action. The Deny path above
 				// already handles it, and an explicit Ask still gets a card.

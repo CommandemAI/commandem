@@ -205,7 +205,7 @@ permission flags).
 |-----------------------|-----------------------------------------------------------------------------------------------|
 | `plan`                | **Refused outright** (`runCustomACPTurn` returns an error before any process spawns). Commandem cannot independently verify a declared CLI's own read-only mode the way it verified Gemini's `--approval-mode plan`, so it will not claim a read-only guarantee it cannot back. Declare the CLI's own read-only flag directly in `args` if one exists, and simply avoid `--mode plan`. |
 | `default` / `acceptEdits` | The ACP engine runs normally: an existing shared grant or policy rule still auto-resolves a request with no human involved (same as every other agent); anything else needs a decision. |
-| `bypassPermissions`   | Same engine, no agent-specific change -- the existing `codexGuardedAllows` fast-path (shared across every ACP/codex adapter) applies its usual Guarded/Full-autonomy fast-approve rules, identically to Gemini and Codex. |
+| `bypassPermissions`   | With Full autonomy and a watching chat, ordinary reads, searches, lists, and commands can proceed automatically. Owner Deny, Ask, the unlifted hard floor, and invalid policy sources still constrain the request. Guarded autonomy keeps its scoped fast path. |
 
 A live human watching (`--approve`, i.e. `ChatOpts.InteractiveApproval`)
 gets the ordinary approval card for a permission request the vendor emits
