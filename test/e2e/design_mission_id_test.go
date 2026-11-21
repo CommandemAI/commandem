@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BurntSushi/toml"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestNumberedDesignDocsCarryStableMissionID keeps display-number filenames
@@ -20,25 +20,23 @@ func TestNumberedDesignDocsCarryStableMissionID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest struct {
-		Missions []struct {
-			ID     string `toml:"id"`
-			Design string `toml:"design"`
-		} `toml:"mission"`
-	}
 	if _, err := os.Stat(filepath.Join(root, "commandem.toml")); os.IsNotExist(err) {
 		t.Skip("requires the owner's private roadmap manifest, withheld from the public export")
 	}
-	if _, err := toml.DecodeFile(filepath.Join(root, "commandem.toml"), &manifest); err != nil {
+	manifest, err := registry.LoadManifest(root)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if manifest.RoadmapErr != nil {
+		t.Fatal(manifest.RoadmapErr)
 	}
 	numbered := regexp.MustCompile(`^design-[0-9]+-.*\.md$`)
 	knownIDs := make(map[string]bool, len(manifest.Missions))
 	linked := make(map[string]string)
 	for _, mission := range manifest.Missions {
-		knownIDs[mission.ID] = true
+		knownIDs[mission.Id] = true
 		if strings.HasPrefix(mission.Design, "docs/") {
-			linked[filepath.Clean(mission.Design)] = mission.ID
+			linked[filepath.Clean(mission.Design)] = mission.Id
 		}
 	}
 	checked := 0
