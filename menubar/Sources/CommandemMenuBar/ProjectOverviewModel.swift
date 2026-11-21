@@ -309,6 +309,7 @@ enum OverviewDestination: Equatable, Sendable {
     case monitor                     // Monitor / projects (checks and health)
     case receipts(filter: String)    // Run Reports, filtered
     case receiptRun(String)          // Run Reports focused on one run
+    case inboxReview(String)         // Inbox Review focused on one recovery episode
     case approvals                   // Inbox approvals
     case agents                      // Agent runs pane
     case chat                        // the project's chat tab
@@ -322,6 +323,7 @@ enum OverviewDestination: Equatable, Sendable {
         case .monitor: return "monitor:projects"
         case .agents: return "agents"                 // WorkPane.agents.command
         case .approvals: return "approvals"
+        case .inboxReview: return "inbox"
         case .receipts, .receiptRun: return "receipts" // WorkPane.receipts.command
         case .diff, .chat, .missions, .news: return nil
         }
@@ -810,11 +812,18 @@ struct OverviewNeed: Equatable, Identifiable {
     let detail: String?
     let ref: String
     let created: String?
+    var isPrivacyRecovery = false
+    // Saved project-dashboard blocked rows originate only from runs. Live
+    // inbox rows must identify themselves as report actions.
+    var blockedRunCanOpenReport = true
     var destination: OverviewDestination? {
+        if isPrivacyRecovery { return ref.isEmpty ? nil : .inboxReview(ref) }
         switch kind {
         case "approval": return .approvals
         case "plan": return .agents
-        case "run", "blocked", "killed", "failedRun", "finishedRun": return ref.isEmpty ? nil : .receiptRun(ref)
+        case "blocked":
+            return blockedRunCanOpenReport && DebriefDoc.isValidRunID(ref) ? .receiptRun(ref) : nil
+        case "run", "killed", "failedRun", "finishedRun": return ref.isEmpty ? nil : .receiptRun(ref)
         // Live needs-you rows (the one shared list): a failing check or other
         // attention reason opens the project's checks; a quiet session opens chat.
         case "check": return .monitor
@@ -823,10 +832,11 @@ struct OverviewNeed: Equatable, Identifiable {
         }
     }
     var actionLabel: String? {
+        if isPrivacyRecovery { return destination == nil ? nil : "Review" }
         switch kind {
         case "approval": return "Review"
         case "plan": return "Review plan"
-        case "run", "blocked", "killed", "failedRun", "finishedRun": return ref.isEmpty ? nil : "View report"
+        case "run", "blocked", "killed", "failedRun", "finishedRun": return destination == nil ? nil : "View report"
         case "check": return "Open checks"
         case "stalled": return "Open chat"
         default: return nil
@@ -864,7 +874,9 @@ extension OverviewNeed {
     init(live item: NeedsYouItem) {
         self.init(id: item.id, kind: item.kind.rawValue,
                   title: item.kind.label.isEmpty ? "Needs you" : item.kind.label,
-                  detail: item.reason, ref: item.ref ?? "", created: item.age)
+                  detail: item.reason, ref: item.ref ?? "", created: item.age,
+                  isPrivacyRecovery: item.isPrivacyRecovery,
+                  blockedRunCanOpenReport: item.inboxAction == "queue --receipts")
     }
 }
 

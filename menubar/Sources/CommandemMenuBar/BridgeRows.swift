@@ -14,6 +14,7 @@ struct BridgeAction: Equatable {
         case diff, merge, reject
         /// Open the Inbox approval record for a tool call (no decision is made here).
         case reviewApproval
+        case reviewPrivacyRecovery
         /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
         case stopMember, stopSquadron
         case openSquadronChat, openSquadronWorkbench, closeSquadron

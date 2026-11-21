@@ -50,6 +50,54 @@ final class PrivacyRecoveryInboxStoreTests: XCTestCase {
                        privacyRecoveryInbox: store, synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
     }
 
+    func testHeldMessageOverviewOpensInboxReview() {
+        let item = episode()
+        let wire = NextItemWire(id: item.descriptor.id, source: "inbox", kind: "blocked",
+            project: item.descriptor.project, reason: "A chat input was not sent",
+            ref: item.descriptor.id, privacy_recovery: item)
+        let needs = NeedsYouBuilder.item(from: wire)
+        let overview = OverviewNeed(live: needs)
+        XCTAssertEqual(needs.primaryLabel, "Review")
+        XCTAssertEqual(overview.actionLabel, "Review")
+        XCTAssertEqual(overview.destination, .inboxReview(item.descriptor.id))
+        XCTAssertEqual(NeedsYouRoute.route(for: needs), .inboxReview(item.descriptor.id))
+    }
+
+    func testHeldMessageNotificationCannotBecomeToolDenial() {
+        let item = episode()
+        let merged = NotificationCenterView.merge(inbox: [row(item)], approvals: [],
+            attention: [], fleet: [], denials: [], updateAvailable: false)
+        XCTAssertEqual(merged.count, 1)
+        XCTAssertEqual(merged.first?.kind, .review)
+        XCTAssertEqual(merged.first?.inboxBlock, .recovery)
+        XCTAssertEqual(merged.first?.ref, item.descriptor.id)
+        XCTAssertNil(merged.first?.pattern)
+    }
+
+    func testReviewFocusWaitsForAnExactRecoveryRow() {
+        let first = episode()
+        let selected = episode(2)
+        let unknown = "pvr-000000000000000000000099"
+        XCTAssertNil(InboxView.recoveryFocusIndex(episodeID: selected.descriptor.id, in: [row(first)]))
+        XCTAssertEqual(InboxView.recoveryFocusIndex(episodeID: selected.descriptor.id,
+                                                    in: [row(first), row(selected)]), 1)
+        XCTAssertNil(InboxView.recoveryFocusIndex(episodeID: unknown, in: [row(first), row(selected)]))
+    }
+
+    func testHeldMessageBridgeOffersReview() {
+        let item = episode()
+        let input = BridgeInput(needsYou: [
+            NeedsYouItem(id: item.descriptor.id, kind: .blocked, project: item.descriptor.project,
+                reason: "A chat input was not sent", ref: item.descriptor.id, isPrivacyRecovery: true),
+        ])
+        let plan = BridgePlan.plan(input: input, scope: .all)
+        let actions = BridgePlan.section(.waiting, in: plan)?.rows.first?.actions
+        XCTAssertEqual(actions?.map(\.label), ["Review"])
+        XCTAssertEqual(actions?.first?.targetID, item.descriptor.id)
+        XCTAssertEqual(BridgeActionMap.effect(verb: .reviewPrivacyRecovery, id: item.descriptor.id, context: .init()),
+                       .reviewPrivacyRecovery(item.descriptor.id))
+    }
+
     func testStartupRefusalSurvivesEOFAndInternalStopStartUntilExplicitEnd() throws {
         let store = PrivacyRecoveryInboxStore()
         let (token, first) = try registration(store)

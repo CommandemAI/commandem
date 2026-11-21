@@ -284,6 +284,21 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(needs[1].detail, "plan awaiting your approval")
     }
 
+    func testBlockedInboxRunWithReportActionStillOpensItsReport() {
+        let runID = "1795062437-7422a159d6f0"
+        let wire = NextItemWire(id: "blocked:fixture", source: "inbox", kind: "blocked",
+            project: "fixture", reason: "Blocked run", ref: runID, action: "queue --receipts")
+        XCTAssertEqual(OverviewNeed(live: NeedsYouBuilder.item(from: wire)).destination, .receiptRun(runID))
+    }
+
+    func testBlockedRunCapNoticeHasNoReportAction() {
+        let item = NeedsYouItem(id: "run-caps", kind: .blocked, project: "fixture",
+                                reason: "Run cost caps cannot be verified", ref: "run-caps", inboxAction: "queue --repair-caps")
+        let overview = OverviewNeed(live: item)
+        XCTAssertNil(overview.destination)
+        XCTAssertNil(overview.actionLabel)
+    }
+
     // MARK: missions
 
     func testMissionWithNoTasksHasNoBar() {

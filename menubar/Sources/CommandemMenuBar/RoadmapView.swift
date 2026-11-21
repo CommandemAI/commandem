@@ -1887,6 +1887,8 @@ struct RoadmapView: View {
         case .receipts(let filter):
             model.pendingReceiptsFilter = filter
             model.pendingWindowCommand = d.windowCommand
+        case .inboxReview(let id):
+            model.openPrivacyRecovery(id)
         case .receiptRun(let id):
             model.pendingReceiptsRunID = id
             model.pendingWindowCommand = d.windowCommand
