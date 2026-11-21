@@ -160,10 +160,11 @@ enum HistoryOrderedEviction {
                 return .failure(.paintedRevision)
             }
         }
-        // POSITIVE ORDER BOUND: after the LAST PAINTED entry, not the last
-        // visible/anchor entry, and never the complement of visibility.
+        // Only the far side of the full painted window can evict, even if more
+        // resident entries are outside the visible clip.
+        let offscreen: (Int) -> Bool = b.request.direction == .newer ? { $0 < low } : { $0 > high }
         let permitted = Set(r.entries.enumerated().compactMap { index, entry -> UUID? in
-            index > high && entry.resident && !protected.contains(entry.id) ? entry.id : nil
+            offscreen(index) && entry.resident && !protected.contains(entry.id) ? entry.id : nil
         })
         return .success(Proof(snapshot: s, permitted: permitted))
     }
@@ -203,21 +204,24 @@ enum HistoryOrderedEviction {
 
     static func transition(old: [HistoryPageStore.Row], new: [HistoryPageStore.Row],
                            incoming: [HistoryPageStore.SourceRow], adoption: HistoryPageStore.Adoption,
-                           painted: Set<UUID>) -> Bool {
+                           painted: Set<UUID>, direction: HistoryPageStore.Request.Direction = .older) -> Bool {
         let evicted = Set(adoption.evicted.map { $0.source.sourceID })
         let oldIDs = old.map { $0.source.sourceID }
         let retainedOld = oldIDs.filter { !evicted.contains($0) }
         let inserted = adoption.inserted.map { $0.source.sourceID }
+        let newer = direction == .newer
+        let expectedRetained = newer ? Array(oldIDs.suffix(retainedOld.count)) : Array(oldIDs.prefix(retainedOld.count))
+        let expectedEvicted = newer ? Set(oldIDs.prefix(evicted.count)) : Set(oldIDs.suffix(evicted.count))
+        let expectedOrder = newer ? retainedOld + inserted : inserted + retainedOld
         guard Set(oldIDs).count == old.count, Set(new.map { $0.source.sourceID }).count == new.count,
               Set(old.map(\.id)).count == old.count, Set(new.map(\.id)).count == new.count,
               Set(inserted).count == inserted.count, Set(inserted).isDisjoint(with: Set(oldIDs)),
               evicted.count <= old.count,
-              Array(oldIDs.prefix(retainedOld.count)) == retainedOld,
-              Set(oldIDs.suffix(evicted.count)) == evicted,
+              expectedRetained == retainedOld, expectedEvicted == evicted,
               Set(adoption.evicted.map(\.id)).isDisjoint(with: painted),
               Set(inserted).isDisjoint(with: evicted),
               incoming.map(\.sourceID).filter({ Set(inserted).contains($0) }) == inserted,
-              new.map({ $0.source.sourceID }) == inserted + retainedOld else { return false }
+              new.map({ $0.source.sourceID }) == expectedOrder else { return false }
         let expected = Dictionary(uniqueKeysWithValues: (old + adoption.inserted).map { ($0.source.sourceID, $0.id) })
         return new.allSatisfy { row in expected[row.source.sourceID] == row.id }
     }
