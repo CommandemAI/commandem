@@ -210,6 +210,12 @@ extension ChatPaneView {
         _ = chat.retryAfterModelLimit(on: targetModel)
     }
 
+    /// Switch to the account that offers the requested model and send the held message once.
+    func switchAccountAfterModelLimit(to targetAccount: String) {
+        guard targetAccount != agentAccount else { return }
+        _ = chat.switchAccountAfterModelLimit(to: targetAccount)
+    }
+
     // Refusal recovery: resend the SAME prompt on a session carrying nothing.
     // A refusal that repeats on every retry is usually reacting to context the
     // user cannot see -- the resumed transcript (retries reattach to it by
@@ -316,6 +322,10 @@ extension ChatPaneView {
            !chat.quotaHoldStillCovers(agent: chatAgent, account: agentAccount, model: chatModel) {
             restartOnCurrentSettings()
             return
+        }
+        if chat.modelLimit != nil {
+            chat.modelLimit = nil
+            chat.lastError = nil
         }
         guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
