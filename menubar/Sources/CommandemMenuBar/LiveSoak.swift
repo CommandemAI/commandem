@@ -1429,15 +1429,15 @@ enum SampleQuality {
     /// dominates the thread's own sample total.
     static func classify(_ sample: String) -> SampleQuality {
         let lines = sample.split(separator: "\n", omittingEmptySubsequences: false)
-        guard let startIdx = lines.firstIndex(where: {
-            $0.contains("Thread_") && $0.contains("main-thread")
-        }) else { return .unknown }
+        guard let startIdx = lines.firstIndex(where: { SampleThreadHeader.isMain(String($0)) })
+        else { return .unknown }
         guard let total = leadingCount(lines[startIdx]), total > 0 else { return .unknown }
         var idle = 0
         for i in (startIdx + 1)..<lines.count {
             let l = lines[i]
             // Stop at the next thread header.
-            if l.contains("Thread_"), leadingCount(l) != nil, !l.contains("main-thread") { break }
+            if SampleThreadHeader.label(in: String(l)) != nil
+                || l.trimmingCharacters(in: .whitespaces).hasPrefix("Binary Images:") { break }
             if l.contains("__CFRunLoopServiceMachPort"), let c = leadingCount(l) {
                 idle = max(idle, c)
             }
