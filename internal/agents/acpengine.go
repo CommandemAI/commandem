@@ -372,7 +372,7 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		return nil, err
 	}
 	if liveTurn {
-		applyChildCredentials(ctx, cmd, cfg.provider, opts.Unattended)
+		prepareProviderChild(ctx, cmd, cfg.provider, opts.Unattended)
 	}
 	if err = cmd.Start(); err != nil {
 		_ = stdin.Close()
