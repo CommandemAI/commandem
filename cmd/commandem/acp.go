@@ -213,7 +213,7 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 			return fail(err)
 		}
 		if !p.Available() {
-			return fail(fmt.Errorf("acp agent command %q not found (declare an absolute path, or install it on PATH first)", command))
+			return fail(fmt.Errorf("acp agent command %q not found on Commandem's search path (install it or declare its absolute path)", command))
 		}
 		if err := acpagent.Save(p); err != nil {
 			return fail(err)
