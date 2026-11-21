@@ -63,7 +63,7 @@ func CodexApprovalEnabled(opts ChatOpts) bool {
 // Codex's untrusted policy routes more commands through the watched gate.
 // The native sandbox remains in charge, including Codex's own trusted set.
 func codexNeedsCommandApproval(eff policy.Effective) bool {
-	if eff.ReadError() != nil {
+	if eff.ApprovalSourceError() != nil {
 		return true
 	}
 	explicit := explicitPolicyView(eff)

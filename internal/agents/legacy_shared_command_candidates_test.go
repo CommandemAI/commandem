@@ -189,8 +189,12 @@ func TestLegacySharedConfiguredAllowUnavailableSource(t *testing.T) {
 			}
 			files[path] = invalid
 			policy.UnpinGlobal()
-			if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root)).ReadError(); err == nil {
-				t.Fatal("LEGACY_CANDIDATE_FIXTURE_INVALID: intended unavailable source is readable")
+			effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+			if source == "owner" && effective.ReadError() == nil {
+				t.Fatal("expected the owner source to be unavailable")
+			}
+			if source == "project" && (effective.ReadError() != nil || len(effective.Fallbacks) != 1) {
+				t.Fatalf("expected project policy fallback, got read error %v and fallbacks %v", effective.ReadError(), effective.Fallbacks)
 			}
 			if legacySharedCommandAllowed(root, []policy.GrantAction{{Kind: "command", Resource: "sh -c 'make release target'"}}) {
 				t.Error("LEGACY_CONFIGURED_ALLOW_REUSED_UNAVAILABLE_SOURCE")

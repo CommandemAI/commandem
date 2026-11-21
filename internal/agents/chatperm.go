@@ -381,7 +381,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
 	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
-	sourceErr := currentPolicy.ReadError()
+	sourceErr := currentPolicy.ApprovalSourceError()
 	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
 		// Keep restrictions loaded before a source failed as well as those
@@ -787,7 +787,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			resolved(offer.result)
 			return
 		}
-		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ReadError(); err != nil {
+		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ApprovalSourceError(); err != nil {
 			resolved(permDecision{Decision: "deny", Reason: err.Error(), source: "policy"})
 			return
 		}
@@ -816,7 +816,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			resolved(offer.result)
 			return
 		}
-		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ReadError(); err != nil {
+		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ApprovalSourceError(); err != nil {
 			resolved(permDecision{Decision: "deny", Reason: err.Error(), source: "policy"})
 			return
 		}

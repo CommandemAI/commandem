@@ -182,7 +182,8 @@ type Rule struct {
 
 // Effective is the merged policy for one project.
 type Effective struct {
-	ReadErrors []string `json:"read_errors,omitempty"`
+	ReadErrors    []string `json:"read_errors,omitempty"`
+	fallbackCause error
 	// Fallbacks name a project policy enforced from its last-known-good
 	// snapshot because the manifest no longer parses. Never silent.
 	Fallbacks []string `json:"fallbacks,omitempty"`
@@ -249,7 +250,7 @@ func loadProject(workingDir string, announce bool) Policy {
 			return Policy{readErr: cause}
 		}
 		d := manifestfix.Diagnose(b)
-		note := &FallbackNote{ManifestPath: path, Cause: d.Message(filepath.Base(path)), SnapshotFrom: rec.SavedAt}
+		note := &FallbackNote{ManifestPath: path, Cause: d.Message(filepath.Base(path)), SnapshotFrom: rec.SavedAt, sourceError: cause}
 		if d.Kind == manifestfix.KindOK {
 			note.Cause = filepath.Base(path) + " has an invalid [policy] table"
 		}
@@ -268,6 +269,15 @@ func (e Effective) ReadError() error {
 		return nil
 	}
 	return fmt.Errorf("policy unavailable: %s; repair the named file, or move it aside before retrying. Moving the owner policy file aside restores shipped defaults", strings.Join(e.ReadErrors, "; "))
+}
+
+// ApprovalSourceError also reports a project fallback. The cached restrictions
+// can support dispatch, but cannot authorize grant reuse or a scoped approval.
+func (e Effective) ApprovalSourceError() error {
+	if err := e.ReadError(); err != nil {
+		return err
+	}
+	return e.fallbackCause
 }
 
 // NormalizeEntry maps a user pattern to canonical form:
@@ -431,6 +441,7 @@ func effective(global, project Policy) Effective {
 	}
 	if project.fallback != nil {
 		eff.Fallbacks = append(eff.Fallbacks, project.fallback.Line())
+		eff.fallbackCause = project.fallback.sourceError
 	}
 	for _, s := range global.refusedUnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
