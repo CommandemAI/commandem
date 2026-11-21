@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,16 +89,53 @@ func TestFanoutTimeoutNonPositiveFallsBackToDefault(t *testing.T) {
 	}
 }
 
-// --- FetchFresh: no project source ---
+func TestFetchFreshRegistryAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		setup     func(*testing.T, string)
+		wantError string
+	}{
+		{name: "missing registry"},
+		{name: "empty registry", setup: func(t *testing.T, dir string) {
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "unreadable registry", setup: func(t *testing.T, dir string) {
+			if err := os.WriteFile(dir, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, wantError: "read registry dir"},
+		{name: "invalid registrations", setup: func(t *testing.T, dir string) {
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "broken.toml"), []byte("[broken"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, wantError: "broken.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+			t.Setenv("PATH", minimalPATH)
+			if tc.setup != nil {
+				tc.setup(t, registry.Dir())
+			}
 
-func TestFetchFreshNoProjectSource(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	t.Setenv("PATH", minimalPATH)
-
-	_, err := FetchFresh(context.Background())
-	if err == nil {
-		t.Fatal("FetchFresh with an empty registry should error, got nil")
+			snap, err := FetchFresh(context.Background())
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+					t.Fatalf("FetchFresh error = %v, want %q", err, tc.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snap.Projects == nil || len(snap.Projects) != 0 {
+				t.Fatalf("expected an explicit empty project list, got %#v", snap.Projects)
+			}
+		})
 	}
 }
 
