@@ -12,7 +12,7 @@ enum ChatLimitResumeTabMenu {
                   TestPrefsOverride.defaults.object(forKey: ChatLimitResumePrefs.defaultKey) as? Bool != false else { return }
             let next = !ChatLimitResumePrefs.enabled(for: key)
             ChatLimitResumePrefs.setEnabled(next, for: key)
-            if !next { chat.cancelLimitResume() }
+            if !next { chat.cancelLimitResume(source: .optOut) }
         }
     }
 }

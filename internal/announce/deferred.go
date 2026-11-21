@@ -77,6 +77,7 @@ func (o DeferredOutcome) valid() bool {
 // terminal-state contract -- so `announce --history` never has to retain a
 // deferred note's message text past its resolution.
 type DeferredRecord struct {
+	CancelSource  string             `json:"cancel_source,omitempty"`
 	AutoResume    *AutoResumeBinding `json:"auto_resume,omitempty"`
 	SchemaVersion int                `json:"schema_version"`
 	ID            string             `json:"id"`
@@ -312,18 +313,19 @@ func listDeferred(dir string) ([]DeferredRecord, error) {
 // `release-deferred`'s own report render. It deliberately carries no
 // Message/Options field: history must never leak a held note's body.
 type DeferredStatus struct {
-	ID         string          `json:"id"`
-	Name       string          `json:"name"`
-	Project    string          `json:"project"`
-	Agent      string          `json:"agent"`
-	Account    string          `json:"account,omitempty"`
-	Threshold  float64         `json:"threshold"`
-	Outcome    DeferredOutcome `json:"outcome"`
-	Ready      bool            `json:"ready"`
-	Reason     string          `json:"reason"`
-	CreatedAt  time.Time       `json:"created_at"`
-	ExpiresAt  time.Time       `json:"expires_at"`
-	ResolvedAt *time.Time      `json:"resolved_at,omitempty"`
+	CancelSource string          `json:"cancel_source,omitempty"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Project      string          `json:"project"`
+	Agent        string          `json:"agent"`
+	Account      string          `json:"account,omitempty"`
+	Threshold    float64         `json:"threshold"`
+	Outcome      DeferredOutcome `json:"outcome"`
+	Ready        bool            `json:"ready"`
+	Reason       string          `json:"reason"`
+	CreatedAt    time.Time       `json:"created_at"`
+	ExpiresAt    time.Time       `json:"expires_at"`
+	ResolvedAt   *time.Time      `json:"resolved_at,omitempty"`
 }
 
 // DeferredStatuses evaluates every deferred record's CURRENT gate state via
@@ -344,7 +346,7 @@ func DeferredStatuses(ctx context.Context, reader GateReader, now time.Time) ([]
 	for _, d := range records {
 		s := DeferredStatus{
 			ID: d.ID, Name: d.Name, Project: d.Project, Agent: d.Agent, Account: d.Account,
-			Threshold: d.Threshold, Outcome: d.Outcome, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt, ResolvedAt: d.ResolvedAt,
+			Threshold: d.Threshold, Outcome: d.Outcome, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt, ResolvedAt: d.ResolvedAt, CancelSource: d.CancelSource,
 		}
 		switch d.Outcome {
 		case DeferredPending:
