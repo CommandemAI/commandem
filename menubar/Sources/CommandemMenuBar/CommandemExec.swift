@@ -154,7 +154,7 @@ enum CommandemExec {
         if environment["POLARIS_PERF"] != nil { return true }
         return markerExists()
     }
-    private static let perfQueue = DispatchQueue(label: "commandem.perf")
+    static let perfQueue = DispatchQueue(label: "commandem.perf")
     // perfWrite serializes appends off the caller's thread, so tracing never
     // adds cost to the main thread it's measuring.
     static func perfWrite(_ s: String) {
@@ -170,6 +170,17 @@ enum CommandemExec {
         }
     }
 
+    private static let captureActivityLock = NSLock()
+    private static var activeCaptures: [UUID: (label: String, started: TimeInterval)] = [:]
+
+    static func captureActivity(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> String {
+        captureActivityLock.withLock {
+            let oldest = activeCaptures.values.min { $0.started < $1.started }
+            let age = oldest.map { String(format: "%.3fs", max(0, now - $0.started)) } ?? "-"
+            return "captures=\(activeCaptures.count) oldestCapture=\(oldest?.label ?? "-")@\(age)"
+        }
+    }
+
     static func captureRaw(binary: String, args: [String], cwd: String?,
                            stdin: String? = nil, timeout: TimeInterval? = nil,
                            environment: [String: String]? = nil) async -> Result {
@@ -178,9 +189,20 @@ enum CommandemExec {
             ? "\((binary as NSString).lastPathComponent) \(args.prefix(3).joined(separator: " "))"
             : ""
         let onMain = perfEnabled && Thread.isMainThread
+        let id = UUID()
+        // Executable name only. Arguments can include prompts or credentials.
+        let label = (binary as NSString).lastPathComponent.prefix(80).map {
+            $0.isLetter || $0.isNumber || "._-".contains($0) ? $0 : "_"
+        }
+        captureActivityLock.withLock {
+            activeCaptures[id] = (String(label), ProcessInfo.processInfo.systemUptime)
+        }
         return await withCheckedContinuation { cont in
             let completion = CaptureCompletion(cont)
             DispatchQueue.global(qos: .userInitiated).async {
+                // Keep timed-out callers in the count until the worker really
+                // drains its pipes and exits.
+                defer { _ = captureActivityLock.withLock { activeCaptures.removeValue(forKey: id) } }
                 if let perfT0 {
                     // spawn latency: time from call to just-before p.run()
                     let spawnDelay = Int(Date().timeIntervalSince(perfT0) * 1000)
