@@ -105,18 +105,37 @@ enum CommandemExec {
         }
     }
 
-    // Pipe EOF can lag process exit if a descendant inherited stdout. Resolve
-    // the caller at the deadline even in that case; late drain completion loses.
-    private final class CaptureCompletion: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<Result, Never>?
-        init(_ continuation: CheckedContinuation<Result, Never>) { self.continuation = continuation }
-        func finish(_ result: Result) {
-            lock.lock()
-            let pending = continuation
-            continuation = nil
-            lock.unlock()
-            pending?.resume(returning: result)
+    /// Admission never blocks its caller. Only eight owned worker threads
+    /// may spawn or wait on a child. The rest wait as FIFO closures.
+    private enum CaptureWorkers {
+        private static let lock = NSLock()
+        private static let limit = 8
+        private static var running = 0
+        private static var pending: [@Sendable () -> Void] = []
+
+        static func submit(_ work: @escaping @Sendable () -> Void) {
+            let start = lock.withLock {
+                guard running < limit else {
+                    pending.append(work)
+                    return false
+                }
+                running += 1
+                return true
+            }
+            guard start else { return }
+            Thread.detachNewThread {
+                var current: (@Sendable () -> Void)? = work
+                while let job = current {
+                    job()
+                    current = lock.withLock {
+                        guard !pending.isEmpty else {
+                            running -= 1
+                            return nil
+                        }
+                        return pending.removeFirst()
+                    }
+                }
+            }
         }
     }
 
@@ -129,9 +148,8 @@ enum CommandemExec {
     // stderr diagnostic; `.stderr`/`.combined` carry the rest. (The
     // Shell tab's quick-runner wants genuinely interleaved text — it
     // streams from its own single merged pipe in CommandemShell and does
-    // not go through here.) The stderr pipe is drained on a separate
-    // queue while stdout is read, so a child filling both pipes can't
-    // deadlock on a full pipe buffer.
+    // not go through here.) The capture worker polls both pipes and stdin
+    // together so full pipes cannot block one another.
     // `stdin`, when non-nil, is written to the child's stdin then closed --
     // for verbs that read a patch (e.g. `manifest --write`).
     // Perf tracing: times every subprocess this chokepoint runs (which
@@ -198,89 +216,36 @@ enum CommandemExec {
             activeCaptures[id] = (String(label), ProcessInfo.processInfo.systemUptime)
         }
         return await withCheckedContinuation { cont in
-            let completion = CaptureCompletion(cont)
-            DispatchQueue.global(qos: .userInitiated).async {
-                // Keep timed-out callers in the count until the worker really
-                // drains its pipes and exits.
+            CaptureWorkers.submit {
                 defer { _ = captureActivityLock.withLock { activeCaptures.removeValue(forKey: id) } }
                 if let perfT0 {
-                    // spawn latency: time from call to just-before p.run()
                     let spawnDelay = Int(Date().timeIntervalSince(perfT0) * 1000)
                     if spawnDelay > 4 || onMain {
                         perfWrite("enqueue+spawn \(spawnDelay)ms\(onMain ? " CALLED-ON-MAIN" : "") -- \(perfLabel)")
                     }
                 }
                 let runT0 = perfT0 != nil ? Date() : nil
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: binary)
-                p.arguments = args
-                // Captures without an originating tab are global actions.
-                // Never inherit privacy metadata from the app's launch context.
-                p.environment = environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard)
-                if let cwd, !cwd.isEmpty {
-                    p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-                }
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                p.standardOutput = outPipe
-                p.standardError = errPipe
-                var inPipe: Pipe?
-                if stdin != nil {
-                    inPipe = Pipe()
-                    p.standardInput = inPipe
-                }
+                let result: Result
                 do {
-                    try p.run()
+                    // Global captures do not inherit an originating tab's privacy metadata.
+                    let output = try CaptureChild.run(binary: binary, args: args, cwd: cwd,
+                        stdin: stdin.map { Data($0.utf8) },
+                        environment: environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard),
+                        timeout: timeout)
+                    result = Result(ok: output.status == 0, output: nativeText(output.stdout),
+                                    stderr: nativeText(output.stderr), exitCode: output.status)
+                } catch CaptureChild.Failure.timeout {
+                    result = Result(ok: false, output: "",
+                                    stderr: "Subprocess exceeded its capture timeout.", exitCode: -1)
                 } catch {
-                    completion.finish(Result(
-                        ok: false,
-                        output: "spawn failed: \(error.localizedDescription)",
-                        stderr: "",
-                        exitCode: -1))
-                    return
+                    result = Result(ok: false, output: "spawn failed: \(error.localizedDescription)",
+                                    stderr: "", exitCode: -1)
                 }
-                // A timed capture owns this process until exit. Cancel the
-                // watchdog before returning so it cannot target a reused PID.
-                let watchdog = DispatchWorkItem {
-                    if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-                    completion.finish(Result(ok: false, output: "",
-                        stderr: "Subprocess exceeded its capture timeout.", exitCode: -1))
-                }
-                if let timeout {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + max(0, timeout), execute: watchdog)
-                }
-                defer { watchdog.cancel() }
-                if let stdin, let inPipe {
-                    let h = inPipe.fileHandleForWriting
-                    h.write(Data(stdin.utf8))
-                    h.closeFile()
-                }
-                // Drain stderr concurrently: reading the two pipes
-                // sequentially could deadlock if the child fills the
-                // unread one's buffer.
-                var errData = Data()
-                let errQueue = DispatchQueue(label: "commandem.exec.stderr")
-                errQueue.async {
-                    let h = errPipe.fileHandleForReading
-                    errData = h.readDataToEndOfFile()
-                    h.closeFile()
-                }
-                let outHandle = outPipe.fileHandleForReading
-                let outData = outHandle.readDataToEndOfFile()
-                outHandle.closeFile()
-                errQueue.sync {}  // join the stderr drain
-                p.waitUntilExit()
                 if let runT0 {
                     let runMs = Int(Date().timeIntervalSince(runT0) * 1000)
                     perfWrite("SUBPROC \(runMs)ms -- \(perfLabel)")
                 }
-                let out = CommandemExec.nativeText(outData)
-                let err = CommandemExec.nativeText(errData)
-                completion.finish(Result(
-                    ok: p.terminationStatus == 0,
-                    output: out,
-                    stderr: err,
-                    exitCode: p.terminationStatus))
+                cont.resume(returning: result)
             }
         }
     }
