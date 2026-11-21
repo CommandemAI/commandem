@@ -126,9 +126,10 @@ final class OperatorNoteCardTests: XCTestCase {
         // A live owner message carrying the marker text is not trusted either.
         let live = CommandemChat.ChatMessage(role: "user", text: marker + lookalike)
         XCTAssertTrue(TranscriptDoc.fragment(live, style: style).string.contains("automatic v1"))
-        // Marked but unparseable shape: plain body, unchanged.
-        let odd = CommandemChat.ChatMessage(role: "user", text: marker + "[operator] hold", automaticReason: .operatorNote)
-        XCTAssertTrue(TranscriptDoc.fragment(odd, style: style).string.contains("[operator] hold"))
+        // A missing separator makes this a malformed system notice.
+        let odd = CommandemChat.ChatMessage(role: "user", text: marker + "[operator]hold", automaticReason: .operatorNote)
+        XCTAssertNil(OperatorNoteCard.card(for: odd))
+        XCTAssertTrue(TranscriptDoc.fragment(odd, style: style).string.contains("[operator]hold"))
         // Other automatic reasons keep their existing caption path.
         let quota = CommandemChat.ChatMessage(role: "user",
             text: ChatAutomaticReason.envelope("continue", reason: .quotaResume), automaticReason: .quotaResume)
