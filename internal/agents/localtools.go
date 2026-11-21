@@ -36,7 +36,7 @@ import (
 )
 
 func LocalToolEnabled(opts ChatOpts) bool {
-	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan"
+	return opts.Mode != "plan" && sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)
 }
 
 type localOperation struct {
