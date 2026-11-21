@@ -105,15 +105,19 @@ type cli struct {
 
 func newCLI(t *testing.T) *cli {
 	t.Helper()
-	home := t.TempDir()
 	if runtime.GOOS == "linux" {
-		var err error
-		home, err = os.MkdirTemp("/var/tmp", "commandem-e2e-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.RemoveAll(home) })
+		return newCLIInVarTmp(t)
 	}
+	return &cli{t: t, home: t.TempDir()}
+}
+
+func newCLIInVarTmp(t *testing.T) *cli {
+	t.Helper()
+	home, err := os.MkdirTemp("/var/tmp", "commandem-e2e-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	return &cli{t: t, home: home}
 }
 
@@ -935,7 +939,12 @@ func TestSuggestFromHistory(t *testing.T) {
 
 func TestTraceAndImport(t *testing.T) {
 	t.Parallel()
-	c := newCLI(t)
+	newFixture := newCLI
+	// Import ignores projects under /tmp and /private/tmp.
+	if runtime.GOOS == "darwin" {
+		newFixture = newCLIInVarTmp
+	}
+	c := newFixture(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha")
 	c.seedCodexSession(repo, "sess-codex")
