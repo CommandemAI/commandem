@@ -5,6 +5,11 @@ import XCTest
 @MainActor
 final class LiveSnapshotOperationPolicyTests: XCTestCase {
     private enum Synthetic: Error { case failed }
+    func testWorkPaneCensusFollowsTheRetiredAgentsRouteToBridge() {
+        XCTAssertEqual(WorkPane.forCommand(WorkPane.agents.command), .bridge)
+        XCTAssertEqual(LiveSnapshot.workPaneCensusView(.agents), "BridgeView")
+    }
+
     func testFailedStateReturnsAndLaterStateRunsButFinalVerdictStillFails() async {
         var ledger = LiveSnapshotStateLedger()
         var events: [String] = []

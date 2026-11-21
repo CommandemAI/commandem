@@ -75,7 +75,11 @@ struct DebriefView: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .accessibilityIdentifier("debrief.document")
+                        .accessibilityHidden(true)
+                        .overlay {
+                            NativeAccessibleText(identifier: "debrief.document",
+                                                 label: String(document.characters))
+                        }
                     Divider()
                     nextSection
                 }

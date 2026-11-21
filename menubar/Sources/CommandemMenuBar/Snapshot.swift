@@ -223,19 +223,20 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 #if DEBUG
         if WindowReuseNativeProbe.requested { return }
 #endif
+        MainActor.assumeIsolated { Self.cleanupForTermination() }
+    }
+
+    @MainActor
+    static func cleanupForTermination() {
         AppResponsivenessEvidence.willTerminate()
-        MainActor.assumeIsolated {
-            // Coalesced read bookmarks reach disk here (see ChatLastRead):
-            // in-session they live in memory so a streaming chat cannot
-            // re-render the window on every message.
-            ChatLastRead.flushAll()
-            ChatRegistry.shared.stopAll(preserveForRelaunch: true)
-            TerminalRegistry.shared.stopAll()
-            TerminalRegistry.shared.sweepHoldersForQuit()
-            WebServerSupervisor.shared.stopAll()
-            CommandemStream.active?.stop()
-            CommandemStream.active = nil
-        }
+        // Coalesced read bookmarks reach disk here (see ChatLastRead).
+        ChatLastRead.flushAll()
+        ChatRegistry.shared.stopAll(preserveForRelaunch: true)
+        TerminalRegistry.shared.stopAll()
+        TerminalRegistry.shared.sweepHoldersForQuit()
+        WebServerSupervisor.shared.stopAll()
+        CommandemStream.active?.stop()
+        CommandemStream.active = nil
         closeCommandemTerminalWindows()
     }
 }
