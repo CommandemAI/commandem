@@ -815,9 +815,13 @@ enum RenderWatch {
         // HEALTHY launch after the constraint-quiet cut must still report the
         // swallow rate, or a fixed wedge leaves no evidence it was the cut
         // that fixed it.
-        persist(String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs) hostconstraints=%@%@%@",
-                       stallThreshold, hangThreshold, recoverThreshold,
-                       formatHostConstraints(), loadNote(), tag))
+        let line = String(format: "WATCH alive (stall %.0fs, hang %.0fs, restart %.0fs) hostconstraints=%@%@%@",
+                          stallThreshold, hangThreshold, recoverThreshold,
+                          formatHostConstraints(), loadNote(), tag)
+        // Do not pause the watchdog for the one-second probe deadline.
+        Thread.detachNewThread {
+            persist(line + " " + InputDiagnosticsIO.liveness(), occurredAt: now)
+        }
     }
 
     /// The busiest instrumented views in the CURRENT 1s window, formatted
@@ -1029,7 +1033,7 @@ enum RenderWatch {
             // hung (i.e. nearly all of them). Own episode flag instead.
             if !axCallersSampledThisEpisode {
                 axCallersSampledThisEpisode = true
-                DispatchQueue.global(qos: .utility).async { sampleAXCallers() }
+                Thread.detachNewThread { sampleAXCallers() }
             }
             // REPEATED wedges get the environmental answer, not just another
             // stack. See noteWedgeForAXReport.
@@ -1104,8 +1108,9 @@ enum RenderWatch {
             // baseline instead of just looking big on its own.
             if remountProbeAll {
                 let ms = String(format: "%.0f", stalled * 1000)
-                DispatchQueue.global(qos: .utility).async {
-                    persist("HEARTBEAT-CONTROL mainBusy=\(ms)ms")
+                let occurredAt = Date()
+                eventLogQueue.async {
+                    persist("HEARTBEAT-CONTROL mainBusy=\(ms)ms", occurredAt: occurredAt)
                 }
             }
             if wasReported {
@@ -1441,10 +1446,11 @@ enum RenderWatch {
         // in-memory for the tests' own assertions).
         lock.lock(); let armed = started; lock.unlock()
         guard armed else { return }
+        let occurredAt = Date()
         probeRemountRender(desc)
-        DispatchQueue.global(qos: .utility).async {
+        eventLogQueue.async {
             log("HOST reassign \(desc)")
-            persist("HOST reassign \(desc)" + loadNote())
+            persist("HOST reassign \(desc)" + loadNote(), occurredAt: occurredAt)
         }
     }
 
@@ -1534,12 +1540,12 @@ enum RenderWatch {
         let armed = started
         lock.unlock()
         guard fire, armed else { return }
-        DispatchQueue.global(qos: .utility).async {
+        eventLogQueue.async {
             let hosts = HostReassignLog.recentWithin(seconds: 0.5)
             let sent = sentSince(now: Date(), seconds: 2)
             let line = blankTranscriptLine(pane: pane, recentHosts: hosts, sentRecently: sent)
             log(line)
-            persist(line + loadNote())
+            persist(line + loadNote(), occurredAt: now)
         }
     }
 
@@ -1625,7 +1631,7 @@ enum RenderWatch {
         for c in ranked {
             guard let pid = c.pids?.first else { continue }
             group.enter()
-            DispatchQueue.global(qos: .utility).async {
+            Thread.detachNewThread {
                 defer { group.leave() }
                 let out = dir + "axcaller-\(pid).txt"
                 let sp = Process()
@@ -1787,8 +1793,9 @@ enum RenderWatch {
             let gap = Date().timeIntervalSince(t0)
             guard remountProbeAll || gap >= remountProbeThreshold else { return }
             let ms = String(format: "%.0f", gap * 1000)
-            DispatchQueue.global(qos: .utility).async {
-                persist("REMOUNT-RENDER \(desc) mainBusy=\(ms)ms" + loadNote())
+            let occurredAt = Date()
+            eventLogQueue.async {
+                persist("REMOUNT-RENDER \(desc) mainBusy=\(ms)ms" + loadNote(), occurredAt: occurredAt)
             }
         }
     }
@@ -1865,20 +1872,28 @@ enum RenderWatch {
                        debug: debug)
     }()
 
-    private static func persist(_ line: String, to dest: URL? = nil) {
+    private static let eventLogQueue = DispatchQueue(label: "commandem.renderwatch.events", qos: .utility)
+    private static let rotationLock = NSLock()
+
+    private static func persist(_ line: String, to dest: URL? = nil, occurredAt: Date = Date()) {
         let target = dest ?? stormLog
-        let stamp = stampFormatter.string(from: Date())
+        let stamp = stampFormatter.string(from: occurredAt)
         guard let data = "\(stamp) \(processTag) \(line)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)
-        // Rotate by truncation when oversized -- a diagnostic log, not an audit
-        // trail; the recent tail is what matters.
-        if let attrs = try? fm.attributesOfItem(atPath: target.path),
-           let size = attrs[.size] as? Int, size > stormLogMaxBytes {
-            try? fm.removeItem(at: target)
-        }
+        rotateIfNeeded(target, maxBytes: stormLogMaxBytes)
         appendAtomically(data, to: target)
+    }
+
+    static func rotateIfNeeded(_ target: URL, maxBytes: Int) {
+        rotationLock.withLock {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: target.path),
+                  let size = attrs[.size] as? Int, size > maxBytes else { return }
+            let previous = target.appendingPathExtension("previous")
+            // A same-directory rename replaces the previous generation atomically.
+            _ = rename(target.path, previous.path)
+        }
     }
 
     /// ONE write(2) of the whole line on an O_APPEND descriptor. The previous

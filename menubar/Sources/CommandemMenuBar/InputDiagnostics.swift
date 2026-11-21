@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 
 // Input-state instrument (Mission 1150). Trigger: 2026-11-19 build 147f724db,
 // sidebar clicks, every menu and Cmd+Q went dead while the composer still
@@ -26,6 +27,10 @@ struct InputStateSnapshot: Equatable {
     var firstResponder: String
     var hostConstraintsSwallowed: Int
     var hostConstraintsPassed: Int
+    var attachedSheet: String = "none"
+    var lastMenuBegin: Double = 0
+    var lastMenuEnd: Double = 0
+    var lastRightMouseDown: Double = 0
 }
 
 enum InputStateRecord {
@@ -42,6 +47,7 @@ enum InputStateRecord {
             ("mainWindow", s.mainWindow),
             ("appActive", "\(s.appActive)"),
             ("modalWindow", s.modalWindow),
+            ("attachedSheet", s.attachedSheet),
             ("modalSessionRunning", "\(s.modalSessionRunning)"),
             ("currentEventType", s.currentEventType),
             ("currentEventTimestamp", String(format: "%.3f", s.currentEventTimestamp)),
@@ -53,10 +59,13 @@ enum InputStateRecord {
             ("windowUnderMouseIgnoresMouseEvents", "\(s.windowUnderMouseIgnoresMouse)"),
             ("firstResponder", s.firstResponder),
             ("hostconstraints", "swallowed:\(s.hostConstraintsSwallowed) passed:\(s.hostConstraintsPassed)"),
+            ("menuBegin", String(format: "%.3f", s.lastMenuBegin)),
+            ("menuEnd", String(format: "%.3f", s.lastMenuEnd)),
+            ("rightMouseDown", String(format: "%.3f", s.lastRightMouseDown)),
             ("capture", capture),
         ]
         return "\(f) \(reason == "suspect" ? "INPUT-DEAD-SUSPECT" : marker) "
-            + fields.map { "\($0.0)=\($0.1)" }.joined(separator: " ")
+            + fields.map { "\($0.0)=\($0.1.components(separatedBy: .newlines).joined(separator: " "))" }.joined(separator: " ")
     }
 }
 
@@ -87,6 +96,110 @@ struct InputDeadDetector {
     mutating func activity() { pending.removeAll() }
 }
 
+/// Collect the probe deadlines on an owned thread. A backed-up global queue
+/// cannot delay the timeout, the append, or the owner's failure receipt.
+enum InputDiagnosticsIO {
+    private final class Results: @unchecked Sendable {
+        let lock = NSLock()
+        var timings: [String: TimeInterval] = [:]
+        var append: Result<URL, Error>?
+    }
+
+    private static let writerLock = NSLock()
+
+    static func liveness(utility: DispatchQueue = .global(qos: .utility)) -> String {
+        let group = DispatchGroup()
+        let results = Results()
+        let start = ProcessInfo.processInfo.systemUptime
+        let limit: TimeInterval = 1
+        let queues: [(String, DispatchQueue)] = [
+            ("main", .main), ("userInitiated", .global(qos: .userInitiated)),
+            ("utility", utility), ("background", .global(qos: .background)),
+            ("execPerf", CommandemExec.perfQueue),
+        ]
+        for (name, queue) in queues {
+            group.enter()
+            queue.async {
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                results.lock.withLock { results.timings[name] = elapsed }
+                group.leave()
+            }
+        }
+        group.enter()
+        Task.detached {
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            results.lock.withLock { results.timings["task"] = elapsed }
+            group.leave()
+        }
+        _ = group.wait(timeout: .now() + limit)
+        let timings = results.lock.withLock {
+            (queues.map { $0.0 } + ["task"]).map { name in
+                guard let elapsed = results.timings[name], elapsed < limit else {
+                    return "\(name):timed-out"
+                }
+                return "\(name):\(Int(elapsed * 1000))ms"
+            }.joined(separator: ",")
+        }
+        return "queues=" + timings + " threads=" + threadCount() + " " + CommandemExec.captureActivity()
+    }
+
+    fileprivate static func record(_ line: String, in root: URL, utility: DispatchQueue) -> Result<URL, Error> {
+        let line = line + " " + liveness(utility: utility) + "\n"
+        let results = Results()
+        let finished = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let result = Result { try append(line, in: root) }
+            results.lock.withLock { results.append = result }
+            finished.signal()
+        }
+        guard finished.wait(timeout: .now() + 1) == .success,
+              let result = results.lock.withLock({ results.append }) else {
+            return .failure(CocoaError(.fileWriteUnknown, userInfo: [
+                NSLocalizedDescriptionKey: "Timed out waiting for input-state.log after 1 second. The append may still finish.",
+            ]))
+        }
+        return result
+    }
+
+    private static func threadCount() -> String {
+        var threads: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &threads, &count) == KERN_SUCCESS,
+              let threads else { return "unknown" }
+        defer {
+            for index in 0..<Int(count) { mach_port_deallocate(mach_task_self_, threads[index]) }
+            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)),
+                          vm_size_t(count) * vm_size_t(MemoryLayout<thread_t>.stride))
+        }
+        return String(count)
+    }
+
+    private static func append(_ line: String, in root: URL) throws -> URL {
+        guard writerLock.try() else { throw POSIXError(.EBUSY) }
+        defer { writerLock.unlock() }
+        let dir = root.appendingPathComponent("diagnostics", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let log = dir.appendingPathComponent("input-state.log")
+        let fd = open(log.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard info.st_mode & S_IFMT == S_IFREG else { throw POSIXError(.EINVAL) }
+        try Data(line.utf8).withUnsafeBytes { bytes in
+            while true {
+                let written = write(fd, bytes.baseAddress, bytes.count)
+                if written == bytes.count { return }
+                if written < 0 && errno == EINTR { continue }
+                throw POSIXError(written < 0 ? POSIXErrorCode(rawValue: errno) ?? .EIO : .EIO)
+            }
+        }
+        try handle.close()
+        return log
+    }
+}
+
 @MainActor
 final class InputDiagnostics {
     static let shared = InputDiagnostics()
@@ -95,6 +208,8 @@ final class InputDiagnostics {
     private var installed = false
     private var menuTracking = false
     private var menuTrackingSince = 0.0
+    private var lastMenuEnd = 0.0
+    private var lastRightMouseDown = 0.0
     private var downSince: TimeInterval?
     private var draggedSinceDown = false
     private var lastResponder: ObjectIdentifier?
@@ -115,7 +230,10 @@ final class InputDiagnostics {
         })
         tokens.append(nc.addObserver(forName: NSMenu.didEndTrackingNotification,
                                      object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.menuTracking = false }
+            MainActor.assumeIsolated {
+                self?.menuTracking = false
+                self?.lastMenuEnd = ProcessInfo.processInfo.systemUptime
+            }
         })
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didEndSheetNotification] {
             tokens.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -124,7 +242,7 @@ final class InputDiagnostics {
         }
         // Passive: observes and returns the event untouched.
         monitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]) { [weak self] event in
+            matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown]) { [weak self] event in
             self?.observe(event)
             return event
         }
@@ -132,6 +250,8 @@ final class InputDiagnostics {
 
     private func observe(_ event: NSEvent) {
         switch event.type {
+        case .rightMouseDown:
+            lastRightMouseDown = event.timestamp
         case .leftMouseDown:
             downSince = event.timestamp
             draggedSinceDown = false
@@ -176,36 +296,33 @@ final class InputDiagnostics {
             windowUnderMouse: name(under),
             windowUnderMouseIgnoresMouse: under?.ignoresMouseEvents ?? false,
             firstResponder: app?.keyWindow?.firstResponder.map { "\(type(of: $0))" } ?? "none",
-            hostConstraintsSwallowed: Int(clamping: hc.swallowed), hostConstraintsPassed: Int(clamping: hc.passed))
+            hostConstraintsSwallowed: Int(clamping: hc.swallowed), hostConstraintsPassed: Int(clamping: hc.passed),
+            attachedSheet: name(app?.keyWindow?.attachedSheet ?? app?.mainWindow?.attachedSheet),
+            lastMenuBegin: menuTrackingSince, lastMenuEnd: lastMenuEnd, lastRightMouseDown: lastRightMouseDown)
     }
 
-    /// Appends one record next to window-latest.png. File and capture work run
-    /// off the render path; the snapshot itself is main-thread reads only.
-    @discardableResult
+    /// Append completion is the only success receipt for the manual route.
     func record(reason: String, capture: Bool,
-                supportDirectory: URL = ThemeStore.supportDir) -> URL {
-        let dir = supportDirectory.appendingPathComponent("diagnostics", isDirectory: true)
-        let log = dir.appendingPathComponent("input-state.log")
+                supportDirectory: URL = ThemeStore.supportDir,
+                utility: DispatchQueue = .global(qos: .utility),
+                completion: (@MainActor (Result<URL, Error>) -> Void)? = nil) {
+        let state = snapshot()
+        let date = Date()
         var captureNote = "skipped"
         if capture {
             do {
-                let r = try WindowSelfCapture.captureLatest(supportDirectory: supportDirectory)
-                captureNote = r.url.lastPathComponent
+                let result = try WindowSelfCapture.captureLatest(supportDirectory: supportDirectory)
+                captureNote = result.url.lastPathComponent
             } catch { captureNote = "failed(\(error.localizedDescription))" }
         }
-        let line = InputStateRecord.line(snapshot(), reason: reason, at: Date(), capture: captureNote)
-        DispatchQueue.global(qos: .utility).async {
-            try? FileManager.default.createDirectory(
-                at: dir, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700])
-            guard let data = (line + "\n").data(using: .utf8) else { return }
-            if let h = try? FileHandle(forWritingTo: log) {
-                defer { try? h.close() }
-                _ = try? h.seekToEnd(); try? h.write(contentsOf: data)
-            } else {
-                try? data.write(to: log, options: .atomic)
+        let line = InputStateRecord.line(state, reason: reason, at: date, capture: captureNote)
+        Thread.detachNewThread {
+            let result = InputDiagnosticsIO.record(line, in: supportDirectory, utility: utility)
+            if let completion {
+                DispatchQueue.main.async { completion(result) }
+            } else if case .failure(let error) = result {
+                NSLog("commandem: input-state.log: %@", error.localizedDescription)
             }
         }
-        return log
     }
 }
