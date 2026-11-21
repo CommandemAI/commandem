@@ -59,7 +59,7 @@ func TestSiteReferenceOfflineBrowser(t *testing.T) {
 				}
 				if name == "reference.html" {
 					text := strings.Replace(string(data), "</head>", offlineReferenceInstrumentation+"</head>", 1)
-					text = strings.Replace(text, "</body>", siteLaunchAssertions+offlineReferenceVerdict+"</body>", 1)
+					text = strings.Replace(text, "</body>", siteReferenceSearchAssertions+offlineReferenceVerdict+"</body>", 1)
 					data = []byte(text)
 				}
 				if err := os.WriteFile(filepath.Join(folder, name), data, 0o600); err != nil {
@@ -122,6 +122,32 @@ func TestSiteReferenceOfflineBrowser(t *testing.T) {
 		})
 	}
 }
+
+// Both the served launch gate and the offline-file gate exercise the same search controls.
+const siteReferenceSearchAssertions = `<script>
+window.addEventListener('load', () => setTimeout(() => {
+  if (!location.pathname.endsWith('/reference.html')) return;
+  const fail = message => console.error('reference contract: ' + message);
+  const query = document.getElementById('reference-query');
+  const kind = document.getElementById('reference-kind');
+  const clear = document.getElementById('reference-clear');
+  const rows = Array.from(document.querySelectorAll('[data-reference-row]'));
+  const visible = () => rows.filter(row => !row.hidden);
+  // Extent is coupled to TestSiteReferenceIdentityInventory's exact authored+served tuple digest.
+  if (query.disabled || rows.length !== ` + siteReferenceReviewedRowCount + `) fail('search not initialized or coverage changed without browser review');
+  query.value = 'account'; query.dispatchEvent(new Event('input'));
+  if (!visible().length || visible().length === rows.length || visible().some(row => !row.textContent.toLowerCase().includes('account'))) fail('account search does not filter');
+  kind.value = 'cli'; kind.dispatchEvent(new Event('change'));
+  if (!visible().length || visible().some(row => row.dataset.kind !== 'cli')) fail('type filter');
+  query.value = 'unfindable-reference-negative-control'; query.dispatchEvent(new Event('input'));
+  if (visible().length || document.getElementById('reference-empty').hidden) fail('empty search not reported');
+  clear.click();
+  if (visible().length !== rows.length || query.value || kind.value || document.activeElement !== query) fail('clear does not restore search');
+  const group = document.querySelector('[data-reference-group]'); group.open = true;
+  if (!group.querySelector('a').getClientRects().length) fail('browse group cannot expand');
+  group.open = false;
+}, 300));
+</script>`
 
 const offlineReferenceInstrumentation = `<script>
 window.referenceFixtureErrors = 0;
