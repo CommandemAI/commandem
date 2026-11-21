@@ -151,7 +151,10 @@ struct ComposerProviderPill: View {
         items.append(.init(title: "Model", isHeader: true))
         let choices = ChatProviderModels.models(for: agent, selected: model,
                                                  preferencesRaw: preferencesRaw, account: account)
-        func modelItem(_ value: String, title: String) -> DeferredMenu.Item {
+        let crossModels = ChatProviderModels.crossAccountModels(for: agent, account: account,
+                                                                 preferencesRaw: preferencesRaw)
+        let crossByModel = Dictionary(uniqueKeysWithValues: crossModels.map { ($0.model.lowercased(), $0) })
+        func modelItem(_ value: String, title: String, crossAccount: String? = nil) -> DeferredMenu.Item {
             let openedAgent = agent
             let openedAccount = account
             var item = DeferredMenu.Item(title: title, checked: value == model) {
@@ -160,6 +163,10 @@ struct ComposerProviderPill: View {
                     return
                 }
                 model = value
+                if let crossAccount {
+                    chat?.offerAccountSwitchForUnavailableModel(
+                        value, availableOn: crossAccount, currentAccount: openedAccount, agent: openedAgent)
+                }
             }
             if agent == "local", value != "default" {
                 item.symbolName = LocalModelBadge.symbolName
@@ -177,11 +184,32 @@ struct ComposerProviderPill: View {
                 switch row {
                 case let .heading(title): items.append(.init(title: title, isHeader: true))
                 case .separator: items.append(.separator)
-                case let .model(id, title, _): items.append(modelItem(id, title: title))
+                case let .model(id, title, _):
+                    if let cross = crossByModel[id.lowercased()] {
+                        items.append(modelItem(id, title: cross.menuTitle, crossAccount: cross.account))
+                    } else {
+                        items.append(modelItem(id, title: title))
+                    }
                 }
             }
+            let shownLower = Set(choices.map { $0.lowercased() })
+            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
+                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
+            }
         } else {
-            items.append(contentsOf: choices.map { modelItem($0, title: modelLabel($0)) })
+            let baseSet = Set(ChatProviderModels.baseModels(for: agent, account: account).map { $0.lowercased() })
+            for choice in choices {
+                if !baseSet.contains(choice.lowercased()),
+                   let cross = crossByModel[choice.lowercased()] {
+                    items.append(modelItem(choice, title: cross.menuTitle, crossAccount: cross.account))
+                } else {
+                    items.append(modelItem(choice, title: modelLabel(choice)))
+                }
+            }
+            let shownLower = Set(choices.map { $0.lowercased() })
+            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
+                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
+            }
         }
         if agent == "claude", let status = claudeCatalog.status(account: account) {
             items.append(.init(title: status, disabled: true))

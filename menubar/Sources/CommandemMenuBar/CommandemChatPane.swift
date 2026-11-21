@@ -1337,9 +1337,10 @@ struct ChatPaneView: View {
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
                 let limited = chat.modelLimit
                 item = .init(id: id, kind: capacity || limited != nil ? .modelCapacity : .chatError,
-                    title: limited.map { $0.requested != nil ? "\($0.model) is not available" : ($0.named ? "\($0.model) could not answer" : "\($0.model) limit reached") }
+                    title: limited.map { $0.bannerTitle(agent: chatAgent) }
                         ?? (capacity ? "Model temporarily at capacity" : "Chat needs your attention"),
-                    primaryActionTitle: "Review", hasDetails: true,
+                    primaryActionTitle: limited.map { $0.primaryActionTitle(agent: chatAgent) } ?? "Review",
+                    hasDetails: true,
                     hasAvailableDetailAction: true)
             case .generic:
                 item = .init(id: id, kind: .information,
@@ -1414,6 +1415,15 @@ struct ChatPaneView: View {
         case .reconnect: chat.retryReconnectNow()
         case .vscode: pick = .auto
         case .quotaHold: model.openUsage(for: project)
+        case .error:
+            if let limit = chat.modelLimit, limit.requested != nil {
+                if let otherAccount = limit.availableOnAccount, !otherAccount.isEmpty, otherAccount != limit.account {
+                    switchAccountAfterModelLimit(to: otherAccount)
+                } else {
+                    let target = limit.closestModel ?? limit.others.first ?? "default"
+                    retryAfterModelLimit(on: target)
+                }
+            }
         default: break // Review actions open lazy Details in the shared row.
         }
     }
@@ -1566,7 +1576,11 @@ struct ChatPaneView: View {
                 ChatModelLimitBanner(
                     limit: limit, agent: chatAgent,
                     onRetry: { guard canAct() else { return }; retryAfterModelLimit(on: $0) },
-                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) })
+                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) },
+                    onSwitchAccount: { account in
+                        guard canAct() else { return }
+                        switchAccountAfterModelLimit(to: account)
+                    })
                     .equatable()
             } else if ChatCapacityError.isModelCapacity(err) {
                 ChatModelCapacityBanner(
@@ -2282,6 +2296,14 @@ struct ChatPaneView: View {
             guard let applied, applied.model != chatModel else { return }
             settledModelWatch = (project, chatAgent, applied.model, chatEffort)
             chatModel = applied.model
+        }
+        .onChange(of: chat.accountFallbackApplied) { applied in
+            guard let applied, applied.account != agentAccount else { return }
+            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            ProfileDefaultAccountSwitch.commitExplicitAccount(
+                applied.account, agent: chatAgent, project: project, preferenceKey: base)
+            accountMovedBySwitch = true
+            agentAccount = applied.account
         }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,

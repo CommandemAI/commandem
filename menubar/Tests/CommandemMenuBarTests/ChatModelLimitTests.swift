@@ -191,6 +191,9 @@ final class ChatModelLimitChatTests: XCTestCase {
         model=default; prev=""
         for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
         printf '%s\n' "$model" >> "$root/spawns.log"
+        account=default; prev=""
+        for a in "$@"; do [ "$prev" = "--account" ] && account="$a"; prev="$a"; done
+        printf '%s\n' "$account" >> "$root/accounts.log"
         agent=claude; prev=""
         for a in "$@"; do [ "$prev" = "--agent" ] && agent="$a"; prev="$a"; done
         printf '%s\n' "$agent" >> "$root/agents.log"
@@ -199,16 +202,23 @@ final class ChatModelLimitChatTests: XCTestCase {
           if [ "$prev" = "--resume" ] && [ "$a" = "synthetic-limit-session" ]; then resumed="$a"; fi
           prev="$a"
         done
-        printf '{"event":"hello","provider":"claude","resumed":"%s","capabilities":[]}\n' "$resumed"
+        printf '{"event":"hello","provider":"%s","account":"%s","resumed":"%s","capabilities":[]}\n' "$agent" "$account" "$resumed"
         printf '%s\n' '{"event":"session","session_id":"synthetic-limit-session"}'
         printf '%s\n' '{"event":"ready"}'
         while IFS= read -r line; do
           printf '%s\n' "$line" >> "$root/frames.jsonl"
           printf '%s %s\n' "$model" "$line" >> "$root/frames-by-model.log"
+          printf '%s %s %s\n' "$account" "$model" "$line" >> "$root/frames-by-account.log"
           [ -f "$root/delay" ] && sleep 1
           mode=$(cat "$root/mode"); limited=$(cat "$root/limited")
           text=""
           case "$mode" in
+            unavailable_default)
+              if [ "$account" = "default" ] && [ "$model" = "gemini-4-argon-medium" ]; then
+                err='invalid model selection (--model "gemini-4-argon-medium" ...): model "gemini-4-argon-medium" is not recognized. Available models: Gemini 3.8 Flash (High), Gemini 3.8 Flash (Low), GPT-OSS 120B (Medium)'
+                printf '{"event":"error","message":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$err")"
+                continue
+              fi ;;
             ratelimit)
               case "$limited" in *" $model "*)
                 printf '%s\n' "{\"event\":\"ratelimit\",\"rate_status\":\"rejected\",\"rate_type\":\"$(cat "$root/ratetype")\"}"
@@ -604,5 +614,172 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertNil(fresh.object(forKey: ChatLifecyclePrefs.modelLimitFallbackKey), "reading never writes")
         fresh.set(false, forKey: ChatLifecyclePrefs.modelLimitFallbackKey)
         XCTAssertFalse(ChatLifecyclePrefs.modelLimitFallback)
+    }
+
+    private func installTwoAccountAntigravityFixture(includeArgonOnNamed: Bool = true) {
+        let defaultJSON = #"""
+        {"agent":"antigravity","models":["gemini-3-8-flash-high","gemini-3-8-flash-low","gpt-oss-120b-medium"],
+         "model_labels":{"gemini-3-8-flash-high":"Gemini 3.8 Flash (High)","gemini-3-8-flash-low":"Gemini 3.8 Flash (Low)","gpt-oss-120b-medium":"GPT-OSS 120B (Medium)"},
+         "catalog_status":"available","catalog_text":"default"}
+        """#
+        _ = ChatProviderModels.acceptAntigravityCatalog(Data(defaultJSON.utf8), account: "default")
+        if includeArgonOnNamed {
+            let namedJSON = #"""
+            {"agent":"antigravity","models":["gemini-4-argon-medium","gemini-3-8-flash-high"],
+             "model_labels":{"gemini-4-argon-medium":"Gemini 4 Argon (Medium)","gemini-3-8-flash-high":"Gemini 3.8 Flash (High)"},
+             "catalog_status":"available","catalog_text":"scarcrux-gmail"}
+            """#
+            _ = ChatProviderModels.acceptAntigravityCatalog(Data(namedJSON.utf8), account: "scarcrux-gmail")
+        } else {
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        }
+    }
+
+    func testAccountAwarePickerLabelsModelsOnAnotherAccountAndOffersAccountSwitch() throws {
+        installTwoAccountAntigravityFixture(includeArgonOnNamed: true)
+        defer {
+            ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        }
+        XCTAssertEqual(ChatProviderModels.models(for: "antigravity", account: "default"),
+                       ["default", "gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium"])
+        let cross = ChatProviderModels.crossAccountModels(for: "antigravity", account: "default")
+        XCTAssertEqual(cross, [.init(model: "gemini-4-argon-medium", account: "scarcrux-gmail", label: "Gemini 4 Argon (Medium)")])
+        XCTAssertEqual(cross.first?.menuTitle, "Gemini 4 Argon (Medium) · on scarcrux-gmail")
+    }
+
+    func testAccountAwareCrossAccountLookupWorksAcrossClaudeCodexGeminiAndAntigravity() {
+        let claudeSaved = ClaudeModelCatalog.shared.snapshotForTesting()
+        let codexSaved = ChatProviderModels.snapshotCodexForTesting()
+        defer {
+            ClaudeModelCatalog.shared.restoreForTesting(claudeSaved)
+            ChatProviderModels.restoreCodexForTesting(codexSaved)
+            ChatProviderModels.geminiCatalog.forget(account: "scarcrux-gmail")
+            _ = ChatProviderModels.geminiCatalog.markUnavailable(account: "default")
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+            ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
+        }
+        installTwoAccountAntigravityFixture(includeArgonOnNamed: true)
+        XCTAssertEqual(ChatProviderModels.accountOffering(model: "gemini-4-argon-medium", agent: "antigravity", excludingAccount: "default"), "scarcrux-gmail")
+
+        let geminiDefault = #"{"agent":"gemini","models":["gemini-2.5-flash"],"model_labels":{"gemini-2.5-flash":"Gemini 2.5 Flash"},"catalog_status":"available","catalog_text":"default"}"#
+        let geminiNamed = #"{"agent":"gemini","models":["gemini-2.5-pro","gemini-2.5-flash"],"model_labels":{"gemini-2.5-pro":"Gemini 2.5 Pro","gemini-2.5-flash":"Gemini 2.5 Flash"},"catalog_status":"available","catalog_text":"scarcrux-gmail"}"#
+        _ = ChatProviderModels.geminiCatalog.accept(Data(geminiDefault.utf8), account: "default")
+        _ = ChatProviderModels.geminiCatalog.accept(Data(geminiNamed.utf8), account: "scarcrux-gmail")
+        XCTAssertEqual(ChatProviderModels.accountOffering(model: "gemini-2.5-pro", agent: "gemini", excludingAccount: "default"), "scarcrux-gmail")
+
+        ChatProviderModels.acceptCodexCatalogForTesting(["gpt-5-mini"], account: "default")
+        ChatProviderModels.acceptCodexCatalogForTesting(["gpt-5.6-sol", "gpt-5-mini"], account: "work-codex")
+        XCTAssertEqual(ChatProviderModels.accountOffering(model: "gpt-5.6-sol", agent: "codex", excludingAccount: "default"), "work-codex")
+
+        _ = ClaudeModelCatalog.shared.accept(Data(#"{"agent":"claude","account":"default","models":["claude-sonnet-4-5"]}"#.utf8), account: "default")
+        _ = ClaudeModelCatalog.shared.accept(Data(#"{"agent":"claude","account":"max-acct","models":["claude-opus-5-5","claude-sonnet-4-5"]}"#.utf8), account: "max-acct")
+        XCTAssertEqual(ChatProviderModels.accountOffering(model: "claude-opus-5-5", agent: "claude", excludingAccount: "default"), "max-acct")
+    }
+
+    func testUnavailableModelAvailableOnAnotherAccountShowsSwitchAccountBannerMarksNotSentAndSendsOnceAfterSwitch() async throws {
+        installTwoAccountAntigravityFixture(includeArgonOnNamed: true)
+        defer {
+            ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        }
+        try "unavailable_default".write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
+        try "".write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
+        try "error".write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
+        let chat = CommandemChat()
+        chats.append(chat)
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: "gemini-4-argon-medium", agent: "antigravity", account: "default", privacyMode: .standard)
+        try await waitFor("chat ready on default") { chat.isRunning && chat.connected && !chat.loading }
+        chat.sendOwnerMessage("test")
+        try await waitFor("unavailable model banner shown") { chat.modelLimit != nil && !chat.busy }
+        let state = try XCTUnwrap(chat.modelLimit)
+        XCTAssertEqual(state.requested, "gemini-4-argon-medium")
+        XCTAssertEqual(state.availableOnAccount, "scarcrux-gmail")
+        XCTAssertEqual(state.bannerTitle(agent: "antigravity"),
+                       "Gemini 4 Argon (Medium) is on your scarcrux-gmail account; this chat uses default · Switch account")
+        let userBubble = try XCTUnwrap(chat.messages.last(where: { $0.role == "user" }))
+        XCTAssertTrue(userBubble.notSent, "message submitted while model is unavailable must be marked Not sent")
+        XCTAssertEqual(frames().count, 1, "never silently resent to another model")
+
+        XCTAssertTrue(chat.switchAccountAfterModelLimit(to: "scarcrux-gmail"))
+        try await waitFor("held message sent once on scarcrux-gmail") {
+            self.lines("accounts.log") == ["default", "scarcrux-gmail"]
+                && self.lines("frames-by-account.log").contains { $0.hasPrefix("scarcrux-gmail gemini-4-argon-medium ") && $0.contains("test") }
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertNil(chat.modelLimit, "stale banner must clear when switching account")
+        XCTAssertNil(chat.lastError, "stale error must clear when switching account")
+        XCTAssertEqual(userBubbles(chat, "test"), 1, "held message sends once without duplicating the bubble")
+        XCTAssertFalse(chat.messages.contains { $0.notSent }, "Not sent status clears once delivered")
+    }
+
+    func testUnavailableModelOnNoAccountOffersClosestModelAndNeverSwitchesSilently() async throws {
+        installTwoAccountAntigravityFixture(includeArgonOnNamed: false)
+        defer {
+            ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        }
+        try "unavailable_default".write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
+        try "".write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
+        try "error".write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
+        let chat = CommandemChat()
+        chats.append(chat)
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: "gemini-4-argon-medium", agent: "antigravity", account: "default", privacyMode: .standard)
+        try await waitFor("chat ready on default") { chat.isRunning && chat.connected && !chat.loading }
+        chat.sendOwnerMessage("test")
+        try await waitFor("unavailable model banner shown") { chat.modelLimit != nil && !chat.busy }
+        let state = try XCTUnwrap(chat.modelLimit)
+        XCTAssertNil(state.availableOnAccount)
+        XCTAssertEqual(state.closestModel, "gemini-3-8-flash-high")
+        XCTAssertEqual(state.bannerTitle(agent: "antigravity"),
+                       "Gemini 4 Argon (Medium) is no longer offered · Switch to Gemini 3.8 Flash (High)")
+        XCTAssertTrue(chat.messages.last(where: { $0.role == "user" })?.notSent == true)
+        XCTAssertEqual(frames().count, 1, "never sent to a different model without the owner's tap")
+
+        let closest = try XCTUnwrap(state.closestModel)
+        XCTAssertTrue(chat.retryAfterModelLimit(on: closest))
+        try await waitFor("resent on closest model after owner tap") {
+            self.lines("spawns.log") == ["gemini-4-argon-medium", "gemini-3-8-flash-high"]
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertNil(chat.modelLimit)
+        XCTAssertEqual(userBubbles(chat, "test"), 1)
+    }
+
+    func testStaleBannerClearsAndMidSendAccountSwitchHoldsAndDeliversOnNewAccount() async throws {
+        installTwoAccountAntigravityFixture(includeArgonOnNamed: true)
+        defer {
+            ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
+            AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        }
+        try "unavailable_default".write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
+        try "".write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
+        try "error".write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
+        try "x".write(to: root.appendingPathComponent("delay"), atomically: true, encoding: .utf8)
+        let chat = CommandemChat()
+        chats.append(chat)
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: nil, model: "gemini-4-argon-medium", agent: "antigravity", account: "default", privacyMode: .standard)
+        try await waitFor("chat ready on default") { chat.isRunning && chat.connected && !chat.loading }
+        // Simulate a prior error banner from default, then a send coinciding with an account switch to scarcrux-gmail.
+        chat.modelLimit = .init(model: "Gemini 4 Argon (Medium)", detail: "not recognized",
+                                current: "gemini-4-argon-medium", primary: nil, others: [],
+                                autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium")
+        chat.lastError = "invalid model selection"
+        chat.sendOwnerMessage("test")
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("delay"))
+        chat.stop()
+        chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
+                   resume: "synthetic-limit-session", model: "gemini-4-argon-medium",
+                   agent: "antigravity", account: "scarcrux-gmail", privacyMode: .standard)
+        XCTAssertNil(chat.modelLimit, "stale model-limit banner must clear when new launch starts")
+        XCTAssertNil(chat.lastError, "stale error must clear when new launch starts")
+        try await waitFor("mid-switch message delivered on scarcrux-gmail") {
+            self.lines("frames-by-account.log").contains { $0.hasPrefix("scarcrux-gmail gemini-4-argon-medium ") && $0.contains("test") }
+                && chat.messages.contains { $0.role == "assistant" && $0.text.contains("done on the answering model") }
+        }
+        XCTAssertEqual(userBubbles(chat, "test"), 1)
     }
 }

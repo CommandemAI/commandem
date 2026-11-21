@@ -2306,6 +2306,7 @@ final class CommandemChat {
         var privacyOverrideUse: ChatPrivacyOverrideUse? = nil
         var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
+        var notSent = false     // held because the selected model is unavailable on this account
         // Display-only local source provenance. These never identify a live
         // turn, approval or permission and remain absent for legacy messages.
         var sourceID = ""
@@ -2884,6 +2885,44 @@ final class CommandemChat {
         let accountSwitch = lastStartArgs.map {
             $0.agent == agent && $0.project == project && $0.account != account
         } == true
+        let modelChanged = lastStartArgs.map { $0.model != model } == true
+        if accountSwitch || !sameProvider {
+            unrecognizedModels.removeAll()
+        }
+        if accountSwitch || modelChanged || !sameProvider {
+            modelLimitDecision?.cancel()
+            modelLimitDecision = nil
+            modelLimit = nil
+            lastError = nil
+        }
+        if accountSwitch, pendingResend == nil {
+            commitLive()
+            if let index = messages.lastIndex(where: { $0.role == "user" && $0.notSent }) {
+                let message = messages.remove(at: index)
+                let sent = sentTurns[message.id] ?? (modelLimitSent?.id == message.id ? modelLimitSent?.turn : nil)
+                carryTurnEvidenceForRetry(from: message.id)
+                pendingResend = sent?.text ?? ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+                pendingResendAuthorship = message.authorship.resent
+                pendingResendAutomaticReason = message.automaticReason
+                pendingResendRoadmapRef = sent?.roadmapRef
+                pendingImages = sent?.images ?? []
+                pendingTierWire = sent?.wire
+                modelLimitRefusedID = nil
+            } else if let interrupted = interruptedSendOnStop {
+                interruptedSendOnStop = nil
+                if let index = messages.lastIndex(where: { $0.id == interrupted.id }) {
+                    messages.remove(at: index)
+                }
+                carryTurnEvidenceForRetry(from: interrupted.id)
+                pendingResend = interrupted.turn.text
+                pendingResendAuthorship = interrupted.turn.authorship.resent
+                pendingResendAutomaticReason = interrupted.turn.automaticReason
+                pendingResendRoadmapRef = interrupted.turn.roadmapRef
+                pendingImages = interrupted.turn.images
+                pendingTierWire = interrupted.turn.wire
+            }
+        }
+        interruptedSendOnStop = nil
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
@@ -2937,6 +2976,7 @@ final class CommandemChat {
         prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider,
                                   accountSwitch: accountSwitch)
         streaming = ""
+        modelLimit = nil
         lastError = nil
         notice = nil
         costUSD = 0
@@ -4390,6 +4430,11 @@ final class CommandemChat {
                                     authorship: ChatPrivacyAuthorship = .unknown,
                                     automaticReason: ChatAutomaticReason? = nil) {
         ChatTrace.note("TIER-ROUTE-CARRIED \(traceProject) (restart during routing; delivered on ready)")
+        if connected, !loading, process?.isRunning == true, stdin != nil {
+            send(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
+                 tierRouted: true, authorship: authorship, automaticReason: automaticReason)
+            return
+        }
         guard pendingResend == nil else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
                                                  roadmapRef: roadmapRef, force: force,
@@ -5266,6 +5311,18 @@ final class CommandemChat {
         }
         mentionTurns.removeAll()
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
+        modelLimitDecision?.cancel()
+        modelLimitDecision = nil
+        if busy, pendingResend == nil,
+           let lastIdx = messages.lastIndex(where: { $0.role == "user" && !$0.historical }),
+           !messages.dropFirst(lastIdx + 1).contains(where: { $0.role == "assistant" && !$0.historical }) {
+            let msg = messages[lastIdx]
+            let turn = sentTurns[msg.id] ?? SentTurn(
+                text: ChatAutomaticReason.payloadBody(msg.text, known: msg.automaticReason),
+                images: [], wire: nil, roadmapRef: nil, auto: false,
+                authorship: msg.authorship, automaticReason: msg.automaticReason)
+            interruptedSendOnStop = (id: msg.id, turn: turn)
+        }
         // Cache the CURRENT transcript before teardown, so any restart that
         // resumes this session (mode flip, plan approval -> acceptEdits)
         // preloads what's on screen instead of blanking through the replay
@@ -5984,9 +6041,155 @@ final class CommandemChat {
         var named = false          // an unclassified error that merely names a catalogue model (manual only)
         var account = "default"   // labels follow the chat's account
         var requested: String?     // a selector the provider does not recognize (never resent)
+        var availableOnAccount: String? = nil
+        var closestModel: String? = nil
+
+        @MainActor func bannerTitle(agent: String) -> String {
+            if requested != nil {
+                if let otherAccount = availableOnAccount, !otherAccount.isEmpty, otherAccount != account {
+                    return "\(model) is on your \(otherAccount) account; this chat uses \(account) · Switch account"
+                }
+                let target = closestModel ?? others.first ?? "default"
+                let targetLabel = CommandemChat.modelNoticeName(target, agent: agent, account: account)
+                return "\(model) is no longer offered · Switch to \(targetLabel)"
+            }
+            return named ? "\(model) could not answer" : "\(model) limit reached"
+        }
+
+        @MainActor func primaryActionTitle(agent: String) -> String {
+            if requested != nil {
+                if let otherAccount = availableOnAccount, !otherAccount.isEmpty, otherAccount != account {
+                    return "Switch account"
+                }
+                let target = closestModel ?? others.first ?? "default"
+                let targetLabel = CommandemChat.modelNoticeName(target, agent: agent, account: account)
+                return "Switch to \(targetLabel)"
+            }
+            return "Review"
+        }
     }
     /// Set when the turn ended on a per-model limit that needs the owner.
     var modelLimit: ModelLimitState?
+
+    struct AccountFallbackApplied: Equatable {
+        let id = UUID()
+        let account: String
+    }
+    var accountFallbackApplied: AccountFallbackApplied?
+    @ObservationIgnored private var interruptedSendOnStop: (id: UUID, turn: SentTurn)?
+
+    func offerAccountSwitchForUnavailableModel(_ requestedModel: String, availableOn otherAccount: String,
+                                               currentAccount: String, agent: String) {
+        let acct = currentAccount.isEmpty ? "default" : currentAccount
+        guard !otherAccount.isEmpty, otherAccount != acct else { return }
+        let labels = modelLabelSource(agent, otherAccount)
+        let displayModel = labels[requestedModel]
+            ?? ChatProviderModels.discoveredCatalog(for: agent)?.labels(for: otherAccount)[requestedModel]
+            ?? ChatProviderModels.humanizeModelSlug(requestedModel)
+        let detail = "\(displayModel) is on your \(otherAccount) account; this chat uses \(acct)."
+        modelLimit = ModelLimitState(
+            model: displayModel, detail: detail, current: requestedModel,
+            primary: nil, others: [], autoFailed: false, named: true,
+            account: acct, requested: requestedModel, availableOnAccount: otherAccount, closestModel: nil)
+        lastError = detail
+    }
+
+    @discardableResult
+    func switchAccountAfterModelLimit(to targetAccount: String) -> Bool {
+        commitLive()
+        guard let args = lastStartArgs else { return false }
+        let currentAccount = args.account.isEmpty ? "default" : args.account
+        guard !targetAccount.isEmpty, targetAccount != currentAccount else { return false }
+        let refusedIndex = modelLimitRefusedID.flatMap { id in messages.lastIndex(where: { $0.id == id }) }
+            ?? messages.lastIndex(where: { $0.role == "user" && ($0.notSent || !$0.queued) })
+        modelLimitRefusedID = nil
+        if let index = refusedIndex, !messages[index].text.isEmpty {
+            let message = messages[index]
+            let sent = sentTurns[message.id] ?? (modelLimitSent?.id == message.id ? modelLimitSent?.turn : nil)
+            var position = 0
+            messages.removeAll { row in
+                defer { position += 1 }
+                return row.id == message.id
+                    || (position > index && row.role == "assistant" && ChatCapacityError.modelLimit(row.text) != nil)
+            }
+            carryTurnEvidenceForRetry(from: message.id)
+            pendingResend = sent?.text ?? ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+            pendingResendAuthorship = message.authorship.resent
+            pendingResendAutomaticReason = message.automaticReason
+            pendingResendRoadmapRef = sent?.roadmapRef
+            pendingImages = sent?.images ?? []
+            pendingTierWire = sent?.wire
+        }
+        modelLimit = nil
+        lastError = nil
+        unrecognizedModels.removeAll()
+        modelFallbackUsedThisTurn = false
+        accountFallbackApplied = AccountFallbackApplied(account: targetAccount)
+        if process != nil { stop() }
+        interruptedSendOnStop = nil
+        let restartGeneration = self.generation
+        let sid = sessionID
+        modelLimitRestartTask?.cancel()
+        modelLimitRestartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self, !Task.isCancelled, self.generation == restartGeneration else { return }
+            self.start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                       resume: sid, model: args.model, effort: args.effort,
+                       agent: args.agent, account: targetAccount,
+                       workbench: args.workbench, noSeed: args.noSeed,
+                       privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
+        }
+        return true
+    }
+
+    @discardableResult
+    func sendUnsentMessage(_ id: UUID? = nil) -> Bool {
+        commitLive()
+        let index = id.flatMap { target in messages.lastIndex(where: { $0.id == target && $0.role == "user" }) }
+            ?? messages.lastIndex(where: { $0.role == "user" && $0.notSent })
+        guard let index, !messages[index].text.isEmpty else { return false }
+        if let args = lastStartArgs, !pendingModelSwitch, unrecognizedModels.contains(args.model) {
+            return false
+        }
+        let message = messages.remove(at: index)
+        if modelLimitRefusedID == message.id { modelLimitRefusedID = nil }
+        let sent = sentTurns[message.id] ?? (modelLimitSent?.id == message.id ? modelLimitSent?.turn : nil)
+        let text = sent?.text ?? ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+        let imgs = sent?.images ?? []
+        let wire = sent?.wire
+        let ref = sent?.roadmapRef
+        let authorship = message.authorship.resent
+        let reason = message.automaticReason
+        carryTurnEvidenceForRetry(from: message.id)
+        modelLimit = nil
+        lastError = nil
+        if pendingModelSwitch, let args = lastStartArgs {
+            pendingResend = text
+            pendingResendAuthorship = authorship
+            pendingResendAutomaticReason = reason
+            pendingResendRoadmapRef = ref
+            pendingImages = imgs
+            pendingTierWire = wire
+            if process != nil { stop() }
+            interruptedSendOnStop = nil
+            let restartGeneration = self.generation
+            let sid = sessionID
+            modelLimitRestartTask?.cancel()
+            modelLimitRestartTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard let self, !Task.isCancelled, self.generation == restartGeneration else { return }
+                self.start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                           resume: sid, model: args.model, effort: args.effort,
+                           agent: args.agent, account: args.account,
+                           workbench: args.workbench, noSeed: args.noSeed,
+                           privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
+            }
+            return true
+        }
+        send(text, images: imgs, wire: wire, roadmapRef: ref, force: true,
+             authorship: authorship, automaticReason: reason)
+        return true
+    }
 
     /// The pane adopts this as its selected model. The chat has already
     /// restarted itself on `model`; the pane must not restart a second time.
@@ -6010,7 +6213,8 @@ final class CommandemChat {
     @ObservationIgnored private(set) var unrecognizedModels: Set<String> = []
     /// id to display label for the provider's catalogue. Injectable for tests.
     @ObservationIgnored var modelLabelSource: @MainActor (_ agent: String, _ account: String) -> [String: String] = { agent, account in
-        agent == "antigravity" ? ChatProviderModels.antigravityCatalog.labels(for: account) : [:]
+        ChatProviderModels.discoveredCatalog(for: agent)?.labels(for: account)
+            ?? (agent == "claude" ? ClaudeModelCatalog.labels(account: account) : [:])
     }
 
     /// The provider rejected the selector and listed what it offers: map the
@@ -6029,9 +6233,21 @@ final class CommandemChat {
             if let id = catalogue.first(where: { $0.lowercased() == want || labels[$0]?.lowercased() == want }),
                !unrecognizedModels.contains(id), !choices.contains(id) { choices.append(id) }
         }
-        return ModelLimitState(model: labels[bad] ?? bad, detail: ChatCapacityError.sanitized(raw),
+        let otherAccount = ChatProviderModels.accountOffering(
+            model: bad, agent: args.agent, excludingAccount: account)
+        let otherLabel = otherAccount.flatMap { acct in
+            modelLabelSource(args.agent, acct)[bad]
+                ?? ChatProviderModels.discoveredCatalog(for: args.agent)?.labels(for: acct)[bad]
+        }
+        let displayModel = labels[bad] ?? otherLabel ?? ChatProviderModels.humanizeModelSlug(bad)
+        let candidatePool = choices.isEmpty
+            ? catalogue.filter { $0 != bad && !unrecognizedModels.contains($0) }
+            : choices
+        let closest = ChatModelFallback.closestModel(for: bad, in: candidatePool, labels: labels)
+        return ModelLimitState(model: displayModel, detail: ChatCapacityError.sanitized(raw),
                                current: args.model, primary: nil, others: choices, autoFailed: false,
-                               named: true, account: account, requested: bad)
+                               named: true, account: account, requested: bad,
+                               availableOnAccount: otherAccount, closestModel: closest)
     }
 
     /// What the effective quota rule says for this project: its action and the
@@ -7459,7 +7675,18 @@ final class CommandemChat {
                 enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn)
                 break  // NOT advanceQueue: nothing may drain into the limit
             }
-            if let invalid = invalidModelSelectionState(raw: raw) { modelLimit = invalid }
+            if let invalid = invalidModelSelectionState(raw: raw) {
+                commitLive()
+                if let idx = messages.lastIndex(where: { $0.role == "user" && !$0.historical }) {
+                    messages[idx].notSent = true
+                    messages[idx].queued = false
+                    modelLimitRefusedID = messages[idx].id
+                    if let turn = sentTurns[messages[idx].id] {
+                        modelLimitSent = (messages[idx].id, turn)
+                    }
+                }
+                modelLimit = invalid
+            }
             else if let named = namedModelError(raw: raw) { modelLimit = named }
             lastError = ChatCapacityError.message(raw)
             loading = false
