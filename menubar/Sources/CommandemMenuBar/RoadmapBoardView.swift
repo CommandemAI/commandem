@@ -614,8 +614,11 @@ struct RoadmapBoardView: View {
                 // product's empty state is the "No roadmap items yet" panel.
                 Text(operationCatalogState.label)
                     .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("operation.catalog-state")
-                    .accessibilityValue(operationCatalogState.value)
+                    .accessibilityHidden(true)
+                    .overlay {
+                        NativeAccessibleText(identifier: "operation.catalog-state",
+                                             label: operationCatalogState.label, value: operationCatalogState.value)
+                    }
             }
             if !inProject, planContextState == .available && !activeNow.isEmpty {
                 ActiveNowSection(items: activeNow, onAction: openActive)
