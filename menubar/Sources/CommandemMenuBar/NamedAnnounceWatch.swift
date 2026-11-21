@@ -35,9 +35,14 @@ enum NamedAnnounceWatch {
             + "\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
     }
 
-    static func tick(mounts: OpenChatTabMounts? = nil) async {
+    /// The app's resolved CLI path, for starting an open tab that has no pane
+    /// mount. Unset means only mounted tabs can be cold-started.
+    @MainActor static var commandemPathProvider: (@MainActor () -> String?)?
+
+    static func tick(mounts: OpenChatTabMounts? = nil, commandemPath: String? = nil) async {
+        let path = await MainActor.run { commandemPath ?? commandemPathProvider?() }
         await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
-            guard let candidate = await selectCurrent(record, mounts: mounts) else { return nil }
+            guard let candidate = await selectCurrent(record, mounts: mounts, commandemPath: path) else { return nil }
             if let binding = record.auto_resume {
                 // Usage reads/CLI transport occur off the main actor. After
                 // awaiting, recheck the exact live tab, episode and generation
@@ -94,7 +99,8 @@ enum NamedAnnounceWatch {
     }
 
     @MainActor
-    private static func selectCurrent(_ record: NamedAnnounceRecord, mounts: OpenChatTabMounts? = nil)
+    private static func selectCurrent(_ record: NamedAnnounceRecord, mounts: OpenChatTabMounts? = nil,
+                                      commandemPath: String? = nil)
         -> (lane: LiveLane, chat: CommandemChat)? {
         let chats = ChatRegistry.shared.runningChats(for: record.project)
         let snapshots = chats.map {
@@ -105,7 +111,8 @@ enum NamedAnnounceWatch {
         guard let lane = recipient(record, live: snapshots, now: Date()),
               let chat = chats.first(where: { $0.announceAddress == lane.address }),
               chat.canAcceptNamedAnnounce else {
-            guard let start = MountedNamedAnnounceStart.capture(record, mounts: mounts ?? .shared, now: Date())
+            guard let start = MountedNamedAnnounceStart.capture(record, mounts: mounts ?? .shared, now: Date(),
+                                                    unmountedPath: commandemPath)
             else { return nil }
             return (start.lane, start.chat)
         }

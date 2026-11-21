@@ -55,6 +55,9 @@ final class OpenChatTabMounts {
     struct Witness {
         let tab: OpenChatTabMount
         fileprivate let owners: [(Lease, UUID)]
+        /// True for an open tab with no pane mount, read from the persisted
+        /// tab record. Never produced for a mounted tab.
+        fileprivate(set) var unmounted = false
     }
     /// Only account preservation may use this witness. It never admits a
     /// start/delivery and is not convertible to an ordinary Witness.
@@ -155,7 +158,39 @@ final class OpenChatTabMounts {
         return Witness(tab: tab, owners: owners)
     }
 
+    /// The persisted record of an open conversation tab that has NO pane
+    /// mount (an app relaunch restores tabs lazily). It applies the same
+    /// refusals the mounted path does: open, not a file tab, not private, and
+    /// not already started. Content-free; starts nothing.
+    func unmountedTab(project: String, preferenceKey: String, commandemPath: String?,
+                      requireNeverStarted: Bool = true) -> OpenChatTabMount? {
+        guard let commandemPath, !commandemPath.isEmpty,
+              !frames.values.flatMap(\.tabs).contains(where: {
+                  Namespace(project: $0.project, key: $0.preferenceKey) == Namespace(project: project, key: preferenceKey)
+              }),
+              ChatTabStore.isOpenConversation(namespace: preferenceKey),
+              Data(ChatRegistry.projectName(forPaneKey: ChatRegistry.basePaneKey(preferenceKey)).utf8) == Data(project.utf8),
+              !PrivacyModePrefs.effective(project: project, paneKey: preferenceKey).usesEphemeralRetention
+        else { return nil }
+        let agent = ChatAgentPrefs.agent(for: project, preferenceKey: preferenceKey)
+        let existing = ChatRegistry.shared.existingChat(project: project, key: preferenceKey, agent: agent)
+        guard !requireNeverStarted || !(existing?.everStarted ?? false) else { return nil }
+        return OpenChatTabMount(project: project, preferenceKey: preferenceKey, agent: agent,
+            chatStarted: false, ephemeral: false, fileTab: false, commandemPath: commandemPath)
+    }
+
+    func captureUnmounted(project: String, preferenceKey: String, commandemPath: String?) -> Witness? {
+        guard let tab = unmountedTab(project: project, preferenceKey: preferenceKey, commandemPath: commandemPath)
+        else { return nil }
+        return Witness(tab: tab, owners: [], unmounted: true)
+    }
+
     func isCurrent(_ witness: Witness) -> Bool {
+        if witness.unmounted {
+            return unmountedTab(project: witness.tab.project, preferenceKey: witness.tab.preferenceKey,
+                                commandemPath: witness.tab.commandemPath,
+                                requireNeverStarted: false) == witness.tab
+        }
         let target = Namespace(project: witness.tab.project, key: witness.tab.preferenceKey)
         let current = frames.values.flatMap(\.tabs).filter {
             Namespace(project: $0.project, key: $0.preferenceKey) == target
