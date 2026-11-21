@@ -353,9 +353,11 @@ enum TranscriptMedia {
     // MARK: What is known about a file after one load
 
     /// Why a file has no picture.
-    enum Failure: Equatable {
+    enum Failure: Error, Equatable {
         /// The decoder refused it: an image keeps `[image: alt]`, a video its link.
         case undecodable
+        /// The file system confirmed the referenced file is gone.
+        case missing
         /// It did not load within `loadTimeLimit`. Tried again later.
         case timedOut
         /// Over a byte or pixel limit; never decoded.
@@ -365,6 +367,7 @@ enum TranscriptMedia {
         var label: String {
             switch self {
             case .undecodable: return "No preview"
+            case .missing: return "Image no longer available (temporary file was removed)"
             case .timedOut: return "Preview timed out: the file did not answer"
             case .tooLarge: return "Too large to preview"
             }
@@ -546,8 +549,13 @@ enum TranscriptMedia {
         weak var attachment: Attachment?
         /// A SwiftUI row waiting for the same picture (the live tail).
         let done: ((NSImage?) -> Void)?
-        init(_ attachment: Attachment) { self.attachment = attachment; done = nil }
-        init(done: @escaping (NSImage?) -> Void) { self.done = done }
+        let mediaRoot: String?
+        init(_ attachment: Attachment, mediaRoot: String?) {
+            self.attachment = attachment
+            self.mediaRoot = mediaRoot
+            done = nil
+        }
+        init(done: @escaping (NSImage?) -> Void) { self.done = done; mediaRoot = nil }
     }
     private static var waiting: [TranscriptImage.Key: [Waiter]] = [:]
     /// One serial lane per kind: a hung video must not hold back the images,
@@ -562,8 +570,8 @@ enum TranscriptMedia {
     /// Test instrument: every load ever started (never reset by production code).
     nonisolated(unsafe) static var loadsStarted = 0
 
-    private static func request(_ file: LocalFile, for attachment: Attachment) {
-        request(file, waiter: Waiter(attachment))
+    private static func request(_ file: LocalFile, for attachment: Attachment, mediaRoot: String?) {
+        request(file, waiter: Waiter(attachment, mediaRoot: mediaRoot))
     }
 
     private static func request(_ file: LocalFile, waiter: Waiter) {
@@ -679,11 +687,24 @@ enum TranscriptMedia {
             // Treat the reference's byte count as display/cache identity only.
             // Re-stat the real file inside the timed worker before header/decode:
             // tool references can have a stale or untrusted sizeBytes value.
-            guard let actualBytes = await offPool({ () -> Int? in
-                guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
-                      values.isRegularFile == true else { return nil }
-                return values.fileSize
-            }) else { return .failed(.undecodable) }
+            let stat = await offPool { () -> Result<Int, Failure> in
+                do {
+                    let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                    guard values.isRegularFile == true, let size = values.fileSize else {
+                        return .failure(.undecodable)
+                    }
+                    return .success(size)
+                } catch let error as NSError {
+                    let missing = error.domain == NSCocoaErrorDomain
+                        && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code)
+                    return .failure(missing && kind == .image ? .missing : .undecodable)
+                }
+            }
+            let actualBytes: Int
+            switch stat {
+            case .success(let size): actualBytes = size
+            case .failure(let failure): return .failed(failure)
+            }
             guard actualBytes <= (kind == .image ? maximumImageBytes : maximumVideoBytes) else {
                 return .failed(.tooLarge)
             }
@@ -761,6 +782,9 @@ enum TranscriptMedia {
                 lock.lock()
                 let waiters = waiting.removeValue(forKey: file.key) ?? []
                 lock.unlock()
+                if result.facts.failure == .missing {
+                    for root in Set(waiters.compactMap(\.mediaRoot)) { bumpEpoch(root: root) }
+                }
                 for waiter in waiters {
                     if let done = waiter.done { done(result.picture); continue }
                     guard let attachment = waiter.attachment else { continue }
@@ -933,7 +957,7 @@ enum TranscriptMedia {
     /// picture answered in one chat would rebuild every other chat.
     static func epochMatters(_ messages: [CommandemChat.ChatMessage], root: String?) -> Bool {
         guard let root, !root.isEmpty else { return false }
-        return messages.contains { mayHoldMedia($0.text, root: root) }
+        return messages.contains { !$0.toolImages.isEmpty || mayHoldMedia($0.text, root: root) }
     }
 
     /// Full (past the cheap screen) evaluations. Test instrument.
@@ -1016,7 +1040,7 @@ enum TranscriptMedia {
     nonisolated(unsafe) static var harnessLeavesPending: Set<String> = []
 
     private static func picture(_ file: LocalFile, caption: NSAttributedString,
-                                look: TranscriptImage.Frame, size: NSSize? = nil) -> NSAttributedString {
+                                look: TranscriptImage.Frame, size: NSSize? = nil, mediaRoot: String? = nil) -> NSAttributedString {
         var known = knownFacts(file.key)
         var cached = TranscriptImage.cached(file.key)
         if cached == nil, known?.failed != true, isSnapshotting, !harnessLeavesPending.contains(file.url.path) {
@@ -1027,7 +1051,7 @@ enum TranscriptMedia {
         let attachment = Attachment(file: file, look: look,
                                     box: reservedBox(for: file.key, size: size ?? file.pixels ?? known?.size ?? cached?.size))
         attachment.install(cached, facts: known)
-        if cached == nil, known?.failed != true, !isSnapshotting { request(file, for: attachment) }
+        if cached == nil, known?.failed != true, !isSnapshotting { request(file, for: attachment, mediaRoot: mediaRoot) }
         return TranscriptImage.block(attachment, caption: caption, frame: look)
     }
 
@@ -1035,7 +1059,13 @@ enum TranscriptMedia {
     /// read (the caller prints "Image unavailable"). The build does not decode
     /// it: the box comes from the header's pixel size, read once and then
     /// remembered, and the picture arrives on the image lane like any other.
-    static func toolPicture(_ reference: ChatImageReference, look: TranscriptImage.Frame) -> NSAttributedString? {
+    static func toolPicture(_ reference: ChatImageReference, look: TranscriptImage.Frame,
+                            mediaRoot: String? = nil) -> NSAttributedString? {
+        if let description = unavailableToolImageLine(reference) {
+            return NSAttributedString(string: description + "\n", attributes: [
+                .font: look.captionFont, .foregroundColor: look.captionColor,
+            ])
+        }
         let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
         let known = knownFacts(file.key)
         if known?.failed == true { return nil }
@@ -1044,7 +1074,15 @@ enum TranscriptMedia {
         let size = known?.size ?? TranscriptImage.cached(file.key)?.size
         return picture(file, caption: TranscriptImage.caption(name: reference.localURL.lastPathComponent,
                                                               bytes: reference.sizeBytes, frame: look),
-                       look: look, size: size)
+                       look: look, size: size, mediaRoot: mediaRoot)
+    }
+
+    static func unavailableToolImageLine(_ reference: ChatImageReference) -> String? {
+        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
+        guard knownFacts(file.key)?.failure == .missing else { return nil }
+        let name = String(file.url.lastPathComponent.prefix(80))
+            .components(separatedBy: .newlines).joined(separator: " ")
+        return Failure.missing.label + " · " + name + " · " + humanSize(file.size)
     }
 
     private static let headerSizes = BoundedLRU<TranscriptImage.Key, NSSize>(limit: 2048)

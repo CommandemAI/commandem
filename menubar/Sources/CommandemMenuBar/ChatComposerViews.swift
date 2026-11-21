@@ -124,6 +124,17 @@ extension ChatPaneView {
         }
     }
 
+    var defaultReplyChips: some View {
+        DefaultReplyChips(chat: chat, eligible: rewindBeforeIndex == nil && heldBurstPreview == nil
+            && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { text, edit in
+            guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            cancelHistoryRecallFetch()
+            draft = text
+            if edit { composerFocusNonce &+= 1 }
+            else { submit() }
+        }
+    }
+
     // Shown when a reply is possible but not yet generated: composer empty, the
     // last visible turn is the assistant's, no chips yet, idle.
     private var canRequestReplies: Bool {
@@ -1271,5 +1282,42 @@ extension ChatPaneView {
         ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
                                 ? project : chat.registryPreferenceKey)
         clearPromptQualityReview()
+    }
+}
+
+
+/// Observe only idle state. The fixed shortcuts never request generated replies.
+private struct DefaultReplyChips: View {
+    let chat: CommandemChat
+    let eligible: Bool
+    let pick: (String, Bool) -> Void
+
+    private let titles = ["Continue", "Status check", "What's next?", "Stop and summarize"]
+
+    private var visible: Bool {
+        eligible && chat.connected && !chat.busy && !chat.loading
+            && chat.pendingConfirm == nil && chat.pendingPlan == nil
+            && chat.pendingDemotion == nil && chat.pendingImages.isEmpty && chat.quotaHold == nil
+    }
+
+    var body: some View {
+        if visible {
+            ChipScrollRow {
+                ForEach(titles, id: \.self) { text in
+                    Button {
+                        guard visible else { return }
+                        pick(text, NSEvent.modifierFlags.contains(.option))
+                    } label: {
+                        Text(text).font(.caption).lineLimit(1)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Send. Option-click to edit first.")
+                }
+            }
+            .padding(.horizontal, Space.md)
+            .padding(.bottom, 3)
+        }
     }
 }

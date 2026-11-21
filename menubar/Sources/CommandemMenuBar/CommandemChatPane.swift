@@ -1947,6 +1947,7 @@ struct ChatPaneView: View {
             // reads live INSIDE the leaf's body (under @Observable a body read
             // is a subscription; this pane body must never read token state).
             ReplyingIndicatorBar(chat: chat)
+            defaultReplyChips
             // Reactive smart-replies to the agent's last message, or (once you
             // type) draft-aware next-message suggestions. Extracted to a
             // property to keep the body's type-check tractable.
