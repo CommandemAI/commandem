@@ -12,7 +12,9 @@ final class TerminalWindowCleanupTests: XCTestCase {
     }
     private func launches(environment: [String: String]) -> [Process] {
         var submitted: [Process] = []
-        closeCommandemTerminalWindows(environment: environment) { submitted.append($0) }
+        closeCommandemTerminalWindows(environment: environment, canAutomateTerminal: { true }) {
+            submitted.append($0)
+        }
         return submitted
     }
 
@@ -46,6 +48,17 @@ final class TerminalWindowCleanupTests: XCTestCase {
         }
     }
 
+    func testLifecycleCleanupWithoutExistingConsentDoesNotLaunchAppleScript() {
+        var submitted = false
+        var checked = false
+        closeCommandemTerminalWindows(environment: [:], canAutomateTerminal: {
+            checked = true
+            return false
+        }) { _ in submitted = true }
+        XCTAssertTrue(checked)
+        XCTAssertFalse(submitted)
+    }
+
     func testOrdinaryQuitPreservesCleanupSubmission() throws {
         try assertOrdinaryCleanup(environment: [:])
     }
@@ -70,7 +83,7 @@ final class TerminalWindowCleanupTests: XCTestCase {
         XCTAssertEqual(process.executableURL?.path, "/usr/bin/osascript", file: file, line: line)
         XCTAssertEqual(process.arguments?.first, "-e", file: file, line: line)
         let script = try XCTUnwrap(process.arguments?.last, file: file, line: line)
-        XCTAssertTrue(script.contains("tell application \"System Events\""), file: file, line: line)
+        XCTAssertFalse(script.contains("tell application \"System Events\""), file: file, line: line)
         XCTAssertTrue(script.contains("tell application \"Terminal\""), file: file, line: line)
         XCTAssertTrue(script.contains("tt starts with \"commandem: \""), file: file, line: line)
         XCTAssertTrue(script.contains("tt contains \"CommandemMenuBar\""), file: file, line: line)
