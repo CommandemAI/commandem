@@ -95,6 +95,7 @@ final class ChatHistoryPaging {
     @ObservationIgnored private var taskID: UUID?
     @ObservationIgnored private var recovery: RecoveryWindow?
     @ObservationIgnored private var expectedRestore: Window.Token?
+    @ObservationIgnored private var readAfterTrim: Window.Direction?
     @ObservationIgnored private var didFailRestore = false
     @ObservationIgnored private var publicationSequence: UInt64 = 0
     @ObservationIgnored private var runEpoch = UUID()
@@ -264,7 +265,7 @@ final class ChatHistoryPaging {
 
     // One explicit action: first move through resident rows, otherwise start one
     // older request. An empty page, selection refusal or EOF never loops.
-    func older() {
+    func older(allowsWindowStep: Bool = true, allowsTrim: Bool = true) {
         // A call may not release an already owned read/restore reservation.
         guard task == nil, expectedRestore == nil else { return }
         guard synchronizeScope(), !didFailRestore, batch.browsing else { finishIntent(); return }
@@ -280,7 +281,7 @@ final class ChatHistoryPaging {
             finishIntent(); publish(status: .viewportRequired)
             return
         }
-        if stepShortCompactWindowOlder(viewport) { return }
+        if allowsWindowStep, stepShortCompactWindowOlder(viewport) { return }
         if case .success(let selection) = selection(.older, viewport: viewport) {
             publishWindow(selection, viewport: viewport)
             if expectedRestore == nil { finishIntent() }; return
@@ -288,7 +289,7 @@ final class ChatHistoryPaging {
         guard let installed, let representation, let executable,
               let request = store.begin() else { finishIntent(); publish(status: .ready); return }
         startRead(request, installed: installed, representation: representation,
-                  executable: executable, token: viewport.window.token)
+                  executable: executable, token: viewport.window.token, allowsTrim: !allowsWindowStep && allowsTrim)
     }
 
     /// Two compact source parts can fill the 800-identity budget while their
@@ -387,7 +388,8 @@ final class ChatHistoryPaging {
     }
 
     private func startRead(_ request: Store.Request, installed: UUID, representation: String,
-                           executable: String, token: Window.Token, emptyBootstrap: Bool = false) {
+                           executable: String, token: Window.Token, emptyBootstrap: Bool = false,
+                           allowsTrim: Bool = false) {
         let input = HistoryPageFetch.Input(executable: executable, request: request,
                                           representation: representation, limit: Window.step)
         let intentRun = runEpoch
@@ -398,14 +400,15 @@ final class ChatHistoryPaging {
         let reader = read
         task = Task { [weak self] in
             let fetched = await reader(input)
-            self?.finish(fetched, binding: installed, token: token, intentRun: intentRun, taskID: id, emptyBootstrap: emptyBootstrap)
+            self?.finish(fetched, binding: installed, token: token, intentRun: intentRun, taskID: id,
+                         emptyBootstrap: emptyBootstrap, allowsTrim: allowsTrim)
         }
         // Loading changes no painted component/identity. Preserve the evidence
         // token so geometry remains valid until interaction/layout invalidates it.
         publish(status: .loading, advancePublication: false)
     }
 
-    func newer() {
+    func newer(fetchEvicted: Bool = true, allowsTrim: Bool = true) {
         guard task == nil, expectedRestore == nil else { return }
         guard synchronizeScope(), !didFailRestore, batch.browsing else { finishIntent(); return }
         guard let viewport = freshViewport(), qualified(viewport) else {
@@ -415,6 +418,12 @@ final class ChatHistoryPaging {
         case .success(let selection):
             publishWindow(selection, viewport: viewport)
             if expectedRestore == nil { finishIntent() }
+        case .failure(.noProgress) where fetchEvicted && !batch.hasCachedAfter && batch.hasUnloadedAfter:
+            guard let installed, let representation, let executable, let request = store.begin(.newer) else {
+                finishIntent(); publish(status: .readerFailed); return
+            }
+            startRead(request, installed: installed, representation: representation,
+                      executable: executable, token: viewport.window.token, allowsTrim: allowsTrim)
         case .failure(let rejection):
             Self.noteRefusal("newer window not installed", rejection)
             finishIntent(); publish(status: .selectorRefused(rejection))
@@ -446,7 +455,16 @@ final class ChatHistoryPaging {
         guard synchronizeScope(), expectedRestore == token else { return }
         let qualified = preserves && freshViewportToken() == token
         expectedRestore = nil
+        let continuation = readAfterTrim
+        readAfterTrim = nil
         if qualified { recovery = nil } else { didFailRestore = true }
+        if qualified, let continuation {
+            switch continuation {
+            case .older: older(allowsWindowStep: false, allowsTrim: false)
+            case .newer: newer(allowsTrim: false)
+            }
+            return
+        }
         finishIntent()
         publish(status: qualified ? .ready : .restoreFailed)
     }
@@ -472,7 +490,7 @@ final class ChatHistoryPaging {
         guard synchronizeScope(), expectedRestore == token,
               let current = freshViewportToken(), current.presentation == token.presentation,
               current.publication == token.publication, current.interaction >= token.interaction else { return }
-        expectedRestore = nil; recovery = nil
+        expectedRestore = nil; recovery = nil; readAfterTrim = nil
         finishIntent(); publish(status: .interrupted)
     }
 
@@ -482,6 +500,7 @@ final class ChatHistoryPaging {
     // is a failure requiring explicit Latest rather than a guessed publication.
     func nativePublicationRefused(expected: Window.Token, installed: Window.Token?) {
         guard synchronizeScope(), expectedRestore == expected, let previous = recovery else { return }
+        readAfterTrim = nil
         guard let installed,
               installed.presentation == previous.token.presentation,
               installed.publication == previous.token.publication,
@@ -515,7 +534,7 @@ final class ChatHistoryPaging {
         invalidateNavigation()
         _ = store.jumpLatest(); store = Store()
         baseline = []; overlays = [:]; costs = [:]; activities = [:]
-        recovery = nil; expectedRestore = nil; didFailRestore = false
+        recovery = nil; expectedRestore = nil; readAfterTrim = nil; didFailRestore = false
         publicationSequence = 0
         runEpoch = UUID(); runContinuous = false; lastEvictionForControls = nil
         everInstalledOrRetired = true; initialHandoffToken = nil
@@ -598,7 +617,8 @@ final class ChatHistoryPaging {
     }
 
     private func finish(_ fetched: HistoryPageFetch.Fetched, binding: UUID,
-                        token: Window.Token, intentRun: UUID, taskID id: UUID, emptyBootstrap: Bool = false) {
+                        token: Window.Token, intentRun: UUID, taskID id: UUID,
+                        emptyBootstrap: Bool, allowsTrim: Bool) {
         guard taskID == id else { return }
         task = nil; taskID = nil
         defer { if expectedRestore == nil { finishIntent() } }
@@ -674,10 +694,11 @@ final class ChatHistoryPaging {
         // anchor on the fresh viewport instead of discarding the page.
         let token = viewport.window.token
         let oldRun = orderedRun()
+        let newer = request.direction == .newer
         var derived = Set<UUID>()
         var proofRefusal: HistoryOrderedEviction.Rejection?
         if case .page(let page)? = fetched.decoded {
-            guard HistoryOrderedEviction.olderExtension(page.storePage.rows, in: oldRun) else {
+            guard newer || HistoryOrderedEviction.olderExtension(page.storePage.rows, in: oldRun) else {
                 _ = store.fail(request, currentScope: currentScope,
                     reason: "History source order was inconsistent.", disposition: .invalidResponse)
                 lastEvictionForControls = EvictionAudit(token: token, run: oldRun.id,
@@ -726,7 +747,8 @@ final class ChatHistoryPaging {
             currentScope: currentScope, currentRepresentation: representation!,
             anchorID: viewport.window.anchorID,
             protectedIDs: Set(batch.windowIDs).union(viewport.window.protectedIDs),
-            provenBelowViewport: viewport.cacheProvenBelowViewport.union(derived),
+            provenBelowViewport: newer ? [] : viewport.cacheProvenBelowViewport.union(derived),
+            provenAboveViewport: newer ? derived : [],
             publish: { adopted = $0 })
         switch result {
         case .stale:
@@ -737,16 +759,25 @@ final class ChatHistoryPaging {
         case .completed(.stale):
             publish(status: .cancelled)
         case .completed(.rejected(let rejection)):
-            store = candidate; publish(status: .storeRejected(rejection))
+            store = candidate
+            let direction: Window.Direction = newer ? .newer : .older
+            if allowsTrim, rejection == .retentionLimit,
+               case .success(let selected) = selection(direction, viewport: viewport, trimming: true) {
+                if !newer { store.retryAfterLocalLimit() }
+                publishWindow(selected, viewport: viewport)
+                if expectedRestore != nil { readAfterTrim = direction }
+            } else {
+                publish(status: .storeRejected(rejection))
+            }
         case .completed(.adopted):
-            adoptedReads += 1
             guard let adopted, case .page(let page)? = fetched.decoded else {
                 _ = store.fail(request, currentScope: currentScope, reason: "The history result was inconsistent.",
                                disposition: .invalidResponse)
                 publish(status: .readerFailed); return
             }
             guard HistoryOrderedEviction.transition(old: store.rows, new: candidate.rows,
-                incoming: page.storePage.rows, adoption: adopted, painted: Set(batch.windowIDs)) else {
+                incoming: page.storePage.rows, adoption: adopted, painted: Set(batch.windowIDs),
+                direction: request.direction) else {
                 _ = store.fail(request, currentScope: currentScope,
                     reason: "History source order changed during adoption.", disposition: .invalidResponse)
                 publish(status: .readerFailed); return
@@ -791,6 +822,7 @@ final class ChatHistoryPaging {
             nextCosts = nextCosts.filter { retainedIDs.contains($0.key) }
             nextActivities = nextActivities.filter { retainedIDs.contains($0.key) }
             store = candidate; overlays = nextOverlays; costs = nextCosts; activities = nextActivities
+            if !newer { adoptedReads += 1 }
             runEpoch = UUID() // cursor/order/segment proof cannot be reused
             runContinuous = true
             lastEvictionForControls = EvictionAudit(token: token, run: oldRun.id,
@@ -801,14 +833,14 @@ final class ChatHistoryPaging {
             // selection and this ONE observable batch publication.
             let bodyLimited = batch.bodyPreviewLimited || page.bodyPreviewLimited
             let sourceLimited = batch.sourceLimited || page.storePage.metadata.limitation != nil
-            switch selection(.older, viewport: viewport) {
+            switch selection(newer ? .newer : .older, viewport: viewport) {
             case .success(let selected):
                 publishWindow(selected, viewport: viewport, bodyLimited: bodyLimited,
                               sourceLimited: sourceLimited)
             case .failure(let rejection):
                 // The page was fetched and cached, and the reader did not move. Say so, with the numbers
                 // that decided it (never content): this path used to be silent.
-                Self.noteRefusal("older page fetched but not installed", rejection)
+                Self.noteRefusal("history page fetched but not installed", rejection)
                 publish(bodyLimited: bodyLimited, sourceLimited: sourceLimited,
                         status: .selectorRefused(rejection))
             }
@@ -951,7 +983,7 @@ final class ChatHistoryPaging {
         for row in batch.paintedRows { displayed[row.source.sourceID] = row.source.revision }
         return .init(binding: .init(installed: installed, intentBinding: binding,
             currentScope: current, installedScope: scope, request: fetched.input.request,
-            inFlight: store.inFlight, storeGeneration: store.storeGeneration, cursor: store.nextCursor,
+            inFlight: store.inFlight, storeGeneration: store.storeGeneration, cursor: store.cursor(for: fetched.input.request.direction),
             representation: representation, inputRepresentation: fetched.input.representation,
             executable: executable, inputExecutable: fetched.input.executable,
             intentRun: intentRun, intentToken: token, cancelled: Task.isCancelled || fetched.originCancelled),
@@ -980,12 +1012,12 @@ final class ChatHistoryPaging {
         return true
     }
 
-    private func selection(_ direction: Window.Direction, viewport: Viewport)
+    private func selection(_ direction: Window.Direction, viewport: Viewport, trimming: Bool = false)
         -> Result<Window.Selection, Window.Rejection> {
         Window.select(ordered: inventory(), direction: direction,
             evidence: viewport.window, currentToken: viewport.window.token,
             hasUnloadedBefore: store.nextCursor != nil || sourceUnavailableBefore,
-            hasUnloadedAfter: store.hasUnloadedNewerGap)
+            hasUnloadedAfter: store.hasUnloadedNewerGap, trimming: trimming)
     }
 
     private var sourceUnavailableBefore: Bool {
