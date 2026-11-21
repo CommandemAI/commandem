@@ -21,10 +21,12 @@ import (
 // chat checks the same intent again before restart, release and mailbox claim.
 // Manual --when notes retain their existing independent lifecycle.
 type autoResumeRequest struct {
-	Action        string                  `json:"action"`
-	ID            string                  `json:"id,omitempty"`
-	Spec          announce.AutoResumeSpec `json:"spec"`
-	LastAssistant string                  `json:"last_assistant,omitempty"`
+	Lookup        *announce.AutoResumeLookup `json:"lookup,omitempty"`
+	CancelSource  string                     `json:"cancel_source,omitempty"`
+	Action        string                     `json:"action"`
+	ID            string                     `json:"id,omitempty"`
+	Spec          announce.AutoResumeSpec    `json:"spec"`
+	LastAssistant string                     `json:"last_assistant,omitempty"`
 }
 
 type autoResumeResponse struct {
@@ -33,12 +35,13 @@ type autoResumeResponse struct {
 }
 
 type autoResumeResult struct {
-	ID        string    `json:"id,omitempty"`
-	Name      string    `json:"name,omitempty"`
-	Ready     bool      `json:"ready"`
-	Reason    string    `json:"reason"`
-	Outcome   string    `json:"outcome,omitempty"`
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	Intent    *announce.AutoResumeIntent `json:"intent,omitempty"`
+	ID        string                     `json:"id,omitempty"`
+	Name      string                     `json:"name,omitempty"`
+	Ready     bool                       `json:"ready"`
+	Reason    string                     `json:"reason"`
+	Outcome   string                     `json:"outcome,omitempty"`
+	ExpiresAt time.Time                  `json:"expires_at,omitempty"`
 }
 
 func withAnnounceAutoResume(parent *cobra.Command) *cobra.Command {
@@ -116,7 +119,19 @@ func executeAutoResumeRequest(ctx context.Context, request autoResumeRequest, re
 	if request.Action != "stage" && request.LastAssistant != "" {
 		return autoResumeResult{}, errors.New("assistant tail is only accepted during staging")
 	}
+	if request.Action != "cancel" && request.CancelSource != "" {
+		return autoResumeResult{}, errors.New("cancellation source is only accepted during cancellation")
+	}
+	if request.Action != "lookup" && request.Lookup != nil {
+		return autoResumeResult{}, errors.New("lookup binding is only accepted during lookup")
+	}
 	switch request.Action {
+	case "lookup":
+		if request.Lookup == nil || request.ID != "" || request.Spec != (announce.AutoResumeSpec{}) {
+			return autoResumeResult{}, errors.New("invalid automatic resume lookup envelope")
+		}
+		intent, err := announce.LookupAutoResume(*request.Lookup, now)
+		return autoResumeResult{Intent: intent}, err
 	case "stage":
 		if (request.ID != "" && request.ID != announce.AutoResumeID(request.Spec)) || len(request.LastAssistant) > 2400 {
 			return autoResumeResult{}, errors.New("invalid staging envelope")
@@ -137,7 +152,7 @@ func executeAutoResumeRequest(ctx context.Context, request autoResumeRequest, re
 		}
 		return autoResumeResult{ID: check.ID, Ready: check.Ready, Reason: check.Reason, Outcome: check.Outcome}, err
 	case "cancel":
-		if err := announce.CancelAutoResume(request.ID, request.Spec, now); err != nil {
+		if err := announce.CancelAutoResumeWithSource(request.ID, request.Spec, now, request.CancelSource); err != nil {
 			// A native claim may have won the cancellation race. Reconcile
 			// only an exact validated terminal result, without a usage probe
 			// or a write, so the app can close its pending card truthfully.
