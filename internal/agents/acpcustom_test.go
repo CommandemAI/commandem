@@ -96,11 +96,15 @@ func TestCustomACPFixture(t *testing.T) {
 			if title == "" {
 				title = "rm -rf /tmp/fixture-target"
 			}
+			kind := os.Getenv("COMMANDEM_CUSTOM_ACP_TOOL_KIND")
+			if kind == "" {
+				kind = "execute"
+			}
 			send(map[string]any{
 				"jsonrpc": "2.0", "id": 9, "method": "session/request_permission",
 				"params": map[string]any{
 					"sessionId": p.SessionID,
-					"toolCall":  map[string]any{"toolCallId": "call-1", "title": title, "kind": "execute", "status": "pending"},
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": title, "kind": kind, "status": "pending"},
 					"options": []any{
 						map[string]string{"optionId": "go", "name": "Allow", "kind": "allow_once"},
 						map[string]string{"optionId": "no", "name": "Reject", "kind": "reject_once"},
@@ -457,6 +461,57 @@ func TestCustomACPFullGateRespectsRealRestrictions(t *testing.T) {
 			})
 			if err != nil || cards != tc.cards || outcome != tc.answer {
 				t.Fatalf("got cards=%d outcome=%q err=%v, want cards=%d outcome=%q", cards, outcome, err, tc.cards, tc.answer)
+			}
+		})
+	}
+}
+
+func TestCopilotPresetFullWatchedPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, title, manifest, choice string
+		card, ask, floor                    bool
+	}{
+		{"read", "read", "Read notes.txt", "", "go", false, false, false},
+		{"search", "search", "Search titles", "", "go", false, false, false},
+		{"list", "list", "List project files", "", "go", false, false, false},
+		{"ordinary", "execute", "git status", "", "go", false, false, false},
+		{"ask", "execute", "git status", "[policy]\nask = ['git status']\n", "no", true, true, false},
+		{"deny", "execute", "git status", "[policy]\ndeny = ['git status']\n", "no", false, false, false},
+		{"broken-source", "read", "Read notes.txt", "[policy\n", "no", true, true, false},
+		{"floor", "execute", "claude -p fixture", "", "no", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_CUSTOM_ACP_TOOL_TITLE", tc.title)
+			t.Setenv("COMMANDEM_CUSTOM_ACP_TOOL_KIND", tc.kind)
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			profile.Name = "copilot"
+			root := t.TempDir()
+			if tc.manifest != "" {
+				if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(tc.manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			decisions := make(chan decisionLine, 1)
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "bypassPermissions",
+				Autonomy: AutonomyFull, InteractiveApproval: true, approvalDecisions: decisions}
+			var card *ChatEvent
+			var choice string
+			_, err := runCustomACPTurn(ctx, profile, opts, "", "fixture prompt", func(event ChatEvent) {
+				switch {
+				case event.Event == "confirm":
+					card = &event
+					decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "deny"}
+				case strings.HasPrefix(event.Text, "decision="):
+					choice = strings.TrimPrefix(event.Text, "decision=")
+				}
+			})
+			if err != nil || choice != tc.choice || (card != nil) != tc.card {
+				t.Fatalf("choice=%q card=%t err=%v; want choice=%q card=%t", choice, card != nil, err, tc.choice, tc.card)
+			}
+			if card != nil && (card.PolicyAsk != tc.ask || card.Floor != tc.floor) {
+				t.Fatalf("card Ask=%t Floor=%t; want Ask=%t Floor=%t", card.PolicyAsk, card.Floor, tc.ask, tc.floor)
 			}
 		})
 	}

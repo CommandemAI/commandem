@@ -154,6 +154,21 @@ final class AgentDisplayTests: XCTestCase {
 
     // MARK: ACP agents launch with the chosen autonomy tier (Mission 1138)
 
+    @MainActor func testACPPresetsAttachTheWatchedApprovalChannel() {
+        for agent in ACPPresetAgents.ids + ["grok"] {
+            for mode in ["default", "bypassPermissions"] {
+                let args = CommandemChat.launchArguments(project: "Fixture", mode: mode,
+                    resume: nil, fork: false, model: "default", effort: "default", agent: agent,
+                    autonomy: "full")
+                XCTAssertTrue(args.dropLast().contains("--approve"), "\(agent) \(mode)")
+                XCTAssertEqual(args.last, "Fixture")
+            }
+        }
+        let plan = CommandemChat.launchArguments(project: "Fixture", mode: "plan",
+            resume: nil, fork: false, model: "default", effort: "default", agent: "acp:copilot")
+        XCTAssertFalse(plan.contains("--approve"))
+    }
+
     @MainActor func testACPAgentsLaunchWithTheSelectedAutonomyTier() {
         for agent in ACPPresetAgents.ids + ["acp:mycli"] {
             XCTAssertEqual(CommandemChat.launchAutonomy(agent: agent, configured: "full"), "full", agent)
