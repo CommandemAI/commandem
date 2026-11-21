@@ -186,6 +186,41 @@ func TestACPPresetCatalogIgnoresCorruptProfileRegistry(t *testing.T) {
 	f.requireNoInvocation(t)
 }
 
+func TestACPSetupReportFindsPresetBinariesOutsideGUIPath(t *testing.T) {
+	f := newACPPresetTestFixture(t)
+	local := filepath.Join(f.home, ".local", "bin")
+	if err := os.MkdirAll(filepath.Dir(local), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(f.bin, local); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/usr/bin:/bin")
+	for _, item := range acpPresetExpectations {
+		t.Run(item.id, func(t *testing.T) {
+			code, output := execVerb(t, "setup", "agents", "--agent", item.id, "--json")
+			var report setupAgentsReport
+			if err := json.Unmarshal([]byte(output), &report); code != 0 || err != nil || len(report.Agents) != 1 {
+				t.Fatalf("setup report: exit=%d error=%v", code, err)
+			}
+			if !report.Agents[0].Installed || report.Agents[0].OnPath {
+				t.Fatalf("expected an installed preset outside GUI PATH: %+v", report.Agents[0])
+			}
+			if code, output := execVerb(t, "acp", "add", item.id, "--preset", item.id, "--sandbox", "none", "--json"); code != 0 {
+				t.Fatalf("register preset outside GUI PATH: %d, %s", code, output)
+			}
+			if item.id == "copilot" {
+				code, output = execVerb(t, "setup", "agents", "--agent", item.id, "--install", "--plan", "--json")
+				report = setupAgentsReport{}
+				if err := json.Unmarshal([]byte(output), &report); code != 0 || err != nil ||
+					report.Install != nil || len(report.Agents) != 1 || !report.Agents[0].Installed {
+					t.Fatalf("already-installed Copilot must return the installed row without a plan: %d, %s", code, output)
+				}
+			}
+		})
+	}
+}
+
 func TestACPPresetRegistration(t *testing.T) {
 	for _, item := range acpPresetExpectations {
 		t.Run(item.id, func(t *testing.T) {

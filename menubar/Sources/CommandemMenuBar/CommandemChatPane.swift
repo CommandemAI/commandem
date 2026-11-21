@@ -909,15 +909,52 @@ struct ChatPaneView: View {
         }
     }
 
+    private static func launchFailureCopy(_ error: String, agent: String) -> (title: String, cause: String)? {
+        let detail = error.lowercased()
+        let provider = agent == "acp:copilot" ? "Copilot" :
+            (ACPPresetAgents.lookup(agent)?.shortName ?? ChatAgentPrefs.label(agent))
+        let startTitle = "\(provider) couldn't start"
+        if detail.contains("env: node:") && detail.contains("no such file or directory") {
+            return (startTitle, "Node.js wasn't found on Commandem's search path.")
+        }
+        if detail.contains("was not found on commandem's search path")
+            || detail.contains("not found in $path") || detail.contains("not found on path")
+            || detail.contains("executable file not found") || detail.contains("executable not found") {
+            return (startTitle, "The agent executable wasn't found on Commandem's search path.")
+        }
+        if detail.contains("disconnected during initialize") || detail.contains("failed to launch")
+            || detail.contains("failed to start") || detail.contains("could not start")
+            || detail.contains("failed to initialize") || detail.contains("couldn't launch")
+            || detail.hasPrefix("chat spawn failed:") || detail.hasPrefix("chat: start ") {
+            return (startTitle, "The agent stopped before it finished starting.")
+        }
+        if detail.contains("disconnected") || detail.contains("process exited without a turn result")
+            || detail.trimmingCharacters(in: .whitespacesAndNewlines) == "eof" {
+            return ("\(provider) disconnected", "The agent closed the connection before the reply finished.")
+        }
+        return nil
+    }
+
     /// Neutral navigation: lastError alone does not prove an auth failure or
     /// identify its Profile. This action manages the current active selection.
     private func ordinaryChatError(_ error: String, canAct: @escaping () -> Bool = { true }) -> some View {
         let expected = agentSetupContext
         let epoch = agentSetupEpoch
         return VStack(alignment: .leading, spacing: Space.sm) {
-            Text(error).font(.caption).foregroundStyle(.red)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Chat error: \(error)")
+            if let failure = Self.launchFailureCopy(error, agent: chatAgent) {
+                Text(failure.title).font(.callout.weight(.semibold))
+                Text(failure.cause).font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup("Details") {
+                    Text(error).font(.caption.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.caption)
+                .id(error)
+            } else {
+                Text(error).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("Chat error: \(error)")
+            }
             HStack(spacing: Space.sm) {
                 Button("Agent setup…") {
                     guard canAct() else { return }
