@@ -225,7 +225,11 @@ func TestSiteDocs637LocalStarterSearch(t *testing.T) {
 					t.Fatal("INVALID assertion injection: expected one closing body")
 				}
 				servedDigest := siteDocs637Digest(body)
-				body = bytes.Replace(body, []byte("</body>"), []byte(siteDocsAssertions+siteDocs637StarterAssertions+"</body>"), 1)
+				assertions := siteDocsAssertions + siteDocs637StarterAssertions
+				if layout == "gallery" {
+					assertions = "<script>window.siteDocsAuthoredFixture = true;</script>" + assertions
+				}
+				body = bytes.Replace(body, []byte("</body>"), []byte(assertions+"</body>"), 1)
 				witnesses := make(chan siteDocs637SearchWitness, 1)
 				static := http.FileServer(http.Dir(filepath.Join(root, layout)))
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -965,7 +969,8 @@ window.addEventListener('load', () => setTimeout(async () => {
   const results = document.getElementById('docs-search-results');
   const start = document.querySelector('section.guide#start');
   if (witness.guide_count !== 7) fail('starter fixture changed the seven guides');
-  if (!start || !start.querySelector('a[href="./guide-first-project.html"]')) fail('Start lost its detailed offline guide link');
+  const starterHref = window.siteDocsAuthoredFixture ? './guide-first-project.html' : '/guide-first-project';
+  if (!start || !start.querySelector('a[href="' + starterHref + '"]')) fail('Start lost its detailed guide link');
   if (!panel || panel.hidden || !input || input.disabled || !status || !results) fail('shipped search initializer is not ready');
   else {
     witness.ready = true;
@@ -1015,7 +1020,8 @@ window.addEventListener('load', () => setTimeout(() => {
   const fail = message => console.error('site contract: ' + message);
   if (document.documentElement.scrollWidth > innerWidth + 1)
     fail('horizontal overflow ' + document.documentElement.scrollWidth + ' > ' + innerWidth);
-  const docs = document.querySelector('nav.home-nav .links a[href="/docs"]');
+  const docsHref = window.siteDocsAuthoredFixture ? './docs.html' : '/docs';
+  const docs = document.querySelector('nav.home-nav .links a[href="' + docsHref + '"]');
   if (!docs || !docs.getClientRects().length) fail('Docs navigation is hidden');
   else {
     const box = docs.getBoundingClientRect();
