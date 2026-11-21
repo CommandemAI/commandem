@@ -238,9 +238,10 @@ extension TranscriptDoc {
     /// for the reply command that reuses the existing "fold" action.
     static func operatorNoteFragment(_ card: OperatorNoteCard, m: CommandemChat.ChatMessage,
                                      style: Style, grouped: Bool, expanded: Bool,
-                                     now: Date = Date()) -> NSAttributedString {
+                                     now: Date = Date(), automaticCaption: String? = nil) -> NSAttributedString {
         if style.noteLook != .today {
-            return noteVariantFragment(card, m: m, style: style, grouped: grouped, expanded: expanded, now: now)
+            return noteVariantFragment(card, m: m, style: style, grouped: grouped, expanded: expanded,
+                                       now: now, automaticCaption: automaticCaption)
         }
         let out = NSMutableAttributedString()
         let headPara = para(before: grouped ? 8 : 16, spacing: 7)
@@ -272,6 +273,9 @@ extension TranscriptDoc {
         out.append(NSAttributedString(
             string: (sender.isOwner ? "  you \u{00B7} " : sender.isSystem ? "  system \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now),
             attributes: stampAttributes))
+        if let automaticCaption {
+            out.append(NSAttributedString(string: "  " + automaticCaption, attributes: stampAttributes))
+        }
         if style.showInfoDot { out.append(infoDot(m.id, automatic: true, style: style, paragraph: headPara)) }
         out.append(NSAttributedString(string: "\n", attributes: stampAttributes))
 
@@ -349,6 +353,7 @@ struct OperatorNoteCardView: View {
     @Environment(\.transcriptPalette) private var palette
     let card: OperatorNoteCard
     let sender: OperatorNoteSender
+    let automaticCaption: String?
     let timestamp: Date
     let expanded: Bool
     let bodySize: CGFloat
@@ -377,6 +382,10 @@ struct OperatorNoteCardView: View {
                 }
                 Text((sender.isOwner ? "you \u{00B7} " : sender.isSystem ? "system \u{00B7} " : "note \u{00B7} ") + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
                     .font(.system(size: max(bodySize - 3, 9))).foregroundStyle(.tertiary)
+            }
+            if let automaticCaption {
+                Text(automaticCaption)
+                    .font(.system(size: max(bodySize - 3, 9))).foregroundStyle(.secondary)
             }
             Text(shown).font(.system(size: bodySize, design: design)).textSelection(.enabled)
             if !card.suggestedReplies.isEmpty {

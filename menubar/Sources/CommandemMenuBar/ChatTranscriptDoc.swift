@@ -757,7 +757,8 @@ enum TranscriptDoc {
             if isUser, presentation.reason == .operatorNote,
                let card = OperatorNoteCard.parseMarked(presentation.body) {
                 out.append(operatorNoteFragment(card, m: m, style: style, grouped: grouped,
-                                                expanded: expandedBody))
+                                                expanded: expandedBody,
+                                                automaticCaption: card.isSystem ? presentation.caption : nil))
                 break
             }
             let name = isUser ? (presentation.caption ?? "You") : style.agentName
