@@ -17,7 +17,11 @@ import (
 type antigravityAgent struct{}
 
 func (*antigravityAgent) Name() string { return "antigravity" }
-func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
+func (a *antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
+	return a.commandAt(ctx, "", dir, resume, prompt, model, mode, effort)
+}
+
+func (*antigravityAgent) commandAt(ctx context.Context, home, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
 	if capped := capUnattendedMode(mode); mode != capped {
 		fmt.Fprintln(os.Stderr, "Antigravity: unattended launch keeps the sandbox enabled.")
 		mode = capped
@@ -43,7 +47,7 @@ func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model
 		// Commandem's autonomy tier: the user must select this mode directly.
 		args = append(args, "--dangerously-skip-permissions")
 	default:
-		cmd := antigravitybin.Command(ctx)
+		cmd := antigravitybin.CommandAt(ctx, home)
 		cmd.Err = fmt.Errorf("Antigravity supports default, plan, acceptEdits, or bypassPermissions; %q cannot be enforced by its headless interface", mode)
 		return cmd
 	}
@@ -62,7 +66,7 @@ func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model
 		args = append(args, "--effort", effort)
 	}
 	args = append(args, "-p", prompt)
-	cmd := antigravitybin.Command(ctx, args...)
+	cmd := antigravitybin.CommandAt(ctx, home, args...)
 	cmd.Dir = dir
 	return cmd
 }

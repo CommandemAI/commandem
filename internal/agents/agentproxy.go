@@ -24,7 +24,6 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentspec"
-	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/chathistorywire"
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/codexbin"
@@ -1029,7 +1028,12 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			return "", errors.New(codexPersona.Refusal)
 		}
 	}
-	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	var cmd *exec.Cmd
+	if agy, ok := agent.(*antigravityAgent); ok {
+		cmd = agy.commandAt(ctx, opts.AgentHome, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	} else {
+		cmd = agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	}
 	if len(opts.personaArgs) > 0 {
 		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
 	}
@@ -1041,9 +1045,6 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "gemini" && opts.AgentHome != "" {
 		cmd.Env = geminibin.EnvAt(cmd.Path, opts.AgentHome)
-	}
-	if agent.Name() == "antigravity" && opts.AgentHome != "" {
-		cmd.Env = antigravitybin.EnvAt(cmd.Path, opts.AgentHome)
 	}
 	if agent.Name() == "gemini" && GeminiKeyReady() {
 		// A configured API key must select the key route even when the user's
