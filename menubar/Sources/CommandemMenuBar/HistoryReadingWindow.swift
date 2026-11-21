@@ -105,14 +105,14 @@ struct HistoryReadingWindow {
     // The caller rechecks token at publication and at every anchor-restore pass.
     static func select(ordered: [Entry], direction: Direction,
                        evidence: Evidence, currentToken: Token,
-                       hasUnloadedBefore: Bool, hasUnloadedAfter: Bool)
+                       hasUnloadedBefore: Bool, hasUnloadedAfter: Bool, trimming: Bool = false)
         -> Result<Selection, Rejection> {
         var diagnostics = Diagnostics()
         diagnostics.direction = direction == .older ? "older" : "newer"
         diagnostics.inventory = ordered.count; diagnostics.current = evidence.currentIDs.count
         let result = select(ordered: ordered, direction: direction, evidence: evidence, currentToken: currentToken,
                             hasUnloadedBefore: hasUnloadedBefore, hasUnloadedAfter: hasUnloadedAfter,
-                            diagnostics: &diagnostics)
+                            trimming: trimming, diagnostics: &diagnostics)
         switch result {
         case .success(let selection): diagnostics.outcome = "success"; diagnostics.selectedCost = selection.cost
         case .failure(let rejection): diagnostics.outcome = "\(rejection)"
@@ -123,7 +123,7 @@ struct HistoryReadingWindow {
 
     private static func select(ordered: [Entry], direction: Direction,
                                evidence: Evidence, currentToken: Token,
-                               hasUnloadedBefore: Bool, hasUnloadedAfter: Bool,
+                               hasUnloadedBefore: Bool, hasUnloadedAfter: Bool, trimming: Bool,
                                diagnostics: inout Diagnostics)
         -> Result<Selection, Rejection> {
         guard evidence.token == currentToken else { return .failure(.staleEvidence) }
@@ -251,21 +251,36 @@ struct HistoryReadingWindow {
         case .older: candidateLow = max(0, currentUnitLow - step); candidateHigh = currentUnitHigh
         case .newer: candidateLow = currentUnitLow; candidateHigh = min(units.count - 1, currentUnitHigh + step)
         }
-        guard candidateHigh - candidateLow + 1 <= maximumCandidateRows else { return .failure(.candidateLimit) }
-        switch direction {
-        case .older:
-            while low > candidateLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
-            // Restore current coverage before deciding whether this action
-            // navigates to a cached predecessor. A shrink without an older
-            // source unit can drop visible coverage and block the actual page
-            // request at native publication. No predecessor means noProgress:
-            // the controller then owns the bounded source fetch instead.
-            while high < currentUnitHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
-            guard low < currentUnitLow else { return .failure(.noProgress) }
-        case .newer:
-            while high < candidateHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
-            while low > currentUnitLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
-            guard high > currentUnitHigh else { return .failure(.noProgress) }
+        if trimming {
+            // No room to admit the next page while all currently painted
+            // rows are retained. Publish the same anchor with only the far,
+            // measured-offscreen edge removed, then re-qualify the read.
+            switch direction {
+            case .older: low = currentUnitLow
+            case .newer:
+                high = currentUnitHigh
+                // Keep one unit above the visible coverage so the clip can
+                // restore the anchor without clamping against the new top.
+                low = max(currentUnitLow, low - 1)
+            }
+            let trimmed = bounds(low, high)
+            guard let trimmedCost = totalCost(low, high), trimmed.lowerBound >= currentLow,
+                  trimmed.upperBound <= currentHigh + 1, trimmed.count < current.count else { return .failure(.noProgress) }
+            cost = trimmedCost
+        } else {
+            guard candidateHigh - candidateLow + 1 <= maximumCandidateRows else { return .failure(.candidateLimit) }
+            switch direction {
+            case .older:
+                while low > candidateLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
+                // An ordinary cached movement must gain an older unit. If it
+                // cannot, the controller decides whether to fetch or trim.
+                while high < currentUnitHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
+                guard low < currentUnitLow else { return .failure(.noProgress) }
+            case .newer:
+                while high < candidateHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
+                while low > currentUnitLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
+                guard high > currentUnitHigh else { return .failure(.noProgress) }
+            }
         }
         let ids = ordered[bounds(low, high)].map(\.id)
         diagnostics.publicationKept = "\(protected.isSubset(of: Set(ids)))"

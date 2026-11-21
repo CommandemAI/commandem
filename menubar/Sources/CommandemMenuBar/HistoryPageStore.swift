@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // EXTERNAL REVIEW CANDIDATE ONLY. Not linked into the application.
@@ -66,10 +67,13 @@ struct HistoryPageStore {
     }
 
     struct Request: Equatable {
+        enum Direction: Equatable { case older, newer }
+
         let id: UUID
         let scope: Scope
         let storeGeneration: UInt64
         let before: String
+        var direction: Direction = .older
     }
 
     enum Availability: Equatable {
@@ -119,6 +123,17 @@ struct HistoryPageStore {
 
     private struct ResidentPage {
         let sourceIDs: [String]
+        let cursor: PageCursor
+    }
+
+    private struct PageCursor {
+        let before: String
+        let sourceOrder: SHA256.Digest
+
+        static func sourceOrder(_ rows: [SourceRow]) -> SHA256.Digest {
+            let encoded = rows.map { "\($0.sourceID.utf8.count):\($0.sourceID)" }.joined()
+            return SHA256.hash(data: Data(encoded.utf8))
+        }
     }
 
     let limits: Limits
@@ -129,7 +144,11 @@ struct HistoryPageStore {
     private(set) var lastFailure: String?
     private(set) var lastFailureDisposition: FailureDisposition?
     private var localLimitRetryAllowed = false
-    private(set) var hasUnloadedNewerGap = false
+    // Only cursor/identity witnesses survive eviction. At the index cap, keep
+    // the existing resident window until the reader moves back toward latest.
+    private static let maximumEvictedPages = 256
+    private var evictedNewer: [PageCursor] = []
+    var hasUnloadedNewerGap: Bool { !evictedNewer.isEmpty }
     private(set) var nextCursor: String?
     private var pages: [ResidentPage] = [] // oldest first
     private var resident: [String: Row] = [:]
@@ -175,7 +194,7 @@ struct HistoryPageStore {
         for row in latest {
             latestIdentity[row.source.sourceID] = (row.id, row.source.revision)
         }
-        hasUnloadedNewerGap = false
+        evictedNewer = []
         nextCursor = nil
         setMetadata(normalized)
         return cancelled
@@ -190,7 +209,7 @@ struct HistoryPageStore {
         inFlight = nil
         pages = []
         resident = [:]
-        hasUnloadedNewerGap = false
+        evictedNewer = []
         nextCursor = nil
         availability = .unavailable
         lastFailure = nil
@@ -200,11 +219,20 @@ struct HistoryPageStore {
     }
 
     // One admission per explicit user action. Empty pages do not recurse.
-    mutating func begin() -> Request? {
-        guard inFlight == nil, availability == .ready,
-              let scope, let before = nextCursor, !before.isEmpty else { return nil }
+    mutating func begin(_ direction: Request.Direction = .older) -> Request? {
+        guard inFlight == nil, let scope else { return nil }
+        if direction == .older || lastFailureDisposition == .invalidResponse {
+            guard availability == .ready else { return nil }
+        }
+        if direction == .newer {
+            switch availability {
+            case .unavailable, .refreshRequired: return nil
+            case .ready, .end, .limited: break
+            }
+        }
+        guard let before = cursor(for: direction), !before.isEmpty else { return nil }
         let request = Request(id: UUID(), scope: scope,
-                              storeGeneration: storeGeneration, before: before)
+                              storeGeneration: storeGeneration, before: before, direction: direction)
         inFlight = request
         lastFailure = nil
         lastFailureDisposition = nil
@@ -214,9 +242,13 @@ struct HistoryPageStore {
 
     // Caller supplies the CURRENT installed/presented scope, not a captured copy.
     // A stale completion cannot clear the loading state of a newer request.
-    private func isCurrent(_ request: Request, currentScope: Scope) -> Bool {
+    func cursor(for direction: Request.Direction) -> String? {
+        direction == .newer ? evictedNewer.last?.before : nextCursor
+    }
+
+    func isCurrent(_ request: Request, currentScope: Scope) -> Bool {
         inFlight == request && scope == request.scope && currentScope == request.scope
-            && storeGeneration == request.storeGeneration && nextCursor == request.before
+            && storeGeneration == request.storeGeneration && cursor(for: request.direction) == request.before
     }
 
     mutating func fail(_ request: Request, currentScope: Scope, reason: String,
@@ -247,7 +279,8 @@ struct HistoryPageStore {
     mutating func complete(_ request: Request, currentScope: Scope, page: Page,
                            anchorID: UUID?,
                            protectedIDs: Set<UUID> = [],
-                           provenBelowViewport: Set<UUID> = []) -> Completion {
+                           provenBelowViewport: Set<UUID> = [],
+                           provenAboveViewport: Set<UUID> = []) -> Completion {
         guard isCurrent(request, currentScope: currentScope) else { return .stale }
         // Every current response settles its own slot. Candidate data below is
         // assembled transactionally; rejection cannot partly rewrite resident rows.
@@ -266,6 +299,20 @@ struct HistoryPageStore {
             localLimitRetryAllowed = false
             availability = .limited(lastFailure!)
             return .rejected(rejection)
+        }
+
+        let pageCursor = PageCursor(before: request.before, sourceOrder: PageCursor.sourceOrder(page.rows))
+        let newer = request.direction == .newer
+        let offscreen = newer ? provenAboveViewport : provenBelowViewport
+        if newer {
+            // The source may have appended after the original read, changing
+            // the CLI's next cursor even though this page is the same.
+            guard pageCursor.sourceOrder == evictedNewer.last?.sourceOrder else {
+                lastFailure = "Saved history changed. Reload the latest history to continue."
+                lastFailureDisposition = .refreshRequired
+                availability = .refreshRequired(lastFailure!)
+                return .rejected(.invalidMetadata)
+            }
         }
 
         var candidate = resident
@@ -292,7 +339,10 @@ struct HistoryPageStore {
                 newIDs.append(incoming.sourceID)
             }
         }
-        if !newIDs.isEmpty { candidatePages.insert(ResidentPage(sourceIDs: newIDs), at: 0) }
+        if !newIDs.isEmpty {
+            let residentPage = ResidentPage(sourceIDs: newIDs, cursor: pageCursor)
+            candidatePages.insert(residentPage, at: newer ? candidatePages.endIndex : 0)
+        }
         let hasMutation = !inserted.isEmpty || !replaced.isEmpty || !latestReplacements.isEmpty
         // With no retained/latest rows there is no old reading anchor to
         // preserve. The caller still must qualify a first explicit publication.
@@ -303,27 +353,38 @@ struct HistoryPageStore {
         var protected = protectedIDs
         if let anchorID { protected.insert(anchorID) }
         var evicted: [Row] = []
+        var dropped: [PageCursor] = []
         func exceeds() -> Bool {
             candidatePages.count > limits.pages || candidate.count > limits.rows
                 || candidate.values.reduce(0) { $0 + $1.source.retainedBytes } > limits.bytes
         }
         while exceeds() {
-            // Newest old page only. Never throw away the page just fetched.
-            guard let last = candidatePages.last,
-                  last.sourceIDs != newIDs,
-                  last.sourceIDs.allSatisfy({ source in
+            // Evict only from the opposite edge, with positive evidence the
+            // page is offscreen and outside the retained native publication.
+            guard let far = newer ? candidatePages.first : candidatePages.last,
+                  far.sourceIDs != newIDs,
+                  far.sourceIDs.allSatisfy({ source in
                       guard let row = candidate[source] else { return false }
-                      return !protected.contains(row.id) && provenBelowViewport.contains(row.id)
+                      return !protected.contains(row.id) && offscreen.contains(row.id)
                   }) else {
-                lastFailure = "History window is full at the current reading position."
-                availability = .limited("History window is full at the current reading position.")
-                localLimitRetryAllowed = true
+                let reason = "History window is full at the current reading position."
+                lastFailure = reason
+                if !newer {
+                    availability = .limited(reason)
+                    localLimitRetryAllowed = true
+                }
                 return .rejected(.retentionLimit)
             }
-            candidatePages.removeLast()
-            for source in last.sourceIDs {
+            candidatePages.remove(at: newer ? candidatePages.startIndex : candidatePages.index(before: candidatePages.endIndex))
+            dropped.append(far.cursor)
+            for source in far.sourceIDs {
                 if let row = candidate.removeValue(forKey: source) { evicted.append(row) }
             }
+        }
+        if !newer, dropped.count > Self.maximumEvictedPages - evictedNewer.count {
+            lastFailure = "History reached its limit at this reading position."
+            lastFailureDisposition = .retryable
+            return .rejected(.retentionLimit)
         }
         // Protect the anchor even if the caller supplied false eviction evidence.
         if let anchorID, resident.values.contains(where: { $0.id == anchorID }),
@@ -336,9 +397,17 @@ struct HistoryPageStore {
         for replacement in latestReplacements {
             latestIdentity[replacement.source.sourceID] = (replacement.id, replacement.source.revision)
         }
-        hasUnloadedNewerGap = hasUnloadedNewerGap || !evicted.isEmpty
-        nextCursor = nil
-        setMetadata(meta)
+        if newer {
+            evictedNewer.removeLast()
+            // The last one removed borders the remaining cache. Its original
+            // before cursor reopens that exact page on the next trip up.
+            if let adjacentOlder = dropped.last {
+                setMetadata(Metadata(hasMore: true, nextCursor: adjacentOlder.before, limitation: nil))
+            }
+        } else {
+            evictedNewer.append(contentsOf: dropped)
+            setMetadata(meta)
+        }
         lastFailure = nil
         lastFailureDisposition = nil
         localLimitRetryAllowed = false
