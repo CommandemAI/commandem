@@ -136,7 +136,8 @@ private struct ToolResultImagePreview: View {
                     .font(.caption2).foregroundStyle(.secondary)
                 }
             } else if failed {
-                Label("[image] Image unavailable", systemImage: "photo.badge.exclamationmark")
+                Label(TranscriptMedia.unavailableToolImageLine(reference) ?? "[image] Image unavailable",
+                      systemImage: "photo.badge.exclamationmark")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: Space.xs) {
