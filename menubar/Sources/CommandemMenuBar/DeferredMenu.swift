@@ -105,6 +105,7 @@ struct DeferredMenu: NSViewRepresentable {
     /// text chips are unaffected.
     var symbolBaseSize: CGFloat? = nil
     var symbolWeight: NSFont.Weight = .regular
+    var toolTip: String? = nil
 
     /// The symbol point size actually applied at `density`.
     var resolvedSymbolSize: CGFloat {
@@ -134,6 +135,7 @@ struct DeferredMenu: NSViewRepresentable {
     init(title: String, symbolName: String? = nil, accessibilityLabel: String,
          tint: NSColor? = nil, density: String = ControlDensityPrefs.current,
          symbolBaseSize: CGFloat? = nil, symbolWeight: NSFont.Weight = .regular,
+         toolTip: String? = nil,
          contextItems: (() -> [Item])? = nil,
          onOpen: (() -> Void)? = nil, contentRevision: Int = 0,
          items: @escaping () -> [Item]) {
@@ -141,6 +143,7 @@ struct DeferredMenu: NSViewRepresentable {
         self.contentRevision = contentRevision
         self.symbolBaseSize = symbolBaseSize
         self.symbolWeight = symbolWeight
+        self.toolTip = toolTip
         self.symbolName = symbolName
         self.title = title
         self.isGlyph = false
@@ -232,6 +235,7 @@ struct DeferredMenu: NSViewRepresentable {
         }
         b.contentTintColor = tint
         b.setAccessibilityLabel(accessibilityLabel)
+        if let toolTip { b.toolTip = toolTip }
         // The button hugs its content; never stretch under the composer's HStack.
         b.setContentHuggingPriority(.required, for: .horizontal)
         // Seed the applied-value cache to match what was just set.
@@ -273,6 +277,9 @@ struct DeferredMenu: NSViewRepresentable {
         if context.coordinator.appliedAccessibilityLabel != accessibilityLabel {
             context.coordinator.appliedAccessibilityLabel = accessibilityLabel
             b.setAccessibilityLabel(accessibilityLabel)
+        }
+        if let toolTip, b.toolTip != toolTip {
+            b.toolTip = toolTip
         }
         if context.coordinator.appliedTint != tint {
             context.coordinator.appliedTint = tint
@@ -584,11 +591,13 @@ extension DeferredMenu {
     /// Icon-only menu trigger sized like the composer row's other icons.
     static func rowIcon(symbolName: String, accessibilityLabel: String,
                         tint: NSColor? = nil, density: String,
+                        toolTip: String? = nil,
                         contextItems: (() -> [Item])? = nil,
                         items: @escaping () -> [Item]) -> DeferredMenu {
         DeferredMenu(title: "", symbolName: symbolName,
                      accessibilityLabel: accessibilityLabel, tint: tint,
                      density: density, symbolBaseSize: ComposerRowIcon.pointBase,
+                     toolTip: toolTip,
                      contextItems: contextItems, items: items)
     }
 }
