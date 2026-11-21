@@ -8844,6 +8844,12 @@ final class ChatRegistry: ObservableObject {
     func mountedIdleChat(project: String, key namespace: String, agent: String,
                          mounts: OpenChatTabMounts) -> CommandemChat? {
         guard mounts.captureIdle(project: project, preferenceKey: namespace) != nil else { return nil }
+        return witnessedIdleChat(project: project, key: namespace, agent: agent)
+    }
+
+    /// Prepare the idle controller for a tab a witness has already vouched for
+    /// (mounted or persisted-open). Creates a controller; starts nothing.
+    func witnessedIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
         let key = Self.chatStorageKey(key: namespace, agent: agent)
         if let existing = chats[key] { return existing }
         let chat = CommandemChat()
