@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CollaborationSyncContract
 import CoreText
 import Darwin
@@ -247,9 +248,11 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 // binary runs from swift test), or exactly "; exit" (dead shells).
 // Called at launch (clean up restored windows from a prior session)
 // and at quit (clean up windows from this session).
-// Runs asynchronously via osascript so it doesn't block the app lifecycle.
+// Lifecycle cleanup is opportunistic. Only explicit Terminal actions may
+// prompt for Automation consent.
 func closeCommandemTerminalWindows(
     environment: [String: String] = ProcessInfo.processInfo.environment,
+    canAutomateTerminal: () -> Bool = hasTerminalAutomationPermission,
     launch: (Process) throws -> Void = { try $0.run() }
 ) {
     guard !SeededDemoWorkspace.requested(environment: environment) else { return }
@@ -263,11 +266,9 @@ func closeCommandemTerminalWindows(
           environment["COMMANDEM_LIVE_SNAPSHOT"] == nil,
           environment["POLARIS_LIVE_SNAPSHOT"] == nil,
           environment["COMMANDEM_SOAK"] == nil,
-          environment["POLARIS_SOAK"] == nil else { return }
+          environment["POLARIS_SOAK"] == nil,
+          canAutomateTerminal() else { return }
     let script = """
-    tell application "System Events"
-        if not (exists process "Terminal") then return
-    end tell
     tell application "Terminal"
         set toClose to {}
         repeat with w in windows
@@ -291,6 +292,18 @@ func closeCommandemTerminalWindows(
     p.standardError = FileHandle.nullDevice
     p.terminationHandler = { _ in }
     try? launch(p)
+}
+
+
+private func hasTerminalAutomationPermission() -> Bool {
+    let bundleID = "com.apple.Terminal"
+    guard let terminal = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else {
+        return false
+    }
+    let target = NSAppleEventDescriptor(processIdentifier: terminal.processIdentifier)
+    return AEDeterminePermissionToAutomateTarget(
+        target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), false
+    ) == noErr
 }
 
 @MainActor

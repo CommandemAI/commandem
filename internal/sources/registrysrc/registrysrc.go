@@ -5,6 +5,8 @@ package registrysrc
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/identity"
+	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/longrun"
 	"github.com/CommandemAI/commandem/internal/project"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -32,9 +35,23 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 
 // FetchWithConfigs is Fetch but also returns the loaded registry configs.
 func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.ProjectConfig, error) {
-	configs, err := registry.Load()
+	dir := registry.Dir()
+	if dir == "" {
+		return nil, nil, errors.New("could not resolve home directory")
+	}
+	configs, invalid, err := registry.LoadFromCollect(dir)
 	if err != nil {
 		return nil, nil, err
+	}
+	for _, entry := range invalid {
+		log.Warnf("registry: skipping %s: %s", entry.Path, entry.Err)
+	}
+	if len(configs) == 0 {
+		if len(invalid) > 0 {
+			return nil, nil, fmt.Errorf("no readable project registrations (%d invalid): %s: %s",
+				len(invalid), invalid[0].Path, invalid[0].Err)
+		}
+		return []project.Project{}, configs, nil
 	}
 	store, err := checks.LoadStore()
 	if err != nil {

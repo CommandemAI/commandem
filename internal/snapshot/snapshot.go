@@ -326,25 +326,13 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	fetchStart := time.Now()
 	defer snapshotTiming("fetchfresh-total", fetchStart)
 
-	// Beacon-source retirement (steps 2-4): the commandem registry is the
-	// sole project source. Beacon the app / its history / the `commandem
-	// migrate` on-ramp are unaffected - only the `beacon status --json`
-	// project adapter is gone.
-	var projects []project.Project
-	var configs []registry.ProjectConfig
-	if registrySrc.Available() {
-		t := time.Now()
-		ps, cfgs, err := registrySrc.FetchWithConfigs(ctx)
-		snapshotTiming("registry-load", t)
-		if err != nil {
-			return nil, err
-		}
-		projects = ps
-		configs = cfgs // reused for mergeMonitorState below (no second registry parse)
-	} else {
-		return nil, errors.New(
-			"no project source available - run `commandem scan` to register repos in ~/Code " +
-				"(or `commandem import` if you've used claude in them)")
+	// An empty registry is a successful read. Only a failed read should
+	// cause the stream and Inbox to report an unavailable project source.
+	registryStart := time.Now()
+	projects, configs, err := registrySrc.FetchWithConfigs(ctx)
+	snapshotTiming("registry-load", registryStart)
+	if err != nil {
+		return nil, err
 	}
 
 	log.Debugf("FetchFresh: %d projects from registry", len(projects))
