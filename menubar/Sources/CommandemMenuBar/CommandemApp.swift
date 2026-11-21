@@ -1103,6 +1103,7 @@ struct CommandemApp: App {
                     // announce`'s staged notes into live chats (write-through)
                     // or non-live composers (pendingDraft). App-lifetime poll,
                     // independent of any open pane; see AnnounceWatch.
+                    NamedAnnounceWatch.commandemPathProvider = { [weak model] in model?.commandemPath }
                     AnnounceWatch.start()
                     // The poll above fires at most ONCE per process by design
                     // (staleness cannot un-happen), which makes it a single
