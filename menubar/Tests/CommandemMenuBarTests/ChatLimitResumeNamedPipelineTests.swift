@@ -283,6 +283,99 @@ final class ChatLimitResumeNamedPipelineTests: XCTestCase {
         }
     }
 
+    func testDurableStoredIntentReattachesToExactTabAndIsClaimedOnce() async throws {
+        try await withFixture(finalGateReady: true) { fixture in
+            let now = Date()
+            let timestamp = ISO8601DateFormatter()
+            let binding = ChatLimitResumeSpec.Binding(episode: "reattaching-episode",
+                ownerAddress: "codex@00000000-0000-4000-8000-000000000099",
+                sessionID: fixture.session, agent: "codex", account: "default",
+                rejectedAt: timestamp.string(from: now.addingTimeInterval(-3600)),
+                resetAt: timestamp.string(from: now.addingTimeInterval(-1)))
+            let spec = ChatLimitResumeSpec(project: fixture.project,
+                preferenceKey: fixture.chat.registryPreferenceKey, binding: binding)
+            let id = ChatLimitResumeID.forEpisode(binding.episode)
+            let backend = fixture.client
+            _ = try await backend.perform(.init(action: .release, spec: spec, id: id, lastAssistant: nil))
+            let resumed = expectation(description: "fresh tab looked up the exact provider session")
+            fixture.chat.limitResumeLookupForTesting = {
+                resumed.fulfill()
+                return ChatLimitResumeIntent(id: id, spec: spec, outcome: "stored")
+            }
+            fixture.chat.setLastStartArgsForTesting(commandemPath: "/usr/bin/false",
+                project: fixture.project, agent: "codex")
+            fixture.chat.setRequestedResumeForTesting(fixture.session)
+            try fixture.seedReceiver()
+            try fixture.ready()
+            await fulfillment(of: [resumed], timeout: 5)
+            XCTAssertNotEqual(fixture.chat.announceAddress, binding.ownerAddress)
+            XCTAssertEqual(fixture.chat.restoredLimitResumeOwner(binding, id: id), binding.ownerAddress)
+            XCTAssertNil(fixture.chat.restoredLimitResumeOwner(binding, id: "unmatched"))
+            await AnnounceWatch.tick()
+
+            let recordURL = fixture.named.appendingPathComponent(id + ".json")
+            let delivered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let bytes = try? Data(contentsOf: recordURL),
+                      let record = try? JSONDecoder().decode(NamedAnnounceRecord.self, from: bytes)
+                else { return false }
+                return record.outcome == .delivered && record.recipient_address == binding.ownerAddress
+            }, object: nil)
+            await fulfillment(of: [delivered, fixture.exited], timeout: 5)
+            let terminal = try Data(contentsOf: recordURL)
+            await AnnounceWatch.tick()
+            XCTAssertEqual(try Data(contentsOf: recordURL), terminal)
+            XCTAssertEqual(try Data(contentsOf: fixture.output).split(separator: 0x0A).count, 1)
+            let calls = await backend.requests()
+            XCTAssertEqual(calls.map(\.action), [.release, .check])
+        }
+    }
+
+    func testManualTakeoverCancelsMatchingDurableIntentWhileLookupIsInFlight() async throws {
+        try await withFixture(finalGateReady: true) { fixture in
+            let now = Date(), timestamp = ISO8601DateFormatter()
+            let binding = ChatLimitResumeSpec.Binding(episode: "lookup-takeover-episode",
+                ownerAddress: "codex@00000000-0000-4000-8000-000000000099",
+                sessionID: fixture.session, agent: "codex", account: "default",
+                rejectedAt: timestamp.string(from: now.addingTimeInterval(-3600)),
+                resetAt: timestamp.string(from: now.addingTimeInterval(-1)))
+            let spec = ChatLimitResumeSpec(project: fixture.project,
+                preferenceKey: fixture.chat.registryPreferenceKey, binding: binding)
+            let id = ChatLimitResumeID.forEpisode(binding.episode)
+            let backend = fixture.client
+            _ = try await backend.perform(.init(action: .release, spec: spec, id: id, lastAssistant: nil))
+            let lookupStarted = expectation(description: "fresh ready tab began lookup")
+            var lookupReply: CheckedContinuation<ChatLimitResumeIntent?, Never>?
+            fixture.chat.limitResumeLookupForTesting = {
+                await withCheckedContinuation {
+                    lookupReply = $0
+                    lookupStarted.fulfill()
+                }
+            }
+            fixture.chat.setRequestedResumeForTesting(fixture.session)
+            try fixture.seedReceiver()
+            try fixture.ready()
+            await fulfillment(of: [lookupStarted], timeout: 5)
+            let complete = try XCTUnwrap(lookupReply)
+            fixture.chat.cancelLimitResume(source: .manualSend)
+            complete.resume(returning: .init(id: id, spec: spec, outcome: "stored"))
+
+            let recordURL = fixture.named.appendingPathComponent(id + ".json")
+            let cancelled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let data = try? Data(contentsOf: recordURL),
+                      let record = try? JSONDecoder().decode(NamedAnnounceRecord.self, from: data)
+                else { return false }
+                return record.outcome == .cancelled
+            }, object: nil)
+            await fulfillment(of: [cancelled], timeout: 5)
+            await AnnounceWatch.tick()
+            let calls = await backend.requests()
+            XCTAssertEqual(calls.map(\.action), [.release, .cancel],
+                               "Manual takeover must cancel the durable intent returned by lookup")
+            XCTAssertEqual(calls.last?.cancelSource, .manualSend)
+            XCTAssertTrue(try Data(contentsOf: fixture.output).isEmpty)
+        }
+    }
+
     func testPriorOwnerSchemaTwoRecordCannotBorrowReplacementTabPipeOrGate() async throws {
         try await withFixture(finalGateReady: true) { fixture in
             try fixture.seedReceiver()

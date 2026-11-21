@@ -58,16 +58,37 @@ struct ChatLimitResumeSpec: Codable, Equatable, Sendable {
     }
 }
 
+struct ChatLimitResumeIntent: Decodable, Sendable {
+    let id: String
+    let spec: ChatLimitResumeSpec
+    let outcome: String
+}
+
+enum ChatLimitResumeCancelSource: String, Codable, Sendable {
+    case manualStop = "manual_stop"
+    case manualSend = "manual_send"
+    case manualRelease = "manual_release"
+    case optOut = "opt_out"
+    case bindingChange = "binding_change"
+    case wrongHello = "wrong_hello"
+    case deadline
+    case stageFailure = "stage_failure"
+    case releaseFailure = "release_failure"
+    case teardown
+}
+
 struct ChatLimitResumeRequest: Codable, Equatable, Sendable {
     enum Action: String, Codable, Sendable { case stage, check, release, cancel }
     let action: Action
     let spec: ChatLimitResumeSpec
     let id: String?
     let lastAssistant: String?
+    var cancelSource: ChatLimitResumeCancelSource? = nil
 
     enum CodingKeys: String, CodingKey {
         case action, spec, id
         case lastAssistant = "last_assistant"
+        case cancelSource = "cancel_source"
     }
 }
 
@@ -160,6 +181,8 @@ final class ChatLimitResumeController {
     @ObservationIgnored private var token: UInt64 = 0
     @ObservationIgnored private var episode: Episode?
     @ObservationIgnored private var deliveryCheckInFlight = false
+    @ObservationIgnored private var detachedForRelaunch = false
+    @ObservationIgnored private var cancellationSource: ChatLimitResumeCancelSource?
 
     init(client: ChatLimitResumeClient,
          enabled: @escaping @MainActor (String) -> Bool = { ChatLimitResumePrefs.enabled(for: $0) },
@@ -169,10 +192,32 @@ final class ChatLimitResumeController {
         self.restart = restart
     }
 
+    func detachForRelaunch() {
+        guard cancellationSource == nil else { return }
+        detachedForRelaunch = true
+        token &+= 1
+        episode = nil
+        pending = nil
+    }
+
+    func restore(_ intent: ChatLimitResumeIntent) -> Bool {
+        guard episode == nil, !detachedForRelaunch, enabled(intent.spec.preferenceKey),
+              intent.id == client.recordID(intent.spec), let reset = intent.spec.resetDate,
+              intent.outcome == "pending" || intent.outcome == "stored" else { return false }
+        token &+= 1
+        episode = Episode(token: token, spec: intent.spec, resetAt: reset, id: intent.id, nextCheckAt: reset)
+        if intent.outcome == "stored" {
+            publish(.awaitingDelivery, detail: "One continuation is waiting for safe delivery.")
+        } else {
+            publish(.pending, detail: "Waiting for this agent's usage to recover.")
+        }
+        return true
+    }
+
     /// Duplicate rejected/error signals cannot stage a second operation. Root
     /// cancels an old episode before replacing it with a different binding.
     func stage(_ spec: ChatLimitResumeSpec, now: Date, lastAssistant: String? = nil) async {
-        guard episode == nil, enabled(spec.preferenceKey),
+        guard episode == nil, !detachedForRelaunch, enabled(spec.preferenceKey),
               let reset = spec.resetDate, reset > now,
               let rejected = ChatLimitResumeSpec.date(spec.binding.rejectedAt),
               rejected <= now, rejected < reset else { return }
@@ -180,6 +225,7 @@ final class ChatLimitResumeController {
         guard !id.isEmpty else { return }
         token &+= 1
         let current = token
+        cancellationSource = nil
         episode = Episode(token: current, spec: spec, resetAt: reset, id: id,
                           nextCheckAt: reset)
         publish(.staging, detail: "Preparing one continuation after this usage limit.")
@@ -193,7 +239,7 @@ final class ChatLimitResumeController {
             // Cancel-before-stage creates a backend tombstone. Repeat cancel
             // after a late stage reply as a second explicit durable barrier.
             guard isCurrent(current) else {
-                await cancelRecord(spec: spec, id: id, retiredToken: current)
+                await cancelRecord(spec: spec, id: id, retiredToken: current, source: cancellationSource ?? .stageFailure)
                 return
             }
             if finishTerminal(reply, id: id) { return }
@@ -215,12 +261,12 @@ final class ChatLimitResumeController {
     func tick(now: Date) async {
         guard let work = episode, isCurrent(work.token) else { return }
         let id = work.id
-        guard enabled(work.spec.preferenceKey) else { await cancel(); return }
+        guard enabled(work.spec.preferenceKey) else { await cancel(source: .optOut); return }
         if pending?.phase == .waitingForProvider {
             // One minute is a bounded product policy, not a claim about
             // measured provider startup speed. Root ticks before ready release.
             if let deadline = work.providerReadyDeadline, now >= deadline {
-                await retireAndCancel(work.token, spec: work.spec, id: id,
+                await retireAndCancel(work.token, spec: work.spec, id: id, source: .deadline,
                     detail: "The conversation was not ready within one minute. Cancelling the pending continuation.")
             }
             return
@@ -232,7 +278,7 @@ final class ChatLimitResumeController {
         do {
             let reply = try await client.perform(request(.check, spec: work.spec, id: id))
             guard isCurrent(work.token) else { return }
-            guard enabled(work.spec.preferenceKey) else { await cancel(); return }
+            guard enabled(work.spec.preferenceKey) else { await cancel(source: .optOut); return }
             if finishTerminal(reply, id: id) { return }
             guard ready(reply, id: id) else {
                 publish(.pending, detail: "Usage has not confirmed recovery. Nothing will start yet.")
@@ -257,7 +303,7 @@ final class ChatLimitResumeController {
     func providerReady(spec: ChatLimitResumeSpec, id: String, lastAssistant: String?) async {
         guard let work = episode, isCurrent(work.token), work.spec == spec,
               work.id == id, pending?.phase == .waitingForProvider else { return }
-        guard enabled(spec.preferenceKey) else { await cancel(); return }
+        guard enabled(spec.preferenceKey) else { await cancel(source: .optOut); return }
         episode?.providerReadyDeadline = nil
         publish(.releasing, detail: "Checking usage before releasing one continuation.")
         do {
@@ -266,15 +312,15 @@ final class ChatLimitResumeController {
             let reply = try await client.perform(request(.release, spec: spec, id: id))
             guard isCurrent(work.token) else {
                 // A cancellation may have raced the server-side release.
-                await cancelRecord(spec: spec, id: id, retiredToken: work.token)
+                await cancelRecord(spec: spec, id: id, retiredToken: work.token, source: cancellationSource ?? .releaseFailure)
                 return
             }
-            guard enabled(spec.preferenceKey) else { await cancel(); return }
+            guard enabled(spec.preferenceKey) else { await cancel(source: .optOut); return }
             if finishTerminal(reply, id: id) { return }
             guard ready(reply, id: id) else {
                 // Reconnecting was already admitted, but release refused the
                 // spend boundary. Retire this operation; do not restart-loop.
-                await cancel()
+                await cancel(source: .releaseFailure)
                 return
             }
             publish(.awaitingDelivery, detail: "One continuation is waiting for safe delivery.")
@@ -282,7 +328,7 @@ final class ChatLimitResumeController {
             // The backend may already have inserted the same-ID named note.
             // Cancel it even when no release acknowledgment reached the app;
             // returning to pending would try to restart an already-live proxy.
-            await retireAndCancel(work.token, spec: spec, id: id,
+            await retireAndCancel(work.token, spec: spec, id: id, source: .releaseFailure,
                 detail: "Release could not be confirmed. Cancelling the pending continuation.")
         }
     }
@@ -294,7 +340,7 @@ final class ChatLimitResumeController {
         guard let work = episode, isCurrent(work.token), work.spec == spec, work.id == id,
               pending?.phase == .awaitingDelivery, !deliveryCheckInFlight,
               now >= work.nextDeliveryCheckAt else { return false }
-        guard enabled(spec.preferenceKey) else { await cancel(); return false }
+        guard enabled(spec.preferenceKey) else { await cancel(source: .optOut); return false }
         deliveryCheckInFlight = true
         defer { deliveryCheckInFlight = false }
         do {
@@ -322,22 +368,29 @@ final class ChatLimitResumeController {
 
     /// Root invokes on explicit stop/close, binding replacement, manual takeover
     /// or opt-out. Internal quota teardown must not invoke this method.
-    func cancel() async {
+    func prepareCancellation(source: ChatLimitResumeCancelSource) {
         clearSchedulingIssue()
-        guard let work = episode else { return }
-        // Retire all check/restart/release completions synchronously.
+        guard episode != nil, cancellationSource == nil else { return }
+        // This barrier runs before chat teardown can detach the controller.
         token &+= 1
+        cancellationSource = source
         publish(.cancelling, detail: "Cancelling the pending continuation.")
-        await cancelRecord(spec: work.spec, id: work.id, retiredToken: work.token)
+    }
+
+    func cancel(source: ChatLimitResumeCancelSource = .manualStop) async {
+        prepareCancellation(source: source)
+        guard let work = episode else { return }
+        await cancelRecord(spec: work.spec, id: work.id, retiredToken: work.token, source: cancellationSource ?? source)
     }
 
     /// Explicit takeover/end can dismiss a successfully cleaned scheduling
     /// explanation synchronously, without erasing cancellation uncertainty.
     func clearSchedulingIssue() { schedulingIssue = nil }
 
-    private func cancelRecord(spec: ChatLimitResumeSpec, id: String, retiredToken: UInt64) async {
+    private func cancelRecord(spec: ChatLimitResumeSpec, id: String, retiredToken: UInt64, source: ChatLimitResumeCancelSource) async {
+        guard !detachedForRelaunch else { return }
         do {
-            let reply = try await client.perform(request(.cancel, spec: spec, id: id))
+            let reply = try await client.perform(.init(action: .cancel, spec: spec, id: id, lastAssistant: nil, cancelSource: source))
             let outcome = matches(reply, id: id)
                 ? reply.result.outcome.flatMap(Outcome.init(rawValue:)) : nil
             let cancelled = outcome == .cancelled
@@ -370,16 +423,17 @@ final class ChatLimitResumeController {
         if isCurrent(current) {
             schedulingIssue = "Automatic resume could not be scheduled. This chat remains paused. Send a message after the reset or switch agent to continue."
         }
-        await retireAndCancel(current, spec: spec, id: id)
+        await retireAndCancel(current, spec: spec, id: id, source: .stageFailure)
     }
 
-    private func retireAndCancel(_ current: UInt64, spec: ChatLimitResumeSpec, id: String,
+    private func retireAndCancel(_ current: UInt64, spec: ChatLimitResumeSpec, id: String, source: ChatLimitResumeCancelSource,
                                  detail: String = "Staging could not be confirmed. Cancelling the pending continuation.") async {
         if isCurrent(current) {
             token &+= 1
+            cancellationSource = source
             publish(.cancelling, detail: detail)
         }
-        await cancelRecord(spec: spec, id: id, retiredToken: current)
+        await cancelRecord(spec: spec, id: id, retiredToken: current, source: cancellationSource ?? source)
     }
 
     private func isCurrent(_ candidate: UInt64) -> Bool {
