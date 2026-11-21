@@ -20,7 +20,9 @@ import Foundation
 struct BridgeCount: Equatable {
     var value: Int?
     var partial = false
+    var isLoading = false
 
+    static let loading = BridgeCount(value: nil, isLoading: true)
     static let unknown = BridgeCount(value: nil)
     static func exact(_ n: Int) -> BridgeCount { BridgeCount(value: n) }
 
@@ -137,7 +139,7 @@ enum BridgeDashboard {
         let waitingN = BridgePlan.section(.waiting, in: plan)?.total ?? 0
         let waiting: BridgeCount
         switch input.needsYouPhase {
-        case .loading: waiting = .unknown
+        case .loading: waiting = .loading
         case .failed: waiting = waitingN > 0 ? BridgeCount(value: waitingN, partial: true) : .unknown
         case .ok: waiting = .exact(waitingN)
         }
@@ -173,6 +175,10 @@ enum BridgeDashboard {
 
     private static func countTile(id: String, label: String, count: BridgeCount, icon: String, tone: HomeTone,
                                   known: (Int) -> String, help: String) -> OverviewTile {
+        if count.isLoading {
+            return OverviewTile(id: id, label: label, value: "Loading…", detail: nil, systemImage: icon,
+                                destinationLabel: "Show", help: help)
+        }
         guard let n = count.value else {
             return OverviewTile(id: id, label: label, value: "Unknown", detail: "Could not be read",
                                 systemImage: icon, unknown: true, destinationLabel: "Show",

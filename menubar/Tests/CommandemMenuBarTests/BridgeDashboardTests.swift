@@ -59,7 +59,10 @@ final class BridgeDashboardTests: XCTestCase {
         input.needsYou = []
         XCTAssertEqual(derive(input).counts.waiting, .unknown)
         input.needsYouPhase = .loading
-        XCTAssertEqual(BridgeDashboard.tiles(derive(input).counts)[0].value, "Unknown")
+        let loading = BridgeDashboard.tiles(derive(input).counts)[0]
+        XCTAssertEqual(loading.value, "Loading…")
+        XCTAssertNil(loading.detail)
+        XCTAssertFalse(loading.unknown)
     }
 
     func testQuietSessionsAreNotWaitingOnYou() {

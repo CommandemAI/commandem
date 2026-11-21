@@ -195,7 +195,7 @@ struct BridgePaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task {
+        .task(id: model.commandemPath) {
             await Task.yield()
             firstFrameDone = true
             await poll()
@@ -319,7 +319,7 @@ struct BridgePaneView: View {
     }
 
     private func poll() async {
-        guard fixedInput == nil else { return }
+        guard fixedInput == nil, model.commandemPath != nil else { return }
         while !Task.isCancelled {
             await reload()
             try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
@@ -327,8 +327,9 @@ struct BridgePaneView: View {
     }
 
     private func reload() async {
+        guard let commandemPath = model.commandemPath else { return }
         if polls % Self.boardEvery == 0 {
-            let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: model.commandemPath)
+            let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: commandemPath)
             if let snap {
                 let next = BridgeFleet.currentMissions(snap.missions)
                 if next != boardMissions { boardMissions = next }
@@ -336,7 +337,7 @@ struct BridgePaneView: View {
         }
         polls += 1
         captureAvatars()
-        var fresh = await BridgeLive.load(commandemPath: model.commandemPath, snapshotOverride: model.monitorSnapshot)
+        var fresh = await BridgeLive.load(commandemPath: commandemPath, snapshotOverride: model.monitorSnapshot)
         if Task.isCancelled { return }
         let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
             $0.chat.isRunning && $0.chat.busy
