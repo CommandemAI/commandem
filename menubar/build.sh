@@ -210,6 +210,11 @@ else
   # contain a person's name. The selector returns the non-identifying hash.
   echo "Codesigning ${APP} (persistent keychain identity)..."
 fi
+# Bundle Swift back-deployment libraries before signing. A build-host toolchain
+# path can mask a missing runtime until the app reaches a Mac without Xcode.
+if [ "${CONFIG}" = "release" ]; then
+  python3 -I ../scripts/verify-bundle-linkage.py "${APP}" --embed-swift="${SIGNING_IDENTITY}"
+fi
 codesign --force --deep --timestamp=none --sign "${SIGNING_IDENTITY}" "${APP}" 2>/dev/null \
   || { echo "build.sh: codesign failed; refusing to install an incoherent app bundle." >&2; exit 1; }
 
