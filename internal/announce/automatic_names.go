@@ -69,7 +69,7 @@ func EnsureName(project, agent, key string) (NameBinding, error) {
 	if !validPreferenceKey(project, key) || strings.TrimSpace(agent) == "" {
 		return NameBinding{}, errors.New("announce: invalid tab identity")
 	}
-	agentSlug := nameSlug(agent)
+	agentSlug := nameSlug(laneProviderWord(agent))
 	if len(agentSlug) > 12 {
 		agentSlug = strings.TrimRight(agentSlug[:12], "-")
 	}
