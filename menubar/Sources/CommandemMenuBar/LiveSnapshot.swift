@@ -4223,14 +4223,28 @@ enum LiveSnapshot {
                     + "COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap and exit 0 anyway.")
                 exit(1)
             }
+            guard HarnessPrefsIsolation.isIsolated else {
+                log("shutdown refused: live snapshot preferences are not isolated")
+                exit(1)
+            }
             log("done")
-            // Let the full capture task release its window references before
-            // AppKit begins ordinary application termination.
-            DispatchQueue.main.async {
-                let edited = NSApp.windows.filter(\.isDocumentEdited).count
-                log("shutdown requested: modal=\(NSApp.modalWindow?.windowNumber ?? -1) edited_windows=\(edited)")
-                NSApp.terminate(nil)
-                log("shutdown request returned to the live app")
+            // The full capture sequence can leave AppKit refusing a quit
+            // request before delegate dispatch. Run the same cleanup after
+            // this capture task releases its window references.
+            Task { @MainActor in
+                let stream = CommandemStream.active
+                let attempt = stream?.attemptDiagnostics
+                SnapshotDelegate.cleanupForTermination()
+                await stream?.waitForStop()
+                if let progress = attempt?.snapshot(), let pid = progress.processID {
+                    guard progress.processExited else {
+                        log("shutdown failed: stream exit unconfirmed for pid \(pid)")
+                        exit(1)
+                    }
+                    log("shutdown observed stream exit: pid=\(pid)")
+                }
+                log("shutdown cleanup completed")
+                exit(0)
             }
         }
     }
