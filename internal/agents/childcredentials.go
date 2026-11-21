@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/credentialroute"
 )
 
@@ -33,7 +34,8 @@ func childCredentialsBound(ctx context.Context) bool {
 	return ok
 }
 
-func applyChildCredentials(ctx context.Context, cmd *exec.Cmd, agent string, unattended bool) {
+func prepareProviderChild(ctx context.Context, cmd *exec.Cmd, agent string, unattended bool) {
+	cmd.Env = childenv.WithCommandemPath(cmd.Environ())
 	binding, ok := ctx.Value(childCredentialKey{}).(childCredentialBinding)
 	if !ok {
 		return

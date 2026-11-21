@@ -572,7 +572,7 @@ var antigravityPlanStatusFlags = map[string]bool{
 // Any redirect, uncertainty or other shape is not read-only. `cd` is not
 // accepted: it would let `git status` read another repository's config.
 func antigravityPlanReadOnlyShell(cmd string) bool {
-	segments, uncertain := antigravityShellWords(cmd)
+	segments, uncertain := antigravityShellWords(cmd, false)
 	if uncertain || len(segments) == 0 {
 		return false
 	}
