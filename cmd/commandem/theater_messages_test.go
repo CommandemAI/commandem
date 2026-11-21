@@ -63,6 +63,8 @@ func sliceEqual(a, b []string) bool {
 	return true
 }
 
+const unknownTheater = "unknown-fixture"
+
 // TestTheaterProjectSetResolvesAndRefuses pins theaterProjectSet's three
 // contracts: empty theater is "no filter" (nil, nil); a known theater
 // resolves its real members; an unknown theater is refused, naming the
@@ -92,11 +94,11 @@ func TestTheaterProjectSetResolvesAndRefuses(t *testing.T) {
 		t.Fatalf("theaterProjectSet is not case/whitespace tolerant: %v, %v", set, err)
 	}
 
-	_, err = theaterProjectSet("cilents")
+	_, err = theaterProjectSet(unknownTheater)
 	if err == nil {
-		t.Fatal("theaterProjectSet(cilents) should refuse an unknown theater")
+		t.Fatal("theaterProjectSet should refuse an unknown theater")
 	}
-	if !strings.Contains(err.Error(), "cilents") || !strings.Contains(err.Error(), "clients") {
+	if !strings.Contains(err.Error(), unknownTheater) || !strings.Contains(err.Error(), "clients") {
 		t.Fatalf("error should name the bad value and a real theater, got %q", err)
 	}
 }
@@ -197,7 +199,7 @@ func TestSelectExecProjectsListUnknownTheaterPropagates(t *testing.T) {
 	t.Setenv("HOME", home)
 	theaterCmdWriteProject(t, "unk-known", "clients", nil)
 
-	if _, err := selectExecProjectsList(true, "", "", "cilents", "", nil); err == nil {
+	if _, err := selectExecProjectsList(true, "", "", unknownTheater, "", nil); err == nil {
 		t.Fatal("want a refusal for an unknown theater even with --all set")
 	}
 }
@@ -227,7 +229,7 @@ func TestOrchestrateAcrossUnknownTheaterRefused(t *testing.T) {
 	t.Setenv("HOME", home)
 	theaterCmdWriteProject(t, "oa-known", "clients", nil)
 
-	code := orchestrateAcross(orchestrateAcrossOpts{goal: "do a thing", theater: "cilents", jsonOut: true, yes: true})
+	code := orchestrateAcross(orchestrateAcrossOpts{goal: "do a thing", theater: unknownTheater, jsonOut: true, yes: true})
 	if code != 1 {
 		t.Fatalf("orchestrateAcross with an unknown theater: exit %d, want 1", code)
 	}
@@ -264,11 +266,11 @@ func TestTellTheaterUnknownRefused(t *testing.T) {
 	t.Setenv("HOME", home)
 	theaterCmdWriteProject(t, "tt-unk-known", "clients", nil)
 
-	code, out := execVerb(t, "tell", "--theater", "cilents", "hi")
+	code, out := execVerb(t, "tell", "--theater", unknownTheater, "hi")
 	if code == 0 {
 		t.Fatalf("tell --theater with an unknown theater should be refused, got output: %s", out)
 	}
-	if !strings.Contains(out, "cilents") || !strings.Contains(out, "clients") {
+	if !strings.Contains(out, unknownTheater) || !strings.Contains(out, "clients") {
 		t.Fatalf("error should name the bad value and a real theater, got %q", out)
 	}
 }

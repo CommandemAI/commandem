@@ -72,6 +72,6 @@ func TestNamedPrivateMailboxPayloadRefusesPublicAndMultipleLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ListNamed(); err == nil {
-		t.Error("hardlinked payload admitted")
+		t.Error("hard-linked payload admitted")
 	}
 }

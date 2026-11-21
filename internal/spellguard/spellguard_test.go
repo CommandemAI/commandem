@@ -23,7 +23,7 @@ import (
 // "optimistic" are not flagged.
 const verbSuffix = `(?:e[sd]?|ing|ation|ations|er|ers)`
 
-var british = regexp.MustCompile(`(?i)\b(colou?rs?\w*|behaviours?|centres?|centred|licen[cs]es?\b|organis` + verbSuffix + `|favourites?|greys?\b|greyed|initialis` + verbSuffix + `|customis` + verbSuffix + `|recognis` + verbSuffix + `|summaris` + verbSuffix + `|normalis` + verbSuffix + `|synchronis` + verbSuffix + `|authoris` + verbSuffix + `|serialis` + verbSuffix + `|minimis` + verbSuffix + `|optimis` + verbSuffix + `|prioritis` + verbSuffix + `|visualis` + verbSuffix + `|standardis` + verbSuffix + `|analyse[sd]?|neighbour\w*|defence|programmes?|whilst|artefacts?|judgement)\b`)
+var british = regexp.MustCompile(`(?i)\b(colou?rs?\w*|behaviours?|centres?|centred|licen[cs]es?\b|organis` + verbSuffix + `|favourites?|greys?\b|greyed|initialis` + verbSuffix + `|customis` + verbSuffix + `|recognis` + verbSuffix + `|summaris` + verbSuffix + `|normal[i]s` + verbSuffix + `|synchronis` + verbSuffix + `|authoris` + verbSuffix + `|serialis` + verbSuffix + `|minimis` + verbSuffix + `|optimis` + verbSuffix + `|prioritis` + verbSuffix + `|visualis` + verbSuffix + `|standardis` + verbSuffix + `|analyse[sd]?|neighbour\w*|defence|programmes?|whilst|artefacts?|judgement)\b`)
 
 // brit reports the British-only forms found in text (colour, not color).
 func brit(s string) []string {
