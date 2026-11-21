@@ -293,6 +293,79 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         await f.close()
     }
 
+    // MARK: Open but unmounted tabs (cold start after relaunch)
+
+    private func prepare(_ f: Fixture, key: String) {
+        ChatAgentPrefs.setAgent("codex", for: key)
+        AgentAccountPrefs.set("default", agent: "codex", for: f.project, preferenceKey: key)
+        PrivacyModePrefs.set(.standard, project: f.project, paneKey: key)
+        let state = ChatRegistry.shared.viewState(project: f.project, key: key)
+        state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session"); state.chatMode = "default"
+    }
+
+    func testUnmountedOpenStartedTabStartsOnceWithVisibleSystemLine() async throws {
+        let f = try Fixture()
+        f.scenario = "unmounted-cold-start"
+        do {
+            try f.stage(f.record())
+            await NamedAnnounceWatch.tick(mounts: f.mounts, commandemPath: f.executable.path)
+            for _ in 0..<100 {
+                if (try f.read()).outcome == .delivered { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(f.calls().count, 1, "an open, unmounted, previously started tab must be started by a note")
+            XCTAssertEqual(try f.read().outcome, .delivered)
+            let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.key, agent: "codex"))
+            XCTAssertEqual(chat.messages.filter { $0.role == "system" && $0.text.hasPrefix("Started by a note from") }.count, 1)
+            await NamedAnnounceWatch.tick(mounts: f.mounts, commandemPath: f.executable.path)
+            XCTAssertEqual(f.calls().count, 1, "the note is delivered exactly once")
+        } catch { await f.close(); throw error }
+        await f.close()
+    }
+
+    func testUnmountedTabWithoutPathOrRestrictionNeverStarts() async throws {
+        for kind in ["nopath", "closed", "private", "file", "neverStarted", "kill", "sender", "expired"] {
+            let f = try Fixture()
+            f.scenario = "unmounted-refuse-" + kind
+            do {
+                var note = f.record()
+                var path: String? = f.executable.path
+                switch kind {
+                case "nopath": path = nil
+                case "closed": _ = ChatTabStore.closeTab(1, in: f.project)
+                case "private": PrivacyModePrefs.set(.incognito, project: f.project, paneKey: f.key)
+                case "file":
+                    let id = try XCTUnwrap(ChatTabStore.openFile(project: f.project, path: "/tmp/x.txt", in: f.project)
+                        .fileTabs?.first?.id)
+                    let fileKey = f.project + "\u{1}tab:\(id)"
+                    prepare(f, key: fileKey)
+                    note = f.record(preferenceKey: fileKey)
+                case "neverStarted":
+                    ChatRegistry.shared.viewState(project: f.project, key: f.key).chatPick = .auto
+                case "kill":
+                    XCTAssertTrue(FileManager.default.createFile(atPath: KillSentinel.path, contents: Data()))
+                case "sender": note = NamedAnnounceRecord(schema_version: 1, id: "note-1", name: "harbor-codex",
+                    project: f.project, preference_key: f.key, message: "x", from: "codex",
+                    from_project: nil, options: nil, created_at: note.created_at, expires_at: note.expires_at,
+                    outcome: .stored, resolved_at: nil, recipient_address: nil)
+                case "expired":
+                    let old = Date().addingTimeInterval(-10 * 24 * 3600)
+                    note = NamedAnnounceRecord(schema_version: 1, id: "note-1", name: "harbor-codex",
+                        project: f.project, preference_key: f.key, message: "x", from: nil, from_project: nil,
+                        options: nil, created_at: NamedAnnounceRecord.stamp(old),
+                        expires_at: NamedAnnounceRecord.stamp(old.addingTimeInterval(3600)),
+                        outcome: .stored, resolved_at: nil, recipient_address: nil)
+                default: break
+                }
+                try f.stage(note)
+                await NamedAnnounceWatch.tick(mounts: f.mounts, commandemPath: path)
+                XCTAssertEqual(try f.read(), note, kind + " must keep the exact stored note")
+                XCTAssertTrue(f.calls().isEmpty, kind + " must not start a provider")
+            } catch { await f.close(); throw error }
+            await f.close()
+        }
+    }
+
     func testClosedPrivateFileStoppedAndKilledTabsNeverStart() async throws {
         for kind in ["closed", "private", "strict", "file", "stopped", "kill"] {
             let f = try Fixture()
