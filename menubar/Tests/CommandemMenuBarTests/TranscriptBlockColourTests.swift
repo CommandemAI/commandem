@@ -161,7 +161,7 @@ final class TranscriptBlockColourTests: XCTestCase {
         table.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: table.length)) { v, _, _ in
             if let b = v as? BandDecoration, b.kind == .line { bands += 1 }
         }
-        XCTAssertGreaterThanOrEqual(bands, 2, "off: the header and zebra stripes are structure, not colour")
+        XCTAssertGreaterThanOrEqual(bands, 2, "off: the header and zebra stripes are structure, not color")
         guard let hash = copyHash(code) else { return XCTFail("INSTRUMENT_INVALID: the fence has no copy link") }
         TranscriptDoc.noteCopyResult(hash: hash, ok: true)
         XCTAssertTrue(fill("Copied", in: doc(fence, s))?.isEqual(NSColor.systemGreen) == true, "off: system green")
