@@ -1,6 +1,6 @@
 # Commandem
 
-Command 'em all.
+Command 'em all
 
 Commandem is a local-first command center for coding work across many
 projects. It sits above your agents (Claude, Codex, Gemini, Antigravity, local
