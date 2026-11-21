@@ -101,3 +101,57 @@ func TestAntigravitySuccessfulPermissionDiagnostic(t *testing.T) {
 		t.Fatal(events)
 	}
 }
+
+func TestAntigravityTurnUsesSelectedAccountHome(t *testing.T) {
+	defaultHome, namedHome := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", defaultHome)
+	t.Setenv("COMMANDEM_HOME", defaultHome)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", defaultHome)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	temp, err := os.MkdirTemp("/tmp", "agy-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(temp) })
+	t.Setenv("TMPDIR", temp)
+	bin := filepath.Join(temp, "agy")
+	seen := filepath.Join(temp, "home")
+	t.Setenv("FAKE_AGY_HOME_RECORD", seen)
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
+	const script = `#!/bin/sh
+printf '%s' "$HOME" > "$FAKE_AGY_HOME_RECORD"
+printf '%s\n' '{"event":"result","result":{"conversation_id":"fixture-id","status":"SUCCESS"}}'
+`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct {
+		name, mode string
+		watched    bool
+	}{
+		{"ordinary", "default", false},
+		{"watched", "default", true},
+		{"plan", "plan", true},
+	} {
+		for _, named := range []bool{false, true} {
+			account, home, want := "default", "", defaultHome
+			if named {
+				account, home, want = "fixture-profile", namedHome, namedHome
+			}
+			t.Run(route.name+"/"+account, func(t *testing.T) {
+				if err := os.Remove(seen); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				opts := ChatOpts{WorkingDir: t.TempDir(), Project: "fixture", Mode: route.mode,
+					InteractiveApproval: route.watched, Account: account, AgentHome: home}
+				if _, err := runAgentTurn(t.Context(), &antigravityAgent{}, opts, "fixture-id", "fixture", func(ChatEvent) {}); err != nil {
+					t.Fatal(err)
+				}
+				got, err := os.ReadFile(seen)
+				if err != nil || string(got) != want {
+					t.Fatalf("child HOME = %q, want %q: %v", got, want, err)
+				}
+			})
+		}
+	}
+}
