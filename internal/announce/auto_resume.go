@@ -420,6 +420,69 @@ func checkAutoRecord(ctx context.Context, d DeferredRecord, reader GateReader, n
 	return check
 }
 
+// AutoResumeLookup identifies the resumed provider conversation and its exact
+// tab. An earlier process's lane address is returned only as part of the
+// durable binding. Lookup does not authorize delivery or return message text.
+type AutoResumeLookup struct {
+	Project       string `json:"project"`
+	PreferenceKey string `json:"preference_key"`
+	Agent         string `json:"agent"`
+	Account       string `json:"account"`
+	SessionID     string `json:"session_id"`
+}
+
+type AutoResumeIntent struct {
+	ID      string         `json:"id"`
+	Spec    AutoResumeSpec `json:"spec"`
+	Outcome string         `json:"outcome"`
+}
+
+func LookupAutoResume(key AutoResumeLookup, now time.Time) (*AutoResumeIntent, error) {
+	if err := autoResumeContext(); err != nil {
+		return nil, err
+	}
+	key.Account = normalizeAutoAccount(key.Account)
+	if !validPreferenceKey(key.Project, key.PreferenceKey) || !ValidGateAgent(key.Agent) ||
+		!autoAccountPattern.MatchString(key.Account) || !validBoundedToken(key.SessionID, maxReceiptIDBytes) {
+		return nil, errors.New("announce: invalid automatic resume lookup")
+	}
+	records, err := ListDeferred()
+	if err != nil {
+		return nil, err
+	}
+	var intent *AutoResumeIntent
+	for _, d := range records {
+		b := d.AutoResume
+		if b == nil || d.Project != key.Project || d.PreferenceKey != key.PreferenceKey ||
+			b.Agent != key.Agent || b.Account != key.Account || b.SessionID != key.SessionID ||
+			(d.Outcome != DeferredPending && d.Outcome != DeferredReleased) || !now.Before(d.ExpiresAt) {
+			continue
+		}
+		if intent != nil {
+			return nil, errors.New("announce: multiple automatic resume intents match this tab")
+		}
+		intent = &AutoResumeIntent{ID: d.ID, Spec: AutoResumeSpec{Project: d.Project,
+			PreferenceKey: d.PreferenceKey, Binding: *b}, Outcome: string(d.Outcome)}
+	}
+	if intent == nil {
+		return nil, nil
+	}
+	// The two stores can briefly disagree after a claim or interrupted
+	// release. Use the same reconciliation as the live gate without fetching
+	// usage. A named claim or terminal result must never restore a send.
+	check, err := CheckAutoResume(context.Background(), intent.ID, intent.Spec, nil, now)
+	if err != nil {
+		return nil, err
+	}
+	switch check.Outcome {
+	case string(DeferredPending), string(OutcomeStored):
+		intent.Outcome = check.Outcome
+		return intent, nil
+	default:
+		return nil, nil
+	}
+}
+
 // CheckAutoResume does no persistence or dispatch. A ready result is only an
 // observation; ReleaseAutoResume rechecks, and native admission must recheck
 // immediately before claiming or starting the exact bound session.
@@ -543,6 +606,17 @@ func ReleaseAutoResume(ctx context.Context, id string, spec AutoResumeSpec, read
 // delivered wins and cancellation truthfully refuses. Named is written first
 // so an interrupted cancellation cannot leave a dispatchable note behind.
 func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
+	return CancelAutoResumeWithSource(id, spec, now, "")
+}
+
+// CancelAutoResumeWithSource records a bounded caller category without exposing
+// tab or provider content. An omitted source preserves the older wire behavior.
+func CancelAutoResumeWithSource(id string, spec AutoResumeSpec, now time.Time, source string) error {
+	switch source {
+	case "", "manual_stop", "manual_send", "manual_release", "opt_out", "binding_change", "wrong_hello", "deadline", "stage_failure", "release_failure", "teardown":
+	default:
+		return errors.New("announce: invalid automatic resume cancellation source")
+	}
 	trace := newMailboxLockTrace()
 	defer trace.flush()
 	if err := autoResumeContext(); err != nil {
@@ -602,12 +676,15 @@ func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
 			return errors.New("announce: automatic resume named binding conflict")
 		}
 		if n.Outcome == OutcomeCancelled {
+			// An earlier attempt may have committed the named record only.
+			source = n.CancelSource
 			break
 		}
 		if n.Outcome != OutcomeStored {
 			return fmt.Errorf("announce: automatic resume cancellation too late (%s)", n.Outcome)
 		}
 		n.Outcome, n.Message, n.Options = OutcomeCancelled, "", nil
+		n.CancelSource = source
 		n.ResolvedAt = &now
 		if err := ValidateNamedRecord(n); err != nil {
 			return err
@@ -635,5 +712,6 @@ func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
 			d.Name = binding.Name
 		}
 	}
+	d.CancelSource = source
 	return finalizeDeferred(DeferredDir(), d, DeferredCancelled, "automatic resume cancelled", now)
 }

@@ -29,6 +29,7 @@ const (
 // Uncertain is persisted without payload before dispatch. It reserves the
 // recipient but proves neither a pipe write nor acceptance, and cannot replay.
 type NamedRecord struct {
+	CancelSource     string             `json:"cancel_source,omitempty"`
 	AutoResume       *AutoResumeBinding `json:"auto_resume,omitempty"`
 	SchemaVersion    int                `json:"schema_version"`
 	ID               string             `json:"id"`
