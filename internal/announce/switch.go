@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/agentspec"
 )
 
 // Auto-rename on an agent switch. A tab's @name is bound to the durable tab,
@@ -13,7 +15,18 @@ import (
 
 // ProviderWords are the agent names a tab name may carry as a segment
 // (contract/vocab.json announce_provider_words).
-var ProviderWords = []string{"claude", "codex", "gemini", "antigravity", "local", "grok"}
+var ProviderWords = []string{"claude", "codex", "gemini", "antigravity", "local", "grok", "copilot", "opencode", "cursor"}
+
+// laneProviderWord shortens only declared presets. Arbitrary ACP profile
+// names do not become reserved provider words in existing handles.
+func laneProviderWord(agent string) string {
+	if name, ok := strings.CutPrefix(agent, "acp:"); ok {
+		if preset, found := agentspec.LookupACPPreset(name); found {
+			return preset.Name
+		}
+	}
+	return agent
+}
 
 func isProviderWord(s string) bool {
 	for _, p := range ProviderWords {
@@ -43,6 +56,7 @@ func allDigits(s string) bool {
 // The first provider segment is swapped, a trailing number is dropped, and the
 // next free number follows the highest one in use for the new base.
 func SwitchedName(old, newAgent string, used map[string]bool) (string, bool) {
+	newAgent = laneProviderWord(newAgent)
 	if !isProviderWord(newAgent) {
 		return "", false
 	}
