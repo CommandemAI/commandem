@@ -59,8 +59,11 @@ import (
 // (-3 net); LimitRuleEditor and new Settings controls and defaults; three new
 // conversation styles; six Project news button rows that coverage already
 // declared but the index lacked.
-const siteReferenceReviewedRowCount = "606"
-const siteReferenceReviewedIdentitySHA256 = "af6143f4abe851678878dc4013b648f6852f44700410a14dd5d65007810b2e1b"
+// 2026-11-20: add merge-driver; rename Log to Output and Command Center to
+// Fleet Bridge with the same anchors. The built site emits clean route hrefs.
+const siteReferenceReviewedRowCount = "607"
+const siteReferenceAuthoredIdentitySHA256 = "c8d62ebce4703319bed407b36d79f440a51a23fd05e1a5489114fac098044e6b"
+const siteReferenceServedIdentitySHA256 = "2e4b72377e4474cd4cbd32430b180c67d943d09b0aebac35c414a135691e1fcf"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
@@ -158,7 +161,7 @@ func TestSiteReferenceIdentityInventory(t *testing.T) {
 	body := read(t, "gallery")
 	actual := parse(t, body)
 	digest, err := siteReferenceIdentityDigest(actual)
-	if err != nil || digest != siteReferenceReviewedIdentitySHA256 || fmt.Sprint(len(actual)) != siteReferenceReviewedRowCount {
+	if err != nil || digest != siteReferenceAuthoredIdentitySHA256 || fmt.Sprint(len(actual)) != siteReferenceReviewedRowCount {
 		t.Fatalf("reviewed authored reference identity changed: rows=%d sha256=%s err=%v", len(actual), digest, err)
 	}
 	target := -1
@@ -177,7 +180,7 @@ func TestSiteReferenceIdentityInventory(t *testing.T) {
 		if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") == "1" {
 			served := parse(t, read(t, "dist"))
 			hash, err := siteReferenceIdentityDigest(served)
-			if err != nil || hash != siteReferenceReviewedIdentitySHA256 || fmt.Sprint(len(served)) != siteReferenceReviewedRowCount {
+			if err != nil || hash != siteReferenceServedIdentitySHA256 || fmt.Sprint(len(served)) != siteReferenceReviewedRowCount {
 				t.Fatalf("reviewed served reference identity changed: rows=%d sha256=%s err=%v", len(served), hash, err)
 			}
 		}
@@ -188,7 +191,7 @@ func TestSiteReferenceIdentityInventory(t *testing.T) {
 	extra := bytes.Replace(body, raw, append(append([]byte(nil), raw...), unrelated...), 1)
 	duplicate := bytes.Replace(body, raw, append(append([]byte(nil), raw...), raw...), 1)
 	// Change only a valid primary href in the existing physical row. The same
-	// HTML extractor must succeed and preserve all 545 rows before SHA rejects it.
+	// HTML extractor must succeed and preserve every row before SHA rejects it.
 	substituteRow := bytes.Replace(raw, []byte(`href="./reference-project.html#project-news"`), []byte(`href="./reference-project.html#unrelated-fixture"`), 1)
 	if bytes.Equal(substituteRow, raw) {
 		t.Fatal("INVALID: href substitution was not physically delivered")
@@ -217,7 +220,7 @@ func TestSiteReferenceIdentityInventory(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || hash == siteReferenceReviewedIdentitySHA256 {
+			if err != nil || hash == siteReferenceAuthoredIdentitySHA256 {
 				t.Fatalf("parsed changed identity must differ using the same digest: sha256=%s err=%v", hash, err)
 			}
 		})
