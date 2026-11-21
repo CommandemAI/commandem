@@ -238,9 +238,8 @@ final class RenderStormGuardTests: XCTestCase {
         // overflow menu's duplicate "Tool approvals" row (its own
         // systemImage: "checkmark.shield") was removed outright rather than
         // merely re-labeled, so the ratchet's downward half applies.
-        // Recorded as fixed debt so it can't silently regrow; the guard
-        // fires again at 36.
-        "CommandemWindow.swift": 29,
+        // Ratchet to the observed count after the window menu cleanup.
+        "CommandemWindow.swift": 26,
         "CommandemApp.swift": 2,
         "RoadmapBoardView.swift": 2,
     ]

@@ -172,13 +172,17 @@ struct InstallPreview: Equatable {
     }
 
     static func skill(slug: String, description: String?, skillMD: String, eval: String?) -> InstallPreview {
+        // The user-level skills installer writes to this provider's directory.
+        let providerID = "claude"
+        let providerName = ChatAgentPrefs.label(providerID)
+        let directory = "~/.\(providerID)/skills"
         var files = ["SKILL.md"]
         if let e = eval, !e.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { files.append("eval.toml") }
         return InstallPreview(
             kindLabel: "Skill", slug: slug, summary: description, installTitle: "Install skill",
             sections: [
-                Section(title: "Files", body: files.map { "~/.claude/skills/\(slug)/\($0)" }.joined(separator: "\n"), monospaced: true),
-                Section(title: "Where it applies", body: "~/.claude/skills is read by every Claude session on this machine, in every project.", monospaced: false),
+                Section(title: "Files", body: files.map { "\(directory)/\(slug)/\($0)" }.joined(separator: "\n"), monospaced: true),
+                Section(title: "Where it applies", body: "Every \(providerName) session on this machine reads skills from this directory, across all projects.", monospaced: false),
                 Section(title: "SKILL.md (the instructions your agent will load)", body: capped(skillMD), monospaced: true),
             ])
     }
