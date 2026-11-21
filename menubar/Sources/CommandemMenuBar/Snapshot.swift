@@ -187,9 +187,6 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         ChatTrace.note("RELAUNCH-STEP should-terminate-entered")
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
-            if env.commandemEnv("LIVE_SNAPSHOT") != nil {
-                FileHandle.standardError.write(Data("commandem-livesnapshot: delegate accepted shutdown\n".utf8))
-            }
             return .terminateNow
         }
         AppResponsivenessEvidence.terminationRequested()
@@ -226,23 +223,21 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 #if DEBUG
         if WindowReuseNativeProbe.requested { return }
 #endif
-        let live = ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") != nil
-        if live { FileHandle.standardError.write(Data("commandem-livesnapshot: shutdown cleanup started\n".utf8)) }
+        MainActor.assumeIsolated { Self.cleanupForTermination() }
+    }
+
+    @MainActor
+    static func cleanupForTermination() {
         AppResponsivenessEvidence.willTerminate()
-        MainActor.assumeIsolated {
-            // Coalesced read bookmarks reach disk here (see ChatLastRead):
-            // in-session they live in memory so a streaming chat cannot
-            // re-render the window on every message.
-            ChatLastRead.flushAll()
-            ChatRegistry.shared.stopAll(preserveForRelaunch: true)
-            TerminalRegistry.shared.stopAll()
-            TerminalRegistry.shared.sweepHoldersForQuit()
-            WebServerSupervisor.shared.stopAll()
-            CommandemStream.active?.stop()
-            CommandemStream.active = nil
-        }
+        // Coalesced read bookmarks reach disk here (see ChatLastRead).
+        ChatLastRead.flushAll()
+        ChatRegistry.shared.stopAll(preserveForRelaunch: true)
+        TerminalRegistry.shared.stopAll()
+        TerminalRegistry.shared.sweepHoldersForQuit()
+        WebServerSupervisor.shared.stopAll()
+        CommandemStream.active?.stop()
+        CommandemStream.active = nil
         closeCommandemTerminalWindows()
-        if live { FileHandle.standardError.write(Data("commandem-livesnapshot: shutdown cleanup completed\n".utf8)) }
     }
 }
 

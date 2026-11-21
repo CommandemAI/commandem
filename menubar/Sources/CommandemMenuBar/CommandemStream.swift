@@ -127,6 +127,12 @@ final class CommandemStream {
         rearmTasks.removeAll()
     }
 
+    /// The isolated live harness can await the stopped requester's drain and
+    /// exit observation after invoking the ordinary quit cleanup.
+    func waitForStop() async {
+        await task?.value
+    }
+
     static let initialReconnectDelay: UInt64 = 2_000_000_000  // 2s
     static let maxReconnectDelay: UInt64 = 30_000_000_000      // 30s cap
     private var reconnectDelay: UInt64 = CommandemStream.initialReconnectDelay
