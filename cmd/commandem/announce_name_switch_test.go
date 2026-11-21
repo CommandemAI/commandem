@@ -110,6 +110,28 @@ func TestNameSwitchRenamesAndNotifiesSameProjectOnly(t *testing.T) {
 	}
 }
 
+func TestNameSwitchACPPresetsKeepOldAliases(t *testing.T) {
+	for _, preset := range []string{"copilot", "opencode", "cursor"} {
+		t.Run(preset, func(t *testing.T) {
+			switchFixture(t)
+			occupied, err := announce.EnsureName(switchProject, "acp:"+preset, switchProject+"\x01occupied")
+			if err != nil || occupied.Name != switchProject+"-"+preset {
+				t.Fatalf("preset allocation: %+v, %v", occupied, err)
+			}
+			old, err := announce.EnsureName(switchProject, "local", switchProject+"\x01switching")
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, out, diag := healthOwnerEyeCaptureCLI(t, "announce", "name", "switch", old.Project, old.PreferenceKey, "acp:"+preset, "--json")
+			want := occupied.Name + "-2"
+			alias, err := announce.LookupName(old.Name)
+			if code != 0 || err != nil || alias.AliasFor != want || alias.PreferenceKey != old.PreferenceKey {
+				t.Fatalf("want old name to route to %s: exit=%d, alias=%+v, err=%v, output=%s %s", want, code, alias, err, out, diag)
+			}
+		})
+	}
+}
+
 func TestNameSwitchLeavesNamesWithoutAProviderWord(t *testing.T) {
 	ownerEyeEligibilityFixture(t)
 	b, err := announce.EnsureName(switchProject, "docs", keyDocs)

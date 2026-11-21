@@ -30,6 +30,9 @@ func TestSwitchedName(t *testing.T) {
 		{"only whole segments count", "quantem-codexx-1", "claude", used("quantem-codexx-1"), "", false},
 		{"same provider is a no-op", "quantem-claude-1", "claude", used("quantem-claude-1"), "", false},
 		{"a non-provider agent leaves the name", "quantem-codex-1", "api:work", used("quantem-codex-1"), "", false},
+		{"ACP preset can also switch away", "fixture-copilot-2", "local", used("fixture-copilot-2"), "fixture-local", true},
+		{"ACP preset already names provider", "fixture-cursor-2", "acp:cursor", used("fixture-cursor-2"), "", false},
+		{"custom ACP profile named local isn't the local engine", "fixture-claude", "acp:local", used("fixture-claude"), "", false},
 		{"words after the provider are kept", "quantem-codex-review-3", "gemini", used("quantem-codex-review-3"), "quantem-gemini-review", true},
 	}
 	for _, c := range cases {
@@ -70,7 +73,7 @@ func TestRenameNoticesMatchSharedContract(t *testing.T) {
 	if got := RenameNoticeOthers("quantem-codex-4", "quantem-claude-2"); got != "@quantem-codex-4 is now @quantem-claude-2; @quantem-codex-4 still reaches it." {
 		t.Fatalf("others notice: %q", got)
 	}
-	want := map[string]bool{"claude": true, "codex": true, "gemini": true, "antigravity": true, "local": true, "grok": true}
+	want := map[string]bool{"claude": true, "codex": true, "gemini": true, "antigravity": true, "local": true, "grok": true, "copilot": true, "opencode": true, "cursor": true}
 	if len(fixture.Providers) != len(want) {
 		t.Fatalf("provider words: %v", fixture.Providers)
 	}
