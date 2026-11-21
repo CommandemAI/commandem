@@ -4224,7 +4224,14 @@ enum LiveSnapshot {
                 exit(1)
             }
             log("done")
-            NSApp.terminate(nil)
+            // Let the full capture task release its window references before
+            // AppKit begins ordinary application termination.
+            DispatchQueue.main.async {
+                let edited = NSApp.windows.filter(\.isDocumentEdited).count
+                log("shutdown requested: modal=\(NSApp.modalWindow?.windowNumber ?? -1) edited_windows=\(edited)")
+                NSApp.terminate(nil)
+                log("shutdown request returned to the live app")
+            }
         }
     }
 }
