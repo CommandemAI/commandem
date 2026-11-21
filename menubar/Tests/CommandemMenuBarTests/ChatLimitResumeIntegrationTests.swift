@@ -146,6 +146,35 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
         return controller
     }
 
+    func testRelaunchTeardownDoesNotCancelPendingOrReleasedResume() async throws {
+        for released in [false, true] {
+            try await withFixture { fixture, _ in
+                let controller = try await stage(fixture)
+                if released {
+                    await fixture.client.setCheck(.ready)
+                    await fixture.chat.tickLimitResume(now: fixture.reset.addingTimeInterval(1))
+                    XCTAssertEqual(controller.pending?.phase, .waitingForProvider)
+                    let requests = await fixture.client.requests()
+                    let stage = try XCTUnwrap(requests.first { $0.action == .stage })
+                    let id = try XCTUnwrap(controller.pending?.recordID)
+                    await controller.providerReady(spec: stage.spec, id: id, lastAssistant: nil)
+                    try await waitRequest(fixture.client, .release)
+                    try await waitPhase(controller, .awaitingDelivery)
+                }
+
+                let cancelled = expectation(description: "relaunch teardown must leave the mailbox intent live")
+                cancelled.isInverted = true
+                await fixture.client.observe(.cancel, count: 1, arrived: cancelled)
+                fixture.chat.stop(preserveRelaunchSnapshot: true)
+                await fulfillment(of: [cancelled], timeout: 0.5)
+                let requests = await fixture.client.requests()
+                XCTAssertFalse(requests.contains { $0.action == .cancel },
+                               "relaunch must preserve the \(released ? "released" : "pending") intent")
+                XCTAssertEqual(requests.filter { $0.action == .stage }.count, 1)
+            }
+        }
+    }
+
     func testRejectedHandlerStagesOnceAndDuplicateErrorDoesNotStageAgain() async throws {
         try await withFixture { fixture, _ in
             _ = try await stage(fixture)

@@ -1093,12 +1093,18 @@ final class CommandemChat {
     @ObservationIgnored private var limitResumeSpec: ChatLimitResumeSpec? {
         didSet { if (oldValue == nil) != (limitResumeSpec == nil) { updateRelaunchGuardInventory() } }
     }
+    @ObservationIgnored private var restoredLimitResumeSpec: ChatLimitResumeSpec?
+    @MainActor private final class LimitResumeLookup {
+        var cancelSource: ChatLimitResumeCancelSource?
+    }
+    @ObservationIgnored private var limitResumeLookup: LimitResumeLookup?
     @ObservationIgnored private var limitResumeInternalLifecycle = false
     @ObservationIgnored private var limitResumeControlsAutomaticReset = false
     @ObservationIgnored private var limitResumeObservedAccount: String?
     private var limitResumeDisclosureHoldStartedAt: Date?
 #if DEBUG
     @ObservationIgnored var limitResumeClientForTesting: ChatLimitResumeClient?
+    @ObservationIgnored var limitResumeLookupForTesting: (() async -> ChatLimitResumeIntent?)?
     @ObservationIgnored var limitResumeRestartForTesting: ((ChatLimitResumeSpec) -> Bool)?
 #endif
 
@@ -2777,7 +2783,7 @@ final class CommandemChat {
                 && lastStartArgs?.model == model && lastStartArgs?.effort == effort
                 && lastStartArgs?.mode == mode && !fork
             if sameTarget { return }
-            cancelLimitResume()
+            cancelLimitResume(source: .bindingChange)
         }
         if let hold = quotaHold, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle {
             if hold.covers(agent: agent, account: account, model: model) {
@@ -2787,7 +2793,7 @@ final class CommandemChat {
                 return
             }
             // The hold does not cover this target: the switch goes ahead.
-            cancelLimitResume()
+            cancelLimitResume(source: .bindingChange)
         }
         guard process == nil else {
             // A start that arrives while a proxy is already live is a no-op;
@@ -4581,7 +4587,7 @@ final class CommandemChat {
         }
         if transportReceipt != nil && (!tierRouted || !canAcceptNamedAnnounce) { return }
         if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
-            cancelLimitResume() // a new instruction supersedes a generated continuation
+            cancelLimitResume(source: .manualSend) // a new instruction supersedes a generated continuation
             limitResumeControlsAutomaticReset = false
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
@@ -5219,12 +5225,20 @@ final class CommandemChat {
         let generation: ReplyGenerationEvidence?
     }
 
-    func stop(preserveRelaunchSnapshot: Bool = false) {
+    func stop(preserveRelaunchSnapshot: Bool = false, limitResumeCancelSource: ChatLimitResumeCancelSource = .manualStop) {
         relaunchSnapshotStopping = true
         LiveChatRelaunchRecovery.active?.stopped(self, preserveForQuit: preserveRelaunchSnapshot)
         retireRecoveryStream()
         if !limitResumeInternalLifecycle {
-            cancelLimitResume()
+            if preserveRelaunchSnapshot {
+                limitResumeLookup = nil
+                limitResumeController?.detachForRelaunch()
+                limitResumeController = nil
+                limitResumeSpec = nil
+                restoredLimitResumeSpec = nil
+            } else {
+                cancelLimitResume(source: limitResumeCancelSource)
+            }
             holdReleaseItem?.cancel(); holdReleaseItem = nil
             if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
             wakeObserver = nil
@@ -5694,17 +5708,23 @@ final class CommandemChat {
         return limitResumeController?.cancellationIssue ?? limitResumeController?.schedulingIssue
     }
 
-    func cancelLimitResume(disableForTab: Bool = false) {
+    func cancelLimitResume(disableForTab: Bool = false, source: ChatLimitResumeCancelSource = .manualStop) {
         if disableForTab, !registryPreferenceKey.isEmpty {
             ChatLimitResumePrefs.setEnabled(false, for: registryPreferenceKey)
         }
+        let cancellationSource = disableForTab ? ChatLimitResumeCancelSource.optOut : source
+        if let lookup = limitResumeLookup, lookup.cancelSource == nil {
+            lookup.cancelSource = cancellationSource
+        }
+        limitResumeLookup = nil
+        restoredLimitResumeSpec = nil
         limitResumeSpec = nil // synchronous barrier before any queued callback can restart
         limitResumeDisclosureHoldStartedAt = nil
         guard let controller = limitResumeController else { return }
         let hadPendingCancellation = controller.pending != nil
-        controller.clearSchedulingIssue()
+        controller.prepareCancellation(source: cancellationSource)
         Task { [weak self] in
-            await controller.cancel()
+            await controller.cancel(source: cancellationSource)
             if hadPendingCancellation, let issue = controller.cancellationIssue { self?.notice = issue }
         }
     }
@@ -5713,7 +5733,7 @@ final class CommandemChat {
         guard let spec = limitResumeSpec, spec.binding == binding,
               ChatLimitResumeID.forEpisode(binding.episode) == id,
               registryProject == spec.project, registryPreferenceKey == spec.preferenceKey,
-              announceAddress == binding.ownerAddress,
+              (announceAddress == binding.ownerAddress || restoredLimitResumeSpec == spec),
               (sessionID == binding.sessionID || (sessionID == nil && process?.isRunning == true
                 && requestedResume == binding.sessionID && namedAnnounceReadyGeneration != generation)),
               let args = lastStartArgs, args.agent == binding.agent,
@@ -5752,7 +5772,7 @@ final class CommandemChat {
     func tickLimitResume(now: Date) async {
         guard let controller = limitResumeController, let spec = limitResumeSpec else { return }
         let id = ChatLimitResumeID.forEpisode(spec.binding.episode)
-        guard matchesLimitResume(binding: spec.binding, id: id) else { cancelLimitResume(); return }
+        guard matchesLimitResume(binding: spec.binding, id: id) else { cancelLimitResume(source: .bindingChange); return }
         await controller.tick(now: now)
         guard limitResumeSpec == spec else { return }
         if controller.pending == nil {
@@ -5763,6 +5783,105 @@ final class CommandemChat {
         if namedAnnounceReadyGeneration == generation, canAcceptNamedAnnounce {
             await controller.providerReady(spec: spec, id: id, lastAssistant: nil)
         }
+    }
+
+    private func armRestartContinuationIfEligible(generation expectedGeneration: Int) {
+        if generation == expectedGeneration,
+           connected, process?.isRunning == true, autoContinue, autoContinueRemaining > 0,
+           limitResumeSpec == nil, !limitResumeControlsAutomaticReset,
+           pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+           !KillSentinel.active, !Self.autoContinueQuotaHalt(rateLimit?.severity),
+           !busy, heldSends.isEmpty, pendingResend == nil, idleNudgeItem == nil {
+            // Eligibility is not elapsed idle time. The ordinary loop owns
+            // its real idle window, backstops, budget and eventual send.
+            let window = SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec)
+            let eligible = SessionStateSwift.state(
+                tail: ContinuationPrompt.lastAssistantText(messages) ?? "",
+                goal: ContinuationPrompt.goalFrom(messages) ?? "",
+                agentSpokeLast: messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.role == "assistant",
+                busy: busy, idle: window, window: window) == .idleAfterReply
+            let armed = eligible && maybeAutoContinue(turnDidWork: lastTurnDidWork)
+            timingLogger?("restart continuation eligible=\(eligible) idle_armed=\(armed) idle_window_sec=\(Int(window))")
+        }
+    }
+
+    /// Admission is local to this fresh tab and generation. The durable
+    /// record keeps its original address and ID for the mailbox claim.
+    private func restoreLimitResumeIfReady(armRestartContinuation: Bool) -> Bool {
+        guard limitResumeSpec == nil, !ownerSentSinceLaunch, let args = lastStartArgs, let session = confirmedResumeSession,
+              session == sessionID, let account = limitResumeObservedAccount,
+              account == Self.limitResumeAccount(args.account), capabilityProvider == args.agent,
+              ["claude", "codex"].contains(args.agent), !isMentionTurn, transportDir == nil,
+              !incognitoActive, !args.privacyMode.usesEphemeralRetention, !KillSentinel.active,
+              heldSends.isEmpty, pendingResend == nil, pendingConfirm == nil, pendingPlan == nil,
+              ChatLimitResumePrefs.enabled(for: registryPreferenceKey) else { return false }
+        let project = registryProject, preferenceKey = registryPreferenceKey
+        if limitResumeLookup != nil { return true }
+        let epoch = generation
+        let lookupTicket = LimitResumeLookup()
+        limitResumeLookup = lookupTicket
+        var client = ChatLimitResumeClient.live(commandemPath: args.commandemPath)
+#if DEBUG
+        if let injected = limitResumeClientForTesting { client = injected }
+#endif
+        Task { [weak self] in
+            let intent: ChatLimitResumeIntent?
+#if DEBUG
+            if let lookup = self?.limitResumeLookupForTesting {
+                intent = await lookup()
+            } else {
+                intent = try? await ChatLimitResumeTransport.lookup(commandemPath: args.commandemPath,
+                    project: project, preferenceKey: preferenceKey, agent: args.agent,
+                    account: account, sessionID: session)
+            }
+#else
+            intent = try? await ChatLimitResumeTransport.lookup(commandemPath: args.commandemPath,
+                project: project, preferenceKey: preferenceKey, agent: args.agent,
+                account: account, sessionID: session)
+#endif
+            let exactIntent = intent.flatMap { intent in
+                intent.spec.project == project && intent.spec.preferenceKey == preferenceKey
+                    && intent.spec.binding.sessionID == session && intent.spec.binding.agent == args.agent
+                    && intent.spec.binding.account == account && intent.id == client.recordID(intent.spec)
+                    ? intent : nil
+            }
+            if let source = lookupTicket.cancelSource, let exactIntent {
+                // A manual stop/send or binding change can precede this reply.
+                // Cancel its exact old record even after the tab moves on.
+                _ = try? await client.perform(.init(action: .cancel, spec: exactIntent.spec,
+                    id: exactIntent.id, lastAssistant: nil, cancelSource: source))
+                return
+            }
+            guard let self, self.limitResumeLookup === lookupTicket else { return }
+            self.limitResumeLookup = nil
+            guard self.generation == epoch, !self.ownerSentSinceLaunch, self.limitResumeSpec == nil, self.namedAnnounceReadyGeneration == epoch,
+                  self.registryProject == project, self.registryPreferenceKey == preferenceKey,
+                  self.confirmedResumeSession == session, self.sessionID == session,
+                  self.limitResumeObservedAccount == account, self.capabilityProvider == args.agent,
+                  self.canAcceptNamedAnnounce, self.heldSends.isEmpty, self.pendingResend == nil else { return }
+            guard let intent = exactIntent else {
+                if armRestartContinuation { self.armRestartContinuationIfEligible(generation: epoch) }
+                return
+            }
+            let controller = ChatLimitResumeController(client: client) { [weak self] _, _ in
+                self?.generation == epoch && self?.canAcceptNamedAnnounce == true
+            }
+            guard controller.restore(intent) else { return }
+            self.restoredLimitResumeSpec = intent.spec
+            self.limitResumeController = controller
+            self.limitResumeSpec = intent.spec
+            self.limitResumeControlsAutomaticReset = true
+            self.idleNudgeItem?.cancel()
+            self.idleNudgeItem = nil
+            await self.tickLimitResume(now: Date())
+        }
+        return true
+    }
+
+    func restoredLimitResumeOwner(_ binding: ChatLimitResumeSpec.Binding?, id: String) -> String? {
+        guard let binding, let restoredLimitResumeSpec, restoredLimitResumeSpec.binding == binding,
+              matchesLimitResume(binding: binding, id: id) else { return nil }
+        return binding.ownerAddress
     }
 
     func mayDeliverLimitResume(binding: ChatLimitResumeSpec.Binding, id: String) async -> Bool {
@@ -5778,6 +5897,7 @@ final class CommandemChat {
     func limitResumeAttemptClaimed(binding: ChatLimitResumeSpec.Binding, id: String) {
         guard matchesLimitResume(binding: binding, id: id), let spec = limitResumeSpec else { return }
         limitResumeController?.namedAttemptClaimed(spec: spec, id: id)
+        restoredLimitResumeSpec = nil
         limitResumeSpec = nil
         limitResumeControlsAutomaticReset = false
     }
@@ -6234,7 +6354,7 @@ final class CommandemChat {
         // An explicit manual release/dismiss supersedes an earlier automatic trigger.
         pendingHeldDispatchAutomaticReason = nil
         if !limitResumeInternalLifecycle {
-            cancelLimitResume()
+            cancelLimitResume(source: .manualRelease)
             limitResumeControlsAutomaticReset = false
         }
         holdReleaseItem?.cancel(); holdReleaseItem = nil
@@ -6288,7 +6408,7 @@ final class CommandemChat {
     // An agent switch is the pane's job (it owns the agent binding and the
     // restart); it calls this so the held messages ride the new session.
     func prepareHeldDispatchAfterSwitch() {
-        cancelLimitResume()
+        cancelLimitResume(source: .bindingChange)
         limitResumeControlsAutomaticReset = false
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         quotaHold = nil
@@ -6693,7 +6813,7 @@ final class CommandemChat {
                 || limitResumeObservedAccount != intent.binding.account {
                 // Automatic recovery must never degrade to a fresh or different
                 // provider conversation through the generic resume fallback.
-                cancelLimitResume()
+                cancelLimitResume(source: .wrongHello)
                 resumeContinuationPending = false
                 notice = "Automatic resume stopped because the same provider conversation could not be confirmed. Reconnect manually to continue."
                 stop()
@@ -6924,22 +7044,9 @@ final class CommandemChat {
             // (ChatProcessLedger). Surface that distinctly now that the
             // lane is live again; no-op when nothing was marked.
             applyInterruptedNoticeIfAny()
-            if restartContinuationRequested, generation == restartContinuationGeneration,
-               connected, process?.isRunning == true, autoContinue, autoContinueRemaining > 0,
-               limitResumeSpec == nil, !limitResumeControlsAutomaticReset,
-               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
-               !KillSentinel.active, !Self.autoContinueQuotaHalt(rateLimit?.severity),
-               !busy, heldSends.isEmpty, pendingResend == nil, idleNudgeItem == nil {
-                // Eligibility is not elapsed idle time. The ordinary loop owns
-                // its real idle window, backstops, budget and eventual send.
-                let window = SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec)
-                let eligible = SessionStateSwift.state(
-                    tail: ContinuationPrompt.lastAssistantText(messages) ?? "",
-                    goal: ContinuationPrompt.goalFrom(messages) ?? "",
-                    agentSpokeLast: messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.role == "assistant",
-                    busy: busy, idle: window, window: window) == .idleAfterReply
-                let armed = eligible && maybeAutoContinue(turnDidWork: lastTurnDidWork)
-                timingLogger?("restart continuation eligible=\(eligible) idle_armed=\(armed) idle_window_sec=\(Int(window))")
+            if !restoreLimitResumeIfReady(armRestartContinuation: restartContinuationRequested),
+               restartContinuationRequested {
+                armRestartContinuationIfEligible(generation: restartContinuationGeneration)
             }
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
@@ -7672,6 +7779,10 @@ final class CommandemChat {
     /// lifecycle controls. It never changes the wrapper guard or starts a CLI.
     func setComposerRecallHistoryForTesting(_ history: ComposerRecallHistory) {
         composerRecallHistory = history
+    }
+
+    func setRequestedResumeForTesting(_ resume: String) {
+        requestedResume = resume
     }
 
     func setLastStartArgsForTesting(commandemPath: String? = nil, project: String = "test-project",
@@ -8978,7 +9089,7 @@ final class ChatRegistry: ObservableObject {
         startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
         for c in chats.values {
             c.endRecoveryLifetime(reason: "registry-closed")
-            c.stop(preserveRelaunchSnapshot: preserveForRelaunch)
+            c.stop(preserveRelaunchSnapshot: preserveForRelaunch, limitResumeCancelSource: .teardown)
         }
         chats.removeAll()
     }
