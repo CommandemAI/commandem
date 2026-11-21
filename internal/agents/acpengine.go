@@ -917,15 +917,24 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			if watchedFull {
 				effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 				_, unliftedFloor = sharedUnliftedFloorMatch(effective, card.Tool, call.Title)
-				// Watched peers never inherit Codex's native Full escalation.
-				// Grok auto-allows only recognized local shell commands.
-				guarded := opts
-				guarded.Autonomy = AutonomyGuarded
-				ordinary := !unliftedFloor && effective.ApprovalSourceError() == nil &&
-					((custom || call.Kind == "execute") && codexGuardedAllows(guarded, card.Tool, call.Title, actions, false) ||
-						custom && card.Tool == "Bash" && len(actions) > 0 && ordinaryFullCommandAllowed(effective, call.Title))
-				if cfg.provider == "grok" {
+				// Watched peers keep workspace confinement and explicit policy.
+				sourceErr := effective.ApprovalSourceError()
+				ordinaryCommand := card.Tool == "Bash" && len(actions) > 0 &&
+					ordinaryFullCommandAllowed(effective, call.Title)
+				ordinary := ordinaryCommand
+				if custom {
+					guarded := opts
+					guarded.Autonomy = AutonomyGuarded
+					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
+				} else {
+					switch call.Kind {
+					case "read", "search", "list":
+						ordinary = true
+					}
 					card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
+					if sourceErr != nil {
+						card.PolicyAskNote, card.PolicyAsk = sourceErr.Error(), true
+					}
 				}
 				// WebFetch is a named policy action. The Deny path above
 				// already handles it, and an explicit Ask still gets a card.
@@ -934,7 +943,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					verdict, _ := explicitPolicyView(effective).Test("WebFetch")
 					fetchAllowed = verdict == "allow"
 				}
-				if once := acpOption(permission, "allow_once"); (ordinary || fetchAllowed) && once != "" {
+				if once := acpOption(permission, "allow_once"); once != "" && !unliftedFloor &&
+					sourceErr == nil && !card.PolicyAsk && (ordinary || fetchAllowed) {
 					if err := replyPermission(acpPending{request: msg, options: permission}, once, false); err != nil {
 						return sid, err
 					}
