@@ -178,13 +178,18 @@ struct NeedsYouItem: Identifiable, Equatable {
     /// nil = unknown. Only an owned session may be resumed.
     var owned: Bool? = nil
     var isPrivacyRecovery = false
+    var inboxAction: String? = nil
+    var privacyRecoveryID: String? {
+        guard isPrivacyRecovery, let ref, !ref.isEmpty else { return nil }
+        return ref
+    }
     /// Go's `reason_kind` (nextitem: waiting_on_you, agent_silent,
     /// stopped_mid_job, unknown); nil when the row did not come from the wire.
     var reasonKind: String? = nil
     /// Go's `detail`: for an approval, the command the tool would run. Shown
     /// clipped as a preview, the way the Inbox approval card does.
     var preview: String? = nil
-    var primaryLabel: String { isPrivacyRecovery ? "Review in Inbox" : kind.primaryLabel }
+    var primaryLabel: String { isPrivacyRecovery ? "Review" : kind.primaryLabel }
 }
 
 /// A project that is in the attention bucket, reduced to what a row needs.
@@ -253,8 +258,8 @@ enum NeedsYouBuilder {
                             reason: reasonWithoutAge(reasonText, age: w.age),
                             age: (w.age ?? "").isEmpty ? nil : w.age,
                             agent: (agent ?? "").isEmpty ? nil : agent,
-                            ref: w.ref, url: w.url, node: w.node, sessionID: session,
-                            owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil)
+                            ref: w.privacy_recovery?.descriptor.id ?? w.ref, url: w.url, node: w.node, sessionID: session,
+                            owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil, inboxAction: w.action)
         item.reasonKind = (w.reason_kind ?? "").isEmpty ? nil : w.reason_kind
         if k == .approval, let d = w.detail, !d.isEmpty { item.preview = d }
         return item
@@ -329,6 +334,7 @@ enum NeedsYouBuilder {
 /// then this is the only place that maps a row to an item.
 enum NeedsYouRoute: Equatable {
     case windowCommand(String)
+    case inboxReview(String)
     /// The run's Debrief page (a finished or failed run row).
     case debrief(runID: String)
     case project(String)
@@ -337,6 +343,7 @@ enum NeedsYouRoute: Equatable {
     case url(String)
 
     static func route(for item: NeedsYouItem) -> NeedsYouRoute {
+        if let id = item.privacyRecoveryID { return .inboxReview(id) }
         if item.isPrivacyRecovery { return .windowCommand("inbox") }
         switch item.kind {
         case .approval: return .windowCommand("approvals")
@@ -622,6 +629,7 @@ struct NeedsYouPanel: View {
     private func apply(_ route: NeedsYouRoute) {
         switch route {
         case .windowCommand(let c): model.pendingWindowCommand = c
+        case .inboxReview(let id): model.openPrivacyRecovery(id)
         case .debrief(let id): model.openDebrief(runID: id)
         case .project(let p): onSelect(p)
         case .projectTab(let p, let tab):
