@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const agyScarcruxErr = "antigravity: exit status 3: Antigravity ended with ERROR: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 161h6m21s."
+const agyQuotaErr = "antigravity: exit status 3: Antigravity ended with ERROR: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 161h6m21s."
 
 func agyLimitsEnv(t *testing.T) {
 	t.Helper()
@@ -20,10 +20,10 @@ func agyLimitsEnv(t *testing.T) {
 func TestRecordAntigravityLimitParsesResetsIn(t *testing.T) {
 	agyLimitsEnv(t)
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
-	if !RecordAntigravityLimit("scarcrux-gmail", agyScarcruxErr, now) {
+	if !RecordAntigravityLimit("spare", agyQuotaErr, now) {
 		t.Fatal("quota error was not recorded")
 	}
-	got := AntigravityLimits()["scarcrux-gmail"]
+	got := AntigravityLimits()["spare"]
 	want := now.Add(161*time.Hour + 6*time.Minute + 21*time.Second).Format(time.RFC3339)
 	if got.ResetsAt != want {
 		t.Fatalf("resets_at = %q, want %q", got.ResetsAt, want)
@@ -39,8 +39,8 @@ func TestRecordAntigravityLimitReplacesAndIgnoresOtherErrors(t *testing.T) {
 	if RecordAntigravityLimit("a", "Antigravity ended with ERROR: network unreachable", now) {
 		t.Fatal("a non-quota error must not be recorded")
 	}
-	RecordAntigravityLimit("a", agyScarcruxErr, now)
-	RecordAntigravityLimit("b", agyScarcruxErr, now)
+	RecordAntigravityLimit("a", agyQuotaErr, now)
+	RecordAntigravityLimit("b", agyQuotaErr, now)
 	RecordAntigravityLimit("a", "usage limit reached, Resets in 1h", now.Add(time.Minute))
 	l := AntigravityLimits()
 	if len(l) != 2 || l["a"].ResetsAt != now.Add(time.Minute+time.Hour).Format(time.RFC3339) {
@@ -68,11 +68,11 @@ func TestRecordAntigravityLimitNewerSchemaAndCorrupt(t *testing.T) {
 	now := time.Now()
 	p := filepath.Join(os.Getenv("COMMANDEM_SUPPORT_DIR"), "antigravity_limits.json")
 	_ = os.WriteFile(p, []byte(`{"schema":9,"limits":[]}`), 0o600)
-	if RecordAntigravityLimit("a", agyScarcruxErr, now) {
+	if RecordAntigravityLimit("a", agyQuotaErr, now) {
 		t.Fatal("must not rewrite a newer-schema file")
 	}
 	_ = os.WriteFile(p, []byte(`{not json`), 0o600)
-	if !RecordAntigravityLimit("a", agyScarcruxErr, now) {
+	if !RecordAntigravityLimit("a", agyQuotaErr, now) {
 		t.Fatal("corrupt file should be quarantined and rewritten")
 	}
 	if _, err := os.Stat(p + ".corrupt"); err != nil {

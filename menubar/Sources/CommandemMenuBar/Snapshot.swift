@@ -1694,7 +1694,7 @@ enum Snapshot {
                         current: "gemini-4-argon-medium", primary: nil,
                         others: ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium"],
                         autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium",
-                        availableOnAccount: "scarcrux-gmail", closestModel: "gemini-3-8-flash-high"),
+                        availableOnAccount: "spare", closestModel: "gemini-3-8-flash-high"),
                     agent: "antigravity", onRetry: { _ in }, onUsage: {}, onSwitchAccount: { _ in })
                     .padding(8)
                     .preferredColorScheme(dark ? .dark : .light)
@@ -8234,7 +8234,7 @@ enum Snapshot {
                     kind: .limit, reason: "You've hit your session limit",
                     resetsAt: now.addingTimeInterval(6 * 86_400), hits: 1, startedAt: now, sendAtReset: false,
                     midTurn: true)
-                let reported = AccountSwitchOffer(account: "scarcrux-gmail", reportsUsage: true)
+                let reported = AccountSwitchOffer(account: "spare", reportsUsage: true)
                 let unreported = AccountSwitchOffer(account: "default", reportsUsage: false)
                 return VStack(alignment: .leading, spacing: 10) {
                     ChatNoticeRow(items: [ChatQuotaHoldNotice.item(
@@ -8245,7 +8245,7 @@ enum Snapshot {
                                         onOpenUsage: {}, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
                                         onSwitchAgent: { _ in }, onDismiss: {})
                     ChatNoticeRow(items: [ChatQuotaHoldNotice.item(
-                        id: "q2", providerLabel: "Antigravity", account: "scarcrux-gmail", hold: hold,
+                        id: "q2", providerLabel: "Antigravity", account: "spare", hold: hold,
                         offer: unreported, now: now)],
                         owner: "snapshot-owner-2", onPrimaryAction: { _, _ in }, details: { _, _ in EmptyView() })
                 }
