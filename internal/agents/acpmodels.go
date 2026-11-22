@@ -22,6 +22,10 @@ type ACPModelCatalog struct {
 	Current     string
 }
 
+// ErrACPModelListUnreported means the peer opened a session without a
+// model catalog. Keep it distinct from startup and authentication failures.
+var ErrACPModelListUnreported = errors.New("ACP peer did not report a model list")
+
 var acpCatalogModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 // ReadCustomACPModels queries a configured peer without sending a prompt or
@@ -65,7 +69,7 @@ func parseACPModelCatalog(raw json.RawMessage) (ACPModelCatalog, error) {
 		} `json:"models"`
 	}
 	if json.Unmarshal(raw, &result) != nil || result.Models.Available == nil {
-		return ACPModelCatalog{}, errors.New("ACP peer did not report a model list")
+		return ACPModelCatalog{}, ErrACPModelListUnreported
 	}
 	if len(result.Models.Available) > 256 {
 		return ACPModelCatalog{}, errors.New("ACP peer reported too many models")

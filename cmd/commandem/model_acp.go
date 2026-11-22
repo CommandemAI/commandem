@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -104,6 +105,8 @@ func isACPPresetAgent(agent string) bool {
 // Reading the list opens an agent session, and some agents keep every session
 // they open, so a successful list is cached per agent, account and CLI version
 // for acpmodelcache.DefaultTTL. refresh skips the cache read (it still writes).
+const copilotNoModelList = "Copilot does not share its model list; type a model id"
+
 func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
 	profile, label, _ := acpPresetProfile(agent)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
@@ -130,6 +133,8 @@ func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
 		cat, err := acpModelsReader(ctx, profile)
 		wire.CatalogSource = "live"
 		switch {
+		case agent == "copilot" && errors.Is(err, agents.ErrACPModelListUnreported):
+			wire.CatalogStatus, wire.CatalogText = "unavailable", copilotNoModelList
 		case err != nil:
 			wire.CatalogStatus, wire.CatalogText = "unavailable", err.Error()
 		case len(cat.Models) == 0:
@@ -154,6 +159,9 @@ func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
 				wire.FetchedAt = time.Now().UTC().Format(time.RFC3339)
 			}
 		}
+	}
+	if agent == "copilot" && wire.CatalogStatus == "empty" {
+		wire.CatalogStatus, wire.CatalogText = "unavailable", copilotNoModelList
 	}
 	if jsonOut {
 		return emitJSON(wire)

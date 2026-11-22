@@ -15,17 +15,21 @@ package agents
 import (
 	"context"
 	"fmt"
-	"github.com/CommandemAI/commandem/internal/childenv"
-	"github.com/CommandemAI/commandem/internal/worktree"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/egressproxy"
 	"github.com/CommandemAI/commandem/internal/safegit"
 	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // acpCustomAgent is the TurnAgent binding for one declared acpagent.Profile.
@@ -69,14 +73,39 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 		if bin == "" {
 			return nil, func() {}, fmt.Errorf("acp agent %q: %q was not found on Commandem's search path", profile.Name, profile.Command)
 		}
+		args := profile.Args
+		if profile.Name == "copilot" && opts.Model != "" && opts.Model != "default" {
+			if !acpCatalogModelID.MatchString(opts.Model) {
+				return nil, func() {}, fmt.Errorf("Copilot model ID is invalid")
+			}
+			args = append([]string{"--model", opts.Model}, args...)
+		}
 		env := childenv.WithoutServerTokens(os.Environ())
 		for k, v := range profile.Env {
 			env = append(env, k+"="+v)
 		}
 		env = acpagent.LaunchEnv(env, bin)
+		if profile.Name == "copilot" && opts.Account != "" && opts.Account != agentaccount.DefaultName {
+			if !filepath.IsAbs(opts.AgentHome) {
+				return nil, func() {}, fmt.Errorf("Named Copilot account has no managed home")
+			}
+			token, err := copilotTokenForAccount(opts.Account)
+			if err != nil {
+				return nil, func() {}, err
+			}
+			env = slices.DeleteFunc(env, func(entry string) bool {
+				key, _, _ := strings.Cut(entry, "=")
+				switch key {
+				case "COPILOT_HOME", agentaccount.CopilotTokenEnv, "GH_TOKEN", "GITHUB_TOKEN":
+					return true
+				}
+				return false
+			})
+			env = append(env, "COPILOT_HOME="+opts.AgentHome, agentaccount.CopilotTokenEnv+"="+token)
+		}
 		switch profile.Sandbox {
 		case acpagent.SandboxNone:
-			cmd := exec.CommandContext(ctx, bin, profile.Args...)
+			cmd := exec.CommandContext(ctx, bin, args...)
 			cmd.Dir = opts.WorkingDir
 			cmd.Env = env
 			applyRunID(cmd, ctx)
@@ -89,7 +118,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			if err != nil {
 				return nil, func() {}, fmt.Errorf("acp agent %q: egress proxy: %w", profile.Name, err)
 			}
-			name, args, ok := sandbox.WrapConfined(bin, profile.Args, []string{opts.WorkingDir})
+			name, args, ok := sandbox.WrapConfined(bin, args, []string{opts.WorkingDir})
 			if !ok {
 				_ = proxy.Close()
 				return nil, func() {}, fmt.Errorf("acp agent %q: sandbox could not be applied", profile.Name)
@@ -114,6 +143,8 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 		}
 	}
 }
+
+var copilotTokenForAccount = agentaccount.CopilotToken
 
 func customACPApprovalEnabled(opts ChatOpts) bool {
 	return opts.Mode != "plan" && sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)

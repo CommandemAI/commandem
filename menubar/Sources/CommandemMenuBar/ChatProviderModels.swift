@@ -52,6 +52,7 @@ final class AntigravityCatalogState: ObservableObject {
     static let acpPresets: [String: AntigravityCatalogState] = Dictionary(
         uniqueKeysWithValues: ACPPresetAgents.all.map { ($0.preset, AntigravityCatalogState(agent: $0.preset)) })
     static let defaultAccount = "default"
+    private static let copilotNoModelList = "Copilot does not share its model list; type a model id"
 
     /// One account's last-good discovery. A named profile can have a different
     /// plan (and so a different model list) from the default account.
@@ -116,6 +117,9 @@ final class AntigravityCatalogState: ObservableObject {
     func statusText(for account: String) -> String {
         let entry = read(account)
         if entry.isRefreshing { return "Refreshing \(label) models…" }
+        if agent == "copilot", entry.state == .notChecked || entry.catalogText == Self.copilotNoModelList {
+            return Self.copilotNoModelList
+        }
         switch entry.state {
         case .notChecked: return "Refresh models to check \(label)’s available choices."
         case .available: return "\(label) returned \(entry.models.count) model choices."
@@ -271,6 +275,8 @@ final class AntigravityCatalogState: ObservableObject {
         case .some("available") where !freshModels.isEmpty: next = .available
         case .some("empty") where freshModels.isEmpty: next = .empty
         case .some("unrecognized") where freshModels.isEmpty: next = .unrecognized
+        case .some("unavailable") where agent == "copilot" && freshModels.isEmpty
+            && wire.catalog_text == Self.copilotNoModelList: next = .unavailable
         default:
             clear(.unavailable, account: account)
             return false
@@ -754,6 +760,7 @@ enum ChatProviderModels {
         if agent == "claude" { fallback = ChatModelPrefs.label(model, account: account) }
         else if agent == "antigravity" || agent == "gemini" || ACPPresetAgents.isPreset(agent), model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
+        else if agent == "acp:copilot", model == "default" { fallback = "Auto" }
         else if agent == "grok", model == "default" { fallback = "Grok's default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
         return AgentModelPreferences.label(model: model, agent: agent,
@@ -1141,7 +1148,7 @@ struct ChatProviderPicker: View {
     }
 
     private var supportsCustomModel: Bool {
-        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "acp:copilot" || agent.hasPrefix("api:")
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {

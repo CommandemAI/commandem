@@ -2075,7 +2075,7 @@ func emitGrokLocalHistory(opts ChatOpts, agentName, resumeID string, emit func(C
 // an unreadable file) yields one plain notice; the first real turn still
 // resumes the saved session.
 func emitCopilotLocalHistory(opts ChatOpts, agentName, resumeID string, emit func(ChatEvent)) {
-	h, err := copilot.ReadHistoryAt("", resumeID)
+	h, err := copilot.ReadHistoryAt(opts.AgentHome, resumeID)
 	if err != nil {
 		emitHistoryUnavailable(opts, agentName, resumeID, emit)
 		return

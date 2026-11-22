@@ -638,3 +638,23 @@ func TestCustomACPSandboxNoneRunsUnconfined(t *testing.T) {
 		t.Fatalf("sandbox=none should run the binary directly, got %q", cmd.Path)
 	}
 }
+
+func TestNamedCopilotDoesNotFallBackToAmbientCredential(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fixture-copilot")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_TOKEN", "synthetic-ambient-token")
+	previous := copilotTokenForAccount
+	copilotTokenForAccount = func(string) (string, error) { return "", errors.New("missing fixture token") }
+	t.Cleanup(func() { copilotTokenForAccount = previous })
+	profile := acpagent.Profile{Name: "copilot", Command: path, Sandbox: acpagent.SandboxNone}
+	cmd, cleanup, err := acpCustomCommand(profile)(t.Context(), ChatOpts{
+		WorkingDir: dir, AgentHome: dir, Account: "missing-token",
+	})
+	defer cleanup()
+	if err == nil || cmd != nil {
+		t.Fatal("named Copilot launch must refuse before spawn when its own credential is missing")
+	}
+}
