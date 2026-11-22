@@ -397,6 +397,15 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 			return attributionRefuse("invalid_invocation", 2)
 		}
 	}
+	if live, _ := cmd.Flags().GetBool("live"); live {
+		return cmdDoctorLive(cmd, args)
+	}
+	for _, name := range []string{"account", "yes", "dry-run"} {
+		if cmd.Flags().Changed(name) {
+			fmt.Fprintf(os.Stderr, "commandem: doctor --%s needs --live.\n", name)
+			return 2
+		}
+	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	deps, _ := cmd.Flags().GetBool("deps")
