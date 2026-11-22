@@ -124,6 +124,15 @@ enum ProfileUsageText {
         let mine = AccountUsageFreshness.rows(subscriptionRows(rows, provider: provider, account: account),
                                              capturedAt: nil, now: now, forceStale: false)
         let windows = Array(mine.filter { ($0.used_pct ?? .nan).isFinite }.prefix(2))
+        // A reported limit with no percentage (Antigravity's recorded quota
+        // error): Go set limit_state at and resets_at; show when it lifts.
+        if windows.isEmpty,
+           let out = mine.first(where: { $0.limitState == .at && $0.evidence == "reported" }),
+           let until = out.resets_at.flatMap(SharedLiteralISO8601Dates.parseWhole), until > now {
+            let day = format(until, "EEE HH:mm", timeZone)
+            let spoken = format(until, "EEEE h:mm a", timeZone)
+            return Value(text: "out until " + day, spoken: "Out until " + spoken + ".", state: .at)
+        }
         guard !windows.isEmpty else {
             // A window Go has evidence for but no percentage is one that reset.
             if mine.contains(where: { $0.evidence == "unavailable" && $0.cacheState != nil && $0.cacheState != .empty }) {
