@@ -458,3 +458,55 @@ func TestDoctorLiveALooseSelfReportedNameIsNotChecked(t *testing.T) {
 		t.Fatalf("expected the model match to read not_checked: %s", stdout)
 	}
 }
+
+// The model the stream-json init event names is structured evidence: a self-
+// report of "Sonnet" must not fail a run whose init event says haiku, and an
+// init event naming another family is a distinct failure (2026-11-22).
+func TestDoctorLiveUsesClaudeInitEventModel(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	// The model's reply claims Sonnet; the init event says haiku. Structured wins.
+	stdout, stderr, code := le.run(t, []string{"FAKE_CLAUDE_INIT_MODEL=claude-haiku-4-5-20251001", "FAKE_DOCTOR_MODEL=Sonnet 5.5"}, "doctor", "--live", "claude", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	row := decodeLive(t, stdout).row(t, "claude", "default")
+	if row.ModelMatch.Status != "pass" || row.ModelReported != "claude-haiku-4-5-20251001" {
+		t.Fatalf("the init event model must decide the match: %+v", row)
+	}
+	// Control: the init event itself names a different family.
+	stdout, _, code = le.run(t, []string{"FAKE_CLAUDE_INIT_MODEL=claude-sonnet-5-5"}, "doctor", "--live", "claude", "--yes", "--json")
+	if code != 1 {
+		t.Fatalf("a wrong init model must fail the run, exit %d: %s", code, stdout)
+	}
+	row = decodeLive(t, stdout).row(t, "claude", "default")
+	if row.ModelMatch.Status != "fail" || !strings.Contains(row.ModelMatch.Detail, "init event") || !strings.Contains(row.ModelMatch.Detail, "not passed through") {
+		t.Fatalf("want the distinct init-event failure: %+v", row.ModelMatch)
+	}
+}
+
+// Gemini's API-key route runs under a temp overlay home; the home check follows
+// it to the account's real home (internal/agents/geminikeyhome.go).
+func TestDoctorLiveGeminiOverlayHomeIsFollowed(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	stdout, stderr, code := le.run(t, []string{"GEMINI_API_KEY=fake-key-not-real"}, "doctor", "--live", "gemini", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	row := decodeLive(t, stdout).row(t, "gemini", "default")
+	if row.Home.Status != "pass" || !strings.Contains(row.Home.Detail, "overlay followed") {
+		t.Fatalf("the overlay must be followed and said so: %+v", row.Home)
+	}
+	saw := false
+	for _, ev := range le.fakeLog(t) {
+		if ev["event"] == "doctor-live" {
+			if homes, _ := ev["homes"].(map[string]any); strings.Contains(asString(homes["GEMINI_CLI_HOME"]), "commandem-gemini-home") {
+				saw = true
+			}
+		}
+	}
+	if !saw {
+		t.Fatal("the fake gemini never ran under a commandem-gemini-home overlay; the case proves nothing")
+	}
+}

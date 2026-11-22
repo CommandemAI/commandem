@@ -93,7 +93,11 @@ def main():
         doctor_fail_if_requested(AGENT)
         body = reply_text(AGENT, prompt)
         sid = new_id()
-        emit({"type": "system", "subtype": "init", "session_id": sid})
+        init = {"type": "system", "subtype": "init", "session_id": sid}
+        if os.environ.get("FAKE_CLAUDE_INIT_MODEL"):
+            # The structured model the real stream-json init event carries.
+            init["model"] = os.environ["FAKE_CLAUDE_INIT_MODEL"]
+        emit(init)
         emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": body}]}})
         emit({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": body})
         return 0
