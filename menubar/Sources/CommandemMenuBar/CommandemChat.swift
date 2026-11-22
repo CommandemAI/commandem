@@ -3827,16 +3827,18 @@ final class CommandemChat {
 
     /// Providers whose `session` event id is saved as the tab's live session.
     /// Gemini is excluded on purpose (committed at its result boundary). ACP
-    /// presets ("acp:*") save it so a relaunch can ask the agent to session/load.
+    /// presets ("acp:*") and Grok Build save it so a relaunch can ask the agent to
+    /// session/load (the Go engine falls back to a new conversation, with a
+    /// notice, when the agent does not advertise loadSession).
     static func persistsLiveSession(agent: String) -> Bool {
         agent == "claude" || agent == "codex" || agent == "antigravity" || agent == "local"
-            || agent.hasPrefix("acp:")
+            || agent == "grok" || agent.hasPrefix("acp:")
     }
 
     static func resumeID(agent: String, pick: SessionPick, project: String,
                          preferenceKey: String? = nil) -> String? {
         guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local"
-                || agent.hasPrefix("acp:") else { return nil }
+                || agent == "grok" || agent.hasPrefix("acp:") else { return nil }
         switch pick {
         case .fresh: return nil
         // A history pin belongs to its provider. When switching providers,
