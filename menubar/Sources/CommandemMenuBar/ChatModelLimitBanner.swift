@@ -9,6 +9,7 @@ struct ChatModelLimitBanner: View, Equatable {
     let agent: String
     let onRetry: (String) -> Void
     let onUsage: () -> Void
+    var onSwitchAccount: ((String) -> Void)? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.limit == rhs.limit && lhs.agent == rhs.agent
@@ -18,12 +19,29 @@ struct ChatModelLimitBanner: View, Equatable {
         CommandemChat.modelNoticeName(model, agent: agent, account: limit.account)
     }
 
-    private var title: String {
-        if limit.requested != nil { return "\(limit.model) is not available on this account" }
-        return limit.named ? "\(limit.model) could not answer" : "\(limit.model) limit reached"
+    var title: String {
+        limit.bannerTitle(agent: agent)
     }
 
     @ViewBuilder private var choices: some View {
+        if limit.requested != nil {
+            if let otherAccount = limit.availableOnAccount, !otherAccount.isEmpty, otherAccount != limit.account {
+                Button("Switch account") { onSwitchAccount?(otherAccount) }
+                    .font(.caption)
+                    .buttonStyle(.borderedProminent)
+                    .help("Switch this chat to \(otherAccount) and send your held message")
+                    .accessibilityLabel("Switch account to \(otherAccount)")
+            } else {
+                let closest = limit.closestModel ?? limit.others.first ?? "default"
+                Button("Switch to \(label(closest))") { onRetry(closest) }
+                    .font(.caption)
+                    .buttonStyle(.borderedProminent)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help("Switch this chat to \(label(closest)) and send your held message")
+                    .accessibilityLabel("Switch to \(label(closest))")
+            }
+        }
         if let primary = limit.primary {
             Button("Retry on \(label(primary))") { onRetry(primary) }
                 .font(.caption)
@@ -31,9 +49,12 @@ struct ChatModelLimitBanner: View, Equatable {
                 .help("Resend this message on \(label(primary)) and keep it selected")
                 .accessibilityLabel("Retry this message on \(label(primary))")
         }
-        // An unrecognized selector lists exactly what the account offers:
-        // show the first few as one-tap choices.
-        let direct = limit.requested != nil ? Array(limit.others.prefix(3)) : []
+        // An unrecognized selector lists what the account offers:
+        // show the remaining choices as one-tap buttons.
+        let promotedClosest = (limit.requested != nil && limit.availableOnAccount == nil)
+            ? (limit.closestModel ?? limit.others.first) : nil
+        let direct = limit.requested != nil
+            ? Array(limit.others.filter { $0 != promotedClosest }.prefix(3)) : []
         ForEach(direct, id: \.self) { model in
             Button("Retry on \(label(model))") { onRetry(model) }
                 .font(.caption)
@@ -42,7 +63,7 @@ struct ChatModelLimitBanner: View, Equatable {
                 .fixedSize()
                 .accessibilityLabel("Retry this message on \(label(model))")
         }
-        let rest = limit.others.filter { !direct.contains($0) }
+        let rest = limit.others.filter { $0 != promotedClosest && !direct.contains($0) }
         if !rest.isEmpty {
             Menu("Retry on another model") {
                 ForEach(rest, id: \.self) { model in
@@ -67,7 +88,7 @@ struct ChatModelLimitBanner: View, Equatable {
     private var heading: some View {
         HStack(spacing: Space.sm) {
             Image(systemName: "gauge.with.dots.needle.100percent")
-                .foregroundStyle(.orange)
+                .foregroundStyle(StatusPalette.warn)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.caption)
