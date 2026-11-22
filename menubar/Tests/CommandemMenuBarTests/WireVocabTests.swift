@@ -66,6 +66,8 @@ final class WireVocabTests: XCTestCase {
         let squadron_member_statuses: [String]?
         let squadron_staleness: [String]?
         let squadron_events: [String]?
+        // billing_kind from model --check-account (internal/agentaccount).
+        let account_billing_kinds: [String]?
         // Launch card (unit 9): optional until its keys land in this tree.
         let launch_enforced_by: [String]?
         let launch_done_states: [String]?
@@ -290,6 +292,14 @@ extension WireVocabTests {
         assertSetForExtension("squadron_events",
             SquadronEventVocab.allCases.map(\.rawValue), v.squadron_events ?? [])
         XCTAssertEqual(SquadronMemberStatusVocab.from("nonsense"), .running)
+    }
+
+    // Account billing kinds (asserted Go-side by
+    // TestAccountBillingVocabMatchesContract). Equality, not subset.
+    func testAccountBillingVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("account_billing_kinds",
+            AccountBillingKindVocab.allCases.map(\.rawValue), v.account_billing_kinds ?? [])
     }
 
     // A missing or future state reads unknown, never a guessed neighbour.

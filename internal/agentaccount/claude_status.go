@@ -94,12 +94,12 @@ func (s ClaudeStatusEvidence) Report(account string) map[string]any {
 // ClaudeBillingKind gives API credentials precedence over a subscription.
 func ClaudeBillingKind(subscriptionType, apiKeySource string) string {
 	if source := strings.TrimSpace(apiKeySource); source != "" && !strings.EqualFold(source, "none") {
-		return "api_credits"
+		return BillingAPICredits
 	}
 	if strings.TrimSpace(subscriptionType) != "" {
-		return "subscription"
+		return BillingSubscription
 	}
-	return "unknown"
+	return BillingUnknown
 }
 
 // ClaudeShareableOrgName omits personal-org shapes and email-bearing names.

@@ -48,6 +48,10 @@ func cmdAccount(cmd *cobra.Command, args []string) int {
 // exact native argv can be asserted without driving osascript.
 var openProviderSignIn = actions.OpenProviderSignInWith
 
+// runProviderSignIn is the in-place (embedded terminal) seam used by
+// `model --sign-in --embedded`; tests replace it so no native login runs.
+var runProviderSignIn = actions.RunProviderSignInWith
+
 func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 	sub := "status"
 	if len(args) > 0 {
