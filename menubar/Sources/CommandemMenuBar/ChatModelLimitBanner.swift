@@ -88,7 +88,7 @@ struct ChatModelLimitBanner: View, Equatable {
     private var heading: some View {
         HStack(spacing: Space.sm) {
             Image(systemName: "gauge.with.dots.needle.100percent")
-                .foregroundStyle(.orange)
+                .foregroundStyle(StatusPalette.warn)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.caption)

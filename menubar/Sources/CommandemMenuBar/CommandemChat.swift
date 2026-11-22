@@ -6172,6 +6172,10 @@ final class CommandemChat {
         var requested: String?     // a selector the provider does not recognize (never resent)
         var availableOnAccount: String? = nil
         var closestModel: String? = nil
+        /// Raised when the tab's account changed and the selected model is not
+        /// on the new account: no message is held, so the fix-it applies the
+        /// model directly instead of resending.
+        var preflight = false
 
         @MainActor func bannerTitle(agent: String) -> String {
             if requested != nil {
@@ -6221,6 +6225,49 @@ final class CommandemChat {
             primary: nil, others: [], autoFailed: false, named: true,
             account: acct, requested: requestedModel, availableOnAccount: otherAccount, closestModel: nil)
         lastError = detail
+    }
+
+    /// Refreshes one account's model catalog (forced, so a stale list is never
+    /// kept). Injectable so tests never touch a provider.
+    @ObservationIgnored var accountCatalogRefresher: @MainActor (_ agent: String, _ account: String, _ commandemPath: String?) async -> Void = { agent, account, path in
+        await ChatProviderModels.refreshCatalogue(agent: agent, account: account,
+                                                  commandemPath: path, force: true)
+        ProviderModelCatalogRevision.shared.publish()
+    }
+
+    /// The tab's account changed. Refresh that account's catalog now, drop any
+    /// banner raised for the previous account, and when the selected model is
+    /// not offered on the new account raise the fix-it offering the closest
+    /// model there. Nothing is switched silently. Returns true when the
+    /// fix-it was raised.
+    @discardableResult
+    func reconcileModelAfterAccountSwitch(agent: String, model: String, account: String,
+                                          commandemPath: String?) async -> Bool {
+        let acct = account.isEmpty ? "default" : account
+        await accountCatalogRefresher(agent, acct, commandemPath)
+        if let stale = modelLimit, stale.account != acct {
+            modelLimit = nil
+            if lastError == stale.detail { lastError = nil }
+        }
+        guard ChatProviderModels.accountOffers(model, agent: agent, account: acct) == false else {
+            if let current = modelLimit, current.preflight, current.requested == model { modelLimit = nil }
+            return false
+        }
+        let labels = modelLabelSource(agent, acct)
+        let want = model.lowercased()
+        let catalogue = modelLadderSource(agent, model, acct)
+            .filter { $0 != "default" && $0.lowercased() != want }
+        let closest = ChatModelFallback.closestModel(for: model, in: catalogue, labels: labels)
+        let otherLabel = ChatProviderModels.knownAccounts(for: agent).lazy
+            .compactMap { self.modelLabelSource(agent, $0)[model] }.first
+        let display = labels[model] ?? otherLabel ?? ChatProviderModels.humanizeModelSlug(model)
+        let detail = "\(display) isn't offered on your \(acct) account."
+        modelLimit = ModelLimitState(
+            model: display, detail: detail, current: model, primary: nil,
+            others: catalogue, autoFailed: false, named: true, account: acct,
+            requested: model, availableOnAccount: nil, closestModel: closest, preflight: true)
+        lastError = detail
+        return true
     }
 
     @discardableResult

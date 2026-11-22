@@ -992,7 +992,7 @@ struct ChatMessageRow: View, Equatable {
                 HStack(spacing: 6) {
                     Label("Not sent", systemImage: "exclamationmark.circle")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(StatusPalette.warn)
                     Button("Send") {
                         if let sendUnsent = actions.sendUnsent {
                             sendUnsent(message.id)

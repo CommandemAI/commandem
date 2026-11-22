@@ -852,7 +852,7 @@ enum TranscriptDoc {
                     string: header.length == 0 ? "Not sent" : "  Not sent",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
-                        .foregroundColor: NSColor.systemOrange,
+                        .foregroundColor: style.palette.color(.warn),
                         .paragraphStyle: headerPara,
                     ]))
             } else if m.queued, header.length > 0 {

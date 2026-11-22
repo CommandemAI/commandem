@@ -806,6 +806,22 @@ enum ChatProviderModels {
         }
     }
 
+    /// Whether `account`'s loaded catalog offers `model`. Nil when it cannot be
+    /// judged (default, a built-in Claude alias, or no explicit catalog loaded),
+    /// so an unknown is never reported as a refusal.
+    @MainActor
+    static func accountOffers(_ model: String, agent: String, account: String) -> Bool? {
+        let want = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !want.isEmpty, want != "default", AgentAccountProfiles.supports(agent),
+              !ClaudeModelCatalog.builtInChoices.contains(model) else { return nil }
+        let acct = account.isEmpty ? "default" : account
+        let candidates = explicitModels(for: agent, account: acct)
+        guard !candidates.isEmpty else { return nil }
+        if agent == "claude" { return ClaudeModelCatalog.explicitlyOffers(model, account: acct) }
+        let labels = discoveredCatalog(for: agent)?.labels(for: acct) ?? [:]
+        return candidates.contains { $0.lowercased() == want || labels[$0]?.lowercased() == want }
+    }
+
     @MainActor
     static func crossAccountModels(for agent: String, account: String = "default",
                                    preferencesRaw: String? = nil) -> [CrossAccountModel] {

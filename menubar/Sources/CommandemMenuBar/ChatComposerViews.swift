@@ -716,7 +716,7 @@ extension ChatPaneView {
         if let pending = chat.pendingAccessSwitch {
             HStack(spacing: Space.sm) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(StatusPalette.warn)
                 Text(pending.promptText)
                     .lineLimit(2)
                 Spacer(minLength: 4)

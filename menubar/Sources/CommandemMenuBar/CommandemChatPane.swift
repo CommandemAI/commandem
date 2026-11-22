@@ -2586,6 +2586,16 @@ struct ChatPaneView: View {
         // remain visible and a newly enabled scope can review the live draft.
         .onChange(of: chatAgent) { _ in schedulePromptQualityReview() }
         .onChange(of: agentAccount) { _ in schedulePromptQualityReview() }
+        .onChange(of: agentAccount) { newAccount in
+            // Owner bug 2026-11-21: the picker kept the previous account's
+            // models and the selected model, which the new account may not offer.
+            guard AgentAccountProfiles.supports(chatAgent) else { return }
+            let agent = chatAgent, selected = chatModel, path = model.commandemPath
+            Task { @MainActor in
+                await chat.reconcileModelAfterAccountSwitch(
+                    agent: agent, model: selected, account: newAccount, commandemPath: path)
+            }
+        }
         .onChange(of: project) { _ in schedulePromptQualityReview() }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()

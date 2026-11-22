@@ -207,7 +207,13 @@ extension ChatPaneView {
     /// The chat restarts itself and resends once; the picker follows it.
     func retryAfterModelLimit(on targetModel: String) {
         guard targetModel != chatModel else { return }
-        _ = chat.retryAfterModelLimit(on: targetModel)
+        if chat.retryAfterModelLimit(on: targetModel) { return }
+        // Account-switch fix-it: no refused message is held, so select the
+        // model directly (the picker change restarts the chat as usual).
+        guard chat.modelLimit?.preflight == true else { return }
+        chat.modelLimit = nil
+        chat.lastError = nil
+        chatModel = targetModel
     }
 
     /// Switch to the account that offers the requested model and send the held message once.
