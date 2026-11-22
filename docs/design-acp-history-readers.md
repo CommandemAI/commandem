@@ -1,6 +1,6 @@
 # Local history readers for saved Grok and Copilot sessions
 
-Status: Grok reader and Copilot reader are separate branches; this note covers both.
+Status: both readers are built (Grok first, then Copilot); this note covers both.
 Owner decision (2026-11-22): show a saved Grok or Copilot conversation from the
 agent's own local files when the tab opens. Never start the agent to get it.
 
@@ -80,8 +80,12 @@ argument. Sessions live at:
     <root>/session-state/<session id>/events.jsonl      (the event log)
     <root>/session-state/<session id>/workspace.yaml    (id, cwd, name, created_at, updated_at)
 
-Only 7 of 31 session folders had an `events.jsonl`; a folder without one is a
-session that never ran a turn, and the reader reports "no history" for it.
+Only 7 of 33 session folders had an `events.jsonl`. The other 26 (all started by
+Commandem) have a `workspace.yaml`, no event log and no turns in `session-store.db`:
+sessions Copilot created and never ran a turn in. The reader treats a folder with a
+`workspace.yaml` and no `events.jsonl` as an empty history (no error), and the tab
+shows nothing for it, with no notice, because there are no earlier messages. A folder
+with neither file is not a session (not found).
 
 `events.jsonl` is JSON lines. Every line is an envelope
 `{id, parentId, timestamp, type, data}` with an RFC 3339 UTC timestamp. Types seen
@@ -92,8 +96,14 @@ session that never ran a turn, and the reader reports "no history" for it.
 `session.usage_record`, `session.usage_checkpoint`, `system.message`,
 `instruction.update`, `abort`, and `model.*` records.
 
-- `session.start.data` carries `version` ("1") and `copilotVersion` (1.0.109 and
-  1.0.114 seen).
+- `session.start.data` has the keys `sessionId`, `version`, `producer`,
+  `copilotVersion` (1.0.109 and 1.0.114 seen), `startTime`, `contextTier`, `context`,
+  `remoteSteerable`, `alreadyInUse` and (on most) `providerRouting`. `version` is the
+  JSON NUMBER 1 on every real session. (An earlier draft of this note said the string
+  "1": the survey script had formatted every value with `str()`, hiding the type. The
+  reader and its fixtures followed the note and refused every real session until the
+  real record was checked by type. Lesson: survey values by JSON type, never by
+  printing them.)
 - `user.message.data`: `content` (the text the user typed), `transformedContent`
   (the text with injected context; never shown), `messageId`, `interactionId`.
 - `assistant.message.data`: `content`, `phase` (`commentary`, `final_answer`, or
@@ -102,10 +112,15 @@ session that never ran a turn, and the reader reports "no history" for it.
 
 Reader rules:
 
-- Show `user.message` using `content` and `assistant.message` when `content` is not
-  empty, in file order, with the event's own timestamp. Ignore every other type, so
-  an unknown future event type changes nothing.
-- Refuse a log whose `session.start` is missing or whose `data.version` is not "1".
+- Show `user.message` using `content` and `assistant.message`, each only when
+  `content` is not empty, in file order, with the event's own timestamp. Ignore every
+  other type, so an unknown future event type changes nothing.
+- Version rule. When the whole file fits the tail cap, refuse a log whose
+  `session.start` is missing or whose `data.version` is anything but the JSON number
+  1 (the string "1", 1.0, 2, true and a missing field are all refused), or where any
+  `session.start` says otherwise. When the cap cut the file (so the first
+  `session.start` may be gone), accept the tail unless a `session.start` inside it
+  shows a different version.
 - Same tail cap and display caps as Grok. A half-written last line (Copilot appends
   while running) is ignored.
 - Not used: `session-store.db` (SQLite; the event log has the same turns).
@@ -118,6 +133,8 @@ For `grok` and `acp:copilot` that step used to start the agent and send
 
 - reader returns messages: emit them as historical `message` events, then `session`
   and `ready`; the agent is not started;
+- reader returns an empty history (a Copilot session that never ran a turn): emit the
+  `session` event and `ready` and nothing else, no notice;
 - reader says "not found", "unsupported version" or fails: emit one plain notice
   ("Earlier messages appear after you send a message."), still do not start the
   agent. The first real turn resumes the session as before, and its own

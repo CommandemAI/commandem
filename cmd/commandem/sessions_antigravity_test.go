@@ -72,3 +72,42 @@ func TestGrokSessionsViewReadsLocalStore(t *testing.T) {
 		t.Fatalf("unsupported version must fail, exit %d", code)
 	}
 }
+
+func TestCopilotSessionsViewReadsLocalStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COPILOT_HOME", home)
+	id := "0b1c2d3e-aaaa-bbbb-cccc-000000000002"
+	dir := filepath.Join(home, "session-state", id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(version string) {
+		body := `{"timestamp":"2026-11-17T12:00:00.000Z","type":"session.start","data":{"version":` + version + `}}` + "\n" +
+			`{"timestamp":"2026-11-17T12:05:00.000Z","type":"user.message","data":{"content":"hi","transformedContent":"hi plus context"}}` + "\n" +
+			`{"timestamp":"2026-11-17T12:05:01.000Z","type":"assistant.message","data":{"content":""}}` + "\n" +
+			`{"timestamp":"2026-11-17T12:05:02.000Z","type":"assistant.message","data":{"content":"hello"}}` + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("1")
+	out := sameAccountStdout(t, func() {
+		if code := cmdCopilotSessions(true, id, 0, true); code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+	})
+	if !strings.Contains(out, `{"role":"user","text":"hi","ts":"2026-11-17T12:05:00.000Z"}`) ||
+		!strings.Contains(out, `"role":"assistant","text":"hello"`) || strings.Contains(out, "context") || strings.Count(out, "\n") != 2 {
+		t.Fatalf("output %q", out)
+	}
+	if code := cmdCopilotSessions(false, id, 0, true); code != 2 {
+		t.Fatalf("listing must be refused, exit %d", code)
+	}
+	if code := cmdCopilotSessions(true, "../x", 0, true); code != 1 {
+		t.Fatalf("bad id must fail, exit %d", code)
+	}
+	write("2")
+	if code := cmdCopilotSessions(true, id, 0, true); code != 1 {
+		t.Fatalf("unsupported version must fail, exit %d", code)
+	}
+}
