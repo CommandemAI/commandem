@@ -3669,6 +3669,11 @@ enum Snapshot {
         shot("26a-settings-chat", into: dir, size: CGSize(width: 640, height: 720)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
+        // The limit controls sit below the fold of the shorter render above.
+        trace("26a-settings-chat-limits")
+        shot("26a-settings-chat-limits", into: dir, size: CGSize(width: 640, height: 1300)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+        }
         let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
         for mode in ChatTabFallbackPrefs.Mode.allCases {
             HarnessPrefs.store.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
@@ -8216,6 +8221,57 @@ enum Snapshot {
                                     onSwitchAgent: { _ in }, onDismiss: {})
             }
             .padding()
+        }
+
+        // Usage-limit account switch (m-a69a1f23): the notice row and its details
+        // with a switch offered, an unreported-usage offer, and nothing to offer.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            let name57c = "57c-chat-quota-hold-switch-offer-\(suffix)"
+            trace(name57c)
+            shot(name57c, into: dir, size: CGSize(width: 720, height: 250)) {
+                let now = Date()
+                let hold = CommandemChat.QuotaHold(
+                    kind: .limit, reason: "You've hit your session limit",
+                    resetsAt: now.addingTimeInterval(6 * 86_400), hits: 1, startedAt: now, sendAtReset: false,
+                    midTurn: true)
+                let reported = AccountSwitchOffer(account: "scarcrux-gmail", reportsUsage: true)
+                let unreported = AccountSwitchOffer(account: "default", reportsUsage: false)
+                return VStack(alignment: .leading, spacing: 10) {
+                    ChatNoticeRow(items: [ChatQuotaHoldNotice.item(
+                        id: "q1", providerLabel: "Claude", account: "work", hold: hold, offer: reported, now: now)],
+                        owner: "snapshot-owner", onPrimaryAction: { _, _ in }, details: { _, _ in EmptyView() })
+                    ChatQuotaHoldBanner(hold: hold, heldCount: 1, currentAgent: "claude", window: "five_hour",
+                                        now: now, combineCount: nil, switchOffer: reported,
+                                        onOpenUsage: {}, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
+                                        onSwitchAgent: { _ in }, onDismiss: {})
+                    ChatNoticeRow(items: [ChatQuotaHoldNotice.item(
+                        id: "q2", providerLabel: "Antigravity", account: "scarcrux-gmail", hold: hold,
+                        offer: unreported, now: now)],
+                        owner: "snapshot-owner-2", onPrimaryAction: { _, _ in }, details: { _, _ in EmptyView() })
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .preferredColorScheme(scheme)
+            }
+            let name57d = "57d-chat-quota-hold-no-switch-\(suffix)"
+            trace(name57d)
+            shot(name57d, into: dir, size: CGSize(width: 720, height: 150)) {
+                let now = Date()
+                let hold = CommandemChat.QuotaHold(
+                    kind: .limit, reason: "You've hit your session limit",
+                    resetsAt: now.addingTimeInterval(6 * 86_400), hits: 1, startedAt: now, sendAtReset: false)
+                return VStack(alignment: .leading, spacing: 10) {
+                    ChatNoticeRow(items: [ChatQuotaHoldNotice.item(
+                        id: "q3", providerLabel: "Claude", account: "work", hold: hold, offer: nil, now: now)],
+                        owner: "snapshot-owner-3", onPrimaryAction: { _, _ in }, details: { _, _ in EmptyView() })
+                    ChatQuotaHoldBanner(hold: hold, heldCount: 0, currentAgent: "claude", window: "five_hour",
+                                        now: now, combineCount: nil, onSendAtReset: { _ in }, onCombine: {},
+                                        onSendNow: {}, onSwitchAgent: { _ in }, onDismiss: {})
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .preferredColorScheme(scheme)
+            }
         }
 
         trace("57b-chat-model-capacity")

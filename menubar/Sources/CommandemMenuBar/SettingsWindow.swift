@@ -315,6 +315,8 @@ struct SettingsWindowView: View {
     private var sendAtReset = true
     @AppStorage(ChatLifecyclePrefs.modelLimitFallbackKey)
     private var modelLimitFallback = true
+    @AppStorage(ChatLifecyclePrefs.autoSwitchAccountOnLimitKey)
+    private var autoSwitchAccountOnLimit = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(RelaunchResumePrefs.key) private var resumeInterruptedAfterRelaunch = true
@@ -588,6 +590,14 @@ struct SettingsWindowView: View {
                 Text(modelLimitFallback
                     ? "When one model hits its own limit, the same message is resent once on the next model down (Fable, Opus, Sonnet, Haiku) and the chat says so. Account-wide usage limits still hold your messages instead."
                     : "When one model hits its own limit, the chat shows a banner and you choose the model to retry on.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Switch accounts automatically when one hits its limit", isOn: $autoSwitchAccountOnLimit)
+                    .accessibilityHint("When an account reaches its usage limit mid-chat and another account of the same provider has room, move the chat there and resend the interrupted message once.")
+                Text(autoSwitchAccountOnLimit
+                    ? "When an account hits its usage limit, the chat moves to another account of the same provider that has room, resends the interrupted message once, and says so. It never goes back, never uses an account you excluded, and stops after 3 switches. Unattended runs are not affected."
+                    : "When an account hits its usage limit, the chat offers a switch to another account instead of making it.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1261,6 +1271,9 @@ struct SettingsWindowView: View {
         ChatLifecyclePrefs.pauseOnQuitKey, ChatLifecyclePrefs.resumeUnsentKey,
         ChatLifecyclePrefs.detachUnattendedKey, ChatLifecyclePrefs.sendAtResetKey,
         ChatLifecyclePrefs.modelLimitFallbackKey,
+        // Usage-limit account switch (mission m-a69a1f23): the automatic-switch
+        // toggle and the per-provider "never switch to this account" map.
+        ChatLifecyclePrefs.autoSwitchAccountOnLimitKey, AccountSwitchExclusion.key,
     ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
