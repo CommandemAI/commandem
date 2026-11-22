@@ -19,7 +19,7 @@ final class ChatAccountSwitchCatalogTests: XCTestCase {
     private let namedJSON = #"""
     {"agent":"antigravity","models":["gemini-4-argon-medium","gemini-3-8-flash-high"],
      "model_labels":{"gemini-4-argon-medium":"Gemini 4 Argon (Medium)","gemini-3-8-flash-high":"Gemini 3.8 Flash (High)"},
-     "catalog_status":"available","catalog_text":"scarcrux-gmail"}
+     "catalog_status":"available","catalog_text":"spare"}
     """#
 
     private var scratchSuite = ""
@@ -31,12 +31,12 @@ final class ChatAccountSwitchCatalogTests: XCTestCase {
         scratch = ScratchDefaults(suiteName: scratchSuite)
         TestPrefsOverride.active = scratch
         _ = ChatProviderModels.acceptAntigravityCatalog(Data(staleDefaultJSON.utf8), account: "default")
-        _ = ChatProviderModels.acceptAntigravityCatalog(Data(namedJSON.utf8), account: "scarcrux-gmail")
+        _ = ChatProviderModels.acceptAntigravityCatalog(Data(namedJSON.utf8), account: "spare")
     }
 
     override func tearDown() {
         ChatProviderModels.markAntigravityCatalogUnavailable(account: "default")
-        AntigravityCatalogState.shared.forget(account: "scarcrux-gmail")
+        AntigravityCatalogState.shared.forget(account: "spare")
         TestPrefsOverride.active = nil
         scratch?.removePersistentDomain(forName: scratchSuite)
         super.tearDown()
@@ -90,10 +90,10 @@ final class ChatAccountSwitchCatalogTests: XCTestCase {
     func testBannerFromThePreviousAccountIsClearedOnSwitch() async {
         let chat = makeChat { _ in }
         chat.offerAccountSwitchForUnavailableModel(
-            "gemini-4-argon-medium", availableOn: "scarcrux-gmail", currentAccount: "default", agent: "antigravity")
+            "gemini-4-argon-medium", availableOn: "spare", currentAccount: "default", agent: "antigravity")
         XCTAssertNotNil(chat.modelLimit)
         await chat.reconcileModelAfterAccountSwitch(
-            agent: "antigravity", model: "gemini-4-argon-medium", account: "scarcrux-gmail", commandemPath: nil)
+            agent: "antigravity", model: "gemini-4-argon-medium", account: "spare", commandemPath: nil)
         XCTAssertNil(chat.modelLimit, "an error from the previous account is not current")
     }
 }
