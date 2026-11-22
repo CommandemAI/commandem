@@ -102,6 +102,14 @@ final class AntigravityCatalogState: ObservableObject {
     func catalogText(for account: String) -> String { read(account).catalogText }
     func state(for account: String) -> State { read(account).state }
     func isRefreshing(for account: String) -> Bool { read(account).isRefreshing }
+    var knownAccounts: [String] {
+        var result: [String] = []
+        if !models.isEmpty { result.append(Self.defaultAccount) }
+        for k in named.keys.sorted() where !(named[k]?.models.isEmpty ?? true) {
+            result.append(k)
+        }
+        return result
+    }
 
     var statusText: String { statusText(for: Self.defaultAccount) }
 
@@ -746,6 +754,177 @@ enum ChatProviderModels {
         return AgentModelPreferences.label(model: model, agent: agent,
                                            fallback: fallback, raw: preferencesRaw)
     }
+
+    struct CrossAccountModel: Equatable {
+        let model: String
+        let account: String
+        let label: String
+        var menuTitle: String { "\(label) · on \(account)" }
+    }
+
+    @MainActor
+    static func knownAccounts(for agent: String) -> [String] {
+        var out: [String] = []
+        func add(_ name: String) {
+            let key = name.isEmpty ? "default" : name
+            if !out.contains(key) { out.append(key) }
+        }
+        for acct in AgentAccountProfiles.accounts(for: agent) { add(acct.name) }
+        switch agent {
+        case "claude":
+            for acct in ClaudeModelCatalog.knownAccounts() { add(acct) }
+        case "codex":
+            for acct in codexCatalogs.keys.sorted() where !(codexCatalogs[acct]?.isEmpty ?? true) { add(acct) }
+        case "grok":
+            for acct in grokCatalogs.keys.sorted() where !(grokCatalogs[acct]?.models.isEmpty ?? true) { add(acct) }
+        default:
+            if let catalog = discoveredCatalog(for: agent) {
+                for acct in catalog.knownAccounts { add(acct) }
+            }
+        }
+        if out.isEmpty { out.append("default") }
+        return out
+    }
+
+    @MainActor
+    private static func explicitModels(for agent: String, account: String) -> [String] {
+        switch agent {
+        case "claude":
+            return ClaudeModelCatalog.discoveredOrDeclared(account: account)
+        case "codex":
+            return codexModels(for: account)
+        case "antigravity":
+            return antigravityCatalog.models(for: account)
+        case "gemini":
+            return geminiCatalog.models(for: account)
+        case "grok":
+            return grokModels(for: account)
+        case _ where ACPPresetAgents.isPreset(agent):
+            return discoveredCatalog(for: agent)?.models(for: account) ?? []
+        default:
+            return []
+        }
+    }
+
+    /// Whether `account`'s loaded catalog offers `model`. Nil when it cannot be
+    /// judged (default, a built-in Claude alias, or no explicit catalog loaded),
+    /// so an unknown is never reported as a refusal.
+    @MainActor
+    static func accountOffers(_ model: String, agent: String, account: String) -> Bool? {
+        let want = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !want.isEmpty, want != "default", AgentAccountProfiles.supports(agent),
+              !ClaudeModelCatalog.builtInChoices.contains(model) else { return nil }
+        let acct = account.isEmpty ? "default" : account
+        let candidates = explicitModels(for: agent, account: acct)
+        guard !candidates.isEmpty else { return nil }
+        if agent == "claude" { return ClaudeModelCatalog.explicitlyOffers(model, account: acct) }
+        let labels = discoveredCatalog(for: agent)?.labels(for: acct) ?? [:]
+        return candidates.contains { $0.lowercased() == want || labels[$0]?.lowercased() == want }
+    }
+
+    @MainActor
+    static func crossAccountModels(for agent: String, account: String = "default",
+                                   preferencesRaw: String? = nil) -> [CrossAccountModel] {
+        guard AgentAccountProfiles.supports(agent) else { return [] }
+        let currentAccount = account.isEmpty ? "default" : account
+        let currentSet = Set((baseModels(for: agent, account: currentAccount)
+            + explicitModels(for: agent, account: currentAccount)).map { $0.lowercased() })
+        let hidden = Set((AgentModelPreferences.decode(preferencesRaw).providers[agent]?.hiddenModels ?? []).map { $0.lowercased() })
+        var seen = currentSet
+        var result: [CrossAccountModel] = []
+        for other in knownAccounts(for: agent) where other != currentAccount {
+            let candidates = explicitModels(for: agent, account: other)
+            let discoveredLabels = discoveredCatalog(for: agent)?.labels(for: other)
+                ?? (agent == "claude" ? ClaudeModelCatalog.labels(account: other) : [:])
+            for m in candidates {
+                let lower = m.lowercased()
+                guard m != "default", !hidden.contains(lower), seen.insert(lower).inserted else { continue }
+                let lbl = label(m, agent: agent, preferencesRaw: preferencesRaw,
+                                discoveredLabel: discoveredLabels[m], account: other)
+                result.append(CrossAccountModel(model: m, account: other, label: lbl))
+            }
+        }
+        return result
+    }
+
+    @MainActor
+    static func accountOffering(model: String, agent: String,
+                                excludingAccount currentAccount: String? = nil) -> String? {
+        guard AgentAccountProfiles.supports(agent) else { return nil }
+        let excluded = currentAccount.map { $0.isEmpty ? "default" : $0 }
+        let want = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !want.isEmpty, want != "default" else { return nil }
+        for acct in knownAccounts(for: agent) where acct != excluded {
+            if agent == "claude" {
+                if ClaudeModelCatalog.explicitlyOffers(model, account: acct) { return acct }
+                continue
+            }
+            let candidates = explicitModels(for: agent, account: acct)
+            let labels = discoveredCatalog(for: agent)?.labels(for: acct) ?? [:]
+            if candidates.contains(where: { $0.lowercased() == want || labels[$0]?.lowercased() == want }) {
+                return acct
+            }
+        }
+        return nil
+    }
+
+    static func humanizeModelSlug(_ slug: String) -> String {
+        let trimmed = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed == trimmed.lowercased(), trimmed.contains("-") else { return trimmed }
+        var parts = trimmed.split(separator: "-").map(String.init)
+        guard parts.count >= 2 else { return trimmed }
+        let efforts: Set<String> = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+        var effortSuffix: String?
+        if let last = parts.last, efforts.contains(last) {
+            effortSuffix = last == "xhigh" ? "XHigh" : last.capitalized
+            parts.removeLast()
+        }
+        var words: [String] = []
+        var i = 0
+        while i < parts.count {
+            let p = parts[i]
+            if p == "gpt", i + 1 < parts.count, parts[i + 1] == "oss" {
+                words.append("GPT-OSS")
+                i += 2
+                continue
+            }
+            if p == "gpt" {
+                words.append("GPT")
+                i += 1
+                continue
+            }
+            if p.allSatisfy(\.isNumber) {
+                var nums = [p]
+                while i + 1 < parts.count, parts[i + 1].allSatisfy(\.isNumber) {
+                    i += 1
+                    nums.append(parts[i])
+                }
+                words.append(nums.joined(separator: "."))
+                i += 1
+                continue
+            }
+            if p.count > 1, p.dropLast().allSatisfy(\.isNumber), p.last == "b" {
+                words.append(p.uppercased())
+                i += 1
+                continue
+            }
+            words.append(p.prefix(1).uppercased() + p.dropFirst())
+            i += 1
+        }
+        let base = words.joined(separator: " ")
+        if let effortSuffix { return "\(base) (\(effortSuffix))" }
+        return base
+    }
+
+#if DEBUG
+    @MainActor
+    static func acceptCodexCatalogForTesting(_ models: [String],
+                                             efforts: [String: [String]] = [:],
+                                             account: String = "default") {
+        codexCatalogs[account] = models
+        codexEffortCatalogs[account] = efforts
+    }
+#endif
 }
 
 /// Keep provider selection visible instead of hiding it in the slash menu.

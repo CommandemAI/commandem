@@ -391,6 +391,7 @@ extension ChatPaneView {
                     onCancel: cancelMatrixSuggestion)
             }
             rewindBar
+            accessSwitchConfirmBar
             if let preview = heldBurstPreview {
                 ChatHeldBurstPreviewBar(
                     count: preview.count,
@@ -559,8 +560,15 @@ extension ChatPaneView {
                                 onNotice: { model.flash($0) },
                                 agent: chatAgent, profile: agentAccount)
             composerCommandControl
-            loadoutHeaderControl()
-            Spacer(minLength: 8)
+            GeometryReader { geo in
+                HStack(spacing: 8) {
+                    loadoutHeaderControl(availableWidth: geo.size.width)
+                    accessBadgeControl()
+                    Spacer(minLength: 0)
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            }
+            .frame(height: cd(ComposerRowIcon.hitBase))
             // Quick Answer stays beside Send/Stop (not a "configuration"
             // control the top strip owns, and not one of the redesign's
             // named four input-row items either) -- it is a conditional
@@ -701,6 +709,40 @@ extension ChatPaneView {
             themeGeneration: composerThemeGeneration,
             controlDensityName: ControlDensityPrefs.effective(controlDensityName),
             loadoutIdentity: composerLoadoutIdentity)
+    }
+
+    @ViewBuilder
+    private var accessSwitchConfirmBar: some View {
+        if let pending = chat.pendingAccessSwitch {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(StatusPalette.warn)
+                Text(pending.promptText)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                Button("Restart") {
+                    _ = chat.confirmPendingAccessSwitch()
+                    chat.controlKey = CommandemChat.paneControlKey(
+                        project: project, resume: effectiveResume, mode: mode, agent: chatAgent,
+                        autonomy: ChatAutonomyPrefs.effective(agent: chatAgent, defaults: TestPrefsOverride.defaults),
+                        allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
+                        workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
+                        namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                Button("Cancel") {
+                    chat.cancelPendingAccessSwitch()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.md)
+            .padding(.vertical, 5)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("chat.access-switch.confirm")
+        }
     }
 
     // rewindBar appears only while edit-rewind is active. It shows which
