@@ -221,6 +221,10 @@ func seedGrokLocalStore(t *testing.T, grokHome, workingDir, id, version string) 
 	}
 }
 
+// grokQualBeforeRun, when set by a test, runs once the fixture folders exist and
+// before the chat starts (for seeding private state under root/support).
+var grokQualBeforeRun func(root string)
+
 func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]any, []ChatEvent, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -228,6 +232,9 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		if err := os.Mkdir(filepath.Join(root, d), 0700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if grokQualBeforeRun != nil {
+		grokQualBeforeRun(root)
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))

@@ -324,6 +324,10 @@ type ChatEvent struct {
 	// turns on stdout, so without this the window would look empty on
 	// resume even though the model remembers everything.
 	Historical bool `json:"historical,omitempty"`
+	// HistorySource marks a historical `message` that came from Commandem's own
+	// kept copy ("commandem_copy") instead of the agent's session files, so a
+	// client may label it. Additive + omitempty.
+	HistorySource string `json:"history_source,omitempty"`
 	// Stable local source identity for progressive display paging. Neither a
 	// provider message id nor an authorization/turn identity.
 	SourceID             string `json:"source_id,omitempty"`

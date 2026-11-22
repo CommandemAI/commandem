@@ -743,6 +743,13 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	commandStarted := time.Now()
+	if forget, _ := cmd.Flags().GetBool("forget-copy"); forget {
+		return cmdSessionsForget(cmd, args)
+	}
+	if yes, _ := cmd.Flags().GetBool("yes"); yes {
+		fmt.Fprintln(os.Stderr, "commandem: --yes applies only to --forget-copy")
+		return 2
+	}
 	page, _ := cmd.Flags().GetBool("page")
 	if err := validateSessionsHistoryPageFlags(cmd); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
