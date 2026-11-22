@@ -35,6 +35,13 @@ contract has a drift surface. The doctrine, so future changes keep it:
   overwrites recoverable bytes. `store.WriteAtomic` (fsync + tmp+rename)
   keeps writes torn-free AND crash-durable; the `.jsonl` readers skip torn
   trailing lines.
+- **`chat_copy/<agent>/<session-id>.jsonl` (schema 1)** is the
+  Commandem-kept fallback copy of chat history (`internal/chatcopy`; see
+  `docs/design-chat-fallback-copy.md`). It follows the rules above: a header
+  line stamps the schema and a newer-stamped file is read as empty and never
+  rewritten; an unparsable file is renamed to `<name>.corrupt` and read as empty;
+  writes use `store.AppendLine` and `store.WriteAtomic` (compaction), folders
+  0700, files 0600.
 - **The wire vocabulary has one source of truth: `contract/vocab.json`.**
   The enum-like strings that cross the boundary -- agent phase, attention
   bucket, check status, monitor status, stream event names -- are typed
