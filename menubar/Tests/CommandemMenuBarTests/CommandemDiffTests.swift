@@ -20,9 +20,9 @@ final class CommandemDiffTests: XCTestCase {
     func testModeAllCasesExhaustive() {
         // CaseIterable must list every variant so the segmented
         // picker doesn't lose a case.
-        XCTAssertEqual(CommandemDiff.Mode.allCases.count, 3)
+        XCTAssertEqual(CommandemDiff.Mode.allCases.count, 4)
         XCTAssertEqual(CommandemDiff.Mode.allCases,
-                       [.worktree, .staged, .both])
+                       [.worktree, .staged, .both, .lastTurn])
     }
 
     func testModeRawValues() {

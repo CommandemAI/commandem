@@ -67,7 +67,7 @@ final class ToolbarCodeSectionTests: XCTestCase {
         // and the section remembers Diff for its next click.
         XCTAssertTrue(code.isActive(.diff))
         let suite = "code-section-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         let old = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = old; defaults.removePersistentDomain(forName: suite) }
@@ -86,10 +86,10 @@ final class ToolbarCodeSectionTests: XCTestCase {
     func testTooltipsAreShortLabelPlusShortcutAndBridgeNotMonitor() {
         let g = ProjectTabBar.groups
         XCTAssertEqual(g.enumerated().map { $1.tooltip(shortcut: $0 + 1) },
-                       ["Chat (\u{2318}1)", "Overview (\u{2318}2)", "Plan (\u{2318}3)", "Bridge (\u{2318}4)",
-                        "Review (\u{2318}5)", "Code (\u{2318}6)", "Terminal (\u{2318}7)"])
-        XCTAssertEqual(g[3].title, "Monitor", "the saved-order key is frozen")
-        XCTAssertEqual(g[3].label, "Bridge")
+                       ["Chat (\u{2318}1)", "Bridge (\u{2318}2)", "Plan (\u{2318}3)",
+                        "Review (\u{2318}4)", "Code (\u{2318}5)", "Terminal (\u{2318}6)"])
+        XCTAssertEqual(g[1].title, "Monitor", "the saved-order key is frozen")
+        XCTAssertEqual(g[1].label, "Bridge")
         XCTAssertEqual(g[0].tooltip(shortcut: 9), "Chat", "no digit past Cmd-8")
     }
 
@@ -101,7 +101,7 @@ final class ToolbarCodeSectionTests: XCTestCase {
                   onSelectTab: { _ in }, onReorder: { _, _ in }, onToggleHidden: { _ in },
                   onMoveGroup: { _, _ in }, onSetIconsOnly: { _ in }, onSetIconSizeRaw: { _ in }, onReset: {})
         let chips = bar.arrangedSubviews.compactMap { $0 as? ProjectGroupChipView }
-        XCTAssertEqual(chips.count, 7)
+        XCTAssertEqual(chips.count, 6)
         for (i, chip) in chips.enumerated() {
             let tip = chip.toolTip ?? ""
             XCTAssertFalse(tip.isEmpty)
@@ -110,6 +110,6 @@ final class ToolbarCodeSectionTests: XCTestCase {
         }
         let plan = chips[2]
         XCTAssertEqual(plan.accessibilityHelp(), "Plan: this project. Missions, Campaigns, Notes, Links")
-        XCTAssertEqual(chips[3].accessibilityLabel(), "Bridge")
+        XCTAssertEqual(chips[1].accessibilityLabel(), "Bridge")
     }
 }

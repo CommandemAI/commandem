@@ -226,6 +226,12 @@ enum ChatModePrefs {
            all.contains(m) { return m }
         return globalMode(for: agent)
     }
+    /// Gives a pane its OWN stored mode, so a later `setMode` from that pane stays
+    /// on its key instead of falling through to the project's. A restored saved
+    /// view calls this: it states a mode for that pane, not for the project.
+    static func setExplicitMode(_ m: String, preferenceKey: String, agent: String) {
+        key(preferenceKey, agent).set(m, in: TestPrefsOverride.defaults)
+    }
     static func setMode(_ m: String, for project: String, agent: String, preferenceKey: String? = nil) {
         if let preferenceKey, !preferenceKey.isEmpty, preferenceKey != project,
            explicitMode(for: preferenceKey, agent: agent) != nil {

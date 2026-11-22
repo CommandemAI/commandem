@@ -78,7 +78,7 @@ final class HoverBarTests: XCTestCase {
                                    openFile: { _ in }, readAloud: { spoken = $0 })
         c.canRetry = true
         let u = c.barSpec(for: user.id)
-        XCTAssertEqual(u?.items.map(\.action), ["copy", "reply", "edit", "resend"])
+        XCTAssertEqual(u?.items.map(\.action), ["copy", "reply", "info", "edit", "resend"])
         let a = c.barSpec(for: long.id)
         XCTAssertEqual(a?.items.first?.action, "copy")
         XCTAssertTrue(a?.items.contains { $0.action == "speak" } ?? false)
