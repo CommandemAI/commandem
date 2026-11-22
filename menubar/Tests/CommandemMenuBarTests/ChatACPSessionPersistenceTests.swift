@@ -19,7 +19,21 @@ final class ChatACPSessionPersistenceTests: XCTestCase {
 
     @MainActor func testUnrelatedProvidersUnchanged() {
         XCTAssertFalse(CommandemChat.persistsLiveSession(agent: "gemini"))
-        XCTAssertFalse(CommandemChat.persistsLiveSession(agent: "grok"))
         XCTAssertTrue(CommandemChat.persistsLiveSession(agent: "claude"))
+    }
+
+    /// Grok Build advertises session loading (initialize-only sample in
+    /// docs/design-grok-build-local-qualification.md) and its engine requires
+    /// and uses session/load, so a Grok tab saves and resumes its session id
+    /// the way ACP presets do. Without this the tab opened an empty new
+    /// conversation after every relaunch (EMPTY-AFTER-RECONCILE provider=grok).
+    @MainActor func testGrokSavesAndResumesItsSessionID() {
+        let project = "grok-resume-" + UUID().uuidString
+        let pref = "Commandem\u{1}tab:21"
+        defer { ChatLiveSessionPrefs.clear(for: project, agent: "grok", preferenceKey: pref) }
+        XCTAssertTrue(CommandemChat.persistsLiveSession(agent: "grok"))
+        ChatLiveSessionPrefs.set("grok-sid", for: project, agent: "grok", preferenceKey: pref)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "grok", pick: .auto, project: project, preferenceKey: pref), "grok-sid")
+        XCTAssertNil(CommandemChat.resumeID(agent: "grok", pick: .fresh, project: project, preferenceKey: pref))
     }
 }
