@@ -194,6 +194,10 @@ func prepareGrokDirectory(home string) error {
 }
 
 var providers = map[string]Provider{
+	"copilot": {
+		Name: "copilot", Environment: "COPILOT_HOME", DefaultHome: envOrDefault("COPILOT_HOME", ".copilot"),
+		ManagedHome: func(name string) string { return support.Path("agent-accounts", "copilot", name) },
+	},
 	"grok": {
 		// State-profile metadata only; native use remains unqualified.
 		Name: "grok", Environment: "GROK_HOME", DefaultHome: grokDefaultHome,
@@ -224,7 +228,11 @@ var providers = map[string]Provider{
 }
 
 func ProviderFor(agent string) (Provider, error) {
-	p, ok := providers[strings.ToLower(strings.TrimSpace(agent))]
+	key := strings.ToLower(strings.TrimSpace(agent))
+	if key == "acp:copilot" {
+		key = "copilot"
+	}
+	p, ok := providers[key]
 	if !ok {
 		return Provider{}, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
 	}
@@ -338,6 +346,8 @@ func StorageProfiles(agent string) ([]Profile, error) {
 		home = filepath.Join(home, ".codex")
 	case "claude":
 		home = filepath.Join(home, ".claude")
+	case "copilot":
+		home = filepath.Join(home, ".copilot")
 	case "gemini":
 		// Gemini's explicit profile root is a replacement user home; its
 		// readers append .gemini themselves.

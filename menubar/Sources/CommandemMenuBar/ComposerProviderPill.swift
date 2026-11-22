@@ -62,7 +62,7 @@ struct ComposerProviderPill: View {
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     private var supportsCustomModel: Bool {
-        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "acp:copilot" || agent.hasPrefix("api:")
     }
 
     private var showsProfiles: Bool {
