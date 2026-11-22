@@ -5,7 +5,7 @@ Usage:
 
 Flags:
       --account string        Named account profile for Claude, Codex, or Gemini (empty = default).
-      --agent string          Session provider: claude, codex, gemini, or local (listing/view only). (default "claude")
+      --agent string          Session provider: claude, codex, gemini, copilot, or local (listing/view only; copilot supports only --view with an exact --session). (default "claude")
       --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed.
       --all-accounts          List sessions across every configured account profile.
       --analyze               With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).

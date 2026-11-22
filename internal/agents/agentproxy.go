@@ -37,6 +37,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"github.com/CommandemAI/commandem/internal/sources/antigravity"
 	"github.com/CommandemAI/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/copilot"
 	"github.com/CommandemAI/commandem/internal/sources/gemini"
 	"github.com/CommandemAI/commandem/internal/stashguard"
 )
@@ -489,8 +490,16 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 	}
 
+	// The Copilot preset shows a saved session from Copilot's own local files and
+	// never starts the agent for it. The first real turn still resumes the saved
+	// session. See docs/design-acp-history-readers.md.
+	copilotAgent, copilotLocalHistory := agent.(*acpCustomAgent)
+	copilotLocalHistory = copilotLocalHistory && copilotAgent.profile == "copilot"
+	if copilotLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
+		emitCopilotLocalHistory(resumeID, emit)
+	}
 	// History precedes ready, which drains the desktop's queued message.
-	if opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
+	if !copilotLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
 		var cfg acpConfig
 		var err error
 		switch a := agent.(type) {
@@ -2014,4 +2023,28 @@ func (g *gooseAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) 
 		return out, ""
 	}
 	return nil, ""
+}
+
+// emitCopilotLocalHistory shows a saved Copilot session from Copilot's own
+// files. It starts nothing. Any failure (no such session, an unsupported format,
+// an unreadable file) yields one plain notice; the first real turn still
+// resumes the saved session.
+func emitCopilotLocalHistory(resumeID string, emit func(ChatEvent)) {
+	h, err := copilot.ReadHistoryAt("", resumeID)
+	if err != nil {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Earlier messages appear after you send a message."})
+		return
+	}
+	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
+	for _, m := range h.Messages {
+		event, visible := historicalDisplayEvent(ChatEvent{
+			Event: "message", Ts: m.Timestamp, Role: m.Role, Text: m.Text, Historical: true,
+		})
+		if visible {
+			emit(event)
+		}
+	}
+	if h.Truncated {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Copilot transcript. The complete conversation remains in Copilot."})
+	}
 }

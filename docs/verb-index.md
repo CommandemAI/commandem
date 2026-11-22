@@ -126,6 +126,7 @@ COMMANDEM_CHAT_PERSONA=<slug> commandem chat <pat>  # per-tab agent PERSONA (the
                               #   kept). Claude only; other agents keep just the tab Role.
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+commandem sessions <pat> --agent copilot --view --session ID [--json] # read a saved Copilot session from Copilot's own local files (never starts Copilot); chat shows it before ready
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
 commandem announce --history --archived # also list archived (never deleted) note records, content-free
 commandem announce name switch <project> <key> <agent> [--dry-run] [--json] # after a tab's agent changes, rename a provider-named @name to the new provider (old names stay aliases), note the renamed tab once and every other live lane of the SAME project once; refused in an agent run or plugin
