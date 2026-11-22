@@ -44,7 +44,10 @@ func TestACPPresetSetupRowsFollowPATHAndSignIn(t *testing.T) {
 	fakes, _ := filepath.Abs(filepath.Join("..", "fakeagents"))
 	empty := t.TempDir()
 	// A PATH that holds no agent (plus the system dirs the verb itself needs).
-	noAgents := []string{"PATH=" + empty + ":/usr/bin:/bin"}
+	// COMMANDEM_STANDARD_BIN_DIRS keeps host installs (/opt/homebrew/bin etc.)
+	// invisible to the probe; it replaces the standard folder list.
+	hostless := "COMMANDEM_STANDARD_BIN_DIRS=" + filepath.Join(c.home, ".local", "bin")
+	noAgents := []string{"PATH=" + empty + ":/usr/bin:/bin", hostless}
 	for id, label := range map[string]string{
 		"copilot": "Copilot CLI (ACP, preview)", "opencode": "OpenCode (ACP, preview)", "cursor": "Cursor CLI (ACP, preview)"} {
 		r, ok := acpSetupRows(t, c, noAgents)[id]
@@ -60,7 +63,7 @@ func TestACPPresetSetupRowsFollowPATHAndSignIn(t *testing.T) {
 		}
 	}
 	log := filepath.Join(c.home, "fake.log")
-	env := []string{"PATH=" + bin + ":/usr/bin:/bin", "FAKE_AGENT_LOG=" + log}
+	env := []string{"PATH=" + bin + ":/usr/bin:/bin", "FAKE_AGENT_LOG=" + log, hostless}
 	rows := acpSetupRows(t, c, env)
 	for _, id := range []string{"copilot", "opencode", "cursor"} {
 		r := rows[id]
