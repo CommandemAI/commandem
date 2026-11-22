@@ -132,9 +132,12 @@ type fleetGeminiAccount struct {
 type fleetAntigravityAccount struct {
 	Name    string
 	Summary tokens.AntigravitySummary
+	// Limit is the account's recorded quota error (agents.AntigravityLimits).
+	// It only matters while its reset is in the future.
+	Limit *agents.AntigravityLimit
 }
 
-func fleetAntigravityRow(a fleetAntigravityAccount) fleetUsageRow {
+func fleetAntigravityRow(a fleetAntigravityAccount, now time.Time) fleetUsageRow {
 	const noQuota = "quota percentage and reset are not reported by Antigravity"
 	src := ""
 	if a.Summary.Evidence == "observed" {
@@ -148,6 +151,15 @@ func fleetAntigravityRow(a fleetAntigravityAccount) fleetUsageRow {
 	}
 	if a.Summary.Evidence == "observed" && a.Summary.Gap != "" {
 		src += "; " + a.Summary.Gap
+	}
+	// A recorded quota error whose reset is still ahead is the one thing
+	// Antigravity does report. Past the reset the record is ignored.
+	if a.Limit != nil {
+		if reset, err := time.Parse(time.RFC3339, a.Limit.ResetsAt); err == nil && reset.After(now) {
+			return fleetUsageRow{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
+				Evidence: fleetEvidenceReported, ResetsAt: fleetStamp(reset), AsOf: a.Limit.LimitedAt,
+				Source: "Antigravity reported 'quota reached'; resets " + reset.Local().Format("Mon Jan 2 3:04 PM")}
+		}
 	}
 	return fleetUsageRow{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
 		Evidence: fleetEvidenceUnreported, Source: src + "; " + noQuota}
@@ -465,6 +477,11 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 	rows := foldFleetUsageRows(in)
 	for i := range rows {
 		rows[i].LimitState = fleetLimitState(rows[i])
+		// A reported Antigravity row has no percentage, only a limit that has
+		// not lifted yet (fleetAntigravityRow), so it is at the limit.
+		if rows[i].Provider == "antigravity" && rows[i].Evidence == fleetEvidenceReported {
+			rows[i].LimitState = fleetLimitAt
+		}
 	}
 	return rows
 }
@@ -598,7 +615,7 @@ func foldFleetUsageRows(in fleetUsageInputs) []fleetUsageRow {
 		rows = append(rows, fleetUsageRow{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
 	}
 	for _, a := range in.AntigravityAccounts {
-		rows = append(rows, fleetAntigravityRow(a))
+		rows = append(rows, fleetAntigravityRow(a, in.Now))
 	}
 	// The transcript-derived figure is what the SUBSCRIPTION activity would
 	// cost at list price. On a Max plan it is not a bill, so it is its own
@@ -839,9 +856,14 @@ func readFleetUsageWithCodexSource(ctx context.Context, now time.Time, cacheOnly
 	var antigravityAccounts []fleetAntigravityAccount
 	// Local, mtime-bounded transcript reads; no CLI is launched, so the no-probe read keeps them.
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	agyLimits := agents.AntigravityLimits()
 	if profiles, err := agentaccount.StorageProfiles("antigravity"); err == nil {
 		for _, p := range profiles {
-			antigravityAccounts = append(antigravityAccounts, fleetAntigravityAccount{Name: p.Name, Summary: tokens.AntigravityUsage(p.Home, dayStart)})
+			acct := fleetAntigravityAccount{Name: p.Name, Summary: tokens.AntigravityUsage(p.Home, dayStart)}
+			if l, ok := agyLimits[p.Name]; ok {
+				acct.Limit = &l
+			}
+			antigravityAccounts = append(antigravityAccounts, acct)
 		}
 	}
 	exhausted, at := agents.GeminiQuotaObservation()
