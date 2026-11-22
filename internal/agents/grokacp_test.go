@@ -199,6 +199,28 @@ func TestGrokACPFixture(t *testing.T) {
 	os.Exit(0)
 }
 
+// seedGrokLocalStore writes a synthetic saved session in the real on-disk
+// shape under the fixture's grok-home. Nothing here is real transcript content.
+func seedGrokLocalStore(t *testing.T, grokHome, workingDir, id, version string) {
+	t.Helper()
+	dir := filepath.Join(grokHome, "sessions", strings.ReplaceAll(workingDir, "/", "%2F"), id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"summary.json": `{"created_at":"2026-11-18T00:00:00Z","chat_format_version":` + version + `}`,
+		"chat_history.jsonl": `{"type":"system","content":"synthetic prompt"}` + "\n" +
+			`{"type":"user","prompt_index":0,"content":[{"type":"text","text":"<user_query>saved Grok message</user_query>"}]}` + "\n" +
+			`{"type":"assistant","content":"saved Grok answer"}` + "\n",
+		"rewind_points.jsonl": `{"prompt_index":0,"created_at":"2026-11-18T00:01:00Z"}` + "\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]any, []ChatEvent, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -244,13 +266,35 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 			}
 		}
 	}
-	if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") {
+	if scenario == "resume-rich-direct" {
+		// The saved-session preload (session/load replay) is no longer used by
+		// the Grok chat, but the shared engine path still serves custom ACP
+		// agents. Drive a long replay straight through it with Grok's config so
+		// the replay-event limit fix stays guarded.
+		opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
+		opts.ResumeID = "grok-synthetic-owned"
+		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
+		defer opts.acpPeerOwner.close()
+		if err = grokACPAdmission(opts); err == nil {
+			_, err = loadACPChatHistory(ctx, grokACPConfig(), opts, opts.ResumeID, func(e ChatEvent) { events = append(events, e) })
+		}
+	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
 		if strings.HasPrefix(scenario, "resume") {
 			opts.ResumeID = "grok-synthetic-owned"
 			input = "{\"text\":\"continue\"}\n"
+			if strings.Contains(scenario, "-idle") {
+				input = ""
+			}
+			if !strings.Contains(scenario, "-nostore") {
+				version := "1"
+				if strings.Contains(scenario, "-badversion") {
+					version = "2"
+				}
+				seedGrokLocalStore(t, opts.AgentHome, opts.WorkingDir, opts.ResumeID, version)
+			}
 		}
-		if scenario == "resume-full" || scenario == "resume-rich" {
+		if scenario == "resume-full" || strings.HasPrefix(scenario, "resume-rich") && !strings.HasSuffix(scenario, "-standard") {
 			// The app's watched Full-access launch: --mode bypassPermissions
 			// --autonomy full --approve.
 			opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
@@ -280,6 +324,10 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		})
 	}
 	data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl"))
+	if readErr != nil && strings.Contains(scenario, "-idle") && os.IsNotExist(readErr) {
+		// The saved session is shown from local files; the peer never started.
+		return err, nil, events, root
+	}
 	if readErr != nil {
 		t.Fatalf("peer did not leave a receipt: %v (turn: %v)", readErr, err)
 	}
@@ -638,5 +686,91 @@ func TestGrokACPFailureNamesItsCause(t *testing.T) {
 				t.Fatal("provider diagnostic escaped through the cause")
 			}
 		})
+	}
+}
+
+func TestGrokSavedSessionShowsLocalHistoryWithoutStartingGrok(t *testing.T) {
+	err, records, events, _ := grokQualificationRun(t, "resume-idle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 0 {
+		t.Fatalf("Grok must not start just to show history; peer received %v", records)
+	}
+	ready := false
+	var shown []ChatEvent
+	session := false
+	for _, e := range events {
+		switch e.Event {
+		case "ready":
+			ready = true
+		case "session":
+			session = session || !ready && e.Session == "grok-synthetic-owned"
+		case "message":
+			if !ready && e.Historical {
+				shown = append(shown, e)
+			}
+		}
+	}
+	if !ready || !session || len(shown) != 2 ||
+		shown[0].Role != "user" || shown[0].Text != "saved Grok message" || shown[0].Ts != "2026-11-18T00:01:00Z" ||
+		shown[1].Role != "assistant" || shown[1].Text != "saved Grok answer" {
+		t.Fatalf("history before ready: ready=%t session=%t shown=%+v", ready, session, shown)
+	}
+}
+
+func TestGrokSavedSessionWithoutReadableStoreShowsOneNotice(t *testing.T) {
+	const want = "Earlier messages appear after you send a message."
+	for _, scenario := range []string{"resume-nostore-idle", "resume-badversion-idle"} {
+		t.Run(scenario, func(t *testing.T) {
+			err, records, events, _ := grokQualificationRun(t, scenario)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(records) != 0 {
+				t.Fatalf("Grok must not start; peer received %v", records)
+			}
+			notices, ready := 0, false
+			for _, e := range events {
+				switch e.Event {
+				case "notice":
+					// The adapter's own EXPERIMENTAL notice is unrelated.
+					if strings.HasPrefix(e.Text, "Grok Build is an EXPERIMENTAL") {
+						continue
+					}
+					if e.Text != want {
+						t.Fatalf("unexpected notice %q", e.Text)
+					}
+					notices++
+				case "ready":
+					ready = true
+				case "message":
+					t.Fatalf("no history may be shown: %+v", e)
+				}
+			}
+			if notices != 1 || !ready {
+				t.Fatalf("notices=%d ready=%t", notices, ready)
+			}
+		})
+	}
+}
+
+func TestGrokLongReplayThroughSharedPreloadStillLoads(t *testing.T) {
+	err, records, events, _ := grokQualificationRun(t, "resume-rich-direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := map[string]int{}
+	for _, r := range records {
+		if m, ok := r["method"].(string); ok {
+			methods[m]++
+		}
+	}
+	found := false
+	for _, e := range events {
+		found = found || e.Event == "message" && e.Historical && e.Text == "saved Grok message"
+	}
+	if !found || methods["session/load"] != 1 {
+		t.Fatalf("long replay did not load: found=%t methods=%v", found, methods)
 	}
 }
