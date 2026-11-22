@@ -432,3 +432,29 @@ func TestDoctorLiveTripwireRefusesNonFakeBinary(t *testing.T) {
 		t.Fatal("the non-fake claude was executed under CI=true")
 	}
 }
+
+// A reply that names no model-like string is "not checked", never a false red:
+// the self-reported model name is soft evidence (see doctorlive.CheckModelMatch).
+// The opposite control (a DIFFERENT known model family still fails) is
+// TestDoctorLiveEachCheckCanFail, case "model: reported model differs".
+func TestDoctorLiveALooseSelfReportedNameIsNotChecked(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	stdout, stderr, code := le.run(t, []string{"FAKE_DOCTOR_MODEL=Claude"}, "doctor", "--live", "claude", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("a loose self-reported name must not fail the run, got exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	rep := decodeLive(t, stdout)
+	found := false
+	for _, row := range rep.Live {
+		if row.ModelMatch.Status == "not_checked" {
+			found = true
+		}
+		if row.Result != "pass" {
+			t.Fatalf("row did not pass: %s", stdout)
+		}
+	}
+	if !found {
+		t.Fatalf("expected the model match to read not_checked: %s", stdout)
+	}
+}
