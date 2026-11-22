@@ -113,3 +113,16 @@ func TestModelAgentACPUsesTheSavedProfile(t *testing.T) {
 		t.Fatalf("saved profile ignored: %+v", seen)
 	}
 }
+
+func TestCopilotModelCatalogDoesNotInventChoices(t *testing.T) {
+	withACPReader(t, func(context.Context, acpagent.Profile) (acpModelCatalog, error) {
+		return acpModelCatalog{}, nil
+	})
+	code, out, _ := captureModelAgent(t, "copilot", true)
+	var wire acpModelTestWire
+	if code != 0 || json.Unmarshal([]byte(out), &wire) != nil ||
+		wire.Status != "unavailable" || len(wire.Models) != 0 ||
+		wire.Text != "Copilot does not share its model list; type a model id" {
+		t.Fatalf("no-list Copilot result = %d %s", code, out)
+	}
+}
