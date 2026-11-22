@@ -285,3 +285,39 @@ func mcClaudeAccount(w *mcWorld) mcObservation {
 	}
 	return mcAccountVerdict(run(w.accountHome, "named"), w.accountHome, defaultRoot)
 }
+
+func TestClaudeWatchedFullAskDoesNotCardOrdinaryToolsOrDisclosedLift(t *testing.T) {
+	w := mcNewWorld(t, mcFull)
+	parityPolicy(t, w.root, paritySource{
+		owner:   "ask = [\"make release\"]\nfloor_mode = \"disclosed\"\nunsafe_allow = [\"git push\"]",
+		verdict: "ask",
+	})
+	l := mcClaudeStart(w, "", "")
+	defer l.finish()
+	if l.sock == "" || !l.matchers["Bash"] || l.walled("Bash", mcAskCommand) {
+		t.Fatal("owner Ask did not arm the watched Full gate")
+	}
+	if got := l.ask("Bash", map[string]string{"command": mcAskCommand}); got.Outcome != mcCard {
+		t.Fatalf("owner Ask = %+v, want a card", got)
+	}
+	path := filepath.Join(w.root, "fixture.txt")
+	for _, c := range []struct {
+		tool  string
+		input map[string]string
+	}{
+		{"Bash", map[string]string{"command": "git status"}},
+		{"Edit", map[string]string{"file_path": path, "old_string": "fixture", "new_string": "edited"}},
+		{"Read", map[string]string{"file_path": path}},
+		{"Bash", map[string]string{"command": "git push origin main"}},
+	} {
+		if l.walled(c.tool, c.input["command"]) {
+			t.Errorf("%s %q was blocked by the native wall", c.tool, c.input["command"])
+			continue
+		}
+		if l.matchers[c.tool] {
+			if got := l.ask(c.tool, c.input); got.Outcome != mcAllow {
+				t.Errorf("%s %q = %+v, want allow with no card", c.tool, c.input["command"], got)
+			}
+		}
+	}
+}
