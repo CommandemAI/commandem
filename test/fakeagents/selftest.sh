@@ -28,6 +28,12 @@ HOME="${stuckhome}" "${here}/gemini" -o stream-json -p "fake:never-result yo" >/
 gem="$(find "${stuckhome}/.gemini/tmp" -name 'session-*.jsonl' | head -1)"
 test "$(grep -c '"type": "gemini"' "${gem}")" = 0 || fail "never-result control wrote a finished model answer"
 "${here}/antigravity" --output-format stream-json -p "yo" | grep -q '"SUCCESS"' || fail "antigravity"
+# doctor --live turn: the READY/TOKEN reply reads the file in the working directory and records the home it started under.
+dl="$(mktemp -d "${tmp}/dl.XXXXXX")"; printf 'tok-123\n' > "${dl}/doctor-live-token.txt"
+dlp='Reply READY and your model name. Line 2: TOKEN followed by the contents of the file doctor-live-token.txt'
+(cd "${dl}" && CLAUDE_CONFIG_DIR="${dl}/acct" "${here}/claude" -p --model haiku --output-format stream-json -- "${dlp}") | grep -q 'TOKEN tok-123' || fail "claude headless doctor-live reply"
+grep -q "\"CLAUDE_CONFIG_DIR\": \"${dl}/acct\"" "${FAKE_AGENT_LOG}" || fail "claude doctor-live did not record its home"
+(cd "${dl}" && FAKE_DOCTOR_NO_TOKEN=1 "${here}/codex" exec --json -- "${dlp}") | grep -q 'tok-123' && fail "FAKE_DOCTOR_NO_TOKEN control still read the file"
 "${here}/grok" models | grep -q 'Available models' || fail "grok models"
 grokhome="${tmp}/grokhome"; mkdir -p "${grokhome}"
 rpc='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}

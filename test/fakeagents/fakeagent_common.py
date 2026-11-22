@@ -65,7 +65,52 @@ def pick_script(text):
     return name, text
 
 
+DOCTOR_TOKEN_FILE = "doctor-live-token.txt"
+HOME_VARS = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "GROK_HOME", "HOME")
+
+
+def argv_model():
+    """The model the turn was asked for (--model X / -m X), or ''."""
+    argv = sys.argv[1:]
+    for flag in ("--model", "-m"):
+        if flag in argv and argv.index(flag) + 1 < len(argv):
+            return argv[argv.index(flag) + 1]
+    return ""
+
+
+def doctor_fail_if_requested(agent):
+    """`commandem doctor --live` scenarios: FAKE_DOCTOR_FAIL=model makes the turn
+    fail like a provider rejecting the model (stderr + exit 1)."""
+    if os.environ.get("FAKE_DOCTOR_FAIL") == "model" and DOCTOR_TOKEN_FILE in " ".join(sys.argv):
+        log(agent, "doctor-live-fail", model=argv_model())
+        sys.stderr.write("Error: model not found: %s\n" % (argv_model() or "default"))
+        sys.exit(1)
+
+
+def doctor_reply(agent, prompt):
+    """The `commandem doctor --live` turn: READY + a model name, and the token
+    from the one file in the working directory. Records the account-home
+    environment this process actually started with, so a flow can prove which
+    root a turn ran under. Knobs: FAKE_DOCTOR_MODEL (reported model),
+    FAKE_DOCTOR_NO_TOKEN=1 (do not read the file)."""
+    if DOCTOR_TOKEN_FILE not in prompt or "READY" not in prompt:
+        return None
+    model = os.environ.get("FAKE_DOCTOR_MODEL") or argv_model() or "fake-%s-default" % agent
+    token = ""
+    if os.environ.get("FAKE_DOCTOR_NO_TOKEN") != "1":
+        try:
+            token = open(os.path.join(os.getcwd(), DOCTOR_TOKEN_FILE)).read().strip()
+        except OSError:
+            token = ""
+    log(agent, "doctor-live", model=model, cwd=os.getcwd(),
+        homes={k: os.environ.get(k, "") for k in HOME_VARS})
+    return "READY %s\nTOKEN %s" % (model, token)
+
+
 def reply_text(agent, prompt):
+    d = doctor_reply(agent, prompt)
+    if d is not None:
+        return d
     return "FAKE-%s reply to: %s" % (agent, prompt.strip()[:80])
 
 

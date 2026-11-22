@@ -4,18 +4,27 @@ With --attribution, an optional positional argument selects one exact registered
 Other doctor modes remain fleet-wide. Attribution reports selected configured settings;
 effective behavior remains unknown. --apply requires explicit --agent claude and --scope.
 
+With --live, the optional positional is a PROVIDER (claude, codex, gemini, antigravity, grok), not a project: one tiny real turn per
+signed-in account checks the model, a read-only tool call and that the process ran under the account's home. It spends real provider
+quota, runs only when you invoke it (refused inside an agent run or a plugin), lists the turns and asks first unless --yes, and
+--dry-run lists them without starting anything. Exit 0 when every executed row passed, 1 when any failed, 2 for usage errors.
+
 Usage:
   commandem doctor [flags]
 
 Flags:
+      --account string   With --live <provider>: check one named account only.
       --agent string     With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude. (default "all")
       --apply            Write proposed fixes; with --attribution, disable supported Claude commit/PR text in one explicit scope.
       --attribution      Inspect documented commit/PR attribution controls; effective behavior remains unknown.
       --deps             Preflight external tools (claude/git/gh/go) + auth instead of the registry.
+      --dry-run          With --live: list the turns, models, modes and redacted argv it would run; start nothing, spend nothing.
   -h, --help             help for doctor
       --json             Emit machine-readable JSON.
       --links            Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).
+      --live             Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota.
       --missions         Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.
       --owner-eye        Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).
       --profile string   With --attribution: one selected agent's existing Profile. (default "default")
       --scope string     With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. (default "user")
+      --yes              With --live: skip the spend confirmation (required without a terminal).
