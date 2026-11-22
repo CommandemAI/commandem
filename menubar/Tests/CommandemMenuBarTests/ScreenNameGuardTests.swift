@@ -286,6 +286,6 @@ final class ScreenNameGuardTests: XCTestCase {
         let a = try! XCTUnwrap(KBCommandAction.sections.first { $0.id == "sectionMonitor" })
         XCTAssertEqual(a.title, "Open Bridge: this project")
         XCTAssertEqual(ToolbarShortcuts.helpSummary(hiddenRaw: "", orderRaw: ""),
-                       "Chat ⌘1, Overview ⌘2, Plan ⌘3, Bridge ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
+                       "Chat ⌘1, Bridge ⌘2, Plan ⌘3, Review ⌘4, Code ⌘5, Terminal ⌘6")
     }
 }
