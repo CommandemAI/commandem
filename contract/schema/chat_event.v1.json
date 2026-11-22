@@ -339,6 +339,9 @@
     "history_session": {
       "type": "string"
     },
+    "history_source": {
+      "type": "string"
+    },
     "id": {
       "type": "string"
     },

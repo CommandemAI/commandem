@@ -810,6 +810,9 @@ func TestChatViaAgentReadyUnblocksModelSwitch(t *testing.T) {
 		{"initial", "first-model", ""}, {"switched", "next-model", "S1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Private support dir per case: the "initial" turn leaves a kept chat
+			// copy for S1 that the "switched" case must not replay.
+			t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			input, send := io.Pipe()
