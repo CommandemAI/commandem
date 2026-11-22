@@ -246,7 +246,7 @@ CONTRACTS = tuple(dict.fromkeys((
     "contract/gen/swift/ProjectNews.g.swift",
     "contract/gen/swift/ProjectNewsUnavailable.g.swift",
 ) + SOURCES + ("cmd/commandem/man.go",)))
-ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
+ARTICLE_PAGES = ("journal-five-weeks", "journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
 REVIEW_FILES = ("scripts/site_styles.py", "scripts/site_screenshots.py", "scripts/build-gallery.py", "gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
                 "scripts/test_verify_site_package.py",
                 "gallery/site.css", "gallery/site.js", "gallery/reference.js",
