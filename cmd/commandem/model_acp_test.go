@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpmodelcache"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
@@ -22,7 +23,7 @@ func captureModelAgent(t *testing.T, agent string, jsonOut bool) (int, string, s
 	outDone, errDone := make(chan []byte, 1), make(chan []byte, 1)
 	go func() { b, _ := io.ReadAll(outR); outDone <- b }()
 	go func() { b, _ := io.ReadAll(errR); errDone <- b }()
-	code := cmdModelAgent(agent, jsonOut, agentaccount.Profile{})
+	code := cmdModelAgent(agent, jsonOut, agentaccount.Profile{}, false)
 	os.Stdout, os.Stderr = oo, oe
 	_ = outW.Close()
 	_ = errW.Close()
@@ -31,9 +32,12 @@ func captureModelAgent(t *testing.T, agent string, jsonOut bool) (int, string, s
 
 func withACPReader(t *testing.T, fn func(context.Context, acpagent.Profile) (acpModelCatalog, error)) {
 	t.Helper()
-	prev := acpModelsReader
+	prev, prevProbe, prevCache := acpModelsReader, acpVersionProbe, acpModelCache
 	acpModelsReader = fn
-	t.Cleanup(func() { acpModelsReader = prev })
+	// No real agent binary runs and nothing is cached unless a test opts in.
+	acpVersionProbe = func(context.Context, string) string { return "" }
+	acpModelCache = func() acpmodelcache.Cache { return acpmodelcache.Cache{Dir: t.TempDir()} }
+	t.Cleanup(func() { acpModelsReader, acpVersionProbe, acpModelCache = prev, prevProbe, prevCache })
 }
 
 type acpModelTestWire struct {

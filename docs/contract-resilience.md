@@ -42,6 +42,13 @@ contract has a drift surface. The doctrine, so future changes keep it:
   rewritten; an unparsable file is renamed to `<name>.corrupt` and read as empty;
   writes use `store.AppendLine` and `store.WriteAtomic` (compaction), folders
   0700, files 0600.
+- **`acp_model_cache/<hash>.json` (schema 1)** is the cache of an ACP agent's
+  model list (`internal/acpmodelcache`; see `docs/design-acp-model-cache.md`).
+  One file per agent + account + CLI version, 12-hour TTL. It follows the rules
+  above: a newer-stamped file is read as a miss and never rewritten; an
+  unparsable file is renamed to `<name>.corrupt` and read as a miss; writes use
+  `store.WriteAtomic`, folder 0700, files 0600. It holds only model ids, display
+  labels and the current model id.
 - **The wire vocabulary has one source of truth: `contract/vocab.json`.**
   The enum-like strings that cross the boundary -- agent phase, attention
   bucket, check status, monitor status, stream event names -- are typed

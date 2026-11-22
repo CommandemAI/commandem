@@ -71,7 +71,7 @@ func runModelAgentNamed(t *testing.T, agent string, jsonOut bool, account agenta
 	outDone, errDone := make(chan []byte, 1), make(chan []byte, 1)
 	go func() { data, _ := io.ReadAll(outR); _ = outR.Close(); outDone <- data }()
 	go func() { data, _ := io.ReadAll(errR); _ = errR.Close(); errDone <- data }()
-	code := cmdModelAgent(agent, jsonOut, account)
+	code := cmdModelAgent(agent, jsonOut, account, false)
 	_ = outW.Close()
 	_ = errW.Close()
 	return code, string(<-outDone), string(<-errDone)
