@@ -443,6 +443,44 @@ commandem doctor --json         # additive key "manifest_problems": every regist
                               #   project whose commandem.toml does not parse,
                               #   with the named cause (git conflict markers
                               #   and line spans, or TOML line/column) + fix.
+commandem doctor --live [<provider>] [--account <name>] [--yes] [--dry-run] [--json]
+                              # OWNER-INVOKED live check, SPENDS REAL provider
+                              #   quota (provider-mode contract Part B). One
+                              #   tiny real turn ("Reply READY and your model
+                              #   name", plus a read of one token file) per
+                              #   SIGNED-IN account, in a private temp dir,
+                              #   under the read-only mode (plan) through the
+                              #   same turn path autopilot uses (not the
+                              #   catalog path). Checks per account: the
+                              #   model is accepted; the reported model
+                              #   matches (provider-reported, else the reply's
+                              #   self-report, else "not checked"); one
+                              #   read-only tool call worked (the reply
+                              #   carries the file's token); the child ran
+                              #   under the account's home (read from the
+                              #   command's own CLAUDE_CONFIG_DIR/CODEX_HOME/
+                              #   GEMINI_CLI_HOME/antigravity HOME; named
+                              #   must equal its home and differ from the
+                              #   default). A check that cannot be observed
+                              #   prints "not checked" with its reason, never
+                              #   a pass. Grok admits only a watched ACP
+                              #   session, so it is listed "not_run". Positional
+                              #   is a PROVIDER (claude|codex|gemini|
+                              #   antigravity|grok), not a project; --account
+                              #   needs one. Dispatch-shaped: --dry-run lists
+                              #   turns, model, mode and redacted argv and
+                              #   starts nothing. Refused inside
+                              #   COMMANDEM_AGENT_RUN and COMMANDEM_PLUGIN
+                              #   (exit 1); prints the turns and prompts
+                              #   unless --yes; no --yes and no terminal
+                              #   exits 2. Tripwire: under COMMANDEM_E2E=1,
+                              #   CI=true or a go test binary a provider
+                              #   whose executable is not its
+                              #   COMMANDEM_*_BIN override (a fake) is
+                              #   refused (exit 2). --json: top-level "live"
+                              #   rows + "summary" + "dry_run" +
+                              #   "spend_notice". Exit 0 all executed rows
+                              #   passed, 1 any failed, 2 usage.
 commandem roadmap repair <pattern> --keep-both [--apply] [--json]
                               # resolve merge conflict markers in the roadmap
                               #   by keeping both sides, ONLY when each side

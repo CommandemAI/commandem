@@ -104,6 +104,7 @@ def main():
     sid = argv[argv.index("--resume") + 1] if resumed else new_id()
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
+    doctor_fail_if_requested(AGENT)
     path = chat_file(sid)
     append_jsonl(path, {"id": new_id(), "type": "user", "timestamp": now_iso(), "content": prompt})
     emit({"type": "init", "session_id": sid})
