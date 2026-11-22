@@ -41,3 +41,16 @@ final class ProfileUsageTruthTests: XCTestCase {
     }
 
 }
+
+final class ProfileUsageLimitedRowTests: XCTestCase {
+    func testReportedLimitWithoutPercentRendersOutUntil() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let until = ISO8601DateFormatter().string(from: now.addingTimeInterval(3600))
+        let row = FleetUsageRow(provider: "antigravity", account: "gmail", kind: "subscription", window: "plan", evidence: "reported", resets_at: until, source: "fixture", limit_state: "at")
+        let value = ProfileUsageText.value(rows: [row], provider: "antigravity", account: "gmail", now: now, timeZone: TimeZone(identifier: "UTC")!)
+        XCTAssertTrue(value.text.hasPrefix("out until "), value.text)
+        XCTAssertEqual(value.state, .at)
+        let expired = FleetUsageRow(provider: "antigravity", account: "gmail", kind: "subscription", window: "plan", evidence: "unreported", source: "fixture", limit_state: "unknown")
+        XCTAssertEqual(ProfileUsageText.value(rows: [expired], provider: "antigravity", account: "gmail", now: now, timeZone: TimeZone(identifier: "UTC")!).text, ProfileUsageText.notReported)
+    }
+}

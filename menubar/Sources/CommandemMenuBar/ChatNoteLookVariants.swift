@@ -319,7 +319,8 @@ extension TranscriptDoc {
     }
 
     static func noteVariantFragment(_ card: OperatorNoteCard, m: CommandemChat.ChatMessage, style: Style,
-                                    grouped: Bool, expanded: Bool, now: Date) -> NSAttributedString {
+                                    grouped: Bool, expanded: Bool, now: Date,
+                                    automaticCaption: String?) -> NSAttributedString {
         let variant = style.noteLook
         let pal = style.palette
         let rowLook = style.rowLook
@@ -481,6 +482,9 @@ extension TranscriptDoc {
         } else {
             chip("via note", token: hue, over: headerContext)
             if kind != .note { chip(kind.rawValue, token: pal.noteKindToken(kind, hue: hue), over: headerContext) }
+        }
+        if let automaticCaption {
+            out.append(plain("  " + automaticCaption, font: timeFont, color: metaInk, para: chipPara))
         }
         out.append(plain("  " + timeText, font: timeFont, color: metaInk, para: chipPara))
         if style.showInfoDot {

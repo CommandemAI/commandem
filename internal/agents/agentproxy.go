@@ -1075,7 +1075,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
-	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	sid, err := runAntigravityTurnCmd(ctx, opts, agent, cmd, resumeID, emit)
 	if err == nil && agent.Name() == "codex" && resumeID == "" && sid != "" && opts.Persona != nil {
 		// A new exec session was created with this persona: remember it so a
 		// later pick is recognized as a change (and refused), not re-sent.
@@ -1106,7 +1106,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	}
 	var stderr geminiStderrBuf
 	cmd.Stderr = &stderr
-	applyChildCredentials(ctx, cmd, agent.Name(), false)
+	prepareProviderChild(ctx, cmd, agent.Name(), false)
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}

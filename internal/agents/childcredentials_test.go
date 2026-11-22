@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestChildCredentialBindingUsesLaunchIdentity(t *testing.T) {
 		{"acp:other", ""},
 	} {
 		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", `printf '%s' "$FIXTURE_TOKEN"`)
-		applyChildCredentials(ctx, cmd, tc.agent, false)
+		prepareProviderChild(ctx, cmd, tc.agent, false)
 		out, err := cmd.Output()
 		if err != nil || string(out) != tc.want {
 			t.Fatalf("%s: unexpected private child pipe result, error = %v", tc.agent, err)
@@ -126,6 +127,27 @@ func TestChildCredentialBindingUsesLaunchIdentity(t *testing.T) {
 	for _, entry := range receipts {
 		if entry.RunID != "fixture-run" {
 			t.Fatalf("unbound audit entry for %s", entry.Agent)
+		}
+	}
+}
+
+func TestProviderChildFindsRunningCommandemDirectory(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(exe)
+	for _, path := range []string{"/usr/bin:/bin", "/usr/bin:" + dir + ":/bin"} {
+		child := exec.Command("/bin/sh", "-c", `printf '%s' "$PATH"`)
+		child.Env = []string{"PATH=" + path}
+		prepareProviderChild(t.Context(), child, "acp:copilot", false)
+		out, err := child.Output()
+		want := dir + ":" + path
+		if slices.Contains(filepath.SplitList(path), dir) {
+			want = path
+		}
+		if err != nil || string(out) != want {
+			t.Errorf("child PATH = %q, %v; want %q", out, err, want)
 		}
 	}
 }

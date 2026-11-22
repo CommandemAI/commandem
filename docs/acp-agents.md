@@ -162,9 +162,11 @@ What shipped (Go owns every fact; the app renders):
   posture; no hosts are guessed for a confined one). The answer is the registry
   entry: Yes is remembered as the profile, Cancel changes nothing.
 - **Installed check.** `commandem setup agents --json` carries rows `copilot`,
-  `opencode` and `cursor` (binary `cursor-agent`); `installed` is a live PATH
-  lookup. `internal/agentsignin` no longer states an install state in any claim
-  (`TestNoClaimWritesDownAnInstallState`); `agentsignin.Installed` is the check.
+  `opencode` and `cursor` (binary `cursor-agent`). Setup, registration and
+  launch search PATH, then `~/.local/bin`, `/opt/homebrew/bin` and
+  `/usr/local/bin`. Launch also adds the executable's directory and these
+  locations to the child PATH so Node-based tools can find their runtime.
+  Install requests for an existing ACP preset report its installed status.
 - **Sign-in.** `commandem model --agent copilot|opencode|cursor --sign-in`
   opens that vendor's own login in Terminal (`copilot login`,
   `opencode auth login`, `cursor-agent login`); `--agent goose` opens `goose
@@ -203,7 +205,7 @@ permission flags).
 |-----------------------|-----------------------------------------------------------------------------------------------|
 | `plan`                | **Refused outright** (`runCustomACPTurn` returns an error before any process spawns). Commandem cannot independently verify a declared CLI's own read-only mode the way it verified Gemini's `--approval-mode plan`, so it will not claim a read-only guarantee it cannot back. Declare the CLI's own read-only flag directly in `args` if one exists, and simply avoid `--mode plan`. |
 | `default` / `acceptEdits` | The ACP engine runs normally: an existing shared grant or policy rule still auto-resolves a request with no human involved (same as every other agent); anything else needs a decision. |
-| `bypassPermissions`   | Same engine, no agent-specific change -- the existing `codexGuardedAllows` fast-path (shared across every ACP/codex adapter) applies its usual Guarded/Full-autonomy fast-approve rules, identically to Gemini and Codex. |
+| `bypassPermissions`   | With Full autonomy and a watching chat, ordinary reads, searches, lists, and commands can proceed automatically. Owner Deny, Ask, the unlifted hard floor, and invalid policy sources still constrain the request. Guarded autonomy keeps its scoped fast path. |
 
 A live human watching (`--approve`, i.e. `ChatOpts.InteractiveApproval`)
 gets the ordinary approval card for a permission request the vendor emits

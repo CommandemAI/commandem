@@ -757,6 +757,7 @@ struct ChatMessageRow: View, Equatable {
                     if let noteCard, isUser {
                         OperatorNoteCardView(
                             card: noteCard, sender: OperatorNoteSender.resolve(card: noteCard),
+                            automaticCaption: noteCard.isSystem ? presentation.caption : nil,
                             timestamp: message.timestamp, expanded: toolExpanded,
                             bodySize: ChatAppearancePrefs.size(fontSizeName),
                             design: ChatAppearancePrefs.design(fontDesignName),
