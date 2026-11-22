@@ -14,6 +14,10 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let now: Date
     let combineCount: Int?
     var resumeDetail: String? = nil
+    /// Another account of this provider that can take over (nil: none).
+    var switchOffer: AccountSwitchOffer? = nil
+    var onSwitchAccount: (AccountSwitchOffer) -> Void = { _ in }
+    var onOpenUsage: (() -> Void)? = nil
     let onSendAtReset: (Bool) -> Void
     let onCombine: () -> Void
     let onSendNow: () -> Void
@@ -24,7 +28,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
         a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
             && a.window == b.window
             && a.combineCount == b.combineCount
-            && a.resumeDetail == b.resumeDetail
+            && a.resumeDetail == b.resumeDetail && a.switchOffer == b.switchOffer
             && Int(a.now.timeIntervalSince1970 / 60) == Int(b.now.timeIntervalSince1970 / 60)
     }
 
@@ -77,6 +81,14 @@ struct ChatQuotaHoldBanner: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu("When a limit hits") {
+                // The notice row carries the switch as its primary action; the
+                // menu repeats it and keeps Open Usage reachable without
+                // widening this row.
+                if let switchOffer {
+                    Button(switchOffer.buttonTitle) { onSwitchAccount(switchOffer) }
+                    if let onOpenUsage { Button("Open Usage") { onOpenUsage() } }
+                    Divider()
+                }
                 if hold.resetsAt != nil {
                     Button {
                         onSendAtReset(true)

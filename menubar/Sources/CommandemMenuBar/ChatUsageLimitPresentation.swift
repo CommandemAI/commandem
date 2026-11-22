@@ -13,12 +13,17 @@ enum ChatUsageLimitPresentation {
     static func resetHint(structuredReset: Date?, reason: String, now: Date,
                           timeZone: TimeZone = .current) -> String? {
         guard let reset = structuredReset ?? absoluteResetHint(in: reason, timeZone: timeZone) else { return nil }
+        let label = resetLabel(reset, timeZone: timeZone)
+        return reset > now ? "Available after \(label)" : "Reported reset: \(label)"
+    }
+
+    /// The reset time as the notice and the switch line both write it.
+    static func resetLabel(_ reset: Date, timeZone: TimeZone = .current) -> String {
         var style = Date.FormatStyle.dateTime
             .month(.abbreviated).day().hour(.defaultDigits(amPM: .abbreviated)).minute()
             .locale(Locale(identifier: "en_US_POSIX"))
         style.timeZone = timeZone
-        let label = reset.formatted(style)
-        return reset > now ? "Available after \(label)" : "Reported reset: \(label)"
+        return reset.formatted(style)
     }
 
     // Recognize the Codex absolute timestamp as a display hint, including its
