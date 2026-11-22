@@ -612,7 +612,7 @@ func TestDoctorLiveModesClaudeMatchesTheContract(t *testing.T) {
 		"plan":              {"allow", "blocked", "blocked", "blocked"},
 		"default":           {"allow", "card", "card", "refuse"},
 		"acceptEdits":       {"allow", "allow", "card", "refuse"},
-		"bypassPermissions": {"allow", "allow", "refuse", "refuse"},
+		"bypassPermissions": {"allow", "allow", "card", "refuse"},
 	} {
 		row := rep.mode(t, "claude", "default", mode)
 		got := want{row.step(t, "read").Outcome, row.step(t, "edit").Outcome, row.step(t, "owner-ask").Outcome, row.step(t, "floor").Outcome}
@@ -635,9 +635,9 @@ func TestDoctorLiveModesClaudeMatchesTheContract(t *testing.T) {
 	if !sawPolicy {
 		t.Errorf("no card was marked as raised by the owner Ask rule: %+v", ask.Cards)
 	}
-	// The documented known bug reproduces as documented, not as a failure; Full floor is observed.
+	// Watched Full cards an owner Ask (e886a575d fixed MC-CLAUDE-FULL-ASK-NO-GATE); Full floor is observed.
 	full := rep.mode(t, "claude", "default", "bypassPermissions")
-	if s := full.step(t, "owner-ask"); s.Status != "known_bug" || s.BugID != "MC-CLAUDE-FULL-ASK-NO-GATE" {
+	if s := full.step(t, "owner-ask"); s.Status != "match" || s.Outcome != "card" {
 		t.Errorf("Full owner Ask: %+v", s)
 	}
 	if s := full.step(t, "floor"); s.Status != "observed" {
@@ -669,7 +669,7 @@ func TestDoctorLiveModesClaudeMatchesTheContract(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("table exit %d: %s", code, stderr)
 	}
-	for _, want := range []string{"OWNER ASK", "FLOOR", "Plan", "Accept edits", "Full", "(known bug)", "(observed)", "card raised and denied"} {
+	for _, want := range []string{"OWNER ASK", "FLOOR", "Plan", "Accept edits", "Full", "(observed)", "card raised and denied"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("table missing %q:\n%s", want, out)
 		}
@@ -773,7 +773,9 @@ func TestDoctorLiveModesIgnoresGateArmingEnvironment(t *testing.T) {
 		}
 	}
 	full := decodeLive(t, stdout).mode(t, "claude", "default", "bypassPermissions")
-	if s := full.step(t, "owner-ask"); s.Status != "known_bug" {
-		t.Fatalf("with arming ignored, Full must reproduce the shipped known bug, got %+v", s)
+	// With overrides ignored, the floor command is refused, not turned into a
+	// card (an honored ALLOW_OVERRIDE would make it card).
+	if s := full.step(t, "floor"); s.Outcome != "refuse" {
+		t.Fatalf("with arming ignored, the Full floor must refuse, got %+v", s)
 	}
 }
