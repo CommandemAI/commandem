@@ -519,3 +519,34 @@ func TestFleetAntigravityRowsAreOnePerAccountWithObservedActivity(t *testing.T) 
 		t.Errorf("an unreadable account is unknown, never zero: %+v", w)
 	}
 }
+
+func TestFleetAntigravityRecordedLimitShowsLimitedUntilReset(t *testing.T) {
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	future := now.Add(161 * time.Hour).Format(time.RFC3339)
+	past := now.Add(-time.Minute).Format(time.RFC3339)
+	in := fleetUsageInputs{Now: now, AntigravityAccounts: []fleetAntigravityAccount{
+		{Name: "gmail", Summary: tokens.AntigravitySummary{Evidence: "unavailable", Gap: "x"},
+			Limit: &agents.AntigravityLimit{Account: "gmail", ResetsAt: future, Source: "Individual quota reached."}},
+		{Name: "old", Summary: tokens.AntigravitySummary{Evidence: "unavailable", Gap: "x"},
+			Limit: &agents.AntigravityLimit{Account: "old", ResetsAt: past}},
+		{Name: "unk", Summary: tokens.AntigravitySummary{Evidence: "unavailable", Gap: "x"},
+			Limit: &agents.AntigravityLimit{Account: "unk", ResetsAt: "unknown"}},
+	}}
+	got := map[string]fleetUsageRow{}
+	for _, r := range foldFleetUsage(in) {
+		if r.Provider == "antigravity" {
+			got[r.Account] = r
+		}
+	}
+	g := got["gmail"]
+	if g.LimitState != fleetLimitAt || g.ResetsAt != future || g.Evidence != fleetEvidenceReported || g.UsedPct != nil ||
+		!strings.Contains(g.Source, "Antigravity reported 'quota reached'; resets ") {
+		t.Fatalf("active limit row: %+v", g)
+	}
+	for _, name := range []string{"old", "unk"} {
+		r := got[name]
+		if r.LimitState != fleetLimitUnknown || r.Evidence != fleetEvidenceUnreported || r.ResetsAt != "" {
+			t.Fatalf("%s: expired or unknown record must read unreported: %+v", name, r)
+		}
+	}
+}
