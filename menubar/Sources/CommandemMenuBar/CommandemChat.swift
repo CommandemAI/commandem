@@ -2273,7 +2273,8 @@ final class CommandemChat {
             let elapsed = Int(max(0, ProcessInfo.processInfo.systemUptime - began) * 1000)
             ChatTrace.note("HISTORY-STARTUP-" + result + " " + context + " elapsed_ms=\(elapsed)")
         }
-        let prepared = await ChatStartupHistory.read(candidate, executable: executable.path)
+        let read = await ChatStartupHistory.readDetailed(candidate, executable: executable.path)
+        let prepared = read.prepared
         guard !Task.isCancelled, generation == expectedGeneration,
               afterStart ? !busy : (!everStarted && !isRunning),
               messages.isEmpty, savedHistory == nil, stillCurrent(), ChatStartupHistory.isCurrent(candidate),
@@ -2282,6 +2283,7 @@ final class CommandemChat {
             return
         }
         guard let prepared else {
+            result = "FAILED reason=local_page_unavailable cause=" + read.cause
             return
         }
         let scope = ChatHistoryReplayCohort.Scope(context: .init(project: candidate.project,
