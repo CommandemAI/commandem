@@ -47,6 +47,9 @@ struct ProfileMenuInput {
     var defaultAccounts: [String: String] = [:]
     /// provider -> known account names.
     var accounts: [String: [String]] = [:]
+    /// "provider/account" -> what that profile bills, from background checks
+    /// (AccountBillingStore.key). Missing means not checked this launch.
+    var billing: [String: AccountBillingKindVocab] = [:]
     /// provider -> false when its CLI is known to be missing. Unknown shows the row.
     var installed: [String: Bool] = [:]
     /// Accounts at their limit that have chats on them (Go computes the join).
@@ -287,9 +290,12 @@ enum ProfileMenuBuilder {
         var submenu = names.map { account -> ProfileMenuRow in
             let v = ProfileUsageText.value(rows: input.rows, provider: provider, account: account,
                                            now: input.now, timeZone: input.timeZone)
-            return ProfileMenuRow(title: account, detail: v.text, checked: account == selected,
+            let bills = input.billing[AccountBillingStore.key(provider, account)]?.label
+            return ProfileMenuRow(title: bills.map { "\(account) · \($0)" } ?? account, detail: v.text,
+                                  checked: account == selected,
                                   action: .setDefaultAccount(provider: provider, account: account),
-                                  accessibilityLabel: spoken(label, account, v, checked: account == selected))
+                                  accessibilityLabel: spoken(label, account, v, checked: account == selected,
+                                                             bills: bills))
         }
         submenu.append(.separator)
         submenu.append(ProfileMenuRow(title: "Account & sign-in…", action: .accountSignIn(provider: provider)))
@@ -300,10 +306,10 @@ enum ProfileMenuBuilder {
 
     /// The state word is spoken first, so it is never carried by colour alone.
     private static func spoken(_ label: String, _ account: String, _ value: ProfileUsageText.Value,
-                               checked: Bool) -> String {
+                               checked: Bool, bills: String? = nil) -> String {
         let lead = ProfileUsageText.stateWord(value.state).map { (value.stale ? "Last reported " + $0.lowercased() : $0) + ". " } ?? ""
         let body = value.spoken.hasPrefix(lead) ? String(value.spoken.dropFirst(lead.count)) : value.spoken
-        return "\(lead)\(label), account \(account)\(checked ? ", default for new chats" : ""). \(body)"
+        return "\(lead)\(label), account \(account)\(bills.map { ", billed to \($0.lowercased())" } ?? "")\(checked ? ", default for new chats" : ""). \(body)"
     }
 }
 

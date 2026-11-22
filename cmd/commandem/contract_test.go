@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/activity"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
@@ -615,6 +617,33 @@ func TestStageVocabularyMatchesFixture(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: drift\n  go:      %v\n  fixture: %v", key, want, got)
+		}
+	}
+}
+
+// TestAccountBillingVocabMatchesContract pins the billing_kind values that
+// `model --check-account` and `account status` emit against
+// contract/vocab.json. The Swift mirror is asserted by
+// WireVocabTests.testAccountBillingVocab.
+func TestAccountBillingVocabMatchesContract(t *testing.T) {
+	var v struct {
+		Kinds []string `json:"account_billing_kinds"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "account_billing_kinds", agentaccount.BillingKinds, v.Kinds)
+	for _, kind := range []string{
+		agentaccount.ClaudeBillingKind("max", "none"),
+		agentaccount.ClaudeBillingKind("", "/login managed key"),
+		agentaccount.ClaudeBillingKind("", ""),
+	} {
+		if !slices.Contains(v.Kinds, kind) {
+			t.Errorf("ClaudeBillingKind emitted %q, not in account_billing_kinds", kind)
 		}
 	}
 }

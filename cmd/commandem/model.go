@@ -328,6 +328,15 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	signIn, _ := cmd.Flags().GetBool("sign-in")
+	console, _ := cmd.Flags().GetBool("console")
+	if console && !signIn {
+		fmt.Fprintln(os.Stderr, "commandem: --console applies only to --sign-in")
+		return 2
+	}
+	if console && agentFlag != "claude" {
+		fmt.Fprintf(os.Stderr, "commandem: --console is only available for --agent claude (Anthropic Console sign-in), not %s\n", agentFlag)
+		return 2
+	}
 	if signIn {
 		if agentFlag == "claude" {
 			agents.InvalidateClaudeWindowShape(account.Name)
@@ -339,10 +348,11 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			}
 		}
 		embedded, _ := cmd.Flags().GetBool("embedded")
+		opts := actions.SignInOptions{Console: console}
 		if embedded {
-			return actions.RunProviderSignInAt(agentFlag, account.RuntimeHome(agentFlag))
+			return runProviderSignIn(agentFlag, account.RuntimeHome(agentFlag), opts)
 		}
-		return actions.OpenProviderSignInAt(agentFlag, account.RuntimeHome(agentFlag))
+		return openProviderSignIn(agentFlag, account.RuntimeHome(agentFlag), opts)
 	}
 	checkAccount, _ := cmd.Flags().GetBool("check-account")
 	if checkAccount {

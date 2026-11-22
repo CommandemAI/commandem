@@ -783,6 +783,15 @@ struct CommandemApp: App {
             for provider in AgentAccountProfiles.supportedProviders {
                 await AgentAccountProfiles.refresh(provider, commandemPath: dockModel.commandemPath)
             }
+            // What each Claude/Codex profile bills (subscription or API
+            // credits), for the profile menu. One account check per profile,
+            // no model request; failures just leave the label off.
+            for provider in AccountBillingStore.providers {
+                await AccountBillingStore.refresh(
+                    provider: provider,
+                    accounts: AgentAccountProfiles.accounts(for: provider).map(\.name),
+                    commandemPath: dockModel.commandemPath)
+            }
         }
 
         // One pref, two surfaces: adopt settings.toml's default_mode +
