@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,11 +20,15 @@ import (
 const (
 	transcriptBytes = 16 * 1024 * 1024
 	lineBytes       = 4 * 1024 * 1024
-	supportedFormat = "1"
+	// supportedVersion is the only data.version of session.start this reader
+	// knows, compared as the raw JSON text. Real Copilot sessions write it as
+	// the JSON NUMBER 1; the string "1", 1.0, 2, true and a missing field are all
+	// something else and are refused.
+	supportedVersion = "1"
 )
 
 // ErrUnsupported means the event log has no session.start event, or a
-// session.start whose data.version is not the one this reader knows.
+// session.start whose data.version is not the JSON number 1.
 var ErrUnsupported = errors.New("copilot: unsupported saved session format")
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
@@ -66,10 +71,14 @@ func root(home string) (string, bool) {
 // event log, or an id that is not a plain identifier. ErrUnsupported means an
 // unknown format.
 //
+// A session folder that has a workspace.yaml but no events.jsonl is a session
+// Copilot created and never ran a turn in: it reads as empty history with no
+// error, not as a missing or unreadable session.
+//
 // Version rule: when the whole file fits the tail cap, a session.start with
-// data.version "1" must be present and none may say otherwise. When the cap cut
-// the file, session.start may be out of view, so the tail is accepted unless a
-// session.start inside it shows a version other than "1".
+// data.version the JSON number 1 must be present and none may say otherwise.
+// When the cap cut the file, session.start may be out of view, so the tail is
+// accepted unless a session.start inside it shows a different version.
 func ReadHistoryAt(home, id string) (History, error) {
 	if !idPattern.MatchString(id) {
 		return History{}, os.ErrNotExist
@@ -78,8 +87,14 @@ func ReadHistoryAt(home, id string) (History, error) {
 	if !ok {
 		return History{}, os.ErrNotExist
 	}
-	f, err := os.Open(filepath.Join(r, "session-state", id, "events.jsonl"))
+	dir := filepath.Join(r, "session-state", id)
+	f, err := os.Open(filepath.Join(dir, "events.jsonl"))
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			if w, werr := os.Stat(filepath.Join(dir, "workspace.yaml")); werr == nil && w.Mode().IsRegular() {
+				return History{}, nil
+			}
+		}
 		return History{}, err
 	}
 	defer f.Close()
@@ -113,8 +128,7 @@ func ReadHistoryAt(home, id string) (History, error) {
 			if json.Unmarshal(line, &ev) == nil {
 				switch ev.Type {
 				case "session.start":
-					var v string
-					if json.Unmarshal(ev.Data.Version, &v) != nil || v != supportedFormat {
+					if string(bytes.TrimSpace(ev.Data.Version)) != supportedVersion {
 						return History{}, ErrUnsupported
 					}
 					started = true
