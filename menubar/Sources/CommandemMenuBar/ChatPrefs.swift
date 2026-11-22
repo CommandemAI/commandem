@@ -620,6 +620,15 @@ enum ChatLifecyclePrefs {
         TestPrefsOverride.defaults.object(forKey: modelLimitFallbackKey) as? Bool ?? true
     }
 
+    // An account-wide usage limit with another account of the same provider
+    // available: ON (default) switches the tab to that account and resends the
+    // interrupted message once. OFF: the notice offers the switch instead.
+    // Written only when the owner flips the setting, never per message.
+    static let autoSwitchAccountOnLimitKey = "commandem.chatAutoSwitchAccountOnLimit"
+    static var autoSwitchAccountOnLimit: Bool {
+        TestPrefsOverride.defaults.object(forKey: autoSwitchAccountOnLimitKey) as? Bool ?? true
+    }
+
     // SLICE 1 of the mission: stored + readable only. App-started
     // non-detached unattended runs do NOT yet auto-detach on this
     // preference -- wiring that up is the next slice (see the mission
