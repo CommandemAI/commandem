@@ -115,17 +115,30 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(ChatProviderModels.models(for: "antigravity", selected: "custom-agy"), ["default", "custom-agy"])
     }
 
-    @MainActor func testAntigravityFullAccessMustBeSelectedForThatProvider() {
+    // Antigravity starts in Full access when nothing is stored (owner decision
+    // 2026-11-18, 9bb126682: Full auto is the default for every agent). What must
+    // stay true is isolation: a mode chosen for another provider never carries
+    // over to Antigravity, and an explicit Antigravity choice is its own.
+    @MainActor func testAntigravityModeIsItsOwnAndNeverInheritedFromAnotherProvider() {
         let key = "agy-mode-" + UUID().uuidString
         defer {
             for stored in defaults.dictionaryRepresentation().keys where stored.contains(key) {
                 defaults.removeObject(forKey: stored)
             }
         }
-        ChatModePrefs.setMode("bypassPermissions", for: key, agent: "claude")
+        // Unset: Antigravity's own default (Full access), whatever Claude has.
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions")
+        ChatModePrefs.setMode("acceptEdits", for: key, agent: "claude")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions",
+                       "a Claude choice must not carry over to Antigravity")
+        // An explicit Antigravity choice sticks, including Default, and leaves Claude alone.
+        ChatModePrefs.setMode("default", for: key, agent: "antigravity")
         XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "default")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
         ChatModePrefs.setMode("bypassPermissions", for: key, agent: "antigravity")
         XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
     }
 
     @MainActor func testSwitchingProviderRestoresItsOwnMode() {
@@ -137,13 +150,16 @@ final class ChatProviderModelsTests: XCTestCase {
         }
         let state = ProjectViewState(project: project)
         state.chatMode = "plan"
+        // Antigravity has not been chosen yet: it starts in its own default
+        // (Full access), not in Claude's Plan.
         state.chatAgent = "antigravity"
-        XCTAssertEqual(state.chatMode, "default")
-        state.chatMode = "bypassPermissions"
+        XCTAssertEqual(state.chatMode, "bypassPermissions")
+        state.chatMode = "default"
+        // Claude gets its own mode back, then Antigravity gets its own.
         state.chatAgent = "claude"
         XCTAssertEqual(state.chatMode, "plan")
         state.chatAgent = "antigravity"
-        XCTAssertEqual(state.chatMode, "bypassPermissions")
+        XCTAssertEqual(state.chatMode, "default")
     }
 
     func testVendorEffortCatalog() {
