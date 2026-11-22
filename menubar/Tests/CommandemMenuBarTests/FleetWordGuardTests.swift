@@ -20,10 +20,17 @@ final class FleetWordGuardTests: XCTestCase {
         ("HomeCommandCenter.swift", "Fleet", .pending("old queue meaning, becomes Bridge in B3 (R33)")),
         ("ProductLanguage.swift", "Fleet", .pending("workspace title, deleted in B7 (R03)")),
         ("HomeWidget.swift", "Fleet", .pending("Home widget title, becomes Bridge in B3 (R34); id stays")),
+        // Bridge dashboard (152799f6a): one card per project is everything you command.
+        ("BridgeDashboardView.swift", "Fleet", .allProjects),
+        ("ProductLanguage.swift", "Fleet work and commands", .allProjects),
+        // Live-snapshot harness log lines naming the Bridge Fleet card section; never shown to the owner.
+        ("LiveSnapshot.swift", "Fleet cards: no main window", .allProjects),
+        ("LiveSnapshot.swift", "Fleet cards: quiet toggle unavailable: \\(error)", .allProjects),
+        ("LiveSnapshot.swift", "Fleet cards: incomplete capture", .allProjects),
+        ("LiveSnapshot.swift", "Fleet cards: collapsed and expanded captures complete", .allProjects),
     ]
     /// Literals that merely contain the word inside a longer sentence.
     static let sentenceLedger: [(file: String, fragment: String, meaning: String)] = [
-        ("CommandemWindow.swift", "watch the Fleet live", "pending: Home help text, becomes 'watch the Bridge' in B3 (R23)"),
     ]
 
     func testEveryFleetLiteralIsListedWithAMeaning() throws {
