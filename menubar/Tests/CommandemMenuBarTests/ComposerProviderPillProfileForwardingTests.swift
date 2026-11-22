@@ -161,7 +161,11 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
     }
 
     func testUnsupportedProviderNeverEvaluatesSuppliedProfileItems() throws {
-        for provider in ["local", "api:synthetic", "grok"] {
+        // Grok left this list when it gained named accounts (16687a3c6); an ACP preset is the
+        // built-in-adjacent provider that still has no profile support.
+        XCTAssertTrue(AgentAccountProfiles.supports("grok"))
+        for provider in ["local", "api:synthetic", "acp:opencode"] {
+            XCTAssertFalse(AgentAccountProfiles.supports(provider), provider)
             let input = Inputs(agent: provider)
             try withPill(input, items: {
                 input.builds += 1
