@@ -111,6 +111,7 @@ type ChatEvent struct {
 	HistorySession string `json:"history_session,omitempty"`
 	Incognito      bool   `json:"incognito,omitempty"`
 	Historical     bool   `json:"historical,omitempty"`
+	HistorySource  string `json:"history_source,omitempty"`
 	// Shared display-history values are deliberately acyclic: page rows do
 	// not contain another ChatEvent or history page. No runtime import is needed.
 	SourceID             string `json:"source_id,omitempty"`

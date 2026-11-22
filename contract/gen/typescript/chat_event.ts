@@ -105,6 +105,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   };
   history_partial?: boolean;
   history_session?: string;
+  history_source?: string;
   id?: string;
   images?: {
     id: string;
