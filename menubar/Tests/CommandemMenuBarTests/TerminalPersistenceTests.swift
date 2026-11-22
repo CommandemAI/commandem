@@ -7,7 +7,7 @@ import AppKit
 final class TerminalPersistenceTests: XCTestCase {
     private func suite() -> UserDefaults {
         let name = "commandem.test.terminalpersistence.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
+        let d = ScratchDefaults(suiteName: name)!
         addTeardownBlock { d.removePersistentDomain(forName: name) }
         return d
     }
