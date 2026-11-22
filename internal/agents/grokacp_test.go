@@ -67,7 +67,7 @@ func TestGrokACPFixture(t *testing.T) {
 			if scenario == "auth-advertisement" {
 				auth = "synthetic-unsupported"
 			}
-			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": scenario == "resume", "promptCapabilities": map[string]bool{"image": false}}})
+			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": strings.HasPrefix(scenario, "resume"), "promptCapabilities": map[string]bool{"image": false}}})
 		case "session/new":
 			if scenario == "auth-required" {
 				rpcErr(m.ID, "synthetic cached authentication unavailable")
@@ -87,8 +87,23 @@ func TestGrokACPFixture(t *testing.T) {
 			var params struct {
 				SessionID string `json:"sessionId"`
 			}
-			if scenario != "resume" || json.Unmarshal(m.Params, &params) != nil || params.SessionID != "grok-synthetic-owned" {
+			if !strings.HasPrefix(scenario, "resume") || json.Unmarshal(m.Params, &params) != nil || params.SessionID != "grok-synthetic-owned" {
 				os.Exit(28)
+			}
+			if strings.HasPrefix(scenario, "resume-rich") {
+				// A long saved conversation as real Grok replays it: many
+				// streamed chunks, tool events and usage, before the response.
+				for i := 0; i < 200; i++ {
+					_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+						"sessionId": params.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk",
+							"content": map[string]string{"type": "text", "text": "w "}}}})
+				}
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+					"sessionId": params.SessionID, "update": map[string]any{"sessionUpdate": "tool_call",
+						"toolCallId": "old-tool", "title": "ls", "kind": "execute", "status": "pending"}}})
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+					"sessionId": params.SessionID, "update": map[string]any{"sessionUpdate": "tool_call_update",
+						"toolCallId": "old-tool", "status": "completed"}}})
 			}
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 				"sessionId": params.SessionID, "update": map[string]any{"sessionUpdate": "user_message_chunk",
@@ -229,11 +244,16 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 			}
 		}
 	}
-	if scenario == "multi-turn" || scenario == "resume" {
+	if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
-		if scenario == "resume" {
+		if strings.HasPrefix(scenario, "resume") {
 			opts.ResumeID = "grok-synthetic-owned"
 			input = "{\"text\":\"continue\"}\n"
+		}
+		if scenario == "resume-full" || scenario == "resume-rich" {
+			// The app's watched Full-access launch: --mode bypassPermissions
+			// --autonomy full --approve.
+			opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
 		}
 		var stream strings.Builder
 		err = ChatViaAgent(ctx, grokTurnAgent{}, opts, strings.NewReader(input), &stream)
@@ -276,7 +296,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 }
 
 func TestGrokACPChatKeepsPeerAndReplaysOnResume(t *testing.T) {
-	for _, scenario := range []string{"multi-turn", "resume"} {
+	for _, scenario := range []string{"multi-turn", "resume", "resume-full", "resume-rich", "resume-rich-standard"} {
 		t.Run(scenario, func(t *testing.T) {
 			err, records, events, _ := grokQualificationRun(t, scenario)
 			if err != nil {
@@ -304,7 +324,7 @@ func TestGrokACPChatKeepsPeerAndReplaysOnResume(t *testing.T) {
 				}
 			}
 			want := 2
-			if scenario == "resume" {
+			if strings.HasPrefix(scenario, "resume") {
 				want = 1
 				if !historical || methods["session/load"] != 1 || methods["session/new"] != 0 {
 					t.Fatalf("saved Grok session did not replay: history=%t methods=%v", historical, methods)
@@ -587,6 +607,35 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 			}
 			if choices != 1 || cards != tc.cards {
 				t.Fatalf("peer choices = %d, cards = %d, want 1 and %d", choices, cards, tc.cards)
+			}
+		})
+	}
+}
+
+// TestGrokACPFailureNamesItsCause: the suppressed Grok failure must still say
+// WHICH engine-side condition ended the turn (a closed set of tokens derived
+// from Commandem's own error categories, never provider text), so a field
+// report is not an opaque "transport or lifecycle".
+func TestGrokACPFailureNamesItsCause(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"event limit", fmt.Errorf("Grok Build ACP initialization event limit exceeded"), "event_limit"},
+		{"other session", fmt.Errorf("Grok Build ACP peer belongs to a different session"), "different_session"},
+		{"disconnect", fmt.Errorf("Grok Build ACP disconnected before turn completion: %w", errors.New(grokSyntheticDiagnostic)), "disconnected"},
+		{"timeout", fmt.Errorf("Grok Build ACP session/load timed out"), "timeout"},
+		{"malformed", fmt.Errorf("Grok Build ACP returned a malformed prompt result"), "malformed_result"},
+		{"unknown", errors.New(grokSyntheticDiagnostic), "unclassified"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := grokFailureFrom(tc.err)
+			if !strings.Contains(got.Error(), "cause: "+tc.want) {
+				t.Fatalf("error %q does not name cause %q", got.Error(), tc.want)
+			}
+			if strings.Contains(got.Error(), grokSyntheticDiagnostic) {
+				t.Fatal("provider diagnostic escaped through the cause")
 			}
 		})
 	}
