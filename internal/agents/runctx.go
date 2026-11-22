@@ -108,7 +108,53 @@ func withRunIDEnv(env []string, ctx context.Context) []string {
 	return out
 }
 
-// applyRunID sets the run id on a provider child's environment.
+// applyRunID sets the run id on a provider child's environment. Every
+// provider child passes through here after its builder has chosen the account
+// root, so it is also where a caller-supplied SpawnObserver sees the command.
 func applyRunID(cmd *exec.Cmd, ctx context.Context) {
 	cmd.Env = withRunIDEnv(cmd.Env, ctx)
+	observeSpawn(cmd, ctx)
+}
+
+// SpawnInfo is what a provider turn command carries at the moment it is about
+// to start: the executable, argv and the environment the child would receive
+// (a nil Env on the command means the child inherits the process environment,
+// reported here already expanded).
+type SpawnInfo struct {
+	Path string
+	Args []string
+	Env  []string
+	Dir  string
+}
+
+type spawnObserverKey struct{}
+
+// WithSpawnObserver registers fn to be called with every provider child
+// command built under ctx, immediately before it starts. It is read-only
+// evidence for `doctor --live` (which account root a turn really carries);
+// fn must not retain or mutate the command. Cancelling ctx from inside fn
+// stops the start (exec refuses to start a command whose context is done),
+// which is how a dry run learns the argv without spawning anything.
+func WithSpawnObserver(ctx context.Context, fn func(SpawnInfo)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, spawnObserverKey{}, fn)
+}
+
+func observeSpawn(cmd *exec.Cmd, ctx context.Context) {
+	fn, _ := ctx.Value(spawnObserverKey{}).(func(SpawnInfo))
+	if fn == nil || cmd == nil {
+		return
+	}
+	env := cmd.Env
+	if env == nil {
+		env = os.Environ()
+	}
+	fn(SpawnInfo{
+		Path: cmd.Path,
+		Args: append([]string(nil), cmd.Args...),
+		Env:  append([]string(nil), env...),
+		Dir:  cmd.Dir,
+	})
 }

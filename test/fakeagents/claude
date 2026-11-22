@@ -76,8 +76,26 @@ def ask_hook(cmd, sid, tool_input):
 
 def main():
     argv = sys.argv[1:]
+    if argv[:1] == ["auth"]:
+        # `claude auth status --json`: signed in unless the account's config
+        # root holds a signed-out marker file (a flow creates it per account).
+        root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+        out = os.path.exists(os.path.join(root, "signed-out"))
+        print(json.dumps({"loggedIn": not out, "authMethod": "claude.ai", "subscriptionType": "pro"}))
+        return 1 if out else 0
     if "-p" not in argv:
         print("2.1.322 (Claude Code)")
+        return 0
+    if "--input-format" not in argv:
+        # Headless one-shot (autopilot/runner path): the prompt is the last argument.
+        prompt = argv[-1]
+        log(AGENT, "turn", session="", script="headless", prompt=prompt[:200], argv=argv[:12])
+        doctor_fail_if_requested(AGENT)
+        body = reply_text(AGENT, prompt)
+        sid = new_id()
+        emit({"type": "system", "subtype": "init", "session_id": sid})
+        emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": body}]}})
+        emit({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": body})
         return 0
     args = parse_args(argv)
     sid = args["resume"] if (args["resume"] and not args["fork"]) else new_id()
