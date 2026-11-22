@@ -126,6 +126,7 @@ COMMANDEM_CHAT_PERSONA=<slug> commandem chat <pat>  # per-tab agent PERSONA (the
                               #   kept). Claude only; other agents keep just the tab Role.
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+commandem sessions <pat> --agent grok --view --session ID [--json] # read a saved Grok session from Grok's own local files (never starts Grok); chat shows it before ready
 commandem sessions <pat> --agent copilot --view --session ID [--json] # read a saved Copilot session from Copilot's own local files (never starts Copilot); chat shows it before ready
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
 commandem announce --history --archived # also list archived (never deleted) note records, content-free

@@ -539,3 +539,63 @@ func TestSecurityNoFakeWriterSurvivesCleanupPendingGate(t *testing.T) {
 		t.Fatalf("fake.log kept growing after reap: %d -> %d", st1.Size(), st2.Size())
 	}
 }
+
+// waitZombie blocks until pid is an exited-but-unreaped child (state Z).
+func waitZombie(t *testing.T, pid int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		if err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "Z") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("INFRASTRUCTURE: pid %d never became a zombie", pid)
+}
+
+// TestSecuritySignalFakeTreatsAnAllZombieGroupAsReaped reproduces the flake in
+// TestSecurityAttackAttachRace: reapFakes sends SIGKILL to a fake's process
+// group after every member has already exited but none has been reaped yet.
+// macOS answers kill(-pgid) for such a group with EPERM, which signalFake
+// reported as "cannot signal fake group N: operation not permitted" even though
+// nothing was left to signal. A group with no live member is reaped, not a
+// fault. The opposite control (a real EPERM on a live process still faults)
+// is TestSecurityProbeFailuresAreNotAbsence.
+func TestSecuritySignalFakeTreatsAnAllZombieGroupAsReaped(t *testing.T) {
+	z := exec.Command("true")
+	z.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := z.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = z.Wait() })
+	pid := z.Process.Pid
+	waitZombie(t, pid)
+	// Precondition: this OS really refuses to signal the all-zombie group.
+	if err := syscall.Kill(-pid, syscall.SIGKILL); !errors.Is(err, syscall.EPERM) {
+		t.Skipf("this OS answers kill(-pgid) for an all-zombie group with %v, not EPERM; the flake cannot occur here", err)
+	}
+	e := &secEnv{}
+	faults := collectFaults(e)
+	e.signalFake(pid, pid, syscall.SIGKILL)
+	if len(*faults) != 0 {
+		t.Fatalf("an all-zombie group was reported as an instrument fault: %v", *faults)
+	}
+}
+
+// TestSecurityLiveGroupMembers pins the liveness rule behind that decision:
+// zombies and absent groups have no live members; any other state counts.
+func TestSecurityLiveGroupMembers(t *testing.T) {
+	rows := []procRow{
+		{pid: 10, pgid: 7, stat: "Z"},
+		{pid: 11, pgid: 7, stat: "Z+"},
+		{pid: 12, pgid: 8, stat: "S"},
+		{pid: 13, pgid: 9, stat: "Z"},
+		{pid: 14, pgid: 9, stat: "R+"},
+	}
+	for pgid, want := range map[int]int{7: 0, 8: 1, 9: 1, 99: 0} {
+		if got := liveGroupMembers(rows, pgid); got != want {
+			t.Errorf("group %d: %d live members, want %d", pgid, got, want)
+		}
+	}
+}
