@@ -71,7 +71,7 @@ func Mutants() []Mutant {
 			Edits: []Edit{{"\t\t\tmsgs = append(msgs, oaMsg{Role: \"tool\", ToolCallID: call.ID, Content: result.Text})\n",
 				"\t\t\tmsgs = append(msgs, oaMsg{Role: \"tool\", ToolCallID: call.ID, Content: result.Text})\n\t\t\tif result.IsError {\n\t\t\t\tbreak\n\t\t\t}\n"}}},
 		{ID: "X12", Name: "tools-in-plan", File: fTools, Scenarios: []string{"G8"}, MustRed: []string{"G8-chatonly", "G8:H-TREAT"},
-			Edits: []Edit{{"return opts.InteractiveApproval && os.Getenv(\"COMMANDEM_AGENT_RUN\") != \"1\" && opts.Mode != \"plan\"", "return opts.InteractiveApproval"}}},
+			Edits: []Edit{{"return opts.Mode != \"plan\" && sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)", "return sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)"}}},
 		// X14 is the control for the Stop-between-calls fix (T3): it removes the
 		// context check the fix added.
 		{ID: "X14", Name: "no-stop-check", File: fChat, Scenarios: []string{"T3"}, MustRed: []string{"T3"},
