@@ -153,8 +153,9 @@ final class NeedsYouViewTests: XCTestCase {
 
     func testCoreStageDestinationNoLongerIncludesInbox() throws {
         let source = try readSource("CoreStageButtons.swift")
-        XCTAssertFalse(source.contains("case plan, monitor, week, inbox"))
-        XCTAssertTrue(source.contains("case plan, monitor, week"))
+        // Bridge and Review joined the set in d9d9b1740; Inbox stays out.
+        XCTAssertFalse(source.contains("case plan, bridge, review, monitor, week, inbox"))
+        XCTAssertTrue(source.contains("case plan, bridge, review, monitor, week"))
     }
 
     func testHomeWidgetRegistryNoLongerDeclaresAStandaloneApprovalsWidget() throws {
