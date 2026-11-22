@@ -30,15 +30,23 @@ func newDoctorCobra() *cobra.Command {
 		fs.Bool("owner-eye", false, "Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).")
 		fs.Bool("links", false, "Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).")
 		fs.Bool("json", false, "Emit machine-readable JSON.")
+		fs.Bool("live", false, "Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota.")
+		fs.String("account", "", "With --live <provider>: check one named account only.")
+		fs.Bool("yes", false, "With --live: skip the spend confirmation (required without a terminal).")
+		fs.Bool("dry-run", false, "With --live: list the turns, models, modes and redacted argv it would run; start nothing, spend nothing.")
 		fs.Bool("attribution", false, "Inspect documented commit/PR attribution controls; effective behavior remains unknown.")
 		fs.String("agent", "all", "With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude.")
 		fs.String("profile", "default", "With --attribution: one selected agent's existing Profile.")
 		fs.String("scope", "user", "With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope.")
 	}, cmdDoctor)
-	c.Long = c.Short + "\n\nWith --attribution, an optional positional argument selects one exact registered project.\nOther doctor modes remain fleet-wide. Attribution reports selected configured settings;\neffective behavior remains unknown. --apply requires explicit --agent claude and --scope.\n"
+	c.Long = c.Short + "\n\nWith --attribution, an optional positional argument selects one exact registered project.\nOther doctor modes remain fleet-wide. Attribution reports selected configured settings;\neffective behavior remains unknown. --apply requires explicit --agent claude and --scope.\n\nWith --live, the optional positional is a PROVIDER (claude, codex, gemini, antigravity, grok), not a project: one tiny real turn per\nsigned-in account checks the model, a read-only tool call and that the process ran under the account's home. It spends real provider\nquota, runs only when you invoke it (refused inside an agent run or a plugin), lists the turns and asks first unless --yes, and\n--dry-run lists them without starting anything. Exit 0 when every executed row passed, 1 when any failed, 2 for usage errors.\n"
 	legacyArgs := fleetWide(c).Args
 	c.Args = func(cmd *cobra.Command, args []string) error {
 		selected, _ := cmd.Flags().GetBool("attribution")
+		live, _ := cmd.Flags().GetBool("live")
+		if live {
+			return nil // cmdDoctorLive reports too many arguments as a usage error (exit 2)
+		}
 		if selected && len(args) <= 1 {
 			return nil
 		}
