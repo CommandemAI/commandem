@@ -1,8 +1,16 @@
 {
   "schema": 1,
   "edition": "pre-release",
-  "prepared": "2026-10-04",
+  "prepared": "2026-11-21",
   "articles": [
+    {
+      "slug": "journal-five-weeks",
+      "title": "Five weeks of Commandem: one Bridge, more agents, and checking our own checks",
+      "description": "What changed on main from October 18 to November 21: a merged Bridge screen, more supported agents, and tests that check the checks.",
+      "category": "Development",
+      "date": "2026-11-21",
+      "draft": false
+    },
     {
       "slug": "journal-verification",
       "title": "A green check is only as strong as its gate",
