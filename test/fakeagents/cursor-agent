@@ -15,7 +15,7 @@ def main():
     argv = sys.argv[1:]
     if not (argv[:1] == ["acp"]):
         log(AGENT, "cli", argv=argv)  # e.g. a sign-in the app opened
-        print("0.0.0-fake")
+        print(os.environ.get("FAKE_AGENT_VERSION") or "0.0.0-fake")  # FAKE_AGENT_VERSION simulates an upgrade
         return 0
     os.environ.setdefault("FAKE_ACP_MODELS", "fake-composer,fake-sonnet")
     return Peer(AGENT).serve()
