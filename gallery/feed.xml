@@ -6,6 +6,14 @@
     <description>Prepared pre-release development and research articles; not a public release announcement.</description>
     <language>en</language>
     <item>
+      <title>Five weeks of Commandem: one Bridge, more agents, and checking our own checks</title>
+      <link>https://commandem.ai/journal-five-weeks</link>
+      <description>What changed on main from October 18 to November 21: a merged Bridge screen, more supported agents, and tests that check the checks.</description>
+      <category>Development</category>
+      <pubDate>Sat, 21 Nov 2026 00:00:00 +0000</pubDate>
+      <guid isPermaLink="true">https://commandem.ai/journal-five-weeks</guid>
+    </item>
+    <item>
       <title>A green check is only as strong as its gate</title>
       <link>https://commandem.ai/journal-verification</link>
       <description>How to read Commandem verification without mistaking a completed turn for a correct result.</description>
