@@ -132,9 +132,7 @@ type cellOverride struct {
 // providerOverrides are the per-provider exceptions and known bugs of the
 // contract, by the ids the contract uses.
 var providerOverrides = map[string][]cellOverride{
-	"claude": {
-		{ModeFull, StepAsk, CellKnownBug, "MC-CLAUDE-FULL-ASK-NO-GATE"},
-	},
+	"claude": {}, // no overrides: MC-CLAUDE-FULL-ASK-NO-GATE was fixed in e886a575d
 	"codex": {
 		{ModePlan, StepRead, CellException, ""},
 		{ModeAsk, StepRead, CellException, ""},
