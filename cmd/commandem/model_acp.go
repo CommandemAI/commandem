@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/acpmodelcache"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/agentspec"
 )
@@ -36,6 +40,42 @@ type acpModelWire struct {
 	ModelLabels   map[string]string `json:"model_labels"`
 	CatalogStatus string            `json:"catalog_status"` // available | empty | unavailable
 	Current       string            `json:"current_model,omitempty"`
+	// Additive: "live" when the agent was asked for this answer, "cache" when
+	// it came from the model-list cache; FetchedAt (RFC 3339) is when the list
+	// was actually read from the agent. Absent for an old consumer's purposes.
+	CatalogSource string `json:"catalog_source,omitempty"`
+	FetchedAt     string `json:"fetched_at,omitempty"`
+}
+
+// acpModelCache is the on-disk cache; a variable so tests inject a clock and
+// directory. Created per call so a test's support directory is honored.
+var acpModelCache = acpmodelcache.Default
+
+// acpVersionProbe returns the agent CLI's version, or "" when it cannot be
+// determined. It runs `<command> --version` only, so no session is opened. A
+// variable so unit tests never run a real agent binary.
+var acpVersionProbe = probeACPCLIVersion
+
+// probeACPCLIVersion runs the preset's command with --version through the same
+// bounded, output-capped runner `setup agents` uses (runCLIProbe).
+func probeACPCLIVersion(ctx context.Context, command string) string {
+	bin, err := exec.LookPath(command)
+	if err != nil {
+		return ""
+	}
+	if bin, err = filepath.Abs(bin); err != nil {
+		return ""
+	}
+	out, reason := runCLIProbe(ctx, cliProbeCommand{Binary: bin, Args: []string{"--version"}, Env: cliProbeEnv("")}, nil)
+	if reason != "" {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	line = strings.TrimSpace(line)
+	if len(line) > 128 {
+		return ""
+	}
+	return line
 }
 
 // acpPresetProfile is the profile discovery launches: the owner's saved one
@@ -60,22 +100,58 @@ func isACPPresetAgent(agent string) bool {
 
 // cmdModelACP prints the models an ACP preset agent reports. JSON always exits
 // 0 with catalog_status unavailable and the reason when nothing could be read.
-func cmdModelACP(agent string, jsonOut bool) int {
+//
+// Reading the list opens an agent session, and some agents keep every session
+// they open, so a successful list is cached per agent, account and CLI version
+// for acpmodelcache.DefaultTTL. refresh skips the cache read (it still writes).
+func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
 	profile, label, _ := acpPresetProfile(agent)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	wire := acpModelWire{Agent: agent, Models: []string{}, ModelLabels: map[string]string{}}
-	cat, err := acpModelsReader(ctx, profile)
-	switch {
-	case err != nil:
-		wire.CatalogStatus, wire.CatalogText = "unavailable", err.Error()
-	case len(cat.Models) == 0:
-		wire.CatalogStatus, wire.CatalogText = "empty", label+" reported no models."
-	default:
-		wire.CatalogStatus, wire.Models, wire.Current = "available", cat.Models, cat.Current
-		for id, name := range cat.ModelLabels {
-			if name != "" && name != id {
-				wire.ModelLabels[id] = name
+	cache := acpModelCache()
+	key := acpmodelcache.Key{Agent: agent, Account: account, Version: acpVersionProbe(ctx, profile.Command)}
+	fromCache := false
+	if !refresh {
+		if e, ok := cache.Read(key); ok {
+			fromCache = true
+			wire.CatalogSource, wire.FetchedAt, wire.CatalogStatus = "cache", e.FetchedAt, e.Status
+			if e.Status == "empty" {
+				wire.CatalogText = label + " reported no models."
+			} else {
+				wire.Models, wire.Current = e.Models, e.Current
+				for id, name := range e.ModelLabels {
+					wire.ModelLabels[id] = name
+				}
+			}
+		}
+	}
+	if !fromCache {
+		cat, err := acpModelsReader(ctx, profile)
+		wire.CatalogSource = "live"
+		switch {
+		case err != nil:
+			wire.CatalogStatus, wire.CatalogText = "unavailable", err.Error()
+		case len(cat.Models) == 0:
+			wire.CatalogStatus, wire.CatalogText = "empty", label+" reported no models."
+		default:
+			wire.CatalogStatus, wire.Models, wire.Current = "available", cat.Models, cat.Current
+			for id, name := range cat.ModelLabels {
+				if name != "" && name != id {
+					wire.ModelLabels[id] = name
+				}
+			}
+		}
+		if err == nil {
+			// Only a successful read is kept, and never under an unknown version.
+			entry := acpmodelcache.Entry{Status: wire.CatalogStatus, Models: wire.Models, Current: wire.Current}
+			if len(wire.ModelLabels) > 0 {
+				entry.ModelLabels = wire.ModelLabels
+			}
+			if stamp, werr := cache.Write(key, entry); werr == nil {
+				wire.FetchedAt = stamp
+			} else {
+				wire.FetchedAt = time.Now().UTC().Format(time.RFC3339)
 			}
 		}
 	}
@@ -88,6 +164,9 @@ func cmdModelACP(agent string, jsonOut bool) int {
 	}
 	for _, id := range wire.Models {
 		fmt.Println(id)
+	}
+	if wire.CatalogSource == "cache" {
+		fmt.Fprintf(os.Stderr, "(model list from the cache, fetched %s; --refresh asks the agent again)\n", wire.FetchedAt)
 	}
 	return 0
 }

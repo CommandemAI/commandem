@@ -2253,6 +2253,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages.")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.Bool("refresh", false, "With --agent copilot|opencode|cursor: ask the agent for its model list again instead of reading the 12-hour cache (asking opens an agent session; refused for any other agent).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")
