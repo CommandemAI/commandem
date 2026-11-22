@@ -3,6 +3,27 @@ import XCTest
 
 @MainActor
 final class ClickWindowCoordinationTests: XCTestCase {
+    // ClickWindowCapture.install() sets process-global fixture state (the Bridge clock
+    // override and the capture inputs). Restore it, or every later fixture test sees a
+    // real-clock "now" (ReviewDocTests' 48-hour window failed on it in the full run).
+    private var savedNowOverride: Date?
+    private var savedBridge: BridgeInput?
+    private var savedReview: ReviewInput?
+
+    override func setUp() {
+        super.setUp()
+        savedNowOverride = BridgeFixtures.nowOverride
+        savedBridge = ClickWindowCapture.bridge
+        savedReview = ClickWindowCapture.review
+    }
+
+    override func tearDown() {
+        BridgeFixtures.nowOverride = savedNowOverride
+        ClickWindowCapture.bridge = savedBridge
+        ClickWindowCapture.review = savedReview
+        super.tearDown()
+    }
+
     func testHarborChatIncludesLaneNotesAndCommandemNotice() {
         let messages = ClickWindowCapture.conversation(agent: "claude", now: Date())
         let notes = messages.filter { $0.automaticReason == .operatorNote }.map(\.text)
