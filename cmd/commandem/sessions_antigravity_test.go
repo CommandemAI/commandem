@@ -82,7 +82,7 @@ func TestCopilotSessionsViewReadsLocalStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(version string) {
-		body := `{"timestamp":"2026-11-17T12:00:00.000Z","type":"session.start","data":{"version":"` + version + `"}}` + "\n" +
+		body := `{"timestamp":"2026-11-17T12:00:00.000Z","type":"session.start","data":{"version":` + version + `}}` + "\n" +
 			`{"timestamp":"2026-11-17T12:05:00.000Z","type":"user.message","data":{"content":"hi","transformedContent":"hi plus context"}}` + "\n" +
 			`{"timestamp":"2026-11-17T12:05:01.000Z","type":"assistant.message","data":{"content":""}}` + "\n" +
 			`{"timestamp":"2026-11-17T12:05:02.000Z","type":"assistant.message","data":{"content":"hello"}}` + "\n"
