@@ -138,3 +138,42 @@ func TestRoutingNameRoundTrip(t *testing.T) {
 		t.Fatal("non-acp routing id should not resolve")
 	}
 }
+
+// Proves: COMMANDEM_STANDARD_BIN_DIRS replaces the standard install folders
+// (a test-only seam, like COMMANDEM_CLAUDE_BIN), and with it unset the real
+// standard folders are still the ones searched.
+func TestStandardExecutableDirsSeam(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	t.Setenv(StandardDirsEnv, "")
+	os.Unsetenv(StandardDirsEnv)
+	got := standardExecutableDirs()
+	want := []string{filepath.Join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unset seam changed the product lookup: %v, want %v", got, want)
+	}
+
+	dir := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	bin := filepath.Join(dir, "seam-only-cli")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := Profile{Name: "seam-only-cli", Command: "seam-only-cli"}
+	if p.Path() != "" {
+		t.Fatalf("resolved without the seam: %q", p.Path())
+	}
+	t.Setenv(StandardDirsEnv, dir)
+	if got := standardExecutableDirs(); !reflect.DeepEqual(got, []string{dir}) {
+		t.Fatalf("override dirs = %v", got)
+	}
+	if p.Path() != bin {
+		t.Fatalf("override not honored: %q", p.Path())
+	}
+	// Set but empty: no standard folder is searched at all.
+	t.Setenv(StandardDirsEnv, "")
+	if got := standardExecutableDirs(); len(got) != 0 {
+		t.Fatalf("empty override still searched %v", got)
+	}
+}

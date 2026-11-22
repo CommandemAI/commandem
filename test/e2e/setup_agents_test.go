@@ -78,6 +78,8 @@ exit 1
 		"PATH=" + tools + ":/usr/bin:/bin",
 		"COMMANDEM_HOME=" + filepath.Join(c.home, "support"),
 		"COMMANDEM_CLAUDE_BIN=" + claude,
+		// Host installs in /opt/homebrew/bin etc. must be invisible to the ACP probe.
+		"COMMANDEM_STANDARD_BIN_DIRS=" + filepath.Join(c.home, ".local", "bin"),
 		"COMMANDEM_CODEX_BIN=/nonexistent/codex",
 		"COMMANDEM_GEMINI_BIN=/nonexistent/gemini",
 		"COMMANDEM_GROK_BIN=/nonexistent/grok",
@@ -275,9 +277,13 @@ func TestSetupAgentsInstallWithFakeNPM(t *testing.T) {
 		rec.Version != "9.9.9" || rec.Result != "installed" || rec.Time == "" || !strings.HasPrefix(rec.Source, f.srv.URL) {
 		t.Fatalf("receipt %q", receipts)
 	}
-	// A second install is refused: the agent is present now.
-	if _, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes"); code != 2 || !strings.Contains(errOut, "already installed") {
-		t.Fatalf("reinstall: exit %d %q", code, errOut)
+	// A second install does nothing: since b0f0d9169 an installed ACP agent
+	// is reported as installed (exit 0) and npm does not run again.
+	if out, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes"); code != 0 || !strings.Contains(out, "already installed") {
+		t.Fatalf("reinstall: exit %d out=%q err=%q", code, out, errOut)
+	}
+	if again, _ := os.ReadFile(filepath.Join(f.c.home, "npm-argv")); strings.Count(string(again), "\n") != 1 {
+		t.Fatalf("npm ran again on reinstall: %q", again)
 	}
 }
 
