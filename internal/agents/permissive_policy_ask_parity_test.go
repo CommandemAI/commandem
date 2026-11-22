@@ -470,10 +470,44 @@ func TestPermissivePolicyParityProducerLimits(t *testing.T) {
 	})
 }
 
-// Additive observation of an actual Local declared-unattended request: no
-// synthetic session cache or late posture mutation is used. The watching flag
-// requests the actual tool bridge, while the authoritative Unattended flag must
-// still prevent a fresh card; the decision channel is absent.
+// Producer gate, as a table (d3b881dfa made shared approval admission stop
+// explicitly unattended and plugin local calls from acquiring tools). Only a
+// watched chat (live owner channel, not unattended, not plan, no agent-run or
+// plugin marker) is handed the tool bridge; every other posture gets none, so
+// it can produce no card and run nothing.
+func TestLocalToolBridgeOnlyForWatchedChat(t *testing.T) {
+	cases := []struct {
+		name   string
+		opts   ChatOpts
+		env    map[string]string
+		wantOn bool
+	}{
+		{"watched", ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}, nil, true},
+		{"unattended", ChatOpts{InteractiveApproval: true, Unattended: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}, nil, false},
+		{"plugin", ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}, map[string]string{"COMMANDEM_PLUGIN": "1"}, false},
+		{"plan_mode", ChatOpts{InteractiveApproval: true, Mode: "plan", Autonomy: AutonomyFull}, nil, false},
+		{"agent_run", ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}, map[string]string{"COMMANDEM_AGENT_RUN": "1"}, false},
+		{"unarmed", ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull}, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_AGENT_RUN", "")
+			t.Setenv("COMMANDEM_PLUGIN", "")
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			if got := LocalToolEnabled(c.opts); got != c.wantOn {
+				t.Fatalf("LocalToolEnabled = %v, want %v", got, c.wantOn)
+			}
+		})
+	}
+}
+
+// A declared-unattended Local request gets no tool bridge at all (the producer
+// gate above), so it cannot reach a card or an effect. As a separate
+// lower-level control the handler is also bound directly with the unattended
+// posture: even if a caller reached it, a policy Ask still folds into a named
+// refusal with no card and no effect. The decision channel is absent.
 func TestPermissiveLocalUnattendedAskDeniesWithoutCard(t *testing.T) {
 	for _, source := range paritySources[:2] {
 		t.Run(source.name, func(t *testing.T) {
@@ -485,8 +519,8 @@ func TestPermissiveLocalUnattendedAskDeniesWithoutCard(t *testing.T) {
 			args, _ := json.Marshal(map[string]string{"command": parityInner})
 			cards := 0
 			opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, Unattended: true, InteractiveApproval: true, approvalTimeout: 100 * time.Millisecond}
-			if !LocalToolEnabled(opts) {
-				t.Fatal("PARITY_INVALID: declared-unattended Local request did not reach its actual producer projection")
+			if LocalToolEnabled(opts) {
+				t.Fatal("PARITY_INVALID: a declared-unattended Local request must get no tool bridge (d3b881dfa)")
 			}
 			r := handleLocalTool(ctx, opts, localchat.ToolCall{ID: "unattended-parity", Name: "shell", Arguments: string(args)}, func(e ChatEvent) {
 				if e.Event == "confirm" {
@@ -561,13 +595,19 @@ func TestPermissiveLocalPolicyAskRequiresLiveOwner(t *testing.T) {
 	}
 }
 
+// What this control proves now: the unattended gate lives ONLY in the producer
+// (LocalToolEnabled). The handler adds no extra deny for a posture with no
+// policy rule, so a Full no-rule command still runs when the handler is bound
+// directly. Together with TestLocalToolBridgeOnlyForWatchedChat this pins that
+// an unattended Local run is stopped by the missing tool bridge, not by a
+// handler-level refusal, and that a watched no-rule Full chat is unaffected.
 func TestPermissiveLocalUnattendedNoRuleFullStillAllows(t *testing.T) {
 	root := parityPrivate(t)
 	files := parityPolicy(t, root, paritySources[4])
 	marker := parityPinOwnedMake(t, root)
 	opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, Unattended: true, InteractiveApproval: true, approvalTimeout: 100 * time.Millisecond}
-	if !LocalToolEnabled(opts) {
-		t.Fatal("PARITY_INVALID: declared-unattended Local control did not reach its actual producer projection")
+	if LocalToolEnabled(opts) {
+		t.Fatal("PARITY_INVALID: a declared-unattended Local control must get no tool bridge (d3b881dfa)")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
