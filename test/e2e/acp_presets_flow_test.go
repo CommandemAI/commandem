@@ -156,7 +156,14 @@ func TestACPPresetAgentsEverydayFlow(t *testing.T) {
 			}
 			env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"),
 				"FAKE_AGENT_LOG=" + filepath.Join(c.home, "fake.log"),
-				"FAKE_AGENT_SLOW_SECONDS=20"}
+				"FAKE_AGENT_SLOW_SECONDS=20",
+				// The copilot fake keeps the session files the real CLI keeps, here;
+				// Commandem reads them to show a saved session without starting it.
+				"COPILOT_HOME=" + filepath.Join(c.home, "copilot-home")}
+			peerStarts := func() int {
+				b, _ := os.ReadFile(filepath.Join(c.home, "fake.log"))
+				return strings.Count(string(b), `"event": "peer-start"`)
+			}
 			if out, stderr, code := c.runEnv(env, "acp", "add", preset, "--preset", preset, "--sandbox", "none", "--json"); code != 0 {
 				t.Fatalf("acp add: %d %s %s", code, out, stderr)
 			}
@@ -201,9 +208,26 @@ func TestACPPresetAgentsEverydayFlow(t *testing.T) {
 			a.closeF()
 			_ = a.cmd.Wait()
 
-			// 2. relaunch resumes the saved session and replays its history.
+			// 2. relaunch resumes the saved session and shows its history.
+			startsBefore := peerStarts()
 			b := acpFlowStart(t, c, project, agent, env, append([]string{"--resume", session}, standard...)...)
 			b.ready()
+			if preset == "copilot" {
+				// Copilot has a local reader: the history shows before ready from its
+				// session files and the agent is NOT started just to show it.
+				if got := peerStarts(); got != startsBefore {
+					t.Fatalf("Copilot was started to show history: peer starts %d -> %d", startsBefore, got)
+				}
+				shown := 0
+				for _, e := range b.all {
+					if e.Historical {
+						shown++
+					}
+				}
+				if shown == 0 {
+					t.Fatalf("no history was shown before ready: %+v", b.all)
+				}
+			}
 			var history []string
 			for _, e := range b.all {
 				if e.Historical {
