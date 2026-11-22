@@ -2079,8 +2079,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// option" (2026-07-28). With power mode or overrides armed, the gate
 	// comes up in EVERY mode: non-gated calls auto-approve (autoApproveDefault
 	// below), and a floor call can actually ask.
+	// Explicit Ask rules need a live decision channel even in watched Full.
+	// Arming this channel does not enable either elevated or floor overrides.
+	watchedFullAsk := codexFullAuto(opts) && len(eff.Ask) > 0 &&
+		sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)
 	if opts.InteractiveApproval &&
-		(opts.Mode == "default" || opts.Mode == "acceptEdits" ||
+		(opts.Mode == "default" || opts.Mode == "acceptEdits" || watchedFullAsk ||
 			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
 			return failClosedNoGate(emit, "cannot resolve commandem path")
