@@ -453,8 +453,11 @@ commandem doctor --live [<provider>] [--account <name>] [--yes] [--dry-run] [--j
                               #   same turn path autopilot uses (not the
                               #   catalog path). Checks per account: the
                               #   model is accepted; the reported model
-                              #   matches (provider-reported, else the reply's
-                              #   self-report, else "not checked"); one
+                              #   matches (provider-reported: any mismatch
+                              #   fails; else the reply's self-report: only a
+                              #   different known family or version fails,
+                              #   a loose or model-less name is "not
+                              #   checked"; else "not checked"); one
                               #   read-only tool call worked (the reply
                               #   carries the file's token); the child ran
                               #   under the account's home (read from the

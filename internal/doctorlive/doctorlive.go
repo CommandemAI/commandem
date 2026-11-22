@@ -190,6 +190,14 @@ func isDefaultModel(m string) bool {
 
 // CheckModelMatch is check 2: the model the provider reported equals the one
 // asked. Not reported is never a pass.
+//
+// A provider-reported model is structured evidence, so any mismatch fails. A
+// SELF-reported name (the model naming itself in its reply) is softer: it can
+// say just "Claude" or describe itself in a sentence. For that source only a
+// DIFFERENT known model family or version fails (sonnet or opus when haiku was
+// asked, gpt-5 when gpt-4o was); a reply that names no model-like string, a
+// family this check does not know, or the same family named loosely is "not
+// checked", because a false red from a run that spent real quota is worse.
 func CheckModelMatch(asked, reported, source string) Check {
 	if isDefaultModel(asked) {
 		return Check{NotChecked, "no model was selected (provider default), so there is nothing to compare"}
@@ -205,7 +213,59 @@ func CheckModelMatch(asked, reported, source string) Check {
 	if a != "" && r != "" && (strings.Contains(r, a) || (len(r) >= 4 && strings.Contains(a, r))) {
 		return Check{Pass, fmt.Sprintf("%s model %q matches the selected %q", how, reported, asked)}
 	}
-	return Check{Fail, fmt.Sprintf("%s model %q does not match the selected %q", how, reported, asked)}
+	mismatch := Check{Fail, fmt.Sprintf("%s model %q does not match the selected %q", how, reported, asked)}
+	if source != SourceSelfReport {
+		return mismatch
+	}
+	if !modelLike(reported) {
+		return Check{NotChecked, fmt.Sprintf("the reply %q names no model-like string, so there is nothing to compare", clip(reported, 60))}
+	}
+	ida, idr := modelIdentity(asked), modelIdentity(reported)
+	switch {
+	case ida != "" && idr != "" && ida != idr:
+		return mismatch
+	case ida != "" && ida == idr:
+		return Check{NotChecked, fmt.Sprintf("the reply names %q, the same model family as the selected %q, only loosely", clip(reported, 60), asked)}
+	default:
+		return Check{NotChecked, fmt.Sprintf("the reply names %q, which is not a model family this check knows, so a mismatch cannot be told from a loose name", clip(reported, 60))}
+	}
+}
+
+var (
+	modelTier     = regexp.MustCompile(`\b(haiku|sonnet|opus)\b`)
+	modelNumbered = regexp.MustCompile(`\b(gpt|gemini|grok)[-_ ]?(\d+)`)
+	modelOSeries  = regexp.MustCompile(`\bo([134])(?:[-_ ]mini)?\b`)
+	modelIDShape  = regexp.MustCompile(`\b[a-z][a-z0-9]*-\d[\w.-]*`)
+)
+
+// modelIdentity names the known model family (and, where it carries one, its
+// major version) a string refers to: "haiku", "sonnet", "opus", "gpt-5",
+// "gemini-3", "o3". Empty when the string names none this check knows. The
+// first match in the text wins.
+func modelIdentity(s string) string {
+	low := strings.ToLower(s)
+	best, at := "", len(low)+1
+	consider := func(id string, loc []int) {
+		if loc != nil && loc[0] < at {
+			best, at = id, loc[0]
+		}
+	}
+	if loc := modelTier.FindStringSubmatchIndex(low); loc != nil {
+		consider(low[loc[2]:loc[3]], loc)
+	}
+	if loc := modelNumbered.FindStringSubmatchIndex(low); loc != nil {
+		consider(low[loc[2]:loc[3]]+"-"+low[loc[4]:loc[5]], loc)
+	}
+	if loc := modelOSeries.FindStringSubmatchIndex(low); loc != nil {
+		consider("o"+low[loc[2]:loc[3]], loc)
+	}
+	return best
+}
+
+// modelLike says whether a reply names something that looks like a model: a
+// known family, or a hyphenated id with a version digit (qwen-72b, foo-3).
+func modelLike(s string) bool {
+	return modelIdentity(s) != "" || modelIDShape.MatchString(strings.ToLower(s))
 }
 
 func normModel(s string) string {
