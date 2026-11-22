@@ -90,6 +90,7 @@ struct ProviderAccountView: View {
         return args
     }
     static func offersConsoleSignIn(_ provider: String) -> Bool { provider == "claude" }
+    static let excludeFromSwitchLabel = "Do not switch to this account automatically"
     /// Profile button title: the name, plus what it bills once a check said so.
     static func profileTitle(_ name: String, billing: AccountBillingKindVocab?) -> String {
         guard let label = billing?.label else { return name }
@@ -359,6 +360,15 @@ struct ProviderAccountView: View {
                         }
                     }
                 }
+                Toggle(Self.excludeFromSwitchLabel, isOn: Binding(
+                    get: { AccountSwitchExclusion.isExcluded(provider: provider, account: selectedAccount) },
+                    set: { excluded in
+                        AccountSwitchExclusion.set(excluded, provider: provider, account: selectedAccount)
+                        status = excluded
+                            ? "\(selectedAccount) will not be offered or used when another account hits its limit."
+                            : "\(selectedAccount) can be used when another account hits its limit."
+                    }))
+                    .accessibilityIdentifier("provider.account.exclude-from-switch")
                 if explicitProjects.isEmpty {
                     Text("No project-specific overrides use this profile.")
                         .font(.caption).foregroundStyle(.secondary)
