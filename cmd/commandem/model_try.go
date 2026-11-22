@@ -15,7 +15,7 @@ import (
 // Dispatch on flag presence, before any preference write or account action.
 // An explicitly empty --try must not silently become ordinary model selection.
 func cmdTryLocalModel(cmd *cobra.Command, args []string, jsonOut bool) int {
-	for _, flag := range []string{"clear", "tier", "force", "grade", "conformance", "report", "agent", "account", "sign-in", "check-account", "embedded", "console"} {
+	for _, flag := range []string{"clear", "tier", "force", "grade", "conformance", "report", "agent", "account", "sign-in", "check-account", "embedded", "console", "refresh"} {
 		if cmd.Flags().Changed(flag) {
 			fmt.Fprintln(os.Stderr, "commandem: --try cannot be combined with --"+flag)
 			return 2

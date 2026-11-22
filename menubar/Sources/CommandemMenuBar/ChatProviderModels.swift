@@ -194,6 +194,11 @@ final class AntigravityCatalogState: ObservableObject {
             // Presets are not in `clis --catalog` (that listing is frozen); the one fixed,
             // read-only discovery argv is validated by construction.
             arguments = ["model", "--agent", agent, "--json"]
+            // Reading an ACP agent's list opens an agent session, so the Go verb caches it
+            // for 12 hours. `force` is the owner's own "Refresh models" button (the only
+            // callers that pass it); only that asks the agent again. Launch, tab open and
+            // post-sign-in refreshes pass no force and are served from the cache.
+            if force { arguments.append("--refresh") }
         } else {
             let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
             guard isCurrent(ticket, account: account) else { return }

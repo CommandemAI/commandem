@@ -18,10 +18,35 @@ final class ACPPresetCatalogTests: XCTestCase {
                 return self.result(#"{"agent":"\#(preset)","catalog_text":"","models":["m-a","m-b"],"model_labels":{"m-a":"Model A"},"catalog_status":"available","current_model":"m-a"}"#)
             })
             // One read-only call, no declaration lookup: presets are not in `clis --catalog`.
-            XCTAssertEqual(calls, [["model", "--agent", preset, "--json"]], chatID)
+            // force is the owner's Refresh button, so it asks the agent again.
+            XCTAssertEqual(calls, [["model", "--agent", preset, "--json", "--refresh"]], chatID)
             XCTAssertEqual(ChatProviderModels.baseModels(for: chatID), ["default", "m-a", "m-b"], chatID)
             XCTAssertEqual(state.labels(for: "default")["m-a"], "Model A")
         }
+    }
+
+    /// Reading the list opens an agent session (Copilot keeps each one), so the Go verb
+    /// caches it. Only the owner's explicit refresh may bypass that cache.
+    func testOnlyAnOwnerForcedRefreshAsksTheAgentAgain() async throws {
+        let json = #"{"agent":"copilot","catalog_text":"","models":["m-a"],"model_labels":{},"catalog_status":"available"}"#
+        let state = try XCTUnwrap(ChatProviderModels.discoveredCatalog(for: "acp:copilot"))
+        let account = "acp-refresh-argv-test"
+        state.forget(account: account)
+        var automatic: [[String]] = []
+        await state.refresh(commandemPath: "/fake/commandem", account: account, force: false, runner: { _, args in
+            automatic.append(args)
+            return self.result(json)
+        })
+        XCTAssertEqual(automatic, [["model", "--agent", "copilot", "--json", "--account", account]],
+                       "an automatic refresh must be served from the cache")
+        XCTAssertFalse(automatic.joined().contains("--refresh"))
+        var forced: [[String]] = []
+        await state.refresh(commandemPath: "/fake/commandem", force: true, runner: { _, args in
+            forced.append(args)
+            return self.result(json)
+        })
+        XCTAssertEqual(forced, [["model", "--agent", "copilot", "--json", "--refresh"]])
+        state.forget(account: account)
     }
 
     func testPresetCatalogIsAnHonestUnknownWhenUnavailable() async throws {
