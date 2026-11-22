@@ -43,6 +43,9 @@ trap 'exit 143' TERM
 mkdir -m 0700 "$private_root/home" "$private_root/support" || exit "$?"
 export HOME="$private_root/home" COMMANDEM_HOME="$private_root/support"
 unset COMMANDEM_SUPPORT_DIR POLARIS_HOME POLARIS_SUPPORT_DIR CFFIXED_USER_HOME
+# A caller inside a Commandem chat carries that chat's Claude profile; Go tests
+# would resolve it as the "default" account (17 false gate failures, 2026-11-21).
+unset CLAUDE_CONFIG_DIR
 
 if [ "$#" -eq 0 ]; then
     set -- -timeout 30m ./...

@@ -27,7 +27,7 @@ os.umask(old_mask)
 row = {'argv': args, 'home': str(home), 'umask': format(old_mask, '03o'),
        'environment': {key: os.environ.get(key) for key in
            (*keys, 'COMMANDEM_HOME', 'COMMANDEM_SUPPORT_DIR', 'POLARIS_HOME',
-            'POLARIS_SUPPORT_DIR', 'COMMANDEM_NO_WEEK_BG')},
+            'POLARIS_SUPPORT_DIR', 'COMMANDEM_NO_WEEK_BG', 'CLAUDE_CONFIG_DIR')},
        'home_mode': format(home.stat().st_mode & 0o777, '03o')}
 if args[:1] == ['env']:
     names = [name for name in args[1:] if name != '-json'] or list(keys)
@@ -104,6 +104,9 @@ class GoTestPrivateHomeTests(unittest.TestCase):
                 "CM_PRIVATE_TEST_DECOY": str(decoy), "CM_PRIVATE_TEST_CALLS": str(log),
                 "CM_PRIVATE_TEST_PYTHON": sys.executable, "CM_PRIVATE_TEST_RECEIVER": str(receiver),
                 "CM_PRIVATE_TEST_EXIT": str(exit_code),
+                # An agent session's own Claude profile (Commandem sets this
+                # for every chat it launches).
+                "CLAUDE_CONFIG_DIR": str(decoy / "claude-profile"),
             }
             rm_calls = decoy / "rm-calls"
             if fail_cleanup:
@@ -175,6 +178,17 @@ class GoTestPrivateHomeTests(unittest.TestCase):
         self.assertEqual(row["home_mode"], "700")
         self.assertEqual(result["policy_after"], result["policy_before"],
                          "A raw write bypassing store guards must never overwrite the decoy owner policy")
+
+    def test_caller_claude_profile_does_not_reach_go_tests(self):
+        # Trigger 2026-11-21: a push from inside a Commandem chat inherited the
+        # chat's CLAUDE_CONFIG_DIR, so 17 cmd/commandem tests resolved the
+        # owner's live profile as "default" and failed the pre-push gate.
+        control = self.run_case(wrapped=False)
+        self.assertIsNotNone(control["test"]["environment"]["CLAUDE_CONFIG_DIR"],
+                             "Control must show the caller's profile reaching an unwrapped run")
+        result = self.run_case()
+        self.assertIsNone(result["test"]["environment"]["CLAUDE_CONFIG_DIR"],
+                          "The wrapper must not hand the caller's Claude profile to Go tests")
 
     def test_default_go_cache_paths_are_pinned_before_home_changes(self):
         result = self.run_case()
