@@ -184,6 +184,9 @@ public sealed record ChatEvent
     [JsonPropertyName("historical")]
     public bool? Historical { get; init; }
 
+    [JsonPropertyName("history_source")]
+    public string? HistorySource { get; init; }
+
     [JsonPropertyName("source_id")]
     public string? SourceId { get; init; }
 
