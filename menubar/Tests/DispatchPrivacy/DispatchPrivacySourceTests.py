@@ -225,7 +225,7 @@ def audit(sources: dict[str, str]) -> list[str]:
             if not re.search(r"environment:\s*CommandemDispatchPrivacy\.environment\s*\(\s*privacyMode:\s*privacyMode\s*\)", body):
                 problems.append(f"CommandemDispatch.swift: {method} does not forward its captured mode to child environment")
     if "CommandemExec.swift" in sources and not re.search(
-            r"\b\w+\.environment\s*=\s*environment\s*\?\?\s*"
+            r"(?:\b\w+\.environment\s*=|\benvironment:)\s*environment\s*\?\?\s*"
             r"CommandemDispatchPrivacy\.environment\s*\(\s*privacyMode:\s*\.standard\s*\)",
             without_comments(sources["CommandemExec.swift"])):
         problems.append("CommandemExec.swift: nil capture environment must resolve to explicit Standard")
@@ -326,6 +326,11 @@ class ScannerControls(unittest.TestCase):
         source = 'p.environment = environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard)'
         self.assertEqual(audit({"CommandemExec.swift": source}), [])
         self.assertEqual(len(audit({"CommandemExec.swift": 'if let environment { p.environment = environment }'})), 1)
+        # Same boundary after the CaptureChild.run refactor: the fallback is an argument.
+        argument = 'try CaptureChild.run(binary: binary, environment: environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard), timeout: timeout)'
+        self.assertEqual(audit({"CommandemExec.swift": argument}), [])
+        self.assertEqual(len(audit({"CommandemExec.swift": argument.replace('.standard', '.strict')})), 1)
+        self.assertEqual(len(audit({"CommandemExec.swift": 'try CaptureChild.run(binary: binary, environment: environment, timeout: timeout)'})), 1)
 
     def test_known_exceptions_are_named_not_a_blanket_test_or_private_exemption(self):
         self.assertEqual(len(issues_for("PrivateDemoView.swift", BYPASS)), 1)
