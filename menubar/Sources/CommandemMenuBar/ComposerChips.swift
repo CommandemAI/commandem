@@ -112,7 +112,7 @@ struct ComposerSquadronChip: View, Equatable {
             .padding(Space.md)
         }
         .frame(width: 480)
-        .frame(maxHeight: 540)
+        .frame(maxHeight: 540)  // bounded-scroller: one squadron card, details are one attributed Text plus a lane/span-capped Canvas, own popover host
         .bridgeActions(model: model, paneHost: nil, context: context, onChanged: {
             Task { await store.refresh(commandemPath: model.commandemPath) }
         })

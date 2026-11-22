@@ -150,7 +150,10 @@ enum YourDayHook {
             let live = Date().addingTimeInterval(20)
             while chat.sessionID == nil, Date() < live { try? await Task.sleep(nanoseconds: 100_000_000) }
             ChatTrace.note("YOUR-DAY lane-live project=\(p) agent=\(agent) tab=\(tab) session=\(chat.sessionID ?? "none")")
-            chat.send(text)
+            // A scripted harness composed this text, not the owner: state "no claim"
+            // explicitly (the same value an unstated send falls to) so the privacy
+            // layer never treats it as owner-composed.
+            chat.send(text, authorship: .unknown)
             return Outcome(ok: true, detail: "sent")
         }
         register("setDefault") { params, _ in
