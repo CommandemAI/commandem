@@ -83,6 +83,33 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
         var seen = Set<String>()
         return (builtInChoices + entry.declared + entry.discovered).filter { seen.insert($0).inserted }
     }
+    nonisolated static func knownAccounts() -> [String] {
+        cache.lock.lock()
+        let keys = cache.entries.values.filter {
+            $0.available || !$0.discovered.isEmpty || !$0.declared.isEmpty
+        }.map(\.account)
+        cache.lock.unlock()
+        var out: [String] = []
+        if keys.contains("default") { out.append("default") }
+        for k in keys.sorted() where k != "default" && !out.contains(k) { out.append(k) }
+        return out.isEmpty ? ["default"] : out
+    }
+    nonisolated static func discoveredOrDeclared(account: String) -> [String] {
+        let entry = cached(account)
+        var seen = Set<String>()
+        return (entry.declared + entry.discovered).filter { seen.insert($0).inserted }
+    }
+    nonisolated static func labels(account: String) -> [String: String] {
+        let entry = cached(account)
+        return entry.declaredLabels.merging(entry.labels) { _, live in live }
+    }
+    nonisolated static func explicitlyOffers(_ model: String, account: String) -> Bool {
+        let entry = cached(account)
+        let all = entry.declared + entry.discovered
+        if all.contains(where: { $0.caseInsensitiveCompare(model) == .orderedSame }) { return true }
+        let allLabels = labels(account: account)
+        return allLabels.values.contains(where: { $0.caseInsensitiveCompare(model) == .orderedSame })
+    }
     nonisolated static func label(_ alias: String, account: String = "default") -> String? {
         let entry = cached(account)
         // Only an observed alias target can claim the alias's current version.
@@ -146,9 +173,9 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
         guard !models.isEmpty || !labels.isEmpty else { return nil }
         return (models, labels)
     }
-    @discardableResult func accept(_ data: Data) -> Bool {
-        guard let (models, labels) = Self.discovery(data, account: "default") else { return false }
-        var value = Self.cached("default"); value.discovered = models; value.labels = labels
+    @discardableResult func accept(_ data: Data, account: String = "default") -> Bool {
+        guard let (models, labels) = Self.discovery(data, account: account) else { return false }
+        var value = Self.cached(account); value.discovered = models; value.labels = labels
         value.available = true; value.fetchedAt = Date(); install(value, source: .live); return true
     }
     typealias Runner = @MainActor (String, [String]) async -> CommandemExec.Result

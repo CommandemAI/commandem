@@ -426,7 +426,7 @@ enum TranscriptDoc {
         // A picture reference renders differently with and without a media
         // root (a remote one is a link only where a root exists).
         let mediaScope = m.text.contains("![") ? ":mr=" + (style.mediaRoot ?? "-") : ""
-        let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
+        let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.notSent):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         // A privacy label repaints only its own message.
         let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":info=\(style.showInfoDot):steps=\(m.stepCount):earlier=\(m.earlierSteps)"
@@ -846,6 +846,14 @@ enum TranscriptDoc {
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
                         .foregroundColor: NSColor.controlAccentColor,
+                        .paragraphStyle: headerPara,
+                    ]))
+            } else if m.notSent {
+                header.append(NSAttributedString(
+                    string: header.length == 0 ? "Not sent" : "  Not sent",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                        .foregroundColor: style.palette.color(.warn),
                         .paragraphStyle: headerPara,
                     ]))
             } else if m.queued, header.length > 0 {

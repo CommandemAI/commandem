@@ -97,7 +97,7 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
             XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Model" })
             XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Agent" })
             XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Effort" })
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Mode" })
+            XCTAssertTrue(rows.contains { $0.isSectionHeader && ($0.title == "Mode" || $0.title.hasPrefix("Access: ")) })
             XCTAssertTrue(rows.contains { $0.title == "default" && $0.state == .on })
             XCTAssertTrue(rows.contains { $0.title == ChatProviderModels.label("opus", agent: "claude") && $0.state == .on })
         }

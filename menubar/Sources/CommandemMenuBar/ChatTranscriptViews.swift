@@ -105,6 +105,8 @@ struct ChatRowActions {
     /// The "Open With" route for links in the transcript (project, pane key and
     /// model live with the pane). nil in fixtures.
     var linkRoute: LinkOpen.Route? = nil
+    /// Sends a held "Not sent" message bubble once the owner switches account or model.
+    var sendUnsent: ((UUID) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -987,6 +989,23 @@ struct ChatMessageRow: View, Equatable {
                     .foregroundStyle(Color.accentColor)
                     .help("Delivered into the running turn (steering), not queued.")
                     .accessibilityLabel("Delivered mid-turn, steering the running reply")
+            } else if message.notSent {
+                HStack(spacing: 6) {
+                    Label("Not sent", systemImage: "exclamationmark.circle")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(StatusPalette.warn)
+                    Button("Send") {
+                        if let sendUnsent = actions.sendUnsent {
+                            sendUnsent(message.id)
+                        } else {
+                            actions.resend(ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason))
+                        }
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel("Send held message")
+                }
             } else if message.queued {
                 Label("queued", systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -2606,7 +2625,8 @@ extension ChatPaneView {
                 },
                 projectRoots: { LinkOpen.projectRoots(model: model, first: project) },
                 flash: { model.flash($0) },
-                ownProjectRoots: { LinkOpen.ownProjectRoots(model: model, project: project) }))
+                ownProjectRoots: { LinkOpen.ownProjectRoots(model: model, project: project) }),
+            sendUnsent: { _ = chat.sendUnsentMessage($0) })
     }
 
     /// Select the sender's tab (the card header link). Same pane or another

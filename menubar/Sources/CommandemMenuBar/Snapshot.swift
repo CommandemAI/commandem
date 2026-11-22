@@ -997,6 +997,35 @@ enum Snapshot {
         }
     }
 
+    /// The composer's Access badge and Loadout name chip, wide (chip shows its
+    /// name) and narrow (chip collapses to its icon), light and dark.
+    static func renderComposerAccessSamples(into dir: String) {
+        let suite = "snapshot-composer-access-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suite) else { return }
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
+        let m = fixtureModel()
+        m.commandemPath = nil
+        let chat = CommandemChat()
+        chat.connected = true
+        func pane() -> ChatPaneView {
+            ChatPaneView(project: "Synthetic workspace", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant("default"),
+                chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                chatWorkbench: .constant(false), pick: .constant(.fresh),
+                reloadNonce: .constant(0), findRequest: .constant(0))
+        }
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("composer-access-wide-\(suffix)", into: dir, size: CGSize(width: 820, height: 220)) {
+                pane().composerBox.preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("composer-access-narrow-\(suffix)", into: dir, size: CGSize(width: 360, height: 220)) {
+                pane().composerBox.preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderComposerV2Samples(into dir: String) {
         // The real session-event seam persists picks. Keep those fixture-only
         // writes in an explicitly private suite, never the owner's defaults.
@@ -1626,6 +1655,18 @@ enum Snapshot {
             CommandemChat.ChatMessage(role: "assistant", text: "Three Missions are open. Two wait on review; one waits on a failing check.",
                                       timestamp: now.addingTimeInterval(-90)),
         ]
+        let unsentMessage = CommandemChat.ChatMessage(
+            role: "user",
+            text: "Run the release checklist and verify the menubar bundle.",
+            timestamp: now.addingTimeInterval(-30),
+            notSent: true)
+        let notSentTranscript: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "Summarize the open Missions and what blocks each one.",
+                                      timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Three Missions are open. Two wait on review; one waits on a failing check.",
+                                      timestamp: now.addingTimeInterval(-90)),
+            unsentMessage,
+        ]
         for (suffix, dark) in [("light", false), ("dark", true)] {
             shot("chat-model-limit-banner-\(suffix)", into: dir, size: CGSize(width: 760, height: 62)) {
                 ChatModelLimitBanner(limit: limit, agent: "claude", onRetry: { _ in }, onUsage: {})
@@ -1639,10 +1680,38 @@ enum Snapshot {
                         detail: "invalid model selection: model is not recognized",
                         current: "gemini-4-argon-medium", primary: nil,
                         others: ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium", "gemini-3-8-pro"],
-                        autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium"),
+                        autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium",
+                        closestModel: "gemini-3-8-flash-high"),
                     agent: "antigravity", onRetry: { _ in }, onUsage: {})
                     .padding(8)
                     .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("chat-model-switch-account-banner-\(suffix)", into: dir, size: CGSize(width: 900, height: 92)) {
+                ChatModelLimitBanner(
+                    limit: CommandemChat.ModelLimitState(
+                        model: "gemini-4-argon-medium",
+                        detail: "invalid model selection: model is not recognized",
+                        current: "gemini-4-argon-medium", primary: nil,
+                        others: ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium"],
+                        autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium",
+                        availableOnAccount: "scarcrux-gmail", closestModel: "gemini-3-8-flash-high"),
+                    agent: "antigravity", onRetry: { _ in }, onUsage: {}, onSwitchAccount: { _ in })
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("chat-model-not-sent-bubble-\(suffix)", into: dir, size: CGSize(width: 640, height: 220)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    AppKitTranscriptView(messages: notSentTranscript, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: notSentTranscript.count, onShowAllHistory: {}, agentName: "Antigravity")
+                        .frame(height: 120)
+                    ChatMessageRow(message: unsentMessage, bubbleColorName: "Accent",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: 2,
+                                   showSenderHeader: true, actions: noop)
+                        .padding(.horizontal, 12)
+                }
+                .preferredColorScheme(dark ? .dark : .light)
             }
             shot("chat-model-limit-notice-\(suffix)", into: dir, size: CGSize(width: 640, height: 200)) {
                 AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
@@ -2692,6 +2761,7 @@ enum Snapshot {
         renderComposerRedesignSamples(into: dir)
         renderComposerRowIconSamples(into: dir)
         renderComposerV2Samples(into: dir)
+        renderComposerAccessSamples(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)

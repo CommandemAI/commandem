@@ -4,6 +4,7 @@ import SwiftUI
 /// Discovery remains authoritative for availability; this overlay only controls
 /// order, visibility, aliases, and extra IDs the user knows their account serves.
 struct AgentModelCatalogConfig: Codable, Equatable {
+    static let accessPickerLabel = "Access"
     struct APIProfile: Codable, Equatable {
         var name: String
         var family: String
@@ -404,7 +405,7 @@ struct AgentModelSettingsView: View {
                         Text(effortLabel($0)).tag($0)
                     }
                 }
-                Picker("Tools", selection: defaultModeBinding) {
+                Picker(AgentModelCatalogConfig.accessPickerLabel, selection: defaultModeBinding) {
                     if !isGlobal {
                         Text("Inherit global (\(ChatModePrefs.providerLabel(ChatModePrefs.globalMode(for: selectedAgent), agent: selectedAgent)))").tag("")
                     }

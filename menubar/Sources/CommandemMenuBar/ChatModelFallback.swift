@@ -69,4 +69,50 @@ enum ChatModelFallback {
         let others = usable.filter { $0 != primary }.sorted(by: order)
         return Plan(primary: primary, others: others)
     }
+
+    static func closestModel(for requested: String, in catalogue: [String],
+                             labels: [String: String] = [:]) -> String {
+        let want = requested.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let candidates = catalogue.filter {
+            $0 != "default" && $0.lowercased() != want && (labels[$0]?.lowercased() != want)
+        }
+        guard !candidates.isEmpty else { return "default" }
+        let efforts: Set<String> = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+        let subfamilies: Set<String> = [
+            "argon", "neon", "hydrogen", "flash", "pro",
+            "fable", "opus", "sonnet", "haiku",
+            "sol", "astra", "luna", "codex", "oss", "mini",
+        ]
+        let vendors: Set<String> = ["gemini", "claude", "gpt", "o3", "o4", "grok"]
+        func tokens(_ text: String) -> Set<String> {
+            Set(text.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty })
+        }
+        let reqTokens = tokens(requested).union(labels[requested].map(tokens) ?? [])
+        let reqEfforts = reqTokens.intersection(efforts)
+        let reqSubfamilies = reqTokens.intersection(subfamilies)
+        let reqVendors = reqTokens.intersection(vendors)
+
+        var bestModel: String?
+        var bestScore = 0
+        for candidate in candidates {
+            let candTokens = tokens(candidate).union(labels[candidate].map(tokens) ?? [])
+            var score = 0
+            if !reqSubfamilies.isEmpty, !candTokens.isDisjoint(with: reqSubfamilies) {
+                score += 8
+            }
+            if !reqVendors.isEmpty, !candTokens.isDisjoint(with: reqVendors) {
+                score += 4
+            }
+            if !reqEfforts.isEmpty, !candTokens.isDisjoint(with: reqEfforts) {
+                score += 2
+            }
+            if score > bestScore {
+                bestScore = score
+                bestModel = candidate
+            }
+        }
+        return bestModel ?? "default"
+    }
 }

@@ -49,6 +49,7 @@ struct ComposerProviderPill: View {
     /// Supplied by the pane for an old open menu's current account check.
     /// A snapshot-only caller keeps its existing account attribution.
     var accountSelection: Binding<String>? = nil
+    var project: String? = nil
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
@@ -147,11 +148,19 @@ struct ComposerProviderPill: View {
             items.append(.init(title: "Profile", isHeader: true))
             items.append(contentsOf: profileItems())
         }
+        if mode != nil || chat != nil {
+            items.append(.separator)
+            items.append(contentsOf: Self.accessMenuItems(
+                agent: agent, mode: mode, chat: chat, project: project))
+        }
         items.append(.separator)
         items.append(.init(title: "Model", isHeader: true))
         let choices = ChatProviderModels.models(for: agent, selected: model,
                                                  preferencesRaw: preferencesRaw, account: account)
-        func modelItem(_ value: String, title: String) -> DeferredMenu.Item {
+        let crossModels = ChatProviderModels.crossAccountModels(for: agent, account: account,
+                                                                 preferencesRaw: preferencesRaw)
+        let crossByModel = Dictionary(uniqueKeysWithValues: crossModels.map { ($0.model.lowercased(), $0) })
+        func modelItem(_ value: String, title: String, crossAccount: String? = nil) -> DeferredMenu.Item {
             let openedAgent = agent
             let openedAccount = account
             var item = DeferredMenu.Item(title: title, checked: value == model) {
@@ -160,6 +169,10 @@ struct ComposerProviderPill: View {
                     return
                 }
                 model = value
+                if let crossAccount {
+                    chat?.offerAccountSwitchForUnavailableModel(
+                        value, availableOn: crossAccount, currentAccount: openedAccount, agent: openedAgent)
+                }
             }
             if agent == "local", value != "default" {
                 item.symbolName = LocalModelBadge.symbolName
@@ -177,11 +190,32 @@ struct ComposerProviderPill: View {
                 switch row {
                 case let .heading(title): items.append(.init(title: title, isHeader: true))
                 case .separator: items.append(.separator)
-                case let .model(id, title, _): items.append(modelItem(id, title: title))
+                case let .model(id, title, _):
+                    if let cross = crossByModel[id.lowercased()] {
+                        items.append(modelItem(id, title: cross.menuTitle, crossAccount: cross.account))
+                    } else {
+                        items.append(modelItem(id, title: title))
+                    }
                 }
             }
+            let shownLower = Set(choices.map { $0.lowercased() })
+            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
+                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
+            }
         } else {
-            items.append(contentsOf: choices.map { modelItem($0, title: modelLabel($0)) })
+            let baseSet = Set(ChatProviderModels.baseModels(for: agent, account: account).map { $0.lowercased() })
+            for choice in choices {
+                if !baseSet.contains(choice.lowercased()),
+                   let cross = crossByModel[choice.lowercased()] {
+                    items.append(modelItem(choice, title: cross.menuTitle, crossAccount: cross.account))
+                } else {
+                    items.append(modelItem(choice, title: modelLabel(choice)))
+                }
+            }
+            let shownLower = Set(choices.map { $0.lowercased() })
+            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
+                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
+            }
         }
         if agent == "claude", let status = claudeCatalog.status(account: account) {
             items.append(.init(title: status, disabled: true))
@@ -252,16 +286,51 @@ struct ComposerProviderPill: View {
                 }))
             }
         }
-        if let mode, let chat {
-            items.append(.separator)
-            items.append(.init(title: "Mode", isHeader: true))
-            for m in ChatModePrefs.modes(for: agent) {
-                items.append(.init(
-                    title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",
-                    checked: m == ChatModePrefs.effective(mode.wrappedValue, agent: agent)) { mode.wrappedValue = m })
-            }
+        if let chat {
             items.append(.separator)
             items.append(contentsOf: ComposerControlsCluster.autoContinueItems(chat: chat, model: commandemModel))
+        }
+        return items
+    }
+
+    static func accessMenuItems(agent: String, mode: Binding<String>?, chat: CommandemChat?,
+                                project: String? = nil,
+                                onApplied: ((String) -> Void)? = nil) -> [DeferredMenu.Item] {
+        let fallback = mode?.wrappedValue ?? ChatModePrefs.globalMode(for: agent)
+        let effective = chat?.effectiveAccessMode(fallback: fallback, agent: agent)
+            ?? ChatModePrefs.effective(fallback, agent: agent)
+        let currentLabel = ChatModePrefs.providerLabel(effective, agent: agent)
+        var items: [DeferredMenu.Item] = [
+            .init(title: "Access: \(currentLabel)", isHeader: true),
+        ]
+        for m in ChatModePrefs.modes(for: agent) {
+            let label = ChatModePrefs.providerLabel(m, agent: agent)
+            items.append(.init(
+                title: label,
+                checked: m == effective,
+                action: {
+                    if let chat {
+                        _ = chat.requestAccessModeSwitch(
+                            to: m,
+                            agent: agent,
+                            project: project,
+                            preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey,
+                            onApply: { applied in
+                                mode?.wrappedValue = applied
+                                onApplied?(applied)
+                            }
+                        )
+                    } else {
+                        guard !CommandemChat.isUnattendedAgentRun else { return }
+                        if let project, !project.isEmpty {
+                            ChatModePrefs.setMode(m, for: project, agent: agent)
+                        }
+                        mode?.wrappedValue = m
+                        onApplied?(m)
+                    }
+                },
+                toolTip: ChatModePrefs.providerDescription(m, agent: agent)
+            ))
         }
         return items
     }

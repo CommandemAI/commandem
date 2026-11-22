@@ -776,35 +776,115 @@ struct ChatPaneView: View {
         return "\(transitionValue(current)) → \(transitionValue(pending))"
     }
 
-    /// The icon-only Loadout trigger retains its existing item list and
-    /// permission semantics; only the always-visible trigger changes.
+    private var resolvedActiveWorkModeID: String {
+        if !activeWorkModeID.isEmpty { return activeWorkModeID }
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        return WorkModeStore.activeID(project: project, paneKey: key) ?? ""
+    }
+
+    private var selectedWorkMode: WorkMode? {
+        let id = resolvedActiveWorkModeID
+        guard !id.isEmpty else { return nil }
+        return WorkModeStore.all().first(where: { $0.id == id })
+    }
+
+    /// The Loadout trigger retains its existing item list and permission
+    /// semantics, showing the active Loadout's name next to the icon when room
+    /// allows and falling back to icon-only below the narrow-pane threshold.
     private func loadoutMenuItems() -> [DeferredMenu.Item] {
-        WorkModeStore.all().map { workMode in
+        let currentID = resolvedActiveWorkModeID
+        return WorkModeStore.all().map { workMode in
             DeferredMenu.Item(
                 title: "\(workMode.name) — \(workMode.summary)",
-                checked: workMode.id == activeWorkModeID,
+                checked: workMode.id == currentID,
                 disabled: chat.busy) { applyWorkModeToPane(workMode) }
         }
     }
 
-    var composerLoadoutIdentity: String { activeWorkModeID + "|" + activeWorkModeName }
+    var composerLoadoutIdentity: String { resolvedActiveWorkModeID + "|" + activeWorkModeName }
 
-    func loadoutHeaderControl() -> some View {
-        let density = ControlDensityPrefs.effective(controlDensityName)
-        return DeferredMenu.rowIcon(
-                     symbolName: "slider.horizontal.3",
-                     accessibilityLabel: "Loadout: \(activeWorkModeName)", tint: ComposerChip.foreground,
-                     density: density,
-                     contextItems: {
-                         [.init(title: "Loadout Settings…") {
-                             model.openSettings(.loadouts)
-                         }]
-                     }) {
-            loadoutMenuItems()
+    static let loadoutLabelMinAvailableWidth: CGFloat = 132
+
+    static func loadoutChipTitle(workModeName: String?, availableWidth: CGFloat) -> String? {
+        guard let name = workModeName, !name.isEmpty, name != "Loadout",
+              availableWidth >= loadoutLabelMinAvailableWidth else {
+            return nil
         }
-        .frame(width: ComposerRowIcon.hitSide(density: density),
-               height: ComposerRowIcon.hitSide(density: density))
-        .help("Loadout: \(activeWorkModeName). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings.")
+        let budget = availableWidth - 60
+        let maxChars = min(24, max(6, Int((budget - 34) / 6.8)))
+        return compactHeaderValue(name, cap: maxChars)
+    }
+
+    @ViewBuilder func loadoutHeaderControl(availableWidth: CGFloat = 500) -> some View {
+        let density = ControlDensityPrefs.effective(controlDensityName)
+        let tip = "Loadout: \(activeWorkModeName). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings."
+        if let label = Self.loadoutChipTitle(workModeName: selectedWorkMode?.name, availableWidth: availableWidth) {
+            DeferredMenu(
+                title: label,
+                symbolName: "slider.horizontal.3",
+                accessibilityLabel: "Loadout: \(activeWorkModeName)",
+                tint: ComposerChip.foreground,
+                density: density,
+                toolTip: tip,
+                contextItems: {
+                    [.init(title: "Loadout Settings…") {
+                        model.openSettings(.loadouts)
+                    }]
+                }) {
+                loadoutMenuItems()
+            }
+            .fixedSize()
+            .composerChip()
+            .help(tip)
+        } else {
+            DeferredMenu.rowIcon(
+                symbolName: "slider.horizontal.3",
+                accessibilityLabel: "Loadout: \(activeWorkModeName)",
+                tint: ComposerChip.foreground,
+                density: density,
+                toolTip: tip,
+                contextItems: {
+                    [.init(title: "Loadout Settings…") {
+                        model.openSettings(.loadouts)
+                    }]
+                }) {
+                loadoutMenuItems()
+            }
+            .frame(width: ComposerRowIcon.hitSide(density: density),
+                   height: ComposerRowIcon.hitSide(density: density))
+            .help(tip)
+        }
+    }
+
+    var effectiveAccessMode: String {
+        chat.effectiveAccessMode(fallback: mode, agent: chatAgent)
+    }
+
+    func accessBadgeControl() -> some View {
+        let density = ControlDensityPrefs.effective(controlDensityName)
+        let currentMode = effectiveAccessMode
+        let badge = ChatModePrefs.badgeLabel(currentMode, agent: chatAgent)
+        let fullLabel = ChatModePrefs.providerLabel(currentMode, agent: chatAgent)
+        let tip = "Access: \(fullLabel). Click to change tool access for this chat."
+        return DeferredMenu(
+            title: badge,
+            symbolName: nil,
+            accessibilityLabel: "Access: \(fullLabel)",
+            tint: ComposerChip.foreground,
+            density: density,
+            toolTip: tip,
+            contextItems: {
+                [.init(title: "Security Settings…") {
+                    model.openSettings(.security)
+                }]
+            }) {
+            ComposerProviderPill.accessMenuItems(
+                agent: chatAgent, mode: $mode, chat: chat, project: project,
+                onApplied: { _ in chat.controlKey = chatKey })
+        }
+        .fixedSize()
+        .composerChip()
+        .help(tip)
     }
 
     private var privacyRequest: PrivacyPreviewRequest {
@@ -1057,7 +1137,8 @@ struct ChatPaneView: View {
                                          mode: $mode, chat: chat, commandemModel: model,
                                          onOpenSecuritySettings: { model.openSettings(.security) },
                                          effort: $chatEffort, pendingProfile: pendingAgentAccount,
-                                         accountSelection: $agentAccount)
+                                         accountSelection: $agentAccount,
+                                         project: project)
                         .layoutPriority(1)
                     if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
                     workbenchControls(compact: true)
@@ -1374,9 +1455,10 @@ struct ChatPaneView: View {
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
                 let limited = chat.modelLimit
                 item = .init(id: id, kind: capacity || limited != nil ? .modelCapacity : .chatError,
-                    title: limited.map { $0.requested != nil ? "\($0.model) is not available" : ($0.named ? "\($0.model) could not answer" : "\($0.model) limit reached") }
+                    title: limited.map { $0.bannerTitle(agent: chatAgent) }
                         ?? (capacity ? "Model temporarily at capacity" : "Chat needs your attention"),
-                    primaryActionTitle: "Review", hasDetails: true,
+                    primaryActionTitle: limited.map { $0.primaryActionTitle(agent: chatAgent) } ?? "Review",
+                    hasDetails: true,
                     hasAvailableDetailAction: true)
             case .generic:
                 item = .init(id: id, kind: .information,
@@ -1451,6 +1533,15 @@ struct ChatPaneView: View {
         case .reconnect: chat.retryReconnectNow()
         case .vscode: pick = .auto
         case .quotaHold: model.openUsage(for: project)
+        case .error:
+            if let limit = chat.modelLimit, limit.requested != nil {
+                if let otherAccount = limit.availableOnAccount, !otherAccount.isEmpty, otherAccount != limit.account {
+                    switchAccountAfterModelLimit(to: otherAccount)
+                } else {
+                    let target = limit.closestModel ?? limit.others.first ?? "default"
+                    retryAfterModelLimit(on: target)
+                }
+            }
         default: break // Review actions open lazy Details in the shared row.
         }
     }
@@ -1603,7 +1694,11 @@ struct ChatPaneView: View {
                 ChatModelLimitBanner(
                     limit: limit, agent: chatAgent,
                     onRetry: { guard canAct() else { return }; retryAfterModelLimit(on: $0) },
-                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) })
+                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) },
+                    onSwitchAccount: { account in
+                        guard canAct() else { return }
+                        switchAccountAfterModelLimit(to: account)
+                    })
                     .equatable()
             } else if ChatCapacityError.isModelCapacity(err) {
                 ChatModelCapacityBanner(
@@ -2320,6 +2415,14 @@ struct ChatPaneView: View {
             settledModelWatch = (project, chatAgent, applied.model, chatEffort)
             chatModel = applied.model
         }
+        .onChange(of: chat.accountFallbackApplied) { applied in
+            guard let applied, applied.account != agentAccount else { return }
+            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            ProfileDefaultAccountSwitch.commitExplicitAccount(
+                applied.account, agent: chatAgent, project: project, preferenceKey: base)
+            accountMovedBySwitch = true
+            agentAccount = applied.account
+        }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,
                                        agent: chatAgent)) { next in
@@ -2520,6 +2623,16 @@ struct ChatPaneView: View {
         // remain visible and a newly enabled scope can review the live draft.
         .onChange(of: chatAgent) { _ in schedulePromptQualityReview() }
         .onChange(of: agentAccount) { _ in schedulePromptQualityReview() }
+        .onChange(of: agentAccount) { newAccount in
+            // Owner bug 2026-11-21: the picker kept the previous account's
+            // models and the selected model, which the new account may not offer.
+            guard AgentAccountProfiles.supports(chatAgent) else { return }
+            let agent = chatAgent, selected = chatModel, path = model.commandemPath
+            Task { @MainActor in
+                await chat.reconcileModelAfterAccountSwitch(
+                    agent: agent, model: selected, account: newAccount, commandemPath: path)
+            }
+        }
         .onChange(of: project) { _ in schedulePromptQualityReview() }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
@@ -2673,10 +2786,7 @@ struct ChatPaneView: View {
     }
 
     private var activeWorkModeName: String {
-        guard let selected = WorkModeStore.all().first(where: { $0.id == activeWorkModeID }) else {
-            return "Loadout"
-        }
-        return selected.name
+        selectedWorkMode?.name ?? "Loadout"
     }
 
     /// Pane scope deliberately changes only conversation-owned settings. App

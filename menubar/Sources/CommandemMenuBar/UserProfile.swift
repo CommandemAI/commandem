@@ -161,6 +161,12 @@ enum ProfileMenuState {
                               options: ChatModePrefs.all.map { .init(id: $0, label: ChatModePrefs.label($0)) })
     }
 
+    static func applyAgentModeForNewChats(_ mode: String, model: CommandemModel) {
+        guard ChatModePrefs.all.contains(mode) else { return }
+        TestPrefsOverride.defaults.set(mode, forKey: ChatModePrefs.defaultKey)
+        model.flash("Agent mode for new chats: \(ChatModePrefs.label(mode))")
+    }
+
     static func input(ownerName: String, store: AccountUsageStore, updatePending: Bool = false,
                       now: Date = Date()) -> ProfileMenuInput {
         var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError ?? store.lastWarmError,
@@ -450,9 +456,7 @@ struct SidebarProfileFooter: View {
         case .privacySettings:
             model.openConfiguration(.security)
         case .setAgentMode(let mode):
-            guard ChatModePrefs.all.contains(mode) else { return }
-            TestPrefsOverride.defaults.set(mode, forKey: ChatModePrefs.defaultKey)
-            model.flash("Agent mode for new chats: \(ChatModePrefs.label(mode))")
+            ProfileMenuState.applyAgentModeForNewChats(mode, model: model)
         case .openUsage:
             model.pendingWindowCommand = "usage"
         case .editProfile:

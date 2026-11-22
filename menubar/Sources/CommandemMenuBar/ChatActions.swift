@@ -207,7 +207,19 @@ extension ChatPaneView {
     /// The chat restarts itself and resends once; the picker follows it.
     func retryAfterModelLimit(on targetModel: String) {
         guard targetModel != chatModel else { return }
-        _ = chat.retryAfterModelLimit(on: targetModel)
+        if chat.retryAfterModelLimit(on: targetModel) { return }
+        // Account-switch fix-it: no refused message is held, so select the
+        // model directly (the picker change restarts the chat as usual).
+        guard chat.modelLimit?.preflight == true else { return }
+        chat.modelLimit = nil
+        chat.lastError = nil
+        chatModel = targetModel
+    }
+
+    /// Switch to the account that offers the requested model and send the held message once.
+    func switchAccountAfterModelLimit(to targetAccount: String) {
+        guard targetAccount != agentAccount else { return }
+        _ = chat.switchAccountAfterModelLimit(to: targetAccount)
     }
 
     // Refusal recovery: resend the SAME prompt on a session carrying nothing.
@@ -316,6 +328,10 @@ extension ChatPaneView {
            !chat.quotaHoldStillCovers(agent: chatAgent, account: agentAccount, model: chatModel) {
             restartOnCurrentSettings()
             return
+        }
+        if chat.modelLimit != nil {
+            chat.modelLimit = nil
+            chat.lastError = nil
         }
         guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
