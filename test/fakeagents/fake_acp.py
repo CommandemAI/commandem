@@ -15,6 +15,11 @@ Prompt text selects behavior (same "fake:<name> " convention as the other fakes)
                       run nothing, report the decision in the reply
 Models: FAKE_ACP_MODELS=a,b,c makes session/new report them (the unstable
 "models" field); unset reports none, the honest unknown.
+The copilot fake also writes the session files the real CLI keeps, in the real
+shape: <COPILOT_HOME or ~/.copilot>/session-state/<id>/{workspace.yaml,events.jsonl}
+(events.jsonl only once a turn has run, like the real CLI). session.start data.version
+is the JSON NUMBER 1, as in real sessions. Commandem reads these to show a saved
+session when a tab opens, without starting the agent.
 """
 import json
 import os
@@ -86,6 +91,40 @@ class Peer:
         with open(tmp, "w") as f:
             json.dump(rows, f)
         os.replace(tmp, self.path(sid))
+        if self.agent == "copilot":
+            self.write_copilot_files(sid, rows)
+
+    def write_copilot_files(self, sid, rows):
+        """Mirror the saved turns into the real Copilot session-state shape."""
+        root = os.environ.get("COPILOT_HOME") or os.path.join(os.path.expanduser("~"), ".copilot")
+        folder = os.path.join(root, "session-state", sid)
+        os.makedirs(folder, exist_ok=True)
+        started = now_iso()
+        with open(os.path.join(folder, "workspace.yaml"), "w") as f:
+            f.write("id: %s\ncwd: %s\nclient_name: fake\ncreated_at: %s\nupdated_at: %s\n" % (
+                sid, os.getcwd(), started, started))
+        if not rows:
+            return  # a session that never ran a turn has no event log
+        events = [{"id": "e0", "parentId": None, "timestamp": rows[0]["ts"], "type": "session.start", "data": {
+            "sessionId": sid, "version": 1, "producer": "copilot-agent", "copilotVersion": "0.0.0-fake",
+            "startTime": rows[0]["ts"], "contextTier": None,
+            "context": {"cwd": os.getcwd()}, "remoteSteerable": False, "alreadyInUse": False,
+            "providerRouting": {"capiEnabled": True}}}]
+        for i, row in enumerate(rows):
+            if row["role"] == "user":
+                data = {"content": row["text"], "transformedContent": row["text"] + " (with injected context)",
+                        "messageId": "m%d" % i, "interactionId": "i%d" % i}
+                kind = "user.message"
+            else:
+                data = {"content": row["text"], "phase": "final_answer", "messageId": "m%d" % i, "toolRequests": []}
+                kind = "assistant.message"
+            events.append({"id": "e%d" % (i + 1), "parentId": events[-1]["id"], "timestamp": row["ts"],
+                           "type": kind, "data": data})
+        tmp = os.path.join(folder, "events.jsonl.tmp")
+        with open(tmp, "w") as f:
+            for e in events:
+                f.write(json.dumps(e) + "\n")
+        os.replace(tmp, os.path.join(folder, "events.jsonl"))
 
     # -- loop ---------------------------------------------------------
     def serve(self):
