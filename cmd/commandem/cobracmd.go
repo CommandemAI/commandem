@@ -1227,7 +1227,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
-				fs.Bool("all", false, "With --graph: ONE combined graph across every project (all agents); no pattern needed.")
+				fs.Bool("all", false, "With --graph: ONE combined graph across every project (all agents); no pattern needed. With --forget-copy: every kept copy for --agent.")
 				fs.Bool("cached", false, "With --graph --all: return the last compatible Matrix index without scanning providers.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
 				fs.Bool("analyze", false, "With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).")
@@ -1248,6 +1248,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("capture-status", false, "Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only.")
 				fs.Bool("rollback-learning", false, "Deactivate the learned Matrix scorer; deterministic edges remain intact.")
 				fs.Bool("workbench", false, "Read sessions from the selected agent's isolated workbench.")
+				fs.Bool("forget-copy", false, "Delete the Commandem-kept copy of chat history (not project-scoped; no pattern): --agent grok|copilot|muse|acp:<name> with --session ID or --all. Prompts unless --yes; the agent's own history is untouched.")
+				fs.Bool("yes", false, "With --forget-copy: skip the confirmation prompt.")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {

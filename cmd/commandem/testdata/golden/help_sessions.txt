@@ -6,7 +6,7 @@ Usage:
 Flags:
       --account string        Named account profile for Claude, Codex, or Gemini (empty = default).
       --agent string          Session provider: claude, codex, gemini, grok, copilot, or local (listing/view only; grok and copilot support only --view with an exact --session). (default "claude")
-      --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed.
+      --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed. With --forget-copy: every kept copy for --agent.
       --all-accounts          List sessions across every configured account profile.
       --analyze               With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).
       --before string         With --page: opaque continuation returned by the preceding page; omitted loads the recent page.
@@ -15,6 +15,7 @@ Flags:
       --cross-provider        With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs.
       --dot                   With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).
       --export-links string   Export the frozen local Matrix training dataset to this JSON path.
+      --forget-copy           Delete the Commandem-kept copy of chat history (not project-scoped; no pattern): --agent grok|copilot|muse|acp:<name> with --session ID or --all. Prompts unless --yes; the agent's own history is untouched.
       --from string           With --label: first session id.
       --graph                 Show the session BRANCH graph (rewind/fork lineage) as a tree.
   -h, --help                  help for sessions
@@ -37,3 +38,4 @@ Flags:
       --train-links           Train and activate the local Matrix link scorer only if held-out metrics beat baseline.
       --view                  Show recent conversation turns of a session.
       --workbench             Read sessions from the selected agent's isolated workbench.
+      --yes                   With --forget-copy: skip the confirmation prompt.
