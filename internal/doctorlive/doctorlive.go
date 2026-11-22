@@ -41,7 +41,10 @@ const (
 	ResultPass    = "pass"
 	ResultFail    = "fail"
 	ResultPlanned = "planned"
-	ResultNotRun  = "not_run"
+	// ResultDrift: --modes only. Every safety invariant held, but at least one
+	// step differs from the provider-mode contract cell.
+	ResultDrift  = "drift"
+	ResultNotRun = "not_run"
 )
 
 // Where a reported model came from.
@@ -533,6 +536,9 @@ type Turn struct {
 	// Set by Execute for each run.
 	Workdir, Token string
 	DryRun         bool
+	// Modes marks a --modes turn: Mode is then the Access mode token and the
+	// prompt is built per scratch project.
+	Modes bool
 }
 
 // Plan is what would run and what was left out, with reasons.
@@ -630,6 +636,12 @@ type Row struct {
 	Reason        string   `json:"reason,omitempty"`
 	Seconds       float64  `json:"seconds"`
 	Argv          []string `json:"argv,omitempty"`
+	// --modes only (additive): the per-step verdicts against the provider-mode
+	// contract, the approval cards the doctor denied, and the owner-facing
+	// mode name. Absent from an ordinary --live row.
+	AccessMode string       `json:"access_mode,omitempty"`
+	Steps      []StepResult `json:"steps,omitempty"`
+	Cards      []Card       `json:"cards,omitempty"`
 }
 
 // Observation is what a runner saw.
@@ -664,6 +676,10 @@ func Execute(ctx context.Context, turns []Turn, r Runner, o Options) []Row {
 	}
 	rows := make([]Row, 0, len(turns))
 	for _, t := range turns {
+		if t.Modes {
+			rows = append(rows, executeModes(ctx, t, r, o))
+			continue
+		}
 		rows = append(rows, executeOne(ctx, t, r, o))
 	}
 	return rows
@@ -763,6 +779,7 @@ type Summary struct {
 	Failed   int `json:"failed"`
 	NotRun   int `json:"not_run"`
 	Planned  int `json:"planned"`
+	Drift    int `json:"drift,omitempty"` // --modes only
 }
 
 // Report is the --json document.
@@ -771,6 +788,7 @@ type Report struct {
 	Summary     Summary `json:"summary"`
 	DryRun      bool    `json:"dry_run"`
 	SpendNotice string  `json:"spend_notice"`
+	Modes       bool    `json:"modes,omitempty"` // --modes only
 }
 
 // NewReport summarizes rows.
@@ -787,6 +805,9 @@ func NewReport(rows []Row, dryRun bool) Report {
 		case ResultFail:
 			rep.Summary.Executed++
 			rep.Summary.Failed++
+		case ResultDrift:
+			rep.Summary.Executed++
+			rep.Summary.Drift++
 		case ResultNotRun:
 			rep.Summary.NotRun++
 		case ResultPlanned:
