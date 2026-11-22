@@ -224,6 +224,10 @@ func agentSelfGate(args []string) (bool, int) {
 		fmt.Fprintln(os.Stderr, "commandem: attribution settings changes are owner-only; an unattended agent cannot alter its attribution configuration.")
 		return true, 1
 	}
+	if doctorLiveEffect(args) {
+		fmt.Fprintln(os.Stderr, "commandem: `doctor --live` spends real provider quota and is refused inside an unattended agent run. Run it yourself.")
+		return true, 1
+	}
 	verb := firstPositional(args)
 	gatePreflight := verb == "gate" && gateOperation(args) == "preflight"
 	automationEffect := verb == "automations" && argsHaveFlag(args, "apply")
@@ -285,6 +289,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if doctorAttributionEffect(args) {
 		fmt.Fprintln(os.Stderr, "commandem: attribution settings changes are owner-only; a plugin may inspect but cannot apply them.")
+		return true, 1
+	}
+	if doctorLiveEffect(args) {
+		fmt.Fprintln(os.Stderr, "commandem: `doctor --live` spends real provider quota and is refused for a plugin-invoked commandem. Run it yourself.")
 		return true, 1
 	}
 	verb := firstPositional(args)
