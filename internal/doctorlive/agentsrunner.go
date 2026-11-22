@@ -3,6 +3,7 @@ package doctorlive
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
@@ -41,6 +42,15 @@ func (a AgentsRunner) Run(ctx context.Context, t Turn) Observation {
 	ctx = agents.WithSpawnObserver(ctx, func(i agents.SpawnInfo) {
 		if !obs.Started {
 			obs.Started, obs.Env, obs.Argv = true, i.Env, i.Args
+			// Gemini's API-key route runs under a temp overlay home that is
+			// removed when the turn ends, so read where it points now.
+			if t.EnvName == "GEMINI_CLI_HOME" {
+				for _, e := range i.Env {
+					if v, ok := strings.CutPrefix(e, "GEMINI_CLI_HOME="); ok {
+						obs.OverlayLinks = ReadOverlayLinks(v)
+					}
+				}
+			}
 		}
 		if t.DryRun {
 			cancel() // exec refuses to start a command whose context is done

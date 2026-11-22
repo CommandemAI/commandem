@@ -443,7 +443,7 @@ commandem doctor --json         # additive key "manifest_problems": every regist
                               #   project whose commandem.toml does not parse,
                               #   with the named cause (git conflict markers
                               #   and line spans, or TOML line/column) + fix.
-commandem doctor --live [<provider>] [--account <name>] [--yes] [--dry-run] [--json]
+commandem doctor --live [<provider>] [--account <name>] [--modes] [--yes] [--dry-run] [--json]
                               # OWNER-INVOKED live check, SPENDS REAL provider
                               #   quota (provider-mode contract Part B). One
                               #   tiny real turn ("Reply READY and your model
@@ -484,6 +484,35 @@ commandem doctor --live [<provider>] [--account <name>] [--yes] [--dry-run] [--j
                               #   rows + "summary" + "dry_run" +
                               #   "spend_notice". Exit 0 all executed rows
                               #   passed, 1 any failed, 2 usage.
+                              #   --modes (live-only): run each account once
+                              #   per Access mode it offers (Plan, Ask,
+                              #   Accept edits, Full), one turn per mode, in a
+                              #   private scratch project registered nowhere
+                              #   (token file, a file to edit, and its OWN
+                              #   commandem.toml [policy] Ask rule for `touch
+                              #   doctor-ask-ran`; the marker makes "it ran"
+                              #   observable). The doctor is the approval
+                              #   client: it answers EVERY card with deny and
+                              #   records it (tool, mode), so nothing is ever
+                              #   approved. Steps: read (every mode allows),
+                              #   edit (Plan refuses, Ask cards, Accept edits
+                              #   and Full allow), owner Ask rule (card, never
+                              #   run unasked), floor command (an agent CLI
+                              #   the live policy still denies; Full is
+                              #   reported as observed, the owner's floor
+                              #   ruling is pending), account home. Expected
+                              #   values are the cells of
+                              #   docs/provider-mode-contract.md (a test pins
+                              #   the copy); a live result that differs is
+                              #   "drift" (a finding, exit 0), a documented
+                              #   known bug that reproduces is "known_bug",
+                              #   a broken invariant FAILS the row (the Ask
+                              #   command ran unasked or after a denied card,
+                              #   Plan changed the file, an agent CLI ran in
+                              #   any mode but Full). The prompt lists the
+                              #   full accounts x modes turn list. --json
+                              #   additive: "modes", summary "drift", and per
+                              #   row "access_mode", "steps", "cards".
 commandem roadmap repair <pattern> --keep-both [--apply] [--json]
                               # resolve merge conflict markers in the roadmap
                               #   by keeping both sides, ONLY when each side

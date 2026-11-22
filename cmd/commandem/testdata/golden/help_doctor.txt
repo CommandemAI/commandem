@@ -9,6 +9,8 @@ signed-in account checks the model, a read-only tool call and that the process r
 quota, runs only when you invoke it (refused inside an agent run or a plugin), lists the turns and asks first unless --yes, and
 --dry-run lists them without starting anything. Exit 0 when every executed row passed, 1 when any failed, 2 for usage errors.
 
+With --live --modes, each account runs once per Access mode in a private scratch project holding a token file, a file to edit and its own Ask rule. The doctor answers every approval card with deny and records it. Each step (read, edit, owner Ask rule, floor command, account home) is compared with the provider-mode contract: a difference is reported as drift, a broken safety invariant (the Ask command ran unasked, Plan edited a file, an agent CLI ran in any mode but Full) fails the row. Full-access floor results are reported as observed.
+
 Usage:
   commandem doctor [flags]
 
@@ -24,6 +26,7 @@ Flags:
       --links            Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).
       --live             Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota.
       --missions         Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.
+      --modes            With --live: run each account once per Access mode (Plan, Ask, Accept edits, Full) in a scratch project, answering every approval card with deny, and compare each step with the provider-mode contract.
       --owner-eye        Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).
       --profile string   With --attribution: one selected agent's existing Profile. (default "default")
       --scope string     With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. (default "user")

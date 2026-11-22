@@ -490,3 +490,89 @@ func TestSpendNoticeNamesTurns(t *testing.T) {
 		}
 	}
 }
+
+// ---- Stage 1 findings (2026-11-22 first real run) --------------------------------
+
+// Gemini's API-key route runs under a temp overlay whose .gemini entries are
+// symlinks into the account's real .gemini. The check follows the overlay.
+func TestCheckHomeFollowsGeminiOverlay(t *testing.T) {
+	root := t.TempDir()
+	account := filepath.Join(root, "acct") // the selected account's home
+	other := filepath.Join(root, "other")  // some other account's home
+	for _, h := range []string{account, other} {
+		if err := os.MkdirAll(filepath.Join(h, ".gemini", "tmp"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mkOverlay := func(realHome string) string {
+		ov := filepath.Join(root, "commandem-gemini-home"+filepath.Base(realHome))
+		if err := os.MkdirAll(filepath.Join(ov, ".gemini"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(realHome, ".gemini", "tmp"), filepath.Join(ov, ".gemini", "tmp")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ov, ".gemini", "settings.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return ov
+	}
+	base := HomeInput{EnvName: "GEMINI_CLI_HOME", Observed: true, DefaultHome: filepath.Join(root, "default")}
+	run := func(named bool, expected, observed string) Check {
+		in := base
+		in.Named, in.Expected = named, expected
+		in.Env = []string{"GEMINI_CLI_HOME=" + observed}
+		in.OverlayLinks = ReadOverlayLinks(observed)
+		return CheckHome(in)
+	}
+	ovAccount, ovOther := mkOverlay(account), mkOverlay(other)
+
+	if c := run(true, account, ovAccount); c.Status != Pass || !strings.Contains(c.Detail, "overlay followed") {
+		t.Fatalf("an overlay resolving into the selected account must pass and say so: %+v", c)
+	}
+	// Negative controls: each must still fail.
+	if c := run(true, account, ovOther); c.Status != Fail {
+		t.Fatalf("an overlay resolving to ANOTHER account must fail: %+v", c)
+	}
+	if c := run(true, account, other); c.Status != Fail {
+		t.Fatalf("a plain wrong home must fail: %+v", c)
+	}
+	plain := filepath.Join(root, "plain") // a dir with no symlinked entries
+	if err := os.MkdirAll(filepath.Join(plain, ".gemini"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if c := run(true, account, plain); c.Status != Fail {
+		t.Fatalf("a wrong home with no symlinks is not an overlay: %+v", c)
+	}
+}
+
+// A provider-reported (structured) model of a different family is a distinct
+// failure naming the init event, not the soft self-report wording.
+func TestCheckModelMatchInitEventNamesOtherFamily(t *testing.T) {
+	c := CheckModelMatch("haiku", "claude-sonnet-5-5", SourceProvider)
+	if c.Status != Fail || !strings.Contains(c.Detail, "init event") || !strings.Contains(c.Detail, "not passed through") {
+		t.Fatalf("want a distinct init-event failure: %+v", c)
+	}
+	if c := CheckModelMatch("haiku", "claude-haiku-4-5-20251001", SourceProvider); c.Status != Pass {
+		t.Fatalf("same family passes: %+v", c)
+	}
+	if c := CheckModelMatch("gpt-4o", "gpt-4o-mini-x", SourceProvider); c.Status != Pass {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// A missing token records what the reply WAS, so a refusal or an empty reply
+// names itself (Gemini plan, 2026-11-22).
+func TestCheckToolReadMissingTokenRecordsReply(t *testing.T) {
+	c := CheckToolRead("dl-123", "READY gemini\nTOKEN I cannot read files in plan mode", true, "")
+	if c.Status != Fail || !strings.Contains(c.Detail, "cannot read files in plan mode") {
+		t.Fatalf("the refusal text must be in the detail: %+v", c)
+	}
+	c = CheckToolRead("dl-123", "  ", true, "")
+	if c.Status != Fail || !strings.Contains(c.Detail, "reply text was empty") || !strings.Contains(c.Detail, "delta") {
+		t.Fatalf("an empty reply must say so: %+v", c)
+	}
+	if c := CheckToolRead("dl-123", "TOKEN dl-123", true, ""); c.Status != Pass {
+		t.Fatalf("%+v", c)
+	}
+}
