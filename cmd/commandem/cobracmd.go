@@ -1219,7 +1219,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
-				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
+				fs.String("agent", "claude", "Session provider: claude, codex, gemini, copilot, or local (listing/view only; copilot supports only --view with an exact --session).")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
