@@ -134,7 +134,9 @@ final class TranscriptImageTests: XCTestCase {
         TranscriptImage.append([missing], to: fallback)
         // The build touches no file: a picture not seen before holds its reserved
         // box, and the text appears once the background load has refused it.
-        XCTAssertFalse(fallback.string.contains("[image] Image unavailable"), "not decided during the build")
+        // f0704c32c: a file the system confirms gone renders as one caption, no longer "[image] Image unavailable".
+        let goneCaption = TranscriptMedia.Failure.missing.label
+        XCTAssertFalse(fallback.string.contains(goneCaption), "not decided during the build")
         let key = TranscriptImage.Key(path: missing.path, size: missing.sizeBytes)
         let deadline = Date().addingTimeInterval(10)
         while TranscriptMedia.knownFacts(key)?.failed != true, Date() < deadline {
@@ -142,7 +144,8 @@ final class TranscriptImageTests: XCTestCase {
         }
         let settled = NSMutableAttributedString()
         TranscriptImage.append([missing], to: settled)
-        XCTAssertTrue(settled.string.contains("[image] Image unavailable"), "after the load refused it")
+        XCTAssertTrue(settled.string.contains(goneCaption), "after the load refused it")
+        XCTAssertTrue(settled.string.contains("fixture.png"), "the caption names the file")
         let ref = try fixture()
         let output = NSMutableAttributedString()
         TranscriptImage.append(Array(repeating: ref, count: 10), to: output)
