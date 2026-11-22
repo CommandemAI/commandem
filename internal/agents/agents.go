@@ -1165,6 +1165,9 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 	servers := make(map[string]struct{})
 	for sc.Scan() {
 		line := sc.Bytes()
+		if len(tally) > 0 {
+			observeClaudeModel(line, tally[0])
+		}
 
 		// Shared dispatch: mapClaudeEvent is the canonical parser the
 		// chat path already uses. Hooking it here means agent runs
@@ -1273,6 +1276,37 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 	}
 	sort.Strings(mcpServers)
 	return d
+}
+
+// observeClaudeModel feeds the model Claude's stream-json itself names to the
+// run's tally: the system init event's "model", else (when no init named one)
+// the first key of the result event's "modelUsage". A structured field is what
+// ran; the model's own reply text is only a self-report (2026-11-22: haiku
+// "self-reported Sonnet 5.5" in `doctor --live` because nothing fed this).
+func observeClaudeModel(line []byte, tally *TokenTally) {
+	if tally == nil || !bytes.Contains(line, []byte(`"model`)) {
+		return
+	}
+	var ev struct {
+		Type       string                     `json:"type"`
+		Subtype    string                     `json:"subtype"`
+		Model      string                     `json:"model"`
+		ModelUsage map[string]json.RawMessage `json:"modelUsage"`
+	}
+	if json.Unmarshal(line, &ev) != nil {
+		return
+	}
+	switch {
+	case ev.Type == "system" && ev.Subtype == "init" && ev.Model != "":
+		tally.SetActualModel(ev.Model)
+	case ev.Type == "result" && tally.ActualModel() == "" && len(ev.ModelUsage) > 0:
+		names := make([]string, 0, len(ev.ModelUsage))
+		for name := range ev.ModelUsage {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		tally.SetActualModel(names[0])
+	}
 }
 
 // maxPlanBytes bounds a plan stored on the run record (agents.json) and
