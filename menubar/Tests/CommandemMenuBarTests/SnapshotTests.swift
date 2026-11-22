@@ -290,6 +290,9 @@ final class SnapshotTests: XCTestCase {
         // Privacy redesign: the label chip in each look, the refusal card in
         // each state and the Settings control, light and dark.
         expected += Snapshot.privacyRedesignSnapshotNames
+        expected += ["57c-chat-quota-hold-switch-offer-light.png", "57c-chat-quota-hold-switch-offer-dark.png",
+                     "57d-chat-quota-hold-no-switch-light.png", "57d-chat-quota-hold-no-switch-dark.png",
+                     "26a-settings-chat-limits.png"]
 #if DEBUG
         expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png", "26j-antigravity-account-profile-light.png", "26j-antigravity-account-profile-dark.png", "26k-claude-account-billing-light.png", "26k-claude-account-billing-dark.png"]
 #endif
