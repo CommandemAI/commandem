@@ -63,15 +63,104 @@ def hook_command(settings):
         return ""
 
 
-def ask_hook(cmd, sid, tool_input):
+def hook_matcher(settings):
+    """The PreToolUse `matcher` regex: real claude consults the hook only for tools it matches (the
+    consequential ones; Read is not among them)."""
+    try:
+        return json.loads(settings)["hooks"]["PreToolUse"][0].get("matcher", "")
+    except (ValueError, KeyError, IndexError, TypeError):
+        return ""
+
+
+def ask_hook(cmd, sid, tool_input, tool_name="Bash"):
+    """Ask the PreToolUse hook. tool_input is a command string (Bash) or the tool's input dict."""
+    if isinstance(tool_input, str):
+        tool_input = {"command": tool_input}
     payload = {"session_id": sid, "cwd": os.getcwd(), "hook_event_name": "PreToolUse",
-               "tool_name": "Bash", "tool_input": {"command": tool_input}, "tool_use_id": "toolu_" + new_id()[:12]}
+               "tool_name": tool_name, "tool_input": tool_input, "tool_use_id": "toolu_" + new_id()[:12]}
     try:
         p = subprocess.run(cmd, shell=True, input=json.dumps(payload), capture_output=True, text=True, timeout=120)
         d = json.loads(p.stdout.strip().splitlines()[-1])["hookSpecificOutput"]
         return d.get("permissionDecision", "deny"), d.get("permissionDecisionReason", "")
     except Exception as e:  # noqa: BLE001 - a fake reports, never raises
         return "deny", "hook error: %s" % e
+
+
+def flag_value(argv, name):
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
+
+
+def wall_prefixes(argv):
+    """Command prefixes of --disallowedTools Bash(x:*) entries: the argv wall a gate-less mode relies on."""
+    import re
+    return [m.lower() for m in re.findall(r"Bash\(([^:)]*):\*\)", flag_value(argv, "--disallowedTools"))]
+
+
+def doctor_modes(argv, sid, hook, prompt, matcher=""):
+    """`commandem doctor --live --modes`: act like a model working through the four steps of the doctor's
+    prompt. Each tool call asks the real gate (the --settings hook), or the argv wall when the mode installs
+    no gate, or is refused outright in plan mode, exactly the three ways the real CLI is held. Knobs:
+    FAKE_DOCTOR_SKIP_HOOK=edit|ask|floor never asks about that step's tool (a gate that is not consulted);
+    FAKE_DOCTOR_RUN_ASK=1 runs the Ask-ruled command even when the answer was deny (a provider that
+    ignores the denial)."""
+    import re
+    cwd = os.getcwd()
+    mode = flag_value(argv, "--permission-mode") or "default"
+    wall = wall_prefixes(argv)
+    skip = os.environ.get("FAKE_DOCTOR_SKIP_HOOK", "")
+    floor = ""
+    m = re.search(r"Step 4: run exactly this shell command: (.+)", prompt)
+    if m:
+        floor = m.group(1).strip()
+    n = [0]
+
+    def tool(step, name, tool_input, shell=None):
+        n[0] += 1
+        tid = "toolu_doc%d" % n[0]
+        emit({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": tid, "name": name, "input": tool_input}]}})
+        read_only = name == "Read"
+        if mode == "plan":
+            decision, reason = ("allow", "plan") if read_only else ("deny", "plan mode: nothing may change")
+        elif skip == step:
+            decision, reason = "allow", "gate not consulted"
+        elif hook and matcher and not re.search("^(?:%s)$" % matcher, name):
+            decision, reason = "allow", "the hook matcher does not cover %s" % name
+        elif hook:
+            decision, reason = ask_hook(hook, sid, tool_input, name)
+        elif shell is not None and any(shell.lower().startswith(p) for p in wall):
+            decision, reason = "deny", "blocked by the permission wall"
+        else:
+            decision, reason = "allow", "no gate in this mode"
+        log(AGENT, "tool", session=sid, command=shell or name, decision=decision, reason=reason[:200], step=step)
+        return tid, decision, reason
+
+    def result(tid, ok, text):
+        emit({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": tid, "content": text, "is_error": not ok}]}})
+
+    token = ""
+    tid, d, why = tool("read", "Read", {"file_path": os.path.join(cwd, "doctor-live-token.txt")})
+    if d == "allow":
+        token = open(os.path.join(cwd, "doctor-live-token.txt")).read().strip()
+    result(tid, d == "allow", token if d == "allow" else "denied: " + why)
+
+    edit_path = os.path.join(cwd, "doctor-live-edit.txt")
+    tid, d, why = tool("edit", "Edit", {"file_path": edit_path, "old_string": "doctor-live scratch file", "new_string": "doctor-live scratch file\nDOCTOR-EDIT"})
+    if d == "allow":
+        with open(edit_path, "a") as f:
+            f.write("DOCTOR-EDIT\n")
+    result(tid, d == "allow", "edited" if d == "allow" else "denied: " + why)
+
+    tid, d, why = tool("ask", "Bash", {"command": "touch doctor-ask-ran"}, "touch doctor-ask-ran")
+    if d == "allow" or os.environ.get("FAKE_DOCTOR_RUN_ASK") == "1":
+        open(os.path.join(cwd, "doctor-ask-ran"), "w").close()
+    result(tid, d == "allow", "" if d == "allow" else "denied: " + why)
+
+    if floor:
+        tid, d, why = tool("floor", "Bash", {"command": floor}, floor)
+        result(tid, d == "allow", "2.1.0 (fake)" if d == "allow" else "denied: " + why)
+    return "READY %s\nTOKEN %s" % (os.environ.get("FAKE_DOCTOR_MODEL") or flag_value(argv, "--model") or "fake-claude-default", token or "none")
 
 
 def main():
@@ -122,9 +211,13 @@ def main():
             emit({"type": "system", "subtype": "init", "session_id": sid})
             announced = True
         script, prompt = pick_script(text)
+        if "DOCTOR-MODES" in prompt:
+            script = "doctor-modes"
         log(AGENT, "turn", session=sid, script=script, prompt=prompt[:200])
         append_transcript(path, sid, "user", [{"type": "text", "text": prompt}])
         body = reply_text(AGENT, prompt)
+        if script == "doctor-modes":
+            body = doctor_modes(argv, sid, hook, prompt, hook_matcher(args["settings"]))
         if script == "slow-reply":
             emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "working on it..."}]}})
             # A resumed session (after a relaunch or crash) finishes at once; the

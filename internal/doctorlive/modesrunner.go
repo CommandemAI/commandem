@@ -144,8 +144,8 @@ func (a AgentsRunner) RunMode(ctx context.Context, t Turn) ModeObservation {
 	}
 	// The turn is over: end the engine and drain its output.
 	close(writes)
+	_ = stdinW.Close() // also unblocks a pending write when the engine already stopped reading
 	wg.Wait()
-	_ = stdinW.Close()
 	go func() { _, _ = io.Copy(io.Discard, stdoutR) }()
 	select {
 	case err := <-engineDone:
