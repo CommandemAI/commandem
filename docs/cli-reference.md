@@ -1841,16 +1841,20 @@ Audit registry state; --deps preflights tools, --missions migrates Mission refer
 
 | flag | meaning |
 |---|---|
+| `--account` | With --live <provider>: check one named account only. |
 | `--agent` | With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude. |
 | `--apply` | Write proposed fixes; with --attribution, disable supported Claude commit/PR text in one explicit scope. |
 | `--attribution` | Inspect documented commit/PR attribution controls; effective behavior remains unknown. |
 | `--deps` | Preflight external tools (claude/git/gh/go) + auth instead of the registry. |
+| `--dry-run` | With --live: list the turns, models, modes and redacted argv it would run; start nothing, spend nothing. |
 | `--json` | Emit machine-readable JSON. |
+| `--live` | Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota. |
 | `--links` | Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only). |
 | `--missions` | Audit legacy Project#N references; --apply rewrites them to durable Mission IDs. |
 | `--owner-eye` | Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801). |
 | `--profile` | With --attribution: one selected agent's existing Profile. |
 | `--scope` | With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. |
+| `--yes` | With --live: skip the spend confirmation (required without a terminal). |
 
 ### `commandem group [ls|create|add|rm|delete|rename|edit|show] ...`
 
