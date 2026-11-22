@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-11-21",
-  "source": "a442587014d87c63b6d5a8ed095e76cd12d57110",
+  "source": "66c96faacc20e825785691ec7651a0df3a5f76e7",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1001,6 +1001,15 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-53"
+    },
+    "control:SettingsWindow:Toggle:Switch accounts automatically when one hits its limit": {
+      "evidence": {
+        "kind": "control",
+        "key": "Switch accounts automatically when one hits its limit",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-243"
     },
     "control:SettingsWindow:Toggle:Full roadmap in the companion pane": {
       "evidence": {
@@ -3320,6 +3329,16 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-235"
+    },
+    "preference:SettingsWindow:autoSwitchAccountOnLimit": {
+      "evidence": {
+        "kind": "preference",
+        "key": "autoSwitchAccountOnLimit",
+        "storage": "ChatLifecyclePrefs.autoSwitchAccountOnLimitKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-244"
     },
     "preference:SettingsWindow:resumeInterruptedAfterRelaunch": {
       "evidence": {

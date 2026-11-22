@@ -315,6 +315,10 @@ struct ChatPaneView: View {
     @State var draft = "" {
         didSet {
             if !draft.isEmpty, chat.pendingDemotion != nil { chat.cancelPendingDemotion() }
+            // A plain flag (no preference, no publish): the automatic account
+            // switch must not fire while the owner has text in the composer.
+            let has = !draft.isEmpty
+            if chat.composerHasDraft != has { chat.composerHasDraft = has }
         }
     }
     // The exact text OptionDraftMerge last wrote into `draft` as the one
@@ -1441,16 +1445,18 @@ struct ChatPaneView: View {
             case .quotaHold:
                 // Attribute the refusal to the started child, never a pending picker selection.
                 let started = chat.startedAccount
-                item = .init(id: id, kind: .quotaHold,
-                    title: ChatUsageLimitPresentation.title(
-                        provider: ChatAgentPrefs.label(started?.agent ?? chatAgent),
-                        account: started?.account),
-                    supportingText: chat.quotaHold.flatMap {
-                        ChatUsageLimitPresentation.resetHint(
-                            structuredReset: $0.resetsAt, reason: $0.reason, now: Date())
-                    },
-                    primaryActionTitle: "Open Usage", hasDetails: true,
-                    hasAvailableDetailAction: true)
+                if let hold = chat.quotaHold {
+                    item = ChatQuotaHoldNotice.item(
+                        id: id, providerLabel: ChatAgentPrefs.label(started?.agent ?? chatAgent),
+                        account: started?.account, hold: hold, offer: chat.accountSwitchOffer(), now: Date())
+                } else {
+                    item = .init(id: id, kind: .quotaHold,
+                        title: ChatUsageLimitPresentation.title(
+                            provider: ChatAgentPrefs.label(started?.agent ?? chatAgent),
+                            account: started?.account),
+                        primaryActionTitle: "Open Usage", hasDetails: true,
+                        hasAvailableDetailAction: true)
+                }
             case .error:
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
                 let limited = chat.modelLimit
@@ -1532,7 +1538,12 @@ struct ChatPaneView: View {
         case .interrupted: chat.continueFromInterruption()
         case .reconnect: chat.retryReconnectNow()
         case .vscode: pick = .auto
-        case .quotaHold: model.openUsage(for: project)
+        case .quotaHold:
+            if let offer = chat.accountSwitchOffer() {
+                chat.switchAccountAfterUsageLimit(to: offer.account, reportsUsage: offer.reportsUsage)
+            } else {
+                model.openUsage(for: project)
+            }
         case .error:
             if let limit = chat.modelLimit, limit.requested != nil {
                 if let otherAccount = limit.availableOnAccount, !otherAccount.isEmpty, otherAccount != limit.account {
@@ -1672,6 +1683,12 @@ struct ChatPaneView: View {
                 combineCount: chat.pendingImages.isEmpty
                     && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
                 resumeDetail: chat.limitResumeHoldDetail,
+                switchOffer: chat.accountSwitchOffer(),
+                onSwitchAccount: { offer in
+                    guard canAct() else { return }
+                    chat.switchAccountAfterUsageLimit(to: offer.account, reportsUsage: offer.reportsUsage)
+                },
+                onOpenUsage: { guard canAct() else { return }; model.openUsage(for: project) },
                 onSendAtReset: { guard canAct() else { return }; chat.armSendAtReset($0) },
                 onCombine: { guard canAct() else { return }; beginHeldBurstPreview() },
                 onSendNow: {
@@ -2627,6 +2644,8 @@ struct ChatPaneView: View {
             // Owner bug 2026-11-21: the picker kept the previous account's
             // models and the selected model, which the new account may not offer.
             guard AgentAccountProfiles.supports(chatAgent) else { return }
+            // A usage-limit switch already refreshed and reconciled this account.
+            if chat.takeAccountReconcile(for: newAccount) { return }
             let agent = chatAgent, selected = chatModel, path = model.commandemPath
             Task { @MainActor in
                 await chat.reconcileModelAfterAccountSwitch(

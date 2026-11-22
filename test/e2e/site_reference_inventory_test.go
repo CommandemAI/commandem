@@ -61,8 +61,8 @@ import (
 // declared but the index lacked.
 // 2026-11-20: add merge-driver; rename Log to Output and Command Center to
 // Fleet Bridge with the same anchors. The built site emits clean route hrefs.
-const siteReferenceReviewedRowCount = "607"
-const siteReferenceAuthoredIdentitySHA256 = "c8d62ebce4703319bed407b36d79f440a51a23fd05e1a5489114fac098044e6b"
+const siteReferenceReviewedRowCount = "609"
+const siteReferenceAuthoredIdentitySHA256 = "8d20ed5ad2f258c42ced100d6ad7847e32643c4cdc66d042a4be3240d017606c"
 const siteReferenceServedIdentitySHA256 = "2e4b72377e4474cd4cbd32430b180c67d943d09b0aebac35c414a135691e1fcf"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

@@ -6113,6 +6113,7 @@ final class CommandemChat {
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
         var farResetNotice: String? = nil
+        let hadHold = quotaHold != nil
         if var h = quotaHold {
             h.hits += 1
             if h.resetsAt == nil { h.resetsAt = reset }
@@ -6149,6 +6150,7 @@ final class CommandemChat {
         notice = farResetNotice
         if mayResume { stageLimitResumeIfEligible(now: now) }
         scheduleHoldRelease()
+        if !hadHold { scheduleAutomaticAccountSwitch(midTurn: midTurn) }
     }
 
     /// Preserve exactly one rejected prompt for the model-switch restart. The
@@ -6281,6 +6283,154 @@ final class CommandemChat {
             others: catalogue, autoFailed: false, named: true, account: acct,
             requested: model, availableOnAccount: nil, closestModel: closest, preflight: true)
         lastError = detail
+        return true
+    }
+
+    // MARK: Usage-limit account switch
+    //
+    // Trigger (owner 2026-11-21): an account-wide usage limit offered only
+    // "Open Usage" while another account of the provider had room. The switch
+    // reuses the model-limit account path: the pane follows `accountFallbackApplied`
+    // (commits the per-tab account), and the model list is refreshed and the
+    // model reconciled after the restart. See docs/design-switch-on-limit.md.
+
+    struct AccountHeadroomInputs {
+        var rows: [FleetUsageRow]?
+        var accounts: [String]
+    }
+    /// Rows and known accounts for a provider. Injectable so tests never read usage.
+    @ObservationIgnored var accountHeadroomSource: @MainActor (_ agent: String) -> AccountHeadroomInputs = { agent in
+        AccountHeadroomInputs(rows: AccountUsageStore.shared.rows,
+                              accounts: AgentAccountProfiles.accounts(for: agent).map(\.name))
+    }
+    @ObservationIgnored var accountSwitchExclusion: (_ provider: String, _ account: String) -> Bool = {
+        AccountSwitchExclusion.isExcluded(provider: $0, account: $1)
+    }
+    /// The pane reports whether the composer holds an unsent draft. A draft
+    /// blocks the automatic switch (the notice still offers it).
+    @ObservationIgnored var composerHasDraft = false
+    struct AccountSwitchEpisode: Equatable {
+        var agent = ""
+        var left: Set<String> = []
+        var automaticSwitches = 0
+    }
+    /// Accounts left and automatic switches made since the last completed turn.
+    @ObservationIgnored private(set) var accountSwitchEpisode = AccountSwitchEpisode()
+    static let maxAutomaticAccountSwitches = 3
+    @ObservationIgnored private var accountSwitchTask: Task<Void, Never>?
+    @ObservationIgnored private var accountReconciledBySwitch: String?
+
+    /// The pane's account-change handler asks this so a switch the chat already
+    /// reconciled does not refresh the same catalog twice.
+    func takeAccountReconcile(for account: String) -> Bool {
+        guard accountReconciledBySwitch == (account.isEmpty ? "default" : account) else { return false }
+        accountReconciledBySwitch = nil
+        return true
+    }
+
+    func accountSwitchOffer(now: Date = Date()) -> AccountSwitchOffer? {
+        guard let hold = quotaHold, let args = lastStartArgs else { return nil }
+        let agent = hold.agent.isEmpty ? args.agent : hold.agent
+        let account = hold.agent.isEmpty ? args.account : hold.account
+        let inputs = accountHeadroomSource(agent)
+        let left = accountSwitchEpisode.agent == agent ? accountSwitchEpisode.left : []
+        return ChatQuotaHoldNotice.offer(hold: hold, agent: agent, account: account, rows: inputs.rows,
+                                         accounts: inputs.accounts, left: left,
+                                         isExcluded: accountSwitchExclusion, now: now)
+    }
+
+    /// A new account-wide usage hold began. Switches only when the setting is
+    /// on, a message was interrupted or held, the composer is empty and an
+    /// eligible account exists; then re-checks all of it after a short pause so
+    /// an owner edit lands first. Every refusal leaves the notice as the answer.
+    private func scheduleAutomaticAccountSwitch(midTurn: Bool) {
+        guard ChatLifecyclePrefs.autoSwitchAccountOnLimit, !KillSentinel.active, !composerHasDraft,
+              let hold = quotaHold, hold.kind == .limit, hold.family == nil,
+              let args = lastStartArgs, AgentAccountProfiles.supports(args.agent),
+              accountSwitchEpisode.automaticSwitches < Self.maxAutomaticAccountSwitches,
+              accountSwitchOffer() != nil else { return }
+        let interrupted: (id: UUID, text: String)? = midTurn
+            ? messages.last(where: { $0.role == "user" && !$0.queued && !$0.historical }).map { ($0.id, $0.text) }
+            : nil
+        guard interrupted != nil || !heldSends.isEmpty else { return }
+        let started = hold.startedAt
+        let gen = generation
+        accountSwitchTask?.cancel()
+        accountSwitchTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self, !Task.isCancelled, self.generation == gen,
+                  self.quotaHold?.startedAt == started, !self.composerHasDraft, !KillSentinel.active,
+                  ChatLifecyclePrefs.autoSwitchAccountOnLimit,
+                  self.accountSwitchEpisode.automaticSwitches < Self.maxAutomaticAccountSwitches,
+                  let offer = self.accountSwitchOffer() else { return }
+            if let interrupted {
+                guard let message = self.messages.last(where: { $0.id == interrupted.id }),
+                      message.text == interrupted.text else { return }
+            }
+            _ = self.performUsageLimitAccountSwitch(to: offer.account, reportsUsage: offer.reportsUsage,
+                                                    automatic: true, interruptedID: interrupted?.id)
+        }
+    }
+
+    /// One tap from the notice.
+    @discardableResult
+    func switchAccountAfterUsageLimit(to targetAccount: String, reportsUsage: Bool) -> Bool {
+        performUsageLimitAccountSwitch(to: targetAccount, reportsUsage: reportsUsage,
+                                       automatic: false, interruptedID: nil)
+    }
+
+    private func performUsageLimitAccountSwitch(to target: String, reportsUsage: Bool, automatic: Bool,
+                                                interruptedID: UUID?) -> Bool {
+        commitLive()
+        guard let args = lastStartArgs, let hold = quotaHold else { return false }
+        let current = args.account.isEmpty ? "default" : args.account
+        guard !target.isEmpty, target != current else { return false }
+        accountSwitchTask?.cancel()
+        accountSwitchTask = nil
+        let until = hold.resetsAt ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason)
+        let old = hold.agent.isEmpty ? current : hold.account
+        if accountSwitchEpisode.agent != args.agent { accountSwitchEpisode = .init(agent: args.agent) }
+        accountSwitchEpisode.left.insert(current)
+        if automatic { accountSwitchEpisode.automaticSwitches += 1 }
+        // The turn the limit cut off is resent once; queued messages ride the
+        // held-send path below, exactly as a "Fail over to agent" does.
+        let resendID = interruptedID
+            ?? (hold.midTurn ? messages.last(where: { $0.role == "user" && !$0.queued && !$0.historical })?.id : nil)
+        if let resendID, let index = messages.lastIndex(where: { $0.id == resendID }),
+           !messages[index].text.isEmpty {
+            let message = messages.remove(at: index)
+            let sent = sentTurns[message.id]
+            carryTurnEvidenceForRetry(from: message.id)
+            pendingResend = sent?.text ?? ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+            pendingResendAuthorship = message.authorship.resent
+            pendingResendAutomaticReason = message.automaticReason
+            pendingResendRoadmapRef = sent?.roadmapRef
+            pendingImages = sent?.images ?? []
+            pendingTierWire = sent?.wire
+        }
+        messages.append(ChatMessage(role: "system", text: AccountLimitSwitchNotice.line(
+            account: target, reportsUsage: reportsUsage, old: old, until: until)))
+        prepareHeldDispatchAfterSwitch()
+        lastError = nil
+        accountFallbackApplied = AccountFallbackApplied(account: target)
+        accountReconciledBySwitch = target
+        if process != nil { stop() }
+        let restartGeneration = self.generation
+        let sid = sessionID
+        modelLimitRestartTask?.cancel()
+        modelLimitRestartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self, !Task.isCancelled, self.generation == restartGeneration else { return }
+            self.start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                       resume: sid, model: args.model, effort: args.effort,
+                       agent: args.agent, account: target,
+                       workbench: args.workbench, noSeed: args.noSeed,
+                       privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
+            // After start(), which clears the model banner; the new account's
+            // list is refreshed and the selected model reconciled against it.
+            await self.reconcileModelAfterAccountSwitch(agent: args.agent, model: args.model, account: target,
+                                                        commandemPath: args.commandemPath)
+        }
         return true
     }
 
@@ -7670,6 +7820,7 @@ final class CommandemChat {
             outputTokens = ev.outputTokens ?? 0
         case "result":
             modelFallbackUsedThisTurn = false
+            accountSwitchEpisode = AccountSwitchEpisode() // a completed turn ends the episode
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
             probeOnTurnCompleted()
