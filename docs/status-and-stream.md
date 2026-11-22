@@ -209,6 +209,8 @@ SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The snapshot pipeline 
 
 Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff.)** The `schema_version` **bump rule lives in one place -- the `SchemaVersion` doc comment in `internal/stream/stream.go`** (with a changelog): bump ONLY on a breaking change (renamed/removed event, or a changed payload shape an existing consumer parses); additive events and additive optional fields do NOT bump, because consumers ignore unknown events and unknown keys by contract. SchemaVersion is 2 today (the `approvals` event bumped it under an earlier "bump on any new event" reading; the additive per-project `bucket` field correctly did not). The menubar reads the hello `schema_version` and warns once if the stream is newer than the app was built against (`streamSchemaVersionBuiltAgainst`), turning the field from decorative into a diagnostic.
 
+Chat stream note: a historical `message` event (`"historical":true`) that was read from Commandem's own kept copy (`internal/chatcopy`) instead of the agent's session files also carries the additive field `"history_source":"commandem_copy"`. Absent for every other message; clients may label it and must ignore it otherwise. See `docs/design-chat-fallback-copy.md`.
+
 ## How commandem recall scope works
 
 Cross-project memory (`commandem remember`/`commandem recall`, `autopilot

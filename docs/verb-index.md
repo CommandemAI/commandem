@@ -128,6 +128,7 @@ commandem chat <pat> --incognito # fresh Claude chat; no provider session persis
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem sessions <pat> --agent grok --view --session ID [--json] # read a saved Grok session from Grok's own local files (never starts Grok); chat shows it before ready
 commandem sessions <pat> --agent copilot --view --session ID [--json] # read a saved Copilot session from Copilot's own local files (never starts Copilot); chat shows it before ready
+commandem sessions --forget-copy --agent grok|copilot|muse|acp:<name> (--session ID | --all) [--yes] [--json] # delete the Commandem-kept chat copy (not project-scoped, no pattern; prompts unless --yes; the agent's own history is untouched; refused in an unattended run)
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
 commandem announce --history --archived # also list archived (never deleted) note records, content-free
 commandem announce name switch <project> <key> <agent> [--dry-run] [--json] # after a tab's agent changes, rename a provider-named @name to the new provider (old names stay aliases), note the renamed tab once and every other live lane of the SAME project once; refused in an agent run or plugin
