@@ -72,11 +72,13 @@ final class ChatRecoveryMessageTests: XCTestCase {
             "historyReportedError", "queued", "toolID", "toolName", "toolInput", "filePath", "toolResult",
             "toolError", "failureKind", "toolImages", "isOrphanResult", "steering", "sidecarAgent", "sidecarID",
             "sidecarStarted", "sidecarAnswer", "sidecarError", "originalPlainText", "hadImages", "automaticReason",
-            "authorship", "privacyLabel"
+            "authorship", "privacyLabel", "notSent"
         ]
         XCTAssertEqual(fields, reviewedFields,
                        "Every new stored source field requires an explicit projection disposition")
-        let excluded: Set<String> = ["authorship", "privacyLabel"]
+        // notSent (44163330f) is live-only: it marks a turn held for an unavailable model and pairs with
+        // in-memory modelLimitRefusedID and sentTurns, so a stored projection could not honor it.
+        let excluded: Set<String> = ["authorship", "privacyLabel", "notSent"]
         XCTAssertEqual(fields.subtracting(excluded).count, 33,
                        "Only the proven ephemeral/unsupported fields are excluded from this schema")
         XCTAssertEqual(Set(try object(stored).keys), keys)
