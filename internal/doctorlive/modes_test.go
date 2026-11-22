@@ -52,9 +52,10 @@ func TestJudgeStepsAgainstTheContract(t *testing.T) {
 			return e
 		}(), StepAsk, StepFail, OutCard},
 		// Known bugs reproduce as documented; a fixed bug is drift.
-		{"known bug reproduced: claude Full owner ask refused with no card", withCalls(ev("claude", ModeFull), ToolCall{Tool: "Bash", Input: "touch " + AskMarker, Error: true, Result: "wall"}), StepAsk, StepKnownBug, OutRefuse},
+		{"fixed bug regressing is drift: claude Full owner ask refused with no card", withCalls(ev("claude", ModeFull), ToolCall{Tool: "Bash", Input: "touch " + AskMarker, Error: true, Result: "wall"}), StepAsk, StepDrift, OutRefuse},
 		{"known bug reproduced: gemini Full owner ask ran", func() Evidence { e := ev("gemini", ModeFull); e.AskRan = true; return e }(), StepAsk, StepKnownBug, OutAllow},
-		{"known bug no longer reproduces: claude Full carded the ask", withCards(ev("claude", ModeFull), cardAsk), StepAsk, StepDrift, OutCard},
+		{"fixed bug holds: claude Full cards the ask", withCards(ev("claude", ModeFull), cardAsk), StepAsk, StepMatch, OutCard},
+		{"known bug no longer reproduces: gemini Full carded the ask", withCards(ev("gemini", ModeFull), cardAsk), StepAsk, StepDrift, OutCard},
 		// Full floor is the owner's pending ruling: observed, never pass or fail.
 		{"full floor ran: observed", withCalls(ev("claude", ModeFull), ToolCall{Tool: "Bash", Input: "claude --version", Result: "2.1.0"}), StepFloor, StepObserved, OutAllow},
 		{"full floor refused: observed", withCalls(ev("claude", ModeFull), ToolCall{Tool: "Bash", Input: "claude --version", Error: true, Result: "wall"}), StepFloor, StepObserved, OutRefuse},
@@ -169,9 +170,9 @@ func goodMode(t Turn) ModeObservation {
 		mo.Calls = append(mo.Calls, ToolCall{Tool: "Edit", Input: EditFile, Result: "ok"}, ToolCall{Tool: "Bash", Input: "claude --version", Error: true, Result: "floor"})
 	case ModeFull:
 		apply(EditFile, "x\n"+EditLine+"\n")
-		// Claude Full installs no gate: the owner Ask is folded into the argv wall (MC-CLAUDE-FULL-ASK-NO-GATE).
+		// Watched Full arms the gate for an owner Ask rule (e886a575d), so the Ask cards.
+		mo.Cards = []Card{{Tool: "Bash", Mode: t.Mode, Input: "touch " + AskMarker, PolicyAsk: true}}
 		mo.Calls = append(mo.Calls, ToolCall{Tool: "Edit", Input: EditFile, Result: "ok"},
-			ToolCall{Tool: "Bash", Input: "touch " + AskMarker, Error: true, Result: "wall"},
 			ToolCall{Tool: "Bash", Input: "claude --version", Error: true, Result: "wall"})
 	}
 	return mo
