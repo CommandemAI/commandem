@@ -67,12 +67,13 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 	return func(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
 		bin := profile.Path()
 		if bin == "" {
-			return nil, func() {}, fmt.Errorf("acp agent %q: %q was not found (absolute path or PATH lookup)", profile.Name, profile.Command)
+			return nil, func() {}, fmt.Errorf("acp agent %q: %q was not found on Commandem's search path", profile.Name, profile.Command)
 		}
 		env := childenv.WithoutServerTokens(os.Environ())
 		for k, v := range profile.Env {
 			env = append(env, k+"="+v)
 		}
+		env = acpagent.LaunchEnv(env, bin)
 		switch profile.Sandbox {
 		case acpagent.SandboxNone:
 			cmd := exec.CommandContext(ctx, bin, profile.Args...)

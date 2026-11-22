@@ -116,6 +116,18 @@ final class AgentDisplayTests: XCTestCase {
         }
     }
 
+    func testInstalledSetupReportShowsEveryACPPresetWithoutShowAll() throws {
+        let cache = AgentInstallCache()
+        let report = #"{"agents":[{"id":"copilot","installed":true},{"id":"opencode","installed":true},{"id":"cursor","installed":true}]}"#
+        cache.replace(try XCTUnwrap(AgentInstallCache.parse(report)))
+        let rows = AgentPickerMenu.items(preferencesRaw: nil, selected: "claude", showAll: false,
+                                         installed: cache.isInstalled) { _ in }
+        for preset in ACPPresetAgents.all {
+            let row = try XCTUnwrap(rows.first { $0.title == preset.label })
+            XCTAssertFalse(row.subtitle?.hasPrefix("Not installed.") ?? true)
+        }
+    }
+
     func testACPPresetInstallComesFromTheSetupRowNotTheChatID() {
         // `setup agents` keys the row "cursor"; the chat id is "acp:cursor".
         let cache: (String) -> Bool? = { ["cursor": true, "copilot": false][$0] }
@@ -141,6 +153,21 @@ final class AgentDisplayTests: XCTestCase {
     }
 
     // MARK: ACP agents launch with the chosen autonomy tier (Mission 1138)
+
+    @MainActor func testACPPresetsAttachTheWatchedApprovalChannel() {
+        for agent in ACPPresetAgents.ids + ["grok"] {
+            for mode in ["default", "bypassPermissions"] {
+                let args = CommandemChat.launchArguments(project: "Fixture", mode: mode,
+                    resume: nil, fork: false, model: "default", effort: "default", agent: agent,
+                    autonomy: "full")
+                XCTAssertTrue(args.dropLast().contains("--approve"), "\(agent) \(mode)")
+                XCTAssertEqual(args.last, "Fixture")
+            }
+        }
+        let plan = CommandemChat.launchArguments(project: "Fixture", mode: "plan",
+            resume: nil, fork: false, model: "default", effort: "default", agent: "acp:copilot")
+        XCTAssertFalse(plan.contains("--approve"))
+    }
 
     @MainActor func testACPAgentsLaunchWithTheSelectedAutonomyTier() {
         for agent in ACPPresetAgents.ids + ["acp:mycli"] {

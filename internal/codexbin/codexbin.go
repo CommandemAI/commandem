@@ -87,7 +87,7 @@ func profileEnvAt(bin, home string, guard bool) []string {
 	}
 	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if guard {
-		env = stashguard.PrependPATH(env)
+		env = stashguard.PrependPATH(childenv.WithCommandemPath(env))
 	}
 	if home != "" {
 		env = append(env, "CODEX_HOME="+home)

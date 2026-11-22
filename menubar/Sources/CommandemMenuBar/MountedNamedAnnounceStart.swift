@@ -32,12 +32,14 @@ final class MountedNamedAnnounceStart: Equatable {
               address: chat.announceAddress, coldStart: self)
     }
     static func capture(_ record: NamedAnnounceRecord, mounts: OpenChatTabMounts,
-                        now: Date) -> MountedNamedAnnounceStart? {
+                        now: Date, unmountedPath: String? = nil) -> MountedNamedAnnounceStart? {
         guard starting.count < 2, record.valid(), record.outcome == .stored, record.auto_resume == nil,
               let created = record.createdDate, let expiry = record.expiryDate,
               created <= now, now < expiry, !KillSentinel.active,
               !LiveSoak.enabled, !SeededDemoWorkspace.active,
-              let witness = mounts.captureIdle(project: record.project, preferenceKey: record.preference_key),
+              let witness = mounts.captureIdle(project: record.project, preferenceKey: record.preference_key)
+                  ?? mounts.captureUnmounted(project: record.project, preferenceKey: record.preference_key,
+                                             commandemPath: unmountedPath),
               ChatTabStore.isOpen(namespace: record.preference_key)
         else { return nil }
         let registry = ChatRegistry.shared
@@ -47,8 +49,11 @@ final class MountedNamedAnnounceStart: Equatable {
         // Preparing a controller never starts a process or evicts another tab.
         _ = registry.viewState(project: record.project, key: record.preference_key)
         guard let configuration = Configuration.read(witness.tab),
-              let chat = registry.mountedIdleChat(project: record.project, key: record.preference_key,
-                  agent: witness.tab.agent, mounts: mounts), chat.canStartMountedNamedAnnounce,
+              let chat = witness.unmounted
+                  ? registry.witnessedIdleChat(project: record.project, key: record.preference_key, agent: witness.tab.agent)
+                  : registry.mountedIdleChat(project: record.project, key: record.preference_key,
+                                             agent: witness.tab.agent, mounts: mounts),
+              chat.canStartMountedNamedAnnounce,
               Data(chat.registryProject.utf8) == Data(record.project.utf8),
               Data(chat.registryPreferenceKey.utf8) == Data(record.preference_key.utf8),
               Data(chat.registryAgent.utf8) == Data(witness.tab.agent.utf8),
@@ -121,6 +126,9 @@ final class MountedNamedAnnounceStart: Equatable {
               current() != nil, chat.generation == generation, chat.canStartMountedNamedAnnounce
         else { refusedAfterClaim("startup conditions changed"); return false }
         Self.starting.insert(intentID)
+        if witness.unmounted {
+            ChatTrace.note("NAMED-NOTE-COLD-START project=\(record.project.debugDescription) key=\(record.preference_key.debugDescription) from=\((record.from ?? "unknown").debugDescription) mounted=false")
+        }
         let config = configuration
         config.start(chat, expectedGeneration: generation)
         return true
@@ -141,6 +149,10 @@ final class MountedNamedAnnounceStart: Equatable {
                     await acknowledge(false); return
                 }
                 chat.controlKey = current.controlKey(checkScopeID: chat.checkScopeID)
+                if witness.unmounted {
+                    chat.messages.append(.init(role: "system",
+                        text: "Started by a note from \(record.from_name ?? record.from ?? "another lane")"))
+                }
                 // The app sends a mounted note unprompted: automatic, never the owner's.
                 chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record), authorship: .automatic,
                     observation: AnnounceDeliveryObservation(id: record.id, lane: chat.announceAddress)) { [weak self] delivered in

@@ -3,6 +3,9 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,6 +234,49 @@ func TestLocalToolTimeoutEvidence(t *testing.T) {
 	}
 }
 
+func TestWatchedLocalChatOffersToolSchemas(t *testing.T) {
+	root := localToolFixture(t)
+	witness := make(chan []struct {
+		Function struct{ Name string }
+	}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Tools []struct {
+				Function struct{ Name string }
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "invalid fixture request", http.StatusBadRequest)
+			return
+		}
+		witness <- request.Tools
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"fixture\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", server.URL)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{WorkingDir: root, Project: "fixture-local", Model: "fixture",
+		InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}
+	agent, _ := LookupTurnAgent("local")
+	if _, err := runAgentTurn(ctx, agent, opts, "", "fixture", func(ChatEvent) {}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case tools := <-witness:
+		names := map[string]bool{}
+		for _, tool := range tools {
+			names[tool.Function.Name] = true
+		}
+		if !names["read_file"] || !names["edit_file"] || !names["shell"] {
+			t.Fatalf("watched local server did not receive tools: %v", names)
+		}
+	default:
+		t.Fatal("no request received by the local fixture")
+	}
+}
+
 func TestLocalToolModeBoundary(t *testing.T) {
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if !LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) ||
@@ -241,6 +287,14 @@ func TestLocalToolModeBoundary(t *testing.T) {
 	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "plan"}) || LocalToolEnabled(ChatOpts{Mode: "default"}) {
 		t.Fatal("plan or unwatched local chat gained tools")
 	}
+	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default", Unattended: true}) {
+		t.Error("a turn marked unattended gained local tools")
+	}
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
+		t.Error("a plugin gained watched local tools")
+	}
+	t.Setenv("COMMANDEM_PLUGIN", "")
 	t.Setenv("COMMANDEM_AGENT_RUN", "1")
 	if LocalToolEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
 		t.Fatal("unattended local run gained tools")

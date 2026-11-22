@@ -2780,6 +2780,7 @@ final class CommandemChat {
                 args += ["--effort", effort]
             }
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
+            if agent.hasPrefix("acp:"), mode != "plan" { args.append("--approve") }
         }
         if workbench { args.append("--workbench") }
         args.append(project)
@@ -3824,9 +3825,18 @@ final class CommandemChat {
         return configured ?? "full"
     }
 
+    /// Providers whose `session` event id is saved as the tab's live session.
+    /// Gemini is excluded on purpose (committed at its result boundary). ACP
+    /// presets ("acp:*") save it so a relaunch can ask the agent to session/load.
+    static func persistsLiveSession(agent: String) -> Bool {
+        agent == "claude" || agent == "codex" || agent == "antigravity" || agent == "local"
+            || agent.hasPrefix("acp:")
+    }
+
     static func resumeID(agent: String, pick: SessionPick, project: String,
                          preferenceKey: String? = nil) -> String? {
-        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local" else { return nil }
+        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local"
+                || agent.hasPrefix("acp:") else { return nil }
         switch pick {
         case .fresh: return nil
         // A history pin belongs to its provider. When switching providers,
@@ -7330,7 +7340,7 @@ final class CommandemChat {
                 // UNSUPPORTED_CLIENT turn the app's "last Gemini session" even
                 // though Gemini never wrote a transcript. Commit Gemini
                 // ownership only at its successful result boundary below.
-                if (provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local"),
+                if Self.persistsLiveSession(agent: provider),
                    recordCheckScope(sessionID: s, provider: provider) {
                     ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider,
                                              preferenceKey: sessionPreferenceKey)
@@ -9246,6 +9256,12 @@ final class ChatRegistry: ObservableObject {
     func mountedIdleChat(project: String, key namespace: String, agent: String,
                          mounts: OpenChatTabMounts) -> CommandemChat? {
         guard mounts.captureIdle(project: project, preferenceKey: namespace) != nil else { return nil }
+        return witnessedIdleChat(project: project, key: namespace, agent: agent)
+    }
+
+    /// Prepare the idle controller for a tab a witness has already vouched for
+    /// (mounted or persisted-open). Creates a controller; starts nothing.
+    func witnessedIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
         let key = Self.chatStorageKey(key: namespace, agent: agent)
         if let existing = chats[key] { return existing }
         let chat = CommandemChat()

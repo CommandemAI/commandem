@@ -148,7 +148,7 @@ func newAGYFullPolicySourceFixture(t *testing.T, mode, ownerTier, repositoryTier
 
 func (f *agyFullPolicyFixture) call(t *testing.T, command, answer string) fcResult {
 	t.Helper()
-	analysis := antigravityAnalyzeShell(command)
+	analysis := antigravityAnalyzeShellDepth(command, 0, f.gate.mode == "bypassPermissions")
 	innerPresent := false
 	for _, words := range analysis.Commands {
 		candidate := strings.Join(words, " ")
@@ -464,4 +464,10 @@ func TestAntigravityPriorOrdinarySavedConsentSurvivesLaterOwnerAsk(t *testing.T)
 	if raw, err := os.ReadFile(policy.GlobalPath()); err != nil || string(raw) != string(ownerAsk) {
 		t.Error("AGY_PRIOR_CONSENT_OWNER_POLICY_CHANGED")
 	}
+}
+
+func TestAntigravityFullPathExportPreservesOwnerAsk(t *testing.T) {
+	f := newAGYFullPolicyFixture(t, "bypassPermissions", "ask")
+	command := `export PATH="/example/bin:$PATH"; ` + agyFullPolicyInner
+	agyFullPolicyRequireFreshDeny(t, f.call(t, command, "deny"), f.decisions, "AGY_FULL_PATH_EXPORT_SKIPPED_OWNER_ASK")
 }

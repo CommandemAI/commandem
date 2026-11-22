@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -293,5 +294,19 @@ func TestShellTimeoutOverrideIsDisclosed(t *testing.T) {
 	handleLocalTool(t.Context(), opts, call, collect)
 	if len(notes) != 1 || !strings.Contains(notes[0], "COMMANDEM_LOCAL_SHELL_TIMEOUT=7s") {
 		t.Fatalf("notes = %v", notes)
+	}
+}
+
+func TestLocalShellInheritsRunningCommandemDirectory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ZDOTDIR", os.Getenv("HOME"))
+	t.Setenv("PATH", "/usr/bin:/bin")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := localShell(t.Context(), t.TempDir(), `printf '%s' "$PATH"`)
+	if result.IsError || !slices.Contains(filepath.SplitList(result.Text), filepath.Dir(exe)) {
+		t.Fatalf("local shell did not inherit the CLI directory: %+v", result)
 	}
 }

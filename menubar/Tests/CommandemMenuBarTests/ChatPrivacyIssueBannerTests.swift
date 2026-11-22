@@ -29,7 +29,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         let window: OffscreenWindow
         static let draft = "Synthetic unsent privacy fixture draft"
 
-        init() throws {
+        init(provider: String = "codex") throws {
             if let expected = ProcessInfo.processInfo.environment["COMMANDEM_PRIVACY_EXPECT_HOME"],
                NSHomeDirectory() != expected {
                 throw NSError(domain: "PrivacyFixture", code: 1,
@@ -52,7 +52,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
             _ = NSApplication.shared
             host = NSHostingView(rootView: AnyView(ChatPaneView(project: project, model: model, chat: chat,
                 mode: .constant("default"), chatModel: .constant("default"), chatEffort: .constant("default"),
-                chatAgent: .constant("codex"), chatWorkbench: .constant(false), pick: .constant(.fresh),
+                chatAgent: .constant(provider), chatWorkbench: .constant(false), pick: .constant(.fresh),
                 reloadNonce: .constant(0), findRequest: .constant(0))
                 .defaultAppStorage(defaults).environment(\.accessibilityEnabled, true)))
             host.frame = NSRect(x: 0, y: 0, width: 1100, height: 850)
@@ -104,9 +104,15 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
             if let accessible = object as? any NSAccessibilityProtocol {
                 queue += accessible.accessibilityChildren() ?? []
                 queue += accessible.accessibilityContents() ?? []
-                queue += accessible.accessibilityChildrenInNavigationOrder() ?? []
             } else if (object as AnyObject).accessibilityRole != nil {
                 queue += (object as AnyObject).accessibilityChildren?() ?? []
+            }
+            // AppKit may include text links in this array despite the SDK's
+            // narrower element type. Traverse the actual objects.
+            let navigationOrder = NSSelectorFromString("accessibilityChildrenInNavigationOrder")
+            if object.responds(to: navigationOrder),
+               let children = object.perform(navigationOrder)?.takeUnretainedValue() as? NSArray {
+                queue += children.map { $0 }
             }
             queue += object.accessibilityAttributeValue(.children) as? [Any] ?? []
             if let view = object as? NSView { queue += view.subviews }
@@ -223,6 +229,28 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         XCTAssertTrue(buttons("Privacy settings", in: fixture.host).isEmpty)
         XCTAssertTrue(hasText(Fixture.draft, in: fixture.host))
         XCTAssertFalse(fixture.chat.isRunning)
+    }
+
+    func testLaunchAndDisconnectErrorsKeepRawDetailCollapsed() throws {
+        for (provider, raw, title, cause) in [
+            ("acp:copilot", "copilot ACP disconnected during initialize: EOF (env: node: No such file or directory)",
+             "Copilot couldn't start", "Node.js wasn't found on Commandem's search path."),
+            ("codex", "Codex disconnected before turn completion: EOF",
+             "Codex disconnected", "The agent closed the connection before the reply finished."),
+        ] {
+            let fixture = try Fixture(provider: provider)
+            defer { fixture.close() }
+            guard ready(fixture) else { return }
+            fixture.chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": raw]))
+            guard require("launch failure detail", fixture: fixture, openingDetails: "Chat needs your attention", {
+                self.buttons("Reconnect", in: fixture.host).count == 1
+            }) else { return }
+            XCTAssertTrue(hasText(title, in: fixture.host), "The headline identifies what happened")
+            XCTAssertTrue(hasText(cause, in: fixture.host), "The cause uses plain language")
+            XCTAssertTrue(hasText("Details", in: fixture.host), "The diagnostic is available on request")
+            XCTAssertFalse(hasText("Chat error: " + raw, in: fixture.host))
+            XCTAssertFalse(hasText(raw, in: fixture.host))
+        }
     }
 
     func testPrivacyErrorUsesContextualSurfaceInsteadOfReconnect() throws {

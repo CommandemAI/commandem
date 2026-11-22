@@ -413,7 +413,7 @@
     "observer_failed",
     "routing_unobserved"
   ],
-  "announce_provider_words": ["claude", "codex", "gemini", "antigravity", "local", "grok"],
+  "announce_provider_words": ["claude", "codex", "gemini", "antigravity", "local", "grok", "copilot", "opencode", "cursor"],
   "announce_rename_notices": {
     "self": "This tab is now @{new}. @{old} still reaches it.",
     "others": "@{old} is now @{new}; @{old} still reaches it."

@@ -536,6 +536,22 @@ enum ChatTabStore {
         return current.ids.contains { current.home(of: $0, pane: pane) == home }
     }
 
+    /// Open in its strip AND a conversation, never a file tab. The same
+    /// resolution as `isOpen`, so a moved tab is judged in its current owner.
+    static func isOpenConversation(namespace: String) -> Bool {
+        guard isOpen(namespace: namespace) else { return false }
+        let home: TabRef
+        if let split = ChatRegistry.splitChatTabKey(namespace) {
+            home = TabRef(pane: split.pane, id: split.tab)
+        } else {
+            home = TabRef(pane: namespace, id: 0)
+        }
+        let pane = currentOwner(of: namespace) ?? home.pane
+        let current = state(for: pane)
+        guard let local = current.ids.first(where: { current.home(of: $0, pane: pane) == home }) else { return false }
+        return current.fileTab(local) == nil
+    }
+
     // Memory-only undo: ten entries per pane, 32 globally, 30 minutes. No
     // transcript/provider payload is retained. Namespace preferences are capped
     // at 512 KiB; refusing capture leaves the open tab untouched.

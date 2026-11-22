@@ -405,7 +405,7 @@ func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer,
 		return nil, err
 	}
 	if liveTurn {
-		applyChildCredentials(ctx, cmd, museProvider, opts.Unattended)
+		prepareProviderChild(ctx, cmd, museProvider, opts.Unattended)
 	}
 	if err = cmd.Start(); err != nil {
 		_ = stdin.Close()

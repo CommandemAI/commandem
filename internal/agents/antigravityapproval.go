@@ -544,7 +544,7 @@ func runAntigravityApprovalTurn(ctx context.Context, opts ChatOpts, resumeID, te
 	go gate.serve(gateCtx)
 
 	cmd := antigravityApprovalCommand(ctx, opts, resumeID, text, gate.sock)
-	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	return runAntigravityTurnCmd(ctx, opts, agent, cmd, resumeID, emit)
 }
 
 // antigravityPlanGateEnv marks a plan-mode turn for the hook subcommand. The
@@ -572,7 +572,7 @@ var antigravityPlanStatusFlags = map[string]bool{
 // Any redirect, uncertainty or other shape is not read-only. `cd` is not
 // accepted: it would let `git status` read another repository's config.
 func antigravityPlanReadOnlyShell(cmd string) bool {
-	segments, uncertain := antigravityShellWords(cmd)
+	segments, uncertain := antigravityShellWords(cmd, false)
 	if uncertain || len(segments) == 0 {
 		return false
 	}
@@ -681,5 +681,5 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 		env = append(env, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(env)
-	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	return runAntigravityTurnCmd(ctx, opts, agent, cmd, resumeID, emit)
 }

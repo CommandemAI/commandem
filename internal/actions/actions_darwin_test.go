@@ -429,3 +429,35 @@ func TestOpenTeleportDispatch(t *testing.T) {
 		t.Errorf("OpenTeleport (err) = %d, want 1", code)
 	}
 }
+
+// TestTerminalScriptSkipsTablessWindows pins the fix for the sign-in failure
+// "Terminal got an error: Can't get every tab of item 3 of every window
+// (-1728)": a window with no tabs (Settings, Inspector) must not abort the
+// scan, so `tabs of w` has to sit inside a per-window try. The script is also
+// compiled (never run) with osacompile so the guard can't leave it invalid.
+func TestTerminalScriptSkipsTablessWindows(t *testing.T) {
+	s := terminalScript("commandem: auth", "exec claude auth login")
+	tryAt := strings.Index(s, "try")
+	scanAt := strings.Index(s, "repeat with t in tabs of w")
+	endAt := strings.Index(s, "end try")
+	if tryAt < 0 || scanAt < 0 || endAt < 0 || !(tryAt < scanAt && scanAt < endAt) {
+		t.Fatalf("tab scan is not guarded by a per-window try:\n%s", s)
+	}
+	if strings.Index(s, "repeat with w in windows") > tryAt {
+		t.Fatalf("try must be inside the window loop so one bad window is skipped:\n%s", s)
+	}
+	if strings.Index(s, "do script") < endAt {
+		t.Fatalf("opening the new tab must not be inside the guard:\n%s", s)
+	}
+
+	osacompile, err := exec.LookPath("osacompile")
+	if err != nil {
+		t.Skip("osacompile not available")
+	}
+	out := filepath.Join(t.TempDir(), "s.scpt")
+	cmd := exec.Command(osacompile, "-o", out)
+	cmd.Stdin = strings.NewReader(s)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("script does not compile: %v: %s\n%s", err, b, s)
+	}
+}

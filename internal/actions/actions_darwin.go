@@ -49,20 +49,28 @@ func appRunning() bool {
 // double-quoted literal, so a project name or path containing `"` / `\`
 // can't break out of the string (the injection surface). Shared by
 // openInTerminalTab's callers (was duplicated).
+//
+// The tab scan is wrapped per window in `try`: Terminal lists windows that
+// have no tabs (Settings, Inspector), and `tabs of w` on one raises -1728
+// ("Can't get every tab of item N of every window"), which aborted the whole
+// script before the new tab opened. A window that can't be scanned is
+// skipped; reuse still works for every normal window.
 func terminalScript(tag, doCmd string) string {
 	t := escapeForAppleScript(tag)
 	c := escapeForAppleScript(doCmd)
 	return fmt.Sprintf(`tell application "Terminal"
     set found to false
     repeat with w in windows
-        repeat with t in tabs of w
-            if custom title of t is "%s" then
-                set selected tab of w to t
-                set index of w to 1
-                set found to true
-                exit repeat
-            end if
-        end repeat
+        try
+            repeat with t in tabs of w
+                if custom title of t is "%s" then
+                    set selected tab of w to t
+                    set index of w to 1
+                    set found to true
+                    exit repeat
+                end if
+            end repeat
+        end try
         if found then exit repeat
     end repeat
     activate
