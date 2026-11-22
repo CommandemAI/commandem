@@ -48,9 +48,9 @@ import (
 // JSON shape (frozen once shipped, object-not-array): {"agent","models",
 // "fetched_at"} -- fetched_at is the VENDOR's own stamp, passed through so a
 // consumer can show how old the list is instead of implying it is live.
-func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int {
+func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile, refresh bool) int {
 	if isACPPresetAgent(agent) {
-		return cmdModelACP(agent, jsonOut)
+		return cmdModelACP(agent, jsonOut, account.Name, refresh)
 	}
 	switch agent {
 	case "antigravity":
@@ -286,6 +286,11 @@ func buildLocalModelEvidence(server string, models []string, grades []llm.Grade,
 
 func cmdModel(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	refresh, _ := cmd.Flags().GetBool("refresh")
+	if agent, _ := cmd.Flags().GetString("agent"); refresh && !isACPPresetAgent(agent) {
+		fmt.Fprintln(os.Stderr, "commandem: --refresh applies only to --agent with an ACP preset (copilot, opencode, cursor)")
+		return 2
+	}
 	if cmd.Flags().Changed("try") {
 		return cmdTryLocalModel(cmd, args, jsonOut)
 	}
@@ -366,7 +371,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	// once per launch, Swift-side only). Codex is the one provider with a
 	// local catalog today; gemini/claude are named so the error teaches.
 	if agentFlag != "" {
-		return cmdModelAgent(agentFlag, jsonOut, account)
+		return cmdModelAgent(agentFlag, jsonOut, account, refresh)
 	}
 
 	grade, _ := cmd.Flags().GetBool("grade")
