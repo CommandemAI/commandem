@@ -322,10 +322,15 @@ struct ComposerProviderPill: View {
                         )
                     } else {
                         guard !CommandemChat.isUnattendedAgentRun else { return }
-                        if let project, !project.isEmpty {
+                        if let mode {
+                            // The binding's owner persists the pick under ITS OWN preference
+                            // key (a pane's ProjectViewState.chatMode writes through its
+                            // prefKey). Also writing the PROJECT key here changed the primary
+                            // pane's mode whenever a secondary pane picked one.
+                            mode.wrappedValue = m
+                        } else if let project, !project.isEmpty {
                             ChatModePrefs.setMode(m, for: project, agent: agent)
                         }
-                        mode?.wrappedValue = m
                         onApplied?(m)
                     }
                 },
