@@ -163,7 +163,22 @@ func (p Profile) Path() string {
 	return ""
 }
 
+// StandardDirsEnv is a test-only seam: when set (even empty), its
+// path-list value replaces the standard install folders so a host install in
+// /opt/homebrew/bin or /usr/local/bin is invisible to hermetic tests. Unset,
+// the product lookup below is unchanged.
+const StandardDirsEnv = "COMMANDEM_STANDARD_BIN_DIRS"
+
 func standardExecutableDirs() []string {
+	if v, ok := os.LookupEnv(StandardDirsEnv); ok {
+		var dirs []string
+		for _, d := range filepath.SplitList(v) {
+			if d != "" {
+				dirs = append(dirs, d)
+			}
+		}
+		return dirs
+	}
 	var dirs []string
 	if home, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
