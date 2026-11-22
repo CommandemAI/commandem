@@ -108,7 +108,7 @@ final class ApprovalNotificationActionTests: XCTestCase {
     @MainActor
     func testBadgeSurvivesOpenAndClearAllThenClearsOnDecision() {
         let suite = "approval-action-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = NotificationCenterStore(defaults: defaults)
         let model = CommandemModel(notificationCenter: store)
