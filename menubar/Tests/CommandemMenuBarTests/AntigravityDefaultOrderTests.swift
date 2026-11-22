@@ -6,8 +6,10 @@ import XCTest
 final class AntigravityDefaultOrderTests: XCTestCase {
     func testDefaultAgentOrderPutsAntigravityBeforeGemini() {
         XCTAssertEqual(ChatAgentPrefs.builtIn, ["claude", "codex", "antigravity", "gemini", "local", "grok"])
+        // ACP preset agents follow the built-ins (6a209536a).
         XCTAssertEqual(AgentModelPreferences.orderedAgents(raw: ""),
-                       ["claude", "codex", "antigravity", "gemini", "local", "grok"])
+                       ["claude", "codex", "antigravity", "gemini", "local", "grok",
+                        "acp:opencode", "acp:copilot", "acp:cursor"])
     }
 
     func testAccountAndUsageListsPutAntigravityBeforeGemini() {
@@ -20,10 +22,12 @@ final class AntigravityDefaultOrderTests: XCTestCase {
         var config = AgentModelCatalogConfig()
         config.agentOrder = ["gemini", "antigravity", "codex", "claude", "local"]
         let raw = AgentModelPreferences.encode(config)
-        // An agent the saved order has never seen (Grok) is appended, never reordered in.
+        // Agents the saved order has never seen (Grok, ACP presets) are appended, never reordered in.
         XCTAssertEqual(AgentModelPreferences.orderedAgents(raw: raw),
-                       ["gemini", "antigravity", "codex", "claude", "local", "grok"])
+                       ["gemini", "antigravity", "codex", "claude", "local", "grok",
+                        "acp:opencode", "acp:copilot", "acp:cursor"])
         XCTAssertEqual(AgentModelPreferences.visibleAgents(raw: raw),
-                       ["gemini", "antigravity", "codex", "claude", "local", "grok"])
+                       ["gemini", "antigravity", "codex", "claude", "local", "grok",
+                        "acp:opencode", "acp:copilot", "acp:cursor"])
     }
 }
