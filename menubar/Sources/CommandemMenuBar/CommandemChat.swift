@@ -3656,9 +3656,18 @@ final class CommandemChat {
         return configured ?? "full"
     }
 
+    /// Providers whose `session` event id is saved as the tab's live session.
+    /// Gemini is excluded on purpose (committed at its result boundary). ACP
+    /// presets ("acp:*") save it so a relaunch can ask the agent to session/load.
+    static func persistsLiveSession(agent: String) -> Bool {
+        agent == "claude" || agent == "codex" || agent == "antigravity" || agent == "local"
+            || agent.hasPrefix("acp:")
+    }
+
     static func resumeID(agent: String, pick: SessionPick, project: String,
                          preferenceKey: String? = nil) -> String? {
-        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local" else { return nil }
+        guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent == "local"
+                || agent.hasPrefix("acp:") else { return nil }
         switch pick {
         case .fresh: return nil
         // A history pin belongs to its provider. When switching providers,
@@ -6939,7 +6948,7 @@ final class CommandemChat {
                 // UNSUPPORTED_CLIENT turn the app's "last Gemini session" even
                 // though Gemini never wrote a transcript. Commit Gemini
                 // ownership only at its successful result boundary below.
-                if (provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local"),
+                if Self.persistsLiveSession(agent: provider),
                    recordCheckScope(sessionID: s, provider: provider) {
                     ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider,
                                              preferenceKey: sessionPreferenceKey)
