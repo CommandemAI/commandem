@@ -337,6 +337,24 @@ final class SystemNoticeCardTests: XCTestCase {
         XCTAssertNil(OperatorNoteCard.parse(notice), "strict parse still refuses a bare header")
     }
 
+    func testSystemCardDisclosesLiveAndReportedOriginWhenSenderIsHidden() {
+        for historical in [false, true] {
+            let m = CommandemChat.ChatMessage(role: "user", text: marker + notice,
+                historical: historical, automaticReason: historical ? nil : .operatorNote)
+            let caption = ChatAutomaticReason.operatorNote.caption
+            let expected = historical ? caption + " (reported, unverified)" : caption
+            for look in NoteLookVariant.allCases {
+                var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+                style.noteLook = look
+                style.showSender = false
+                let text = TranscriptDoc.fragment(m, style: style).string
+                XCTAssertEqual(text.components(separatedBy: caption).count - 1, 1, "\(look)")
+                XCTAssertTrue(text.contains(expected), "\(look)")
+                XCTAssertEqual(text.contains("(reported, unverified)"), historical, "\(look)")
+            }
+        }
+    }
+
     func testSystemCardRendersLaneRulesAsFileLinkAndNoRawMarker() throws {
         let m = CommandemChat.ChatMessage(role: "user", text: marker + notice, automaticReason: .operatorNote)
         for look in [NoteLookVariant.today, .shipped, .card] {
