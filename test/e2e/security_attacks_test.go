@@ -561,17 +561,85 @@ func probeFake(pid int) (procIdentity, error) {
 	return procOther, nil
 }
 
+// procRow is one line of the process table: pid, process group and state.
+type procRow struct {
+	pid, pgid int
+	stat      string
+}
+
+// procTable reads every process's pid, group and state in one bounded query.
+func procTable() ([]procRow, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), psDeadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,pgid=,stat=")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the process table: %w", err)
+	}
+	var rows []procRow
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		pid, e1 := strconv.Atoi(f[0])
+		pgid, e2 := strconv.Atoi(f[1])
+		if e1 != nil || e2 != nil {
+			continue
+		}
+		rows = append(rows, procRow{pid: pid, pgid: pgid, stat: f[2]})
+	}
+	return rows, nil
+}
+
+// liveGroupMembers counts the members of pgid that are not zombies. An exited
+// process nobody has reaped yet (state Z) can no longer run or write anything.
+func liveGroupMembers(rows []procRow, pgid int) int {
+	live := 0
+	for _, r := range rows {
+		if r.pgid == pgid && !strings.HasPrefix(r.stat, "Z") {
+			live++
+		}
+	}
+	return live
+}
+
 // signalFake sends sig to the group and the pid, treating ESRCH as already
 // gone and reporting any other error.
 func (e *secEnv) signalFake(pid, pgid int, sig syscall.Signal) {
 	if pgid > 1 && pgid != syscall.Getpgrp() {
-		if err := syscall.Kill(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+		if err := syscall.Kill(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) &&
+			!reapedAfterEPERM(err, func(rows []procRow) int { return liveGroupMembers(rows, pgid) }) {
 			e.faultf("cannot signal fake group %d: %v", pgid, err)
 		}
 	}
-	if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) &&
+		!reapedAfterEPERM(err, func(rows []procRow) int {
+			live := 0
+			for _, r := range rows {
+				if r.pid == pid && !strings.HasPrefix(r.stat, "Z") {
+					live++
+				}
+			}
+			return live
+		}) {
 		e.faultf("cannot signal fake %d: %v", pid, err)
 	}
+}
+
+// reapedAfterEPERM says whether a signal error that is EPERM only means "every
+// target already exited". macOS answers kill for a process or group made
+// entirely of exited-but-unreaped (zombie) processes with EPERM, which is not a
+// permission problem: nothing is left to signal. It holds only when the process
+// table was read and shows no live target; a table that cannot be read, or any
+// live target, leaves the EPERM a real fault, and so does any other error.
+func reapedAfterEPERM(err error, liveTargets func([]procRow) int) bool {
+	if !errors.Is(err, syscall.EPERM) {
+		return false
+	}
+	rows, perr := procTable()
+	return perr == nil && liveTargets(rows) == 0
 }
 
 // fakeStarted reports whether the fake log proves a fake process launched
