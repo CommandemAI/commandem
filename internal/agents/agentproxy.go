@@ -497,16 +497,22 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	// docs/design-acp-history-readers.md.
 	_, grokLocalHistory := agent.(grokTurnAgent)
 	if grokLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
-		emitGrokLocalHistory(opts, resumeID, emit)
+		emitGrokLocalHistory(opts, agent.Name(), resumeID, emit)
 	}
 	// The Copilot preset does the same from Copilot's own local files.
 	copilotAgent, copilotLocalHistory := agent.(*acpCustomAgent)
 	copilotLocalHistory = copilotLocalHistory && copilotAgent.profile == "copilot"
 	if copilotLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
-		emitCopilotLocalHistory(resumeID, emit)
+		emitCopilotLocalHistory(opts, agent.Name(), resumeID, emit)
+	}
+	// An agent with no reader shows the Commandem-kept copy when it has one, and
+	// is then not started just for history (docs/design-chat-fallback-copy.md).
+	copyShown := false
+	if !grokLocalHistory && !copilotLocalHistory && resumeID != "" {
+		copyShown = emitChatCopyHistory(opts, agent.Name(), resumeID, emit)
 	}
 	// History precedes ready, which drains the desktop's queued message.
-	if !grokLocalHistory && !copilotLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
+	if !copyShown && !grokLocalHistory && !copilotLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
 		var cfg acpConfig
 		var err error
 		switch a := agent.(type) {
@@ -531,7 +537,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The saved ACP transcript could not be loaded. Your next message will still request the saved session."})
 		}
 	}
-	if opts.musePeerOwner != nil && resumeID != "" {
+	if !copyShown && opts.musePeerOwner != nil && resumeID != "" {
 		loaded, err := loadMuseChatHistory(ctx, opts, resumeID, emit)
 		if err == nil {
 			resumeID = loaded
@@ -576,6 +582,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		err          error
 		terminal     *ChatEvent
 		roadmapRef   string
+		copyTurn     *chatCopyTurn
 	}
 	done := make(chan completion, 1)
 	var cancelTurn context.CancelFunc
@@ -643,6 +650,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			sid := resumeID
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
 			turnOpts.privacyLabel = privacyLabelEmitter(emit, firstNonEmpty(msg.ID, msg.PrivacyMessageID))
+			// The Commandem-kept copy writes nothing for a held, labeled or
+			// privacy-override turn, a private tab, or a skip-list agent.
+			copyTurn := newChatCopyTurn(chatCopyEnabled(opts, agent.Name()) && turnOpts.PrivacyAuthorization == nil, text)
+			labelEmit := turnOpts.privacyLabel
+			turnOpts.privacyLabel = func(l ChatPrivacyLabel) { copyTurn.markLabeled(); labelEmit(l) }
 			steerDeferred = false
 			confirmSeen.Store(false)
 			steerCount, steerBytes = 0, 0
@@ -679,6 +691,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						// stays independent while remote surfaces can race neither a
 						// blocked writer nor the visible chat card.
 						bridge.observe(e)
+						copyTurn.observe(e)
 						emit(e)
 					}
 				}
@@ -723,7 +736,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				// return (and tests can remove their support dir) while the bridge
 				// is still unlinking its approval entry.
 				bridge.close()
-				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
+				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef, copyTurn: copyTurn}
 			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
 		}
 		// The queue head stays owned here until its disposition is known. A
@@ -798,6 +811,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						}
 					}
 					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid, ChatPrivacy(opts))
+					result.copyTurn.save(agent.Name(), resumeID)
 				}
 				emit(*result.terminal)
 			}
@@ -2036,10 +2050,10 @@ func (g *gooseAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) 
 // starts nothing. Any failure (no such session, an unsupported format, an
 // unreadable file) yields one plain notice; the first real turn still resumes
 // the saved session.
-func emitGrokLocalHistory(opts ChatOpts, resumeID string, emit func(ChatEvent)) {
+func emitGrokLocalHistory(opts ChatOpts, agentName, resumeID string, emit func(ChatEvent)) {
 	h, err := grok.ReadHistoryAt(opts.AgentHome, opts.WorkingDir, resumeID)
 	if err != nil {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Earlier messages appear after you send a message."})
+		emitHistoryUnavailable(opts, agentName, resumeID, emit)
 		return
 	}
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
@@ -2060,10 +2074,10 @@ func emitGrokLocalHistory(opts ChatOpts, resumeID string, emit func(ChatEvent)) 
 // files. It starts nothing. Any failure (no such session, an unsupported format,
 // an unreadable file) yields one plain notice; the first real turn still
 // resumes the saved session.
-func emitCopilotLocalHistory(resumeID string, emit func(ChatEvent)) {
+func emitCopilotLocalHistory(opts ChatOpts, agentName, resumeID string, emit func(ChatEvent)) {
 	h, err := copilot.ReadHistoryAt("", resumeID)
 	if err != nil {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Earlier messages appear after you send a message."})
+		emitHistoryUnavailable(opts, agentName, resumeID, emit)
 		return
 	}
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
