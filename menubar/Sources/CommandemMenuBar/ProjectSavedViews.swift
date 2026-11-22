@@ -37,6 +37,11 @@ struct SavedChatConfiguration: Codable, Equatable {
         state.chatAgent = agent
         state.chatModel = model
         state.chatEffort = effort
+        // A secondary pane without its own stored mode would write this through to the
+        // project's key and change the primary pane (92f44c9b8). Claim the pane's key first.
+        if state.prefKey != state.project {
+            ChatModePrefs.setExplicitMode(mode, preferenceKey: state.prefKey, agent: agent)
+        }
         state.chatMode = mode
         state.chatWorkbench = workbench
     }
