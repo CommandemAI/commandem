@@ -46,6 +46,9 @@ func copilotHistoryFixture(t *testing.T) (marker, copilotHome string) {
 
 // seedCopilotStore writes a synthetic saved session in the real on-disk shape.
 // Nothing here is real transcript content.
+// seedCopilotStore writes a synthetic event log. version is the raw JSON text of
+// session.start data.version: real Copilot sessions write the NUMBER 1, so a
+// caller passes `1` (or `"1"` to check that the string form is refused).
 func seedCopilotStore(t *testing.T, copilotHome, id, version string) {
 	t.Helper()
 	dir := filepath.Join(copilotHome, "session-state", id)
@@ -53,7 +56,7 @@ func seedCopilotStore(t *testing.T, copilotHome, id, version string) {
 		t.Fatal(err)
 	}
 	body := strings.Join([]string{
-		`{"id":"1","timestamp":"2026-11-18T00:00:00.000Z","type":"session.start","data":{"version":"` + version + `"}}`,
+		`{"id":"1","timestamp":"2026-11-18T00:00:00.000Z","type":"session.start","data":{"version":` + version + `}}`,
 		`{"id":"2","timestamp":"2026-11-18T00:01:00.000Z","type":"user.message","data":{"content":"saved Copilot message","transformedContent":"saved Copilot message plus injected context"}}`,
 		`{"id":"3","timestamp":"2026-11-18T00:01:01.000Z","type":"assistant.message","data":{"content":""}}`,
 		`{"id":"4","timestamp":"2026-11-18T00:01:02.000Z","type":"tool.execution_complete","data":{"result":"tool output"}}`,
@@ -118,11 +121,14 @@ func TestCopilotSavedSessionShowsLocalHistoryWithoutStartingCopilot(t *testing.T
 
 func TestCopilotSavedSessionWithoutReadableStoreShowsOneNotice(t *testing.T) {
 	const want = "Earlier messages appear after you send a message."
-	for _, scenario := range []string{"nostore", "badversion"} {
+	for _, scenario := range []string{"nostore", "badversion", "stringversion"} {
 		t.Run(scenario, func(t *testing.T) {
 			marker, home := copilotHistoryFixture(t)
-			if scenario == "badversion" {
+			switch scenario {
+			case "badversion":
 				seedCopilotStore(t, home, copilotHistoryID, "2")
+			case "stringversion":
+				seedCopilotStore(t, home, copilotHistoryID, `"1"`)
 			}
 			notices, ready := 0, false
 			for _, e := range copilotChat(t, "copilot", "") {
@@ -191,5 +197,36 @@ func TestOtherACPAgentStillPreloadsThroughTheAgent(t *testing.T) {
 	}
 	if !started(marker) || len(texts) != 2 || texts[0] != "saved question" || texts[1] != "saved answer" {
 		t.Fatalf("started=%t texts=%v", started(marker), texts)
+	}
+}
+
+// A session Copilot created and never ran a turn in (a workspace.yaml and no
+// events.jsonl) has no earlier messages, so the tab shows nothing: no history, no
+// notice (the notice says messages WILL appear), and the agent is not started.
+func TestCopilotEmptySavedSessionShowsNothing(t *testing.T) {
+	marker, home := copilotHistoryFixture(t)
+	dir := filepath.Join(home, "session-state", copilotHistoryID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "workspace.yaml"), []byte("id: "+copilotHistoryID+"\ncwd: /work/demo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ready := false
+	for _, e := range copilotChat(t, "copilot", "") {
+		switch e.Event {
+		case "ready":
+			ready = true
+		case "notice":
+			t.Fatalf("an empty session must not show a notice: %q", e.Text)
+		case "message":
+			t.Fatalf("an empty session has no history: %+v", e)
+		}
+	}
+	if started(marker) {
+		t.Fatal("Copilot must not start")
+	}
+	if !ready {
+		t.Fatal("chat never became ready")
 	}
 }

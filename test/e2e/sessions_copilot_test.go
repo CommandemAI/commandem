@@ -13,13 +13,15 @@ func TestSessionsCopilotViewReadsLocalStore(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("copilot-history")
 	copilotHome := filepath.Join(c.home, "copilot-home")
+	// version is the raw JSON text of session.start data.version: real Copilot
+	// sessions write the NUMBER 1.
 	seed := func(id, version string) {
 		dir := filepath.Join(copilotHome, "session-state", id)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		writeF(t, filepath.Join(dir, "events.jsonl"), strings.Join([]string{
-			`{"id":"1","timestamp":"2026-11-17T12:00:00.000Z","type":"session.start","data":{"version":"` + version + `","copilotVersion":"1.0.114"}}`,
+			`{"id":"1","timestamp":"2026-11-17T12:00:00.000Z","type":"session.start","data":{"version":` + version + `,"copilotVersion":"1.0.114"}}`,
 			`{"id":"2","timestamp":"2026-11-17T12:00:01.000Z","type":"session.model_change","data":{}}`,
 			`{"id":"3","timestamp":"2026-11-17T12:05:00.000Z","type":"user.message","data":{"content":"hello copilot","transformedContent":"hello copilot with injected context"}}`,
 			`{"id":"4","timestamp":"2026-11-17T12:05:01.000Z","type":"assistant.message","data":{"content":"","toolRequests":[{"id":"t"}]}}`,
@@ -30,6 +32,13 @@ func TestSessionsCopilotViewReadsLocalStore(t *testing.T) {
 	}
 	seed("copilot-good-1", "1")
 	seed("copilot-future-1", "2")
+	seed("copilot-string-1", `"1"`)
+	// A session Copilot created and never ran a turn in: workspace.yaml, no events.
+	emptyDir := filepath.Join(copilotHome, "session-state", "copilot-empty-1")
+	if err := os.MkdirAll(emptyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(emptyDir, "workspace.yaml"), "id: copilot-empty-1\ncwd: /work/demo\n")
 	env := []string{"COPILOT_HOME=" + copilotHome}
 
 	out, stderr, code := c.runEnv(env, "sessions", "copilot-history", "--agent", "copilot", "--view", "--session", "copilot-good-1", "--json")
@@ -62,7 +71,15 @@ func TestSessionsCopilotViewReadsLocalStore(t *testing.T) {
 	if code != 0 || stderr != "" || plain != "[user] hello copilot\n[assistant] hello owner\n" {
 		t.Fatalf("plain: exit=%d stdout=%q stderr=%q", code, plain, stderr)
 	}
-	for _, id := range []string{"copilot-future-1", "copilot-missing-1", "../x"} {
+	// An empty session has nothing to show: success, no output, no error text.
+	for _, extra := range [][]string{{"--json"}, {}} {
+		args := append([]string{"sessions", "copilot-history", "--agent", "copilot", "--view", "--session", "copilot-empty-1"}, extra...)
+		out, stderr, code := c.runEnv(env, args...)
+		if code != 0 || out != "" || stderr != "" {
+			t.Fatalf("empty session %v: exit=%d stdout=%q stderr=%q", extra, code, out, stderr)
+		}
+	}
+	for _, id := range []string{"copilot-future-1", "copilot-string-1", "copilot-missing-1", "../x"} {
 		out, stderr, code := c.runEnv(env, "sessions", "copilot-history", "--agent", "copilot", "--view", "--session", id, "--json")
 		if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem:") {
 			t.Fatalf("id %q: exit=%d stdout=%q stderr=%q", id, code, out, stderr)
