@@ -3,7 +3,7 @@
 <title>Notes, comments, board messages and agent chat: which one to use · Commandem</title><meta name="description" content="Five surfaces look alike. Pick by audience, storage and destination, not by icon shape.">
 <link rel="canonical" href="https://commandem.ai/guide-conversations"><link rel="icon" href="./favicon.svg">
 <meta property="og:type" content="website"><meta property="og:title" content="Notes, comments, board messages and agent chat: which one to use"><meta property="og:description" content="Five surfaces look alike. Pick by audience, storage and destination, not by icon shape."><meta property="og:url" content="https://commandem.ai/guide-conversations"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="commandem-content-reviewed" content="2026-11-21"><meta name="commandem-content-source" content="b0f0d916975c3fcd58d441c7fcfdf24d11c14d7d"><meta name="commandem-content-release" content="pre-release">
+<meta name="commandem-content-reviewed" content="2026-11-21"><meta name="commandem-content-source" content="f9ced5f7b59c4b2a0b66083b09da07afa9eddd32"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml">
 <link rel="stylesheet" href="./content.css">
 <link rel="stylesheet" href="./site.css">
@@ -55,7 +55,7 @@ commandem board PROJECT --history --json --source board --n 20</code></pre>
 <pre><code>commandem chat PROJECT --agent claude --mode plan
 commandem ask PROJECT "&lt;task&gt;" --mode plan</code></pre>
 <p class="limit">See the reviewed provider/account and permission-mode guides before sending a first real prompt; this page is about choosing the surface, not about chat's own flags.</p>
-<p>To inspect an existing chat message without sending a turn, open <strong>Message details</strong> from the info button or the message menu. The details show the recorded time when available and can show recorded agent, model, account, and usage for a live turn. Restored messages do not borrow those details from the currently selected model or account.</p>
+<p>To inspect an existing chat message without sending a turn, open <strong>Message details</strong> from the info button or the message menu. The details show the recorded time when available and can show recorded agent, model, account, and usage for a live turn. Restored messages do not borrow those details from the currently selected model or account.</p><p>Commandem notices marked <strong>Automatic · operator note</strong> keep that label even when sender headers are hidden. A label recovered only from saved message text adds <strong>reported, unverified</strong>.</p>
 
 <h2 id="tracker">Reach an external tracker, deliberately</h2><p>Every outbound write starts from a Local Comment. There is no comment kind that is "external-only" in storage; External Tracker Comment describes a <em>destination choice</em> layered on top of the same local thread, and the local write always lands first.</p>
 <h3>Three destinations, one default</h3><p>Set the destination per comment, per project, or globally. <code>local_only</code> is the built-in default everywhere; nothing is mirrored anywhere until you explicitly choose otherwise.</p>
