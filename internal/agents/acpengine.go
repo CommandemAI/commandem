@@ -420,9 +420,17 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 
 // initializeACPSession is shared by prompt startup and pre-ready display
 // replay. The latter never sends a prompt or answers a tool request.
+// acpReplayEventLimit bounds how many session/update notifications a
+// session/load may replay before its response. A saved conversation streams
+// one notification per chunk, so a modest history is hundreds of them; the
+// byte cap below stays the real memory bound. Other requests (initialize,
+// session/new) keep the small limit: they should not flood at all.
+const acpReplayEventLimit = 50000
+
 func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opts ChatOpts, sid string, replay bool, emit func(ChatEvent)) (string, error) {
 	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
 	var backlog []acpRPC
+	backlogBytes := 0
 	request := func(method string, params any) (json.RawMessage, error) {
 		peer.nextID++
 		id := fmt.Sprintf("commandem-%d", peer.nextID)
@@ -448,11 +456,18 @@ func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opt
 					}
 					return msg.Result, nil
 				}
-				bytes := len(msg.Params) + len(msg.Result)
-				for _, old := range backlog {
-					bytes += len(old.Params) + len(old.Result)
+				if method == "session/load" && !replay {
+					// The caller shows no history here (the chat preload
+					// already did), so replayed updates are discarded.
+					// Retaining them only to trip a limit lost the session.
+					continue
 				}
-				if len(backlog) >= 128 || bytes > 16*1024*1024 {
+				limit := 128
+				if method == "session/load" {
+					limit = acpReplayEventLimit
+				}
+				backlogBytes += len(msg.Params) + len(msg.Result)
+				if len(backlog) >= limit || backlogBytes > 16*1024*1024 {
 					return nil, fmt.Errorf("%s ACP initialization event limit exceeded", cfg.display)
 				}
 				backlog = append(backlog, msg)
