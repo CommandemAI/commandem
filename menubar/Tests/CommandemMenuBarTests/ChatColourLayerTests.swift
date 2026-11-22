@@ -281,7 +281,12 @@ final class ChatColourLayerTests: XCTestCase {
         XCTAssertEqual(f.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? NSColor, s.palette.color(.meta))
         XCTAssertEqual((f.attribute(TranscriptDoc.bandAttr, at: r.location, effectiveRange: nil) as? BandDecoration)?.isHeader, true)
         let off = TranscriptDoc.fragment(m, style: style(.calm))
-        XCTAssertNil(off.attribute(TranscriptDoc.bandAttr, at: (off.string as NSString).range(of: "name").location, effectiveRange: nil))
+        // The header band is structure, not colour: it draws at every level since
+        // 8949c2f14 (zebra rows). Only the meta ink belongs to the colour layer.
+        let offAt = (off.string as NSString).range(of: "name").location
+        XCTAssertEqual((off.attribute(TranscriptDoc.bandAttr, at: offAt, effectiveRange: nil) as? BandDecoration)?.isHeader, true)
+        XCTAssertNotEqual(off.attribute(.foregroundColor, at: offAt, effectiveRange: nil) as? NSColor, s.palette.color(.meta),
+                          "calm keeps the header in body ink")
     }
 
     func testListMarkerAndQuoteBarAccentFromBalanced() throws {
