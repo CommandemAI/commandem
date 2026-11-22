@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/grokbin"
@@ -103,10 +104,40 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	return cmd, func() {}, nil
 }
 
-type grokACPFailure struct{ stage string }
+type grokACPFailure struct{ stage, cause string }
 
 func (e *grokACPFailure) Error() string {
-	return "Grok Build ACP " + e.stage + " failed; raw provider diagnostics suppressed"
+	text := "Grok Build ACP " + e.stage + " failed; raw provider diagnostics suppressed"
+	if e.cause != "" {
+		text += " (cause: " + e.cause + ")"
+	}
+	return text
+}
+
+// grokFailureFrom wraps an engine error for display without echoing any of
+// it. The only thing carried over is a token from a closed set that names
+// Commandem's OWN failure category (matched on the engine's fixed phrases),
+// so a field report says why the turn ended without exposing provider text.
+func grokFailureFrom(err error) *grokACPFailure {
+	text := err.Error()
+	cause := "unclassified"
+	for _, c := range []struct{ phrase, token string }{
+		{"event limit exceeded", "event_limit"},
+		{"belongs to a different session", "different_session"},
+		{"disconnected", "disconnected"},
+		{"timed out", "timeout"},
+		{"malformed", "malformed_result"},
+		{"pending approval limit", "approval_limit"},
+		{"shared permissions", "shared_permissions"},
+		{"offered no supported allow option", "no_allow_option"},
+		{"refusing to start a turn", "unsafe_directory"},
+	} {
+		if strings.Contains(text, c.phrase) {
+			cause = c.token
+			break
+		}
+	}
+	return &grokACPFailure{stage: "transport or lifecycle", cause: cause}
 }
 
 func grokInitializeAdmission(result json.RawMessage) error {
@@ -172,7 +203,7 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if errors.As(err, &failure) {
 		return sid, &grokACPFailure{stage: failure.stage}
 	}
-	return sid, &grokACPFailure{stage: "transport or lifecycle"}
+	return sid, grokFailureFrom(err)
 }
 
 // grokTurnAgent is the TurnAgent binding LookupTurnAgent returns for
