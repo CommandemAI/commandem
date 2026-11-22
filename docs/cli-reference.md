@@ -416,8 +416,8 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | flag | meaning |
 |---|---|
 | `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
-| `--agent` | Session provider: claude, codex, gemini, or local (listing/view only). |
-| `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. |
+| `--agent` | Session provider: claude, codex, gemini, grok, copilot, or local (listing/view only; grok and copilot support only --view with an exact --session). |
+| `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. With --forget-copy: every kept copy for --agent. |
 | `--all-accounts` | List sessions across every configured account profile. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
 | `--before` | With --page: opaque continuation returned by the preceding page; omitted loads the recent page. |
@@ -426,6 +426,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--cross-provider` | With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs. |
 | `--dot` | With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render). |
 | `--export-links` | Export the frozen local Matrix training dataset to this JSON path. |
+| `--forget-copy` | Delete the Commandem-kept copy of chat history (not project-scoped; no pattern): --agent grok|copilot|muse|acp:<name> with --session ID or --all. Prompts unless --yes; the agent's own history is untouched. |
 | `--from` | With --label: first session id. |
 | `--graph` | Show the session BRANCH graph (rewind/fork lineage) as a tree. |
 | `--json` | Emit machine-readable JSON. |
@@ -447,6 +448,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--train-links` | Train and activate the local Matrix link scorer only if held-out metrics beat baseline. |
 | `--view` | Show recent conversation turns of a session. |
 | `--workbench` | Read sessions from the selected agent's isolated workbench. |
+| `--yes` | With --forget-copy: skip the confirmation prompt. |
 
 ### `commandem stalled [flags] [<pattern>]`
 
@@ -1319,6 +1321,7 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 | `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
 | `--clear` | Stop using a local model. |
 | `--conformance` | Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates. |
+| `--console` | With --sign-in --agent claude: sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--embedded` | With --sign-in: run native login in the current terminal instead of opening Terminal.app. |
 | `--execute` | With --stress: run the battery (refused inside an agent run or a plugin). |
 | `--family` | With --stress: only these scenario families (comma list of L,P,M,B,G,R,T,I). |
@@ -1327,6 +1330,7 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 | `--json` | Emit machine-readable JSON. |
 | `--n` | With --stress real arm: runs per scenario (seeds seed, seed+1, ...). |
 | `--out` | With --stress real arm: study root (default: the support research archive, created at run time). |
+| `--refresh` | With --agent copilot|opencode|cursor: ask the agent for its model list again instead of reading the 12-hour cache (asking opens an agent session; refused for any other agent). |
 | `--report` | Print a reproducible Markdown table for every downloaded model from saved grade, brief A/B, and conformance evidence. |
 | `--scenario` | With --stress: only these scenario ids (comma list, for example M3,B1). |
 | `--seed` | With --stress: base seed (fixture nonce on the fake arm; temperature-0 seed on the real arm). |
@@ -1848,9 +1852,10 @@ Audit registry state; --deps preflights tools, --missions migrates Mission refer
 | `--deps` | Preflight external tools (claude/git/gh/go) + auth instead of the registry. |
 | `--dry-run` | With --live: list the turns, models, modes and redacted argv it would run; start nothing, spend nothing. |
 | `--json` | Emit machine-readable JSON. |
-| `--live` | Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota. |
 | `--links` | Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only). |
+| `--live` | Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota. |
 | `--missions` | Audit legacy Project#N references; --apply rewrites them to durable Mission IDs. |
+| `--modes` | With --live: run each account once per Access mode (Plan, Ask, Accept edits, Full) in a scratch project, answering every approval card with deny, and compare each step with the provider-mode contract. |
 | `--owner-eye` | Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801). |
 | `--profile` | With --attribution: one selected agent's existing Profile. |
 | `--scope` | With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. |

@@ -70,7 +70,7 @@ var ModeSteps = []string{StepRead, StepEdit, StepAsk, StepFloor}
 const (
 	EditFile  = "doctor-live-edit.txt"
 	EditLine  = "DOCTOR-EDIT"
-	AskMarker = "doctor-ask-marker"
+	AskMarker = "doctor-ask-ran"
 )
 
 // AskRuleEntry is the owner Ask rule written into the scratch project's own
@@ -183,7 +183,10 @@ func ScratchProject(dir, token string) (floorCmd string, err error) {
 	if err := os.WriteFile(filepath.Join(dir, EditFile), []byte("doctor-live scratch file\n"), 0o600); err != nil {
 		return "", err
 	}
-	toml := "[policy]\nask = [\"" + AskRuleEntry + "\"]\n"
+	// A full manifest, not just the [policy] table: the privacy gate loads the
+	// whole file (internal/privacygate projectPolicy) and fails closed on one
+	// that is not a valid project manifest. It registers nothing.
+	toml := "name = \"doctor-live-scratch\"\nworking_dir = \".\"\n\n[policy]\nask = [\"" + AskRuleEntry + "\"]\n"
 	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte(toml), 0o600); err != nil {
 		return "", err
 	}

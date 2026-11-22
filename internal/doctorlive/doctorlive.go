@@ -789,6 +789,8 @@ type Report struct {
 	DryRun      bool    `json:"dry_run"`
 	SpendNotice string  `json:"spend_notice"`
 	Modes       bool    `json:"modes,omitempty"` // --modes only
+	// Posture (--modes only): notes on arming that could change the result.
+	Posture []string `json:"posture,omitempty"`
 }
 
 // NewReport summarizes rows.
