@@ -3892,6 +3892,19 @@ enum Snapshot {
                     .preferredColorScheme(scheme)
             }
         }
+        // Claude profiles with their billing labels and the Console (API
+        // credits) sign-in choice selected.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            trace("26k-claude-account-billing-\(suffix)")
+            shot("26k-claude-account-billing-\(suffix)", into: dir, size: CGSize(width: 600, height: 900)) {
+                ProviderAccountView(accountFixtureProvider: "claude",
+                                    accounts: ["default", "console", "max"], selected: "console",
+                                    billing: ["console": .apiCredits, "max": .subscription],
+                                    consoleSignIn: true)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+        }
         let antigravityFixture = AntigravityCatalogState()
         _ = antigravityFixture.accept(Data(#"{"agent":"antigravity","models":["fixture-flash-high","fixture-pro","fixture-fast"],"model_labels":{"fixture-flash-high":"Fixture Flash (High)","fixture-pro":"Fixture Pro","fixture-fast":"Fixture Fast"},"catalog_status":"available","catalog_text":"Synthetic model catalog"}"#.utf8))
         trace("26i-antigravity-setup-models")

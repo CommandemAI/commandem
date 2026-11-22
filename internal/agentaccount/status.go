@@ -80,7 +80,7 @@ func CodexStatus(output []byte) StatusEvidence {
 	}
 	kind := ""
 	if line == "Logged in using ChatGPT" {
-		kind = "subscription"
+		kind = BillingSubscription
 	} else if suffix, ok := strings.CutPrefix(line, "Logged in using an API key - "); ok {
 		if len(suffix) == 0 || len(suffix) > maxKeyStatusSuffix || suffix != strings.TrimSpace(suffix) {
 			return status
@@ -90,7 +90,7 @@ func CodexStatus(output []byte) StatusEvidence {
 				return status
 			}
 		}
-		kind = "api_credits"
+		kind = BillingAPICredits
 	}
 	if kind != "" {
 		known := true

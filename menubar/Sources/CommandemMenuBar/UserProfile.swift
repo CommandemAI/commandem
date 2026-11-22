@@ -181,7 +181,13 @@ enum ProfileMenuState {
         input.agentMode = agentModePosture()
         for provider in ProfileUsageText.providers {
             if ProfileUsageText.switchable.contains(provider) {
-                input.accounts[provider] = AgentAccountProfiles.accounts(for: provider).map(\.name)
+                let names = AgentAccountProfiles.accounts(for: provider).map(\.name)
+                input.accounts[provider] = names
+                for name in names {
+                    if let kind = AccountBillingStore.kind(provider: provider, account: name) {
+                        input.billing[AccountBillingStore.key(provider, name)] = kind
+                    }
+                }
             }
             if let installed = AgentInstallCache.shared.isInstalled(provider) { input.installed[provider] = installed }
         }

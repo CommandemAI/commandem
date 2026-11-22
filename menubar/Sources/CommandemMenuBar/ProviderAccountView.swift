@@ -30,6 +30,11 @@ struct ProviderAccountView: View {
     @State private var privacyAttestation = "unknown"
     @State private var privacyValidityDays = 90
     @State private var privacyBusy = false
+    /// Claude only: sign in with an Anthropic Console account (API credits)
+    /// instead of a claude.ai subscription.
+    @State private var consoleSignIn = false
+    /// account -> billing kind from background checks (AccountBillingStore).
+    @State private var billing: [String: AccountBillingKindVocab] = [:]
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 #if DEBUG
     private var isCatalogFixture = false
@@ -54,9 +59,12 @@ struct ProviderAccountView: View {
 
 #if DEBUG
     /// Inert account-profile rendering for snapshots: a named profile selected.
-    init(accountFixtureProvider provider: String, accounts: [String], selected: String) {
+    init(accountFixtureProvider provider: String, accounts: [String], selected: String,
+         billing: [String: AccountBillingKindVocab] = [:], consoleSignIn: Bool = false) {
         self.init(provider: provider, account: selected, commandemPath: nil)
         _accounts = State(initialValue: accounts.map { .init(name: $0, managed: $0 != "default") })
+        _billing = State(initialValue: billing)
+        _consoleSignIn = State(initialValue: consoleSignIn)
         isCatalogFixture = true
     }
     /// Inert ready-state rendering only. It never starts a terminal, looks up
@@ -70,12 +78,22 @@ struct ProviderAccountView: View {
     }
 #endif
 
-    static func launchArguments(_ provider: String, account: String = "default") -> [String] {
+    static func launchArguments(_ provider: String, account: String = "default",
+                                console: Bool = false) -> [String] {
         var args = ["model", "--agent", provider, "--sign-in", "--embedded"]
         if AgentAccountProfiles.supports(provider), account != "default", !account.isEmpty {
             args += ["--account", account]
         }
+        // Only Claude has a Console (API-credit) sign-in; never pass the flag
+        // to a provider whose CLI would refuse it.
+        if console, offersConsoleSignIn(provider) { args.append("--console") }
         return args
+    }
+    static func offersConsoleSignIn(_ provider: String) -> Bool { provider == "claude" }
+    /// Profile button title: the name, plus what it bills once a check said so.
+    static func profileTitle(_ name: String, billing: AccountBillingKindVocab?) -> String {
+        guard let label = billing?.label else { return name }
+        return "\(name) · \(label)"
     }
     static func checkArguments(_ provider: String, account: String = "default") -> [String] {
         var args = ["model", "--agent", provider] + (provider == "antigravity" ? ["--json"] : ["--check-account"])
@@ -119,7 +137,8 @@ struct ProviderAccountView: View {
         if let summary = report.summary, !summary.isEmpty {
             return summary.prefix(1).uppercased() + summary.dropFirst()
         }
-        return (["Signed in"] + [report.method, report.plan].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: " · ")
+        let billing = AccountBillingKindVocab.from(checkAccountOutput: text)?.label
+        return (["Signed in", billing, report.method, report.plan].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: " · ")
     }
     static func decodeCatalog(_ text: String) -> String? {
         struct Report: Decodable { let catalog_text: String }
@@ -171,7 +190,7 @@ struct ProviderAccountView: View {
                     Text("Account profiles").font(.headline)
                     HStack {
                         ForEach(accounts) { profile in
-                            Button(profile.name) { selectAccount(profile.name) }
+                            Button(Self.profileTitle(profile.name, billing: billing[profile.name])) { selectAccount(profile.name) }
                                 .buttonStyle(.bordered)
                                 .tint(profile.name == selectedAccount ? .accentColor : .secondary)
                                 .accessibilityIdentifier("provider.account.profile." + profile.name)
@@ -209,6 +228,21 @@ struct ProviderAccountView: View {
                     Text("Data-use posture is not tracked for \(ChatAgentPrefs.label(provider)) profiles.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            if Self.offersConsoleSignIn(provider) {
+                Picker("Sign in with", selection: $consoleSignIn) {
+                    Text("Claude subscription").tag(false)
+                    Text("API credits (Console)").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .disabled(busy || commandemPath == nil)
+                .accessibilityIdentifier("provider.account.sign-in-method")
+                Text(consoleSignIn
+                     ? "Uses an Anthropic Console account. Usage is billed to its API credits, with no subscription limit."
+                     : "Uses a claude.ai Pro or Max plan. Usage counts against the plan's limits.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("provider.account.sign-in-method-note")
             }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
@@ -280,6 +314,9 @@ struct ProviderAccountView: View {
             await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
             accounts = AgentAccountProfiles.accounts(for: provider)
             syncPrivacyEditor()
+            // Opening the dialog stays inert (no account check): labels come
+            // from the app-launch billing refresh and from Check connection.
+            syncBilling()
         }
         .sheet(isPresented: $showLoadouts) {
             WorkModesManagerView(projects: projects, commandemPath: commandemPath)
@@ -524,7 +561,8 @@ struct ProviderAccountView: View {
         // This registry key is separate from project terminals and chat PTYs.
         if let terminalID { TerminalRegistry.shared.close(project: terminalKey, session: terminalID) }
         terminalID = TerminalRegistry.shared.newSession(for: terminalKey, workingDir: "",
-            executable: commandemPath, arguments: Self.launchArguments(provider, account: selectedAccount))
+            executable: commandemPath, arguments: Self.launchArguments(provider, account: selectedAccount,
+                                                                       console: consoleSignIn))
         status = "Follow the native sign-in instructions below and in your browser."
     }
     private func check() async {
@@ -541,6 +579,10 @@ struct ProviderAccountView: View {
            !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket, account: requestedAccount) { return }
         connected = false
         catalog = ""
+        if AccountBillingStore.providers.contains(provider) {
+            AccountBillingStore.record(result, provider: provider, account: requestedAccount)
+            syncBilling()
+        }
         guard result.ok else {
             if provider == "antigravity" { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket, account: requestedAccount) }
             status = Self.connectionFailure(result.combined)
@@ -582,6 +624,16 @@ struct ProviderAccountView: View {
             }
         }
         connected = true
+    }
+
+    private func syncBilling() {
+        var next: [String: AccountBillingKindVocab] = [:]
+        for profile in accounts {
+            if let kind = AccountBillingStore.kind(provider: provider, account: profile.name) {
+                next[profile.name] = kind
+            }
+        }
+        billing = next
     }
 
     private func selectAccount(_ name: String) {
