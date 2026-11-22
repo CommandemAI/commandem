@@ -8277,7 +8277,19 @@ final class CommandemChat {
     private func finishSavedHistoryReplay() -> String? {
         guard savedHistory == nil, historyReplay.generation == generation else { return nil }
         guard let scope = savedHistorySourceScope() else {
-            traceInitialHistory("FAILED reason=source_scope_unavailable")
+            // A conversation that never had a session (a new chat, on any
+            // profile) has no history to admit. That is a skip, not a failure:
+            // the old trace reported every fresh Claude chat as
+            // HISTORY-INITIAL-FAILED. A session that was requested, or a hello
+            // that did not match this tab, remains a failure and now says why.
+            let sessionRequested = !(requestedResume ?? "").isEmpty
+            if historyHelloMatches, !sessionRequested, (historyDisplaySession ?? "").isEmpty {
+                traceInitialHistory("SKIPPED reason=no_session_to_show")
+                return nil
+            }
+            traceInitialHistory("FAILED reason=source_scope_unavailable hello_matched=\(historyHelloMatches)"
+                + " session_requested=\(sessionRequested)"
+                + " account=\(String((lastStartArgs?.account ?? "none").prefix(64)).debugDescription)")
             return "source_scope_unavailable"
         }
         do {
