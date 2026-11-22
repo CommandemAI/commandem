@@ -155,24 +155,50 @@ enum ChatStartupHistory {
         }
     }
     static func read(_ value: Candidate, executable: String) async -> Prepared? {
+        await readDetailed(value, executable: executable).prepared
+    }
+
+    /// A read that also says why it produced no page. `cause` is a short,
+    /// content-free token (never the server's reason text, a path or a row) so
+    /// the HISTORY-STARTUP-FAILED trace line can name its own mechanism.
+    static func readDetailed(_ value: Candidate, executable: String) async -> (prepared: Prepared?, cause: String) {
         var args = ["sessions", "--view", "--page", "--json", "--agent", value.provider,
                     "--account", value.account, "--session", value.session, "--limit", "40"]
         if value.workbench { args.append("--workbench") }
         args += ["--", value.project]
         let capture = await HistoryPageCapture.read(executable: executable, arguments: args)
-        guard capture.ok, !Task.isCancelled, let exit = capture.exitCode else { return nil }
+        if let failure = capture.failure { return (nil, "capture_" + failure.rawValue) }
+        guard !Task.isCancelled else { return (nil, "cancelled") }
+        guard let exit = capture.exitCode else { return (nil, "no_exit_status") }
         return await Task.detached(priority: .utility) {
-            struct Representation: Decodable {
+            struct Envelope: Decodable {
                 struct Page: Decodable { let representation: String }
-                let history_page: Page
+                struct Failure: Decodable { let code: String }
+                let history_page: Page?
+                let error: Failure?
             }
-            guard let representation = try? JSONDecoder().decode(Representation.self, from: capture.output).history_page.representation,
-                  HistoryPageWire.supports(provider: value.provider, representation: representation),
-                  let outcome = try? HistoryPageWire.decode(capture.output, exitCode: exit,
-                    expected: .init(account: value.account, session: value.session, representation: representation, before: "", provider: value.provider)),
-                  case .page(let page) = outcome, page.typedRows.count <= HistoryPageWire.rowLimit else { return nil as Prepared? }
-            return Prepared(page: page, metadata: ChatHistoryPageMetadata(page: page,
-                provider: value.provider, account: value.account, session: value.session))
+            func token(_ code: String) -> String {
+                let safe = code.prefix(64).filter { $0.isLetter || $0.isNumber || "_.:-".contains($0) }
+                return safe.isEmpty ? "unnamed" : String(safe)
+            }
+            let envelope = try? JSONDecoder().decode(Envelope.self, from: capture.output)
+            if let code = envelope?.error?.code { return (nil as Prepared?, "server_error:" + token(code)) }
+            guard exit == 0 else { return (nil, "exit_\(exit)") }
+            guard let representation = envelope?.history_page?.representation else { return (nil, "output_unreadable") }
+            guard HistoryPageWire.supports(provider: value.provider, representation: representation) else {
+                return (nil, "representation_unsupported:" + token(representation))
+            }
+            let outcome: HistoryPageWire.Outcome
+            do {
+                outcome = try HistoryPageWire.decode(capture.output, exitCode: exit,
+                    expected: .init(account: value.account, session: value.session, representation: representation, before: "", provider: value.provider))
+            } catch {
+                return (nil, "decode_" + token(String(describing: error)))
+            }
+            guard case .page(let page) = outcome else { return (nil, "server_error") }
+            guard page.typedRows.count <= HistoryPageWire.rowLimit else { return (nil, "row_limit") }
+            return (Prepared(page: page, metadata: ChatHistoryPageMetadata(page: page,
+                provider: value.provider, account: value.account, session: value.session)), "ok")
         }.value
     }
 }
