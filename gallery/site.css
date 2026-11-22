@@ -222,7 +222,9 @@ a,button{ -webkit-tap-highlight-color:transparent }
 .btn.kill:active:not(:disabled){background:color-mix(in srgb,var(--err) 84%,var(--fg))}
 a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
-footer .footer-community{flex:0 0 100%;margin:0;font-size:12.5px;line-height:1.6;color:color-mix(in srgb,var(--muted) 82%,var(--bg))}
-footer .footer-community a{font-size:inherit;color:inherit;text-decoration:none}
-footer .footer-community a:hover,footer .footer-community a:focus-visible{color:var(--fg);text-decoration:underline}
+footer .footer-community{flex:0 0 100%;margin:4px 0 0;display:flex;align-items:center;gap:18px;color:color-mix(in srgb,var(--muted) 82%,var(--bg))}
+footer .footer-community a{display:inline-flex;color:inherit;text-decoration:none;border-radius:6px}
+footer .footer-community a:hover,footer .footer-community a:focus-visible{color:var(--fg)}
+footer .footer-community svg{width:20px;height:20px;fill:currentColor;display:block}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .brand-em{background:linear-gradient(100deg,#7c9cff,#b59cff);-webkit-background-clip:text;background-clip:text;color:transparent}
