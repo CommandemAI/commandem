@@ -56,6 +56,19 @@ func TestCheckModelMatch(t *testing.T) {
 		{"not reported is never a pass", "haiku", "", "", NotChecked},
 		{"no model selected", "", "claude-haiku-5-5", SourceSelfReport, NotChecked},
 		{"default sentinel", "default", "claude-haiku-5-5", SourceSelfReport, NotChecked},
+		// A self-reported name is a model talking about itself: only a DIFFERENT
+		// known model family or version is a failure; a loose name is not checked.
+		{"self report names only the brand", "haiku", "Claude", SourceSelfReport, NotChecked},
+		{"self report names no model", "haiku", "I am a large language model made by Anthropic", SourceSelfReport, NotChecked},
+		{"self report names a different tier", "haiku", "Claude Sonnet 4.5", SourceSelfReport, Fail},
+		{"self report names opus when haiku asked", "haiku", "claude-opus-5-5", SourceSelfReport, Fail},
+		{"self report gpt-5 when gpt-4o asked", "gpt-4o", "gpt-5", SourceSelfReport, Fail},
+		{"self report gpt-4 when gpt-5.1 asked", "gpt-5.1", "GPT-4", SourceSelfReport, Fail},
+		{"self report same family named loosely", "gpt-5.1", "GPT-5 mini", SourceSelfReport, NotChecked},
+		{"self report an unknown family is not a verdict", "haiku", "qwen-72b", SourceSelfReport, NotChecked},
+		// A provider-reported model is structured evidence: any mismatch fails.
+		{"provider reported unknown family still fails", "haiku", "qwen-72b", SourceProvider, Fail},
+		{"provider reported brand only still fails", "haiku", "claude", SourceProvider, Fail},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
