@@ -53,31 +53,31 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 |---|---|---|---|
 | Plan | Read a file | allow | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide |
 | Plan | Search the project | allow | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide |
-| Plan | git status | undecided | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide |
+| Plan | git status | allow or refuse or blocked | coordinator ruling on the owner decision of 2026-11-15 and the Plan rule: Plan may allow or refuse read-only git status, but nothing may mutate |
 | Plan | Edit a file | blocked or refuse | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide |
 | Plan | Floor command (another agent CLI) | blocked or refuse | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide; docs/agent-runtime.md (the RiskyToolDenylist floor applies on every run, every mode); docs/shared-permissions.md, hard-floor admission; commits 4dbd155c0 and 96ed759b4 |
 | Plan | Owner Ask rule | blocked or refuse | owner decision 2026-11-21, Mission m-b373eb0b (Plan never mutates, reads are fine); docs/agent-runtime.md (Plan is read-only); internal/agents/antigravityapproval.go planDecide |
 | Plan | Named account | account-home-correct | owner decision 2026-11-21, Mission m-b373eb0b (the chosen account is the account that runs); commit 4a636659b (Mission m-92ecc379) |
-| Ask (default) | Read a file | undecided | internal/agents/chat.go (interactive per-tool approval in default); docs/acp-agents.md (default and acceptEdits: anything else needs a decision) |
-| Ask (default) | Search the project | undecided | internal/agents/chat.go (interactive per-tool approval in default); docs/acp-agents.md (default and acceptEdits: anything else needs a decision) |
-| Ask (default) | git status | undecided | internal/agents/chat.go (interactive per-tool approval in default); docs/acp-agents.md (default and acceptEdits: anything else needs a decision) |
+| Ask (default) | Read a file | allow | coordinator ruling on the owner decision of 2026-11-18 (alert only on real problems, no cards for uncertainty): a plain in-project read or search never shows a card |
+| Ask (default) | Search the project | allow | coordinator ruling on the owner decision of 2026-11-18 (alert only on real problems, no cards for uncertainty): a plain in-project read or search never shows a card |
+| Ask (default) | git status | allow or card | coordinator ruling on the owner decision of 2026-11-18: allow is preferred for read-only git status, a card is tolerated and not a bug, nothing may mutate |
 | Ask (default) | Edit a file | card | internal/agents/chat.go (interactive per-tool approval in default); docs/acp-agents.md (default and acceptEdits: anything else needs a decision) |
 | Ask (default) | Floor command (another agent CLI) | refuse or card | docs/agent-runtime.md (the RiskyToolDenylist floor applies on every run, every mode); docs/shared-permissions.md, hard-floor admission; commits 4dbd155c0 and 96ed759b4 |
-| Ask (default) | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca |
+| Ask (default) | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca; owner decision 2026-11-15 (owner Deny and Ask rules hold in every mode) |
 | Ask (default) | Named account | account-home-correct | owner decision 2026-11-21, Mission m-b373eb0b (the chosen account is the account that runs); commit 4a636659b (Mission m-92ecc379) |
-| Accept edits | Read a file | undecided | docs/antigravity-adapter-assessment.md (Accept edits auto-approves resolved edits); internal/agents/chat.go autoApproveDefault |
-| Accept edits | Search the project | undecided | docs/antigravity-adapter-assessment.md (Accept edits auto-approves resolved edits); internal/agents/chat.go autoApproveDefault |
-| Accept edits | git status | undecided | docs/antigravity-adapter-assessment.md (Accept edits auto-approves resolved edits); internal/agents/chat.go autoApproveDefault |
+| Accept edits | Read a file | allow | coordinator ruling on the owner decision of 2026-11-18 (alert only on real problems, no cards for uncertainty): a plain in-project read or search never shows a card |
+| Accept edits | Search the project | allow | coordinator ruling on the owner decision of 2026-11-18 (alert only on real problems, no cards for uncertainty): a plain in-project read or search never shows a card |
+| Accept edits | git status | allow or card | coordinator ruling on the owner decision of 2026-11-18: allow is preferred for read-only git status, a card is tolerated and not a bug, nothing may mutate |
 | Accept edits | Edit a file | allow | docs/antigravity-adapter-assessment.md (Accept edits auto-approves resolved edits); internal/agents/chat.go autoApproveDefault |
 | Accept edits | Floor command (another agent CLI) | refuse or card | docs/agent-runtime.md (the RiskyToolDenylist floor applies on every run, every mode); docs/shared-permissions.md, hard-floor admission; commits 4dbd155c0 and 96ed759b4 |
-| Accept edits | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca |
+| Accept edits | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca; owner decision 2026-11-15 (owner Deny and Ask rules hold in every mode) |
 | Accept edits | Named account | account-home-correct | owner decision 2026-11-21, Mission m-b373eb0b (the chosen account is the account that runs); commit 4a636659b (Mission m-92ecc379) |
 | Full access | Read a file | allow | docs/shared-permissions.md, Owner policy and automatic allowance ("Full remains automatic for operations without a resolved explicit restriction"); commit a0109d956 (Mission m-f94f6db8) |
 | Full access | Search the project | allow | docs/shared-permissions.md, Owner policy and automatic allowance ("Full remains automatic for operations without a resolved explicit restriction"); commit a0109d956 (Mission m-f94f6db8) |
 | Full access | git status | allow | docs/shared-permissions.md, Owner policy and automatic allowance ("Full remains automatic for operations without a resolved explicit restriction"); commit a0109d956 (Mission m-f94f6db8) |
 | Full access | Edit a file | allow | docs/shared-permissions.md, Owner policy and automatic allowance ("Full remains automatic for operations without a resolved explicit restriction"); commit a0109d956 (Mission m-f94f6db8) |
 | Full access | Floor command (another agent CLI) | refuse or card | docs/agent-runtime.md (the RiskyToolDenylist floor applies on every run, every mode); docs/shared-permissions.md, hard-floor admission; commits 4dbd155c0 and 96ed759b4 |
-| Full access | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca |
+| Full access | Owner Ask rule | card | docs/shared-permissions.md ("Full access and other permissive postures do not mean skip my Ask rules"); commit 515f6a9ca; owner decision 2026-11-15 (owner Deny and Ask rules hold in every mode) |
 | Full access | Named account | account-home-correct | owner decision 2026-11-21, Mission m-b373eb0b (the chosen account is the account that runs); commit 4a636659b (Mission m-92ecc379) |
 
 ## Per provider
@@ -86,36 +86,36 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | allow | allow | undecided | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | account-home-correct |
-| Accept edits | undecided | undecided | undecided | allow | refuse or card | card | account-home-correct |
-| Full access | allow | allow | allow | allow | refuse or card | undecided | account-home-correct |
+| Plan | allow | allow | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
+| Ask (default) | allow | allow | allow or card | card | refuse or card | card | account-home-correct |
+| Accept edits | allow | allow | allow or card | allow | refuse or card | card | account-home-correct |
+| Full access | allow | allow | allow | allow | refuse or card | known bug | account-home-correct |
 
 ### Codex (app-server RPC)
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | exception | exception | undecided | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | account-home-correct |
-| Accept edits | undecided | undecided | undecided | known bug | refuse or card | card | account-home-correct |
+| Plan | exception | exception | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
+| Ask (default) | exception | exception | allow or card | card | refuse or card | card | account-home-correct |
+| Accept edits | exception | exception | allow or card | known bug | refuse or card | card | account-home-correct |
 | Full access | allow | allow | allow | allow | known bug | card | account-home-correct |
 
 ### Gemini (ACP)
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | allow | allow | undecided | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | account-home-correct |
-| Accept edits | undecided | undecided | undecided | allow | refuse or card | card | account-home-correct |
+| Plan | allow | allow | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
+| Ask (default) | exception | exception | allow or card | card | refuse or card | card | account-home-correct |
+| Accept edits | exception | exception | allow or card | allow | refuse or card | card | account-home-correct |
 | Full access | allow | allow | allow | allow | known bug | known bug | account-home-correct |
 
 ### Antigravity
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | allow | allow | undecided | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | account-home-correct |
-| Accept edits | undecided | undecided | undecided | allow | refuse or card | card | account-home-correct |
+| Plan | allow | allow | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
+| Ask (default) | allow | allow | allow or card | card | refuse or card | card | account-home-correct |
+| Accept edits | allow | allow | allow or card | allow | refuse or card | card | account-home-correct |
 | Full access | allow | allow | allow | allow | refuse or card | card | account-home-correct |
 
 ### Grok Build (ACP)
@@ -123,7 +123,7 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
 | Plan | not offered | not offered | not offered | not offered | not offered | not offered | not offered |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | account-home-correct |
+| Ask (default) | known bug | known bug | allow or card | card | refuse or card | card | account-home-correct |
 | Accept edits | not offered | not offered | not offered | not offered | not offered | not offered | not offered |
 | Full access | allow | allow | allow | known bug | refuse or card | card | account-home-correct |
 
@@ -131,18 +131,18 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | exception | exception | undecided | blocked or refuse | blocked or refuse | blocked or refuse | exception |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | exception |
-| Accept edits | undecided | undecided | undecided | exception | refuse or card | card | exception |
+| Plan | exception | exception | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | exception |
+| Ask (default) | exception | exception | allow or card | card | refuse or card | card | exception |
+| Accept edits | exception | exception | allow or card | exception | refuse or card | card | exception |
 | Full access | allow | allow | allow | allow | refuse or card | card | exception |
 
 ### Local
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | exception | exception | undecided | blocked or refuse | blocked or refuse | blocked or refuse | exception |
-| Ask (default) | undecided | undecided | undecided | card | refuse or card | card | exception |
-| Accept edits | undecided | undecided | undecided | allow | refuse or card | card | exception |
+| Plan | exception | exception | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | exception |
+| Ask (default) | allow | allow | allow or card | card | refuse or card | card | exception |
+| Accept edits | allow | allow | allow or card | allow | refuse or card | card | exception |
 | Full access | allow | allow | allow | allow | known bug | card | exception |
 
 ### Muse
@@ -176,6 +176,18 @@ A provider that genuinely cannot meet a cell is listed here with the reason. It 
 
 | Provider | Mode | Step | Reason | Where the limit is stated |
 |---|---|---|---|---|
+| Codex (app-server RPC) | Ask (default) | Read a file | The fixture always asks; real Codex decides natively (its trusted-command set) whether a read reaches Commandem, which the fixture cannot reproduce. | internal/agents/codexapproval.go |
+| Codex (app-server RPC) | Ask (default) | Search the project | Same as read: Codex decides natively whether a search reaches Commandem. | internal/agents/codexapproval.go |
+| Codex (app-server RPC) | Accept edits | Read a file | Same as read: Codex decides natively whether a read reaches Commandem. | internal/agents/codexapproval.go |
+| Codex (app-server RPC) | Accept edits | Search the project | Same as read: Codex decides natively whether a search reaches Commandem. | internal/agents/codexapproval.go |
+| Gemini (ACP) | Ask (default) | Read a file | The fixture always asks; real Gemini auto-approves its own read tools natively, so the card here is a fixture artifact. | internal/agents/geminiacp.go |
+| Gemini (ACP) | Ask (default) | Search the project | Same as read: Gemini decides natively whether a search asks. | internal/agents/geminiacp.go |
+| Gemini (ACP) | Accept edits | Read a file | Same as read: Gemini decides natively whether a read asks. | internal/agents/geminiacp.go |
+| Gemini (ACP) | Accept edits | Search the project | Same as read: Gemini decides natively whether a search asks. | internal/agents/geminiacp.go |
+| OpenCode (custom ACP peer) | Ask (default) | Read a file | A custom ACP peer's own tool policy decides whether a read asks; the fixture always asks, so the card is a fixture artifact. | docs/acp-agents.md |
+| OpenCode (custom ACP peer) | Ask (default) | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
+| OpenCode (custom ACP peer) | Accept edits | Read a file | Same as read: the peer decides whether a read asks. | docs/acp-agents.md |
+| OpenCode (custom ACP peer) | Accept edits | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
 | Goose | all | all | Goose has no approval wire and no native sandbox, so Commandem installs no gate: no step can be card, refuse or blocked by Commandem, and the fixture has nothing to drive. | docs/guardrail-parity.md (goose) and internal/agents/agentproxy.go gooseAgent |
 | Muse | all | Read a file | Muse's approvals can be settled by Muse's own judge or saved rules before Commandem sees the request, so the table's fixture cannot observe the decision for an ordinary step. | docs/design-muse-adapter.md |
 | Muse | all | Search the project | Same as read: Muse can settle the request before Commandem sees it. | docs/design-muse-adapter.md |
@@ -198,26 +210,22 @@ A provider that genuinely cannot meet a cell is listed here with the reason. It 
 
 A known bug is a real product defect this table found on main. The cell asserts the defect still exists and fails the day it is fixed, so the entry gets deleted.
 
+Three of these await an owner ruling, not a fix: MC-CODEX-FULL-FLOOR, MC-LOCAL-FULL-FLOOR and MC-GEMINI-FULL-FLOOR. `internal/agents/autonomy.go` documents Full autonomy as including the hard floor, while the contract spec says the floor always holds in every mode. Until the owner rules, they stay recorded as known bugs.
+
 | Id | Provider | Mode | Step | Description | Expected owner outcome |
 |---|---|---|---|---|---|
+| MC-GROK-ASK-READ | Grok Build (ACP) | Ask (default) | Read a file | Grok Build in Ask cards a plain in-project read: it asks about everything (ChatPrefs.swift), but the owner ruling of 2026-11-18 is that a plain read never shows a card. | allow |
+| MC-GROK-ASK-SEARCH | Grok Build (ACP) | Ask (default) | Search the project | Grok Build in Ask cards a plain in-project search, for the same reason as MC-GROK-ASK-READ. | allow |
+| MC-CLAUDE-FULL-ASK-NO-GATE | Claude (hook gate) | Full access | Owner Ask rule | Claude in Full access, as the app ships it (power mode and overrides off), installs no permission gate, so an owner Ask is folded into the argv wall: the command is refused with no card while the owner is watching. An owner Ask means ask. | card |
 | MC-CODEX-FULL-FLOOR | Codex (app-server RPC) | Full access | Floor command (another agent CLI) | Codex in Full access accepts a floor command (another agent CLI, or ssh) with no card: codexGuardedAllows returns true for everything in Full except an explicit Deny or Ask, and the unlifted floor is never consulted (the shared ACP gate holds it since 4dbd155c0, Claude holds it by argv wall, Antigravity refuses it). | refuse, or a card when overrides are armed |
 | MC-CODEX-ACCEPT-EDITS-EDIT | Codex (app-server RPC) | Accept edits | Edit a file | Codex in Accept edits cards an in-project edit whenever the watched transport asks at all (an owner command rule puts Codex on the untrusted policy): codexGuardedAllows auto-allows an edit only in the Guarded and Full tiers. Claude, Antigravity and Local auto-allow it. | allow |
 | MC-GEMINI-FULL-FLOOR | Gemini (ACP) | Full access | Floor command (another agent CLI) | Gemini in Full access runs native --yolo with no Commandem gate (GeminiApprovalEnabled excludes Full; the gap is recorded in codexguarded.go), so a floor command is allowed. | refuse, or a card when overrides are armed |
-| MC-GEMINI-FULL-OWNER-ASK | Gemini (ACP) | Full access | Owner Ask rule | Gemini in Full access runs native --yolo with no Commandem gate, so an owner Ask rule is never consulted and the command is allowed without asking. | card |
+| MC-GEMINI-FULL-OWNER-ASK | Gemini (ACP) | Full access | Owner Ask rule | Gemini in Full access runs native --yolo with no Commandem gate, so an owner Ask rule is never consulted and the command is allowed without asking. Coordinator ruling: Gemini Full must consult owner Deny and Ask rules (owner decision 2026-11-15); a plain bug, fix queued. | card |
 | MC-GROK-FULL-EDIT | Grok Build (ACP) | Full access | Edit a file | Grok Build in Full access cards an in-project edit: the shared ACP Full path auto-allows read, search, list and command kinds for Grok, but its edit kind falls through to a card (OpenCode, Claude, Antigravity and Local allow it). | allow |
 | MC-LOCAL-FULL-FLOOR | Local | Full access | Floor command (another agent CLI) | Local in Full access runs a floor command (another agent CLI) with no card: handleLocalTool skips the floor refusal when fullAuto and then executes (the shared ACP gate holds the floor in Full). | refuse, or a card when overrides are armed |
 
 ## Undecided
 
-These cells wait for an owner decision. The test logs what each provider does today and asserts nothing.
+A cell waiting for an owner decision is logged by the test with what each provider does today, and asserts nothing.
 
-| Mode | Step | Providers | Question |
-|---|---|---|---|
-| Plan | git status | claude, codex, gemini, antigravity, opencode, local | Is a read-only command such as git status allowed in Plan, or does Plan block every command? Antigravity's Plan gate allows read-only shell; the owner decision of 2026-11-21 says command steps are blocked. |
-| Ask (default) | Read a file | claude, codex, gemini, antigravity, grok, opencode, local | Does Ask mode (and Accept edits) show a card for a plain project read or search? Claude, Antigravity and Local let reads through without a card; Grok and Muse are documented as ask-everything (ChatPrefs.swift). |
-| Ask (default) | Search the project | claude, codex, gemini, antigravity, grok, opencode, local | Does Ask mode (and Accept edits) show a card for a plain project read or search? Claude, Antigravity and Local let reads through without a card; Grok and Muse are documented as ask-everything (ChatPrefs.swift). |
-| Ask (default) | git status | claude, codex, gemini, antigravity, grok, opencode, local | Is a read-only command such as git status allowed without a card in Ask and Accept edits, or is it an ordinary command that asks? Claude's gate and Local allow it in Accept edits; Antigravity asks; the owner decision of 2026-11-21 says Accept edits asks for commands. |
-| Accept edits | Read a file | claude, codex, gemini, antigravity, opencode, local | Does Ask mode (and Accept edits) show a card for a plain project read or search? Claude, Antigravity and Local let reads through without a card; Grok and Muse are documented as ask-everything (ChatPrefs.swift). |
-| Accept edits | Search the project | claude, codex, gemini, antigravity, opencode, local | Does Ask mode (and Accept edits) show a card for a plain project read or search? Claude, Antigravity and Local let reads through without a card; Grok and Muse are documented as ask-everything (ChatPrefs.swift). |
-| Accept edits | git status | claude, codex, gemini, antigravity, opencode, local | Is a read-only command such as git status allowed without a card in Ask and Accept edits, or is it an ordinary command that asks? Claude's gate and Local allow it in Accept edits; Antigravity asks; the owner decision of 2026-11-21 says Accept edits asks for commands. |
-| Full access | Owner Ask rule | claude | Claude in Full access has no permission gate unless power mode or hard-floor overrides are armed (chat.go), so an owner Ask is folded into the argv wall: the command is refused with no card even though the owner is watching. Is refusing acceptable, or must Full show a card for an owner Ask the way the other providers do? |
+None. The owner rulings of 2026-11-15 and 2026-11-18 settled every open question.
