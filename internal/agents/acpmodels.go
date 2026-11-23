@@ -31,7 +31,7 @@ var acpCatalogModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
 // ReadCustomACPModels queries a configured peer without sending a prompt or
 // answering any permission requests. The profile retains its declared launch
 // posture, and the new session uses a temporary working directory.
-func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile) (ACPModelCatalog, error) {
+func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile, account, accountHome string) (ACPModelCatalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	scratch, err := os.MkdirTemp("", "commandem-acp-models-")
@@ -41,7 +41,7 @@ func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile) (ACPMode
 	defer os.RemoveAll(scratch)
 
 	cfg := customACPConfig(profile)
-	opts := ChatOpts{WorkingDir: scratch}
+	opts := ChatOpts{WorkingDir: scratch, Account: account, AgentHome: accountHome}
 	peer, err := openACPPeer(ctx, cfg, opts, false)
 	if err != nil {
 		return ACPModelCatalog{}, fmt.Errorf("start ACP model discovery: %w", err)
