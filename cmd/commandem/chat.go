@@ -169,6 +169,10 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 	}
 	agentName = chatTransportAccountAgent(cmd, agentName)
+	if agentName == "gemini" && mode == "plan" {
+		fmt.Fprintln(os.Stderr, agents.ErrGeminiPlanUnavailable)
+		return 1
+	}
 	var agentHome, accountIdentityHome string
 	accountSource := "unknown"
 	if agentaccount.Supports(agentName) {
@@ -417,7 +421,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if agentName == "gemini" && mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
-			fmt.Fprintln(os.Stderr, "commandem: Gemini supports --mode plan|default|acceptEdits|bypassPermissions.")
+			fmt.Fprintln(os.Stderr, "commandem: Gemini supports --mode default|acceptEdits|bypassPermissions.")
 			return 2
 		}
 		if effort != "" && effort != "default" {

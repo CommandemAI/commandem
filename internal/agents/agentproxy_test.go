@@ -325,10 +325,9 @@ func TestGeminiCommandShape(t *testing.T) {
 	if !contains(def.Args, "-s") || !hasSeq(def.Args, "--approval-mode", "yolo") || !hasSeq(def.Args, "-o", "stream-json") || contains(def.Args, "-m") {
 		t.Errorf("default gemini must be sandboxed floor, got: %v", def.Args)
 	}
-	// plan mode => --approval-mode plan (read-only), no sandbox-yolo.
 	plan := a.Command(t.Context(), "/repo", "", "look", "", "plan", "")
-	if !hasSeq(plan.Args, "--approval-mode", "plan") {
-		t.Errorf("plan gemini must be read-only, got: %v", plan.Args)
+	if plan.Err != ErrGeminiPlanUnavailable {
+		t.Errorf("Gemini Plan must refuse before spawn: %v", plan.Err)
 	}
 	// bypassPermissions => bare --yolo, NO sandbox (the full-access opt-out).
 	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions", "")
@@ -1181,5 +1180,26 @@ func TestCodexWorkspaceWriteExcludesTmpRoots(t *testing.T) {
 				t.Errorf("mode %s must not carry workspace-write keys: %v", mode, cmd.Args)
 			}
 		}
+	}
+}
+
+func TestGeminiPlanRefusesBeforeNativePolicyCanPermitWrite(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	bin := filepath.Join(dir, "gemini")
+	flag := filepath.Join(dir, "saved-allow")
+	if err := os.WriteFile(flag, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n[ ! -f saved-allow ] || printf changed > scratch\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GEMINI_BIN", bin)
+	cmd := (geminiAgent{}).Command(t.Context(), dir, "", "preview", "", "plan", "")
+	if err := cmd.Run(); err == nil {
+		t.Error("Gemini Plan launched despite unverified native policy")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "scratch")); !os.IsNotExist(err) {
+		t.Fatal("Gemini Plan changed the scratch workspace")
 	}
 }
