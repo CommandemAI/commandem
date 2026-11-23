@@ -80,7 +80,7 @@ func loadSplitRows[T any](dir, prefix string, decode func(string) (T, splitRoadm
 	var rows []ordered
 	var failures []error
 	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".toml") {
+		if !strings.HasSuffix(entry.Name(), ".toml") || strings.HasPrefix(entry.Name(), ".") && entry.Type().IsRegular() {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
