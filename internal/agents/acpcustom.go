@@ -85,7 +85,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			env = append(env, k+"="+v)
 		}
 		env = acpagent.LaunchEnv(env, bin)
-		if profile.Name == "copilot" && opts.Account != "" && opts.Account != agentaccount.DefaultName {
+		if profile.Name == "copilot" && namedCopilotAccount(opts.Account) {
 			if !filepath.IsAbs(opts.AgentHome) {
 				return nil, func() {}, fmt.Errorf("Named Copilot account has no managed home")
 			}
@@ -93,15 +93,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			if err != nil {
 				return nil, func() {}, err
 			}
-			env = slices.DeleteFunc(env, func(entry string) bool {
-				key, _, _ := strings.Cut(entry, "=")
-				switch key {
-				case "COPILOT_HOME", agentaccount.CopilotTokenEnv, "GH_TOKEN", "GITHUB_TOKEN":
-					return true
-				}
-				return false
-			})
-			env = append(env, "COPILOT_HOME="+opts.AgentHome, agentaccount.CopilotTokenEnv+"="+token)
+			env = copilotAccountEnv(env, opts.AgentHome, token)
 		}
 		switch profile.Sandbox {
 		case acpagent.SandboxNone:
@@ -142,6 +134,22 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			return nil, func() {}, fmt.Errorf("acp agent %q: unknown sandbox posture %q", profile.Name, profile.Sandbox)
 		}
 	}
+}
+
+func namedCopilotAccount(account string) bool {
+	return account != "" && !strings.EqualFold(account, agentaccount.DefaultName)
+}
+
+func copilotAccountEnv(env []string, home, token string) []string {
+	env = slices.DeleteFunc(env, func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "COPILOT_HOME", agentaccount.CopilotTokenEnv, "GH_TOKEN", "GITHUB_TOKEN":
+			return true
+		}
+		return false
+	})
+	return append(env, "COPILOT_HOME="+home, agentaccount.CopilotTokenEnv+"="+token)
 }
 
 var copilotTokenForAccount = agentaccount.CopilotToken
