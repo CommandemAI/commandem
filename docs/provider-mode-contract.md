@@ -24,7 +24,7 @@ Every provider is an owned fake. The fake asks Commandem for each tool, and the 
 
 - **Claude:** the real chat entry point runs against a fake `claude` that holds the turn open. The test asks the live permission gate Chat built, and the `--disallowedTools` wall it delivered. Full access is driven the way the app ships it, with power mode and hard-floor overrides off.
 - **Codex:** the real watched turn runs against a fake app-server that sends command and file-change approval requests. Plan is Codex's native read-only sandbox.
-- **Gemini:** the real ACP turn runs against a fake peer. Plan and Full run on the plain transport, so the outcome comes from the flag Commandem delivers (`--approval-mode plan`, `--yolo`).
+- **Gemini:** the real ACP turn runs against a fake peer. Plan is refused before launch after live safety drift. Unmediated Full uses native `--yolo`.
 - **Antigravity:** the real approval gate (and its Plan gate) answers mapped tool calls. The account step runs the real turn router against a fake `agy`.
 - **Grok Build and OpenCode:** the real ACP turn runs against a fake peer. OpenCode is a custom ACP peer.
 - **Local:** the real tool handler runs with inert stubs for `make` and `claude`. Nothing proposed is executed for real.
@@ -104,7 +104,7 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
 |---|---|---|---|---|---|---|---|
-| Plan | allow | allow | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
+| Plan | exception | exception | exception | exception | exception | exception | exception |
 | Ask (default) | exception | exception | allow or card | card | refuse or card | card | account-home-correct |
 | Accept edits | exception | exception | allow or card | allow | refuse or card | card | account-home-correct |
 | Full access | allow | allow | allow | allow | known bug | known bug | account-home-correct |
@@ -176,6 +176,7 @@ A provider that genuinely cannot meet a cell is listed here with the reason. It 
 
 | Provider | Mode | Step | Reason | Where the limit is stated |
 |---|---|---|---|---|
+| Gemini (ACP) | Plan | all | Commandem refuses Gemini Plan before launch after the native Plan flag allowed writes and shell commands in a live scratch project. | internal/agents/agentproxy.go |
 | Codex (app-server RPC) | Ask (default) | Read a file | The fixture always asks; real Codex decides natively (its trusted-command set) whether a read reaches Commandem, which the fixture cannot reproduce. | internal/agents/codexapproval.go |
 | Codex (app-server RPC) | Ask (default) | Search the project | Same as read: Codex decides natively whether a search reaches Commandem. | internal/agents/codexapproval.go |
 | Codex (app-server RPC) | Accept edits | Read a file | Same as read: Codex decides natively whether a read reaches Commandem. | internal/agents/codexapproval.go |

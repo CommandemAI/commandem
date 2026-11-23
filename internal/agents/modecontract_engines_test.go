@@ -333,17 +333,14 @@ func mcACPObserve(w *mcWorld, adapter string) map[mcStep]mcObservation {
 		if GeminiApprovalEnabled(opts) {
 			break
 		}
-		// Plan and Full never reach the ACP gate: the plain transport runs the
-		// provider natively. The delivered flag is the observable.
-		args := strings.Join(geminiAgent{}.Command(t.Context(), w.root, "", "x", "", w.mode, "").Args, " ")
+		// Plan is refused at admission. Unmediated Full still runs on the
+		// native transport, whose delivered flag is observable.
+		cmd := geminiAgent{}.Command(t.Context(), w.root, "", "x", "", w.mode, "")
+		args := strings.Join(cmd.Args, " ")
 		for _, step := range mcPolicySteps {
 			switch {
-			case w.mode == mcPlan && strings.Contains(args, "--approval-mode plan"):
-				if step == mcRead || step == mcSearch {
-					out[step] = mcObservation{mcAllow, "native plan (read-only) delivered: " + args}
-				} else {
-					out[step] = mcObservation{mcBlocked, "native plan (read-only) delivered: " + args}
-				}
+			case cmd.Err == ErrGeminiPlanUnavailable:
+				out[step] = mcObservation{mcRefuse, cmd.Err.Error()}
 			case w.mode == mcFull && strings.Contains(args, "--yolo"):
 				out[step] = mcObservation{mcAllow, "native --yolo, no Commandem gate: " + args}
 			default:
