@@ -96,6 +96,7 @@ type liveRow struct {
 	Mode          string     `json:"mode"`
 	ModelAsked    string     `json:"model_asked"`
 	ModelReported string     `json:"model_reported"`
+	ModelReportBy string     `json:"model_reported_by"`
 	ModelAccepted check      `json:"model_accepted"`
 	ModelMatch    check      `json:"model_match"`
 	ToolCall      check      `json:"tool_call"`
@@ -609,6 +610,24 @@ func TestDoctorLiveModesDryRunListsAccountsTimesModes(t *testing.T) {
 	}
 	if events := le.fakeLog(t); len(events) != 0 {
 		t.Fatalf("refusals must run nothing: %v", events)
+	}
+}
+
+func TestDoctorLiveModesUsesClaudeInitEventModel(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	const model = "claude-haiku-4-5-20251001"
+	out, stderr, code := le.run(t, []string{"FAKE_CLAUDE_INIT_MODEL=" + model, "FAKE_DOCTOR_MODEL=Sonnet 5.5"},
+		"doctor", "--live", "claude", "--modes", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	report := decodeLive(t, out)
+	for _, mode := range []string{"plan", "default", "acceptEdits", "bypassPermissions"} {
+		row := report.mode(t, "claude", "default", mode)
+		if row.ModelReported != model || row.ModelReportBy != "provider" || row.ModelMatch.Status != "pass" {
+			t.Errorf("%s: report model=%q source=%q match=%+v", mode, row.ModelReported, row.ModelReportBy, row.ModelMatch)
+		}
 	}
 }
 
