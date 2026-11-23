@@ -170,7 +170,30 @@ func runCustomACPTurn(ctx context.Context, profile acpagent.Profile, opts ChatOp
 		return "", fmt.Errorf("acp:%s: plan mode is not supported for a custom ACP agent (Commandem cannot verify an arbitrary CLI's own read-only mode); omit --mode plan, or declare the CLI's own read-only flag directly in its acp_agents.toml args", profile.Name)
 	}
 	opts.InteractiveApproval = customACPApprovalEnabled(opts) && opts.approvalDecisions != nil
-	return runACPApprovalTurn(ctx, customACPConfig(profile), opts, resume, prompt, emit)
+	cfg := customACPConfig(profile)
+	if profile.Name == "copilot" && namedCopilotAccount(opts.Account) {
+		cfg.promptError = copilotAccountAuthError
+		cfg.mapRequestError = func(method, message string) error {
+			if err := copilotAccountAuthError(message); err != nil {
+				return err
+			}
+			return fmt.Errorf("%s ACP %s: %s", cfg.display, method, oneLineWordsTrunc(message, 1000))
+		}
+	}
+	return runACPApprovalTurn(ctx, cfg, opts, resume, prompt, emit)
+}
+
+func copilotAccountAuthError(message string) error {
+	switch lower := strings.ToLower(message); {
+	case strings.Contains(lower, "401 unauthorized"),
+		strings.Contains(lower, "bad credentials"),
+		strings.Contains(lower, "invalid token"),
+		strings.Contains(lower, "token expired"),
+		strings.Contains(lower, "token revoked"):
+		return fmt.Errorf("This Copilot account's token expired or was revoked. Paste a new one in Account and sign-in.")
+	default:
+		return nil
+	}
 }
 
 func customACPConfig(profile acpagent.Profile) acpConfig {
