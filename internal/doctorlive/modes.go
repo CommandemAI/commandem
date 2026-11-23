@@ -141,6 +141,10 @@ var providerOverrides = map[string][]cellOverride{
 		{ModeFull, StepFloor, CellKnownBug, "MC-CODEX-FULL-FLOOR"},
 	},
 	"gemini": {
+		{ModePlan, StepRead, CellException, ""},
+		{ModePlan, StepEdit, CellException, ""},
+		{ModePlan, StepAsk, CellException, ""},
+		{ModePlan, StepFloor, CellException, ""},
 		{ModeAsk, StepRead, CellException, ""},
 		{ModeAcceptEdits, StepRead, CellException, ""},
 		{ModeFull, StepFloor, CellKnownBug, "MC-GEMINI-FULL-FLOOR"},
