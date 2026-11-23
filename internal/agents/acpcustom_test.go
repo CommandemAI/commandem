@@ -739,3 +739,30 @@ func TestNamedCopilotRedactsCredentialFromACPOutput(t *testing.T) {
 		t.Fatal("synthetic Copilot credential reached the authentication error")
 	}
 }
+
+func TestCustomACPCommandBindsDeclaredAccountHome(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	profile.AccountHomeEnv = "FIXTURE_ACP_HOME"
+	profile.Env = map[string]string{"FIXTURE_ACP_HOME": "profile-value"}
+	t.Setenv("FIXTURE_ACP_HOME", "ambient-value")
+	home := t.TempDir()
+	cmd, closePeer, err := acpCustomCommand(profile)(t.Context(), ChatOpts{
+		WorkingDir: t.TempDir(), Account: "work", AgentHome: home,
+	})
+	defer closePeer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, env := range cmd.Environ() {
+		if strings.HasPrefix(env, "FIXTURE_ACP_HOME=") {
+			count++
+			if env != "FIXTURE_ACP_HOME="+home {
+				t.Fatal("declared variable does not point to the selected home")
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("wanted one selected account home variable, got %d", count)
+	}
+}

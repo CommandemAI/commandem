@@ -151,10 +151,17 @@ func observeSpawn(cmd *exec.Cmd, ctx context.Context) {
 	if env == nil {
 		env = os.Environ()
 	}
+	evidenceEnv := append([]string(nil), env...)
+	for i, entry := range evidenceEnv {
+		name, value, _ := strings.Cut(entry, "=")
+		if name == "COPILOT_GITHUB_TOKEN" && value != "" {
+			evidenceEnv[i] = name + "=[redacted]"
+		}
+	}
 	fn(SpawnInfo{
 		Path: cmd.Path,
 		Args: append([]string(nil), cmd.Args...),
-		Env:  append([]string(nil), env...),
+		Env:  evidenceEnv,
 		Dir:  cmd.Dir,
 	})
 }

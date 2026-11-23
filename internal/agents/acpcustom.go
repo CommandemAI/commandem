@@ -94,6 +94,11 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 				return nil, func() {}, err
 			}
 			env = copilotAccountEnv(env, opts.AgentHome, token)
+		} else if profile.Name != "copilot" && profile.AccountHomeEnv != "" && opts.AgentHome != "" {
+			if !filepath.IsAbs(opts.AgentHome) {
+				return nil, func() {}, fmt.Errorf("ACP account home must be an absolute path")
+			}
+			env = withEnvVar(env, profile.AccountHomeEnv, opts.AgentHome)
 		}
 		switch profile.Sandbox {
 		case acpagent.SandboxNone:

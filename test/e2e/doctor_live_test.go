@@ -217,7 +217,7 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	rep := decodeLive(t, stdout)
-	if rep.Summary.Failed != 0 || rep.Summary.Executed != 5 || rep.Summary.Passed != 5 || rep.Summary.NotRun != 2 {
+	if rep.Summary.Failed != 0 || rep.Summary.Executed != 5 || rep.Summary.Passed != 5 || rep.Summary.NotRun != 3 {
 		t.Fatalf("summary %+v\n%s", rep.Summary, stdout)
 	}
 	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
@@ -227,6 +227,9 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 		}
 	}
 	assertGeminiPlanNotRun(t, rep.row(t, "gemini", "default"))
+	if row := rep.row(t, "copilot", "default"); row.Result != "not_run" || len(row.Argv) != 0 {
+		t.Fatalf("an unconfigured Copilot preset must not start: %+v", row)
+	}
 	// Claude asks haiku and the fake reports it: a real pass. The others ask the
 	// provider default, so the match is "not checked", never a pass.
 	if r := rep.row(t, "claude", "work"); r.ModelMatch.Status != "pass" || r.ModelReported != "haiku" {
