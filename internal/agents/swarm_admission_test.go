@@ -151,7 +151,7 @@ printf '%s\n' '{"T":"result","Sid":"fixture-session"}'
 		} else {
 			var text strings.Builder
 			result.sid, result.err = runAgentTurn(ctx, turn.agent,
-				ChatOpts{Project: "swarm-admission-fixture", WorkingDir: dir, Mode: "plan",
+				ChatOpts{Project: "swarm-admission-fixture", WorkingDir: dir, Mode: "default",
 					Unattended: false, InteractiveApproval: false}, "", "local fixture task",
 				func(event ChatEvent) {
 					if event.Event == "message" && event.Role == "assistant" {
