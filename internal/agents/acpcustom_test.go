@@ -53,6 +53,11 @@ func TestCustomACPFixture(t *testing.T) {
 		case "initialize":
 			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
+			if expectedHome := os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_CATALOG_HOME"); expectedHome != "" &&
+				(os.Getenv("COPILOT_HOME") != expectedHome || os.Getenv(agentaccount.CopilotTokenEnv) != copilotCredentialCanary ||
+					os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "") {
+				os.Exit(13)
+			}
 			result := map[string]any{"sessionId": "custom-owned"}
 			if catalog := os.Getenv("COMMANDEM_CUSTOM_ACP_CATALOG"); catalog != "" {
 				cwd, err := os.Getwd()

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestReadCustomACPModels(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("COMMANDEM_CUSTOM_ACP_CATALOG", tc.payload)
 			profile := customACPFixture(t, acpagent.SandboxNone)
-			got, err := ReadCustomACPModels(t.Context(), profile)
+			got, err := ReadCustomACPModels(t.Context(), profile, "", "")
 			if tc.models == nil {
 				if err == nil {
 					t.Fatalf("accepted invalid catalog: %+v", got)
@@ -36,5 +37,26 @@ func TestReadCustomACPModels(t *testing.T) {
 				t.Fatalf("labels = %v", got.ModelLabels)
 			}
 		})
+	}
+}
+
+func TestReadNamedCopilotModelsUsesSelectedHome(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	profile.Name = "copilot"
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_CUSTOM_ACP_COPILOT_CATALOG_HOME", home)
+	t.Setenv("COMMANDEM_CUSTOM_ACP_CATALOG", `{"availableModels":[{"modelId":"account-model"}]}`)
+	t.Setenv("GH_TOKEN", "ambient-fixture")
+	previous := copilotTokenForAccount
+	copilotTokenForAccount = func(account string) (string, error) {
+		if account != "work" {
+			return "", errors.New("wrong account")
+		}
+		return copilotCredentialCanary, nil
+	}
+	t.Cleanup(func() { copilotTokenForAccount = previous })
+	got, err := ReadCustomACPModels(t.Context(), profile, "work", home)
+	if err != nil || !reflect.DeepEqual(got.Models, []string{"account-model"}) {
+		t.Fatalf("named catalog not delivered: %+v, %v", got, err)
 	}
 }
