@@ -11,10 +11,13 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/sandbox"
 )
+
+const copilotCredentialCanary = "fixture-copilot-credential-canary"
 
 // TestCustomACPFixture is a generic, hypothetical ACP CLI -- proof the engine
 // in acpengine.go is not secretly Gemini-shaped. It is re-exec'd as a
@@ -50,6 +53,11 @@ func TestCustomACPFixture(t *testing.T) {
 		case "initialize":
 			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
+			if expectedHome := os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_CATALOG_HOME"); expectedHome != "" &&
+				(os.Getenv("COPILOT_HOME") != expectedHome || os.Getenv(agentaccount.CopilotTokenEnv) != copilotCredentialCanary ||
+					os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "") {
+				os.Exit(13)
+			}
 			result := map[string]any{"sessionId": "custom-owned"}
 			if catalog := os.Getenv("COMMANDEM_CUSTOM_ACP_CATALOG"); catalog != "" {
 				cwd, err := os.Getwd()
@@ -89,6 +97,24 @@ func TestCustomACPFixture(t *testing.T) {
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "hello from fixture"}})
+			if expectedHome := os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_HOME"); expectedHome != "" {
+				if os.Getenv("COPILOT_HOME") != expectedHome || os.Getenv(agentaccount.CopilotTokenEnv) != copilotCredentialCanary ||
+					os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" {
+					os.Exit(12)
+				}
+				update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{
+					"type": "text", "text": "named account environment delivered: " + os.Getenv(agentaccount.CopilotTokenEnv),
+				}})
+				_, _ = os.Stderr.WriteString("fixture stderr: " + os.Getenv(agentaccount.CopilotTokenEnv) + "\n")
+				detail := "fixture RPC error: "
+				if os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_REJECT_TOKEN") == "1" {
+					detail = "HTTP 401 Unauthorized: Bad credentials "
+				}
+				send(map[string]any{"jsonrpc": "2.0", "id": promptID, "error": map[string]any{
+					"code": -32000, "message": detail + os.Getenv(agentaccount.CopilotTokenEnv),
+				}})
+				continue
+			}
 			if os.Getenv("COMMANDEM_CUSTOM_ACP_STOP") != "" && prompts == 1 {
 				continue
 			}
@@ -636,5 +662,107 @@ func TestCustomACPSandboxNoneRunsUnconfined(t *testing.T) {
 	defer cleanup()
 	if cmd.Path != exe {
 		t.Fatalf("sandbox=none should run the binary directly, got %q", cmd.Path)
+	}
+}
+
+func TestNamedCopilotDoesNotFallBackToAmbientCredential(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fixture-copilot")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_TOKEN", "synthetic-ambient-token")
+	previous := copilotTokenForAccount
+	copilotTokenForAccount = func(string) (string, error) { return "", errors.New("missing fixture token") }
+	t.Cleanup(func() { copilotTokenForAccount = previous })
+	profile := acpagent.Profile{Name: "copilot", Command: path, Sandbox: acpagent.SandboxNone}
+	cmd, cleanup, err := acpCustomCommand(profile)(t.Context(), ChatOpts{
+		WorkingDir: dir, AgentHome: dir, Account: "missing-token",
+	})
+	defer cleanup()
+	if err == nil || cmd != nil {
+		t.Fatal("named Copilot launch must refuse before spawn when its own credential is missing")
+	}
+}
+
+func TestNamedCopilotRedactsCredentialFromACPOutput(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	profile.Name = "copilot"
+	accountHome := t.TempDir()
+	t.Setenv("COMMANDEM_CUSTOM_ACP_COPILOT_HOME", accountHome)
+	t.Setenv("COPILOT_HOME", t.TempDir())
+	t.Setenv(agentaccount.CopilotTokenEnv, "ambient-copilot")
+	t.Setenv("GH_TOKEN", "ambient-gh")
+	t.Setenv("GITHUB_TOKEN", "ambient-github")
+	previous := copilotTokenForAccount
+	copilotTokenForAccount = func(account string) (string, error) {
+		if account != "fixture-account" {
+			return "", errors.New("unexpected account")
+		}
+		return copilotCredentialCanary, nil
+	}
+	t.Cleanup(func() { copilotTokenForAccount = previous })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var wire strings.Builder
+	enc := json.NewEncoder(&wire)
+	_, err := runCustomACPTurn(ctx, profile, ChatOpts{
+		Project: "fixture", WorkingDir: t.TempDir(), Mode: "default",
+		Account: "fixture-account", AgentHome: accountHome,
+	}, "", "fixture prompt", func(event ChatEvent) {
+		if err := enc.Encode(event); err != nil {
+			t.Error(err)
+		}
+	})
+	if err == nil || !strings.Contains(wire.String(), "named account environment delivered") {
+		t.Fatal("fake must witness the named home and credential, then deliver an RPC error")
+	}
+	for _, witness := range []string{"fixture RPC error:", "fixture stderr:"} {
+		if !strings.Contains(err.Error(), witness) {
+			t.Errorf("missing diagnostic witness %q", witness)
+		}
+	}
+	if strings.Contains(wire.String()+err.Error(), copilotCredentialCanary) {
+		t.Fatal("synthetic Copilot credential reached the chat wire or failure diagnostics")
+	}
+
+	t.Setenv("COMMANDEM_CUSTOM_ACP_COPILOT_REJECT_TOKEN", "1")
+	_, err = runCustomACPTurn(ctx, profile, ChatOpts{
+		Project: "fixture", WorkingDir: t.TempDir(), Mode: "default",
+		Account: "fixture-account", AgentHome: accountHome,
+	}, "", "fixture auth failure", func(ChatEvent) {})
+	if err == nil || !strings.Contains(err.Error(), "token expired or was revoked") {
+		t.Fatal("a named Copilot authentication failure must explain how to replace the token")
+	}
+	if strings.Contains(err.Error(), copilotCredentialCanary) {
+		t.Fatal("synthetic Copilot credential reached the authentication error")
+	}
+}
+
+func TestCustomACPCommandBindsDeclaredAccountHome(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	profile.AccountHomeEnv = "FIXTURE_ACP_HOME"
+	profile.Env = map[string]string{"FIXTURE_ACP_HOME": "profile-value"}
+	t.Setenv("FIXTURE_ACP_HOME", "ambient-value")
+	home := t.TempDir()
+	cmd, closePeer, err := acpCustomCommand(profile)(t.Context(), ChatOpts{
+		WorkingDir: t.TempDir(), Account: "work", AgentHome: home,
+	})
+	defer closePeer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, env := range cmd.Environ() {
+		if strings.HasPrefix(env, "FIXTURE_ACP_HOME=") {
+			count++
+			if env != "FIXTURE_ACP_HOME="+home {
+				t.Fatal("declared variable does not point to the selected home")
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("wanted one selected account home variable, got %d", count)
 	}
 }

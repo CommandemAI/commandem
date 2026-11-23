@@ -99,7 +99,7 @@ enum AgentAccountProfiles {
     }
     private struct Envelope: Decodable { let accounts: [Account] }
     /// Stable display order shared by Profile pickers and quick-access menus.
-    static let supportedProviders = ["claude", "codex", "antigravity", "gemini", "grok"]
+    static let supportedProviders = ["claude", "codex", "antigravity", "gemini", "grok", "acp:copilot"]
     private static let supported = Set(supportedProviders)
 
     @MainActor private static var cache: [String: [Account]] = [:]

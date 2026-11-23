@@ -3897,6 +3897,11 @@ enum Snapshot {
                     .preferredColorScheme(scheme)
             }
         }
+        trace("26m-copilot-account-token")
+        shot("26m-copilot-account-token", into: dir, size: CGSize(width: 600, height: 760)) {
+            ProviderAccountView(accountFixtureProvider: "acp:copilot", accounts: ["default", "work"], selected: "work")
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
         // Claude profiles with their billing labels and the Console (API
         // credits) sign-in choice selected.
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {

@@ -17,10 +17,10 @@ package agents
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/CommandemAI/commandem/internal/safegit"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -28,8 +28,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/safegit"
 )
 
 // acpConfig parameterizes the generic engine per ACP-speaking CLI.
@@ -343,9 +345,18 @@ type acpPeer struct {
 	incoming <-chan acpRPC
 	readErr  <-chan error
 	stderr   *codexStderr
+	secret   string
 	close    func()
 	sid      string
 	nextID   int
+}
+
+func (p *acpPeer) stderrText() string {
+	text := string(p.stderr.snapshot())
+	if p.secret != "" {
+		text = strings.ReplaceAll(text, p.secret, "[redacted]")
+	}
+	return text
 }
 
 func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn bool) (*acpPeer, error) {
@@ -371,8 +382,21 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		_ = stdin.Close()
 		return nil, err
 	}
+	var secret string
+	if cfg.provider == "acp:copilot" && namedCopilotAccount(opts.Account) {
+		for _, entry := range cmd.Environ() {
+			if value, ok := strings.CutPrefix(entry, agentaccount.CopilotTokenEnv+"="); ok {
+				secret = value
+				break
+			}
+		}
+	}
 	if liveTurn {
 		prepareProviderChild(ctx, cmd, cfg.provider, opts.Unattended)
+		if secret != "" && childCredentialsBound(ctx) {
+			// A project credential route must not replace the selected login.
+			cmd.Env = copilotAccountEnv(cmd.Env, opts.AgentHome, secret)
+		}
 	}
 	if err = cmd.Start(); err != nil {
 		_ = stdin.Close()
@@ -390,8 +414,12 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 4096), 16*1024*1024)
 		for sc.Scan() {
+			line := sc.Bytes()
+			if secret != "" {
+				line = bytes.ReplaceAll(line, []byte(secret), []byte("[redacted]"))
+			}
 			var msg acpRPC
-			if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
+			if err := json.Unmarshal(line, &msg); err != nil {
 				readFailure = fmt.Errorf("invalid %s ACP JSON: %w", cfg.display, err)
 				return
 			}
@@ -406,7 +434,7 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		}
 	}()
 	return &acpPeer{
-		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr, stderr: stderr,
+		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr, stderr: stderr, secret: secret,
 		close: func() {
 			stop()
 			_ = stdin.Close()
@@ -680,7 +708,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			owner.close()
 		}
 		if retErr != nil {
-			text := string(peer.stderr.snapshot())
+			text := peer.stderrText()
 			if cfg.cleanStderr != nil {
 				text = cfg.cleanStderr(text)
 			}
@@ -848,7 +876,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			if !heard && cfg.firstResponseTimeout != nil {
 				if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
 					if cfg.noResponse != nil {
-						return sid, cfg.noResponse(wait, opts.WorkingDir, string(peer.stderr.snapshot()))
+						return sid, cfg.noResponse(wait, opts.WorkingDir, peer.stderrText())
 					}
 					return sid, fmt.Errorf("%s sent no response for %s after the turn started", cfg.display, wait)
 				}

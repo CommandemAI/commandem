@@ -86,6 +86,7 @@ Field reference (`internal/acpagent.Profile`):
 | `env`          | extra, **non-secret** environment entries merged over the inherited env |
 | `sandbox`      | `"confined"` or `"none"` -- required, no default                        |
 | `egress_hosts` | egress-proxy allow-list, `"confined"` only; empty permits no proxy destinations; loopback remains reachable |
+| `account_home_env` | Optional native state-root variable for a custom ACP CLI. Named accounts created with `commandem account --agent acp:<name> add <account>` bind this variable to the selected managed directory. Verify the CLI’s sign-in storage separately. |
 
 A credential belongs in the CLI's own native login/API-key storage, never in
 this file -- `acp_agents.toml` is plain, non-gitignored-by-convention

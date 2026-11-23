@@ -49,6 +49,20 @@ func TestSpawnObserverExpandsInheritedEnvironment(t *testing.T) {
 	}
 }
 
+func TestSpawnObserverLeavesCredentialValuesOutOfEvidence(t *testing.T) {
+	var got SpawnInfo
+	ctx := WithSpawnObserver(t.Context(), func(i SpawnInfo) { got = i })
+	cmd := exec.Command("/bin/echo")
+	cmd.Env = []string{"COPILOT_HOME=/acct/work", "COPILOT_GITHUB_TOKEN=" + copilotCredentialCanary}
+	applyRunID(cmd, ctx)
+	if len(got.Env) != 2 || got.Env[0] != "COPILOT_HOME=/acct/work" || got.Env[1] != "COPILOT_GITHUB_TOKEN=[redacted]" {
+		t.Fatal("Copilot spawn evidence must record the credential name without its value")
+	}
+	if cmd.Env[1] != "COPILOT_GITHUB_TOKEN="+copilotCredentialCanary {
+		t.Fatal("redacting evidence must preserve the actual child environment")
+	}
+}
+
 func TestSpawnObserverCancelStopsStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

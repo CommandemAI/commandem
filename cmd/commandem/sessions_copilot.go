@@ -11,14 +11,14 @@ import (
 
 // cmdCopilotSessions serves `sessions --agent copilot --view --session <id>`: a
 // read-only view of GitHub Copilot CLI's own saved event log, read from local
-// files without starting Copilot. Listing is not offered. Copilot has no
-// account profiles, so the store is COPILOT_HOME or ~/.copilot.
-func cmdCopilotSessions(view bool, sessionID string, n int, jsonOut bool) int {
+// files in the selected account home without starting Copilot. Listing is
+// not offered.
+func cmdCopilotSessions(view bool, sessionID string, n int, jsonOut bool, accountHome string) int {
 	if !view || sessionID == "" {
 		fmt.Fprintln(os.Stderr, "commandem: sessions --agent copilot requires --view and an exact --session")
 		return 2
 	}
-	h, err := copilot.ReadHistoryAt("", sessionID)
+	h, err := copilot.ReadHistoryAt(accountHome, sessionID)
 	if err != nil {
 		switch {
 		case errors.Is(err, copilot.ErrUnsupported):

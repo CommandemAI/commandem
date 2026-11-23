@@ -60,11 +60,15 @@ func (a AgentsRunner) RunMode(ctx context.Context, t Turn) ModeObservation {
 	stdoutR, stdoutW := io.Pipe()
 	engineDone := make(chan error, 1)
 	began := time.Now()
+	agent := t.Provider
+	if agent == "copilot" {
+		agent = "acp:copilot"
+	}
 	go func() {
 		var err error
 		if t.Provider == "claude" {
 			err = agents.Chat(ctx, opts, stdinR, stdoutW)
-		} else if ta, ok := agents.LookupTurnAgent(t.Provider); ok {
+		} else if ta, ok := agents.LookupTurnAgent(agent); ok {
 			err = agents.ChatViaAgent(ctx, ta, opts, stdinR, stdoutW)
 		} else {
 			err = fmt.Errorf("no chat adapter for %s", t.Provider)

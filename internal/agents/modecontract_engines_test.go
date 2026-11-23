@@ -143,7 +143,9 @@ func init() {
 // account roots of the environment the product launched it with.
 func mcLaunchRecord() map[string]any {
 	return map[string]any{"event": "launched", "home": os.Getenv("HOME"), "grok_home": os.Getenv("GROK_HOME"),
-		"gemini_cli_home": os.Getenv("GEMINI_CLI_HOME"), "codex_home": os.Getenv("CODEX_HOME")}
+		"gemini_cli_home": os.Getenv("GEMINI_CLI_HOME"), "codex_home": os.Getenv("CODEX_HOME"),
+		"copilot_home": os.Getenv("COPILOT_HOME"), "copilot_fixture_token": os.Getenv("COPILOT_GITHUB_TOKEN") == copilotCredentialCanary,
+		"copilot_shadow_token": os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != ""}
 }
 
 // mcACPPeerMain is an ACP peer that asks for ONE scripted tool permission and
@@ -296,8 +298,8 @@ func (w *mcWorld) acpTurn(adapter string, opts ChatOpts, wrapper, receipt string
 		w.t.Setenv("GEMINI_API_KEY", "")
 		w.t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 		_, err = runGeminiApprovalTurn(ctx, opts, "", "mode contract turn", emit)
-	case mcOpenCode:
-		profile := acpagent.Profile{Name: "opencode", Label: "OpenCode", Command: wrapper, Sandbox: acpagent.SandboxNone}
+	case mcOpenCode, mcCopilot:
+		profile := acpagent.Profile{Name: adapter, Label: mcAdapterLabel[adapter], Command: wrapper, Sandbox: acpagent.SandboxNone}
 		if serr := acpagent.Save(profile); serr != nil {
 			w.t.Fatal(serr)
 		}
@@ -348,9 +350,9 @@ func mcACPObserve(w *mcWorld, adapter string) map[mcStep]mcObservation {
 			}
 		}
 		return out
-	case mcOpenCode:
+	case mcOpenCode, mcCopilot:
 		if w.mode == mcPlan {
-			wrapper, receipt := w.acpWrapper("opencode", nil)
+			wrapper, receipt := w.acpWrapper(adapter, nil)
 			_, _, err := w.acpTurn(adapter, opts, wrapper, receipt)
 			for _, step := range mcPolicySteps {
 				if err != nil {
@@ -437,6 +439,44 @@ func mcRouterAccount(w *mcWorld, adapter string) mcObservation {
 		defaultRoot = run("")
 	}
 	return mcAccountVerdict(run(w.accountHome), w.accountHome, defaultRoot)
+}
+
+func mcCopilotAccount(w *mcWorld) mcObservation {
+	w.t.Helper()
+	w.t.Setenv("COPILOT_HOME", w.defaultHome)
+	w.t.Setenv("COPILOT_GITHUB_TOKEN", "")
+	w.t.Setenv("GH_TOKEN", "synthetic-ambient")
+	w.t.Setenv("GITHUB_TOKEN", "synthetic-ambient")
+	previous := copilotTokenForAccount
+	copilotTokenForAccount = func(account string) (string, error) {
+		if account != "named" {
+			return "", fmt.Errorf("unexpected fixture account")
+		}
+		return copilotCredentialCanary, nil
+	}
+	w.t.Cleanup(func() { copilotTokenForAccount = previous })
+
+	wrapper, receipt := w.acpWrapper("copilot-default-account", nil)
+	_, ambient, err := w.acpTurn(mcCopilot, w.opts(), wrapper, receipt)
+	if err != nil || ambient.Launched == nil {
+		w.t.Fatalf("default Copilot witness did not launch: %v", err)
+	}
+	defaultRoot, _ := ambient.Launched["copilot_home"].(string)
+	if defaultRoot != w.defaultHome || ambient.Launched["copilot_shadow_token"] != true {
+		w.t.Fatal("default Copilot witness did not inherit its ambient environment")
+	}
+	wrapper, receipt = w.acpWrapper("copilot-named-account", nil)
+	opts := w.opts()
+	opts.Account, opts.AgentHome = "named", w.accountHome
+	_, named, err := w.acpTurn(mcCopilot, opts, wrapper, receipt)
+	if err != nil || named.Launched == nil {
+		w.t.Fatalf("named Copilot witness did not launch: %v", err)
+	}
+	if named.Launched["copilot_fixture_token"] != true || named.Launched["copilot_shadow_token"] != false {
+		return mcObservation{mcAccountWrong, "named Copilot launch did not carry the selected token alone"}
+	}
+	home, _ := named.Launched["copilot_home"].(string)
+	return mcAccountVerdict(home, w.accountHome, defaultRoot)
 }
 
 func mcAccountVerdict(got, want, defaultRoot string) mcObservation {
@@ -800,6 +840,11 @@ func mcObserve(t *testing.T, adapter, mode string) map[mcStep]mcObservation {
 		out = mcACPObserve(w, adapter)
 		if adapter != mcOpenCode {
 			out[mcAccount] = mcRouterAccount(w, adapter)
+		}
+	case mcCopilot:
+		out = mcACPObserve(w, adapter)
+		if mode != mcPlan {
+			out[mcAccount] = mcCopilotAccount(w)
 		}
 	case mcAntigravity:
 		out = mcAgyObserve(w)

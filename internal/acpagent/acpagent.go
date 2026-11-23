@@ -75,6 +75,8 @@ type Profile struct {
 	// gitignored-by-convention the way a .env is, and is read back verbatim
 	// by `acp ls --json`).
 	Env map[string]string `toml:"env" json:"env"`
+	// AccountHomeEnv optionally names the native per-process state-root variable.
+	AccountHomeEnv string `toml:"account_home_env,omitempty" json:"account_home_env,omitempty"`
 	// Sandbox is SandboxConfined or SandboxNone; no default (every profile
 	// states its posture explicitly, same discipline as `forge`/`[hooks]`
 	// in commandem.toml -- a disclosed opt-out, never a silent one).
@@ -91,6 +93,7 @@ type registryFile struct {
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+var accountHomeEnvRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Validate rejects a profile this package or the ACP engine could not launch
 // or confine safely. It never touches disk or PATH.
@@ -111,6 +114,9 @@ func (p Profile) Validate() error {
 	}
 	if p.Sandbox == SandboxNone && len(p.EgressHosts) > 0 {
 		return errors.New("acp agent egress_hosts only applies when sandbox is \"confined\"")
+	}
+	if p.AccountHomeEnv != "" && !accountHomeEnvRe.MatchString(p.AccountHomeEnv) {
+		return errors.New("acp agent account_home_env must name an environment variable")
 	}
 	for _, a := range p.Args {
 		if strings.ContainsAny(a, "\r\n") {
