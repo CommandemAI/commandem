@@ -5878,10 +5878,12 @@ final class CommandemChat {
               ProcessInfo.processInfo.environment["COMMANDEM_AGENT_RUN"] != "1",
               ProcessInfo.processInfo.environment["COMMANDEM_PLUGIN"] != "1" else { return }
         let formatter = ISO8601DateFormatter() // Unix-second provider resets; stable Go round trip.
+        // Foundation can round the final fraction of a millisecond into the next second.
+        let rejectedAt = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
         let spec = ChatLimitResumeSpec(project: registryProject, preferenceKey: registryPreferenceKey,
             binding: .init(episode: UUID().uuidString.lowercased(), ownerAddress: announceAddress,
                 sessionID: session, agent: args.agent, account: Self.limitResumeAccount(args.account),
-                rejectedAt: formatter.string(from: now), resetAt: formatter.string(from: reset)))
+                rejectedAt: formatter.string(from: rejectedAt), resetAt: formatter.string(from: reset)))
         var client = ChatLimitResumeClient.live(commandemPath: args.commandemPath)
 #if DEBUG
         if let injected = limitResumeClientForTesting { client = injected }
