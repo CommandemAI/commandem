@@ -98,8 +98,11 @@ final class AccountHeadroomRuleTests: XCTestCase {
     // MARK: A provider that reports no usage percentage (Antigravity)
 
     func testUnreportedProviderIsAHardCodedSetInOnePlace() {
-        XCTAssertEqual(AccountHeadroom.providersWithoutReportedUsage, ["antigravity"])
+        XCTAssertEqual(AccountHeadroom.providersWithoutReportedUsage, ["antigravity", "acp:copilot"])
         XCTAssertFalse(AccountHeadroom.reportsUsage("antigravity"))
+        let copilot = candidates([], provider: "acp:copilot", accounts: ["default", "work"])
+        XCTAssertEqual(copilot.map(\.account), ["work"])
+        XCTAssertTrue(copilot.allSatisfy { !$0.reportsUsage })
         for p in ["claude", "codex", "gemini"] { XCTAssertTrue(AccountHeadroom.reportsUsage(p), p) }
     }
 

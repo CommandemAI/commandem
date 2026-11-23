@@ -70,7 +70,7 @@ type Check struct {
 }
 
 // Providers is the closed set `doctor --live` accepts, in report order.
-var Providers = []string{"claude", "codex", "gemini", "antigravity", "grok"}
+var Providers = []string{"claude", "codex", "gemini", "antigravity", "grok", "copilot"}
 
 // Spec is the per-provider live-turn choice.
 type Spec struct {
@@ -93,6 +93,7 @@ var specs = map[string]Spec{
 	"codex":       {Provider: "codex", Mode: "plan", EnvName: "CODEX_HOME"},
 	"gemini":      {Provider: "gemini", Mode: "plan", EnvName: "GEMINI_CLI_HOME"},
 	"antigravity": {Provider: "antigravity", Mode: "plan", EnvName: "HOME"},
+	"copilot":     {Provider: "copilot", Mode: "plan", EnvName: "COPILOT_HOME"},
 	"grok": {Provider: "grok", Mode: "default", EnvName: "GROK_HOME",
 		Unsupported: "grok admits only a watched interactive session (every tool call needs a live approval client), so a headless live turn is refused by its own admission gate"},
 }
@@ -126,6 +127,8 @@ func OverrideEnv(provider string) string {
 		return "COMMANDEM_ANTIGRAVITY_BIN"
 	case "grok":
 		return "COMMANDEM_GROK_BIN"
+	case "copilot":
+		return "COMMANDEM_COPILOT_BIN"
 	}
 	return ""
 }
@@ -438,6 +441,18 @@ func CheckHome(in HomeInput) Check {
 		case got != in.Expected:
 			return Check{Fail, fmt.Sprintf("%s was %s, not the selected account's home %s", in.EnvName, got, in.Expected)}
 		}
+		if in.EnvName == "COPILOT_HOME" {
+			token, _ := envValue(in.Env, "COPILOT_GITHUB_TOKEN")
+			if token == "" {
+				return Check{Fail, "named Copilot launch did not carry COPILOT_GITHUB_TOKEN"}
+			}
+			for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
+				if _, set := envValue(in.Env, name); set {
+					return Check{Fail, "named Copilot launch unexpectedly carried " + name}
+				}
+			}
+			return Check{Pass, "COPILOT_HOME selects the named account and COPILOT_GITHUB_TOKEN is present without shadow tokens"}
+		}
 		return Check{Pass, fmt.Sprintf("%s equals the selected account's home and differs from the default home", in.EnvName)}
 	}
 	if in.Expected != "" {
@@ -609,12 +624,20 @@ func (p *Plan) ExcludeUnavailableModes() {
 }
 
 func unavailableModeRow(t Turn) (Row, bool) {
-	if t.Provider != "gemini" || t.Mode != ModePlan {
+	if t.Mode != ModePlan {
+		return Row{}, false
+	}
+	var reason string
+	switch t.Provider {
+	case "gemini":
+		reason = "Gemini Plan is unavailable because the native CLI did not reliably prevent writes and commands."
+	case "copilot":
+		reason = "Copilot Plan is unavailable. Use --modes to check its supported watched modes."
+	default:
 		return Row{}, false
 	}
 	return Row{Provider: t.Provider, Account: t.Account, Mode: t.Mode,
-		AccessMode: AccessLabel(t.Mode), SignedIn: t.SignedIn, Result: ResultNotRun,
-		Reason: "Gemini Plan is unavailable because the native CLI did not reliably prevent writes and commands."}, true
+		AccessMode: AccessLabel(t.Mode), SignedIn: t.SignedIn, Result: ResultNotRun, Reason: reason}, true
 }
 
 func askedLabel(m string) string {

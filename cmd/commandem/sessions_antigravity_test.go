@@ -75,7 +75,7 @@ func TestGrokSessionsViewReadsLocalStore(t *testing.T) {
 
 func TestCopilotSessionsViewReadsLocalStore(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("COPILOT_HOME", home)
+	t.Setenv("COPILOT_HOME", t.TempDir())
 	id := "0b1c2d3e-aaaa-bbbb-cccc-000000000002"
 	dir := filepath.Join(home, "session-state", id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -92,7 +92,7 @@ func TestCopilotSessionsViewReadsLocalStore(t *testing.T) {
 	}
 	write("1")
 	out := sameAccountStdout(t, func() {
-		if code := cmdCopilotSessions(true, id, 0, true); code != 0 {
+		if code := cmdCopilotSessions(true, id, 0, true, home); code != 0 {
 			t.Fatalf("exit %d", code)
 		}
 	})
@@ -100,14 +100,14 @@ func TestCopilotSessionsViewReadsLocalStore(t *testing.T) {
 		!strings.Contains(out, `"role":"assistant","text":"hello"`) || strings.Contains(out, "context") || strings.Count(out, "\n") != 2 {
 		t.Fatalf("output %q", out)
 	}
-	if code := cmdCopilotSessions(false, id, 0, true); code != 2 {
+	if code := cmdCopilotSessions(false, id, 0, true, home); code != 2 {
 		t.Fatalf("listing must be refused, exit %d", code)
 	}
-	if code := cmdCopilotSessions(true, "../x", 0, true); code != 1 {
+	if code := cmdCopilotSessions(true, "../x", 0, true, home); code != 1 {
 		t.Fatalf("bad id must fail, exit %d", code)
 	}
 	write("2")
-	if code := cmdCopilotSessions(true, id, 0, true); code != 1 {
+	if code := cmdCopilotSessions(true, id, 0, true, home); code != 1 {
 		t.Fatalf("unsupported version must fail, exit %d", code)
 	}
 }

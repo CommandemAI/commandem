@@ -231,6 +231,12 @@ final class AgentAccountProfilesTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: legacy))
     }
 
+    func testCopilotHasNamedAccountProfiles() {
+        XCTAssertTrue(AgentAccountProfiles.supports("acp:copilot"))
+        XCTAssertTrue(AgentAccountPrefs.supports("acp:copilot"))
+        XCTAssertFalse(AgentAccountProfiles.supports("acp:unconfigured"))
+    }
+
     func testAccountProfileHubLaysOutWithLoadoutAccess() {
         let host = NSHostingView(rootView: ProviderAccountView(
             provider: "codex", account: "default",

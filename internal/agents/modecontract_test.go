@@ -104,16 +104,17 @@ const (
 	mcAntigravity = "antigravity"
 	mcGrok        = "grok"
 	mcOpenCode    = "opencode"
+	mcCopilot     = "copilot"
 	mcLocal       = "local"
 	mcMuse        = "muse"
 	mcGoose       = "goose"
 )
 
-var mcAdapters = []string{mcClaude, mcCodex, mcGemini, mcAntigravity, mcGrok, mcOpenCode, mcLocal, mcMuse, mcGoose}
+var mcAdapters = []string{mcClaude, mcCodex, mcGemini, mcAntigravity, mcGrok, mcOpenCode, mcCopilot, mcLocal, mcMuse, mcGoose}
 
 var mcAdapterLabel = map[string]string{
 	mcClaude: "Claude (hook gate)", mcCodex: "Codex (app-server RPC)", mcGemini: "Gemini (ACP)",
-	mcAntigravity: "Antigravity", mcGrok: "Grok Build (ACP)", mcOpenCode: "OpenCode (custom ACP peer)",
+	mcAntigravity: "Antigravity", mcGrok: "Grok Build (ACP)", mcOpenCode: "OpenCode (custom ACP peer)", mcCopilot: "Copilot (ACP)",
 	mcLocal: "Local", mcMuse: "Muse", mcGoose: "Goose",
 }
 
@@ -121,7 +122,7 @@ var mcAdapterLabel = map[string]string{
 // ACP peer ("acp:opencode") falls to the switch default, like Claude and Codex.
 var mcSwiftKey = map[string]string{
 	mcClaude: "claude", mcCodex: "codex", mcGemini: "gemini", mcAntigravity: "antigravity",
-	mcGrok: "grok", mcOpenCode: "acp:opencode", mcLocal: "local", mcMuse: "muse", mcGoose: "goose",
+	mcGrok: "grok", mcOpenCode: "acp:opencode", mcCopilot: "acp:copilot", mcLocal: "local", mcMuse: "muse", mcGoose: "goose",
 }
 
 // mcRule is one owner decision: what the owner must see for a (mode, step),
@@ -223,6 +224,12 @@ var modeContractExceptions = []mcException{
 	{mcOpenCode, mcDefault, mcSearch, "Same as read: the peer decides whether a search asks.", "docs/acp-agents.md"},
 	{mcOpenCode, mcAcceptEdits, mcRead, "Same as read: the peer decides whether a read asks.", "docs/acp-agents.md"},
 	{mcOpenCode, mcAcceptEdits, mcSearch, "Same as read: the peer decides whether a search asks.", "docs/acp-agents.md"},
+	{mcCopilot, mcPlan, "", "Copilot refuses Plan at admission because Commandem cannot verify the ACP peer's read-only mode.", "docs/acp-agents.md"},
+	{mcCopilot, mcDefault, mcRead, "The fixture always asks; Copilot's own tool policy decides whether a read reaches Commandem.", "docs/acp-agents.md"},
+	{mcCopilot, mcDefault, mcSearch, "Same as read: the peer decides whether a search asks.", "docs/acp-agents.md"},
+	{mcCopilot, mcAcceptEdits, mcRead, "Same as read: the peer decides whether a read asks.", "docs/acp-agents.md"},
+	{mcCopilot, mcAcceptEdits, mcSearch, "Same as read: the peer decides whether a search asks.", "docs/acp-agents.md"},
+	{mcCopilot, mcAcceptEdits, mcEdit, "Commandem does not vendor-translate Accept edits for this peer. Edits require a decision.", "docs/acp-agents.md"},
 	{mcGoose, "", "", "Goose has no approval wire and no native sandbox, so Commandem installs no gate: no step can be card, refuse or blocked by Commandem, and the fixture has nothing to drive.", "docs/guardrail-parity.md (goose) and internal/agents/agentproxy.go gooseAgent"},
 	{mcMuse, "", mcRead, "Muse's approvals can be settled by Muse's own judge or saved rules before Commandem sees the request, so the table's fixture cannot observe the decision for an ordinary step.", "docs/design-muse-adapter.md"},
 	{mcMuse, "", mcSearch, "Same as read: Muse can settle the request before Commandem sees it.", "docs/design-muse-adapter.md"},

@@ -576,3 +576,29 @@ func TestCheckToolReadMissingTokenRecordsReply(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestCheckNamedCopilotHomeRequiresUnshadowedToken(t *testing.T) {
+	input := HomeInput{
+		EnvName: "COPILOT_HOME", Observed: true, Named: true,
+		Expected: "/named", DefaultHome: "/default",
+	}
+	for _, tc := range []struct {
+		name string
+		env  []string
+		want string
+	}{
+		{"present", []string{"COPILOT_GITHUB_TOKEN=[redacted]"}, Pass},
+		{"missing", nil, Fail},
+		{"empty", []string{"COPILOT_GITHUB_TOKEN="}, Fail},
+		{"gh shadow", []string{"COPILOT_GITHUB_TOKEN=[redacted]", "GH_TOKEN=shadow"}, Fail},
+		{"github shadow", []string{"COPILOT_GITHUB_TOKEN=[redacted]", "GITHUB_TOKEN=shadow"}, Fail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input.Env = append([]string{"COPILOT_HOME=/named"}, tc.env...)
+			got := CheckHome(input)
+			if got.Status != tc.want || strings.Contains(got.Detail, "=shadow") || strings.Contains(got.Detail, "[redacted]") {
+				t.Fatalf("wrong Copilot launch verdict: %+v", got)
+			}
+		})
+	}
+}

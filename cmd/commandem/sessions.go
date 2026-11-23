@@ -802,6 +802,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	if agent == "" {
 		agent = "claude"
 	}
+	if agent == "acp:copilot" {
+		agent = "copilot"
+	}
 	ledger, _ := cmd.Flags().GetBool("ledger")
 	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "antigravity" && agent != "grok" && agent != "copilot" && agent != "local" {
 		fmt.Fprintln(os.Stderr, "commandem: sessions --agent must be claude, codex, gemini, antigravity, grok, copilot, or local")
@@ -893,7 +896,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return cmdGrokSessions(*cfg, view, sessionID, n, jsonOut, agentHome)
 	}
 	if agent == "copilot" {
-		return cmdCopilotSessions(view, sessionID, n, jsonOut)
+		return cmdCopilotSessions(view, sessionID, n, jsonOut, agentHome)
 	}
 	if agent == "gemini" {
 		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
