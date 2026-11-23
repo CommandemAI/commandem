@@ -1664,6 +1664,10 @@ final class CommandemChat {
         let resolvedPrefKey = (preferenceKey?.isEmpty == false ? preferenceKey : nil)
             ?? (registryPreferenceKey.isEmpty ? resolvedProject : registryPreferenceKey)
         let targetMode = ChatModePrefs.effective(newMode, agent: resolvedAgent)
+        if let reason = ChatModePrefs.unavailableReason(for: targetMode, agent: resolvedAgent) {
+            notice = reason
+            return false
+        }
         if busy {
             pendingAccessSwitch = PendingAccessSwitch(
                 mode: targetMode,

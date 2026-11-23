@@ -152,8 +152,7 @@ func customACPApprovalEnabled(opts ChatOpts) bool {
 
 // runCustomACPTurn is the generic engine binding for a declared custom ACP
 // CLI. plan mode is refused rather than silently running live: Commandem
-// cannot verify an arbitrary CLI's own read-only semantics the way it
-// verified Gemini's --approval-mode plan, so claiming read-only confinement
+// cannot verify an arbitrary CLI's own read-only semantics, so claiming read-only confinement
 // here would be a safety claim Commandem cannot back. See docs/acp-agents.md
 // for the full mode-mapping table (every other mode runs the ACP engine
 // exactly as Gemini's does: existing grants/policy auto-resolve, a live

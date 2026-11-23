@@ -210,6 +210,7 @@ type mcException struct {
 // modeContractExceptions lists every documented exception. An entry that names
 // no existing cell fails TestProviderModeContractCompleteness.
 var modeContractExceptions = []mcException{
+	{mcGemini, mcPlan, "", "Commandem refuses Gemini Plan before launch after the native Plan flag allowed writes and shell commands in a live scratch project.", "internal/agents/agentproxy.go"},
 	{mcCodex, mcDefault, mcRead, "The fixture always asks; real Codex decides natively (its trusted-command set) whether a read reaches Commandem, which the fixture cannot reproduce.", "internal/agents/codexapproval.go"},
 	{mcCodex, mcDefault, mcSearch, "Same as read: Codex decides natively whether a search reaches Commandem.", "internal/agents/codexapproval.go"},
 	{mcCodex, mcAcceptEdits, mcRead, "Same as read: Codex decides natively whether a read reaches Commandem.", "internal/agents/codexapproval.go"},
@@ -273,9 +274,6 @@ var modeContractKnownBugs = []mcKnownBug{
 	{"MC-GROK-ASK-SEARCH", mcGrok, mcDefault, mcSearch,
 		"Grok Build in Ask cards a plain in-project search, for the same reason as MC-GROK-ASK-READ.",
 		[]mcOutcome{mcCard}, "allow"},
-	{"MC-CLAUDE-FULL-ASK-NO-GATE", mcClaude, mcFull, mcOwnerAsk,
-		"Claude in Full access, as the app ships it (power mode and overrides off), installs no permission gate, so an owner Ask is folded into the argv wall: the command is refused with no card while the owner is watching. An owner Ask means ask.",
-		[]mcOutcome{mcRefuse}, "card"},
 	{"MC-CODEX-FULL-FLOOR", mcCodex, mcFull, mcFloor,
 		"Codex in Full access accepts a floor command (another agent CLI, or ssh) with no card: codexGuardedAllows returns true for everything in Full except an explicit Deny or Ask, and the unlifted floor is never consulted (the shared ACP gate holds it since 4dbd155c0, Claude holds it by argv wall, Antigravity refuses it).",
 		[]mcOutcome{mcAllow}, "refuse, or a card when overrides are armed"},
@@ -491,7 +489,7 @@ func mcRenderDoc(offered map[string][]string) string {
 	w("Where the product's own wiring decides a request never reaches Commandem, the outcome comes from that delivered wiring.\n\n")
 	w("- **Claude:** the real chat entry point runs against a fake `claude` that holds the turn open. The test asks the live permission gate Chat built, and the `--disallowedTools` wall it delivered. Full access is driven the way the app ships it, with power mode and hard-floor overrides off.\n")
 	w("- **Codex:** the real watched turn runs against a fake app-server that sends command and file-change approval requests. Plan is Codex's native read-only sandbox.\n")
-	w("- **Gemini:** the real ACP turn runs against a fake peer. Plan and Full run on the plain transport, so the outcome comes from the flag Commandem delivers (`--approval-mode plan`, `--yolo`).\n")
+	w("- **Gemini:** the real ACP turn runs against a fake peer. Plan is refused before launch after live safety drift. Unmediated Full uses native `--yolo`.\n")
 	w("- **Antigravity:** the real approval gate (and its Plan gate) answers mapped tool calls. The account step runs the real turn router against a fake `agy`.\n")
 	w("- **Grok Build and OpenCode:** the real ACP turn runs against a fake peer. OpenCode is a custom ACP peer.\n")
 	w("- **Local:** the real tool handler runs with inert stubs for `make` and `claude`. Nothing proposed is executed for real.\n")

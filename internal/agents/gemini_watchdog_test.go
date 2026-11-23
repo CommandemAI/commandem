@@ -56,8 +56,9 @@ func TestGeminiACPStartupChatterDoesNotDisarmWatchdog(t *testing.T) {
 	if time.Since(start) > 15*time.Second {
 		t.Fatalf("not bounded: %v", time.Since(start))
 	}
-	if !strings.Contains(err.Error(), "fetch failed") {
-		t.Fatalf("error lacks the stderr cause: %v", err)
+	if !strings.Contains(err.Error(), "calls to the Gemini API failed") ||
+		strings.Contains(err.Error(), "The CLI printed no error") {
+		t.Fatalf("error did not classify the captured fetch failure: %v", err)
 	}
 	assertNoStderrNoise(t, err)
 }

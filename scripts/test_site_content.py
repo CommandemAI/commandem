@@ -129,7 +129,7 @@ class LaunchSectionTests(unittest.TestCase):
     def test_launch_switch_both_states(self):
         html = (self.ROOT / "gallery/index.html").read_text()
         pre = content.apply_launch_state(html, live=False)
-        self.assertIn("Public beta coming November 26", pre)
+        self.assertIn("Public beta coming November 27", pre)
         self.assertIn("Join the Discord", pre)
         self.assertIn("https://commandem.ai/discord", pre)
         self.assertIn("Follow @CommandemAI on X", pre)
@@ -193,7 +193,7 @@ class LaunchSectionTests(unittest.TestCase):
     def test_pre_launch_text_does_not_contradict_itself(self):
         for name in content.pages(self.ROOT):
             html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
-            if "Public beta coming November 26" in html:
+            if "Public beta coming November 27" in html:
                 self.assertNotIn("repository decision", html, name)
 
     def test_research_source_note_follows_launch_state(self):
@@ -226,6 +226,7 @@ SOCIAL_LINKS = [
     "https://www.linkedin.com/company/commandem",
     "https://commandem.ai/discord",
     "https://www.youtube.com/@CommandemAI",
+    "https://www.tiktok.com/@commandem.ai",
 ]
 
 
@@ -240,13 +241,15 @@ class FooterSocialLinkTests(unittest.TestCase):
                 continue
             checked += 1
             footer = text[text.index("<footer"):text.index("</footer>")]
-            self.assertIn('<p class="footer-community">Community: ', footer, page.name)
+            self.assertIn('<p class="footer-community"><span class="sr-only">Community: </span>', footer, page.name)
             main_row, community = footer.split('<p class="footer-community">')
             for url in SOCIAL_LINKS:
                 self.assertIn('href="%s"' % url, community, "%s community line lacks %s" % (page.name, url))
                 self.assertNotIn(url, main_row, "%s main footer row still carries %s" % (page.name, url))
-            labels = re.findall(r">([A-Za-z]+)</a>", community)
-            self.assertEqual(labels, ["Discord", "GitHub", "X", "Bluesky", "LinkedIn", "YouTube"], page.name)
+            # Icon links: each names its network for screen readers and on hover.
+            labels = re.findall(r'aria-label="([A-Za-z]+)" title="\1"><svg ', community)
+            self.assertEqual(labels, ["X", "GitHub", "Discord", "Bluesky", "LinkedIn", "YouTube", "TikTok"], page.name)
+            self.assertEqual(community.count('aria-hidden="true"'), len(SOCIAL_LINKS), page.name)
             self.assertNotIn("<script", footer, page.name)
             self.assertNotIn("<iframe", footer, page.name)
         self.assertGreater(checked, 30)

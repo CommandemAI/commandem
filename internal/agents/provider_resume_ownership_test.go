@@ -69,9 +69,11 @@ func TestProviderResumeOwnershipDispatch(t *testing.T) {
 				bin := filepath.Join(root, "provider-fixture")
 				wire := `'{"type":"thread.started","thread_id":"fixture-result"}' '{"type":"turn.completed"}'`
 				providerHomeVar := "$CODEX_HOME"
+				mode := "plan"
 				if provider == "gemini" {
 					wire = `'{"type":"init","session_id":"fixture-result"}' '{"type":"result","status":"success"}'`
 					providerHomeVar = "$GEMINI_CLI_HOME"
+					mode = "bypassPermissions" // Exercise Gemini's native resume path with the fixture binary.
 				}
 				script := "#!/bin/sh\nprintf '%s\\n' fixture-start \"$@\" >> \"$CM_RESUME_FIXTURE_TRACE\"\n" +
 					"printf 'provider-home=%s\\n' \"" + providerHomeVar + "\" >> \"$CM_RESUME_FIXTURE_TRACE\"\nprintf '%s\\n' " + wire + "\n"
@@ -88,7 +90,7 @@ func TestProviderResumeOwnershipDispatch(t *testing.T) {
 				defer cancel()
 				var out strings.Builder
 				if err := ChatViaAgent(ctx, agent, ChatOpts{Project: "resume-fixture", WorkingDir: mine,
-					AgentHome: selected, ResumeID: id, Mode: "plan", PrivacyAcknowledged: true},
+					AgentHome: selected, ResumeID: id, Mode: mode, PrivacyAcknowledged: true},
 					strings.NewReader("{\"text\":\"bounded fixture turn\"}\n"), &out); err != nil {
 					t.Fatalf("INVALID dispatch: %v", err)
 				}

@@ -400,7 +400,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	if live, _ := cmd.Flags().GetBool("live"); live {
 		return cmdDoctorLive(cmd, args)
 	}
-	for _, name := range []string{"account", "yes", "dry-run"} {
+	for _, name := range []string{"account", "yes", "dry-run", "modes"} {
 		if cmd.Flags().Changed(name) {
 			fmt.Fprintf(os.Stderr, "commandem: doctor --%s needs --live.\n", name)
 			return 2

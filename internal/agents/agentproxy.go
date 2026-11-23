@@ -265,6 +265,9 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	if agent.Name() == "gemini" && opts.Mode == "plan" {
+		return ErrGeminiPlanUnavailable
+	}
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
 	switch agent.(type) {
 	case *acpCustomAgent, grokTurnAgent:
@@ -972,6 +975,9 @@ func runAgentTurnPersona(ctx context.Context, agent TurnAgent, opts ChatOpts, re
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	if agent.Name() == "gemini" && opts.Mode == "plan" {
+		return "", ErrGeminiPlanUnavailable
+	}
 	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
 		return "", err
 	}
@@ -1705,15 +1711,21 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 // --- gemini adapter -------------------------------------------------------
 //
 // Gemini CLI supports exact UUID resume and cached authentication in headless
-// mode. This one-way adapter remains the unwatched/plan/full-auto path; watched
+// mode. This one-way adapter remains the unwatched/full-auto path; watched
 // approval turns use ACP in geminiacp.go. Permission modes retain the sandbox
 // floor below.
+// ErrGeminiPlanUnavailable marks a refusal before provider launch. The native
+// Plan flag has allowed writes and shell calls in a live scratch project.
+var ErrGeminiPlanUnavailable = errors.New("Plan is unavailable for Gemini because its CLI did not reliably prevent writes and commands. Choose an agent that supports Plan.")
+
 type geminiAgent struct{}
 
 func (geminiAgent) Name() string { return "gemini" }
 
 func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
-	// Guardrail floor, mirroring codex: plan => read-only approval mode;
+	if mode == "plan" {
+		return &exec.Cmd{Dir: workingDir, Err: ErrGeminiPlanUnavailable}
+	}
 	// bypassPermissions => --yolo with NO sandbox (the full-access opt-out);
 	// the DEFAULT => -s (gemini's sandbox: Seatbelt on macOS / Docker) + yolo
 	// auto-approve WITHIN it, so the agent stays useful (edits, local commands)
@@ -1723,8 +1735,6 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 	mode = capUnattendedMode(mode) // no human -> never --yolo (sandbox stripped)
 	args := []string{"-o", "stream-json", "--skip-trust"}
 	switch mode {
-	case "plan":
-		args = append(args, "--approval-mode", "plan")
 	case "bypassPermissions":
 		args = append(args, "--yolo")
 	default:

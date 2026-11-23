@@ -121,7 +121,11 @@ func swarmAdmissionPlanningHome(t *testing.T, fixtureHome, provider, account str
 
 func TestSwarmAdmissionPlanningAndAccountModes(t *testing.T) {
 	for _, provider := range []string{"codex", "gemini"} {
-		for _, entryPoint := range []string{"plan", "plan_account", "unattended_account"} {
+		entryPoints := []string{"unattended_account"}
+		if provider == "codex" {
+			entryPoints = append(entryPoints, "plan", "plan_account")
+		}
+		for _, entryPoint := range entryPoints {
 			t.Run(provider+"_"+entryPoint, func(t *testing.T) {
 				originalSystemHome := os.Getenv("HOME")
 				home := swarmAdmissionEnvironment(t)
@@ -194,7 +198,11 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 			home := swarmAdmissionEnvironment(t)
 			dir := swarmAdmissionWorkingDir(t)
 			firstHome := swarmAdmissionPlanningHome(t, home, "codex", c.firstAccount)
-			secondHome := swarmAdmissionPlanningHome(t, home, "gemini", c.secondAccount)
+			secondProvider := "gemini"
+			if c.secondEntry == "plan" || c.secondEntry == "plan_account" {
+				secondProvider = "codex"
+			}
+			secondHome := swarmAdmissionPlanningHome(t, home, secondProvider, c.secondAccount)
 			grace := swarmAdmissionObserveGrace(t)
 			var first, second *swarmAdmissionTurn
 			if c.firstEntry == "watched" {
@@ -210,7 +218,7 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 			if c.secondEntry == "watched" {
 				second = swarmAdmissionLaunch(t, "gemini", dir, false)
 			} else {
-				second = swarmAdmissionPlanningLaunch(t, c.secondEntry, "gemini", dir, c.secondAccount, secondHome)
+				second = swarmAdmissionPlanningLaunch(t, c.secondEntry, secondProvider, dir, c.secondAccount, secondHome)
 			}
 			secondStarted, stalled, _ := swarmAdmissionPlanningObserveSecond(second, grace.progress)
 			switch {
@@ -225,7 +233,7 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 					t.Errorf("instrument_invalid: planning/mixed refusal lacked exact non-global held busy cause: %v", result.err)
 				}
 				var quota *QuotaExhaustedError
-				if errors.As(result.err, &quota) || errors.As(ClassifyQuotaError("gemini", c.secondAccount, result.err), &quota) {
+				if errors.As(result.err, &quota) || errors.As(ClassifyQuotaError(secondProvider, c.secondAccount, result.err), &quota) {
 					t.Error("local admission refusal was misclassified as provider quota")
 				}
 			}
@@ -289,7 +297,11 @@ func TestSwarmAdmissionPlanningDelayedObserverDefaultSameDirectory(t *testing.T)
 			dir := swarmAdmissionWorkingDir(t)
 			const firstAccount, secondAccount = "FixturePrimary", "FixtureSecondary"
 			firstHome := swarmAdmissionPlanningHome(t, home, "codex", firstAccount)
-			secondHome := swarmAdmissionPlanningHome(t, home, "gemini", secondAccount)
+			secondProvider := "gemini"
+			if c.secondEntry == "plan" || c.secondEntry == "plan_account" {
+				secondProvider = "codex"
+			}
+			secondHome := swarmAdmissionPlanningHome(t, home, secondProvider, secondAccount)
 			const delay = 120 * time.Millisecond
 			ps := swarmFixtureInstallPSDelay(t, home, delay)
 			ps.Calibrate(t)
@@ -310,7 +322,7 @@ func TestSwarmAdmissionPlanningDelayedObserverDefaultSameDirectory(t *testing.T)
 
 			ps.Arm(t)
 			began := time.Now()
-			second := swarmAdmissionPlanningLaunch(t, c.secondEntry, "gemini", dir, secondAccount, secondHome)
+			second := swarmAdmissionPlanningLaunch(t, c.secondEntry, secondProvider, dir, secondAccount, secondHome)
 			progress := (<-chan struct{})(grace.progress)
 			if c.disconnectProgress {
 				progress = nil // Keep every real wait/emission; disconnect only observation.
@@ -337,7 +349,7 @@ func TestSwarmAdmissionPlanningDelayedObserverDefaultSameDirectory(t *testing.T)
 				firstPresent, secondPresent := false, false
 				for _, entry := range snapshot {
 					firstPresent = firstPresent || entry == before[0]
-					secondPresent = secondPresent || (entry.Task == "unattended:gemini:"+secondAccount && entry.Key == dir && entry.Project == "swarm-planning-fixture" && entry.PID == os.Getpid() && entry.ProcStarted == before[0].ProcStarted && !entry.StartedAt.IsZero())
+					secondPresent = secondPresent || (entry.Task == "unattended:"+secondProvider+":"+secondAccount && entry.Key == dir && entry.Project == "swarm-planning-fixture" && entry.PID == os.Getpid() && entry.ProcStarted == before[0].ProcStarted && !entry.StartedAt.IsZero())
 				}
 				if !firstPresent || !secondPresent || len(snapshot) != 2 {
 					t.Fatal("instrument_invalid: forbidden-admission snapshot did not retain exact first tuple and one actual second holder")
@@ -398,7 +410,7 @@ func TestSwarmAdmissionPlanningDelayedObserverDefaultSameDirectory(t *testing.T)
 				t.Fatal("instrument_invalid: delayed attempt lacks exact noncancelled non-global busy/oldest/active-held identity")
 			}
 			var quota *QuotaExhaustedError
-			if errors.As(second.result.err, &quota) || errors.As(ClassifyQuotaError("gemini", secondAccount, second.result.err), &quota) {
+			if errors.As(second.result.err, &quota) || errors.As(ClassifyQuotaError(secondProvider, secondAccount, second.result.err), &quota) {
 				t.Fatal("instrument_invalid: local delayed admission refusal became provider quota")
 			}
 			if begins != 13 || ends != 13 || grace.waits.Load() != 12 || grace.emitted.Load() != 12 {

@@ -105,6 +105,11 @@ enum ChatModePrefs {
         }
         return mode
     }
+    static func unavailableReason(for mode: String, agent: String) -> String? {
+        guard agent == "gemini", mode == "plan" else { return nil }
+        return "Plan is unavailable for Gemini because its CLI did not reliably prevent writes and commands. Choose an agent that supports Plan."
+    }
+
     static func providerLabel(_ mode: String, agent: String) -> String {
         switch effective(mode, agent: agent) {
         case "acceptEdits": return "Accept edits"
@@ -135,7 +140,7 @@ enum ChatModePrefs {
         }
         if agent == "gemini" {
             switch effective(mode, agent: agent) {
-            case "plan": return "read-only Gemini plan mode"
+            case "plan": return unavailableReason(for: mode, agent: agent) ?? ""
             case "default": return "asks before edits and commands"
             case "acceptEdits": return "applies edits; asks before commands"
             case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
@@ -267,7 +272,10 @@ struct ModeMenu: View {
                          { [.init(title: "Security Settings…", action: openSettings)] }
                      }) {
             ChatModePrefs.modes(for: agent).map { m in
-                DeferredMenu.Item(
+                if let reason = ChatModePrefs.unavailableReason(for: m, agent: agent) {
+                    return DeferredMenu.Item(title: reason, disabled: true)
+                }
+                return DeferredMenu.Item(
                     title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",
                     checked: m == ChatModePrefs.effective(mode, agent: agent)) { mode = m }
             }
