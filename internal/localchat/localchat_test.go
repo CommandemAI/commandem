@@ -374,3 +374,80 @@ func TestBoundedGuidePreservesManagedDirectivesFromLongGuide(t *testing.T) {
 		t.Fatal("historical lesson displaced standing directives")
 	}
 }
+
+func TestQwenTextToolFallbackUsesNormalToolLoop(t *testing.T) {
+	const xml = "<function=search><parameter=query>fixture needle</parameter></function></tool_call>"
+	for _, tc := range []struct {
+		name, model, text, toolName string
+		structured, chatOnly        bool
+	}{
+		{"recorded-shape", "qwen3-coder:30b", xml, "search", false, false},
+		{"structured-wins", "qwen3-coder:30b", xml, "read_file", true, false},
+		{"quoted-prose", "qwen3-coder:30b", "Example: " + xml, "", false, false},
+		{"trailing-prose", "qwen3-coder:30b", xml + " for example", "", false, false},
+		{"unclosed", "qwen3-coder:30b", strings.TrimSuffix(xml, "</tool_call>"), "", false, false},
+		{"unknown-function", "qwen3-coder:30b", strings.Replace(xml, "function=search", "function=unknown", 1), "", false, false},
+		{"duplicate-parameter", "qwen3-coder:30b", strings.Replace(xml, "</function>", "<parameter=query>other</parameter></function>", 1), "", false, false},
+		{"other-model", "different", xml, "", false, false},
+		{"chat-only", "qwen3-coder:30b", xml, "", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			requests := 0
+			var continuation string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				w.Header().Set("Content-Type", "text/event-stream")
+				send := func(delta map[string]any) {
+					data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": delta}}})
+					fmt.Fprintf(w, "data: %s\n\n", data)
+				}
+				if requests == 1 {
+					send(map[string]any{"content": tc.text[:4]})
+					send(map[string]any{"content": tc.text[4:]})
+					if tc.structured {
+						send(map[string]any{"tool_calls": []any{map[string]any{
+							"index": 0, "id": "native", "function": map[string]string{"name": "read_file", "arguments": `{"path":"fixture.txt"}`},
+						}}})
+					}
+				} else {
+					var body bytes.Buffer
+					_, _ = body.ReadFrom(r.Body)
+					continuation = body.String()
+					send(map[string]any{"content": "Finished."})
+				}
+				fmt.Fprint(w, "data: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			opts := TurnOpts{WorkingDir: t.TempDir(), Project: "fixture", Prompt: "Find the fixture", Model: tc.model, BaseURL: server.URL}
+			var calls []ToolCall
+			if !tc.chatOnly {
+				opts.HandleTool = func(_ context.Context, call ToolCall) ToolResult {
+					calls = append(calls, call)
+					return ToolResult{Text: "synthetic gated result"}
+				}
+			}
+			var visible strings.Builder
+			if err := RunTurnEvents(t.Context(), opts, func(e Event) {
+				if e.Event == "delta" {
+					visible.WriteString(e.Text)
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.toolName == "" {
+				if len(calls) != 0 || requests != 1 || visible.String() != tc.text {
+					t.Fatalf("ordinary text was changed or invoked a tool: %q, calls=%+v", visible.String(), calls)
+				}
+				return
+			}
+			if len(calls) != 1 || calls[0].Name != tc.toolName || requests != 2 || !strings.Contains(continuation, "synthetic gated result") {
+				t.Fatalf("tool loop did not receive exactly one %s: calls=%+v requests=%d", tc.toolName, calls, requests)
+			}
+			if !tc.structured && (calls[0].Arguments != `{"query":"fixture needle"}` || strings.Contains(visible.String(), "<function=")) {
+				t.Fatalf("fallback did not convert the tool call: %+v, visible=%q", calls[0], visible.String())
+			}
+		})
+	}
+}
