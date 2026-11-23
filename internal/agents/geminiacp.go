@@ -27,9 +27,8 @@ import (
 	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
-// GeminiApprovalEnabled requires a watching client. Plan and explicit full
-// auto retain their native noninteractive semantics, and an unattended run
-// can never acquire a human approval channel.
+// GeminiApprovalEnabled requires a watching client. Plan is unavailable.
+// Unattended runs and legacy native bypass never use this approval channel.
 func GeminiApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
 		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier())
