@@ -14,7 +14,7 @@ final class AntigravityDefaultOrderTests: XCTestCase {
 
     func testAccountAndUsageListsPutAntigravityBeforeGemini() {
         XCTAssertEqual(AgentAccountProfiles.supportedProviders,
-                       ["claude", "codex", "antigravity", "gemini", "grok"])
+                       ["claude", "codex", "antigravity", "gemini", "grok", "acp:copilot"])
         XCTAssertEqual(ProfileUsageText.providers, ["claude", "codex", "antigravity", "gemini"])
     }
 
