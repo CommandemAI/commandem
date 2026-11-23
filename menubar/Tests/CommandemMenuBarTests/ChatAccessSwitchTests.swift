@@ -208,6 +208,28 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertTrue(claudeItems.contains { $0.title == "Plan" && $0.action != nil })
     }
 
+    func testGeminiAccessCaptionsAppearBelowEachAffectedMode() throws {
+        let expected = [
+            ("Ask", "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents."),
+            ("Accept edits", "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."),
+            ("Full access", "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."),
+        ]
+        let rows = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("default"), chat: nil)
+        let coordinator = DeferredMenu.Coordinator(items: { rows }, contextItems: nil)
+        let menu = coordinator.makePrimaryMenu()
+        for (label, caption) in expected {
+            let index = try XCTUnwrap(menu.items.firstIndex { $0.title == label })
+            XCTAssertLessThan(index + 1, menu.items.count)
+            let item = try XCTUnwrap(menu.items.dropFirst(index + 1).first)
+            XCTAssertEqual(item.title, caption)
+            XCTAssertFalse(item.isEnabled)
+            XCTAssertNotNil(item.view)
+        }
+
+        let claudeRows = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("default"), chat: nil)
+        XCTAssertFalse(claudeRows.contains { $0.title.contains("Gemini") || $0.customView != nil })
+    }
+
     func testUnattendedAgentRunRefusesAccessModeFlip() throws {
         let project = "unattended-access-\(UUID().uuidString)"
         let chat = CommandemChat()

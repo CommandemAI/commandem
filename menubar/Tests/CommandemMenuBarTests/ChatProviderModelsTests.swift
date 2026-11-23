@@ -94,7 +94,7 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(ChatModePrefs.modes(for: "antigravity"), ["default", "acceptEdits", "plan", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.modes(for: "gemini"), ["plan", "default", "acceptEdits", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.effective("auto", agent: "gemini"), "default")
-        XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "gemini"), "asks before edits and commands")
+        XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "gemini"), "Gemini decides which edits and commands to ask about")
         XCTAssertEqual(ChatModePrefs.modes(for: "local"), ["plan", "default", "acceptEdits", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.effective("auto", agent: "local"), "default")
         XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "local"), "project reads are confined; edits and commands ask")

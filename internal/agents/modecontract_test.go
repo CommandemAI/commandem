@@ -291,7 +291,7 @@ var modeContractKnownBugs = []mcKnownBug{
 		"Gemini in Full access runs native --yolo with no Commandem gate (GeminiApprovalEnabled excludes Full; the gap is recorded in codexguarded.go), so a floor command is allowed.",
 		[]mcOutcome{mcAllow}, "refuse, or a card when overrides are armed"},
 	{"MC-GEMINI-FULL-OWNER-ASK", mcGemini, mcFull, mcOwnerAsk,
-		"Gemini in Full access runs native --yolo with no Commandem gate, so an owner Ask rule is never consulted and the command is allowed without asking. Coordinator ruling: Gemini Full must consult owner Deny and Ask rules (owner decision 2026-11-15); a plain bug, fix queued.",
+		"Gemini runs native --yolo with no Commandem approval gate. The installed Gemini CLI 0.66.0 review found that --policy does not guarantee request delivery. The Access menu and handbook disclose the limitation. See [the installed-version verdict](design-gemini-full-owner-rules.md#policy-file-verdict-for-gemini-cli-0660).",
 		[]mcOutcome{mcAllow}, "card"},
 	{"MC-GROK-FULL-EDIT", mcGrok, mcFull, mcEdit,
 		"Grok Build in Full access cards an in-project edit: the shared ACP Full path auto-allows read, search, list and command kinds for Grok, but its edit kind falls through to a card (OpenCode, Claude, Antigravity and Local allow it).",
@@ -547,6 +547,16 @@ func mcRenderDoc(offered map[string][]string) string {
 		}
 		w("\n")
 	}
+
+	w("## Gemini request coverage in CLI 0.66.0\n\n")
+	w("The Ask and Accept edits cells above test Commandem's handling of requests the fake peer delivers. Real request delivery is conditional. Owner command rules require a mapped request. Commandem checks Deny before grants, but the Gemini path can reuse an existing grant before asking. File edits use file grants and confinement. See [the installed-version verdict](design-gemini-full-owner-rules.md#policy-file-verdict-for-gemini-cli-0660).\n\n")
+	w("| Mode | Real tool path | Without a saved native allow | With a matching saved native allow |\n|---|---|---|---|\n")
+	w("| Ask and Accept edits | Top-level shell | Gemini requests approval when its policy asks. Known-safe commands can run without a request. | When Gemini accepts the saved allow, it sends no request. |\n")
+	w("| Ask | Top-level file edit | Normal writes and replacements request approval under the bundled policy. | When Gemini accepts the saved allow, it sends no request. |\n")
+	w("| Accept edits | Top-level file edit | Ordinary writes and replacements can auto-apply without a request. | Same for ordinary edits. |\n")
+	w("| Ask and Accept edits | Helper agent shell or edit | The nested scheduler has no equivalent ACP approval bridge. It can run natively allowed calls and cannot reliably surface a child Ask as a Commandem card. | A natively allowed child call can run without a request. |\n")
+	w("| Full access | Shell and file changes | Commandem's owner approval gate is absent. | Commandem's owner approval gate is absent. |\n")
+	w("\n")
 
 	w("## Not offered\n\n")
 	w("A mode the provider does not offer is listed here, not treated as an exception. ")
