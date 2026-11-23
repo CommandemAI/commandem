@@ -341,6 +341,16 @@ struct ComposerProviderPill: View {
                 },
                 toolTip: ChatModePrefs.providerDescription(m, agent: agent)
             ))
+            // Keep the warning available without a policy read on menu open.
+            if let caption = ProviderPermissionDisclosure.geminiAccessCaption(agent: agent, mode: m) {
+                var row = DeferredMenu.Item.custom(title: caption) {
+                    let host = NSHostingView(rootView: GeminiAccessCaption(text: caption))
+                    host.frame.size = host.fittingSize
+                    return host
+                }
+                row.disabled = true
+                items.append(row)
+            }
         }
         return items
     }

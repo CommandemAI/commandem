@@ -33,9 +33,11 @@ final class ChatModelLimitSnapshotTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         Snapshot.renderModelLimitSamples(into: dir.path)
         Snapshot.renderComposerAccessSamples(into: dir.path)
+        Snapshot.renderGeminiAccessMenuSample(into: dir.path)
         for suffix in ["light", "dark"] {
             for name in ["chat-model-invalid-banner", "chat-model-switch-account-banner",
-                         "chat-model-not-sent-bubble", "composer-access-wide", "composer-access-narrow"] {
+                         "chat-model-not-sent-bubble", "composer-access-wide", "composer-access-narrow",
+                         "gemini-access-menu"] {
                 let url = dir.appendingPathComponent("\(name)-\(suffix).png")
                 let image = try XCTUnwrap(NSImage(contentsOf: url), "missing \(url.lastPathComponent)")
                 XCTAssertGreaterThan(image.size.width, 100)
