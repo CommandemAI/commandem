@@ -27,9 +27,8 @@ import (
 	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
-// GeminiApprovalEnabled requires a watching client. Plan and explicit full
-// auto retain their native noninteractive semantics, and an unattended run
-// can never acquire a human approval channel.
+// GeminiApprovalEnabled requires a watching client. Plan is unavailable.
+// Unattended runs and legacy native bypass never use this approval channel.
 func GeminiApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
 		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier())
@@ -38,8 +37,6 @@ func GeminiApprovalEnabled(opts ChatOpts) bool {
 func geminiACPArgs(opts ChatOpts) []string {
 	args := []string{"--acp", "--skip-trust"}
 	switch opts.Mode {
-	case "plan":
-		args = append(args, "--approval-mode", "plan")
 	case "acceptEdits", "bypassPermissions":
 		// Commandem's guarded bypass tier and accept-edits posture both let
 		// Gemini apply edits while sending shell/outward requests to the ACP
@@ -62,6 +59,9 @@ func geminiACPArgs(opts ChatOpts) []string {
 // permits only Google API hosts. This preserves the prior structural floor
 // without depending on the vendor's one-shot stdin wrapper.
 func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
+	if opts.Mode == "plan" {
+		return nil, func() {}, ErrGeminiPlanUnavailable
+	}
 	bin := geminibin.Path()
 	if bin == "" {
 		return nil, func() {}, fmt.Errorf("%s", geminibin.NotFoundMsg)

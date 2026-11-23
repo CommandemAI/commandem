@@ -107,6 +107,10 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 				}
 				text.WriteString(e.Text)
 			}
+		case "delta":
+			if agent.Name() == "gemini" {
+				text.WriteString(e.Text)
+			}
 		case "result":
 			finalError = false
 			costUSD = e.CostUSD

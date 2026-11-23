@@ -197,6 +197,17 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "plan", agent: "claude"), "default")
     }
 
+    func testGeminiPlanIsUnavailableWithoutChangingStoredAccess() throws {
+        let reason = try XCTUnwrap(ChatModePrefs.unavailableReason(for: "plan", agent: "gemini"))
+        let items = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("plan"), chat: nil)
+        XCTAssertTrue(items.contains { $0.title == "Plan unavailable" && $0.disabled && $0.action == nil })
+        XCTAssertTrue(items.contains { $0.title == reason && $0.disabled })
+        XCTAssertFalse(items.contains { $0.title == "Plan" && $0.action != nil })
+        XCTAssertEqual(ChatModePrefs.effective("plan", agent: "gemini"), "plan")
+        let claudeItems = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("plan"), chat: nil)
+        XCTAssertTrue(claudeItems.contains { $0.title == "Plan" && $0.action != nil })
+    }
+
     func testUnattendedAgentRunRefusesAccessModeFlip() throws {
         let project = "unattended-access-\(UUID().uuidString)"
         let chat = CommandemChat()

@@ -76,7 +76,7 @@ var Providers = []string{"claude", "codex", "gemini", "antigravity", "grok"}
 type Spec struct {
 	Provider string
 	// Mode is the read-only-capable mode the turn runs under. Claude, Codex,
-	// Gemini and Antigravity all offer "plan", which each enforces read-only.
+	// and Antigravity offer "plan". Gemini currently refuses that mode.
 	Mode string
 	// Model is the model asked. Claude gets its cheapest alias; the others
 	// have no static catalog, so "" asks for the provider default.
@@ -594,6 +594,29 @@ func BuildPlan(cands []Candidate) Plan {
 	return p
 }
 
+// ExcludeUnavailableModes keeps refused modes out of the quota confirmation
+// while preserving a result row that explains why each mode was omitted.
+func (p *Plan) ExcludeUnavailableModes() {
+	runnable := p.Turns[:0]
+	for _, turn := range p.Turns {
+		if row, unavailable := unavailableModeRow(turn); unavailable {
+			p.NotRun = append(p.NotRun, row)
+		} else {
+			runnable = append(runnable, turn)
+		}
+	}
+	p.Turns = runnable
+}
+
+func unavailableModeRow(t Turn) (Row, bool) {
+	if t.Provider != "gemini" || t.Mode != ModePlan {
+		return Row{}, false
+	}
+	return Row{Provider: t.Provider, Account: t.Account, Mode: t.Mode,
+		AccessMode: AccessLabel(t.Mode), SignedIn: t.SignedIn, Result: ResultNotRun,
+		Reason: "Gemini Plan is unavailable because the native CLI did not reliably prevent writes and commands."}, true
+}
+
 func askedLabel(m string) string {
 	if isDefaultModel(m) {
 		return "default"
@@ -676,6 +699,10 @@ func Execute(ctx context.Context, turns []Turn, r Runner, o Options) []Row {
 	}
 	rows := make([]Row, 0, len(turns))
 	for _, t := range turns {
+		if row, unavailable := unavailableModeRow(t); unavailable {
+			rows = append(rows, row)
+			continue
+		}
 		if t.Modes {
 			rows = append(rows, executeModes(ctx, t, r, o))
 			continue
