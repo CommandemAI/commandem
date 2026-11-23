@@ -376,16 +376,19 @@ func TestBoundedGuidePreservesManagedDirectivesFromLongGuide(t *testing.T) {
 }
 
 func TestQwenTextToolFallbackUsesNormalToolLoop(t *testing.T) {
+	const recorded = "I'll search for the function `ReadHistoryAt` in the Go files under `internal/sources/copilot` and then read the relevant file to find its declaration.\n\n<function=search>\n<parameter=glob>\ninternal/sources/copilot/**/*.go\n</parameter>\n<parameter=query>\nfunc ReadHistoryAt\n</parameter>\n</function>\n</tool_call>"
 	const xml = "<function=search><parameter=query>fixture needle</parameter></function></tool_call>"
 	for _, tc := range []struct {
 		name, model, text, toolName string
 		structured, chatOnly        bool
 	}{
-		{"recorded-shape", "qwen3-coder:30b", xml, "search", false, false},
+		{"recorded-shape", "qwen3-coder:30b", recorded, "search", false, false},
+		{"without-wrapper", "qwen3-coder:30b", strings.TrimSuffix(xml, "</tool_call>"), "search", false, false},
+		{"multiple-blocks", "qwen3-coder:30b", xml + "\n" + xml, "", false, false},
 		{"structured-wins", "qwen3-coder:30b", xml, "read_file", true, false},
 		{"quoted-prose", "qwen3-coder:30b", "Example: " + xml, "", false, false},
 		{"trailing-prose", "qwen3-coder:30b", xml + " for example", "", false, false},
-		{"unclosed", "qwen3-coder:30b", strings.TrimSuffix(xml, "</tool_call>"), "", false, false},
+		{"unclosed", "qwen3-coder:30b", strings.Replace(xml, "</function>", "", 1), "", false, false},
 		{"unknown-function", "qwen3-coder:30b", strings.Replace(xml, "function=search", "function=unknown", 1), "", false, false},
 		{"duplicate-parameter", "qwen3-coder:30b", strings.Replace(xml, "</function>", "<parameter=query>other</parameter></function>", 1), "", false, false},
 		{"other-model", "different", xml, "", false, false},
@@ -403,8 +406,9 @@ func TestQwenTextToolFallbackUsesNormalToolLoop(t *testing.T) {
 					fmt.Fprintf(w, "data: %s\n\n", data)
 				}
 				if requests == 1 {
-					send(map[string]any{"content": tc.text[:4]})
-					send(map[string]any{"content": tc.text[4:]})
+					for start := 0; start < len(tc.text); start += 7 {
+						send(map[string]any{"content": tc.text[start:min(start+7, len(tc.text))]})
+					}
 					if tc.structured {
 						send(map[string]any{"tool_calls": []any{map[string]any{
 							"index": 0, "id": "native", "function": map[string]string{"name": "read_file", "arguments": `{"path":"fixture.txt"}`},
@@ -445,7 +449,13 @@ func TestQwenTextToolFallbackUsesNormalToolLoop(t *testing.T) {
 			if len(calls) != 1 || calls[0].Name != tc.toolName || requests != 2 || !strings.Contains(continuation, "synthetic gated result") {
 				t.Fatalf("tool loop did not receive exactly one %s: calls=%+v requests=%d", tc.toolName, calls, requests)
 			}
-			if !tc.structured && (calls[0].Arguments != `{"query":"fixture needle"}` || strings.Contains(visible.String(), "<function=")) {
+			wantArgs, wantText := `{"query":"fixture needle"}`, "Finished."
+			if tc.name == "recorded-shape" {
+				wantArgs = `{"glob":"internal/sources/copilot/**/*.go","query":"func ReadHistoryAt"}`
+				prose, _, _ := strings.Cut(recorded, "<function=")
+				wantText = prose + wantText
+			}
+			if !tc.structured && (calls[0].Arguments != wantArgs || visible.String() != wantText) {
 				t.Fatalf("fallback did not convert the tool call: %+v, visible=%q", calls[0], visible.String())
 			}
 		})
