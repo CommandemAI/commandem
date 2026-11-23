@@ -45,16 +45,45 @@ type takeEnv struct {
 	} `json:"take"`
 }
 
+// These tests exercise setup and teardown, not the host's process inventory.
+func workbenchEnvRunner(t *testing.T, c *cli, inventory string) func(...string) (string, string, int) {
+	t.Helper()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "lsof"), []byte("#!/bin/sh\n"+inventory+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	return func(args ...string) (string, string, int) { return c.runEnv(env, args...) }
+}
+
+const knownEmptyWorkbenchInventory = "printf 'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\\n'"
+
+func TestWorkbenchTakeRefusesFailedInventoryWithoutSetup(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	marker := filepath.Join(c.home, "unexpected-setup")
+	envRepo(t, c, "inventoryfail", `touch "`+marker+`"`, "true")
+	run := workbenchEnvRunner(t, c, knownEmptyWorkbenchInventory+"; exit 1")
+	if _, stderr, code := run("workbench", "take", "claude", "inventoryfail"); code == 0 ||
+		!strings.Contains(stderr, "process inventory unavailable") {
+		t.Fatalf("expected inventory refusal, got exit %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("setup must not run after failed inventory: %v", err)
+	}
+}
+
 func TestWorkbenchTakeWithEnvConfig(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
+	run := workbenchEnvRunner(t, c, knownEmptyWorkbenchInventory)
 	marker := filepath.Join(c.home, "setup.log")
 	tmark := filepath.Join(c.home, "teardown.log")
 	envRepo(t, c, "envp",
 		`echo "$COMMANDEM_PORT/$COMMANDEM_PORT_COUNT" >> `+marker,
 		`echo "$COMMANDEM_PORT" >> `+tmark)
 
-	js, stderr, code := c.run("workbench", "take", "claude", "envp", "--json")
+	js, stderr, code := run("workbench", "take", "claude", "envp", "--json")
 	var r takeEnv
 	if code != 0 || json.Unmarshal([]byte(js), &r) != nil {
 		t.Fatalf("take: %d %s / %s", code, js, stderr)
@@ -78,14 +107,14 @@ func TestWorkbenchTakeWithEnvConfig(t *testing.T) {
 
 	// ls --json shows the block; a re-take of the same slot keeps it and does
 	// not run setup again.
-	ls, _, _ := c.run("workbench", "ls", "envp", "--json")
+	ls, _, _ := run("workbench", "ls", "envp", "--json")
 	if !strings.Contains(ls, `"ports"`) || !strings.Contains(ls, `"start": `+itoaE(e.Ports.Start)) && !strings.Contains(ls, `"start":`+itoaE(e.Ports.Start)) {
 		t.Fatalf("ls --json must show ports: %s", ls)
 	}
-	if _, e2, code := c.run("workbench", "take", "--release", r.Take.Agent, "envp"); code != 0 {
+	if _, e2, code := run("workbench", "take", "--release", r.Take.Agent, "envp"); code != 0 {
 		t.Fatalf("release: %s", e2)
 	}
-	js2, _, _ := c.run("workbench", "take", "claude", "envp", "--json")
+	js2, _, _ := run("workbench", "take", "claude", "envp", "--json")
 	var r2 takeEnv
 	if json.Unmarshal([]byte(js2), &r2) != nil || r2.Take.Agent != r.Take.Agent || r2.Take.Env.Ports.Start != e.Ports.Start {
 		t.Fatalf("re-take must keep slot and ports: %s", js2)
@@ -95,7 +124,7 @@ func TestWorkbenchTakeWithEnvConfig(t *testing.T) {
 	}
 
 	// rm runs teardown (slot is clean and landed).
-	if _, e3, code := c.run("workbench", "rm", r.Take.Agent, "envp"); code != 0 {
+	if _, e3, code := run("workbench", "rm", r.Take.Agent, "envp"); code != 0 {
 		t.Fatalf("rm: %s", e3)
 	}
 	if b, _ := os.ReadFile(tmark); strings.TrimSpace(string(b)) != itoaE(e.Ports.Start) {
@@ -106,8 +135,9 @@ func TestWorkbenchTakeWithEnvConfig(t *testing.T) {
 func TestWorkbenchTakeReportsSetupFailure(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
+	run := workbenchEnvRunner(t, c, knownEmptyWorkbenchInventory)
 	envRepo(t, c, "envfail", `echo nope; exit 7`, `true`)
-	js, stderr, code := c.run("workbench", "take", "claude", "envfail", "--json")
+	js, stderr, code := run("workbench", "take", "claude", "envfail", "--json")
 	var r takeEnv
 	if code != 0 || json.Unmarshal([]byte(js), &r) != nil {
 		t.Fatalf("take: %d %s / %s", code, js, stderr)
@@ -115,8 +145,8 @@ func TestWorkbenchTakeReportsSetupFailure(t *testing.T) {
 	if r.Take.Env.SetupOK || !strings.Contains(r.Take.Env.SetupEr, "setup failed") {
 		t.Fatalf("setup failure must be in the take output: %s", js)
 	}
-	_, stderr, _ = c.run("workbench", "take", "--release", r.Take.Agent, "envfail")
-	_, stderr, code = c.run("workbench", "take", "claude", "envfail")
+	_, stderr, _ = run("workbench", "take", "--release", r.Take.Agent, "envfail")
+	_, stderr, code = run("workbench", "take", "claude", "envfail")
 	if code != 0 || !strings.Contains(stderr, "SETUP FAILED") {
 		t.Fatalf("human output must show the failure and a retry happened: %d %s", code, stderr)
 	}
@@ -126,9 +156,10 @@ func TestWorkbenchTakeReportsSetupFailure(t *testing.T) {
 func TestWorkbenchRmRefusesUnmergedAndSkipsTeardown(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
+	run := workbenchEnvRunner(t, c, knownEmptyWorkbenchInventory)
 	tmark := filepath.Join(c.home, "teardown.log")
 	envRepo(t, c, "envrm", `true`, `echo ran >> `+tmark)
-	js, _, code := c.run("workbench", "take", "claude", "envrm", "--json")
+	js, _, code := run("workbench", "take", "claude", "envrm", "--json")
 	var r takeEnv
 	if code != 0 || json.Unmarshal([]byte(js), &r) != nil {
 		t.Fatalf("take: %s", js)
@@ -136,7 +167,7 @@ func TestWorkbenchRmRefusesUnmergedAndSkipsTeardown(t *testing.T) {
 	writeF(t, filepath.Join(r.Take.Dir, "work.txt"), "w\n")
 	envGit(t, r.Take.Dir, "add", "work.txt")
 	envGit(t, r.Take.Dir, "-c", "user.name=t", "-c", "user.email=t@e.com", "commit", "-q", "-m", "unmerged")
-	_, stderr, code := c.run("workbench", "rm", r.Take.Agent, "envrm")
+	_, stderr, code := run("workbench", "rm", r.Take.Agent, "envrm")
 	if code == 0 || !strings.Contains(stderr, "not on") {
 		t.Fatalf("unmerged work must block rm: %d %s", code, stderr)
 	}
