@@ -98,12 +98,23 @@ final class AccountHeadroomRuleTests: XCTestCase {
     // MARK: A provider that reports no usage percentage (Antigravity)
 
     func testUnreportedProviderIsAHardCodedSetInOnePlace() {
-        XCTAssertEqual(AccountHeadroom.providersWithoutReportedUsage, ["antigravity", "acp:copilot"])
+        XCTAssertEqual(AccountHeadroom.providersWithoutReportedUsage, ["antigravity", "gemini", "acp:copilot"])
         XCTAssertFalse(AccountHeadroom.reportsUsage("antigravity"))
         let copilot = candidates([], provider: "acp:copilot", accounts: ["default", "work"])
         XCTAssertEqual(copilot.map(\.account), ["work"])
         XCTAssertTrue(copilot.allSatisfy { !$0.reportsUsage })
-        for p in ["claude", "codex", "gemini"] { XCTAssertTrue(AccountHeadroom.reportsUsage(p), p) }
+        for p in ["claude", "codex"] { XCTAssertTrue(AccountHeadroom.reportsUsage(p), p) }
+    }
+
+    func testGeminiOffersOnlyAnAccountWithoutAnObservedLimit() {
+        let rows = [
+            Fx.row("gemini", "default", state: "at", evidence: "observed"),
+            Fx.row("gemini", "also-limited", state: "at", evidence: "observed"),
+            Fx.row("gemini", "backup", state: "unknown", evidence: "unreported"),
+        ]
+        let offers = candidates(rows, provider: "gemini", accounts: ["default", "also-limited", "backup"])
+        XCTAssertEqual(offers.map(\.account), ["backup"])
+        XCTAssertEqual(offers.first?.reportsUsage, false)
     }
 
     func testUnreportedProviderCandidateRules() {

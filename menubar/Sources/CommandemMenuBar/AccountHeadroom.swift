@@ -8,10 +8,10 @@ enum AccountHeadroom {
 
     /// Providers whose usage Commandem cannot read as a percentage. Hard-coded
     /// here and nowhere else: the data cannot tell "does not report" from "has
-    /// not captured yet" (Claude and Gemini rows can also carry no percentage),
+    /// not captured yet" (Claude rows can also carry no percentage),
     /// so deciding from the rows alone would treat an uncaptured Claude account
     /// as free. Pinned by a test; widen it only with evidence from the verb.
-    static let providersWithoutReportedUsage: Set<String> = ["antigravity", "acp:copilot"]
+    static let providersWithoutReportedUsage: Set<String> = ["antigravity", "gemini", "acp:copilot"]
 
     static func reportsUsage(_ provider: String) -> Bool {
         !providersWithoutReportedUsage.contains(provider)
