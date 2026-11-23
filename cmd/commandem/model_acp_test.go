@@ -33,7 +33,9 @@ func captureModelAgent(t *testing.T, agent string, jsonOut bool) (int, string, s
 func withACPReader(t *testing.T, fn func(context.Context, acpagent.Profile) (acpModelCatalog, error)) {
 	t.Helper()
 	prev, prevProbe, prevCache := acpModelsReader, acpVersionProbe, acpModelCache
-	acpModelsReader = fn
+	acpModelsReader = func(ctx context.Context, profile acpagent.Profile, _ agentaccount.Profile) (acpModelCatalog, error) {
+		return fn(ctx, profile)
+	}
 	// No real agent binary runs and nothing is cached unless a test opts in.
 	acpVersionProbe = func(context.Context, string) string { return "" }
 	acpModelCache = func() acpmodelcache.Cache { return acpmodelcache.Cache{Dir: t.TempDir()} }
@@ -111,5 +113,18 @@ func TestModelAgentACPUsesTheSavedProfile(t *testing.T) {
 	captureModelAgent(t, "copilot", true)
 	if seen.Sandbox != acpagent.SandboxNone {
 		t.Fatalf("saved profile ignored: %+v", seen)
+	}
+}
+
+func TestCopilotModelCatalogDoesNotInventChoices(t *testing.T) {
+	withACPReader(t, func(context.Context, acpagent.Profile) (acpModelCatalog, error) {
+		return acpModelCatalog{}, nil
+	})
+	code, out, _ := captureModelAgent(t, "copilot", true)
+	var wire acpModelTestWire
+	if code != 0 || json.Unmarshal([]byte(out), &wire) != nil ||
+		wire.Status != "unavailable" || len(wire.Models) != 0 ||
+		wire.Text != "Copilot does not share its model list; type a model id" {
+		t.Fatalf("no-list Copilot result = %d %s", code, out)
 	}
 }

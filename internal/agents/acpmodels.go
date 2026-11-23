@@ -22,12 +22,16 @@ type ACPModelCatalog struct {
 	Current     string
 }
 
+// ErrACPModelListUnreported means the peer opened a session without a
+// model catalog. Keep it distinct from startup and authentication failures.
+var ErrACPModelListUnreported = errors.New("ACP peer did not report a model list")
+
 var acpCatalogModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 // ReadCustomACPModels queries a configured peer without sending a prompt or
 // answering any permission requests. The profile retains its declared launch
 // posture, and the new session uses a temporary working directory.
-func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile) (ACPModelCatalog, error) {
+func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile, account, accountHome string) (ACPModelCatalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	scratch, err := os.MkdirTemp("", "commandem-acp-models-")
@@ -37,7 +41,7 @@ func ReadCustomACPModels(ctx context.Context, profile acpagent.Profile) (ACPMode
 	defer os.RemoveAll(scratch)
 
 	cfg := customACPConfig(profile)
-	opts := ChatOpts{WorkingDir: scratch}
+	opts := ChatOpts{WorkingDir: scratch, Account: account, AgentHome: accountHome}
 	peer, err := openACPPeer(ctx, cfg, opts, false)
 	if err != nil {
 		return ACPModelCatalog{}, fmt.Errorf("start ACP model discovery: %w", err)
@@ -65,7 +69,7 @@ func parseACPModelCatalog(raw json.RawMessage) (ACPModelCatalog, error) {
 		} `json:"models"`
 	}
 	if json.Unmarshal(raw, &result) != nil || result.Models.Available == nil {
-		return ACPModelCatalog{}, errors.New("ACP peer did not report a model list")
+		return ACPModelCatalog{}, ErrACPModelListUnreported
 	}
 	if len(result.Models.Available) > 256 {
 		return ACPModelCatalog{}, errors.New("ACP peer reported too many models")
