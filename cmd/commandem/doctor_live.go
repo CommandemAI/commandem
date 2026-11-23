@@ -107,6 +107,7 @@ func cmdDoctorLive(cmd *cobra.Command, args []string) int {
 		plan.Turns = doctorlive.ExpandModes(plan.Turns)
 		posture = doctorLiveModesPosture()
 	}
+	plan.ExcludeUnavailableModes()
 	notice := doctorlive.SpendNotice(plan.Turns)
 	if modes {
 		notice = doctorlive.ModesSpendNotice(plan.Turns) + strings.Join(posture, "")
