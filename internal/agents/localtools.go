@@ -697,6 +697,40 @@ func (w *cappedOutput) String() string {
 // .gitignore is honoured) inside a work tree, else a walk that skips VCS and
 // dependency directories. Files over 1 MiB or containing NUL are skipped, and
 // output stops at 200 matches or 128 KiB.
+// localSearchGlob keeps basename globs recursive and matches slash-containing
+// globs against the path relative to the search root.
+func localSearchGlob(glob string) func(string) bool {
+	glob = filepath.ToSlash(glob)
+	if !strings.Contains(glob, "/") {
+		return func(rel string) bool {
+			ok, _ := filepath.Match(glob, filepath.Base(rel))
+			return ok
+		}
+	}
+	pattern := strings.Split(strings.TrimPrefix(glob, "/"), "/")
+	return func(rel string) bool {
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		// matched[n] means the pattern consumed so far matches the first n
+		// path components. ** consumes zero or more whole components.
+		matched := make([]bool, len(parts)+1)
+		matched[0] = true
+		for _, segment := range pattern {
+			if segment == "**" {
+				for i := range parts {
+					matched[i+1] = matched[i+1] || matched[i]
+				}
+				continue
+			}
+			for i := len(parts) - 1; i >= 0; i-- {
+				ok, _ := filepath.Match(segment, parts[i])
+				matched[i+1] = matched[i] && ok
+			}
+			matched[0] = false
+		}
+		return matched[len(parts)]
+	}
+}
+
 func localSearchFallback(ctx context.Context, path, query, glob string) localchat.ToolResult {
 	re, err := regexp.Compile(query)
 	if err != nil {
@@ -736,16 +770,22 @@ func localSearchFallback(ctx context.Context, path, query, glob string) localcha
 			})
 		}
 	}
+	var matchesGlob func(string) bool
+	if glob != "" {
+		matchesGlob = localSearchGlob(glob)
+	}
 	var out strings.Builder
 	matches := 0
 	for _, f := range files {
 		if ctx.Err() != nil || matches >= 200 || out.Len() > 128*1024 {
 			break
 		}
-		if glob != "" {
-			if ok, _ := filepath.Match(glob, filepath.Base(f)); !ok {
-				continue
-			}
+		rel, rerr := filepath.Rel(base, f)
+		if rerr != nil {
+			rel = f
+		}
+		if matchesGlob != nil && !matchesGlob(rel) {
+			continue
 		}
 		fi, err := os.Lstat(f)
 		if err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
@@ -754,10 +794,6 @@ func localSearchFallback(ctx context.Context, path, query, glob string) localcha
 		fh, err := os.Open(f)
 		if err != nil {
 			continue
-		}
-		rel, rerr := filepath.Rel(base, f)
-		if rerr != nil {
-			rel = f
 		}
 		sc := bufio.NewScanner(fh)
 		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
