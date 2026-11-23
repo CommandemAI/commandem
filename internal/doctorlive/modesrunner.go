@@ -105,6 +105,12 @@ func (a AgentsRunner) RunMode(ctx context.Context, t Turn) ModeObservation {
 			continue
 		}
 		switch e.Event {
+		case "session":
+			// The watched Claude proxy forwards stream-json init's model on
+			// the session event. A structured result model still takes precedence.
+			if t.Provider == "claude" {
+				tally.SetActualModel(e.Model)
+			}
 		case "confirm":
 			mo.Cards = append(mo.Cards, Card{Tool: e.Tool, Mode: t.Mode, PolicyAsk: e.PolicyAsk,
 				Input: clip(strings.Join([]string{e.ToolInput, e.FilePath, e.Diff}, " "), 400)})
