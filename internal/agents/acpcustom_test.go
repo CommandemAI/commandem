@@ -101,8 +101,12 @@ func TestCustomACPFixture(t *testing.T) {
 					"type": "text", "text": "named account environment delivered: " + os.Getenv(agentaccount.CopilotTokenEnv),
 				}})
 				_, _ = os.Stderr.WriteString("fixture stderr: " + os.Getenv(agentaccount.CopilotTokenEnv) + "\n")
+				detail := "fixture RPC error: "
+				if os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_REJECT_TOKEN") == "1" {
+					detail = "HTTP 401 Unauthorized: Bad credentials "
+				}
 				send(map[string]any{"jsonrpc": "2.0", "id": promptID, "error": map[string]any{
-					"code": -32000, "message": "fixture RPC error: " + os.Getenv(agentaccount.CopilotTokenEnv),
+					"code": -32000, "message": detail + os.Getenv(agentaccount.CopilotTokenEnv),
 				}})
 				continue
 			}
@@ -716,5 +720,17 @@ func TestNamedCopilotRedactsCredentialFromACPOutput(t *testing.T) {
 	}
 	if strings.Contains(wire.String()+err.Error(), copilotCredentialCanary) {
 		t.Fatal("synthetic Copilot credential reached the chat wire or failure diagnostics")
+	}
+
+	t.Setenv("COMMANDEM_CUSTOM_ACP_COPILOT_REJECT_TOKEN", "1")
+	_, err = runCustomACPTurn(ctx, profile, ChatOpts{
+		Project: "fixture", WorkingDir: t.TempDir(), Mode: "default",
+		Account: "fixture-account", AgentHome: accountHome,
+	}, "", "fixture auth failure", func(ChatEvent) {})
+	if err == nil || !strings.Contains(err.Error(), "token expired or was revoked") {
+		t.Fatal("a named Copilot authentication failure must explain how to replace the token")
+	}
+	if strings.Contains(err.Error(), copilotCredentialCanary) {
+		t.Fatal("synthetic Copilot credential reached the authentication error")
 	}
 }
