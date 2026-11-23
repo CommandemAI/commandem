@@ -1,10 +1,12 @@
 package main
 
-// `commandem doctor --live [<provider>] [--account <name>] [--yes] [--dry-run]`
+// `commandem doctor --live [<provider>] [--account <name>] [--modes] [--yes] [--dry-run]`
 // runs ONE tiny real turn per signed-in account and checks the model, one
 // read-only tool call and the account home (internal/doctorlive). It spends
 // real provider quota, so it is owner-only: refused inside an unattended agent
 // run or a plugin, prompted unless --yes, and tripwired against tests and CI.
+// With --modes each account runs once per Access mode (Plan, Ask, Accept edits,
+// Full) in a scratch project, the doctor answering every approval card with deny.
 
 import (
 	"bufio"
@@ -29,6 +31,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/geminibin"
 	"github.com/CommandemAI/commandem/internal/grokbin"
 	"github.com/CommandemAI/commandem/internal/setupstate"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Seams for tests: the runner, the terminal check and the confirmation input.
@@ -98,7 +101,17 @@ func cmdDoctorLive(cmd *cobra.Command, args []string) int {
 	}
 	plan := doctorlive.BuildPlan(cands)
 
+	modes, _ := fl.GetBool("modes")
+	var posture []string
+	if modes {
+		plan.Turns = doctorlive.ExpandModes(plan.Turns)
+		posture = doctorLiveModesPosture()
+	}
+	plan.ExcludeUnavailableModes()
 	notice := doctorlive.SpendNotice(plan.Turns)
+	if modes {
+		notice = doctorlive.ModesSpendNotice(plan.Turns) + strings.Join(posture, "")
+	}
 	if len(plan.Turns) > 0 {
 		// Stderr in every mode: the notice is the confirmation context, and a
 		// refusal or a --json run keeps stdout clean.
@@ -122,15 +135,22 @@ func cmdDoctorLive(cmd *cobra.Command, args []string) int {
 	}
 	rows = append(rows, plan.NotRun...)
 	if asJSON {
-		if code := emitJSON(doctorlive.NewReport(rows, dryRun)); code != 0 {
+		rep := doctorlive.NewReport(rows, dryRun)
+		rep.Modes = modes
+		rep.Posture = posture
+		if code := emitJSON(rep); code != 0 {
 			return code
 		}
 	} else if len(rows) > 0 {
-		fmt.Print(doctorlive.RenderTable(rows))
+		if modes {
+			fmt.Print(doctorlive.RenderModesTable(rows))
+		} else {
+			fmt.Print(doctorlive.RenderTable(rows))
+		}
 		if dryRun {
 			for _, r := range rows {
 				if r.Result == doctorlive.ResultPlanned && len(r.Argv) > 0 {
-					fmt.Printf("  %s/%s argv: %s\n", r.Provider, r.Account, strings.Join(r.Argv, " "))
+					fmt.Printf("  %s/%s %s argv: %s\n", r.Provider, r.Account, r.AccessMode, strings.Join(r.Argv, " "))
 				}
 			}
 			fmt.Println("dry run: nothing was started and no quota was spent.")
@@ -230,4 +250,34 @@ func doctorLiveSignedIn(ctx context.Context, provider string, pr agentaccount.Pr
 		return doctorlive.No, "no credential file"
 	}
 	return doctorlive.Unknown, "no status command"
+}
+
+// doctorLiveArmingEnv are the gate-arming variables agents.Chat reads from the
+// environment. The modes check measures each Access mode "the way the app
+// ships it" (power mode and hard-floor overrides off), so an owner shell that
+// exports them (a chat tab does) must not change what the check measures.
+var doctorLiveArmingEnv = []string{"COMMANDEM_POWER_MODE", "COMMANDEM_CHAT_ALLOW_OVERRIDE", "COMMANDEM_CHAT_ALLOW_ELEVATED"}
+
+// doctorLiveModesPosture clears the arming variables for this process and
+// returns notice lines naming everything that could still change the result:
+// each variable that was set and ignored, and the on-disk preferences that arm
+// power mode or overrides, which the chat engine ORs in and the doctor cannot
+// switch off. Every line ends with a newline.
+func doctorLiveModesPosture() []string {
+	var lines []string
+	for _, name := range doctorLiveArmingEnv {
+		if v := os.Getenv(name); v != "" {
+			lines = append(lines, "note: ignoring "+name+" for this check (modes are measured with power mode and overrides off)\n")
+			_ = os.Unsetenv(name)
+		}
+	}
+	if prefs, err := support.LoadPreferences(); err == nil {
+		if prefs.PowerMode {
+			lines = append(lines, "WARNING: your preferences turn power mode on, so the gate is armed in every mode; results reflect that posture, not the shipped default\n")
+		}
+		if prefs.ChatAllowOverride {
+			lines = append(lines, "WARNING: your preferences arm hard-floor overrides, so the gate is armed in every mode; results reflect that posture, not the shipped default\n")
+		}
+	}
+	return lines
 }

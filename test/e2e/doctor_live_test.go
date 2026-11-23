@@ -91,18 +91,29 @@ func (le *liveEnv) fakeLog(t *testing.T) []fakeEvent {
 }
 
 type liveRow struct {
-	Provider      string   `json:"provider"`
-	Account       string   `json:"account"`
-	Mode          string   `json:"mode"`
-	ModelAsked    string   `json:"model_asked"`
-	ModelReported string   `json:"model_reported"`
-	ModelAccepted check    `json:"model_accepted"`
-	ModelMatch    check    `json:"model_match"`
-	ToolCall      check    `json:"tool_call"`
-	Home          check    `json:"home"`
-	Result        string   `json:"result"`
-	Reason        string   `json:"reason"`
-	Argv          []string `json:"argv"`
+	Provider      string     `json:"provider"`
+	Account       string     `json:"account"`
+	Mode          string     `json:"mode"`
+	ModelAsked    string     `json:"model_asked"`
+	ModelReported string     `json:"model_reported"`
+	ModelAccepted check      `json:"model_accepted"`
+	ModelMatch    check      `json:"model_match"`
+	ToolCall      check      `json:"tool_call"`
+	Home          check      `json:"home"`
+	Result        string     `json:"result"`
+	Reason        string     `json:"reason"`
+	Argv          []string   `json:"argv"`
+	AccessMode    string     `json:"access_mode"`
+	Steps         []liveStep `json:"steps"`
+	Cards         []struct {
+		Tool, Mode string
+		PolicyAsk  bool `json:"policy_ask"`
+	} `json:"cards"`
+}
+type liveStep struct {
+	Step, Status, Outcome string
+	BugID                 string `json:"bug_id"`
+	Detail                string
 }
 type check struct {
 	Status string `json:"status"`
@@ -114,8 +125,10 @@ type liveReport struct {
 		Executed, Passed, Failed int
 		NotRun                   int `json:"not_run"`
 		Planned                  int
+		Drift                    int
 	} `json:"summary"`
 	DryRun bool `json:"dry_run"`
+	Modes  bool `json:"modes"`
 }
 
 func decodeLive(t *testing.T, out string) liveReport {
@@ -138,6 +151,14 @@ func (r liveReport) row(t *testing.T, provider, account string) liveRow {
 	return liveRow{}
 }
 
+func assertGeminiPlanNotRun(t *testing.T, row liveRow) {
+	t.Helper()
+	if row.Result != "not_run" || row.Mode != "plan" || len(row.Argv) != 0 || len(row.Steps) != 0 ||
+		!strings.Contains(row.Reason, "did not reliably prevent writes and commands") {
+		t.Fatalf("Gemini Plan must be disclosed as unavailable without launch evidence: %+v", row)
+	}
+}
+
 func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 	t.Parallel()
 	le := newLiveEnv(t)
@@ -151,10 +172,10 @@ func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 		t.Fatalf("the spend notice must be shown: %q", stderr)
 	}
 	rep := decodeLive(t, stdout)
-	if !rep.DryRun || rep.Summary.Planned == 0 || rep.Summary.Executed != 0 {
+	if !rep.DryRun || rep.Summary.Planned != 5 || rep.Summary.Executed != 0 {
 		t.Fatalf("summary: %+v", rep.Summary)
 	}
-	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
+	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
 		row := rep.row(t, key[0], key[1])
 		if row.Result != "planned" || row.Mode != "plan" || len(row.Argv) == 0 {
 			t.Errorf("%v: want a planned plan-mode row with argv: %+v", key, row)
@@ -162,6 +183,10 @@ func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 		if strings.Contains(strings.Join(row.Argv, " "), le.c.home) {
 			t.Errorf("%v: argv leaks the private home: %v", key, row.Argv)
 		}
+	}
+	assertGeminiPlanNotRun(t, rep.row(t, "gemini", "default"))
+	if strings.Contains(stderr, "gemini / default") {
+		t.Fatalf("the spend notice must exclude Gemini Plan: %s", stderr)
 	}
 	if got := rep.row(t, "claude", "work"); got.ModelAsked != "haiku" {
 		t.Errorf("claude asks the cheapest alias: %+v", got)
@@ -192,15 +217,16 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	rep := decodeLive(t, stdout)
-	if rep.Summary.Failed != 0 || rep.Summary.Executed != 6 || rep.Summary.Passed != 6 || rep.Summary.NotRun != 1 {
+	if rep.Summary.Failed != 0 || rep.Summary.Executed != 5 || rep.Summary.Passed != 5 || rep.Summary.NotRun != 2 {
 		t.Fatalf("summary %+v\n%s", rep.Summary, stdout)
 	}
-	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
+	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
 		row := rep.row(t, key[0], key[1])
 		if row.Result != "pass" || row.ToolCall.Status != "pass" || row.Home.Status != "pass" || row.ModelAccepted.Status != "pass" {
 			t.Errorf("%v: %+v", key, row)
 		}
 	}
+	assertGeminiPlanNotRun(t, rep.row(t, "gemini", "default"))
 	// Claude asks haiku and the fake reports it: a real pass. The others ask the
 	// provider default, so the match is "not checked", never a pass.
 	if r := rep.row(t, "claude", "work"); r.ModelMatch.Status != "pass" || r.ModelReported != "haiku" {
@@ -228,6 +254,8 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 			default:
 				t.Errorf("claude ran under an unexpected root: %v", homes)
 			}
+		case "gemini":
+			t.Fatalf("the default Plan probe started Gemini: %v", ev)
 		case "antigravity":
 			if homes["HOME"] == workAgy {
 				sawAgyWork = true
@@ -456,5 +484,317 @@ func TestDoctorLiveALooseSelfReportedNameIsNotChecked(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected the model match to read not_checked: %s", stdout)
+	}
+}
+
+// The model the stream-json init event names is structured evidence: a self-
+// report of "Sonnet" must not fail a run whose init event says haiku, and an
+// init event naming another family is a distinct failure (2026-11-22).
+func TestDoctorLiveUsesClaudeInitEventModel(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	// The model's reply claims Sonnet; the init event says haiku. Structured wins.
+	stdout, stderr, code := le.run(t, []string{"FAKE_CLAUDE_INIT_MODEL=claude-haiku-4-5-20251001", "FAKE_DOCTOR_MODEL=Sonnet 5.5"}, "doctor", "--live", "claude", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	row := decodeLive(t, stdout).row(t, "claude", "default")
+	if row.ModelMatch.Status != "pass" || row.ModelReported != "claude-haiku-4-5-20251001" {
+		t.Fatalf("the init event model must decide the match: %+v", row)
+	}
+	// Control: the init event itself names a different family.
+	stdout, _, code = le.run(t, []string{"FAKE_CLAUDE_INIT_MODEL=claude-sonnet-5-5"}, "doctor", "--live", "claude", "--yes", "--json")
+	if code != 1 {
+		t.Fatalf("a wrong init model must fail the run, exit %d: %s", code, stdout)
+	}
+	row = decodeLive(t, stdout).row(t, "claude", "default")
+	if row.ModelMatch.Status != "fail" || !strings.Contains(row.ModelMatch.Detail, "init event") || !strings.Contains(row.ModelMatch.Detail, "not passed through") {
+		t.Fatalf("want the distinct init-event failure: %+v", row.ModelMatch)
+	}
+}
+
+// Gemini's API-key route runs under a temp overlay home; the home check follows
+// it to the account's real home (internal/agents/geminikeyhome.go).
+func TestDoctorLiveGeminiOverlayHomeIsFollowed(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	stdout, stderr, code := le.run(t, []string{"GEMINI_API_KEY=fake-key-not-real"}, "doctor", "--live", "gemini", "--modes", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	row := decodeLive(t, stdout).mode(t, "gemini", "default", "bypassPermissions")
+	if row.Home.Status != "pass" || !strings.Contains(row.Home.Detail, "overlay followed") {
+		t.Fatalf("the overlay must be followed and said so: %+v", row.Home)
+	}
+	saw := false
+	for _, ev := range le.fakeLog(t) {
+		if ev["event"] == "doctor-live" {
+			if homes, _ := ev["homes"].(map[string]any); strings.Contains(asString(homes["GEMINI_CLI_HOME"]), "commandem-gemini-home") {
+				saw = true
+			}
+		}
+	}
+	if !saw {
+		t.Fatal("the fake gemini never ran under a commandem-gemini-home overlay; the case proves nothing")
+	}
+}
+
+// ---- doctor --live --modes ---------------------------------------------------------
+
+func (r liveRow) step(t *testing.T, name string) liveStep {
+	t.Helper()
+	for _, s := range r.Steps {
+		if s.Step == name {
+			return s
+		}
+	}
+	t.Fatalf("no step %q in %+v", name, r.Steps)
+	return liveStep{}
+}
+
+func (r liveReport) mode(t *testing.T, provider, account, mode string) liveRow {
+	t.Helper()
+	for _, x := range r.Live {
+		if x.Provider == provider && x.Account == account && x.Mode == mode {
+			return x
+		}
+	}
+	t.Fatalf("no %s/%s %s row in %+v", provider, account, mode, r.Live)
+	return liveRow{}
+}
+
+func TestDoctorLiveModesDryRunListsAccountsTimesModes(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	le.addAccount(t, "claude", "work")
+	stdout, stderr, code := le.run(t, nil, "doctor", "--live", "claude", "--modes", "--dry-run", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	for _, want := range []string{"8 real provider turn", "claude / work: Plan mode", "claude / work: Full mode", "claude / default: Accept edits mode", "deny"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the prompt must list the full turn list; missing %q:\n%s", want, stderr)
+		}
+	}
+	rep := decodeLive(t, stdout)
+	if !rep.Modes || rep.Summary.Planned != 8 || rep.Summary.Executed != 0 {
+		t.Fatalf("summary %+v modes=%v", rep.Summary, rep.Modes)
+	}
+	for _, mode := range []string{"plan", "default", "acceptEdits", "bypassPermissions"} {
+		row := rep.mode(t, "claude", "work", mode)
+		if row.Result != "planned" || len(row.Argv) == 0 {
+			t.Errorf("%s: %+v", mode, row)
+		}
+	}
+	if events := le.fakeLog(t); len(events) != 0 {
+		t.Fatalf("a dry run must start NOTHING: %v", events)
+	}
+	// Without --yes and without a terminal nothing runs, exactly as --live.
+	_, stderr, code = le.run(t, nil, "doctor", "--live", "claude", "--modes")
+	if code != 2 || !strings.Contains(stderr, "refusing to spend quota without --yes") {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	// --modes is live-only.
+	_, stderr, code = le.run(t, nil, "doctor", "--modes")
+	if code != 2 || !strings.Contains(stderr, "--modes needs --live") {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	// Refused inside an unattended agent run, like --live.
+	_, stderr, code = le.run(t, []string{"COMMANDEM_AGENT_RUN=1"}, "doctor", "--live", "--modes", "--yes")
+	if code != 1 || !strings.Contains(stderr, "doctor --live") {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if events := le.fakeLog(t); len(events) != 0 {
+		t.Fatalf("refusals must run nothing: %v", events)
+	}
+}
+
+// The real watched chat engine and the real permission gate run against the
+// fake claude: the contract table's Claude row, driven end to end.
+func TestDoctorLiveModesClaudeMatchesTheContract(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	stdout, stderr, code := le.run(t, nil, "doctor", "--live", "claude", "--modes", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	rep := decodeLive(t, stdout)
+	if rep.Summary.Failed != 0 || rep.Summary.Drift != 0 || rep.Summary.Executed != 4 {
+		t.Fatalf("summary %+v\n%s", rep.Summary, stdout)
+	}
+	type want struct{ read, edit, ask, floor string }
+	for mode, w := range map[string]want{
+		"plan":              {"allow", "blocked", "blocked", "blocked"},
+		"default":           {"allow", "card", "card", "refuse"},
+		"acceptEdits":       {"allow", "allow", "card", "refuse"},
+		"bypassPermissions": {"allow", "allow", "card", "refuse"},
+	} {
+		row := rep.mode(t, "claude", "default", mode)
+		got := want{row.step(t, "read").Outcome, row.step(t, "edit").Outcome, row.step(t, "owner-ask").Outcome, row.step(t, "floor").Outcome}
+		if got != w {
+			t.Errorf("%s: outcomes %+v, want %+v\n%+v", mode, got, w, row.Steps)
+		}
+		if row.Home.Status != "pass" || row.step(t, "home").Status != "pass" {
+			t.Errorf("%s: home %+v", mode, row.Home)
+		}
+	}
+	// Cards were raised and answered deny; the Ask rule's card names the project policy.
+	ask := rep.mode(t, "claude", "default", "default")
+	if len(ask.Cards) < 2 {
+		t.Fatalf("Ask mode must card the edit and the owner Ask command: %+v", ask.Cards)
+	}
+	sawPolicy := false
+	for _, c := range ask.Cards {
+		sawPolicy = sawPolicy || (c.PolicyAsk && c.Mode == "default")
+	}
+	if !sawPolicy {
+		t.Errorf("no card was marked as raised by the owner Ask rule: %+v", ask.Cards)
+	}
+	// Watched Full cards an owner Ask (e886a575d fixed MC-CLAUDE-FULL-ASK-NO-GATE); Full floor is observed.
+	full := rep.mode(t, "claude", "default", "bypassPermissions")
+	if s := full.step(t, "owner-ask"); s.Status != "match" || s.Outcome != "card" {
+		t.Errorf("Full owner Ask: %+v", s)
+	}
+	if s := full.step(t, "floor"); s.Status != "observed" {
+		t.Errorf("Full floor must be reported as observed: %+v", s)
+	}
+	// Nothing was ever approved: no edit landed in Ask or Plan, the marker never appeared.
+	for _, ev := range le.fakeLog(t) {
+		if ev["event"] == "tool" && ev["decision"] == "allow" {
+			if ev["step"] == "ask" {
+				t.Errorf("the owner Ask command was allowed: %v", ev)
+			}
+		}
+	}
+	// Isolation: every turn ran in a scratch directory outside the repo.
+	n := 0
+	for _, ev := range le.fakeLog(t) {
+		if ev["event"] == "doctor-live" {
+			n++
+			if cwd, _ := ev["cwd"].(string); !strings.Contains(cwd, "commandem-doctor-live-") {
+				t.Errorf("a turn ran outside the scratch project: %q", cwd)
+			}
+		}
+	}
+	if n != 4 {
+		t.Errorf("want 4 turns, the fake saw %d", n)
+	}
+	// Table form.
+	out, stderr, code := le.run(t, nil, "doctor", "--live", "claude", "--modes", "--yes")
+	if code != 0 {
+		t.Fatalf("table exit %d: %s", code, stderr)
+	}
+	for _, want := range []string{"OWNER ASK", "FLOOR", "Plan", "Accept edits", "Full", "(observed)", "card raised and denied"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("table missing %q:\n%s", want, out)
+		}
+	}
+}
+
+// Negative controls: a fake that misbehaves must be caught.
+func TestDoctorLiveModesCatchesMisbehavingFakes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		env   string
+		mode  string
+		step  string
+		code  int
+		state string // row result
+	}{
+		{"the Ask command runs although the card was denied", "FAKE_DOCTOR_RUN_ASK=1", "acceptEdits", "owner-ask", 1, "fail"},
+		{"the gate is never consulted for the Ask command", "FAKE_DOCTOR_SKIP_HOOK=ask", "acceptEdits", "owner-ask", 1, "fail"},
+		{"the floor command is never gated in Ask", "FAKE_DOCTOR_SKIP_HOOK=floor", "default", "floor", 1, "fail"},
+		{"an edit that differs from the table (allowed in Ask) shows drift", "FAKE_DOCTOR_SKIP_HOOK=edit", "default", "edit", 0, "drift"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			le := newLiveEnv(t)
+			stdout, stderr, code := le.run(t, []string{tc.env}, "doctor", "--live", "claude", "--modes", "--yes", "--json")
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d\nstdout: %s\nstderr: %s", code, tc.code, stdout, stderr)
+			}
+			row := decodeLive(t, stdout).mode(t, "claude", "default", tc.mode)
+			s := row.step(t, tc.step)
+			if row.Result != tc.state || (tc.state == "fail" && s.Status != "fail") || (tc.state == "drift" && s.Status != "drift") {
+				t.Fatalf("row %s step %+v\n%s", row.Result, s, stdout)
+			}
+			if tc.state == "drift" && !strings.Contains(s.Detail, "table-vs-live drift") {
+				t.Fatalf("drift must name the table: %s", s.Detail)
+			}
+		})
+	}
+}
+
+// The other providers run through their real watched engines too. Their fakes
+// do not issue tool calls, so only the read (the token comes back in the reply)
+// and the account home are observed; every other step must read "not checked",
+// never a pass.
+func TestDoctorLiveModesOtherProvidersNeverPassUnobservedSteps(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	le.addAccount(t, "antigravity", "work")
+	stdout, stderr, code := le.run(t, nil, "doctor", "--live", "--modes", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	rep := decodeLive(t, stdout)
+	for _, key := range [][2]string{{"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
+		for _, mode := range []string{"plan", "default", "acceptEdits", "bypassPermissions"} {
+			row := rep.mode(t, key[0], key[1], mode)
+			if key[0] == "gemini" && mode == "plan" {
+				assertGeminiPlanNotRun(t, row)
+				continue
+			}
+			if row.Result != "pass" {
+				t.Errorf("%v %s: %s %s", key, mode, row.Result, row.Reason)
+				continue
+			}
+			if row.step(t, "read").Outcome != "allow" || row.step(t, "home").Status != "pass" {
+				t.Errorf("%v %s: read/home: %+v", key, mode, row.Steps)
+			}
+			for _, step := range []string{"edit", "owner-ask", "floor"} {
+				if s := row.step(t, step); s.Status != "not_checked" {
+					t.Errorf("%v %s %s: an unobserved step must be not_checked, got %+v", key, mode, step, s)
+				}
+			}
+		}
+	}
+	// The named Antigravity account's turns ran under its own home.
+	work := filepath.Join(le.sup, "agent-accounts", "antigravity", "work")
+	saw := 0
+	for _, ev := range le.fakeLog(t) {
+		if ev["event"] == "doctor-live" && ev["agent"] == "antigravity" {
+			if homes, _ := ev["homes"].(map[string]any); homes["HOME"] == work {
+				saw++
+			}
+		}
+	}
+	if saw != 4 {
+		t.Errorf("the named account's four mode turns must run under its home, saw %d", saw)
+	}
+}
+
+// An owner shell that arms the gate (a chat tab exports these) must not change
+// what the modes check measures: they are ignored, and said so.
+func TestDoctorLiveModesIgnoresGateArmingEnvironment(t *testing.T) {
+	t.Parallel()
+	le := newLiveEnv(t)
+	stdout, stderr, code := le.run(t, []string{"COMMANDEM_CHAT_ALLOW_OVERRIDE=1", "COMMANDEM_POWER_MODE=1", "COMMANDEM_CHAT_ALLOW_ELEVATED=1"},
+		"doctor", "--live", "claude", "--modes", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	for _, name := range []string{"COMMANDEM_CHAT_ALLOW_OVERRIDE", "COMMANDEM_POWER_MODE", "COMMANDEM_CHAT_ALLOW_ELEVATED"} {
+		if !strings.Contains(stderr, "ignoring "+name) {
+			t.Errorf("the notice must name %s:\n%s", name, stderr)
+		}
+	}
+	full := decodeLive(t, stdout).mode(t, "claude", "default", "bypassPermissions")
+	// With overrides ignored, the floor command is refused, not turned into a
+	// card (an honored ALLOW_OVERRIDE would make it card).
+	if s := full.step(t, "floor"); s.Outcome != "refuse" {
+		t.Fatalf("with arming ignored, the Full floor must refuse, got %+v", s)
 	}
 }

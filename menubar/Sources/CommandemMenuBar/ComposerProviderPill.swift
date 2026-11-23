@@ -304,6 +304,11 @@ struct ComposerProviderPill: View {
             .init(title: "Access: \(currentLabel)", isHeader: true),
         ]
         for m in ChatModePrefs.modes(for: agent) {
+            if let reason = ChatModePrefs.unavailableReason(for: m, agent: agent) {
+                items.append(.init(title: "Plan unavailable", disabled: true, toolTip: reason))
+                items.append(.init(title: reason, disabled: true))
+                continue
+            }
             let label = ChatModePrefs.providerLabel(m, agent: agent)
             items.append(.init(
                 title: label,
