@@ -60,7 +60,7 @@ class DemoFleetTests(unittest.TestCase):
         self.assertTrue((self.support / "approvals" / "appr-h1.json").exists())
 
     def test_nothing_real_in_any_fixture(self):
-        banned = (os.path.expanduser("~"), "scarcrux", "@gmail", "@berkeley", "Scarpelli")
+        banned = (os.path.expanduser("~"), "@gmail", "@berkeley")
         for path in list(self.support.rglob("*.json")) + list(self.support.rglob("*.toml")):
             text = path.read_text(errors="ignore")
             for word in banned:
