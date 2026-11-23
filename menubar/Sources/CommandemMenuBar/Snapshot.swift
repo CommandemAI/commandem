@@ -1026,6 +1026,29 @@ enum Snapshot {
         }
     }
 
+    static func renderGeminiAccessMenuSample(into dir: String) {
+        let rows = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("default"), chat: nil)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("gemini-access-menu-\(suffix)", into: dir, size: CGSize(width: 352, height: 360)) {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        let row = rows[index]
+                        if row.customView != nil {
+                            GeminiAccessCaption(text: row.title)
+                        } else {
+                            Text(row.title)
+                                .font(row.isHeader ? .headline : .body)
+                                .foregroundStyle(row.disabled ? Color.secondary : Color.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(width: 320, alignment: .leading)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderComposerV2Samples(into dir: String) {
         // The real session-event seam persists picks. Keep those fixture-only
         // writes in an explicitly private suite, never the owner's defaults.
@@ -2762,6 +2785,7 @@ enum Snapshot {
         renderComposerRowIconSamples(into: dir)
         renderComposerV2Samples(into: dir)
         renderComposerAccessSamples(into: dir)
+        renderGeminiAccessMenuSample(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)

@@ -141,9 +141,9 @@ enum ChatModePrefs {
         if agent == "gemini" {
             switch effective(mode, agent: agent) {
             case "plan": return unavailableReason(for: mode, agent: agent) ?? ""
-            case "default": return "asks before edits and commands"
-            case "acceptEdits": return "applies edits; asks before commands"
-            case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
+            case "default": return "Gemini decides which edits and commands to ask about"
+            case "acceptEdits": return "Gemini can apply edits and run trusted commands without asking"
+            case "bypassPermissions": return "Gemini can act without checking your Ask and Deny rules"
             default: return ""
             }
         }
