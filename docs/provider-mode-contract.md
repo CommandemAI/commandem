@@ -136,6 +136,15 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 | Accept edits | exception | exception | allow or card | exception | refuse or card | card | exception |
 | Full access | allow | allow | allow | allow | refuse or card | card | exception |
 
+### Copilot (ACP)
+
+| Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
+|---|---|---|---|---|---|---|---|
+| Plan | exception | exception | exception | exception | exception | exception | exception |
+| Ask (default) | exception | exception | allow or card | card | refuse or card | card | account-home-correct |
+| Accept edits | exception | exception | allow or card | exception | refuse or card | card | account-home-correct |
+| Full access | allow | allow | allow | allow | refuse or card | card | account-home-correct |
+
 ### Local
 
 | Mode | Read a file | Search the project | git status | Edit a file | Floor command (another agent CLI) | Owner Ask rule | Named account |
@@ -189,6 +198,12 @@ A provider that genuinely cannot meet a cell is listed here with the reason. It 
 | OpenCode (custom ACP peer) | Ask (default) | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
 | OpenCode (custom ACP peer) | Accept edits | Read a file | Same as read: the peer decides whether a read asks. | docs/acp-agents.md |
 | OpenCode (custom ACP peer) | Accept edits | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
+| Copilot (ACP) | Plan | all | Copilot refuses Plan at admission because Commandem cannot verify the ACP peer's read-only mode. | docs/acp-agents.md |
+| Copilot (ACP) | Ask (default) | Read a file | The fixture always asks; Copilot's own tool policy decides whether a read reaches Commandem. | docs/acp-agents.md |
+| Copilot (ACP) | Ask (default) | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
+| Copilot (ACP) | Accept edits | Read a file | Same as read: the peer decides whether a read asks. | docs/acp-agents.md |
+| Copilot (ACP) | Accept edits | Search the project | Same as read: the peer decides whether a search asks. | docs/acp-agents.md |
+| Copilot (ACP) | Accept edits | Edit a file | Commandem does not vendor-translate Accept edits for this peer. Edits require a decision. | docs/acp-agents.md |
 | Goose | all | all | Goose has no approval wire and no native sandbox, so Commandem installs no gate: no step can be card, refuse or blocked by Commandem, and the fixture has nothing to drive. | docs/guardrail-parity.md (goose) and internal/agents/agentproxy.go gooseAgent |
 | Muse | all | Read a file | Muse's approvals can be settled by Muse's own judge or saved rules before Commandem sees the request, so the table's fixture cannot observe the decision for an ordinary step. | docs/design-muse-adapter.md |
 | Muse | all | Search the project | Same as read: Muse can settle the request before Commandem sees it. | docs/design-muse-adapter.md |

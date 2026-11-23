@@ -50,7 +50,7 @@ import (
 // consumer can show how old the list is instead of implying it is live.
 func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile, refresh bool) int {
 	if isACPPresetAgent(agent) {
-		return cmdModelACP(agent, jsonOut, account.Name, refresh)
+		return cmdModelACP(agent, jsonOut, account, refresh)
 	}
 	switch agent {
 	case "antigravity":

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -194,6 +195,10 @@ func prepareGrokDirectory(home string) error {
 }
 
 var providers = map[string]Provider{
+	"copilot": {
+		Name: "copilot", Environment: "COPILOT_HOME", DefaultHome: envOrDefault("COPILOT_HOME", ".copilot"),
+		ManagedHome: func(name string) string { return support.Path("agent-accounts", "copilot", name) },
+	},
 	"grok": {
 		// State-profile metadata only; native use remains unqualified.
 		Name: "grok", Environment: "GROK_HOME", DefaultHome: grokDefaultHome,
@@ -224,11 +229,31 @@ var providers = map[string]Provider{
 }
 
 func ProviderFor(agent string) (Provider, error) {
-	p, ok := providers[strings.ToLower(strings.TrimSpace(agent))]
-	if !ok {
-		return Provider{}, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
+	key := strings.ToLower(strings.TrimSpace(agent))
+	if key == "acp:copilot" {
+		key = "copilot"
 	}
-	return p, nil
+	if p, ok := providers[key]; ok {
+		return p, nil
+	}
+	if name, ok := acpagent.NameFromRouting(key); ok {
+		profile, err := acpagent.Get(name)
+		if err == nil && profile.AccountHomeEnv != "" {
+			root := filepath.Join("acp", name)
+			return Provider{
+				Name: root, Environment: profile.AccountHomeEnv,
+				DefaultHome: func() (string, error) {
+					home := strings.TrimSpace(os.Getenv(profile.AccountHomeEnv))
+					if home != "" && !filepath.IsAbs(home) {
+						return "", fmt.Errorf("%s must be an absolute path", profile.AccountHomeEnv)
+					}
+					return home, nil
+				},
+				ManagedHome: func(account string) string { return support.Path("agent-accounts", root, account) },
+			}, nil
+		}
+	}
+	return Provider{}, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
 }
 
 func Supports(agent string) bool { _, err := ProviderFor(agent); return err == nil }
@@ -338,13 +363,18 @@ func StorageProfiles(agent string) ([]Profile, error) {
 		home = filepath.Join(home, ".codex")
 	case "claude":
 		home = filepath.Join(home, ".claude")
+	case "copilot":
+		home = filepath.Join(home, ".copilot")
 	case "gemini":
 		// Gemini's explicit profile root is a replacement user home; its
 		// readers append .gemini themselves.
 	case "antigravity":
 		// The default root is the real user home (HOME is replaced per profile).
 	default:
-		return nil, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
+		home, err = p.DefaultHome()
+		if err != nil {
+			return nil, err
+		}
 	}
 	r, err := readRegistry(p.Name)
 	if err != nil {
