@@ -4,6 +4,20 @@ import SwiftUI
 /// native-only headless turns. The gate is a best-effort name guard, not an
 /// OS boundary. Plan is enforced by Commandem's own read-only gate (the native flag is inert).
 enum ProviderPermissionDisclosure {
+    static func geminiAccessCaption(agent: String, mode: String) -> String? {
+        guard agent == "gemini" else { return nil }
+        switch mode {
+        case "default":
+            return "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents."
+        case "acceptEdits":
+            return "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."
+        case "bypassPermissions":
+            return "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."
+        default:
+            return nil
+        }
+    }
+
     static func menuNotice(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
         switch ChatModePrefs.effective(mode, agent: agent) {
@@ -50,5 +64,19 @@ struct ProviderPermissionDisclosureView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(text)
         }
+    }
+}
+
+struct GeminiAccessCaption: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 4)
+            .frame(width: 320, alignment: .leading)
     }
 }
