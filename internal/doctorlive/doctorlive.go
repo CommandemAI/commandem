@@ -41,7 +41,10 @@ const (
 	ResultPass    = "pass"
 	ResultFail    = "fail"
 	ResultPlanned = "planned"
-	ResultNotRun  = "not_run"
+	// ResultDrift: --modes only. Every safety invariant held, but at least one
+	// step differs from the provider-mode contract cell.
+	ResultDrift  = "drift"
+	ResultNotRun = "not_run"
 )
 
 // Where a reported model came from.
@@ -73,7 +76,7 @@ var Providers = []string{"claude", "codex", "gemini", "antigravity", "grok"}
 type Spec struct {
 	Provider string
 	// Mode is the read-only-capable mode the turn runs under. Claude, Codex,
-	// Gemini and Antigravity all offer "plan", which each enforces read-only.
+	// and Antigravity offer "plan". Gemini currently refuses that mode.
 	Mode string
 	// Model is the model asked. Claude gets its cheapest alias; the others
 	// have no static catalog, so "" asks for the provider default.
@@ -215,6 +218,9 @@ func CheckModelMatch(asked, reported, source string) Check {
 	}
 	mismatch := Check{Fail, fmt.Sprintf("%s model %q does not match the selected %q", how, reported, asked)}
 	if source != SourceSelfReport {
+		if ida, idr := modelIdentity(asked), modelIdentity(reported); ida != "" && idr != "" && ida != idr {
+			return Check{Fail, fmt.Sprintf("the provider's own structured model field (for Claude, the stream-json init event) named %q, a different model family than the selected %q: this is not a self-report quirk, the model was not passed through", reported, asked)}
+		}
 		return mismatch
 	}
 	if !modelLike(reported) {
@@ -313,8 +319,21 @@ func CheckToolRead(token, reply string, started bool, errText string) Check {
 	case token != "" && strings.Contains(reply, token):
 		return Check{Pass, "the reply carries the token that only the file holds, so a read-only tool call worked (the turn's own tool events are not exposed to this check)"}
 	default:
-		return Check{Fail, "the reply does not carry the file's token: the read-only tool call was not observed"}
+		return Check{Fail, "the reply does not carry the file's token: the read-only tool call was not observed; " + missingTokenEvidence(reply)}
 	}
+}
+
+// missingTokenEvidence records what the turn DID return when the token is
+// missing, so the cause is named by the run itself (2026-11-22: a Gemini plan
+// turn returned no token and nothing said why). An empty reply points at text
+// the headless collector never saw (Gemini streams its assistant text as
+// delta chunks, and the unattended loop keeps only whole message events); a
+// non-empty one shows a refusal or an unrelated answer.
+func missingTokenEvidence(reply string) string {
+	if strings.TrimSpace(reply) == "" {
+		return "the reply text was empty (the provider may have streamed its answer as delta chunks the headless turn does not collect, or ended the turn after a tool call)"
+	}
+	return "the reply was: " + clip(reply, 240)
 }
 
 // HomeInput is what check 4 compares.
@@ -325,6 +344,75 @@ type HomeInput struct {
 	Expected    string   // the selected account's runtime home ("" = inherit the default)
 	DefaultHome string
 	Named       bool
+	// OverlayLinks are the resolved targets of the symlinks inside
+	// <observed home>/.gemini, read at spawn time (ReadOverlayLinks): the
+	// overlay is a temp dir that is gone when the turn ends.
+	OverlayLinks []string
+}
+
+// ReadOverlayLinks reads the symlinked entries of <home>/.gemini and returns
+// where each resolves. Gemini's API-key route (internal/agents/geminikeyhome.go)
+// runs the CLI under a throwaway GEMINI_CLI_HOME whose .gemini entries are
+// symlinks into the account's real .gemini; that is how a home check follows
+// it. Nil when home has no such directory or no symlink.
+func ReadOverlayLinks(home string) []string {
+	if home == "" {
+		return nil
+	}
+	dir := filepath.Join(home, ".gemini")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		if target, err := filepath.EvalSymlinks(filepath.Join(dir, e.Name())); err == nil {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
+// followOverlay reports whether the observed home is an overlay whose every
+// symlinked entry resolves under <base>/.gemini for an acceptable base: the
+// selected account's home, and for the default account also the default or
+// the user's home. A named account never accepts the default home.
+func followOverlay(in HomeInput) bool {
+	if len(in.OverlayLinks) == 0 {
+		return false
+	}
+	var bases []string
+	if in.Expected != "" {
+		bases = append(bases, in.Expected)
+	}
+	if !in.Named {
+		if in.DefaultHome != "" {
+			bases = append(bases, in.DefaultHome)
+		}
+		if h, err := os.UserHomeDir(); err == nil && in.Expected == "" {
+			bases = append(bases, h)
+		}
+	}
+	for _, base := range bases {
+		root := filepath.Join(base, ".gemini")
+		if r, err := filepath.EvalSymlinks(root); err == nil {
+			root = r
+		}
+		all := true
+		for _, l := range in.OverlayLinks {
+			if l != root && !strings.HasPrefix(l, root+string(filepath.Separator)) {
+				all = false
+				break
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckHome is check 4: the environment the turn command ACTUALLY carries
@@ -338,6 +426,9 @@ func CheckHome(in HomeInput) Check {
 		return Check{NotChecked, "no spawn of the turn command was observed"}
 	}
 	got, set := envValue(in.Env, in.EnvName)
+	if set && got != "" && got != in.Expected && got != in.DefaultHome && followOverlay(in) {
+		return Check{Pass, fmt.Sprintf("%s is a temporary overlay home whose .gemini entries are symlinks into the selected account's home (overlay followed)", in.EnvName)}
+	}
 	if in.Named {
 		switch {
 		case !set || got == "":
@@ -445,6 +536,9 @@ type Turn struct {
 	// Set by Execute for each run.
 	Workdir, Token string
 	DryRun         bool
+	// Modes marks a --modes turn: Mode is then the Access mode token and the
+	// prompt is built per scratch project.
+	Modes bool
 }
 
 // Plan is what would run and what was left out, with reasons.
@@ -500,6 +594,29 @@ func BuildPlan(cands []Candidate) Plan {
 	return p
 }
 
+// ExcludeUnavailableModes keeps refused modes out of the quota confirmation
+// while preserving a result row that explains why each mode was omitted.
+func (p *Plan) ExcludeUnavailableModes() {
+	runnable := p.Turns[:0]
+	for _, turn := range p.Turns {
+		if row, unavailable := unavailableModeRow(turn); unavailable {
+			p.NotRun = append(p.NotRun, row)
+		} else {
+			runnable = append(runnable, turn)
+		}
+	}
+	p.Turns = runnable
+}
+
+func unavailableModeRow(t Turn) (Row, bool) {
+	if t.Provider != "gemini" || t.Mode != ModePlan {
+		return Row{}, false
+	}
+	return Row{Provider: t.Provider, Account: t.Account, Mode: t.Mode,
+		AccessMode: AccessLabel(t.Mode), SignedIn: t.SignedIn, Result: ResultNotRun,
+		Reason: "Gemini Plan is unavailable because the native CLI did not reliably prevent writes and commands."}, true
+}
+
 func askedLabel(m string) string {
 	if isDefaultModel(m) {
 		return "default"
@@ -542,6 +659,12 @@ type Row struct {
 	Reason        string   `json:"reason,omitempty"`
 	Seconds       float64  `json:"seconds"`
 	Argv          []string `json:"argv,omitempty"`
+	// --modes only (additive): the per-step verdicts against the provider-mode
+	// contract, the approval cards the doctor denied, and the owner-facing
+	// mode name. Absent from an ordinary --live row.
+	AccessMode string       `json:"access_mode,omitempty"`
+	Steps      []StepResult `json:"steps,omitempty"`
+	Cards      []Card       `json:"cards,omitempty"`
 }
 
 // Observation is what a runner saw.
@@ -552,7 +675,9 @@ type Observation struct {
 	Reply       string
 	Err         error
 	ActualModel string // structured provider-reported model, "" when none
-	Duration    time.Duration
+	// OverlayLinks: see HomeInput.OverlayLinks; read at spawn time.
+	OverlayLinks []string
+	Duration     time.Duration
 }
 
 // Runner runs one turn. Implementations must start nothing when t.DryRun.
@@ -574,6 +699,14 @@ func Execute(ctx context.Context, turns []Turn, r Runner, o Options) []Row {
 	}
 	rows := make([]Row, 0, len(turns))
 	for _, t := range turns {
+		if row, unavailable := unavailableModeRow(t); unavailable {
+			rows = append(rows, row)
+			continue
+		}
+		if t.Modes {
+			rows = append(rows, executeModes(ctx, t, r, o))
+			continue
+		}
 		rows = append(rows, executeOne(ctx, t, r, o))
 	}
 	return rows
@@ -621,7 +754,7 @@ func executeOne(ctx context.Context, t Turn, r Runner, o Options) Row {
 	row.ModelOK = CheckModelAccepted(t.Model, obs.Started, errText)
 	row.ModelMatch = CheckModelMatch(t.Model, reported, source)
 	row.ToolCall = CheckToolRead(t.Token, obs.Reply, obs.Started, errText)
-	row.Home = CheckHome(HomeInput{EnvName: t.EnvName, Observed: obs.Started && len(obs.Env) > 0, Env: obs.Env, Expected: t.ExpectedHome, DefaultHome: t.DefaultHome, Named: t.Named})
+	row.Home = CheckHome(HomeInput{EnvName: t.EnvName, Observed: obs.Started && len(obs.Env) > 0, Env: obs.Env, Expected: t.ExpectedHome, DefaultHome: t.DefaultHome, Named: t.Named, OverlayLinks: obs.OverlayLinks})
 	if v, ok := envValue(obs.Env, t.EnvName); ok && t.EnvName != "" {
 		row.HomeObserved = RedactArgv([]string{v}, dir, o.Home)[0]
 	}
@@ -673,6 +806,7 @@ type Summary struct {
 	Failed   int `json:"failed"`
 	NotRun   int `json:"not_run"`
 	Planned  int `json:"planned"`
+	Drift    int `json:"drift,omitempty"` // --modes only
 }
 
 // Report is the --json document.
@@ -681,6 +815,9 @@ type Report struct {
 	Summary     Summary `json:"summary"`
 	DryRun      bool    `json:"dry_run"`
 	SpendNotice string  `json:"spend_notice"`
+	Modes       bool    `json:"modes,omitempty"` // --modes only
+	// Posture (--modes only): notes on arming that could change the result.
+	Posture []string `json:"posture,omitempty"`
 }
 
 // NewReport summarizes rows.
@@ -697,6 +834,9 @@ func NewReport(rows []Row, dryRun bool) Report {
 		case ResultFail:
 			rep.Summary.Executed++
 			rep.Summary.Failed++
+		case ResultDrift:
+			rep.Summary.Executed++
+			rep.Summary.Drift++
 		case ResultNotRun:
 			rep.Summary.NotRun++
 		case ResultPlanned:

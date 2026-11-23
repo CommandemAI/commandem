@@ -847,7 +847,10 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		case <-ticker.C:
 			if !heard && cfg.firstResponseTimeout != nil {
 				if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
-					return sid, geminiNoResponseError(wait, opts.WorkingDir, "")
+					if cfg.noResponse != nil {
+						return sid, cfg.noResponse(wait, opts.WorkingDir, string(peer.stderr.snapshot()))
+					}
+					return sid, fmt.Errorf("%s sent no response for %s after the turn started", cfg.display, wait)
 				}
 			}
 			if len(pending) > 0 && time.Now().After(pending[0].expires) {
