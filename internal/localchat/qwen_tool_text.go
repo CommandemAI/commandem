@@ -13,26 +13,68 @@ func qwenToolTextModel(model string) bool {
 	return family == "qwen3-coder"
 }
 
-func qwenToolTextPrefix(text string) bool {
-	text = strings.TrimLeft(text, " \t\r\n")
-	for _, prefix := range []string{"<tool_call>", "<function="} {
-		if strings.HasPrefix(text, prefix) || strings.HasPrefix(prefix, text) {
-			return true
-		}
-	}
-	return false
+// qwenToolTextStream releases ordinary deltas immediately and holds at most
+// one possible trailing block. A block must start on its own line.
+type qwenToolTextStream struct {
+	pending   string
+	lineText  bool
+	candidate bool
+	disabled  bool
 }
 
-// qwenToolTextCall accepts one standalone call in Qwen's tagged text dialect.
-// The observed server output can omit the opening tool_call tag. The exact
-// closing tags, known schema, and full message boundary still have to match.
+func (s *qwenToolTextStream) feed(text string) string {
+	if s.disabled {
+		return text
+	}
+	text = s.pending + text
+	s.pending = ""
+	if s.candidate {
+		if len(text) <= qwenToolTextLimit {
+			s.pending = text
+			return ""
+		}
+		s.disabled = true
+		return text
+	}
+	// Hold a possible opening tag even when it straddles SSE chunks.
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\n':
+			s.lineText = false
+		case ' ', '\t', '\r':
+		case '<':
+			for _, tag := range []string{"<tool_call>", "<function="} {
+				if strings.HasPrefix(text[i:], tag) {
+					if s.lineText || len(text)-i > qwenToolTextLimit {
+						s.disabled = true
+						return text
+					}
+					s.candidate = true
+					s.pending = text[i:]
+					return text[:i]
+				}
+				if strings.HasPrefix(tag, text[i:]) {
+					s.pending = text[i:]
+					return text[:i]
+				}
+			}
+			s.lineText = true
+		default:
+			s.lineText = true
+		}
+	}
+	return text
+}
+
+// qwenToolTextCall accepts one final block in Qwen's tagged text dialect.
+// Some servers omit the opening wrapper and some omit both wrapper tags.
 func qwenToolTextCall(text string) (ToolCall, bool) {
-	body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "<tool_call>"))
-	body, ok := strings.CutSuffix(body, "</tool_call>")
-	if !ok {
+	body, opened := strings.CutPrefix(strings.TrimSpace(text), "<tool_call>")
+	body, closed := strings.CutSuffix(strings.TrimSpace(body), "</tool_call>")
+	if opened && !closed || strings.Count(body, "<function=") != 1 {
 		return ToolCall{}, false
 	}
-	body, ok = strings.CutSuffix(strings.TrimSpace(body), "</function>")
+	body, ok := strings.CutSuffix(strings.TrimSpace(body), "</function>")
 	if !ok {
 		return ToolCall{}, false
 	}
@@ -78,7 +120,8 @@ func qwenToolTextCall(text string) (ToolCall, bool) {
 				}
 				args[tag] = number
 			} else {
-				args[tag] = value
+				value = strings.TrimPrefix(strings.TrimPrefix(value, "\r\n"), "\n")
+				args[tag] = strings.TrimSuffix(strings.TrimSuffix(value, "\r\n"), "\n")
 			}
 			body = strings.TrimSpace(body)
 		}
