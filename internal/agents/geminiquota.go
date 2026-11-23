@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"strconv"
 	"strings"
@@ -9,6 +11,54 @@ import (
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
+
+const geminiQuotaDiagnostic = "you exceeded your current quota, please check your plan and billing details"
+const geminiQuotaNotice = "Gemini usage limit reached. Check your plan and billing details."
+
+func geminiQuotaExceeded(diagnostic string) bool {
+	return strings.Contains(strings.ToLower(diagnostic), geminiQuotaDiagnostic)
+}
+
+func geminiLimitPath(account string) string {
+	if account == "" {
+		account = "default"
+	}
+	digest := sha256.Sum256([]byte(account))
+	return support.Path("gemini_limits", hex.EncodeToString(digest[:]))
+}
+
+// GeminiLimitAt returns the last observed limit for this account. Gemini does
+// not report a reset for this error. A later successful turn clears the record.
+func GeminiLimitAt(account string) time.Time {
+	data, err := os.ReadFile(geminiLimitPath(account))
+	if err != nil {
+		return time.Time{}
+	}
+	stamp, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	if err != nil {
+		return time.Time{}
+	}
+	return stamp
+}
+
+// finishGeminiQuotaTurn records only a provider diagnostic from the admitted
+// turn, never the transcript or the provider's raw error text.
+func finishGeminiQuotaTurn(account string, err error) error {
+	if err == nil {
+		_ = os.Remove(geminiLimitPath(account))
+		return nil
+	}
+	if !geminiQuotaExceeded(finalProviderDiagnostic(err)) {
+		return err
+	}
+	_ = store.WriteAtomic(geminiLimitPath(account), []byte(time.Now().UTC().Format(time.RFC3339)), 0o600)
+	if account == "" {
+		account = "default"
+	}
+	return &QuotaExhaustedError{
+		Provider: "gemini", Account: account, Window: "unknown", Detail: geminiQuotaNotice,
+	}
+}
 
 // Store only the observation timestamp and flag, never the error text (which
 // can contain credentials). This is a transient 429 signal, not a daily cap.

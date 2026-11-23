@@ -68,6 +68,9 @@ func TestGeminiACPFixture(t *testing.T) {
 				os.Stderr.WriteString("Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.\nYOLO mode is enabled. All tool calls will be automatically approved.\nAttempt 1 failed. Retrying with backoff... Error: exception TypeError: fetch failed sending request\n    at file:///opt/homebrew/lib/node_modules/@google/gemini-cli/bundle/chunk.js:267760:13\n")
 				time.Sleep(60 * time.Second)
 				os.Exit(0)
+			case "quota":
+				send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32603, "message": geminiQuotaFixtureText}})
+				continue
 			case "retired":
 				send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": 404, "message": "[API Error: This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements.]"}})
 				continue

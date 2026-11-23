@@ -122,8 +122,9 @@ type fleetCodexAccount struct {
 	Home string
 }
 type fleetGeminiAccount struct {
-	Name   string
-	Source string
+	Name    string
+	Source  string
+	LimitAt time.Time
 }
 
 // fleetAntigravityAccount is one Antigravity account's own step-log activity
@@ -476,7 +477,9 @@ func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsag
 func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 	rows := foldFleetUsageRows(in)
 	for i := range rows {
-		rows[i].LimitState = fleetLimitState(rows[i])
+		if rows[i].LimitState == "" {
+			rows[i].LimitState = fleetLimitState(rows[i])
+		}
 		// A reported Antigravity row has no percentage, only a limit that has
 		// not lifted yet (fleetAntigravityRow), so it is at the limit.
 		if rows[i].Provider == "antigravity" && rows[i].Evidence == fleetEvidenceReported {
@@ -588,6 +591,12 @@ func foldFleetUsageRows(in fleetUsageInputs) []fleetUsageRow {
 				g.Evidence = fleetEvidenceObserved
 				g.Source += "; observed 429 exhaustion (may be transient; no daily limit or reset reported)"
 			}
+		}
+		if !account.LimitAt.IsZero() {
+			g.LimitState, g.Evidence = fleetLimitAt, fleetEvidenceObserved
+			g.AsOf, g.Freshness = fleetStamp(account.LimitAt), fleetAge(in.Now, account.LimitAt)
+			g.UsedPct = nil
+			g.Source = account.Source + "; Gemini reported a usage limit; quota percentage and reset are unknown"
 		}
 		rows = append(rows, g)
 	}
@@ -851,7 +860,7 @@ func readFleetUsageWithCodexSource(ctx context.Context, now time.Time, cacheOnly
 				source = "credentials configured (not validated)"
 			}
 		}
-		geminiAccounts = append(geminiAccounts, fleetGeminiAccount{Name: profile.Name, Source: source})
+		geminiAccounts = append(geminiAccounts, fleetGeminiAccount{Name: profile.Name, Source: source, LimitAt: agents.GeminiLimitAt(profile.Name)})
 	}
 	var antigravityAccounts []fleetAntigravityAccount
 	// Local, mtime-bounded transcript reads; no CLI is launched, so the no-probe read keeps them.
