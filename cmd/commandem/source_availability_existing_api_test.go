@@ -19,6 +19,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/stream"
 )
 
+// Leave room for the instrumented child to start on busy CI. The fake
+// blocks beyond this deadline, so the real fan-out must still interrupt it.
+const sourceAvailabilityFanoutBudget = "2s"
+const sourceAvailabilityBlockedGit = "#!/bin/sh\nprintf invoked > \"$SOURCE_AVAILABILITY_GIT_MARK\"\nexec /bin/sleep 30\n"
+
 func sourceAvailabilityFixture(t *testing.T) (git, marker string) {
 	t.Helper()
 	home, support := t.TempDir(), t.TempDir()
@@ -32,7 +37,7 @@ func sourceAvailabilityFixture(t *testing.T) (git, marker string) {
 	t.Setenv("COMMANDEM_NO_DOTENV", "1")
 	t.Setenv("COMMANDEM_GH_NO_CACHE", "1")
 	t.Setenv("COMMANDEM_TEMP_ATTENTION", "1")
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "50ms")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", sourceAvailabilityFanoutBudget)
 	bin := t.TempDir()
 	marker = filepath.Join(bin, "owned-git-invoked")
 	t.Setenv("SOURCE_AVAILABILITY_GIT_MARK", marker)
@@ -46,7 +51,7 @@ func sourceAvailabilityFixture(t *testing.T) (git, marker string) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf invoked > \"$SOURCE_AVAILABILITY_GIT_MARK\"\nexec /bin/sleep 1\n"), 0700); err != nil {
+	if err := os.WriteFile(git, []byte(sourceAvailabilityBlockedGit), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\nif [ \"$1\" = api ]; then printf fixture-user; else printf '[]'; fi\n"), 0700); err != nil {
@@ -78,7 +83,7 @@ func TestSourceAvailabilityActualAggregateTimeoutKeepsPriorCache(t *testing.T) {
 	if !ok {
 		t.Fatal("INSTRUMENT_INVALID: missing prior cache")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	snap, err := snapshot.FetchFresh(ctx)
 	if err != nil {
@@ -107,7 +112,7 @@ func TestSourceAvailabilityActualAggregateTimeoutKeepsPriorCache(t *testing.T) {
 	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf '# branch.head main\\n# branch.oid (initial)\\n'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "2s")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "15s")
 	healthy, err := snapshot.FetchFresh(context.Background())
 	if err != nil || len(healthy.Projects) != 2 {
 		t.Fatalf("healthy recovery failed: %v", err)
@@ -149,7 +154,7 @@ func TestSourceAvailabilityActualTickRetainsAttentionBaseline(t *testing.T) {
 	if err := os.WriteFile(git, healthyGit, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "2s")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "15s")
 	var wire bytes.Buffer
 	encoder := stream.NewEncoder(&wire)
 	state, err := streamTick(context.Background(), encoder, streamState{})
@@ -160,10 +165,10 @@ func TestSourceAvailabilityActualTickRetainsAttentionBaseline(t *testing.T) {
 		t.Fatal("INSTRUMENT_INVALID: healthy source unexpectedly needs attention")
 	}
 	wire.Reset()
-	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf invoked > \"$SOURCE_AVAILABILITY_GIT_MARK\"\nexec /bin/sleep 1\n"), 0700); err != nil {
+	if err := os.WriteFile(git, []byte(sourceAvailabilityBlockedGit), 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "50ms")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", sourceAvailabilityFanoutBudget)
 	state, err = streamTick(context.Background(), encoder, state)
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +196,7 @@ func TestSourceAvailabilityActualTickRetainsAttentionBaseline(t *testing.T) {
 	if err := os.WriteFile(git, healthyGit, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "2s")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "15s")
 	state, err = streamTick(context.Background(), encoder, state)
 	if err != nil {
 		t.Fatal(err)
@@ -258,7 +263,7 @@ func sourceAvailabilityEvents(t *testing.T, wire []byte) []map[string]any {
 
 func TestSourceAvailabilityActualCallerCancellationIsNamed(t *testing.T) {
 	_, marker := sourceAvailabilityFixture(t)
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "2s")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "15s")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	type result struct {
@@ -267,7 +272,7 @@ func TestSourceAvailabilityActualCallerCancellationIsNamed(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() { value, err := snapshot.FetchFresh(ctx); done <- result{value, err} }()
-	deadline := time.NewTimer(time.Second)
+	deadline := time.NewTimer(10 * time.Second)
 	defer deadline.Stop()
 	poll := time.NewTicker(2 * time.Millisecond)
 	defer poll.Stop()
@@ -281,7 +286,7 @@ func TestSourceAvailabilityActualCallerCancellationIsNamed(t *testing.T) {
 			cancel()
 			select {
 			case <-done:
-			case <-time.After(3 * time.Second):
+			case <-time.After(10 * time.Second):
 				t.Error("INSTRUMENT_INVALID: aggregate did not return after cancelled delivery probe")
 			}
 			t.Fatal("INSTRUMENT_INVALID: cancellation happened before source delivery")
@@ -311,7 +316,7 @@ func TestSourceAvailabilityActualCallerCancellationIsNamed(t *testing.T) {
 				t.Errorf("source_availability.%s=%v want%s", key, meta[key], want)
 			}
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("INSTRUMENT_INVALID: cancelled actual aggregate failed its finite join")
 	}
 }
