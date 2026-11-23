@@ -3,7 +3,9 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +125,27 @@ func TestUnattendedTurn_SurfacesTheAgentsErrorEvent(t *testing.T) {
 	_, _, _, err := UnattendedTurn(context.Background(), f, "p", t.TempDir(), "", "", "x", "")
 	if err == nil || !strings.Contains(err.Error(), "quota exhausted") {
 		t.Fatalf("err = %v; want the agent's error surfaced", err)
+	}
+}
+
+func TestHeadlessGeminiKeepsStreamedAssistantText(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "gemini")
+	script := `#!/bin/sh
+printf '%s\n' '{"type":"init","session_id":"gemini-fixture"}' \
+  '{"type":"message","role":"assistant","content":"answer: "}' \
+  '{"type":"message","role":"assistant","delta":true,"content":"AUTOPILOT_"}' \
+  '{"type":"message","role":"assistant","delta":true,"content":"DONE"}' \
+  '{"type":"result","status":"success"}'
+`
+	if err := os.WriteFile(exe, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GEMINI_BIN", exe)
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	reply, sid, _, err := UnattendedTurn(t.Context(), geminiAgent{}, "fixture", dir, "", "", "example", "")
+	if err != nil || sid != "gemini-fixture" || reply != "answer: AUTOPILOT_DONE" {
+		t.Fatalf("reply=%q sid=%q error=%v", reply, sid, err)
 	}
 }
