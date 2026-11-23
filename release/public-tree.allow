@@ -131,6 +131,7 @@ allow docs/fleet-outpost.md
 allow docs/status-and-stream.md
 allow docs/render-performance.md
 allow docs/testing.md
+allow docs/first-run-guide.md  # exercised by test/e2e/first_run_guide_test.go
 allow docs/dev-workflow.md
 allow docs/contract-resilience.md
 allow docs/scope-and-positioning.md
