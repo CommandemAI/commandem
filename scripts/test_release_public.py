@@ -7,11 +7,30 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "FICTIONAL_IDENTITY_BLOCK_MARKER"
+
+
+def tracked_paths():
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                             capture_output=True, check=True).stdout
+    return {os.fsdecode(raw) for raw in tracked.split(b"\0") if raw}
+
+
+def export_membership(tracked):
+    # The curated checkout withholds the private allow list. In that checkout
+    # the Git index is the actual export, including any unexpected file.
+    allow_path = "release/public-tree.allow"
+    if allow_path not in tracked:
+        return tracked.__contains__
+    sys.path.append(str(ROOT / "scripts"))
+    import release_public
+    rules = release_public.load_allow(ROOT / allow_path)[0]
+    return lambda name: release_public.allowed(name, rules)
 
 
 class ReleaseFixture(unittest.TestCase):
@@ -434,16 +453,13 @@ class RetiredRealDataShotsTests(unittest.TestCase):
     """The real allow file must withhold every retired real-data capture."""
 
     def test_retired_captures_are_not_exported(self):
-        import sys
-        sys.path.append(str(ROOT / "scripts"))
-        import release_public
-        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
+        exports = export_membership(tracked_paths())
         for stem in ("20261105-usage", "20261105-launch-card", "20261105-debrief",
                      "20261105-project-overview", "32-feed", "44-experiments-current"):
             for suffix in (".png", ".webp"):
                 name = "gallery/shots/" + stem + suffix
-                self.assertFalse(release_public.allowed(name, rules), name + " must not be exported")
-        self.assertTrue(release_public.allowed("gallery/shots/44-replay-current.png", rules))
+                self.assertFalse(exports(name), name + " must not be exported")
+        self.assertTrue(exports("gallery/shots/44-replay-current.png"))
 
 
 class ModulePathTests(unittest.TestCase):
@@ -465,16 +481,11 @@ class ModulePathTests(unittest.TestCase):
     }
 
     def test_old_module_path_absent_from_exported_files(self):
-        import sys
-        sys.path.append(str(ROOT / "scripts"))
-        import release_public
-        rules = release_public.load_allow(ROOT / "release/public-tree.allow")[0]
-        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
-                                 capture_output=True, check=True).stdout.split(b"\0")
+        tracked = tracked_paths()
+        exports = export_membership(tracked)
         hits = []
-        for raw in filter(None, tracked):
-            name = raw.decode()
-            if name in self.EXEMPT or not release_public.allowed(name, rules):
+        for name in sorted(tracked):
+            if name in self.EXEMPT or not exports(name):
                 continue
             path = ROOT / name
             if path.is_file() and not path.is_symlink() and self.OLD in path.read_bytes():
