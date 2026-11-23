@@ -208,7 +208,10 @@ def main():
         except (ValueError, KeyError, TypeError):
             continue
         if not announced:
-            emit({"type": "system", "subtype": "init", "session_id": sid})
+            init = {"type": "system", "subtype": "init", "session_id": sid}
+            if os.environ.get("FAKE_CLAUDE_INIT_MODEL"):
+                init["model"] = os.environ["FAKE_CLAUDE_INIT_MODEL"]
+            emit(init)
             announced = True
         script, prompt = pick_script(text)
         if "DOCTOR-MODES" in prompt:
