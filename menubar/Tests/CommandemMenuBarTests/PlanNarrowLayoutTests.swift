@@ -115,7 +115,9 @@ final class PlanNarrowLayoutTests: XCTestCase {
     func testPlanHeadingStaysOnOneLineAtNarrowWidths() throws {
         for width in [860, 980, 1200, 1400] as [CGFloat] {
             try withPlan(width: width) { host in
-                let nodes = try axNodes(host)
+                // The heading is outside the scrolling catalog. Walking the
+                // AX tree is sufficient and avoids probing the whole window.
+                let nodes = try LiveSnapshotOperationAX.nodes(host, hitTesting: false)
                 let titles = nodes.filter {
                     string($0, "accessibilityLabel") == "Plan" || string($0, "accessibilityValue") == "Plan"
                 }

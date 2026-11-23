@@ -163,9 +163,9 @@ func with(h HomeInput, f func(*HomeInput)) HomeInput { f(&h); return h }
 
 func TestRedactArgv(t *testing.T) {
 	in := []string{"/usr/bin/claude", "-p", "--api-key", "sk-ant-SECRET", "--token=abcd1234", "--cwd", "/tmp/dl-work/x",
-		"--add-dir", "/Users/someone/proj", "--model", "haiku", "Authorization: Bearer abc.def.ghi", "key=hunter2", "--", "Reply READY"}
-	got := strings.Join(RedactArgv(in, "/tmp/dl-work/x", "/Users/someone"), " ")
-	for _, leak := range []string{"SECRET", "abcd1234", "abc.def.ghi", "hunter2", "/Users/someone/", "/tmp/dl-work/x"} {
+		"--add-dir", "/fixture-home/someone/proj", "--model", "haiku", "Authorization: Bearer abc.def.ghi", "key=hunter2", "--", "Reply READY"}
+	got := strings.Join(RedactArgv(in, "/tmp/dl-work/x", "/fixture-home/someone"), " ")
+	for _, leak := range []string{"SECRET", "abcd1234", "abc.def.ghi", "hunter2", "/fixture-home/someone/", "/tmp/dl-work/x"} {
 		if strings.Contains(got, leak) {
 			t.Errorf("redacted argv still contains %q: %s", leak, got)
 		}
