@@ -33,7 +33,9 @@ func captureModelAgent(t *testing.T, agent string, jsonOut bool) (int, string, s
 func withACPReader(t *testing.T, fn func(context.Context, acpagent.Profile) (acpModelCatalog, error)) {
 	t.Helper()
 	prev, prevProbe, prevCache := acpModelsReader, acpVersionProbe, acpModelCache
-	acpModelsReader = fn
+	acpModelsReader = func(ctx context.Context, profile acpagent.Profile, _ agentaccount.Profile) (acpModelCatalog, error) {
+		return fn(ctx, profile)
+	}
 	// No real agent binary runs and nothing is cached unless a test opts in.
 	acpVersionProbe = func(context.Context, string) string { return "" }
 	acpModelCache = func() acpmodelcache.Cache { return acpmodelcache.Cache{Dir: t.TempDir()} }

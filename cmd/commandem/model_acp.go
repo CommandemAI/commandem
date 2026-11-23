@@ -12,6 +12,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/acpmodelcache"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/agentspec"
 )
@@ -28,8 +29,8 @@ type acpModelCatalog struct {
 // acpModelsReader reads the agent's own model list through the ACP reader in
 // internal/agents (initialize and session/new only, no prompt). A package
 // variable so tests substitute a fake peer.
-var acpModelsReader = func(ctx context.Context, p acpagent.Profile) (acpModelCatalog, error) {
-	cat, err := agents.ReadCustomACPModels(ctx, p)
+var acpModelsReader = func(ctx context.Context, p acpagent.Profile, account agentaccount.Profile) (acpModelCatalog, error) {
+	cat, err := agents.ReadCustomACPModels(ctx, p, account.Name, account.RuntimeHome(p.Name))
 	return acpModelCatalog{Models: cat.Models, ModelLabels: cat.ModelLabels, Current: cat.Current}, err
 }
 
@@ -107,13 +108,13 @@ func isACPPresetAgent(agent string) bool {
 // for acpmodelcache.DefaultTTL. refresh skips the cache read (it still writes).
 const copilotNoModelList = "Copilot does not share its model list; type a model id"
 
-func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
+func cmdModelACP(agent string, jsonOut bool, account agentaccount.Profile, refresh bool) int {
 	profile, label, _ := acpPresetProfile(agent)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	wire := acpModelWire{Agent: agent, Models: []string{}, ModelLabels: map[string]string{}}
 	cache := acpModelCache()
-	key := acpmodelcache.Key{Agent: agent, Account: account, Version: acpVersionProbe(ctx, profile.Command)}
+	key := acpmodelcache.Key{Agent: agent, Account: account.Name, Version: acpVersionProbe(ctx, profile.Command)}
 	fromCache := false
 	if !refresh {
 		if e, ok := cache.Read(key); ok {
@@ -130,7 +131,7 @@ func cmdModelACP(agent string, jsonOut bool, account string, refresh bool) int {
 		}
 	}
 	if !fromCache {
-		cat, err := acpModelsReader(ctx, profile)
+		cat, err := acpModelsReader(ctx, profile, account)
 		wire.CatalogSource = "live"
 		switch {
 		case agent == "copilot" && errors.Is(err, agents.ErrACPModelListUnreported):
