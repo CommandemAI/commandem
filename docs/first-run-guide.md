@@ -1,8 +1,8 @@
 # First-run guide
 
 About ten minutes, from a checkout to one queued job with a check and a receipt.
-Commandem is not public yet: these steps build from a source checkout you have
-been given access to. Everything runs on your Mac; nothing needs root.
+These steps build from a source checkout. Everything runs on your Mac and
+nothing needs root.
 
 ## 1. Install
 
