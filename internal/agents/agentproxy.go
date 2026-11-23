@@ -1111,6 +1111,17 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
+	if agent.Name() == "gemini" {
+		completed := false
+		sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, func(event ChatEvent) {
+			completed = completed || event.Event == "result"
+			emit(event)
+		})
+		if err != nil || completed {
+			err = finishGeminiQuotaTurn(opts.Account, err)
+		}
+		return sid, err
+	}
 	sid, err := runAntigravityTurnCmd(ctx, opts, agent, cmd, resumeID, emit)
 	if err == nil && agent.Name() == "codex" && resumeID == "" && sid != "" && opts.Persona != nil {
 		// A new exec session was created with this persona: remember it so a
@@ -1156,35 +1167,35 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	sessionID := resumeID
 	announcedID := ""
 	var terminal *ChatEvent
-	// Bound the wait for the first model event (gemini only; geminiwatchdog.go).
+	// Gemini's retry loop can stay silent apart from stderr. Keep observing
+	// explicit quota errors even after initial model progress.
 	var heard, stalled atomic.Bool
 	var stallWait time.Duration
 	if agent.Name() == "gemini" {
-		if stallWait = geminiFirstResponseTimeout(); stallWait > 0 {
-			began := time.Now()
-			done := make(chan struct{})
-			defer close(done)
-			go func() {
-				tick := time.NewTicker(250 * time.Millisecond)
-				defer tick.Stop()
-				for {
-					select {
-					case <-done:
+		stallWait = geminiFirstResponseTimeout()
+		began := time.Now()
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			tick := time.NewTicker(250 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-tick.C:
+					raw := stderr.String()
+					firstResponseFailed := !heard.Load() && stallWait > 0 &&
+						(time.Since(began) > stallWait || geminiStderrFailing(raw))
+					if geminiQuotaExceeded(raw) || firstResponseFailed {
+						stalled.Store(true)
+						_ = cmd.Cancel()
+						_ = stdout.Close()
 						return
-					case <-tick.C:
-						if heard.Load() {
-							return
-						}
-						if time.Since(began) > stallWait || geminiStderrFailing(stderr.String()) {
-							stalled.Store(true)
-							_ = cmd.Cancel()
-							_ = stdout.Close()
-							return
-						}
 					}
 				}
-			}()
-		}
+			}
+		}()
 	}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -1232,6 +1243,16 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		_ = stdout.Close()
 	}
 	werr := cmd.Wait()
+	if agent.Name() == "gemini" {
+		if terminal != nil && terminal.Event == "error" {
+			if geminiQuotaExceeded(terminal.Message) {
+				return sessionID, nativeProviderFailure(errors.New(geminiQuotaNotice), terminal.Message)
+			}
+		}
+		if raw := stderr.String(); (werr != nil || terminal == nil) && geminiQuotaExceeded(raw) {
+			return sessionID, nativeProviderFailure(errors.New(geminiQuotaNotice), raw)
+		}
+	}
 	if stalled.Load() && !heard.Load() {
 		raw := stderr.String()
 		err := geminiNoResponseError(stallWait, cmd.Dir, raw)

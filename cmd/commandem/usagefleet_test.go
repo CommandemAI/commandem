@@ -226,6 +226,30 @@ func TestReadFleetUsageQueriesEachCodexProfile(t *testing.T) {
 	}
 }
 
+func TestFleetGeminiLimitOnlyAppliesToObservedAccount(t *testing.T) {
+	now := time.Date(2026, 11, 23, 14, 0, 0, 0, time.UTC)
+	limitedAt := now.Add(-time.Minute)
+	rows := foldFleetUsage(fleetUsageInputs{Now: now, GeminiAccounts: []fleetGeminiAccount{
+		{Name: "default", Source: "configured"},
+		{Name: "work", Source: "configured", LimitAt: limitedAt},
+	}})
+	gemini := make(map[string]fleetUsageRow)
+	for _, row := range rows {
+		if row.Provider == "gemini" && row.Kind == "subscription" {
+			gemini[row.Account] = row
+		}
+	}
+	limited := gemini["work"]
+	if limited.LimitState != fleetLimitAt || limited.AsOf != fleetStamp(limitedAt) ||
+		limited.Evidence != fleetEvidenceObserved || limited.UsedPct != nil || limited.ResetsAt != "" {
+		t.Fatalf("want observed account limit without invented percentage or reset: %+v", limited)
+	}
+	defaultRow := gemini["default"]
+	if defaultRow.LimitState != fleetLimitUnknown || defaultRow.UsedPct != nil {
+		t.Fatalf("the other account must remain unknown: %+v", defaultRow)
+	}
+}
+
 func TestUsageFleetGeminiObservation(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Now().Truncate(time.Second)

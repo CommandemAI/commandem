@@ -180,5 +180,5 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 	if err == nil {
 		ClearGeminiIneligibleObservation()
 	}
-	return sid, err
+	return sid, finishGeminiQuotaTurn(opts.Account, err)
 }
