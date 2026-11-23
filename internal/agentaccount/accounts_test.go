@@ -10,6 +10,41 @@ import (
 	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
+func TestCustomACPAccountHomeFromProfile(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
+	t.Setenv("FIXTURE_ACP_HOME", filepath.Join(root, "ambient"))
+	config := `[[agents]]
+name = "fixture"
+command = "fixture"
+sandbox = "none"
+account_home_env = "FIXTURE_ACP_HOME"
+
+[[agents]]
+name = "no-account"
+command = "fixture"
+sandbox = "none"
+`
+	if err := os.WriteFile(filepath.Join(root, "acp_agents.toml"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if Supports("acp:no-account") {
+		t.Fatal("a profile without a home declaration must not advertise accounts")
+	}
+	p, err := Add("acp:fixture", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := List("acp:fixture")
+	if err != nil || len(accounts) != 2 || accounts[0].Home != os.Getenv("FIXTURE_ACP_HOME") || accounts[1].Home != p.Home {
+		t.Fatalf("wrong ACP account roots: %+v, %v", accounts, err)
+	}
+	env, err := ApplyEnv([]string{"FIXTURE_ACP_HOME=ambient"}, "acp:fixture", p.RuntimeHome("acp:fixture"))
+	if err != nil || len(env) != 1 || env[0] != "FIXTURE_ACP_HOME="+p.Home {
+		t.Fatalf("named account home was not bound: %v, %v", env, err)
+	}
+}
+
 func TestProfilesAreProviderScopedAndEnvironmentIsolated(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", root)

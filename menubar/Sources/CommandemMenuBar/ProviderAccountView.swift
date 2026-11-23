@@ -23,6 +23,7 @@ struct ProviderAccountView: View {
     @State private var selectedAccount: String
     @State private var accounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var newAccount = ""
+    @State private var copilotToken = ""
     @State private var accountError = ""
     @State private var showLoadouts = false
     @State private var confirmRemove = false
@@ -35,6 +36,7 @@ struct ProviderAccountView: View {
     @State private var consoleSignIn = false
     /// account -> billing kind from background checks (AccountBillingStore).
     @State private var billing: [String: AccountBillingKindVocab] = [:]
+    private var isCopilot: Bool { provider == "acp:copilot" }
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 #if DEBUG
     private var isCatalogFixture = false
@@ -65,6 +67,7 @@ struct ProviderAccountView: View {
         _accounts = State(initialValue: accounts.map { .init(name: $0, managed: $0 != "default") })
         _billing = State(initialValue: billing)
         _consoleSignIn = State(initialValue: consoleSignIn)
+        if provider == "acp:copilot" { _copilotToken = State(initialValue: "fixture-token") }
         isCatalogFixture = true
     }
     /// Inert ready-state rendering only. It never starts a terminal, looks up
@@ -183,9 +186,13 @@ struct ProviderAccountView: View {
             }
             catalogViewport {
             VStack(alignment: .leading, spacing: 14) {
-            Text(Self.instructions(provider))
-            Text(Self.connectionCaption(provider))
-                .font(.caption).foregroundStyle(.secondary)
+            if isCopilot {
+                Text("Default uses the sign-in from Copilot CLI. Named profiles use a token you save here.")
+            } else {
+                Text(Self.instructions(provider))
+                Text(Self.connectionCaption(provider))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if AgentAccountProfiles.supports(provider) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Account profiles").font(.headline)
@@ -212,9 +219,7 @@ struct ProviderAccountView: View {
                         Text(caveat).font(.caption).foregroundStyle(.orange)
                             .accessibilityIdentifier("provider.account.caveat")
                     }
-                    Text(provider == "antigravity"
-                         ? "Selected: \(selectedAccount). Conversations, settings, and logs stay in the profile's own home. Forgetting a profile preserves its directory."
-                         : "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
+                    Text(selectedProfileCaption)
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("provider.account.selected")
                     if let notice = AccountUsageStore.shared.sameAccountNotice(provider: provider, account: selectedAccount) {
@@ -245,6 +250,9 @@ struct ProviderAccountView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("provider.account.sign-in-method-note")
             }
+            if isCopilot {
+                if selectedAccount != "default" { copilotTokenEditor }
+            } else {
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
                 if provider != "gemini" {
@@ -267,6 +275,7 @@ struct ProviderAccountView: View {
                 }
                 }
                 .accessibilityIdentifier("provider.account.sign-in-terminal")
+            }
             }
             if !status.isEmpty {
                 Text(status).font(.caption).textSelection(.enabled)
@@ -306,6 +315,7 @@ struct ProviderAccountView: View {
             // or replace the status of a later presentation.
             checkRevision &+= 1
             busy = false
+            copilotToken = ""
         }
         .task {
 #if DEBUG
@@ -332,6 +342,45 @@ struct ProviderAccountView: View {
                                      loadoutCount: linkedLoadouts.count,
                                      projectCount: explicitProjects.count))
         }
+    }
+
+    private var selectedProfileCaption: String {
+        switch provider {
+        case "acp:copilot":
+            return "Selected: \(selectedAccount). Forgetting a profile preserves its files."
+        case "antigravity":
+            return "Selected: \(selectedAccount). Conversations, settings, and logs stay in the profile's own home. Forgetting a profile preserves its directory."
+        default:
+            return "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory."
+        }
+    }
+
+    private var copilotTokenEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("GitHub token").font(.headline)
+            Text("Use a fine-grained token with Copilot Requests permission. Commandem saves it in Keychain.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                SecureField("Paste token", text: $copilotToken)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("provider.account.copilot-token")
+                Button("Save token") { saveCopilotToken() }
+                    .disabled(copilotToken.isEmpty || commandemPath == nil)
+            }
+        }
+    }
+
+    private func saveCopilotToken() {
+        guard isCopilot, selectedAccount != "default" else { return }
+        let value = copilotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.range(of: #"^github_pat_[A-Za-z0-9_]{1,512}$"#, options: .regularExpression) != nil else {
+            accountError = "Paste a GitHub fine-grained token."
+            return
+        }
+        let item = "copilot-account." + selectedAccount.lowercased()
+        accountError = ProviderProfileKeychain.store(value, item: item) ?? ""
+        copilotToken = ""
+        if accountError.isEmpty { status = "Token saved for \(selectedAccount)." }
     }
 
     @ViewBuilder
@@ -653,9 +702,10 @@ struct ProviderAccountView: View {
         if let terminalID { TerminalRegistry.shared.close(project: terminalKey, session: terminalID) }
         terminalID = nil
         selectedAccount = name
+        copilotToken = ""
         connected = false
         catalog = ""
-        status = "Selected \(name). Sign in or check its connection."
+        status = isCopilot ? "Selected \(name)." : "Selected \(name). Sign in or check its connection."
         accountError = ""
         syncPrivacyEditor()
     }

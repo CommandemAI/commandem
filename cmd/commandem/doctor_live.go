@@ -23,6 +23,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/claudebin"
@@ -173,6 +174,10 @@ func doctorLiveExe(provider string) string {
 		return antigravitybin.Path()
 	case "grok":
 		return grokbin.Path()
+	case "copilot":
+		if profile, err := acpagent.Get("copilot"); err == nil {
+			return profile.Path()
+		}
 	}
 	return ""
 }
