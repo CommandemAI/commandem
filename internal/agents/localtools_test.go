@@ -403,3 +403,39 @@ func quotedJSON(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+func TestLocalSearchFallbackMatchesPathGlobs(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"root.go", "src/one.go", "src/deep/two.go", "docs/not-go.md"} {
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("fixture search needle\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		glob string
+		want string
+	}{
+		{"**/*.go", "root.go\nsrc/deep/two.go\nsrc/one.go"},
+		{"src/**/*.go", "src/deep/two.go\nsrc/one.go"},
+		{"src/*.go", "src/one.go"},
+		{"*.go", "root.go\nsrc/deep/two.go\nsrc/one.go"},
+	} {
+		t.Run(tc.glob, func(t *testing.T) {
+			result := localSearchFallback(t.Context(), root, "fixture search needle", tc.glob)
+			want := strings.Split(tc.want, "\n")
+			lines := strings.Split(strings.TrimSpace(result.Text), "\n")
+			if result.IsError || len(lines) != len(want) {
+				t.Fatalf("wrong matches for %q: %s", tc.glob, result.Text)
+			}
+			for _, path := range want {
+				if !strings.Contains("\n"+result.Text, "\n"+path+":1:") {
+					t.Errorf("missing %s in %q", path, result.Text)
+				}
+			}
+		})
+	}
+}
