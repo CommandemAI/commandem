@@ -802,8 +802,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		order := []int{}
 		wireToSeq := map[int]int{}
 		unreadable := 0
-		var qwenCandidate strings.Builder
-		checkQwenText := opts.HandleTool != nil && qwenToolTextModel(model)
+		qwenText := qwenToolTextStream{disabled: opts.HandleTool == nil || !qwenToolTextModel(model)}
 		visible := func(text string) {
 			reply.WriteString(text)
 			roundText.WriteString(text)
@@ -815,21 +814,9 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 					thoughts.WriteString(seg.Text)
 					emit(Event{Event: "thinking", Text: seg.Text})
 				} else {
-					text := seg.Text
-					if checkQwenText {
-						if qwenCandidate.Len()+len(text) <= qwenToolTextLimit {
-							qwenCandidate.WriteString(text)
-							text = qwenCandidate.String()
-							if qwenToolTextPrefix(text) {
-								continue
-							}
-						} else {
-							text = qwenCandidate.String() + text
-						}
-						checkQwenText = false
-						qwenCandidate.Reset()
+					if text := qwenText.feed(seg.Text); text != "" {
+						visible(text)
 					}
-					visible(text)
 				}
 			}
 		}
@@ -949,13 +936,15 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			return fmt.Errorf("provider stream exceeds 16 MiB")
 		}
 		consume(split.Flush())
-		if qwenCandidate.Len() > 0 {
-			if call, ok := qwenToolTextCall(qwenCandidate.String()); ok && len(order) == 0 {
+		if qwenText.candidate && len(order) == 0 {
+			if call, ok := qwenToolTextCall(qwenText.pending); ok {
 				calls[0] = &call
 				order = append(order, 0)
-			} else {
-				visible(qwenCandidate.String())
+				qwenText.pending = ""
 			}
+		}
+		if qwenText.pending != "" {
+			visible(qwenText.pending)
 		}
 
 		if len(order) == 0 {
