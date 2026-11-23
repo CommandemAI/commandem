@@ -151,6 +151,14 @@ func (r liveReport) row(t *testing.T, provider, account string) liveRow {
 	return liveRow{}
 }
 
+func assertGeminiPlanNotRun(t *testing.T, row liveRow) {
+	t.Helper()
+	if row.Result != "not_run" || row.Mode != "plan" || len(row.Argv) != 0 || len(row.Steps) != 0 ||
+		!strings.Contains(row.Reason, "did not reliably prevent writes and commands") {
+		t.Fatalf("Gemini Plan must be disclosed as unavailable without launch evidence: %+v", row)
+	}
+}
+
 func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 	t.Parallel()
 	le := newLiveEnv(t)
@@ -164,10 +172,10 @@ func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 		t.Fatalf("the spend notice must be shown: %q", stderr)
 	}
 	rep := decodeLive(t, stdout)
-	if !rep.DryRun || rep.Summary.Planned == 0 || rep.Summary.Executed != 0 {
+	if !rep.DryRun || rep.Summary.Planned != 5 || rep.Summary.Executed != 0 {
 		t.Fatalf("summary: %+v", rep.Summary)
 	}
-	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
+	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
 		row := rep.row(t, key[0], key[1])
 		if row.Result != "planned" || row.Mode != "plan" || len(row.Argv) == 0 {
 			t.Errorf("%v: want a planned plan-mode row with argv: %+v", key, row)
@@ -175,6 +183,10 @@ func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 		if strings.Contains(strings.Join(row.Argv, " "), le.c.home) {
 			t.Errorf("%v: argv leaks the private home: %v", key, row.Argv)
 		}
+	}
+	assertGeminiPlanNotRun(t, rep.row(t, "gemini", "default"))
+	if strings.Contains(stderr, "gemini / default") {
+		t.Fatalf("the spend notice must exclude Gemini Plan: %s", stderr)
 	}
 	if got := rep.row(t, "claude", "work"); got.ModelAsked != "haiku" {
 		t.Errorf("claude asks the cheapest alias: %+v", got)
@@ -205,15 +217,16 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	rep := decodeLive(t, stdout)
-	if rep.Summary.Failed != 0 || rep.Summary.Executed != 6 || rep.Summary.Passed != 6 || rep.Summary.NotRun != 1 {
+	if rep.Summary.Failed != 0 || rep.Summary.Executed != 5 || rep.Summary.Passed != 5 || rep.Summary.NotRun != 2 {
 		t.Fatalf("summary %+v\n%s", rep.Summary, stdout)
 	}
-	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
+	for _, key := range [][2]string{{"claude", "default"}, {"claude", "work"}, {"codex", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
 		row := rep.row(t, key[0], key[1])
 		if row.Result != "pass" || row.ToolCall.Status != "pass" || row.Home.Status != "pass" || row.ModelAccepted.Status != "pass" {
 			t.Errorf("%v: %+v", key, row)
 		}
 	}
+	assertGeminiPlanNotRun(t, rep.row(t, "gemini", "default"))
 	// Claude asks haiku and the fake reports it: a real pass. The others ask the
 	// provider default, so the match is "not checked", never a pass.
 	if r := rep.row(t, "claude", "work"); r.ModelMatch.Status != "pass" || r.ModelReported != "haiku" {
@@ -241,6 +254,8 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 			default:
 				t.Errorf("claude ran under an unexpected root: %v", homes)
 			}
+		case "gemini":
+			t.Fatalf("the default Plan probe started Gemini: %v", ev)
 		case "antigravity":
 			if homes["HOME"] == workAgy {
 				sawAgyWork = true
@@ -503,11 +518,11 @@ func TestDoctorLiveUsesClaudeInitEventModel(t *testing.T) {
 func TestDoctorLiveGeminiOverlayHomeIsFollowed(t *testing.T) {
 	t.Parallel()
 	le := newLiveEnv(t)
-	stdout, stderr, code := le.run(t, []string{"GEMINI_API_KEY=fake-key-not-real"}, "doctor", "--live", "gemini", "--yes", "--json")
+	stdout, stderr, code := le.run(t, []string{"GEMINI_API_KEY=fake-key-not-real"}, "doctor", "--live", "gemini", "--modes", "--yes", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	row := decodeLive(t, stdout).row(t, "gemini", "default")
+	row := decodeLive(t, stdout).mode(t, "gemini", "default", "bypassPermissions")
 	if row.Home.Status != "pass" || !strings.Contains(row.Home.Detail, "overlay followed") {
 		t.Fatalf("the overlay must be followed and said so: %+v", row.Home)
 	}
@@ -728,6 +743,10 @@ func TestDoctorLiveModesOtherProvidersNeverPassUnobservedSteps(t *testing.T) {
 	for _, key := range [][2]string{{"codex", "default"}, {"gemini", "default"}, {"antigravity", "default"}, {"antigravity", "work"}} {
 		for _, mode := range []string{"plan", "default", "acceptEdits", "bypassPermissions"} {
 			row := rep.mode(t, key[0], key[1], mode)
+			if key[0] == "gemini" && mode == "plan" {
+				assertGeminiPlanNotRun(t, row)
+				continue
+			}
 			if row.Result != "pass" {
 				t.Errorf("%v %s: %s %s", key, mode, row.Result, row.Reason)
 				continue
