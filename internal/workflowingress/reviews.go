@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 const (
@@ -30,11 +32,16 @@ var (
 )
 
 type reviewRow struct {
-	ID       string `json:"receipt_id"`
-	Status   string `json:"status"`
-	Project  string `json:"project"`
-	Workflow string `json:"workflow"`
+	ID         string `json:"receipt_id"`
+	Status     string `json:"status"`
+	Project    string `json:"project"`
+	Workflow   string `json:"workflow"`
+	ReceivedAt string `json:"received_at,omitempty"`
 }
+
+// errCorrupt marks a record file that cannot be trusted. It is quarantined,
+// never allowed to fail the whole list.
+var errCorrupt = errors.New("corrupt review record")
 
 type reviewPage struct {
 	Version    int         `json:"schema_version"`
@@ -132,7 +139,14 @@ func (c Config) pendingReviews(limit int, cursor string) (reviewPage, error) {
 			if !eventRecord.MatchString(entry.Name()) {
 				continue
 			}
-			row, err := c.readReview(root, entry)
+			row, err := c.readReview(root, entry.Name())
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if errors.Is(err, errCorrupt) {
+				c.quarantine(root, entry.Name())
+				continue
+			}
 			if err != nil {
 				return reviewPage{}, err
 			}
@@ -162,24 +176,39 @@ func (c Config) pendingReviews(limit int, cursor string) (reviewPage, error) {
 	return page, nil
 }
 
-func (c Config) readReview(root *os.Root, entry fs.DirEntry) (reviewRow, error) {
-	info, err := entry.Info()
+// quarantine moves a record that is still corrupt, re-checked under the
+// record's lock so a concurrent re-stage is never renamed away.
+func (c Config) quarantine(root *os.Root, name string) {
+	path := filepath.Join(c.Dir, name)
+	unlock, err := store.Lock(path)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	if _, err := c.readReview(root, name); errors.Is(err, errCorrupt) {
+		store.QuarantineCorrupt(path)
+	}
+}
+
+func (c Config) readReview(root *os.Root, name string) (reviewRow, error) {
+	info, err := root.Lstat(name)
 	if err != nil {
 		return reviewRow{}, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > maxReviewRecord {
-		return reviewRow{}, errors.New("invalid private review record file")
+		return reviewRow{}, errCorrupt
 	}
-	file, err := root.Open(entry.Name())
+	file, err := root.Open(name)
 	if err != nil {
 		return reviewRow{}, err
 	}
 	defer file.Close()
 
 	var stored struct {
-		Project  string `json:"project"`
-		Workflow string `json:"workflow"`
-		Event    struct {
+		ReceivedAt string `json:"received_at"`
+		Project    string `json:"project"`
+		Workflow   string `json:"workflow"`
+		Event      struct {
 			Source string `json:"source"`
 		} `json:"event"`
 		Receipt receipt `json:"receipt"`
@@ -187,11 +216,12 @@ func (c Config) readReview(root *os.Root, entry fs.DirEntry) (reviewRow, error) 
 	decoder := json.NewDecoder(io.LimitReader(file, maxReviewRecord+1))
 	if decoder.Decode(&stored) != nil || decoder.Decode(new(any)) != io.EOF ||
 		stored.Receipt.Version != 1 || !receiptID.MatchString(stored.Receipt.ID) {
-		return reviewRow{}, errors.New("invalid stored review record")
+		return reviewRow{}, errCorrupt
 	}
 	if stored.Project != c.Project || stored.Workflow != c.Workflow || stored.Event.Source != c.Source ||
 		stored.Receipt.Status != "pending_review" {
 		return reviewRow{}, nil
 	}
-	return reviewRow{ID: stored.Receipt.ID, Status: stored.Receipt.Status, Project: c.Project, Workflow: c.Workflow}, nil
+	return reviewRow{ID: stored.Receipt.ID, Status: stored.Receipt.Status, Project: c.Project,
+		Workflow: c.Workflow, ReceivedAt: stored.ReceivedAt}, nil
 }
