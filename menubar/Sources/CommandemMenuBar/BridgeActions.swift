@@ -97,6 +97,11 @@ enum BridgeActionMap {
                 return .flash("This member has no recorded workbench.")
             }
             return .revealSquadronWorkbench(path)
+        case .pauseSquadronQueue, .resumeSquadronQueue:
+            guard context.squadronProjects[id] != nil else { return .flash("That squadron is no longer listed.") }
+            let pause = verb == .pauseSquadronQueue
+            return .cli(["squadron", "queue", id, pause ? "--pause" : "--resume"],
+                        success: pause ? "Squadron queue paused" : "Squadron queue resumed")
         case .closeSquadron:
             guard let project = context.squadronProjects[id] else { return .flash("That squadron is no longer listed.") }
             return .cli(["squadron", "close", project, id], success: "Squadron closed")

@@ -489,6 +489,17 @@ enum SquadronEventVocab: String, CaseIterable {
     case leftDone = "left_done"
     case leftStopped = "left_stopped"
     case closed
+    case queueClaim = "queue_claim"
+    case queueCompletion = "queue_completion"
+    case queueBlocked = "queue_blocked"
+    case queuePause = "queue_pause"
+    case queueFinish = "queue_finish"
+    case originChatMove = "origin_chat_move"
+}
+
+/// Mirrors internal/squadron task states (`squadron_task_states`).
+enum SquadronTaskStateVocab: String, CaseIterable {
+    case pending, claimed, done, failed
 }
 
 /// Mirrors contract/vocab.json `week_review_statuses` (cmd/commandem/week.go).

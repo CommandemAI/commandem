@@ -48,7 +48,7 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             SessionProject = string.IsNullOrWhiteSpace(session.SourceProject) ? state.Project : session.SourceProject,
             SessionId = session.Id, Messages = [], HasMore = false, NextBefore = null,
             IsLoadingTranscript = true, IsLoadingSessions = false, IsSending = false, Draft = "", AttemptKey = null,
-            AssistantText = "", AssistantDetails = [], Completed = false, CanRetry = false, Confirmation = null, Error = null, Notice = null
+            AssistantText = "", AssistantDetails = [], Completed = false, CanRetry = false, PendingConfirmations = [], DecidingConfirmId = null, Error = null, Notice = null
         });
         if (scope.Api is null) { Update(scope.Generation, s => s with { IsLoadingTranscript = false }); return; }
         using var linked = Link(scope, cancellation);
@@ -192,7 +192,11 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             {
                 Project = string.IsNullOrWhiteSpace(state.SessionProject) ? state.Project : state.SessionProject,
                 Agent = state.Provider, Resume = state.SessionId, Message = state.Draft,
-                Mode = mode, Model = model, Effort = effort, IdempotencyKey = Guid.NewGuid().ToString("N")
+                Mode = mode, Model = model, Effort = effort, IdempotencyKey = Guid.NewGuid().ToString("N"),
+                // A default-mode turn opens the decision channel, so a tool
+                // that needs permission raises a card here instead of ending
+                // the turn. Other modes keep the server's plain lifecycle.
+                Approve = (mode is "" or "default") ? true : (bool?)null
             };
         }
         return RunTurnAsync(scope, request, cancellation);
@@ -233,9 +237,10 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             Update(scope.Generation, s => s with
             {
                 IsSending = true, AssistantText = "", AssistantDetails = [], AttemptKey = request.IdempotencyKey,
-                CanRetry = false, Completed = false, Confirmation = null, Error = null, Notice = null
+                CanRetry = false, Completed = false, PendingConfirmations = [], DecidingConfirmId = null, Error = null, Notice = null
             });
         }
+        bool interactive = request.Approve == true;
         bool terminal = false;
         try
         {
@@ -243,8 +248,8 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             await foreach (var item in scope.Api.SendChatTurnAsync(request, owned.Token).WithCancellation(owned.Token).ConfigureAwait(false))
             {
                 owned.Token.ThrowIfCancellationRequested();
-                Update(scope.Generation, s => Fold(s, item, request.Message));
-                if (item.Event is "result" or "error" or "confirm") { terminal = true; break; }
+                Update(scope.Generation, s => Fold(s, item, request.Message, interactive));
+                if (item.Event is "result" or "error" || (!interactive && item.Event == "confirm")) { terminal = true; break; }
             }
             if (!terminal)
                 Update(scope.Generation, s => s with { CanRetry = true, Error = "The stream ended without a terminal result. The server outcome is unknown." });
@@ -261,11 +266,58 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
         {
             lock (Sync) { if (ReferenceEquals(turnCancellation, owned)) turnCancellation = null; }
             owned.Dispose();
-            Update(scope.Generation, s => s with { IsSending = false });
+            // The decision channel closes with the stream: a card left over
+            // from an interactive turn could no longer be answered.
+            Update(scope.Generation, s => s with
+            {
+                IsSending = false, DecidingConfirmId = null,
+                PendingConfirmations = interactive ? Array.Empty<ChatEvent>() : s.PendingConfirmations
+            });
         }
     }
 
-    private static ChatState Fold(ChatState state, ChatEvent item, string userMessage)
+    // One-time only. This client has no way to ask for a remembered decision.
+    public async Task DecideConfirmationAsync(string confirmId, string decision, CancellationToken cancellation = default)
+    {
+        if (decision is not ("allow" or "deny")) throw new ArgumentException("Choose allow or deny.");
+        var scope = Capture();
+        string key;
+        lock (Sync)
+        {
+            var state = Snapshot.Value;
+            if (scope.Api is null || Snapshot.Generation != scope.Generation || !state.IsSending ||
+                state.DecidingConfirmId is not null || string.IsNullOrWhiteSpace(state.AttemptKey) ||
+                !state.PendingConfirmations.Any(item => item.ConfirmId == confirmId && ChatConfirmationCard.From(item).CanDecide)) return;
+            key = state.AttemptKey!;
+            Update(scope.Generation, s => s with { DecidingConfirmId = confirmId, Error = null });
+        }
+        using var linked = Link(scope, cancellation);
+        try
+        {
+            await scope.Api.DecideChatConfirmationAsync(key, confirmId, decision, linked.Token).ConfigureAwait(false);
+            // Only a server acknowledgement removes the card. The same turn
+            // must still be current: a late receipt cannot touch a newer one.
+            Update(scope.Generation, s => s.AttemptKey != key ? s : s with
+            {
+                DecidingConfirmId = null,
+                PendingConfirmations = s.PendingConfirmations.Where(item => item.ConfirmId != confirmId).ToArray(),
+                Notice = decision == "allow" ? "Allowed once. Waiting for the agent to continue." : "Denied. Waiting for the agent to continue."
+            });
+        }
+        catch (Exception error)
+        {
+            Update(scope.Generation, s => s.AttemptKey != key ? s : s with
+            {
+                DecidingConfirmId = null, Access = AccessAfterError(s.Access, error),
+                Error = Describe(error) + " Your decision was not confirmed."
+            });
+        }
+    }
+
+    private static IReadOnlyList<ChatEvent> WithoutConfirmation(IReadOnlyList<ChatEvent> pending, string? confirmId) =>
+        pending.Where(item => item.ConfirmId != confirmId).ToArray();
+
+    private static ChatState Fold(ChatState state, ChatEvent item, string userMessage, bool interactive)
     {
         if (!string.IsNullOrWhiteSpace(item.SessionId)) state = state with { SessionId = item.SessionId };
         return item.Event switch
@@ -281,10 +333,25 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             {
                 Messages = [.. state.Messages, new ChatMessage { Role = "user", Text = userMessage },
                     new ChatMessage { Role = "assistant", Text = state.AssistantText, Details = state.AssistantDetails.ToList() }],
-                Completed = true, Draft = "", CanRetry = false
+                Completed = true, Draft = "", CanRetry = false, PendingConfirmations = [], DecidingConfirmId = null, Notice = null
             },
-            "error" => state with { Error = string.IsNullOrWhiteSpace(item.Message) ? "The chat ended with an error." : item.Message, CanRetry = false },
-            "confirm" => state with { Confirmation = item, CanRetry = false, Notice = "This turn requires confirmation. Use a client that supports its confirmation channel." },
+            "error" => state with
+            {
+                Error = string.IsNullOrWhiteSpace(item.Message) ? "The chat ended with an error." : item.Message, CanRetry = false,
+                PendingConfirmations = interactive ? Array.Empty<ChatEvent>() : state.PendingConfirmations, DecidingConfirmId = null
+            },
+            // The same id asked again replaces its card rather than stacking.
+            "confirm" when interactive => state with
+            {
+                PendingConfirmations = [.. WithoutConfirmation(state.PendingConfirmations, item.ConfirmId), item], CanRetry = false, Notice = null
+            },
+            "confirm" => state with { PendingConfirmations = [item], CanRetry = false, Notice = "This turn requires confirmation. Use a client that supports its confirmation channel." },
+            // Answered somewhere else (on the Mac, or by a rule): the card goes away.
+            "confirm_resolved" => state with
+            {
+                PendingConfirmations = WithoutConfirmation(state.PendingConfirmations, item.ConfirmId),
+                DecidingConfirmId = state.DecidingConfirmId == item.ConfirmId ? null : state.DecidingConfirmId
+            },
             _ => state
         };
     }

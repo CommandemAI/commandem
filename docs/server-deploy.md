@@ -1,0 +1,436 @@
+# Deploying Commandem Server in team mode (PREVIEW)
+
+Commandem Server has two modes in one binary.
+
+- **Local mode** is the default. It is loopback only, for one owner, and is
+  described in `docs/plans/website-workflow-gateway.md`. Nothing on this page
+  changes it.
+- **Team mode** (`--mode team`) is for one organization that runs the server
+  in its own cloud account. People sign in with the organization's identity
+  provider, hold a role, and review incoming feedback together.
+
+Team mode is a PREVIEW. It has not been independently security reviewed.
+Read "Security" at the end before you put it on the internet.
+
+## What the server does and does not do
+
+The server stores signed feedback events, role grants and an audit log. That
+is all it holds.
+
+It never runs an agent. It holds no model credentials and no tool
+credentials. It decides no policy. Tools, credentials, the work queue and
+each person's own Deny and Ask rules stay on that person's Mac. An
+"accepted" review is a stored fact that a person's own machine may read
+later. Nothing on the server acts on it, and no client reads it yet.
+
+One deployment serves one organization. There is no multi-tenant hosting.
+
+## Roles
+
+Roles are explicit grants per person, keyed by verified email. Each role
+includes the ones before it.
+
+| Role | Can |
+|---|---|
+| Viewer | List pending reviews and read one review, including its text |
+| Collaborator | Add a note to a pending review |
+| Approver | Accept or dismiss a pending review |
+| Admin | Grant and revoke roles, read the audit log |
+
+A person who can sign in but holds no grant can only see their own identity
+at `GET /v1/me`. The emails in `--admins` always hold Admin and can only be
+changed in the configuration. A revocation applies to the person's very next
+request.
+
+## Endpoints
+
+| Endpoint | Who |
+|---|---|
+| `GET /healthz` | Anyone (returns `ok`) |
+| `POST /v1/events` | The source, with its HMAC signature (same contract as local mode) |
+| `GET /auth/login`, `GET /auth/callback` | Sign-in with the identity provider |
+| `POST /auth/logout` | Any signed-in person; ends all of that person's sessions |
+| `GET /v1/me` | Any signed-in person; returns email, role and the CSRF token |
+| `GET /v1/reviews/pending`, `GET /v1/reviews/{id}` | Viewer |
+| `POST /v1/reviews/{id}/notes` | Collaborator, body `{"text":"..."}` |
+| `POST /v1/reviews/{id}/decision` | Approver, body `{"decision":"accepted"}` or `"dismissed"` |
+| `GET /v1/admin/grants`, `PUT /v1/admin/grants/{email}`, `DELETE /v1/admin/grants/{email}` | Admin, PUT body `{"role":"viewer"}` |
+| `GET /v1/admin/audit?limit=100` | Admin |
+
+Every request that changes something needs the `X-Commandem-CSRF` header set
+to the `csrf_token` from `GET /v1/me`, and a JSON content type. There is no
+web console yet: this is an API.
+
+## Required configuration
+
+Team mode refuses to start if any required setting is missing. Every flag
+can also be given as an environment variable, which is how container
+platforms pass settings. A flag on the command line wins.
+
+| Flag | Environment variable | Required | Meaning |
+|---|---|---|---|
+| `--mode team` | `COMMANDEM_SERVER_MODE` | Yes | Selects team mode |
+| `--listen` | `COMMANDEM_SERVER_LISTEN` | Yes | Address to listen on, for example `0.0.0.0:8080` |
+| `--data-dir` | `COMMANDEM_SERVER_DATA_DIR` | Yes | Directory for all state. Mount a volume here |
+| `--public-url` | `COMMANDEM_SERVER_PUBLIC_URL` | Yes | The https origin people use, for example `https://commandem.example.org` |
+| `--tls-cert`, `--tls-key` | `COMMANDEM_SERVER_TLS_CERT`, `COMMANDEM_SERVER_TLS_KEY` | One of TLS or proxy | The server ends TLS itself (TLS 1.2 or later) |
+| `--behind-proxy` | `COMMANDEM_SERVER_BEHIND_PROXY` | One of TLS or proxy | One reverse proxy ends TLS in front of the server |
+| `--proxy-ip-header` | `COMMANDEM_SERVER_PROXY_IP_HEADER` | With `--behind-proxy` | The one header that proxy sets with the client address |
+| `--oidc-issuer` | `COMMANDEM_SERVER_OIDC_ISSUER` | Yes | Issuer URL, exactly as the provider publishes it |
+| `--oidc-client-id` | `COMMANDEM_SERVER_OIDC_CLIENT_ID` | Yes | Client ID registered with the provider |
+| `--oidc-client-secret-file` | `COMMANDEM_SERVER_OIDC_CLIENT_SECRET_FILE` or the value in `COMMANDEM_SERVER_OIDC_CLIENT_SECRET` | No | Omit for a public client that relies on PKCE alone |
+| `--oidc-scopes` | `COMMANDEM_SERVER_OIDC_SCOPES` | No | Default `openid email` |
+| `--session-key-file` | `COMMANDEM_SERVER_SESSION_KEY_FILE` or the value in `COMMANDEM_SERVER_SESSION_KEY` | Yes | At least 32 random bytes. Signs session cookies |
+| `--session-ttl` | `COMMANDEM_SERVER_SESSION_TTL` | No | Default `8h`, at most `24h` |
+| `--allowed-email-domains` | `COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS` | One of domains or groups | Comma-separated domains allowed to sign in |
+| `--allowed-groups` | `COMMANDEM_SERVER_ALLOWED_GROUPS` | One of domains or groups | Comma-separated groups allowed to sign in |
+| `--groups-claim` | `COMMANDEM_SERVER_GROUPS_CLAIM` | No | ID token claim that lists groups. Default `groups` |
+| `--admins` | `COMMANDEM_SERVER_ADMINS` | Yes | Comma-separated emails that always hold Admin |
+| `--secret-file` | `COMMANDEM_SERVER_SECRET_FILE` or the value in `COMMANDEM_SERVER_SOURCE_KEY` | Yes | The source HMAC key, at least 32 bytes |
+| `--source`, `--project`, `--workflow` | `COMMANDEM_SERVER_SOURCE`, `COMMANDEM_SERVER_PROJECT`, `COMMANDEM_SERVER_WORKFLOW` | Yes | The one source, project and workflow this deployment accepts |
+| `--rate-limit`, `--max-records` | `COMMANDEM_SERVER_RATE_LIMIT`, `COMMANDEM_SERVER_MAX_RECORDS` | No | Intake limits, as in local mode |
+| `--user-rate-limit` | `COMMANDEM_SERVER_USER_RATE_LIMIT` | No | Requests per minute per signed-in person. Default 120 |
+| `--ip-rate-limit` | `COMMANDEM_SERVER_IP_RATE_LIMIT` | No | Requests per minute per client address. Default 300 |
+
+When both a domain list and a group list are set, a person must satisfy
+both. A secret file must be a regular file with mode 0600. Giving a secret
+both as a file and as a variable is refused. The session key and the source
+key must be different.
+
+Make keys with:
+
+```bash
+openssl rand -base64 48
+```
+
+### TLS or one trusted proxy
+
+The server never serves plain HTTP to people. Pick one.
+
+- **TLS in the server.** Give `--tls-cert` and `--tls-key`. Proxy headers are
+  ignored.
+- **One proxy in front.** Give `--behind-proxy` and `--proxy-ip-header`. The
+  server then listens in plain HTTP for that proxy only. It refuses any
+  request that does not carry `X-Forwarded-Proto: https`, except
+  `GET /healthz`. It reads the client address from the last value of the one
+  header you named, which is the value the proxy next to the server added.
+  No other forwarding header is read.
+
+With a proxy, the server's port must be reachable only from the proxy.
+Anything that can reach the port directly can write those headers itself.
+
+### Identity provider
+
+Register a web application with your provider and set its redirect URI to
+`<public-url>/auth/callback`. The server uses the authorization code flow
+with PKCE (S256).
+
+The server requires `email` and `email_verified: true` in the ID token. A
+provider that does not send `email_verified` cannot be used in this preview.
+Microsoft Entra ID does not send it by default, so sign-in is refused there
+rather than trusting an email the person could have typed themselves.
+
+For a group restriction the provider must put groups in the ID token. Many
+need an extra scope (often `groups`, set with `--oidc-scopes "openid email
+groups"`) and a setting on the provider side.
+
+Group and domain membership are checked at sign-in. Roles are checked on
+every request. To remove someone at once, revoke their grant.
+
+## Storage, backup and restore
+
+All state is under the data directory:
+
+| Path | Holds |
+|---|---|
+| `records/` | One JSON file per event, as in local mode. Includes the feedback text |
+| `team/grants.json` | Role grants |
+| `audit/audit.jsonl` | The audit log: one JSON line per action, append-only, mode 0600, synced to disk per line |
+
+A record or grants file that cannot be read is renamed to `<name>.corrupt`
+and treated as absent. It is never overwritten. If the grants file is
+quarantined, every granted role is gone until an Admin from `--admins`
+grants again or you restore a backup. People lose rights; nobody gains any.
+
+The audit log names who did what to which object and when. It holds no
+feedback text and no note text. A line is written before the action runs.
+If the line cannot be written, the action is refused.
+
+Run one instance per data directory. Rate limits, sign-in replay memory and
+the in-memory copy of role grants live in the process, so a second instance
+on the same directory would not see a revocation made through the first.
+
+Back up and restore with the same binary:
+
+```bash
+commandem-server backup  --data-dir /data --out /backups/commandem-2026-11-24.tar.gz
+commandem-server restore --in /backups/commandem-2026-11-24.tar.gz --data-dir /data
+```
+
+- A backup can be taken while the server runs. Each file is copied whole. It
+  is a copy file by file, not one instant across all files.
+- The archive is created with mode 0600 and never overwrites a file. It
+  contains feedback text and member emails and is not encrypted. Store it
+  as you would the volume.
+- Restore only writes into an empty directory, so it cannot mix two
+  histories. Stop the server, restore into a fresh volume, then start the
+  server on it.
+- Quarantined `.corrupt` files are included as evidence.
+
+`backup` and `restore` also work on a local-mode `--state` directory.
+
+## Container image
+
+`cmd/commandem-server/Dockerfile` builds a static binary into a distroless
+image with no shell. It runs as the non-root user 65532, and `/data` is the
+only path it writes. Build from the repository root:
+
+```bash
+docker build -f cmd/commandem-server/Dockerfile -t commandem-server .
+```
+
+Run it with a read-only root filesystem:
+
+```bash
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v commandem-data:/data -p 8080:8080 --env-file team.env commandem-server
+```
+
+The image sets `COMMANDEM_SERVER_MODE=team`, `COMMANDEM_SERVER_DATA_DIR=/data`,
+`COMMANDEM_SERVER_LISTEN=0.0.0.0:8080` and `COMMANDEM_SERVER_BEHIND_PROXY=true`.
+You must still supply the rest, including `COMMANDEM_SERVER_PROXY_IP_HEADER`.
+
+The volume must be writable by user 65532. A new Docker named volume takes
+that ownership from the image. A platform volume may be mounted owned by
+root, and then the server stops at startup with a permission error. Each
+example below says what to check.
+
+## Platform examples
+
+These examples show the shape of a deployment. They were written from each
+platform's documented behavior and have not been run end to end. Check each
+against the platform's current documentation, and test sign-in, a restart
+and a restore before you rely on one.
+
+Every example uses one instance, one volume, a health check on `/healthz`,
+and secrets from the platform's secret store.
+
+### Fly.io
+
+```toml
+# fly.toml
+app = "commandem-example"
+primary_region = "iad"
+
+[build]
+  dockerfile = "cmd/commandem-server/Dockerfile"
+
+[env]
+  COMMANDEM_SERVER_PUBLIC_URL = "https://commandem-example.fly.dev"
+  COMMANDEM_SERVER_PROXY_IP_HEADER = "Fly-Client-IP"
+  COMMANDEM_SERVER_OIDC_ISSUER = "https://accounts.google.com"
+  COMMANDEM_SERVER_OIDC_CLIENT_ID = "your-client-id"
+  COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS = "example.org"
+  COMMANDEM_SERVER_ADMINS = "you@example.org"
+  COMMANDEM_SERVER_SOURCE = "website"
+  COMMANDEM_SERVER_PROJECT = "your-project"
+  COMMANDEM_SERVER_WORKFLOW = "intake@1"
+
+[mounts]
+  source = "commandem_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+```
+
+```bash
+fly volumes create commandem_data --size 1 --region iad
+fly secrets set \
+  COMMANDEM_SERVER_SOURCE_KEY="$(openssl rand -base64 48)" \
+  COMMANDEM_SERVER_SESSION_KEY="$(openssl rand -base64 48)" \
+  COMMANDEM_SERVER_OIDC_CLIENT_SECRET="your-client-secret"
+fly deploy
+fly scale count 1
+```
+
+Check: Fly mounts a new volume owned by root. If the server stops with a
+permission error on `/data`, the volume needs its ownership set to 65532
+once before the image can use it. Keep the machine count at one.
+
+### Render
+
+```yaml
+# render.yaml
+services:
+  - type: web
+    name: commandem-server
+    runtime: docker
+    dockerfilePath: ./cmd/commandem-server/Dockerfile
+    dockerContext: .
+    numInstances: 1
+    healthCheckPath: /healthz
+    disk:
+      name: commandem-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: COMMANDEM_SERVER_PUBLIC_URL
+        value: https://commandem-example.onrender.com
+      - key: COMMANDEM_SERVER_PROXY_IP_HEADER
+        value: X-Forwarded-For
+      - key: COMMANDEM_SERVER_OIDC_ISSUER
+        value: https://accounts.google.com
+      - key: COMMANDEM_SERVER_OIDC_CLIENT_ID
+        value: your-client-id
+      - key: COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS
+        value: example.org
+      - key: COMMANDEM_SERVER_ADMINS
+        value: you@example.org
+      - key: COMMANDEM_SERVER_SOURCE
+        value: website
+      - key: COMMANDEM_SERVER_PROJECT
+        value: your-project
+      - key: COMMANDEM_SERVER_WORKFLOW
+        value: intake@1
+      - key: COMMANDEM_SERVER_SOURCE_KEY
+        sync: false
+      - key: COMMANDEM_SERVER_SESSION_KEY
+        sync: false
+      - key: COMMANDEM_SERVER_OIDC_CLIENT_SECRET
+        sync: false
+```
+
+Check: confirm which address Render's edge puts last in `X-Forwarded-For`.
+If more than one proxy adds to it, the last value is an edge address rather
+than the person's, and the per-address limit then groups people together.
+That is the safe direction, but it is coarser. Also confirm the disk is
+writable by user 65532.
+
+### AWS (ECS on Fargate)
+
+Use ECS on Fargate with an Application Load Balancer and an EFS volume. App
+Runner is not suitable: it has no persistent volume, so records, grants and
+the audit log would be lost on every deploy.
+
+- **Load balancer.** An HTTPS listener with an ACM certificate, forwarding to
+  a target group on port 8080 with health check path `/healthz`. The load
+  balancer adds the client address as the last `X-Forwarded-For` value.
+- **Network.** The task's security group accepts port 8080 only from the
+  load balancer's security group.
+- **Volume.** An EFS file system with encryption at rest, and an access point
+  with POSIX user 65532:65532 and a root directory created with owner
+  65532:65532 and permissions 0700.
+- **Service.** Desired count 1.
+
+```json
+{
+  "family": "commandem-server",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "containerDefinitions": [{
+    "name": "commandem-server",
+    "image": "<account>.dkr.ecr.<region>.amazonaws.com/commandem-server:<tag>",
+    "user": "65532:65532",
+    "readonlyRootFilesystem": true,
+    "portMappings": [{"containerPort": 8080}],
+    "mountPoints": [{"sourceVolume": "data", "containerPath": "/data"}],
+    "environment": [
+      {"name": "COMMANDEM_SERVER_PUBLIC_URL", "value": "https://commandem.example.org"},
+      {"name": "COMMANDEM_SERVER_PROXY_IP_HEADER", "value": "X-Forwarded-For"},
+      {"name": "COMMANDEM_SERVER_OIDC_ISSUER", "value": "https://accounts.google.com"},
+      {"name": "COMMANDEM_SERVER_OIDC_CLIENT_ID", "value": "your-client-id"},
+      {"name": "COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS", "value": "example.org"},
+      {"name": "COMMANDEM_SERVER_ADMINS", "value": "you@example.org"},
+      {"name": "COMMANDEM_SERVER_SOURCE", "value": "website"},
+      {"name": "COMMANDEM_SERVER_PROJECT", "value": "your-project"},
+      {"name": "COMMANDEM_SERVER_WORKFLOW", "value": "intake@1"}
+    ],
+    "secrets": [
+      {"name": "COMMANDEM_SERVER_SOURCE_KEY", "valueFrom": "<secrets-manager-arn>"},
+      {"name": "COMMANDEM_SERVER_SESSION_KEY", "valueFrom": "<secrets-manager-arn>"},
+      {"name": "COMMANDEM_SERVER_OIDC_CLIENT_SECRET", "valueFrom": "<secrets-manager-arn>"}
+    ]
+  }],
+  "volumes": [{
+    "name": "data",
+    "efsVolumeConfiguration": {
+      "fileSystemId": "<fs-id>",
+      "transitEncryption": "ENABLED",
+      "authorizationConfig": {"accessPointId": "<access-point-id>", "iam": "ENABLED"}
+    }
+  }]
+}
+```
+
+Check: record files are locked with `flock`. Confirm locking works on your
+EFS mount before relying on it, and keep the desired count at one.
+
+## Security
+
+Team mode is a PREVIEW and has not been independently security reviewed.
+Until it has been, run it for your own organization, keep the people who
+can sign in few, and do not treat the audit log as evidence that would
+stand up against someone who controls the volume.
+
+Report a vulnerability privately, as `SECURITY.md` describes.
+
+### What it defends against
+
+- **Someone on the internet without an account.** Every review and admin
+  endpoint needs a signed session. Sign-in checks the ID token's signature
+  against the issuer's published keys (RS256 and ES256 only) and its issuer,
+  audience, expiry and nonce. A completed sign-in cannot be replayed.
+- **Someone at the identity provider but outside the organization.** A
+  verified email in an allowed domain, or an allowed group, is required to
+  sign in. A role still has to be granted before they can read anything.
+- **A member doing more than their role.** The role is read on every request.
+  Every grant, revocation, note and decision is written to the audit log
+  first, and refused attempts are logged too.
+- **A hostile web page in a member's browser.** Cookies are HttpOnly, Secure,
+  SameSite and bound to the host. Changes need a per-session token and a
+  matching Origin. Responses carry a Content-Security-Policy that loads
+  nothing and forbids framing, plus HSTS.
+- **Flooding.** Requests are limited per client address before sign-in and
+  per person after it. Intake is limited per source key and capped in total.
+- **Submitted text.** Feedback text is untrusted. It is stored and returned
+  as JSON only, and never reaches an agent from here.
+
+### What it does not defend against, and known limits
+
+- **Anyone with the volume or a backup** can read all feedback text and
+  member emails, and can edit grants and the audit log. Nothing is encrypted
+  by the server and the audit log is not tamper-evident. Use the platform's
+  volume encryption and access controls.
+- **Anyone with the session key** can forge a session for any email. Changing
+  the key signs everyone out. There is no key rotation with overlap.
+- **Anyone who can reach the port behind the proxy** can claim any client
+  address and claim the request was https.
+- **A compromised or misconfigured identity provider.** The server trusts
+  the issuer's statement that an email is verified. Grants are keyed by
+  email, so if the provider lets an address be reassigned, the new holder
+  inherits the grant.
+- **Emails in `--admins`** hold Admin until the configuration changes and
+  the server restarts.
+- **Sessions** last until `--session-ttl` unless the person signs out.
+  Removing someone from the identity provider does not end a live session.
+  Revoking their grant removes their access at once.
+- **The source key** is one shared HMAC key with no rotation and no signed
+  timestamp. A captured event can be sent again; the server returns the
+  original receipt and stores nothing new.
+- **Rate limits and replay memory** are in memory. They reset on restart and
+  are not shared between instances. Run one instance.
+- **Secrets in environment variables** are visible to anything that can read
+  the process environment. Prefer secret files where the platform has them.
+- There is no web console, and no Commandem app reads team decisions yet.
