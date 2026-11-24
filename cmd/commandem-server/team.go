@@ -36,7 +36,7 @@ const (
 
 var teamOnlyFlags = []string{"data-dir", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header",
 	"oidc-issuer", "oidc-client-id", "oidc-client-secret-file", "oidc-scopes", "session-key-file", "session-ttl",
-	"allowed-email-domains", "allowed-groups", "groups-claim", "admins", "user-rate-limit", "ip-rate-limit"}
+	"allowed-email-domains", "allowed-groups", "groups-claim", "required-claim", "admins", "user-rate-limit", "ip-rate-limit"}
 
 type teamOptions struct {
 	listen, sourceKeyFile string
@@ -52,6 +52,7 @@ type teamOptions struct {
 	sessionTTL               time.Duration
 	domains, groups, admins  string
 	groupsClaim              string
+	requiredClaims           claimList
 	userRate, ipRate         int
 	httpClient               *http.Client // tests
 }
@@ -73,10 +74,26 @@ func teamFlags(fs *flag.FlagSet) *teamOptions {
 	fs.StringVar(&o.domains, "allowed-email-domains", "", "team mode: comma-separated email domains allowed to sign in")
 	fs.StringVar(&o.groups, "allowed-groups", "", "team mode: comma-separated groups allowed to sign in")
 	fs.StringVar(&o.groupsClaim, "groups-claim", "", `team mode: ID token claim that lists groups (default "groups")`)
+	fs.Var(&o.requiredClaims, "required-claim", "team mode: name=value an ID token claim must equal, for example hd=example.org (repeat the flag, or separate pairs with commas)")
 	fs.StringVar(&o.admins, "admins", "", "team mode: comma-separated emails that always hold Admin")
 	fs.IntVar(&o.userRate, "user-rate-limit", 0, "team mode: requests per minute per signed-in user (0 = 120)")
 	fs.IntVar(&o.ipRate, "ip-rate-limit", 0, "team mode: requests per minute per client address (0 = 300)")
 	return o
+}
+
+// claimList collects --required-claim. The flag may be repeated; the
+// environment variable carries every pair in one comma-separated value.
+type claimList []string
+
+func (c *claimList) String() string { return strings.Join(*c, ",") }
+
+func (c *claimList) Set(value string) error {
+	pairs := splitList(value)
+	if len(pairs) == 0 {
+		return errors.New("expected name=value")
+	}
+	*c = append(*c, pairs...)
+	return nil
 }
 
 // applyEnv fills every flag that was not given on the command line from its
@@ -206,7 +223,8 @@ func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
 		PublicURL: o.publicURL, DataDir: o.dataDir, Issuer: o.issuer, ClientID: o.clientID, ClientSecret: clientSecret,
 		Scopes: o.scopes, SessionKey: sessionKey, SessionTTL: o.sessionTTL,
 		AllowedDomains: splitList(o.domains), AllowedGroups: splitList(o.groups), GroupsClaim: o.groupsClaim,
-		Admins: splitList(o.admins), BehindProxy: o.behindProxy, ProxyIPHeader: o.proxyIPHeader,
+		RequiredClaims: o.requiredClaims,
+		Admins:         splitList(o.admins), BehindProxy: o.behindProxy, ProxyIPHeader: o.proxyIPHeader,
 		UserRate: o.userRate, IPRate: o.ipRate, Ingress: intake, Reviews: reviews, HTTPClient: o.httpClient,
 	})
 	return handler, tlsConfig, err

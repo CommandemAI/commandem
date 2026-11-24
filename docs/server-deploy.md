@@ -28,7 +28,10 @@ One deployment serves one organization. There is no multi-tenant hosting.
 ## Roles
 
 Roles are explicit grants per person, keyed by verified email. Each role
-includes the ones before it.
+includes the ones before it. The first time a person with a role signs in,
+the role is bound to that account at the identity provider (its `sub`
+claim). A different account that later presents the same email is refused
+and the refusal is written to the audit log.
 
 | Role | Can |
 |---|---|
@@ -55,11 +58,16 @@ request.
 | `POST /v1/reviews/{id}/notes` | Collaborator, body `{"text":"..."}` |
 | `POST /v1/reviews/{id}/decision` | Approver, body `{"decision":"accepted"}` or `"dismissed"` |
 | `GET /v1/admin/grants`, `PUT /v1/admin/grants/{email}`, `DELETE /v1/admin/grants/{email}` | Admin, PUT body `{"role":"viewer"}` |
-| `GET /v1/admin/audit?limit=100` | Admin |
+| `GET /v1/admin/audit?limit=100&before=<next_before>` | Admin |
 
 Every request that changes something needs the `X-Commandem-CSRF` header set
 to the `csrf_token` from `GET /v1/me`, and a JSON content type. There is no
 web console yet: this is an API.
+
+The audit endpoint returns the newest lines first, up to 500 per page.
+When older lines exist the response carries `next_before`. Pass it back as
+`before` to read the page before, and repeat until `next_before` is absent.
+Every line in the file can be reached this way.
 
 ## Required configuration
 
@@ -85,6 +93,7 @@ platforms pass settings. A flag on the command line wins.
 | `--allowed-email-domains` | `COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS` | One of domains or groups | Comma-separated domains allowed to sign in |
 | `--allowed-groups` | `COMMANDEM_SERVER_ALLOWED_GROUPS` | One of domains or groups | Comma-separated groups allowed to sign in |
 | `--groups-claim` | `COMMANDEM_SERVER_GROUPS_CLAIM` | No | ID token claim that lists groups. Default `groups` |
+| `--required-claim` | `COMMANDEM_SERVER_REQUIRED_CLAIM` | With the Google issuer and a domain list | `name=value`: an ID token claim that must be a string equal to the value, for example `hd=example.org`. Repeat the flag, or separate pairs with commas |
 | `--admins` | `COMMANDEM_SERVER_ADMINS` | Yes | Comma-separated emails that always hold Admin |
 | `--secret-file` | `COMMANDEM_SERVER_SECRET_FILE` or the value in `COMMANDEM_SERVER_SOURCE_KEY` | Yes | The source HMAC key, at least 32 bytes |
 | `--source`, `--project`, `--workflow` | `COMMANDEM_SERVER_SOURCE`, `COMMANDEM_SERVER_PROJECT`, `COMMANDEM_SERVER_WORKFLOW` | Yes | The one source, project and workflow this deployment accepts |
@@ -134,7 +143,23 @@ For a group restriction the provider must put groups in the ID token. Many
 need an extra scope (often `groups`, set with `--oidc-scopes "openid email
 groups"`) and a setting on the provider side.
 
-Group and domain membership are checked at sign-in. Roles are checked on
+**Google.** An email-domain list does not prove that a Google account
+belongs to your organization. Google also signs in personal accounts that
+were registered on a company address, and it reports that address as
+verified. Only the `hd` claim says the account is a member of a Google
+Workspace domain. With the issuer `https://accounts.google.com` and
+`--allowed-email-domains`, the server refuses to start unless you also give
+`--required-claim hd=<your Workspace domain>`. If your organization's mail
+is not on Google Workspace, do not use Google sign-in with a domain list:
+use your own identity provider.
+
+**Rebinding a person.** A role is bound to the first account that signs in
+with its email. If a person legitimately gets a new account at the provider,
+an Admin revokes the grant and grants it again; the next sign-in binds the
+new account. For an email in `--admins`, remove it from `--admins`, restart,
+add it back and restart again.
+
+Group, domain and required-claim checks happen at sign-in. Roles are checked on
 every request. To remove someone at once, revoke their grant.
 
 ## Storage, backup and restore
@@ -147,18 +172,38 @@ All state is under the data directory:
 | `team/grants.json` | Role grants |
 | `audit/audit.jsonl` | The audit log: one JSON line per action, append-only, mode 0600, synced to disk per line |
 
-A record or grants file that cannot be read is renamed to `<name>.corrupt`
-and treated as absent. It is never overwritten. If the grants file is
-quarantined, every granted role is gone until an Admin from `--admins`
-grants again or you restore a backup. People lose rights; nobody gains any.
+A record or grants file whose content cannot be parsed is renamed to
+`<name>.corrupt` and treated as absent. It is never overwritten. If the
+grants file is quarantined, every granted role is gone until an Admin from
+`--admins` grants again or you restore a backup. People lose rights; nobody
+gains any.
+
+Wrong permissions are handled differently. If `team/grants.json` or
+`audit/audit.jsonl` is readable or writable by group or others, the server
+refuses to start and prints the file's mode and the fix (`chmod 600` on the
+file, `chmod 700` on its directory). It does not quarantine a file for its
+permissions, because that would drop every role and every sign-out without
+anyone noticing. Do not widen the modes to work around a volume owned by
+another user; fix the ownership instead.
 
 The audit log names who did what to which object and when. It holds no
 feedback text and no note text. A line is written before the action runs.
-If the line cannot be written, the action is refused.
+If the line cannot be written, the action is refused. Refused attempts are
+logged too, at most five lines per person in ten minutes; that person's next
+line after the ten minutes carries `suppressed`, the number left out.
 
-Run one instance per data directory. Rate limits, sign-in replay memory and
-the in-memory copy of role grants live in the process, so a second instance
-on the same directory would not see a revocation made through the first.
+Run one instance per data directory. The server enforces this: it takes an
+exclusive lock on `.lock` in the data directory for as long as it runs, and
+a second server on the same directory refuses to start and says so. Each
+process keeps its own copy of the role grants and writes the whole copy
+back, so without the lock a second instance could put back a role the first
+had revoked. As a second guard, a server never overwrites a grants file that
+changed on disk since it read it.
+
+A deploy must therefore stop the old instance before the new one starts.
+Platforms that start the new instance first (a rolling deploy) will see the
+new one fail until the old one is gone; each platform example says what to
+set. The lock needs a volume that supports `flock`.
 
 Back up and restore with the same binary:
 
@@ -175,6 +220,10 @@ commandem-server restore --in /backups/commandem-2026-11-24.tar.gz --data-dir /d
 - Restore only writes into an empty directory, so it cannot mix two
   histories. Stop the server, restore into a fresh volume, then start the
   server on it.
+- Restore reads the archive to its end and checks its checksum. While it
+  runs, and if it fails, the directory holds a file named
+  `RESTORE_INCOMPLETE`. The server refuses to start on a directory with that
+  file. Empty the directory and restore again from a good archive.
 - Quarantined `.corrupt` files are included as evidence.
 
 `backup` and `restore` also work on a local-mode `--state` directory.
@@ -182,8 +231,8 @@ commandem-server restore --in /backups/commandem-2026-11-24.tar.gz --data-dir /d
 ## Container image
 
 `cmd/commandem-server/Dockerfile` builds a static binary into a distroless
-image with no shell. It runs as the non-root user 65532, and `/data` is the
-only path it writes. Build from the repository root:
+image with no shell. Both base images are pinned by digest. It runs as the
+non-root user 65532, and `/data` is the only path it writes. Build from the repository root:
 
 ```bash
 docker build -f cmd/commandem-server/Dockerfile -t commandem-server .
@@ -213,7 +262,9 @@ against the platform's current documentation, and test sign-in, a restart
 and a restore before you rely on one.
 
 Every example uses one instance, one volume, a health check on `/healthz`,
-and secrets from the platform's secret store.
+and secrets from the platform's secret store. Each uses Google sign-in for a
+Google Workspace organization, so each sets the required `hd` claim to the
+Workspace domain. With another provider, set its issuer and drop that line.
 
 ### Fly.io
 
@@ -231,6 +282,8 @@ primary_region = "iad"
   COMMANDEM_SERVER_OIDC_ISSUER = "https://accounts.google.com"
   COMMANDEM_SERVER_OIDC_CLIENT_ID = "your-client-id"
   COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS = "example.org"
+  # Google only: proves the account is in your Workspace domain.
+  COMMANDEM_SERVER_REQUIRED_CLAIM = "hd=example.org"
   COMMANDEM_SERVER_ADMINS = "you@example.org"
   COMMANDEM_SERVER_SOURCE = "website"
   COMMANDEM_SERVER_PROJECT = "your-project"
@@ -265,7 +318,10 @@ fly scale count 1
 
 Check: Fly mounts a new volume owned by root. If the server stops with a
 permission error on `/data`, the volume needs its ownership set to 65532
-once before the image can use it. Keep the machine count at one.
+once before the image can use it. Do not make the files group-writable
+instead. Keep the machine count at one. Confirm that a deploy updates the
+one machine in place, so the old server has stopped before the new one
+starts; a second machine on the same volume would refuse to start.
 
 ### Render
 
@@ -294,6 +350,9 @@ services:
         value: your-client-id
       - key: COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS
         value: example.org
+      # Google only: proves the account is in your Workspace domain.
+      - key: COMMANDEM_SERVER_REQUIRED_CLAIM
+        value: hd=example.org
       - key: COMMANDEM_SERVER_ADMINS
         value: you@example.org
       - key: COMMANDEM_SERVER_SOURCE
@@ -314,7 +373,8 @@ Check: confirm which address Render's edge puts last in `X-Forwarded-For`.
 If more than one proxy adds to it, the last value is an edge address rather
 than the person's, and the per-address limit then groups people together.
 That is the safe direction, but it is coarser. Also confirm the disk is
-writable by user 65532.
+writable by user 65532, and that a deploy stops the old instance before it
+starts the new one. If it does not, the new instance refuses to start.
 
 ### AWS (ECS on Fargate)
 
@@ -330,7 +390,10 @@ the audit log would be lost on every deploy.
 - **Volume.** An EFS file system with encryption at rest, and an access point
   with POSIX user 65532:65532 and a root directory created with owner
   65532:65532 and permissions 0700.
-- **Service.** Desired count 1.
+- **Service.** Desired count 1, with deployment `minimumHealthyPercent` 0 and
+  `maximumPercent` 100. The ECS default starts the new task before it stops
+  the old one. The new task would then find the data directory locked and
+  refuse to start, and the deploy would not finish.
 
 ```json
 {
@@ -352,6 +415,7 @@ the audit log would be lost on every deploy.
       {"name": "COMMANDEM_SERVER_OIDC_ISSUER", "value": "https://accounts.google.com"},
       {"name": "COMMANDEM_SERVER_OIDC_CLIENT_ID", "value": "your-client-id"},
       {"name": "COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS", "value": "example.org"},
+      {"name": "COMMANDEM_SERVER_REQUIRED_CLAIM", "value": "hd=example.org"},
       {"name": "COMMANDEM_SERVER_ADMINS", "value": "you@example.org"},
       {"name": "COMMANDEM_SERVER_SOURCE", "value": "website"},
       {"name": "COMMANDEM_SERVER_PROJECT", "value": "your-project"},
@@ -374,8 +438,9 @@ the audit log would be lost on every deploy.
 }
 ```
 
-Check: record files are locked with `flock`. Confirm locking works on your
-EFS mount before relying on it, and keep the desired count at one.
+Check: record files and the one-instance lock use `flock`. Confirm locking
+works on your EFS mount before relying on it (start a second task by hand
+and see it refuse), and keep the desired count at one.
 
 ## Security
 
@@ -394,16 +459,24 @@ Report a vulnerability privately, as `SECURITY.md` describes.
   audience, expiry and nonce. A completed sign-in cannot be replayed.
 - **Someone at the identity provider but outside the organization.** A
   verified email in an allowed domain, or an allowed group, is required to
-  sign in. A role still has to be granted before they can read anything.
+  sign in, plus every `--required-claim`. With Google the `hd` claim is
+  required, because a domain match alone admits personal accounts. A role
+  still has to be granted before they can read anything, and a role is
+  bound to the first account that signs in with its email.
 - **A member doing more than their role.** The role is read on every request.
   Every grant, revocation, note and decision is written to the audit log
-  first, and refused attempts are logged too.
+  first, and refused attempts are logged too. One person's refused attempts
+  are limited to a few lines per ten minutes, so they cannot push other
+  lines out of reach, and the audit endpoint pages back to the first line.
+- **Two servers on one data directory.** The second refuses to start.
 - **A hostile web page in a member's browser.** Cookies are HttpOnly, Secure,
   SameSite and bound to the host. Changes need a per-session token and a
   matching Origin. Responses carry a Content-Security-Policy that loads
   nothing and forbids framing, plus HSTS.
 - **Flooding.** Requests are limited per client address before sign-in and
-  per person after it. Intake is limited per source key and capped in total.
+  per person after it. Intake is limited per source key, and the number of
+  records still waiting for a decision is capped (`--max-records`). Decided
+  records do not count against the cap.
 - **Submitted text.** Feedback text is untrusted. It is stored and returned
   as JSON only, and never reaches an agent from here.
 
@@ -418,9 +491,20 @@ Report a vulnerability privately, as `SECURITY.md` describes.
 - **Anyone who can reach the port behind the proxy** can claim any client
   address and claim the request was https.
 - **A compromised or misconfigured identity provider.** The server trusts
-  the issuer's statement that an email is verified. Grants are keyed by
-  email, so if the provider lets an address be reassigned, the new holder
-  inherits the grant.
+  the issuer's statement that an email is verified, and its `sub` and other
+  claims. A role is bound to the first account that signs in with its email
+  after the grant. If the wrong account gets there first, it holds the role
+  until an Admin notices and revokes it. An email that holds no role is not
+  bound to any account.
+- **A required claim** is compared as an exact string. A claim the provider
+  sends as a list or a boolean cannot be required in this preview.
+- **Decided records are kept.** They no longer count against the intake cap,
+  and nothing deletes them, so the volume grows with every decision.
+- **Someone with many sign-in-capable accounts** can still add audit lines
+  (one sign-in line each, a few refused lines per account per ten minutes).
+  The lines stay readable through `next_before`; they are not hidden.
+- **Signing keys** cached from the provider are used for up to 24 hours when
+  its key endpoint cannot be read. After that sign-in fails until it can.
 - **Emails in `--admins`** hold Admin until the configuration changes and
   the server restarts.
 - **Sessions** last until `--session-ttl` unless the person signs out.
