@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is permitted here only because this format cannot express an
+  address range. Plain http is allowed solely to Tailscale addresses
+  (100.64.0.0/10, fd7a:115c:a1e0::/48) and loopback, and that rule is
+  enforced in code before any socket opens: data/Transport.kt, which is the
+  only place the app opens a connection (TransportGateTest holds that).
+  Do not add another network client without routing it through that gate.
+
+  https trusts the system authorities only (never user-installed ones). The
+  Mac's self-signed certificate is trusted by its pinned key in Transport.kt,
+  not by anything in this file.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
