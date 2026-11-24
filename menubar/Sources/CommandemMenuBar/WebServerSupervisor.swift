@@ -152,6 +152,13 @@ final class LocalHostNameCache: @unchecked Sendable {
 
 enum WebServerPrefs {
     static let keepAvailableKey = "commandem.keepPhoneAccessAvailable"
+    /// Off by default: phone access listens on this Mac and Tailscale only.
+    /// On adds the local network (`--listen-lan`), over plain HTTP.
+    static let allowLANKey = "commandem.phoneAccessAllowLAN"
+
+    static func allowLAN(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: allowLANKey)
+    }
 
     static func keepAvailable(defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: keepAvailableKey)
@@ -159,6 +166,19 @@ enum WebServerPrefs {
 
     static func setKeepAvailable(_ value: Bool, defaults: UserDefaults = .standard) {
         defaults.set(value, forKey: keepAvailableKey)
+    }
+}
+
+// MARK: - Pure: launch arguments
+
+enum WebLaunchArguments {
+    /// `commandem web` arguments. `--listen-lan` is passed only when the owner
+    /// turned on "Allow devices on my local network"; the default binds this
+    /// Mac and Tailscale only.
+    static func build(tokenFile: String, allowLAN: Bool) -> [String] {
+        var args = ["web", "--token-file", tokenFile, "--allow-dispatch"]
+        if allowLAN { args.append("--listen-lan") }
+        return args
     }
 }
 
@@ -206,12 +226,12 @@ extension WebProcessHandle {
 protocol WebProcessLauncher {
     /// Launch `commandem web --token-file <f> --allow-dispatch`. `onExit` is
     /// invoked (on the main actor) with the exit code when the process ends.
-    func launch(commandemPath: String, tokenFile: String,
+    func launch(commandemPath: String, tokenFile: String, allowLAN: Bool,
                 onExit: @escaping (Int32) -> Void) throws -> WebProcessHandle
 }
 
 // Real launcher: wraps a Foundation Process. Binding is the Go default
-// (0.0.0.0:7375). stderr is drained into a bounded private buffer solely to
+// (this Mac and Tailscale on 7375), plus the LAN only with allowLAN. stderr is drained into a bounded private buffer solely to
 // classify a bind conflict; raw process output is never rendered or logged.
 final class RealWebProcessLauncher: WebProcessLauncher {
     private final class Diagnostics {
@@ -250,11 +270,11 @@ final class RealWebProcessLauncher: WebProcessLauncher {
         func terminate() { if process.isRunning { process.terminate() } }
     }
 
-    func launch(commandemPath: String, tokenFile: String,
+    func launch(commandemPath: String, tokenFile: String, allowLAN: Bool,
                 onExit: @escaping (Int32) -> Void) throws -> WebProcessHandle {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: commandemPath)
-        p.arguments = ["web", "--token-file", tokenFile, "--allow-dispatch"]
+        p.arguments = WebLaunchArguments.build(tokenFile: tokenFile, allowLAN: allowLAN)
         p.standardOutput = FileHandle.nullDevice
         let stderr = Pipe()
         let diagnostics = Diagnostics()
@@ -306,7 +326,8 @@ final class WebServerSupervisor: ObservableObject {
         guard !didAttemptRestore else { return false }
         didAttemptRestore = true
         guard WebServerPrefs.keepAvailable(defaults: defaults) else { return false }
-        start(commandemPath: commandemPath, boundURL: boundURL, launcher: override)
+        start(commandemPath: commandemPath, boundURL: boundURL,
+              allowLAN: WebServerPrefs.allowLAN(defaults: defaults), launcher: override)
         return true
     }
 
@@ -314,7 +335,7 @@ final class WebServerSupervisor: ObservableObject {
     /// records the advertised bound URL, and spawns the tracked child. State
     /// goes stopped/failed -> starting; the view's reachability poll flips it
     /// to running once the port answers. Idempotent while already active.
-    func start(commandemPath: String?, boundURL: String,
+    func start(commandemPath: String?, boundURL: String, allowLAN: Bool = false,
                launcher override: WebProcessLauncher? = nil) {
         guard !state.isActive else { return }
         guard let commandemPath else {
@@ -336,7 +357,8 @@ final class WebServerSupervisor: ObservableObject {
         activeLaunch = launch
         do {
             handle = try launcher.launch(commandemPath: commandemPath,
-                                         tokenFile: tokenFile.path) { [weak self] code in
+                                         tokenFile: tokenFile.path,
+                                         allowLAN: allowLAN) { [weak self] code in
                 self?.processDidExit(code, launch: launch)
             }
             beginReachabilityMonitoring(launch: launch)
@@ -370,7 +392,7 @@ final class WebServerSupervisor: ObservableObject {
     }
 
     /// Refresh the address shown after the async Tailscale/MagicDNS lookup.
-    /// The listener itself stays on 0.0.0.0:7375; this is its advertised URL.
+    /// The listener binds this Mac and Tailscale (plus the LAN only when opted in); this is its advertised URL.
     func updateBoundURL(_ url: String) {
         let next = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !next.isEmpty else { return }
