@@ -28,7 +28,13 @@ an account id, provider-verified emails, each provider's id for the person,
 times and session hashes, and never receives agent content. Every flag can
 also be set as `COMMANDEM_ACCOUNT_<FLAG>`. It serves TLS itself or sits behind
 one trusted proxy, runs one instance per data directory, and uses the same
-`backup` and `restore`. Nothing is deployed; Commandem works without it.
+`backup` and `restore`. `--enable-teams` (off by default; without it the
+routes do not exist) adds organizations with Owner, Admin and Member roles,
+invites claimed by verified email, per-organization audit, and an OIDC issuer
+(discovery, JWKS, authorization code with PKCE, token) that a `--mode team`
+server trusts with `--oidc-issuer`, `--required-claim org=<id>` and
+`--allowed-groups owner,admin,member`. Nothing is deployed; Commandem works
+without it.
 
 ```bash
 # CLI smoke check
