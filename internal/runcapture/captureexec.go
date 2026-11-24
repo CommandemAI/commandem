@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -33,7 +32,7 @@ func captureExecutable(candidate string, in Input) (string, error) {
 			return refuse("the executable is inside a run, capture scratch, or support directory")
 		}
 	}
-	fd, err := syscall.Open(executable, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(executable)
 	if err != nil {
 		return refuse("the executable cannot be opened without following a final symlink")
 	}
@@ -43,8 +42,8 @@ func captureExecutable(candidate string, in Input) (string, error) {
 	if err != nil || !st.Mode().IsRegular() || st.Mode()&0o111 == 0 || st.Mode()&0o022 != 0 {
 		return refuse("a regular executable without group or world write permission is required")
 	}
-	owner, ok := st.Sys().(*syscall.Stat_t)
-	if !ok || (owner.Uid != 0 && int(owner.Uid) != os.Getuid()) {
+	uid, ok := statUID(st)
+	if !ok || (uid != 0 && uid != os.Getuid()) {
 		return refuse("the executable must be owned by root or the current user")
 	}
 	native := false

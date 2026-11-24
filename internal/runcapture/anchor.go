@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 // Anchor identifies the owner's repository by path AND device AND inode, taken
@@ -22,11 +21,11 @@ func AnchorOf(commonDir string) (Anchor, error) {
 	if err != nil {
 		return Anchor{}, err
 	}
-	sys, ok := st.Sys().(*syscall.Stat_t)
+	dev, ino, ok := statDevIno(st)
 	if !ok {
 		return Anchor{}, fmt.Errorf("cannot read the inode of %s on this platform", commonDir)
 	}
-	return Anchor{CommonDir: commonDir, Dev: uint64(sys.Dev), Ino: uint64(sys.Ino)}, nil
+	return Anchor{CommonDir: commonDir, Dev: dev, Ino: ino}, nil
 }
 
 // Verify checks the path still names the recorded directory.
