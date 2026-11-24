@@ -14,9 +14,18 @@ enum SquadronChatUpdates {
         defaults.set(muted.sorted(), forKey: mutedTabsKey)
     }
 
+    static func isOrigin(_ identity: SquadronChatIdentity, of squadron: SquadronJSON) -> Bool {
+        !identity.address.isEmpty && identity.address == squadron.origin_chat
+    }
+
+    static func matches(_ identity: SquadronChatIdentity, in rows: [SquadronJSON]) -> [String: SquadronJSON] {
+        let matching = rows.filter { isOrigin(identity, of: $0) }
+        return Dictionary(matching.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     static func notices(previous: SquadronJSON?, current: SquadronJSON) -> [String] {
         let prefix = "Squadron \(current.title) · "
-        if complete(current) && previous.map(complete) != true {
+        if current.finished_at != nil && previous?.finished_at == nil {
             let workers = current.members.filter { $0.id != current.coordinator && $0.dismissed != true }
             let done = workers.filter { $0.status == "done" }.count
             let stopped = workers.filter { $0.status == "stopped" }.count
@@ -33,11 +42,5 @@ enum SquadronChatUpdates {
             let reason = member.blocked_reason.map { " · " + String($0.prefix(240)) } ?? ""
             return prefix + "\(member.id) is \(status)" + reason
         }
-    }
-
-    private static func complete(_ squadron: SquadronJSON) -> Bool {
-        if squadron.open == false { return true }
-        let workers = squadron.members.filter { $0.id != squadron.coordinator && $0.dismissed != true }
-        return !workers.isEmpty && workers.allSatisfy { !$0.isLive && ($0.status == "done" || $0.status == "stopped") }
     }
 }

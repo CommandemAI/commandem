@@ -12,19 +12,26 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package package-cli notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package package-cli notarize notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
-# hardened runtime and writes a versioned zip plus SHA-256; it never contacts
-# Apple. `notarize` is the ONLY target that can upload, and refuses without
-# COMMANDEM_NOTARIZE_APPROVED=1. Pass PACKAGE_ARGS=--dry-run to print commands.
+# hardened runtime and writes a versioned zip plus SHA-256. Both notarization
+# targets require COMMANDEM_NOTARIZE_APPROVED=1 before uploading an archive.
+# Pass PACKAGE_ARGS=--dry-run to print app packaging commands.
 package:
 	scripts/package-app.sh $(PACKAGE_ARGS)
 
 # Reuse the staged app helper. CLI_PACKAGE_ARGS must identify the release commit.
 package-cli:
 	scripts/package-cli.sh $(CLI_PACKAGE_ARGS)
+
+# Pass CLI_NOTARIZE_ARGS='--zip PATH --dry-run' to preview the submission.
+notarize-cli:
+	scripts/notarize-cli.sh $(CLI_NOTARIZE_ARGS)
+
+test-package-cli:
+	python3 -m unittest scripts.test_package_cli
 
 # Build, package (Developer ID if present, else ad-hoc with a loud warning) and
 # verify an UNNOTARIZED beta package. Never contacts Apple or installs.

@@ -8,8 +8,8 @@ package main
 //
 // new, join, beat, leave, ls, show and close only REPORT and are allowed inside
 // an unattended run or plugin. stop changes dispatch and is refused there.
-// Stop only ever targets a recorded pid (verified by its start time) or writes
-// a stop note for a lane that runs inside the coordinator's process; it never
+// Stop uses a linked launcher's brake, targets a recorded pid (verified by
+// its start time), or writes a stop note for an in-process lane. It never
 // pattern-kills. See docs/design-squadron-view.md.
 
 import (
@@ -35,6 +35,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
@@ -360,6 +361,11 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	now := time.Now()
 	sq := squadron.New(title, base, now)
 	sq.SwarmID = swarmID
+	sq.OriginChat = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+	chatAddress, _ := cmd.Flags().GetString("chat-address")
+	if sq.OriginChat == "" {
+		sq.OriginChat = strings.TrimSpace(chatAddress)
+	}
 	if missionArg == "" {
 		fmt.Fprintln(os.Stderr, "commandem: warning: this squadron has no Mission (--mission); its work will not link to the roadmap.")
 	} else {
@@ -376,9 +382,9 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	}
 	sq.AddEvent(now, squadron.EventCreated, sq.Coordinator, sq.Title)
 	if sq.Coordinator != "" {
-		ci := squadron.JoinInput{ID: sq.Coordinator, Role: "coordinator", ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))}
-		if v, _ := cmd.Flags().GetString("chat-address"); v != "" {
-			ci.ChatAddress = v
+		ci := squadron.JoinInput{ID: sq.Coordinator, Role: "coordinator", ChatAddress: sq.OriginChat}
+		if chatAddress != "" {
+			ci.ChatAddress = chatAddress
 		}
 		if _, err := sq.Join(ci, now); err != nil {
 			return squadronErr(err)
@@ -874,6 +880,7 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
+	linked := all && sq.SwarmID != ""
 	var targets []squadron.Member
 	if all {
 		for _, m := range sq.Members {
@@ -894,12 +901,19 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 		plan = append(plan, squadronPlanStop(m, deps))
 	}
 	if dry {
+		if linked {
+			return squadronStopLinkedSwarm(sq, true, jsonOut)
+		}
 		return squadronEmitStop(sq, plan, true, false, jsonOut)
 	}
 	if all && !yes {
 		prefs, _ := support.LoadPreferences()
 		if !prefs.SquadronStopWithoutAsking {
-			fmt.Fprintf(os.Stderr, "Stop all %d live member(s) of %s (%s)? It closes only when every lane has ended or left. [y/N] ", len(targets), sq.ID, sq.Title)
+			if linked {
+				fmt.Fprintf(os.Stderr, "Stop workers for %s in linked swarm %s? [y/N] ", sq.Project, sq.SwarmID)
+			} else {
+				fmt.Fprintf(os.Stderr, "Stop all %d live member(s) of %s (%s)? It closes only when every lane has ended or left. [y/N] ", len(targets), sq.ID, sq.Title)
+			}
 			if !confirmStdin() {
 				fmt.Fprintln(os.Stderr, "commandem: not confirmed; nothing was stopped.")
 				return 1
@@ -913,6 +927,9 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 				}
 			}
 		}
+	}
+	if linked {
+		return squadronStopLinkedSwarm(sq, false, jsonOut)
 	}
 	// Carry out the plan: kill recorded pids, write notes for in-process lanes.
 	for i := range plan {
@@ -956,6 +973,74 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 		return squadronErr(err)
 	}
 	return squadronEmitStop(sq, plan, false, closeAfter, jsonOut)
+}
+
+// A linked launcher owns the pending-work brake and observes targeted run
+// stops at turn boundaries. Its PID is shared and must never be signaled here.
+func squadronStopLinkedSwarm(sq *squadron.Squadron, dry, jsonOut bool) int {
+	st := swarm.Open()
+	linked, err := st.Load(sq.SwarmID)
+	if err != nil {
+		return squadronErr(fmt.Errorf("load linked swarm: %w", err))
+	}
+	belongs, shared := false, false
+	for _, worker := range linked.Workers {
+		if worker.Project == sq.Project {
+			belongs = true
+		} else {
+			shared = true
+		}
+	}
+	if !belongs {
+		return squadronErr(fmt.Errorf("linked swarm %s has no workers for %s", linked.ID, sq.Project))
+	}
+	r := squadronStopResult{Member: linked.ID, Action: "would request stop",
+		Detail: "Scoped to workers for " + sq.Project}
+	if !dry {
+		now := time.Now().UTC()
+		if err := st.Update(linked.ID, func(current *swarm.Swarm) error {
+			// Recheck under the launcher lock: a worker may have been added
+			// since the initial lookup, including one in another project.
+			for _, worker := range current.Workers {
+				if worker.Project != sq.Project {
+					shared = true
+					break
+				}
+			}
+			if !shared {
+				current.RequestStop("owner", now)
+				return nil
+			}
+			for _, worker := range current.Workers {
+				if worker.Project == sq.Project && worker.State == swarm.WorkerPending {
+					if err := current.RemoveWorker(worker.ID, "owner", now); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			return squadronErr(fmt.Errorf("record linked swarm stop: %w", err))
+		}
+		// Read after the pending-work brake is recorded so any already
+		// registered runs are included.
+		runs, err := agents.LoadStore()
+		if err != nil {
+			return squadronErr(err)
+		}
+		killed, err := markSwarmRunsKilled(runs, st, linked.ID, sq.Project, "killed via commandem squadron stop", now)
+		if err != nil {
+			return squadronErr(err)
+		}
+		r.Action = "stop requested"
+		r.Detail = fmt.Sprintf("%d local run(s) marked stopped for %s. Workers halt at their next turn boundary.", killed, sq.Project)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"stop": map[string]any{"squadron_id": sq.ID, "squadron_handle": sq.Handle,
+			"dry_run": dry, "closed": false, "linked_swarm_id": linked.ID, "members": []squadronStopResult{r}}})
+	}
+	fmt.Printf("%s %s: %s\n", r.Action, r.Member, r.Detail)
+	return 0
 }
 
 // squadronPlanStop classifies one member. Only a recorded pid whose start time
