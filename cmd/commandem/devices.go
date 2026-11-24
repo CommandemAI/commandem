@@ -264,6 +264,18 @@ func (a *deviceAuther) scopeFor(token string) (scope string, ok bool) {
 	return dev.Scope, true
 }
 
+// nameFor returns the paired device's name for token.
+func (a *deviceAuther) nameFor(token string) (string, bool) {
+	if token == "" {
+		return "", false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reloadLocked()
+	dev, ok := a.devices[hashToken(token)]
+	return dev.Name, ok
+}
+
 // lastSeenDueLocked reports whether enough time has passed since this
 // process's last flush for name to flush again, and if so immediately marks
 // the attempt (so a concurrent caller sees it as not-due even though the
