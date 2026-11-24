@@ -24,6 +24,15 @@ android {
         getByName("main") {
             kotlin.srcDir("../../contract/gen/kotlin")
         }
+        // FakeHttpServer is shared by the JVM unit tests and the on-device
+        // transport test, so both exercise the real HTTP client against the
+        // same loopback server.
+        getByName("test") {
+            kotlin.srcDir("src/sharedTest/kotlin")
+        }
+        getByName("androidTest") {
+            kotlin.srcDir("src/sharedTest/kotlin")
+        }
     }
 
     defaultConfig {

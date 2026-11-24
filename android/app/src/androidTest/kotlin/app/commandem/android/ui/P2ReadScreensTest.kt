@@ -52,7 +52,7 @@ class P2ReadScreensTest {
             CommandemTheme {
                 SetupScreen(
                     testConnection = { advancedCalls++ },
-                    pair = { url, code, _ ->
+                    pair = { url, code, _, _ ->
                         pairingCalls++
                         submitted = url to code
                         PairResult("synthetic-ui-opaque-token", "Example phone", "read", true)
