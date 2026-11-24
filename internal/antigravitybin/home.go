@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/CommandemAI/commandem/internal/childenv"
 )
@@ -44,6 +43,9 @@ func EnvAt(bin, home string) []string {
 // is not owned by the current user. It never follows or overwrites an existing
 // non-symlink entry, and skips sources that do not exist in the real home.
 func EnsureHome(home string) error {
+	if err := platformSupported(); err != nil {
+		return err
+	}
 	info, err := os.Lstat(home)
 	if err != nil {
 		return fmt.Errorf("Antigravity account home unavailable: %w", err)
@@ -51,7 +53,7 @@ func EnsureHome(home string) error {
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return fmt.Errorf("Antigravity account home %s must be a real directory, not a symlink or file", home)
 	}
-	if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
+	if !ownedByCurrentUser(info) {
 		return fmt.Errorf("Antigravity account home %s is not owned by the current user", home)
 	}
 	realHome, err := os.UserHomeDir()

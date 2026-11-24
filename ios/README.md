@@ -151,11 +151,16 @@ On your Mac, run the dashboard the app connects to:
 
 ```bash
 commandem web --token-file ~/.commandem-token --allow-dispatch
-# reachable at http://<mac-lan-or-tailscale-ip>:7375
+# reachable at http://<tailscale-ip>:7375
 ```
 
-Prefer a Tailscale-serve HTTPS front in practice; the app allows plain HTTP for
-LAN/tailnet convenience (`NSAllowsArbitraryLoads`).
+Transport rules (`Sources/MobileTransport.swift`): the app uses HTTPS by
+default and keeps App Transport Security on. When the pairing QR carries
+`pin=sha256/<base64>` (the SHA-256 of the Mac certificate's public key), the
+app accepts only that key for that Mac, which is how a self-signed certificate
+is trusted. Plain `http://` is refused except to a Tailscale address
+(`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) or loopback. A LAN address such as
+`http://192.168.x.y` no longer connects; use HTTPS or Tailscale.
 
 ## Notes
 

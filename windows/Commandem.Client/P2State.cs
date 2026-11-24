@@ -129,7 +129,12 @@ public sealed record ChatState
     public bool IsSending { get; init; }
     public bool CanRetry { get; init; }
     public bool Completed { get; init; }
-    public ChatEvent? Confirmation { get; init; }
+    // Every `confirm` the running turn is still waiting on, oldest first. The
+    // agent can ask about several tool calls before any is answered.
+    public IReadOnlyList<ChatEvent> PendingConfirmations { get; init; } = [];
+    public ChatEvent? Confirmation => PendingConfirmations.Count == 0 ? null : PendingConfirmations[0];
+    // The confirm_id whose decision is in flight; one decision at a time.
+    public string? DecidingConfirmId { get; init; }
     public string? Error { get; init; }
     public string? SessionError { get; init; }
     public string? Notice { get; init; }
