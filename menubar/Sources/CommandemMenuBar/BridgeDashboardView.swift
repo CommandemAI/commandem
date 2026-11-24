@@ -223,8 +223,8 @@ struct BridgeSquadronCard: View {
                     Text(facts).font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     if let c = squadron.coordinator, !c.isEmpty {
                         let heartbeat = squadron.members.first { $0.id == c }?.member.heartbeat_at
-                        let beat = dashAge(heartbeat, now: now).map { " · beat " + $0 } ?? ""
-                        Label("Coordinator: " + BridgeDoc.clip(c, 40) + beat, systemImage: "star.circle")
+                        let pulse = dashAge(heartbeat, now: now).map { " · pulse " + $0 } ?? ""
+                        Label("Coordinator: " + BridgeDoc.clip(c, 40) + pulse, systemImage: "star.circle")
                             .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                     }
                 }
@@ -236,6 +236,15 @@ struct BridgeSquadronCard: View {
                             Text("No process is recorded. This records a request.")
                                 .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(2)
                         }
+                    }
+                }
+            }
+            if let queue = squadron.queue {
+                HStack(spacing: Space.sm) {
+                    Text(BridgeDoc.squadronQueueStatus(queue))
+                        .font(.caption).foregroundStyle(appearance.secondary)
+                    if let action = squadron.queueAction {
+                        DashActions(actions: [action], subject: squadron.title)
                     }
                 }
             }

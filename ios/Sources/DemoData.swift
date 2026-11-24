@@ -243,7 +243,7 @@ extension DemoData {
             ChatEvent(event: "confirm", text: nil, sessionId: nil, message: nil,
                       tool: "Bash", toolInput: "git status", confirmId: "demo-confirm",
                       pattern: "git status"),
-            ChatEvent(event: "assistant", text: "Done — I've applied the change on a review branch. (demo)", sessionId: nil, message: nil),
+            ChatEvent(event: "assistant", text: "Done. I've applied the change on a review branch. (demo)", sessionId: nil, message: nil),
             ChatEvent(event: "result", text: nil, sessionId: "demo-session-\(abs(message.hashValue) % 10000)", message: nil),
         ]
     }

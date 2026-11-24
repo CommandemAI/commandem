@@ -82,6 +82,10 @@ Stage 2 grammars (2026-11-17): tree-sitter-javascript 0.25.0, tree-sitter-typesc
 
 Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-with-generated-files, tree-sitter-python 0.25.0, each pinned exact, MIT, recorded in `THIRD_PARTY_LICENSES.md` with its commit. Same reason as above (no stdlib parser for source code); each grammar is one C parser compiled in, its highlight query embedded unmodified and passed through `CaptureAliases`, which maps upstream capture names to the ones the editor colors. Highlighting runs on the editor's own background tree-sitter client, never the main thread; the 2 MB inline-edit cap is unchanged.
 
+### Android dependency: androidx.biometric
+
+`androidx.biometric:biometric` 1.1.0 (2026-11-24), Apache 2.0, pinned in `android/gradle/libs.versions.toml`. It backs the optional owner check before Full access and remembered approvals in the Android app. The platform has no equivalent across the app's API floor: `android.hardware.biometrics.BiometricPrompt` starts at API 28 and takes an authenticator set only from API 30, while the app supports API 26. Detail is in `android/README.md` under "Why `androidx.biometric`".
+
 ### Swift (menubar app) dependency: Sparkle 2
 
 - `https://github.com/sparkle-project/Sparkle`, product `Sparkle`, pinned

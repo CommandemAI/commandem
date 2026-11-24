@@ -16,7 +16,6 @@ import app.commandem.android.model.RoadmapResponse
 import app.commandem.android.model.StatusResponse
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -395,8 +394,7 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
         onEvent: suspend (ChatEvent) -> Unit,
     ) = withContext(Dispatchers.IO) {
         requireMutationAccess()
-        val connectionAttempt = (URL(chatUrl(connection.baseUrl)).openConnection() as HttpURLConnection)
-        try {
+        withCommandemConnection(chatUrl(connection.baseUrl), connection.pin) { connectionAttempt ->
             connectionAttempt.requestMethod = "POST"
             connectionAttempt.doOutput = true
             connectionAttempt.connectTimeout = TIMEOUT_MS
@@ -425,8 +423,6 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
                 }
                 if (event != null) onEvent(event)
             }
-        } finally {
-            connectionAttempt.disconnect()
         }
     }
 
@@ -458,8 +454,7 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
         get(pairDevicesUrl(connection.baseUrl), PairDevicesDecoder::decode)
 
     private suspend fun <T> get(address: String, decode: (String) -> T): T = withContext(Dispatchers.IO) {
-        val connectionAttempt = (URL(address).openConnection() as HttpURLConnection)
-        try {
+        withCommandemConnection(address, connection.pin) { connectionAttempt ->
             connectionAttempt.requestMethod = "GET"
             connectionAttempt.connectTimeout = TIMEOUT_MS
             connectionAttempt.readTimeout = TIMEOUT_MS
@@ -468,14 +463,11 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
             if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
             val body = connectionAttempt.inputStream.bufferedReader().use { it.readText() }
             decode(body)
-        } finally {
-            connectionAttempt.disconnect()
         }
     }
 
     private suspend fun post(address: String, body: String): String = withContext(Dispatchers.IO) {
-        val connectionAttempt = (URL(address).openConnection() as HttpURLConnection)
-        try {
+        withCommandemConnection(address, connection.pin) { connectionAttempt ->
             connectionAttempt.requestMethod = "POST"
             connectionAttempt.doOutput = true
             connectionAttempt.connectTimeout = TIMEOUT_MS
@@ -491,8 +483,6 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
             // non-200 here is therefore always a rejection (401/403/...).
             if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
             connectionAttempt.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connectionAttempt.disconnect()
         }
     }
 

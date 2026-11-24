@@ -664,7 +664,7 @@ struct ConfigPaneView: View {
                             // rendered as one Text. Head-slice the display.
                             let sl = DisplaySlice.head(contents)
                             if sl.hidden > 0 {
-                                Text("Showing the first \(sl.shown.count) of \(contents.count) chars — open in VS Code for the rest.")
+                                Text("Showing the first \(sl.shown.count) of \(contents.count) characters. Open in VS Code for the rest.")
                                     .font(.caption2).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 10)
@@ -1020,7 +1020,7 @@ struct HistoryPaneView: View {
             let fold = DisplaySlice.head(t.text, cap: DisplaySlice.rowCap)
             var body = AttributedString("\n" + String(fold.shown)
                 + (fold.hidden > 0
-                   ? "\n\u{2026} (\(t.text.count) chars \u{2014} resume in Chat for the full turn)"
+                   ? "\n\u{2026} (\(t.text.count) characters. Resume in Chat for the full turn)"
                    : ""))
             body.font = .callout
             block += body

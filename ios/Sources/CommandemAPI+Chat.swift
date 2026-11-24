@@ -98,7 +98,7 @@ extension CommandemAPI {
         req.timeoutInterval = 6
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await MobileTransport.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return .unreachable }
             if http.statusCode == 401 { return .badToken }
             guard http.statusCode == 200 else { return .error("HTTP \(http.statusCode)") }
@@ -125,7 +125,7 @@ extension CommandemAPI {
         request.httpMethod = "DELETE"
         request.timeoutInterval = 15
         request.setValue("Bearer \(profileToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -199,7 +199,7 @@ extension CommandemAPI {
         if let revision, !revision.isEmpty {
             request.setValue(revision, forHTTPHeaderField: "If-None-Match")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -259,7 +259,7 @@ extension CommandemAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "kind": "plan", "ref": ref, "decision": decision,
         ])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -291,7 +291,7 @@ extension CommandemAPI {
             var body = ["id": id, "decision": decision, "source": "mobile"]
             if !scope.isEmpty { body["scope"] = scope }
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await MobileTransport.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.message("No response from the server.")
             }
@@ -329,7 +329,7 @@ extension CommandemAPI {
     func chatStream(project: String, resume: String, message: String, mode: String = "",
                     agent: String = "claude", model: String = "default", effort: String = "default",
                     idempotencyKey: String, approve: Bool = false, steering: Bool = false,
-                    session: URLSession = .shared,
+                    session: URLSession? = nil,
                     cancellationObserver: (@Sendable () -> Void)? = nil)
         -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -365,7 +365,7 @@ extension CommandemAPI {
                 // /api/chat/decision, instead of the turn dead-ending.
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 do {
-                    let (bytes, resp) = try await session.bytes(for: req)
+                    let (bytes, resp) = try await MobileTransport.bytes(for: req, session: session)
                     if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
                         await interactions?.record(lifecycle, stage: "chat_stream_finished", outcome: "failed",
                                                    failureClass: MobileInteractionRecorder.failureClass(APIError.status(http.statusCode)),
@@ -445,7 +445,7 @@ extension CommandemAPI {
                 body["pattern"] = pattern
             }
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (_, resp) = try await MobileTransport.data(for: req)
             if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
                 throw APIError.status(http.statusCode)
             }
@@ -462,7 +462,7 @@ extension CommandemAPI {
     // Only a 202 with the exact ID is a submission receipt. Provider delivery
     // arrives on the existing stream. Never retry a lost response here.
     func chatSteer(key: String, id: String, text: String,
-                   session: URLSession = .shared) async throws {
+                   session: URLSession? = nil) async throws {
         guard MobileChatSteering.eligible(text) else { throw APIError.message("Use a bounded plain-text correction.") }
         if demo { throw APIError.status(409) } // no channel submission in demo mode
         guard let url = URL(string: base + "/api/chat/steer") else { throw APIError.badURL }
@@ -472,7 +472,7 @@ extension CommandemAPI {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["key": key, "id": id, "text": text])
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request, session: session)
         guard let http = response as? HTTPURLResponse else { throw APIError.message("Correction receipt is missing; delivery is unknown.") }
         guard http.statusCode == 202 else { throw APIError.status(http.statusCode) }
         struct Receipt: Decodable { let status: String; let id: String }
@@ -483,12 +483,20 @@ extension CommandemAPI {
     // pair exchanges a one-time pairing code (from a scanned QR or manual entry)
     // for a per-device token, then adopts that URL+token as the connection.
     func pair(url baseURL: String, code: String, name: String,
-              parentID: String? = nil) async throws {
+              pin: TransportPin? = nil, parentID: String? = nil) async throws {
         let lifecycle = MobileInteractionRecorder.lifecycle("mobile", parentID: parentID)
         await interactions?.record(lifecycle, stage: "pair_requested")
         var b = baseURL.trimmingCharacters(in: .whitespaces)
         if b.hasSuffix("/") { b.removeLast() }
         var failureClassOverride: String?
+        // The one-time code is the first secret sent to this address, so the
+        // pin from the QR has to be in force before the exchange, not after.
+        // A failed exchange restores whatever the saved profiles say.
+        if let pin, let endpoint = URL(string: b) {
+            MobileTransport.pins.set(pin, for: endpoint)
+        }
+        var adopted = false
+        defer { if !adopted { MobileTransport.pins.replaceAll(with: profiles) } }
         do {
             guard let u = URL(string: b + "/api/pair") else { throw APIError.badURL }
             var req = URLRequest(url: u)
@@ -496,7 +504,7 @@ extension CommandemAPI {
             req.timeoutInterval = 15
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": name])
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await MobileTransport.data(for: req)
             guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
             guard http.statusCode == 200 else {
                 failureClassOverride = MobileInteractionRecorder.failureClass(
@@ -511,7 +519,8 @@ extension CommandemAPI {
             // PairResponse.name identifies this phone in the Mac's revocation
             // list. The local connection row names the Mac endpoint instead.
             try adoptConnection(url: b, token: pr.token,
-                                name: ConnectionProfileCatalog.suggestedName(for: b))
+                                name: ConnectionProfileCatalog.suggestedName(for: b), pin: pin)
+            adopted = true
             await interactions?.record(lifecycle, stage: "pair_finished", outcome: "success")
             await syncInteractionEvents()
         } catch {
@@ -544,7 +553,7 @@ extension CommandemAPI {
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await MobileTransport.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
         guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
         let dec = JSONDecoder()
@@ -589,7 +598,7 @@ extension CommandemAPI {
     /// Best-effort paired-device sync. Failed uploads remain in the bounded
     /// phone journal; a later successful reachability or lifecycle completion
     /// retries them. The response body contains counts only.
-    private func syncInteractionEvents(session: URLSession = .shared) async {
+    private func syncInteractionEvents(session: URLSession? = nil) async {
         guard let interactions, !demo,
               let url = URL(string: base + "/api/interaction-events") else { return }
         let events = await interactions.pending()
@@ -603,7 +612,7 @@ extension CommandemAPI {
         encoder.dateEncodingStrategy = .iso8601
         guard let body = try? encoder.encode(MobileInteractionBatch(events: events)) else { return }
         request.httpBody = body
-        guard let (_, response) = try? await session.data(for: request),
+        guard let (_, response) = try? await MobileTransport.data(for: request, session: session),
               let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
         await interactions.markUploaded(events)
     }

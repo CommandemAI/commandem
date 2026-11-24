@@ -217,7 +217,7 @@ struct MonitorView: View {
         if let lastError, snapshot != nil {
             monitorBanner(
                 icon: "arrow.triangle.2.circlepath.circle.fill",
-                message: "Refresh failed — showing the last successful snapshot. \(lastError)",
+                message: "Refresh failed. Showing the last successful snapshot. \(lastError)",
                 color: StatusPalette.warn)
         } else if let snapshot, let health = sourceHealth(snapshot) {
             monitorBanner(
@@ -591,9 +591,9 @@ struct MonitorView: View {
                 inspectorSection("FRESHNESS") {
                     Text("Observed \(monitorAgo(signal.observedAt))")
                     Text(signal.isStaleNow(at: Date())
-                         ? "Stale — its freshness deadline has passed."
+                         ? "Stale. Its freshness deadline has passed."
                          : (signal.ageUnknown == true
-                            ? "Age unknown — the source recorded no timestamp."
+                            ? "Age unknown. The source recorded no timestamp."
                             : (signal.unconfirmed == true
                                ? "Last known \(signal.state), checked \(monitorAgo(signal.observedAt)). Not rechecked since; this still counts until a newer sample says otherwise."
                                : "Current through \(monitorShortTime(signal.freshUntil)).")))

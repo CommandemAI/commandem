@@ -9,7 +9,10 @@ final class CommandemAPI: ObservableObject {
     @Published private(set) var baseURL: String
     @Published private(set) var token: String
     @Published var configured: Bool
-    @Published private(set) var profiles: [MacConnectionProfile]
+    @Published private(set) var profiles: [MacConnectionProfile] {
+        // The transport pins exactly the Macs that are saved.
+        didSet { MobileTransport.pins.replaceAll(with: profiles) }
+    }
     @Published private(set) var activeProfileID: String?
     @Published var profileReachability: [String: Reachability] = [:]
     private let persistsConnections: Bool
@@ -92,7 +95,7 @@ final class CommandemAPI: ObservableObject {
             let now = Date()
             catalog = ConnectionProfileCatalog(profiles: [
                 MacConnectionProfile(id: "preview-studio", name: "Studio Mac",
-                                     baseURL: "http://studio-mac.local:7375", lastUsedAt: now),
+                                     baseURL: "https://studio-mac.local:7375", lastUsedAt: now),
                 MacConnectionProfile(id: "preview-travel", name: "Travel MacBook",
                                      baseURL: "https://travel.tailnet.ts.net", lastUsedAt: now.addingTimeInterval(-5400)),
             ], activeID: "preview-studio")
@@ -116,6 +119,7 @@ final class CommandemAPI: ObservableObject {
         themeCatalog = previewProfiles ? DemoData.themes : MobileThemeSelection.cached()
         themeLoadError = nil
         pairingError = nil
+        MobileTransport.pins.replaceAll(with: profiles) // didSet does not run in init
     }
 
     func enterDemo() {
@@ -142,7 +146,7 @@ final class CommandemAPI: ObservableObject {
         defer { pairingInProgress = false }
         do {
             try await pair(url: payload.url, code: payload.code, name: deviceName,
-                           parentID: scan.id)
+                           pin: payload.pin, parentID: scan.id)
         } catch {
             pairingError = error.localizedDescription
         }
@@ -153,9 +157,10 @@ final class CommandemAPI: ObservableObject {
         return profiles.first(where: { $0.id == activeProfileID })
     }
 
-    func adoptConnection(url rawURL: String, token newToken: String, name: String = "") throws {
+    func adoptConnection(url rawURL: String, token newToken: String, name: String = "",
+                         pin: TransportPin? = nil) throws {
         var catalog = ConnectionProfileCatalog(profiles: profiles, activeID: activeProfileID)
-        let profile = catalog.upsert(url: rawURL, name: name)
+        let profile = catalog.upsert(url: rawURL, name: name, pin: pin?.canonical)
         if persistsConnections && !Keychain.save(newToken, profileID: profile.id) {
             throw APIError.message("Could not save this Mac's credential in Keychain.")
         }
@@ -255,7 +260,7 @@ final class CommandemAPI: ObservableObject {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "kind": kind, "project_id": projectID, "object_id": objectID, "body": body,
         ])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -319,7 +324,7 @@ final class CommandemAPI: ObservableObject {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -354,7 +359,7 @@ final class CommandemAPI: ObservableObject {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("Bearer \(candidateToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await MobileTransport.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.message("No response from the server.")
         }
@@ -379,7 +384,7 @@ final class CommandemAPI: ObservableObject {
         if let flags { body["flags"] = flags }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await MobileTransport.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
         // 403 = a config state (dispatch not enabled), not a network failure.
         if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
@@ -440,7 +445,7 @@ final class CommandemAPI: ObservableObject {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await MobileTransport.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
         if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
             throw APIError.message("dispatch is disabled on the server (start commandem web with --allow-dispatch)")
@@ -488,7 +493,7 @@ final class CommandemAPI: ObservableObject {
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await MobileTransport.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
         guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
         return data

@@ -114,11 +114,11 @@ struct RoadmapLanes: View {
                 if id == "now" && total > RoadmapPulse.wipSoftLimit {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption2).foregroundStyle(StatusPalette.warn)
-                        .help("Over the soft WIP limit of \(RoadmapPulse.wipSoftLimit) — finishing beats starting")
+                        .help("Over the soft WIP limit of \(RoadmapPulse.wipSoftLimit). Finish work before starting more.")
                 }
             }
             if items.isEmpty {
-                Text("—").font(.caption2).foregroundStyle(.tertiary)
+                Text("-").font(.caption2).foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(items, id: \.idx) { item in

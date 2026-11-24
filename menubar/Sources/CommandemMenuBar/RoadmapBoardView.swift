@@ -1824,7 +1824,7 @@ struct RoadmapBoardView: View {
                 Image(systemName: icon).frame(width: 14)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 2)
-                Text(count.map { String($0) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Text(count.map { String($0) } ?? "-").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
             .font(.caption)
             .padding(.horizontal, Space.sm).padding(.vertical, 5)
@@ -2107,7 +2107,7 @@ struct RoadmapBoardView: View {
         ChatRegistry.shared.viewState(for: card.project).tab = .chat
         MissionChatDraft.stage(text, project: card.project, commandemPath: model.commandemPath)
         model.navigate(to: card.project, reason: "drafted \(card.project)#\(card.index) from Plan")
-        model.flash("Drafted in \(card.project) chat \u{2014} review and send")
+        model.flash("Drafted in \(card.project) chat. Review and send.")
         if !embedded && !inProject { closeBoard() }
     }
 
@@ -2647,10 +2647,10 @@ struct RoadmapBoardView: View {
     // Everything routes through the confirm dialog (pendingQueue) first.
     @ViewBuilder private var queueMenu: some View {
         Menu {
-            Button("Now — today's focus (\(scoped(["now"]).count))") {
+            Button("Now (today's focus, \(scoped(["now"]).count))") {
                 pendingQueue = .init(label: "the Now lane", cards: scoped(["now"]), privacyMode: dispatchPrivacyMode)
             }
-            Button("All active — now + next (\(scoped(["now", "next"]).count))") {
+            Button("All active (Now and Next, \(scoped(["now", "next"]).count))") {
                 pendingQueue = .init(label: "all active missions", cards: scoped(["now", "next"]), privacyMode: dispatchPrivacyMode)
             }
             Button("Everything incomplete (\(incomplete.count))") {
@@ -2819,17 +2819,17 @@ private struct PlanTableRow: View {
                 }
                 Text(card.title).font(.callout).lineLimit(1)
                 Spacer(minLength: 2)
-                Text(card.priority.map { "P\($0)" } ?? "—")
+                Text(card.priority.map { "P\($0)" } ?? "-")
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)
                     .frame(width: 26, alignment: .trailing)
-                Text(card.estimate ?? "—")
+                Text(card.estimate ?? "-")
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)
                     .frame(width: 28, alignment: .leading)
                 Text(gateTableLabel(card.gateReadiness))
                     .font(.caption2.monospaced()).foregroundStyle(gateTableColor(card.gateReadiness))
                     .frame(width: 52, alignment: .leading)
                 // One plain Text over a string built from constants: no
-                // AttributedString, no per-row view. Absent step = "—".
+                // AttributedString, no per-row view. Absent step = "-".
                 if showSteps {
                     Text(PlanBoardSteps.label(card.step))
                         .font(.caption2).foregroundStyle(.secondary)
@@ -2840,7 +2840,7 @@ private struct PlanTableRow: View {
                     Text("\(done)/\(total)").font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
                 }
-                Text(card.due?.isEmpty == false ? shortDue(card.due!) : "—")
+                Text(card.due?.isEmpty == false ? shortDue(card.due!) : "-")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 48, alignment: .trailing)
                 }
@@ -3213,7 +3213,7 @@ private struct BoardColumn: View {
                             }
                     }
                     if cards.isEmpty {
-                        Text("—").font(.caption2).foregroundStyle(.tertiary)
+                        Text("-").font(.caption2).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity, minHeight: 40)
                     }
                 }
@@ -3552,7 +3552,7 @@ private func gateTableLabel(_ readiness: String?) -> String {
     case "draft": return "DRAFT"
     case "stale": return "STALE"
     case "failed": return "FAILED"
-    default: return "—"
+    default: return "-"
     }
 }
 
@@ -3639,10 +3639,10 @@ enum PlanDemoPresentation {
 /// AttributedString) because the table renders one per row on every eval.
 enum PlanBoardSteps {
     static let columnWidth: CGFloat = 62
-    /// "●●●◦◦ ✓" style label; "—" when the card has no derived step (unknown,
+    /// "●●●◦◦ ✓" style label; "-" when the card has no derived step (unknown,
     /// never a fabricated step 0).
     static func label(_ step: MissionStepJSON?) -> String {
-        guard let step else { return "\u{2014}" }
+        guard let step else { return "-" }
         let (shape, _) = TrustGlyph.forState(step.trust_state, trust: step.trust, approved: step.check_approved ?? false)
         return RoadmapView.missionStepTrackString(step.step_index) + " " + TrustGlyph.character(for: shape)
     }

@@ -9,6 +9,10 @@
       and bearer token are entered by the user in SetupScreen and held in
       app-private encrypted storage (data/SecureCredentialStore.kt), never a
       shared/system credential store.
+
+      The androidx.biometric library merges USE_BIOMETRIC and USE_FINGERPRINT (normal
+      permissions, no prompt) for the optional owner check; they are not
+      declared here.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -19,6 +23,7 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.Commandem"
         android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
         <activity

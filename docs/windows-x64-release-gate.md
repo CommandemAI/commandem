@@ -1,6 +1,24 @@
 # Windows WinUI x64 release gate
 
-Mission `m-eced4d8a`, task `t-727a80d4`.
+Mission `m-eced4d8a`, task `t-727a80d4`. **This task is still open.**
+
+## What is being packaged
+
+The product is **Commandem remote for Windows**, a preview. It is a remote
+client for a Commandem server running on a Mac: it pairs with the Mac and
+shows status, chat, approvals, the roadmap and runs. It runs no agents and
+does not contain the Go core, so it does nothing without a Mac to pair with.
+Do not describe it as Commandem for Windows.
+
+| Item | State |
+| --- | --- |
+| ARM64 | One self-signed MSIX (`CN=Scarcrux`, version 1.0.0.0). It installs only after an administrator imports the certificate, so it is limited to the owner's own PCs. |
+| x64 | Not accepted. Evidence so far is a cross-build and an emulated, disconnected smoke on the ARM64 VM. A native x64 host has not run it. |
+| Trust | No publicly trusted signature, no timestamp, no update channel. |
+| Public statement | The download page says Windows is not a supported build. That stays true. |
+| Latest native test run | Predates in-turn approvals and certificate pinning; see the Verification section of [the Windows README](../windows/README.md). |
+
+The rest of this document is the x64 gate itself.
 
 The owner requires a real x64 Windows device before release. This unit covers
 the part possible on the existing Windows 11 ARM64 VM: cross-build x64 and

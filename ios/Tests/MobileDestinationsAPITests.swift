@@ -9,21 +9,23 @@ final class MobileDestinationsAPITests: XCTestCase {
         super.setUp()
         MobileDestinationsURLProtocol.reset()
         URLProtocol.registerClass(MobileDestinationsURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [MobileDestinationsURLProtocol.self])
     }
 
     override func tearDown() {
         URLProtocol.unregisterClass(MobileDestinationsURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [])
         MobileDestinationsURLProtocol.reset()
         super.tearDown()
     }
 
     func testExistingAuthenticatedGETConsumesActualGoEndpointVectors() async throws {
-        let api = CommandemAPI(baseURL: " http://mobile-destinations.invalid/ ", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: " https://mobile-destinations.invalid/ ", token: "fixture-token", demo: false)
         MobileDestinationsURLProtocol.respond(body: Data(Self.populatedGoVector.utf8))
         let model = MobileDestinationsModel()
         await model.refresh(api, projectName: "fixture-project")
         let request = try XCTUnwrap(MobileDestinationsURLProtocol.requests.first)
-        XCTAssertEqual(request.url?.absoluteString, "http://mobile-destinations.invalid/api/collaboration")
+        XCTAssertEqual(request.url?.absoluteString, "https://mobile-destinations.invalid/api/collaboration")
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.timeoutInterval, 15)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-token")
@@ -50,7 +52,7 @@ final class MobileDestinationsAPITests: XCTestCase {
     }
 
     func testStatusesAndMalformedContractsNeverBecomeEmptySuccess() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "fixture-token", demo: false)
         for status in [401, 404, 500] {
             MobileDestinationsURLProtocol.respond(status: status, body: Data(#"{"error":"private-response-canary"}"#.utf8))
             let model = MobileDestinationsModel()
@@ -87,7 +89,7 @@ final class MobileDestinationsAPITests: XCTestCase {
     }
 
     func testTransportFailureHasFixedContentFreeDiagnostic() async {
-        let api = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "fixture-token", demo: false)
         MobileDestinationsURLProtocol.fail(URLError(.cannotConnectToHost))
         let model = MobileDestinationsModel()
         await model.refresh(api, projectName: "fixture-project")
@@ -97,7 +99,7 @@ final class MobileDestinationsAPITests: XCTestCase {
     }
 
     func testDemoIsExplicitSyntheticAndMakesZeroRequests() async {
-        let api = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "fixture-token", demo: true)
+        let api = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "fixture-token", demo: true)
         let model = MobileDestinationsModel()
         await model.refresh(api, projectName: "commandem")
         XCTAssertEqual(model.state, .ready)
@@ -112,20 +114,20 @@ final class MobileDestinationsAPITests: XCTestCase {
     }
 
     func testContextUsesExactBytesAndPrivateEphemeralCredentialProof() {
-        let first = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "caf\u{e9}", demo: false)
-        let canonicalEquivalent = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "cafe\u{301}", demo: false)
+        let first = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "caf\u{e9}", demo: false)
+        let canonicalEquivalent = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "cafe\u{301}", demo: false)
         XCTAssertEqual(first.token, canonicalEquivalent.token)
         XCTAssertNotEqual(first.destinationsContext, canonicalEquivalent.destinationsContext)
-        let changedURL = CommandemAPI(baseURL: "http://mobile-destinations.invalid/", token: first.token, demo: false)
+        let changedURL = CommandemAPI(baseURL: "https://mobile-destinations.invalid/", token: first.token, demo: false)
         XCTAssertNotEqual(first.destinationsContext, changedURL.destinationsContext)
         XCTAssertEqual(String(reflecting: first.destinationsContext), "MobileDestinationsContext(redacted)")
-        let composed = MobileDestinationsContext(profileID: "caf\u{e9}", baseURL: "http://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
-        let decomposed = MobileDestinationsContext(profileID: "cafe\u{301}", baseURL: "http://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
+        let composed = MobileDestinationsContext(profileID: "caf\u{e9}", baseURL: "https://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
+        let decomposed = MobileDestinationsContext(profileID: "cafe\u{301}", baseURL: "https://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
         XCTAssertNotEqual(composed, decomposed)
     }
 
     func testHeldActualGETCannotPublishAfterReset() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "fixture-token", demo: false)
         MobileDestinationsURLProtocol.respond(body: Data(Self.populatedGoVector.utf8), hold: true)
         let model = MobileDestinationsModel()
         let pending = Task { await model.refresh(api, projectName: "fixture-project") }
@@ -140,7 +142,7 @@ final class MobileDestinationsAPITests: XCTestCase {
     }
 
     func testCancelledActualGETStopsWithoutPublishingFailure() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-destinations.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-destinations.invalid", token: "fixture-token", demo: false)
         MobileDestinationsURLProtocol.respond(body: Data(Self.populatedGoVector.utf8), hold: true)
         let model = MobileDestinationsModel()
         let pending = Task { await model.refresh(api, projectName: "fixture-project") }

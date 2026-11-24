@@ -429,7 +429,7 @@ struct SpeechPlaybackSettingsSection: View {
                         "Saved voice (not in last loaded voice list)").tag(voiceID)
                 }
                 ForEach(voices, id: \.identifier) { voice in
-                    Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
+                    Text("\(voice.name) · \(voice.language)").tag(voice.identifier)
                 }
             }
             .accessibilityIdentifier("speech-voice-catalog-picker")

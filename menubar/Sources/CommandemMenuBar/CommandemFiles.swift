@@ -651,7 +651,7 @@ struct FilesPaneView: View {
                                 Text("Unsaved changes").font(.caption2)
                                     .foregroundStyle(StatusPalette.warn)
                             }
-                            .help("Unsaved changes — Cmd-S to save, or Revert to discard")
+                            .help("Unsaved changes. Use Cmd-S to save, or Revert to discard")
                         } else if savedFlash {
                             HStack(spacing: 4) {
                                 Image(systemName: "checkmark.circle.fill")
@@ -1328,7 +1328,7 @@ func openDirsInVSCode(_ dirs: [String], onError: ((String) -> Void)? = nil) {
         NSLog("commandem: 'Open in VS Code' (multi-root) failed (status %d)", proc.terminationStatus)
         if let onError {
             DispatchQueue.main.async {
-                onError("Couldn't open in VS Code — install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
+                onError("Couldn't open in VS Code. Install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
             }
         }
     }
@@ -1350,7 +1350,7 @@ func openFileInVSCode(_ path: String, onError: ((String) -> Void)? = nil) {
         NSLog("commandem: 'Open in VS Code' failed (status %d) for %@", proc.terminationStatus, path)
         if let onError {
             DispatchQueue.main.async {
-                onError("Couldn't open in VS Code — install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
+                onError("Couldn't open in VS Code. Install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
             }
         }
     }

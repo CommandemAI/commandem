@@ -31,10 +31,7 @@ type Liveness struct {
 
 // Alive reports whether anything shows the member is still running.
 func (l Liveness) Alive() bool {
-	if l.PID > 0 {
-		return l.PIDAlive || l.Other || l.Restarted
-	}
-	return l.Other
+	return l.PIDAlive || l.Other || l.Restarted
 }
 
 // ComputeStaleness is the pure staleness overlay (design 2.3). now and the
@@ -102,9 +99,12 @@ type Deps struct {
 	// the recorded pid is gone and the member recorded an identity.
 	SessionAlive func(m Member) (pid int, ok bool)
 	DirBusy      func(dir string) bool
-	Git          func(dir string) (GitState, bool)
-	SlotWait     func(m Member) (position, of int, ok bool)
-	Receipts     func(m Member) (Grade, bool)
+	// ClaimInventoryKnown reports whether the applicable liveness inventory
+	// succeeded. A failed or unavailable inventory cannot recover a stale claim.
+	ClaimInventoryKnown func(Member) bool
+	Git                 func(dir string) (GitState, bool)
+	SlotWait            func(m Member) (position, of int, ok bool)
+	Receipts            func(m Member) (Grade, bool)
 }
 
 // MemberView is a member with its derived fields. Derived values are never
@@ -178,12 +178,14 @@ type View struct {
 	SwarmID       string        `json:"swarm_id,omitempty"`
 	Coordinator   string        `json:"coordinator,omitempty"`
 	OriginChat    string        `json:"origin_chat,omitempty"`
+	OriginChatTab string        `json:"origin_chat_tab,omitempty"`
 	CreatedAt     time.Time     `json:"created_at"`
 	ClosedAt      *time.Time    `json:"closed_at,omitempty"`
 	FinishedAt    *time.Time    `json:"finished_at,omitempty"`
 	Open          bool          `json:"open"`
 	StaleMinutes  int           `json:"stale_minutes"`
 	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
+	Queue         *TaskQueue    `json:"queue,omitempty"`
 	Members       []MemberView  `json:"members"`
 	Overlaps      []Overlap     `json:"overlaps"`
 	OverlapFiles  []OverlapFile `json:"overlap_files"`
@@ -229,10 +231,16 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	mins := int(thr / time.Minute)
 	v := View{
 		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
-		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, OriginChat: s.OriginChat,
+		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
-		PlannedTasks: s.PlannedTasks, Events: s.Events,
+		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events,
 		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
+	}
+	if s.Queue != nil && len(s.PlannedTasks) > 0 {
+		v.PlannedTasks = append([]PlannedTask(nil), s.PlannedTasks...)
+		for i := range v.PlannedTasks {
+			v.PlannedTasks[i].State = v.PlannedTasks[i].EffectiveState()
+		}
 	}
 	for _, m := range s.Members {
 		v.Members = append(v.Members, deriveMember(m, now, thr, d))
@@ -303,11 +311,8 @@ func coordinatorLiveness(coordinator string, ms []MemberView, now time.Time, thr
 	return st, c.SilentSeconds
 }
 
-func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView {
-	mv := MemberView{Member: m, ReportedStatus: m.Status, Status: m.Status}
-	if age := now.Sub(m.HeartbeatAt); age > 0 {
-		mv.SilentSeconds = int(age.Seconds())
-	}
+func observeLiveness(m Member, d Deps) (Liveness, int) {
+	var newPID int
 	l := Liveness{PID: m.PID}
 	if m.PID > 0 && d.PIDAlive != nil {
 		l.PIDAlive = d.PIDAlive(m.PID, m.PIDStarted)
@@ -316,12 +321,22 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	}
 	if m.PID > 0 && !l.PIDAlive && d.SessionAlive != nil && (m.SessionID != "" || m.ChatAddress != "") {
 		if np, ok := d.SessionAlive(m); ok {
-			l.Restarted, mv.Restarted, mv.NewPID = true, true, np
+			l.Restarted, newPID = true, np
 		}
 	}
 	if m.WorkbenchDir != "" && d.DirBusy != nil {
 		l.Other = d.DirBusy(m.WorkbenchDir)
 	}
+	return l, newPID
+}
+
+func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView {
+	mv := MemberView{Member: m, ReportedStatus: m.Status, Status: m.Status}
+	if age := now.Sub(m.HeartbeatAt); age > 0 {
+		mv.SilentSeconds = int(age.Seconds())
+	}
+	l, newPID := observeLiveness(m, d)
+	mv.Restarted, mv.NewPID = l.Restarted, newPID
 	mv.Staleness = ComputeStaleness(m, now, thr, l)
 	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped {
 		mv.Status = StatusStopped

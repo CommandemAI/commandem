@@ -64,6 +64,7 @@ packaging/npm/*.tgz
 
 # built binary (go build -o commandem) -- never track it
 /commandem
+/commandem-server
 
 # Outpost node secrets (never commit the filled-in env)
 deploy/node/.env
@@ -92,6 +93,9 @@ android/*.keystore
 android/*.jks
 android/*/*.keystore
 android/*/*.jks
+android/keystore.properties
+android/**/*.p12
+android/**/*.pem
 android/captures/
 android/.kotlin/
 

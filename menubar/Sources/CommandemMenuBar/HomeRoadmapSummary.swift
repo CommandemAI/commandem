@@ -104,7 +104,7 @@ struct HomeRoadmapSummary: View {
                 Spacer()
             }
             if cs.isEmpty {
-                Text("—").font(.caption2).foregroundStyle(.tertiary)
+                Text("-").font(.caption2).foregroundStyle(.tertiary)
             } else {
                 ForEach(cs.prefix(laneCap), id: \.id) { card in
                     HomeRoadmapSummaryRow(title: card.title, project: card.project,

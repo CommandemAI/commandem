@@ -8,10 +8,15 @@ public sealed class Connection
     public Uri Server { get; }
     public string Token { get; }
     public bool AllowHttp { get; }
+    // Null for a pairing made before the Mac published a pin: system trust applies.
+    public CertificatePin? Pin { get; }
 
-    public Connection(string server, string token, bool allowHttp = false)
+    public Connection(string server, string token, bool allowHttp = false, CertificatePin? pin = null)
     {
         Server = NormalizeServerAddress(server, allowHttp);
+        if (pin is not null && Server.Scheme != "https")
+            throw new ArgumentException("A certificate pin requires an HTTPS server address.");
+        Pin = pin;
         if (string.IsNullOrWhiteSpace(token) || token.Length > 4096 || token.Any(char.IsWhiteSpace))
             throw new ArgumentException("Enter a nonempty device token without whitespace (maximum 4096 characters).");
         Token = token;
@@ -26,7 +31,10 @@ public sealed class Connection
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
             throw new ArgumentException("Enter a server URL without credentials, query or fragment.");
         if (uri.Scheme == "http" && !allowHttp)
-            throw new ArgumentException("Use HTTPS, or explicitly allow unencrypted HTTP on a trusted network.");
+            throw new ArgumentException("Use HTTPS, or explicitly allow unencrypted HTTP to a Tailscale or loopback address.");
+        // Consent alone is not enough: plain HTTP never leaves a private path.
+        if (uri.Scheme == "http" && !TransportPolicy.IsPlainHttpHost(uri))
+            throw new ArgumentException(TransportPolicy.PlainHttpRefusal);
         return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 
@@ -54,10 +62,13 @@ public sealed class SettingsResetException : IOException
     public SettingsResetException() : base("Local connection settings were reset; the saved credential could not be identified and was retained in Windows Credential Locker. Remove it using Windows Credential Manager if needed.") { }
 }
 
-// Only the server address and explicit HTTP choice enter the settings file.
+// Only the server address, explicit HTTP choice and public certificate pin
+// enter the settings file. Pin is additive: an older file reads as unpinned.
 public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectionPersistence
 {
-    private sealed record SavedConnection(string ServerUrl, bool AllowHttp);
+    private sealed record SavedConnection(string ServerUrl, bool AllowHttp, string? Pin = null);
+    // An unpinned connection writes the same two members it always has.
+    private static readonly JsonSerializerOptions SettingsJson = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     private static string Resource(Uri server) => "Commandem.Windows/" +
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(server.AbsoluteUri)));
 
@@ -68,7 +79,7 @@ public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectio
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new SavedConnection(connection.Server.AbsoluteUri, connection.AllowHttp)));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(new SavedConnection(connection.Server.AbsoluteUri, connection.AllowHttp, connection.Pin?.Value), SettingsJson));
             File.Move(temporary, path, true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -88,7 +99,9 @@ public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectio
         catch (DirectoryNotFoundException) { return null; }
         var saved = JsonSerializer.Deserialize<SavedConnection>(json)
             ?? throw new InvalidDataException("Connection settings are unavailable.");
-        return new Connection(saved.ServerUrl, "validation-placeholder", saved.AllowHttp);
+        // A stored pin that no longer parses fails the load; it never degrades to unpinned.
+        return new Connection(saved.ServerUrl, "validation-placeholder", saved.AllowHttp,
+            saved.Pin is null ? null : CertificatePin.Parse(saved.Pin));
     }
 
     public Connection? Load()
@@ -96,7 +109,7 @@ public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectio
         var address = ReadAddress();
         if (address is null) return null;
         var token = vault.Read(Resource(address.Server));
-        return token is null ? null : new Connection(address.Server.AbsoluteUri, token, address.AllowHttp);
+        return token is null ? null : new Connection(address.Server.AbsoluteUri, token, address.AllowHttp, address.Pin);
     }
 
     public void Forget()

@@ -390,6 +390,9 @@ struct SettingsView: View {
     @AppStorage(MobileAccent.key) private var accent = MobileAccent.blue.rawValue
     @AppStorage(MobileThemeSelection.key) private var fullPalette = ""
     @AppStorage(MobileChatDisplay.showActivityKey) private var showChatActivity = true
+    @ObservedObject private var ownerUnlock = MobileOwnerUnlock.shared
+    @State private var ownerCheckKind = MobileSecurityPrefs.CheckKind.passcode
+    @State private var ownerCheckNotice: String?
     @State private var showAddMac = false
     @State private var showRemoval = false
     @State private var pendingRemoval: MacConnectionProfile?
@@ -501,6 +504,40 @@ struct SettingsView: View {
                     Text("Show provider-exposed thinking summaries and tool activity, collapsed by default. Private model reasoning is never requested or inferred.")
                 }
                 .mobileThemedRowBackground()
+                Section {
+                    // The binding reads the gate's own state, so a refused
+                    // turn-off leaves the switch on.
+                    Toggle(MobileSecurityPrefs.toggleTitle(ownerCheckKind), isOn: Binding(
+                        get: { ownerUnlock.required },
+                        set: { on in
+                            ownerCheckNotice = nil
+                            Task {
+                                if await ownerUnlock.setRequired(on) == .failed {
+                                    ownerCheckNotice = MobileOwnerUnlock.turnOffFailedNotice
+                                }
+                            }
+                        }))
+                        .accessibilityIdentifier("settings.security.owner-check")
+                    if ownerUnlock.showsUnlocked {
+                        HStack {
+                            Label(MobileOwnerUnlock.unlockedLabel, systemImage: "lock.open.fill")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button(MobileOwnerUnlock.lockNowLabel) { ownerUnlock.lockNow() }
+                                .accessibilityIdentifier("settings.security.lock-now")
+                        }
+                        .font(.callout)
+                    }
+                    if let ownerCheckNotice {
+                        Text(ownerCheckNotice).font(.caption).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Security")
+                } footer: {
+                    Text(MobileSecurityPrefs.toggleFooter)
+                }
+                .mobileThemedRowBackground()
+                .task { ownerCheckKind = MobileSecurityPrefs.deviceCheckKind() }
                 #if DEBUG
                 // Mission 661 (the mobile gesture shortcut pad) is still
                 // unfinished and its entry bar is release-gated (see

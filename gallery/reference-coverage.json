@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-11-24",
-  "source": "f311f739401ea73d3637d4549324bb28ad7580e5",
+  "source": "9ee2674be9953d3e96a6dfbf7c2887370c2484d5",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -111,10 +111,10 @@
       },
       "target": "reference-preferences.html#item-208"
     },
-    "control:DirectivesSettingsPane:TextField:optional — blank = use your real name": {
+    "control:DirectivesSettingsPane:TextField:Optional. Leave blank to use your real name.": {
       "evidence": {
         "kind": "control",
-        "key": "optional — blank = use your real name",
+        "key": "Optional. Leave blank to use your real name.",
         "type": "TextField",
         "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
       },

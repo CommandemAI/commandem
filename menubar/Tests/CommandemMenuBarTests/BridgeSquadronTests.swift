@@ -160,6 +160,47 @@ final class BridgeSquadronTests: XCTestCase {
         XCTAssertEqual(SquadronStopCommand.rememberArguments, ["prefs", "--set", "squadron_stop_without_asking", "true"])
     }
 
+    func testQueueBoardDisplaysTaskStateHolderAndAttemptsAndRoutesOwnerControls() throws {
+        let row = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {"id":"sq-bbbb0003","title":"Queue fixture","project":"Commandem","open":true,
+             "queue":{"enabled":true,"paused_at":"2026-11-24T00:00:00Z","pause_reason":"Owner paused"},
+             "planned_tasks":[{"ref":"1","title":"Check fixture","state":"claimed","claimed_by":"builder","attempts":2}]}
+            """#.utf8))
+        let output = text(BridgeFixtures.withSquadrons([row]), open: [row.id])
+        XCTAssertTrue(output.contains("Queue paused · Owner paused"))
+        XCTAssertTrue(output.contains("Resume queue"))
+        XCTAssertTrue(output.contains("Check fixture · Claimed · builder · 2 attempts"))
+
+        let card = BridgePlan.squadronPlan(row, runs: [], stopWithoutAsking: false)
+        let resume = try XCTUnwrap(card.queueAction)
+        var context = BridgeActionContext()
+        context.register(row)
+        XCTAssertEqual(BridgeActionMap.effect(verb: resume.verb, id: row.id, context: context),
+                       .cli(["squadron", "queue", row.id, "--resume"], success: "Squadron queue resumed"))
+        XCTAssertEqual(BridgeActionMap.effect(verb: .pauseSquadronQueue, id: row.id, context: context),
+                       .cli(["squadron", "queue", row.id, "--pause"], success: "Squadron queue paused"))
+    }
+
+    func testMissionBoardOffersStartQueueBeforeItHasQueueState() throws {
+        let row = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {"id":"sq-bbbb0004","title":"Unstarted board","project":"Example","open":true,
+             "planned_tasks":[{"ref":"1","title":"Check fixture"}]}
+            """#.utf8))
+        let action = try XCTUnwrap(BridgePlan.squadronPlan(row, runs: [], stopWithoutAsking: false).queueAction)
+        XCTAssertEqual(action.verb, .resumeSquadronQueue)
+        XCTAssertEqual(action.label, "Start queue")
+    }
+
+    func testSquadronPickerOffersOpenProjectBoardWithoutMembership() throws {
+        let rows = try JSONDecoder().decode([SquadronJSON].self, from: Data(#"""
+            [{"id":"sq-bbbb0004","title":"Peer board","project":"Example","open":true},
+             {"id":"sq-bbbb0005","title":"Closed board","project":"Example","open":false},
+             {"id":"sq-bbbb0006","title":"Other project","project":"Elsewhere","open":true}]
+            """#.utf8))
+        let items = ComposerSquadronChip.projectSquadrons("example", related: [], rows: rows)
+        XCTAssertEqual(items.map(\.id), ["sq-bbbb0004"])
+    }
+
     func testTheWholeSquadronActionIsASeparateLinkFromMemberStop() throws {
         let member = BridgeFixtures.squadronMember(id: "owned-process", task: "Check the fixture")
             .replacingOccurrences(of: "\"run_id\":null", with: "\"stop_mode\":\"pid\",\"run_id\":null")

@@ -14,10 +14,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,8 +81,12 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronLink(cmd, rest)
 	case "rename":
 		return squadronRename(cmd, rest)
+	case "claim", "done":
+		return squadronClaimOrDone(cmd, rest, action == "done")
+	case "queue", "release":
+		return squadronQueueControl(cmd, rest, action == "release")
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close, link, rename)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close, link, rename, claim, done, queue, release)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
@@ -236,8 +242,10 @@ func squadronDepsFor(brief bool) squadron.Deps {
 	var (
 		laneOnce sync.Once
 		lanes    []chatlanes.Entry
+		lanesOK  bool
 		cwdOnce  sync.Once
 		cwds     []string
+		cwdsOK   bool
 		gitMu    sync.Mutex
 		gitCache = map[string]*squadron.GitState{}
 		waitOnce sync.Once
@@ -265,6 +273,22 @@ func squadronDepsFor(brief bool) squadron.Deps {
 		gitCache[dir] = &g
 		return g, true
 	}
+	readLanes := func() {
+		laneOnce.Do(func() {
+			if snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
+				lanes = snap.Lanes
+				lanesOK = snap.SourceStatus == chatlanes.SourceAvailable && len(snap.Warnings) == 0
+			}
+		})
+	}
+	readCwds := func() {
+		cwdOnce.Do(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			rows, err := workbench.RunningCwdsChecked(ctx)
+			cwds, cwdsOK = rows, err == nil
+		})
+	}
 	return squadron.Deps{
 		StaleMinutes: prefs.SquadronStaleMinutes,
 		PIDAlive: func(pid int, started string) bool {
@@ -279,20 +303,23 @@ func squadronDepsFor(brief bool) squadron.Deps {
 			return true
 		},
 		SessionAlive: func(m squadron.Member) (int, bool) {
-			laneOnce.Do(func() {
-				if snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
-					lanes = snap.Lanes
-				}
-			})
+			readLanes()
 			return squadronSessionProcess(lanes, m, agents.PIDAlive, agents.ProcLstart)
 		},
 		DirBusy: func(dir string) bool {
-			cwdOnce.Do(func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-				defer cancel()
-				cwds = workbench.RunningCwds(ctx)
-			})
+			readCwds()
 			return workbench.IsBusy(dir, cwds)
+		},
+		ClaimInventoryKnown: func(m squadron.Member) bool {
+			hasDir := m.WorkbenchDir != ""
+			hasSession := m.SessionID != "" || m.ChatAddress != ""
+			if hasDir {
+				readCwds()
+			}
+			if hasSession {
+				readLanes()
+			}
+			return (hasDir || hasSession) && (!hasDir || cwdsOK) && (!hasSession || lanesOK)
 		},
 		Git: gitOf,
 		SlotWait: func(m squadron.Member) (int, int, bool) {
@@ -337,6 +364,24 @@ func squadronView(sq *squadron.Squadron) squadron.View {
 	return squadron.Derive(sq, time.Now(), squadronDeps())
 }
 
+// The origin's live writer can upgrade an address-only board before it
+// records its next change. Other lanes cannot claim the legacy origin.
+func squadronUpdate(id string, mutate func(*squadron.Squadron) error) error {
+	address := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+	tab := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
+	return squadron.Open().Update(id, func(s *squadron.Squadron) error {
+		prior := s.OriginChatTab
+		if address != "" && tab != "" {
+			_ = s.UpgradeOrigin(address, tab)
+		}
+		err := mutate(s)
+		if s.OriginChatTab != prior && errors.Is(err, squadron.ErrSkipWrite) {
+			return nil
+		}
+		return err
+	})
+}
+
 // ---- actions --------------------------------------------------------------
 
 func squadronNew(cmd *cobra.Command, rest []string) int {
@@ -365,6 +410,8 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	chatAddress, _ := cmd.Flags().GetString("chat-address")
 	if sq.OriginChat == "" {
 		sq.OriginChat = strings.TrimSpace(chatAddress)
+	} else {
+		sq.OriginChatTab = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
 	}
 	if missionArg == "" {
 		fmt.Fprintln(os.Stderr, "commandem: warning: this squadron has no Mission (--mission); its work will not link to the roadmap.")
@@ -489,7 +536,7 @@ func squadronJoin(cmd *cobra.Command, rest []string) int {
 	}
 	in := squadronJoinFromFlags(cmd, member)
 	var warns []squadron.ClaimWarning
-	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
 		warns, err = s.Join(in, time.Now())
 		return err
@@ -593,7 +640,7 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 
 	var warns []squadron.ClaimWarning
 	wrote := true
-	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		if autoJoin && s.Member(member) == nil && !s.Closed() {
 			ji := squadronJoinFromFlags(cmd, member)
 			if in.Task != nil {
@@ -659,7 +706,7 @@ func squadronLeave(cmd *cobra.Command, rest []string) int {
 	if !done && !cmd.Flags().Changed("stopped") {
 		return squadronUsage("leave needs --done or --stopped \"reason\"")
 	}
-	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		return s.Leave(member, done, reason, time.Now())
 	}); err != nil {
 		return squadronErr(err)
@@ -683,6 +730,10 @@ func squadronLs(cmd *cobra.Command, rest []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	all, _ := cmd.Flags().GetBool("all")
 	brief, _ := cmd.Flags().GetBool("brief")
+	closedLimit, _ := cmd.Flags().GetInt("closed-limit")
+	if cmd.Flags().Changed("closed-limit") && (!all || closedLimit < 1 || closedLimit > 256) {
+		return squadronUsage("--closed-limit requires --all and a value from 1 to 256")
+	}
 	if len(rest) > 1 {
 		return squadronUsage("usage: commandem squadron ls [<project>] [--all] [--brief] [--json]")
 	}
@@ -698,12 +749,25 @@ func squadronLs(cmd *cobra.Command, rest []string) int {
 	if err != nil {
 		return squadronErr(err)
 	}
+	recentClosed := make(map[string]bool)
+	if closedLimit > 0 {
+		closed := make([]*squadron.Squadron, 0)
+		for _, sq := range list {
+			if sq.Closed() && (base == "" || sq.Project == base) {
+				closed = append(closed, sq)
+			}
+		}
+		sort.SliceStable(closed, func(i, j int) bool { return closed[i].ClosedAt.After(*closed[j].ClosedAt) })
+		for _, sq := range closed[:min(len(closed), closedLimit)] {
+			recentClosed[sq.ID] = true
+		}
+	}
 	views := []squadron.View{}
 	for _, sq := range list {
 		if base != "" && sq.Project != base {
 			continue
 		}
-		if sq.Closed() && !all {
+		if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
 			continue
 		}
 		if brief {
@@ -783,8 +847,31 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	if v.CoordinatorSilent != "" {
 		fmt.Println(v.CoordinatorSilent)
 	}
+	if v.Queue != nil {
+		switch {
+		case v.Queue.FinishedAt != nil:
+			fmt.Println("  task queue finished")
+		case !v.Queue.Enabled:
+			fmt.Println("  task queue off")
+		case v.Queue.PausedAt != nil:
+			fmt.Printf("  task queue paused: %s\n", v.Queue.PauseReason)
+		default:
+			fmt.Println("  task queue ready")
+		}
+	}
 	for _, t := range v.PlannedTasks {
-		fmt.Printf("  planned task %s: %s\n", t.Ref, t.Title)
+		if v.Queue == nil {
+			fmt.Printf("  planned task %s: %s\n", t.Ref, t.Title)
+			continue
+		}
+		fmt.Printf("  task %s: %s (%s", t.Ref, t.Title, t.EffectiveState())
+		if t.ClaimedBy != "" {
+			fmt.Printf(", %s", t.ClaimedBy)
+		}
+		if t.Attempts > 0 {
+			fmt.Printf(", attempt %d", t.Attempts)
+		}
+		fmt.Println(")")
 	}
 	for _, m := range v.Members {
 		status := string(m.Status)
@@ -831,7 +918,7 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
-	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error { return s.Close(time.Now()) }); err != nil {
+	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error { return s.Close(time.Now()) }); err != nil {
 		return squadronErr(err)
 	}
 	closed, err := squadron.Open().Load(sq.ID)
@@ -928,6 +1015,16 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 			}
 		}
 	}
+	if all {
+		if err := squadronUpdate(sq.ID, func(current *squadron.Squadron) error {
+			if current.Closed() || current.Queue == nil || !current.Queue.Enabled {
+				return squadron.ErrSkipWrite
+			}
+			return current.SetPause(time.Now().UTC(), "Stopped by the owner")
+		}); err != nil {
+			return squadronErr(err)
+		}
+	}
 	if linked {
 		return squadronStopLinkedSwarm(sq, false, jsonOut)
 	}
@@ -950,7 +1047,7 @@ func squadronStop(cmd *cobra.Command, rest []string) int {
 			closeAfter = false
 		}
 	}
-	err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error {
+	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		for _, r := range plan {
 			switch r.Action {
 			case "killed":
@@ -1260,9 +1357,11 @@ func squadronSessionProcess(lanes []chatlanes.Entry, m squadron.Member, alive fu
 func squadronLink(cmd *cobra.Command, rest []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	missionArg, _ := cmd.Flags().GetString("mission")
+	tab, _ := cmd.Flags().GetString("chat")
+	tab = strings.TrimSpace(tab)
 	pattern, id := squadronSplit(rest)
-	if id == "" || strings.TrimSpace(missionArg) == "" {
-		return squadronUsage("usage: commandem squadron link [<project>] <id|handle|name> --mission M")
+	if len(rest) > 2 || id == "" || (strings.TrimSpace(missionArg) == "") == (tab == "") {
+		return squadronUsage("usage: commandem squadron link [<project>] <id|handle|name> (--mission M | --chat TAB)")
 	}
 	sq, code := squadronResolveRef(cmd, id)
 	if sq == nil {
@@ -1270,6 +1369,9 @@ func squadronLink(cmd *cobra.Command, rest []string) int {
 	}
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
+	}
+	if tab != "" {
+		return squadronLinkChat(cmd, sq, tab, jsonOut)
 	}
 	_, cfg, ccode := squadronBaseName(sq.Project)
 	if cfg == nil {
@@ -1279,7 +1381,7 @@ func squadronLink(cmd *cobra.Command, rest []string) int {
 	if err != nil {
 		return squadronErr(err)
 	}
-	if err := squadron.Open().Update(sq.ID, func(s *squadron.Squadron) error { return s.LinkMission(ref, tasks) }); err != nil {
+	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error { return s.LinkMission(ref, tasks) }); err != nil {
 		return squadronErr(err)
 	}
 	linked, err := squadron.Open().Load(sq.ID)
@@ -1290,6 +1392,47 @@ func squadronLink(cmd *cobra.Command, rest []string) int {
 		return emitJSON(map[string]any{"squadron": squadronView(linked)})
 	}
 	fmt.Printf("linked %s to %s with %d open task(s) to assign\n", linked.ID, ref, len(linked.PlannedTasks))
+	return 0
+}
+
+func squadronLinkChat(cmd *cobra.Command, sq *squadron.Squadron, tab string, jsonOut bool) int {
+	if squadronUnattended() {
+		return squadronUsage("Move a squadron to another chat from an attended session.")
+	}
+	project, suffix, hasTab := strings.Cut(tab, "\x01")
+	if project == "" {
+		return squadronUsage("--chat needs the destination chat's stable tab identity")
+	}
+	if code := squadronCheckProject(project, sq); code != 0 {
+		return code
+	}
+	label, _ := cmd.Flags().GetString("chat-label")
+	if strings.TrimSpace(label) == "" {
+		label = "Main chat"
+		if hasTab {
+			label = suffix
+			if n, ok := strings.CutPrefix(suffix, "tab:"); ok {
+				label = "Tab " + n
+			}
+		}
+	}
+	address, _ := cmd.Flags().GetString("chat-address")
+	if address == "" && tab == os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY") {
+		address = os.Getenv("COMMANDEM_CHAT_ADDRESS")
+	}
+	if err := squadronUpdate(sq.ID, func(current *squadron.Squadron) error {
+		return current.RebindOrigin(tab, label, strings.TrimSpace(address), time.Now().UTC())
+	}); err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		current, err := squadron.Open().Load(sq.ID)
+		if err != nil {
+			return squadronErr(err)
+		}
+		return emitJSON(map[string]any{"squadron": squadron.Derive(current, time.Now(), squadronDepsFor(true))})
+	}
+	fmt.Printf("Linked %s to %s.\n", sq.ID, label)
 	return 0
 }
 
@@ -1308,7 +1451,7 @@ func squadronRename(cmd *cobra.Command, rest []string) int {
 		return c
 	}
 	st := squadron.Open()
-	if err := st.Update(sq.ID, func(s *squadron.Squadron) error { return s.Rename(title, st.OpenHandles(s.ID)) }); err != nil {
+	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error { return s.Rename(title, st.OpenHandles(s.ID)) }); err != nil {
 		return squadronErr(err)
 	}
 	renamed, err := st.Load(sq.ID)

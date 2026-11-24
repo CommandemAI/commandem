@@ -2461,7 +2461,7 @@ struct CommandemWindowView: View {
                     project: project, commandemPath: model.commandemPath)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "worked on Week mission")
-                model.flash("Drafted \(project)#\(mission) in chat — review and send")
+                model.flash("Drafted \(project)#\(mission) in chat. Review and send.")
             }, onOpenSession: { project, sessionID, agent, account in
                 let state = chatRegistry.viewState(for: project)
                 state.selectSession(sessionID, agent: agent, account: account)

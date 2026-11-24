@@ -135,6 +135,26 @@ extension BridgeDoc {
         return run
     }
 
+    static func squadronQueueStatus(_ queue: SquadronQueueJSON) -> String {
+        if queue.finished_at != nil { return "Queue finished" }
+        if !queue.enabled { return "Queue off" }
+        if queue.paused_at != nil {
+            let reason = queue.pause_reason.map { " · " + clip($0, 110) } ?? ""
+            return "Queue paused" + reason
+        }
+        return "Queue active"
+    }
+
+    static func squadronTaskLine(_ task: SquadronPlannedTaskJSON, titleLimit: Int) -> String {
+        var facts = [task.boardState.rawValue.capitalized]
+        if let holder = task.claimed_by, !holder.isEmpty {
+            facts.append(clip(holder, 32))
+        }
+        let attempts = task.attempts ?? 0
+        facts.append(attempts == 1 ? "1 attempt" : "\(attempts) attempts")
+        return "\(clip(task.ref, 28))  \(clip(task.title, titleLimit)) · " + facts.joined(separator: " · ")
+    }
+
     static func squadronText(_ sq: BridgeSquadron, now: Date, columns: Int,
                              expanded: Bool, includeHeader: Bool = true,
                              appearance: OverviewAppearance = .neutral) -> AttributedString {
@@ -165,6 +185,13 @@ extension BridgeDoc {
                 out += piece("  ! \(n) overlap\(n == 1 ? "" : "s")\n", .caption, StatusPalette.warn)
             }
         }
+        if includeHeader, let queue = sq.queue {
+            out += piece("  " + squadronQueueStatus(queue), .caption, .secondary)
+            if let action = sq.queueAction {
+                out += AttributedString("  ") + link(action)
+            }
+            out += AttributedString("\n")
+        }
         guard expanded else {
             if let stop = sq.stopAll {
                 out += AttributedString("  ") + link(stop) + AttributedString("\n")
@@ -173,6 +200,17 @@ extension BridgeDoc {
             return out
         }
 
+        if !sq.plannedTasks.isEmpty {
+            out += piece("  Task board (\(sq.plannedTasks.count))\n", .subheadline, .primary)
+            for task in sq.plannedTasks.prefix(squadronMemberCap) {
+                let color: Color = task.boardState == .failed ? StatusPalette.bad : .secondary
+                out += piece("    " + squadronTaskLine(task, titleLimit: taskLimit) + "\n", .caption, color)
+            }
+            let hidden = sq.plannedTasks.count - squadronMemberCap
+            if hidden > 0 {
+                out += piece("    +\(hidden) more\n", .caption, .secondary)
+            }
+        }
         out += piece("  Members (\(sq.members.count))\n",
                      includeHeader ? .subheadline : .system(size: 13, weight: .semibold),
                      includeHeader ? .primary : appearance.heading)
@@ -208,7 +246,7 @@ extension BridgeDoc {
             var notes: [String] = []
             if !includeHeader { notes.append("\(m.role ?? "member") · \(who)\(star)") }
             if let heartbeat = m.heartbeat_at, monitorAgo(heartbeat, now: now) != "?" {
-                notes.append("beat " + monitorAgo(heartbeat, now: now))
+                notes.append("pulse " + monitorAgo(heartbeat, now: now))
             }
             if m.git_branch != nil || m.ahead != nil || m.behind != nil {
                 let ahead = m.ahead ?? 0, behind = m.behind ?? 0

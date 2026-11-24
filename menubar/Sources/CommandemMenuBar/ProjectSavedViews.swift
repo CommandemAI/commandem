@@ -507,7 +507,7 @@ struct ProjectSavedViewsPanel: View {
                                 } else if view.secondaryFile != nil {
                                     Text("File companion").font(.caption)
                                 }
-                                Text(view.isLegacy ? "Legacy layout — re-save to capture configurations"
+                                Text(view.isLegacy ? "Legacy layout. Re-save to capture configurations"
                                      : (view.secondary != nil || view.secondaryFile != nil)
                                         ? "\(view.vertical ? "Stacked" : "Side by side") · \(Int(view.fraction * 100))% divider"
                                         : "Single pane")

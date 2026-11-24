@@ -25,7 +25,7 @@ struct TagReleaseSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Label("Tag release — \(project)", systemImage: "tag")
+            Label("Tag release · \(project)", systemImage: "tag")
                 .font(.title3).bold()
             Text("HEAD is \(describe)\(lastTag.isEmpty ? "" : " · last tag \(lastTag)")")
                 .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)

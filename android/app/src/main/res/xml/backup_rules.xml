@@ -11,4 +11,5 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="commandem_secure_prefs.xml" />
+    <exclude domain="sharedpref" path="commandem_access_prefs.xml" />
 </full-backup-content>
