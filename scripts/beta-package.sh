@@ -55,5 +55,5 @@ if [ "${SKIP_BUILD}" = 0 ]; then
 fi
 
 "${ROOT}/scripts/package-app.sh" --allow-adhoc --app "${APP}" --out "${OUT}"
-"${ROOT}/scripts/verify-package.sh" --allow-adhoc --app "${OUT}/stage/Commandem.app"
+"${ROOT}/scripts/verify-package.sh" --pre-notarization --allow-adhoc --app "${OUT}/stage/Commandem.app"
 echo "beta-package: UNNOTARIZED. Next steps need the owner's approval: make notarize, appcast, upload."
