@@ -157,7 +157,7 @@ final class LocalHostNameCache: @unchecked Sendable {
 enum WebServerPrefs {
     static let keepAvailableKey = "commandem.keepPhoneAccessAvailable"
     /// Off by default: phone access listens on this Mac and Tailscale only.
-    /// On adds the local network (`--listen-lan`), over plain HTTP.
+    /// On adds the local network (`--listen-lan`); those devices must use HTTPS.
     static let allowLANKey = "commandem.phoneAccessAllowLAN"
 
     static func allowLAN(defaults: UserDefaults = .standard) -> Bool {
