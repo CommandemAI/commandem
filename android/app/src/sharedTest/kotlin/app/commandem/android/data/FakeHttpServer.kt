@@ -24,8 +24,13 @@ import java.net.Socket
  * answers ONE request per accepted connection, and always closes the
  * connection afterward (`Connection: close`) so [HttpURLConnection]'s
  * keep-alive pooling never reuses a stale socket across test requests.
+ *
+ * Lives in src/sharedTest so the JVM unit tests and the on-device transport
+ * test use the same server. Pass a TLS server socket factory for https.
  */
-internal class FakeHttpServer {
+internal class FakeHttpServer(
+    createServerSocket: () -> ServerSocket = { ServerSocket(0, 0, InetAddress.getByName("127.0.0.1")) },
+) {
     data class RecordedRequest(
         val method: String,
         val path: String,
@@ -36,7 +41,7 @@ internal class FakeHttpServer {
 
     data class CannedResponse(val status: Int, val body: String)
 
-    private val serverSocket = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))
+    private val serverSocket = createServerSocket()
     private val handlers = mutableMapOf<String, (RecordedRequest) -> CannedResponse>()
     private val thread = Thread(::acceptLoop, "fake-http-server").apply {
         isDaemon = true
@@ -62,7 +67,9 @@ internal class FakeHttpServer {
             } catch (_: Exception) {
                 return // serverSocket.close() during accept() lands here; expected on stop()
             }
-            socket.use { handleOneRequest(it) }
+            // A client that refuses the TLS handshake (a pin mismatch test)
+            // fails this one connection; the server keeps accepting.
+            runCatching { socket.use { handleOneRequest(it) } }
         }
     }
 

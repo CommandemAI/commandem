@@ -25,6 +25,9 @@ func (l *swarmLaunch) squadronFor(project string, now time.Time) string {
 	s := squadron.New(l.title, project, now)
 	s.SwarmID = l.id
 	s.OriginChat = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+	if s.OriginChat != "" {
+		s.OriginChatTab = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
+	}
 	pid := os.Getpid()
 	s.AddEvent(now, squadron.EventCreated, "launcher", s.Title)
 	// The PID proves liveness. A project stop uses the linked worker records

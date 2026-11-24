@@ -109,7 +109,7 @@ final class MobileDestinationsModelTests: XCTestCase {
                     model.reset()
                 } else {
                     if transition != "project" {
-                        service.destinationsContext = .init(profileID: transition == "profile" ? "other-profile" : "fixture-profile", baseURL: "http://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([transition == "credential" ? 2 : 1]))
+                        service.destinationsContext = .init(profileID: transition == "profile" ? "other-profile" : "fixture-profile", baseURL: "https://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([transition == "credential" ? 2 : 1]))
                     }
                     service.hold = false
                     service.value = try mobileDestinationsFixture(rows: [mobileDestinationFixtureRow(id: "new", project: "new-project")])
@@ -135,7 +135,7 @@ final class MobileDestinationsModelTests: XCTestCase {
         service.hold = true
         let pending = Task { await model.refresh(service, projectName: "project") }
         await service.waitForRequest()
-        service.destinationsContext = .init(profileID: "new-profile", baseURL: "http://new.invalid", configured: true, demo: false, credentialFingerprint: Data([2]))
+        service.destinationsContext = .init(profileID: "new-profile", baseURL: "https://new.invalid", configured: true, demo: false, credentialFingerprint: Data([2]))
         service.completeHeld(.success(try mobileDestinationsFixture(rows: [mobileDestinationFixtureRow(id: "late-old", project: "project")])))
         await pending.value
         XCTAssertTrue(model.rows.isEmpty)
@@ -194,7 +194,7 @@ final class MobileDestinationsModelTests: XCTestCase {
 
 @MainActor
 private final class MobileDestinationsFixtureService: MobileDestinationsServing {
-    var destinationsContext = MobileDestinationsContext(profileID: "fixture-profile", baseURL: "http://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
+    var destinationsContext = MobileDestinationsContext(profileID: "fixture-profile", baseURL: "https://fixture.invalid", configured: true, demo: false, credentialFingerprint: Data([1]))
     var value: CollaborationSyncEnvelope?
     var failure: Error?
     var hold = false

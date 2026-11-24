@@ -24,13 +24,18 @@ final class SquadronStore {
     }
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var refreshing = false
-    @ObservationIgnored private var loadedSquadrons = false
+    @ObservationIgnored private var noticeCursors: SquadronNoticeCursorFile.Cursors?
+    @ObservationIgnored private let cursorFile: SquadronNoticeCursorFile
+
+    init(cursorFile: SquadronNoticeCursorFile = SquadronNoticeCursorFile()) {
+        self.cursorFile = cursorFile
+    }
 
     private struct ChatSubscription {
         weak var chat: CommandemChat?
         let identity: SquadronChatIdentity
         var previous: [String: SquadronJSON]
-        var baselined: Bool
+        var catchingUp = true
     }
 
     @ObservationIgnored private var chatSubscriptions: [ObjectIdentifier: ChatSubscription] = [:]
@@ -41,49 +46,71 @@ final class SquadronStore {
             chatSubscriptions.removeValue(forKey: key)
             return
         }
-        if let existing = chatSubscriptions[key], existing.chat === chat, existing.identity == identity { return }
-        chatSubscriptions[key] = ChatSubscription(chat: chat, identity: identity,
-                                                 previous: SquadronChatUpdates.matches(identity, in: openSquadrons),
-                                                 baselined: loadedSquadrons)
+        if let existing = chatSubscriptions[key], existing.chat === chat,
+           existing.identity.address == identity.address, existing.identity.tab == identity.tab { return }
+        chatSubscriptions[key] = ChatSubscription(
+            chat: chat, identity: identity, previous: SquadronChatUpdates.matches(identity, in: openSquadrons)
+        )
+    }
+
+    func unwatchChat(_ chat: CommandemChat) {
+        chatSubscriptions.removeValue(forKey: ObjectIdentifier(chat))
     }
 
     private func postChatUpdates(_ next: [SquadronJSON], commandemPath: String?) async {
-        let stillOpen = Set(next.map(\.id))
+        guard !chatSubscriptions.isEmpty else { return }
+        let returned = Set(next.map(\.id))
         let previous = chatSubscriptions.values.flatMap { $0.previous.values }
-        var closed: [String: SquadronJSON] = [:]
+        var details: [SquadronJSON] = []
         var checked = Set<String>()
-        for record in previous where !stillOpen.contains(record.id) {
+        for record in previous where !returned.contains(record.id) {
             guard checked.insert(record.id).inserted else { continue }
             if let detail = await Self.loadDetail(commandemPath: commandemPath, project: record.project,
                                                   id: record.id, includeClosed: true), detail.open == false {
-                closed[record.id] = detail
+                details.append(detail)
             }
         }
+        let loaded = noticeCursors ?? [:]
+        var cursors = noticeCursors == nil ? await cursorFile.load() : loaded
         guard !Task.isCancelled else { return }
+        let priorCursors = cursors
+        let rows = (next + details).sorted { $0.id < $1.id }
         for key in Array(chatSubscriptions.keys) {
             guard var subscription = chatSubscriptions[key], let chat = subscription.chat,
                   SquadronChatUpdates.enabled(tab: chat.registryPreferenceKey) else {
                 chatSubscriptions.removeValue(forKey: key)
                 continue
             }
-            let matched = SquadronChatUpdates.matches(subscription.identity, in: next)
+            let matched = SquadronChatUpdates.matches(subscription.identity, in: rows)
             let previous = subscription.previous
-            subscription.previous = matched
-            let baselined = subscription.baselined
-            subscription.baselined = true
-            chatSubscriptions[key] = subscription
-            guard baselined else { continue }
-            var lines = matched.values.sorted(by: { $0.id < $1.id }).flatMap {
-                SquadronChatUpdates.notices(previous: previous[$0.id], current: $0)
+            subscription.previous = matched.filter { $0.value.open != false }
+            for (id, record) in previous where !returned.contains(id) && matched[id] == nil {
+                // Retry slow or failed detail reads on the next poll.
+                subscription.previous[id] = record
             }
-            for id in previous.keys.sorted() {
-                if let current = closed[id], SquadronChatUpdates.isOrigin(subscription.identity, of: current) {
-                    lines += SquadronChatUpdates.notices(previous: previous[id], current: current)
+            let catchingUp = subscription.catchingUp
+            subscription.catchingUp = false
+            chatSubscriptions[key] = subscription
+            var lines: [String] = []
+            for row in rows where SquadronChatUpdates.receives(subscription.identity, row: row) {
+                let recipient = SquadronChatUpdates.cursorKey(subscription.identity, for: row)
+                let previous = cursors[recipient] ?? SquadronChatUpdates.Cursor()
+                var cursor = previous
+                lines += SquadronChatUpdates.queueNotices(current: row, identity: subscription.identity,
+                                                          catchingUp: catchingUp, cursor: &cursor)
+                if cursor != previous {
+                    cursor.touchedAt = Date().timeIntervalSince1970
+                    cursors[recipient] = cursor
                 }
             }
             if !lines.isEmpty {
-                chat.messages.append(contentsOf: lines.map { CommandemChat.ChatMessage(role: "system", text: $0) })
+                chat.messages.append(CommandemChat.ChatMessage(role: "system", text: lines.joined(separator: catchingUp ? " | " : "\n")))
             }
+        }
+        let bounded = SquadronNoticeCursorFile.bounded(cursors)
+        noticeCursors = bounded
+        if priorCursors != bounded {
+            await cursorFile.save(bounded)
         }
     }
 
@@ -103,10 +130,11 @@ final class SquadronStore {
         guard !ClickWindowCapture.active, commandemPath != nil, !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
-        guard let next = await Self.load(commandemPath: commandemPath, brief: true), !Task.isCancelled else { return }
+        let replay = !chatSubscriptions.isEmpty
+        guard let next = await Self.load(commandemPath: commandemPath, brief: true, replay: replay),
+              !Task.isCancelled else { return }
         await postChatUpdates(next, commandemPath: commandemPath)
         guard !Task.isCancelled else { return }
-        loadedSquadrons = true
         apply(next)
     }
 
@@ -136,8 +164,14 @@ final class SquadronStore {
         return reply.squadron
     }
 
-    nonisolated static func load(commandemPath: String?, brief: Bool) async -> [SquadronJSON]? {
+    nonisolated static func load(commandemPath: String?, brief: Bool, replay: Bool = false) async -> [SquadronJSON]? {
         let args = ["squadron", "ls", "--json"] + (brief ? ["--brief"] : [])
+        if replay {
+            let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                     args + ["--all", "--closed-limit", "64"], timeout: 10)
+            if result.ok { return BridgeLive.decodeSquadrons(result.output) }
+            guard result.combined.contains("unknown flag: --closed-limit") else { return nil }
+        }
         let result = await CommandemExec.capture(commandemPath: commandemPath, args, timeout: brief ? 10 : 30)
         return result.ok ? BridgeLive.decodeSquadrons(result.output) : nil
     }

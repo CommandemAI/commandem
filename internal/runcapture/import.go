@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 )
 
 // importPack runs the trusted import of the captured pack into the quarantine
@@ -249,7 +248,7 @@ func importLFS(S, common string) {
 		if len(oid) != 64 {
 			return nil
 		}
-		f, e := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		f, e := openNoFollowFile(p)
 		if e != nil {
 			return nil
 		}
@@ -285,10 +284,8 @@ func importLFS(S, common string) {
 const maxLFSObject = 2 << 30
 
 func devOf(st os.FileInfo) uint64 {
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		return uint64(sys.Dev)
-	}
-	return 0
+	dev, _, _ := statDevIno(st)
+	return dev
 }
 
 // fsckRange packs the objects of base..head and runs them through index-pack
@@ -415,7 +412,7 @@ func otherLogCommits(ctx context.Context, tg *trusted, in Input) ([]string, bool
 
 // readBig reads a regular file by path without following a final symlink.
 func readBig(path string, max int64) ([]byte, bool) {
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(path)
 	if err != nil {
 		return nil, false
 	}

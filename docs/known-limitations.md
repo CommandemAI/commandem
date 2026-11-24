@@ -462,7 +462,25 @@ miss.
   CLI builds independently.
 
 - **Windows builds; most process/service surfaces are explicit-error stubs,
-  not real yet.** (2026-10-09, commit `e8193643`; re-verified 2026-10-13)
+  not real yet.** (2026-10-09, commit `e8193643`; corrected 2026-11-24)
+  **Correction 2026-11-24 (Mission m-92ecc379).** The build claim below was
+  false from commit `320d8d686` (`internal/gitbin`) and `747be215a`
+  (`internal/antigravitybin`) until this fix: `GOOS=windows go build ./...`
+  failed on `syscall.Stat_t`/`syscall.Flock`, and `internal/runcapture` and
+  `internal/workbench` (`Setpgid`, `Kill`, `O_NOFOLLOW`) were broken the same
+  way. Nothing ran `make cross-check`; it now runs inside `make ci-local`.
+  What holds today: `go build ./...` succeeds for windows/amd64, windows/arm64,
+  linux/amd64 and linux/arm64. Stubbed on Windows (`*_windows.go`, failing
+  closed): Antigravity account homes return "not supported on Windows"; confined
+  run capture is refused (`ErrCannotConfine`) and its no-follow opens and owner
+  reads deny; workbench ignored-file copying treats nothing as owned and a
+  setup-script timeout kills only the direct child; `internal/gitbin` cannot
+  check the binary owner, so only the PATH `git` can resolve. NOT true: the
+  "`go vet`/`go test -c` succeed across the whole module" sentence below. Today
+  `GOOS=windows go vet ./...` fails in test files (for example
+  `internal/interactionevents` uses `syscall.Stat_t`, `internal/agentaccount`
+  has an undefined helper); the gate covers `go build` only. Nothing here has
+  run natively on Windows beyond the 2026-10-15 test run noted below.
   `GOOS=windows GOARCH=amd64|arm64 go build ./...` succeeds today -- the
   claim that `internal/store` fails on `syscall.Flock`/`SysProcAttr.Setpgid`/
   Unix signals was true before that commit and is now stale; `internal/store`
