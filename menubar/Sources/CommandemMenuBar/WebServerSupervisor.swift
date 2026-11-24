@@ -77,7 +77,11 @@ enum WebToken {
 // Tailscale MagicDNS name (trailing dot trimmed), else <hostname>.local. The
 // RUNTIME path shells `commandem pair --show-url` so the tailscale probe lives
 // in ONE place (Go); this helper is the last-resort fallback (hostname only,
-// no tailscale probe Swift-side) and the unit-tested derivation.
+// no tailscale probe Swift-side) and the unit-tested derivation. The scheme is
+// https://, matching detectWebURL since the 2026-11-24 transport decision: the
+// server refuses plain HTTP from anywhere but this Mac and Tailscale
+// (docs/pairing-transport.md), so advertising http:// would show the owner an
+// address a phone cannot use.
 enum WebBoundURL {
     static let defaultPort = 7375
 
@@ -85,7 +89,7 @@ enum WebBoundURL {
         if let ts = tailscaleDNSName?.trimmingCharacters(in: .whitespaces),
            !ts.isEmpty {
             let host = ts.hasSuffix(".") ? String(ts.dropLast()) : ts
-            if !host.isEmpty { return "http://\(host):\(port)" }
+            if !host.isEmpty { return "https://\(host):\(port)" }
         }
         var host = hostname.trimmingCharacters(in: .whitespaces)
         if host.isEmpty { host = "localhost" }
@@ -94,7 +98,7 @@ enum WebBoundURL {
         if !host.hasSuffix(".local") && !host.contains(".") {
             host += ".local"
         }
-        return "http://\(host):\(port)"
+        return "https://\(host):\(port)"
     }
 
     /// The hostname-only fallback URL (no tailscale probe), used when
@@ -105,7 +109,7 @@ enum WebBoundURL {
     static func fallback(port: Int = defaultPort,
                          cache: LocalHostNameCache = .shared) -> String {
         // Unresolved: plain localhost (derive would append ".local" to it).
-        guard let name = cache.currentName() else { return "http://localhost:\(port)" }
+        guard let name = cache.currentName() else { return "https://localhost:\(port)" }
         return derive(tailscaleDNSName: nil, hostname: name, port: port)
     }
 }
