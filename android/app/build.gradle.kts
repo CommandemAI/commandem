@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.commandem.android"
+        applicationId = "ai.commandem"
         // minSdk 26: the same floor the Go core's Kotlin-adjacent contract
         // relies on elsewhere in this project -- java.time is available
         // natively from API 26, so the client needs no core-library

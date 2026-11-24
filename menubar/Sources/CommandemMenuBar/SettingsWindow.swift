@@ -1208,7 +1208,7 @@ struct SettingsWindowView: View {
     // made a guard instead of another hand-list pass).
     static let resettableKeys: [String] = [
         ChatModelPrefs.defaultKey, "commandem.defaultChatModel.codex",
-        ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
+        ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey, SquadronChatUpdates.mutedTabsKey,
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
         "commandem.chatAllowElevated", "commandem.chatAllowOverride",
         BranchMergePrefs.skipConfirmKey,

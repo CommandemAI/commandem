@@ -167,6 +167,7 @@ fi
         self.assertEqual(len(signs), 7, cmds)
         nested, bundle = cmds[signs[0]], cmds[signs[-1]]
         self.assertIn("Contents/Helpers/commandem", nested)
+        self.assertIn("--identifier ai.commandem.cli", nested)
         self.assertNotIn("--entitlements", nested)
         self.assertTrue(nested.rstrip().endswith("Contents/Helpers/commandem"), nested)
         self.assertTrue(bundle.rstrip().endswith("stage/Commandem.app"), bundle)
@@ -187,8 +188,9 @@ fi
         self.assertGreater(verify, signs[1])
         self.assertGreater(verify, signs[-1])
         self.assertTrue(any("lipo -create" in c for c in cmds))
-        self.assertTrue(any("GOARCH=arm64" in c for c in cmds))
-        self.assertTrue(any("GOARCH=amd64" in c for c in cmds))
+        for arch in ("arm64", "amd64"):
+            build = next(c for c in cmds if f"GOARCH={arch}" in c)
+            self.assertIn("main.version=9.8.7 ", build)
         self.assertIn("/usr/sbin/spctl -a -vv", p.stdout)
         self.assertIn("Commandem-9.8.7-b4242-macos-arm64.zip", p.stdout)
         self.assertIn("shasum -a 256", p.stdout)
@@ -460,6 +462,14 @@ class MakeAppcastTests(unittest.TestCase):
         items += '<item><enclosure url="https://example.invalid/' + universal + '"/></item>'
         result = self.run_generated_feed(items, [arm, universal])
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_standalone_cli_archive_is_refused_before_sparkle(self):
+        app = "Commandem-1.2.0-macos-universal.zip"
+        cli = "commandem-cli-1.2.0-b1-macos-universal.zip"
+        result = self.run_generated_feed("<item/>", [app, cli])
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(cli, result.stderr)
+        self.assertNotIn("generate_appcast", result.stdout)
 
     def test_signs_with_the_commandem_key_account_not_the_shared_default(self):
         # The owner's keychain also holds Pathem's key under Sparkle's default
