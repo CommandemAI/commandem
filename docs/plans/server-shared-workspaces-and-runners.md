@@ -1,51 +1,43 @@
-# Commandem Server shared workspaces and runners
+# Commandem Server: planned shared workspaces and runners
 
-Organizations should be able to share a running workspace with teammates
-and choose where it executes. Commandem Server is the authority for
-workspace membership, run routing and review receipts. The first slice
-extends the review-only gateway without changing existing device pairing.
+Status: PLANNED future work. Nothing in this document is built or shipped.
+The only part of Commandem Server that exists is the single-owner PREVIEW
+intake described in `website-workflow-gateway.md`. It has no roles, no shared
+workspaces, no runners and no organization support.
 
-## Shared workspace in Bridge
+## What is planned
 
-- Invite an organization member by link. The link opens a specific workspace
-  after sign-in and expires. Store the workspace and invited identity on the
-  server. A copied link alone grants no access.
-- Start with Viewer, Collaborator and Approver. Viewers can inspect the
-  permitted workspace and evidence. Collaborators can propose a prompt.
-  Approvers can approve a named effect under the workspace's existing policy.
-  Grant each role explicitly and log the actor for every change.
-- Use one ordered prompt inbox per session. During an active turn, show a
-  proposed prompt as waiting until accepted as a new turn. Persist the
-  submission ID, author and delivery outcome. Resume subscriptions at their
-  last event cursor. Never replay a prompt based solely on reconnect.
-- Show who is viewing and who sent each prompt. Presence is transient.
-  Revocation immediately closes the live stream and blocks future access.
-  The browser and scoped API apply the same access rules.
+A later stage may let one small team share a workspace and let an owner choose
+where work runs. The design rule that already holds today stays: the owner's
+machine keeps tool execution, provider credentials and the approval decision.
+A server may carry a person's answer to an approval; it never computes or
+lifts a rule.
 
-## Runner portability
+## Shared workspace in Bridge (planned)
 
-Start with organization-owned runners, on premises or in the organization's
-cloud. Each run declares repository revision, workspace identity, limits and
-required runner capabilities. The runner receives only the credentials it
-needs for that run. Versioned registration, lease, heartbeat, cancellation and
-receipt contracts let an independent runner join without loading Commandem's
-internal packages.
+- Invite a person by an expiring link that opens one workspace after
+  sign-in. A copied link alone would grant no access.
+- Roles would be Viewer, Collaborator and Approver. Each would be granted
+  explicitly and every change logged with its actor. An owner Deny could not be
+  lifted by any role.
+- One ordered prompt inbox per session, with a cursor so a reconnect never
+  delivers a prompt twice.
+- Presence would be transient. Revoking a person would close their live
+  stream at once.
 
-Then add a managed cloud runner adapter. Use an isolated workspace per run,
-a pinned base image, scoped credentials, explicit egress and compute limits,
-and auditable teardown. Keep git and artifact handoffs portable so moving a
-workflow between runner types preserves its identity and review trail.
+## Runners (planned)
 
-## Proof before release
+A runner would be a machine the owner controls that pulls work outbound. A
+versioned registration, lease, pulse, cancellation and receipt contract would
+let an independently written runner join without Commandem's internal
+packages. A hosted runner is not planned for the preview and is not committed
+to at all.
 
-Use two fixture collaborators and two fixture organizations. Verify invited
-and denied roles, forwarded and revoked links, simultaneous prompt ordering,
-duplicate submission, interrupted delivery, reconnect, and audit attribution.
-A viewer cannot send or approve. A different organization cannot read the
-stream or copy a receipt. Run the same fixture through the browser and
-independent API client.
+## Proof required before any of it ships
 
-For runners, first prove one owned runner can complete and cancel a synthetic
-run, then repeat through a separately implemented runner. Include a stale
-lease and cancelled-run control. Before running real workloads on a managed
-provider, independently verify teardown, isolation and measured limits.
+Two fixture collaborators and two fixture organizations. A viewer cannot send
+or approve; a forwarded link grants nothing; a reconnect delivers zero
+prompts; revocation closes a live stream; a second implementation completes
+and cancels a synthetic run; a stale lease is refused. Before it is
+advertised: a written threat model and an external-style security review.
+Until then, host Commandem Server only for yourself.
