@@ -15,7 +15,6 @@ import ServiceManagement
 enum LoginItem {
     private static let wantedKey = "loginItem.wanted"        // user intent
     private static let pathKey = "loginItem.registeredPath"  // last registered bundle
-    private static let initKey = "loginItem.didInit"
 
     /// True when the app is currently registered to launch at login.
     ///
@@ -56,36 +55,21 @@ enum LoginItem {
         cachedEnabled = enabled
     }
 
-    /// True when the running bundle is in /Applications (the durable
-    /// install location). Registration from a build directory creates
-    /// stale BTM entries on every rebuild — skip it entirely.
-    private static var isInstalled: Bool {
-        Bundle.main.bundlePath.hasPrefix("/Applications/")
+    /// Repair an existing opt-in after an install move or lost registration.
+    /// Only the Settings toggle records new consent.
+    static func reconcileAtLaunch() {
+        reconcileAtLaunch(defaults: .standard, bundlePath: Bundle.main.bundlePath,
+                          repair: repairRegistration)
     }
 
-    /// Called once at launch. First run from /Applications: auto-enable.
-    /// Subsequent launches: respect the user's choice, but re-point if
-    /// the bundle path changed (e.g. version upgrade rebuilt the .app).
-    /// Never registers from a build directory.
-    static func reconcileAtLaunch() {
-        let d = UserDefaults.standard
-        guard isInstalled else {
-            NSLog("commandem: LoginItem: skipping (not in /Applications)")
-            return
-        }
-        if !d.bool(forKey: initKey) {
-            d.set(true, forKey: initKey)
-            do {
-                try setEnabled(true)
-            } catch {
-                NSLog("commandem: LoginItem: initial register failed: %@", error.localizedDescription)
-            }
-            return
-        }
-        guard d.bool(forKey: wantedKey) else { return }
-        let here = Bundle.main.bundlePath
+    static func reconcileAtLaunch(defaults d: UserDefaults, bundlePath here: String,
+                                  repair: (Bool) -> Void) {
+        guard here.hasPrefix("/Applications/"), d.bool(forKey: wantedKey) else { return }
+        repair(d.string(forKey: pathKey) != here)
+    }
+
+    private static func repairRegistration(pathChanged: Bool) {
         let svc = SMAppService.mainApp
-        let pathChanged = d.string(forKey: pathKey) != here
         // Re-register ONLY on a genuine path move or a lost registration. Do
         // NOT re-register on .requiresApproval (re-registering can't self-
         // approve -- only the user can, in System Settings > Login Items) or
