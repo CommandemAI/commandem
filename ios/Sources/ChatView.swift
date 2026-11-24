@@ -1353,6 +1353,7 @@ struct ApprovalSheet: View {
     let approval: ChatSessionView.PendingApproval
     let onAllow: (String) -> Void
     let onDeny: () -> Void
+    @State private var duration = ApprovalDuration.once
 
     var body: some View {
         ScrollView {
@@ -1369,11 +1370,23 @@ struct ApprovalSheet: View {
                         .padding(8)
                         .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                 }
+                if !approval.pattern.isEmpty {
+                    HStack {
+                        Text("Allow for").foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Permission duration", selection: $duration) {
+                            ForEach(ApprovalDuration.allCases) { duration in
+                                Text(duration.label).tag(duration)
+                            }
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                    }
+                }
                 HStack(spacing: 12) {
                     Button(role: .destructive, action: onDeny) {
                         Text("Deny").frame(maxWidth: .infinity)
                     }.buttonStyle(.bordered)
-                    Button { onAllow("")  // one-time only; remembered scopes are set on the Mac } label: {
+                    Button { onAllow(duration.rawValue) } label: {
                         Text("Allow").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
                 }
