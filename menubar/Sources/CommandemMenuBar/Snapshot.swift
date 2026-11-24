@@ -2650,7 +2650,7 @@ enum Snapshot {
                         Text("Codex").composerChip()
                         Text("Workbench").composerChip()
                         if let match {
-                            ComposerSquadronButton(match: match, compact: width < 560, open: {})
+                            ComposerSquadronButton(match: match, open: {})
                         }
                         Image(systemName: "scope").composerChip().accessibilityLabel("Probes")
                         Spacer()
