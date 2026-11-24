@@ -90,7 +90,9 @@ build:
 	@build_tmp=$$(mktemp -d .commandem-build.XXXXXX) || exit $$?; \
 	trap 'rm -rf "$$build_tmp"' EXIT; \
 	CGO_ENABLED=0 go build $(LDFLAGS) -o "$$build_tmp/commandem" ./cmd/commandem && \
-	mv "$$build_tmp/commandem" ./commandem
+	CGO_ENABLED=0 go build -o "$$build_tmp/commandem-server" ./cmd/commandem-server && \
+	mv "$$build_tmp/commandem" ./commandem && \
+	mv "$$build_tmp/commandem-server" ./commandem-server
 
 # Generate the groff man page (man/commandem.1) from the live command tree.
 # Packagers install it into a $MANPATH/man1 directory.
