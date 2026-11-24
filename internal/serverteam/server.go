@@ -33,8 +33,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/filelock"
 	"github.com/CommandemAI/commandem/internal/workflowingress"
 )
 
@@ -71,6 +73,10 @@ type Config struct {
 	AllowedDomains []string
 	AllowedGroups  []string
 	GroupsClaim    string // default "groups"
+	// RequiredClaims are "name=value" pairs. Each named ID token claim must
+	// be a string equal to the value, or sign-in is refused. For Google this
+	// is how Workspace membership is proven: "hd=example.org".
+	RequiredClaims []string
 
 	// Admins are emails that always hold Admin. At least one is required,
 	// or nobody could grant a role.
@@ -101,6 +107,9 @@ type Server struct {
 	grants  *grantStore
 	audit   *auditLog
 	nonces  usedNonces
+	denied  deniedLimiter
+	claims  map[string]string
+	lock    *os.File // DataDir/.lock, held until Close
 	perIP   *limiter
 	perUser *limiter
 	mux     *http.ServeMux
@@ -108,8 +117,16 @@ type Server struct {
 
 var emailShape = regexp.MustCompile(`^[^\s@<>"',;:\\/\x00-\x1f]+@[a-z0-9.-]+$`)
 
-// NormalizeEmail lowercases an email and reports whether it has a usable shape.
+// NormalizeEmail lowercases an email and reports whether it has a usable
+// shape. Only ASCII is accepted: Unicode case folding maps some non-ASCII
+// letters (the Kelvin sign, dotted capital I) onto ASCII ones, which would
+// let a different address land on someone else's grant.
 func NormalizeEmail(raw string) (string, bool) {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] >= 0x80 {
+			return "", false
+		}
+	}
 	email := strings.ToLower(strings.TrimSpace(raw))
 	return email, len(email) <= 254 && emailShape.MatchString(email)
 }
@@ -168,6 +185,14 @@ func New(c Config) (*Server, error) {
 	if c.GroupsClaim == "" {
 		c.GroupsClaim = "groups"
 	}
+	required, err := parseRequiredClaims(c.RequiredClaims)
+	if err != nil {
+		return nil, err
+	}
+	if googleIssuer(c.Issuer) && len(c.AllowedDomains) != 0 && required["hd"] == "" {
+		return nil, errors.New("the Google issuer with --allowed-email-domains also needs --required-claim hd=<your Google Workspace domain>: " +
+			"Google signs in personal accounts registered on a company address too, and only the hd claim proves the account belongs to the organization")
+	}
 	if c.UserRate <= 0 {
 		c.UserRate = defaultUserRate
 	}
@@ -184,15 +209,24 @@ func New(c Config) (*Server, error) {
 		c.HTTPClient = &http.Client{Timeout: 10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
-	s := &Server{c: c, origin: origin,
+	s := &Server{c: c, origin: origin, claims: required,
 		perIP: newLimiter(c.IPRate, 50_000), perUser: newLimiter(c.UserRate, 10_000)}
 	if s.keys, err = deriveKeys(c.SessionKey); err != nil {
 		return nil, err
 	}
+	if s.lock, err = lockDataDir(c.DataDir); err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(filepath.Join(c.DataDir, RestoreMarker)); !errors.Is(err, os.ErrNotExist) {
+		s.lock.Close()
+		return nil, fmt.Errorf("%s holds an unfinished restore (%s is present): the files in it are incomplete. Empty the directory and run restore again", c.DataDir, RestoreMarker)
+	}
 	if s.grants, err = openGrants(filepath.Join(c.DataDir, "team"), admins); err != nil {
+		s.lock.Close()
 		return nil, fmt.Errorf("role grants: %w", err)
 	}
 	if s.audit, err = openAudit(filepath.Join(c.DataDir, "audit")); err != nil {
+		s.lock.Close()
 		return nil, fmt.Errorf("audit log: %w", err)
 	}
 	s.oidc = &oidcProvider{issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
@@ -223,8 +257,61 @@ const sessionRoutes = 10
 
 var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
-// Close releases the audit log file.
-func (s *Server) Close() error { return s.audit.file.Close() }
+// Close releases the audit log file and the data directory lock.
+func (s *Server) Close() error {
+	err := s.audit.file.Close()
+	s.lock.Close()
+	return err
+}
+
+const lockFile = ".lock"
+
+// lockDataDir takes the exclusive lock that makes this process the only
+// team-mode server on dir. Each process keeps its own copy of the grants and
+// writes all of it back, so a second process could restore a role the first
+// had revoked. The lock is released when the process exits, however it exits.
+func lockDataDir(dir string) (*os.File, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("data directory: %w", err)
+	}
+	path := filepath.Join(dir, lockFile)
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("data directory lock: %w", err)
+	}
+	locked, err := filelock.TryLock(file)
+	if err != nil {
+		file.Close()
+		return nil, fmt.Errorf("data directory lock %s: %w (the volume must support file locks)", path, err)
+	}
+	if !locked {
+		file.Close()
+		return nil, fmt.Errorf("another commandem-server is already running on %s (it holds %s). Team mode runs one instance per data directory: stop the other instance before starting this one", dir, path)
+	}
+	return file, nil
+}
+
+// parseRequiredClaims reads "name=value" pairs.
+func parseRequiredClaims(pairs []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, pair := range pairs {
+		name, value, found := strings.Cut(pair, "=")
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if !found || name == "" || value == "" {
+			return nil, fmt.Errorf("--required-claim %q must be name=value, for example hd=example.org", pair)
+		}
+		if old, ok := out[name]; ok && old != value {
+			return nil, fmt.Errorf("--required-claim names %q twice with different values", name)
+		}
+		out[name] = value
+	}
+	return out, nil
+}
+
+func googleIssuer(issuer string) bool {
+	u, err := url.Parse(issuer)
+	return err == nil && strings.EqualFold(u.Hostname(), "accounts.google.com")
+}
 
 // clientAddr is the peer address, or in proxy mode the last value of the one
 // configured header: the entry the adjacent proxy appended, which the client
@@ -305,6 +392,10 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 		if ok && sess.IssuedAt < s.grants.sessionFloor(sess.Email) {
 			ok = false
 		}
+		if bound := s.grants.subject(sess.Email); ok && bound != "" && bound != sess.Subject {
+			// The role now belongs to another account at the issuer.
+			ok = false
+		}
 		if !ok {
 			http.Error(w, "sign in at /auth/login", http.StatusUnauthorized)
 			return
@@ -324,14 +415,23 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 		if !role.atLeast(need) {
 			if need.atLeast(RoleCollaborator) {
 				// Refused attempts at actions that are audited when they succeed.
-				s.audit.append(AuditEntry{Time: stamp(now), Actor: sess.Email, Role: string(role),
-					Action: r.Pattern, Outcome: "denied"})
+				s.auditDenied(AuditEntry{Time: stamp(now), Actor: sess.Email, Role: string(role), Action: r.Pattern}, now)
 			}
 			http.Error(w, "your role does not allow this", http.StatusForbidden)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{sess, role})))
 	}
+}
+
+// auditDenied writes a "denied" line, at most a few per actor per window.
+func (s *Server) auditDenied(entry AuditEntry, now time.Time) {
+	write, suppressed := s.denied.note(entry.Actor, now)
+	if !write {
+		return
+	}
+	entry.Outcome, entry.Suppressed = "denied", suppressed
+	s.audit.append(entry)
 }
 
 // csrf returns why a state-changing request is refused, or "". A cookie is
@@ -399,6 +499,12 @@ func (s *Server) admitted(claims idClaims, raw map[string]json.RawMessage) (stri
 	if len(s.c.AllowedDomains) != 0 && !contains(s.c.AllowedDomains, email[strings.LastIndexByte(email, '@')+1:]) {
 		return email, signInErr("email domain is not allowed")
 	}
+	for name, want := range s.claims {
+		var got string
+		if json.Unmarshal(raw[name], &got) != nil || got != want {
+			return email, signInErr("required claim %q is missing or has another value", name)
+		}
+	}
 	if len(s.c.AllowedGroups) != 0 {
 		member := false
 		for _, group := range groups(raw, s.c.GroupsClaim) {
@@ -462,13 +568,24 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	email, err := s.admitted(claims, raw)
 	if err != nil {
 		if email != "" {
-			s.audit.append(AuditEntry{Time: stamp(now), Actor: email, Action: "session.signin", Outcome: "denied"})
+			s.auditDenied(AuditEntry{Time: stamp(now), Actor: email, Action: "session.signin"}, now)
 		}
 		fail(http.StatusForbidden, err)
 		return
 	}
 	if !s.nonces.claim(pending.Nonce, pending.Expiry, now) {
 		fail(http.StatusBadRequest, errors.New("sign-in failed: this sign-in was already completed (replay)"))
+		return
+	}
+	// A role belongs to the issuer account that first signed in with the
+	// email, not to whoever holds the address later.
+	if err := s.grants.bindSubject(email, claims.Subject); errors.Is(err, errSubject) {
+		s.auditDenied(AuditEntry{Time: stamp(now), Actor: email, Role: string(s.grants.role(email)),
+			Action: "session.signin.subject_mismatch"}, now)
+		fail(http.StatusForbidden, signInErr("%s for %s; an Admin can revoke and grant the role again to rebind it", errSubject, email))
+		return
+	} else if err != nil {
+		fail(http.StatusServiceUnavailable, fmt.Errorf("role grants: %w", err))
 		return
 	}
 	if err := s.audit.append(AuditEntry{Time: stamp(now), Actor: email, Role: string(s.grants.role(email)),
@@ -569,6 +686,10 @@ func (s *Server) note(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &body) {
 		return
 	}
+	if !workflowingress.ValidReceiptID(r.PathValue("id")) {
+		reviewError(w, workflowingress.ErrReviewNotFound) // nothing a caller typed is logged
+		return
+	}
 	var detail workflowingress.ReviewDetail
 	if s.audited(w, r, "review.note", r.PathValue("id"), func() (err error) {
 		detail, err = s.c.Reviews.AddNote(r.PathValue("id"), body.Text, who(r).session.Email, s.c.Now())
@@ -587,6 +708,10 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Decision != workflowingress.DecisionAccepted && body.Decision != workflowingress.DecisionDismissed {
 		http.Error(w, `decision must be "accepted" or "dismissed"`, http.StatusBadRequest)
+		return
+	}
+	if !workflowingress.ValidReceiptID(r.PathValue("id")) {
+		reviewError(w, workflowingress.ErrReviewNotFound)
 		return
 	}
 	var detail workflowingress.ReviewDetail
@@ -639,9 +764,13 @@ func (s *Server) revokeGrant(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// readAudit returns a page of the audit log, newest lines by default.
+// next_before, when present, is the "before" value for the page of older
+// lines, so every line in the file can be reached.
 func (s *Server) readAudit(w http.ResponseWriter, r *http.Request) {
-	limit := 100
-	if raw := r.URL.Query().Get("limit"); raw != "" {
+	limit, before := 100, int64(-1)
+	query := r.URL.Query()
+	if raw := query.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxAuditPage {
 			http.Error(w, "audit limit must be between 1 and 500", http.StatusBadRequest)
@@ -649,10 +778,26 @@ func (s *Server) readAudit(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	entries, err := s.audit.tail(limit)
+	if raw := query.Get("before"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 1 {
+			http.Error(w, "audit before must be a next_before value from an earlier page", http.StatusBadRequest)
+			return
+		}
+		before = n
+	}
+	entries, next, err := s.audit.page(limit, before)
+	if errors.Is(err, errAuditCursor) {
+		http.Error(w, "audit before must be a next_before value from an earlier page", http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		http.Error(w, "could not read the audit log", http.StatusServiceUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "entries": entries})
+	page := map[string]any{"schema_version": 1, "entries": entries}
+	if next > 0 {
+		page["next_before"] = next
+	}
+	writeJSON(w, http.StatusOK, page)
 }
