@@ -29,7 +29,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/sandbox"
@@ -347,8 +346,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		cmd := exec.CommandContext(stepCtx, name, wrapped...)
 		cmd.Env = curEnv
 		cmd.Stdin = stdin
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) } // the whole group, not just sandbox-exec
+		confineGroup(cmd) // kill the whole group, not just sandbox-exec
 		cmd.WaitDelay = 2 * time.Second
 		var out, errb bytes.Buffer
 		if stdout != nil {
@@ -364,7 +362,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 			// Retain group cleanup as a backstop. Child creation is denied
 			// by the profile; group signalling alone would not close a
 			// detached child or an independently granted scratch writer.
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			killGroup(pgid)
 		}
 		lastStderr = errb.String()
 		if stepCtx.Err() == context.DeadlineExceeded {

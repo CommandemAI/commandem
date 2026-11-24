@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -71,14 +70,14 @@ func ensureKeychain(home string) error {
 	}
 	defer lock.Close()
 	for i := 0; ; i++ {
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		if err := tryLock(lock); err == nil {
 			break
 		} else if i > 100 {
 			return errors.New("Antigravity account keychain is busy")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	defer unlock(lock)
 
 	if info, err := os.Lstat(keychain); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
