@@ -155,6 +155,10 @@ dependencies {
     implementation(libs.androidx.material3.adaptive.navigation)
     implementation(libs.androidx.material3.adaptive.navigation.suite)
 
+    // BiometricPrompt + screen-lock fallback for the optional owner check
+    // (data/AndroidOwnerCheck.kt). See the version-catalog note.
+    implementation(libs.androidx.biometric)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
 
