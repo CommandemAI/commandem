@@ -6,17 +6,19 @@ import XCTest
 final class MobilePlanningSyncContractTests: XCTestCase {
     override class func setUp() {
         URLProtocol.registerClass(StubURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [StubURLProtocol.self])
     }
 
     override class func tearDown() {
         URLProtocol.unregisterClass(StubURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [])
     }
 
     @MainActor
     func testAPIConsumesAllSevenProviderNeutralSurfaces() async throws {
         StubURLProtocol.reset(body: fixtureJSON)
         let api = CommandemAPI(
-            baseURL: "http://example.test",
+            baseURL: "https://example.test",
             token: "test-token-test-token-test-token-xx",
             demo: false)
 
@@ -37,7 +39,7 @@ final class MobilePlanningSyncContractTests: XCTestCase {
         StubURLProtocol.reset(body: fixtureJSON.replacingOccurrences(
             of: "\"schema_version\":1", with: "\"schema_version\":2", maxReplacements: 1))
         let api = CommandemAPI(
-            baseURL: "http://example.test",
+            baseURL: "https://example.test",
             token: "test-token-test-token-test-token-xx",
             demo: false)
         do {
