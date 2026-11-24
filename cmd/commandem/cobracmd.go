@@ -1695,7 +1695,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("pair", "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Suggested device name (e.g. iPhone).")
-				fs.String("url", "", "The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375).")
+				fs.String("url", "", "The URL the device should dial (default: https:// on the Tailscale MagicDNS name, else <hostname>.local:7375).")
+				fs.Bool("http", false, "Hand out a plain http:// URL on this Mac's Tailscale address instead of https://. Plain HTTP works only over Tailscale or on this Mac.")
 				fs.Bool("list", false, "List paired devices.")
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
@@ -1709,6 +1710,8 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
+				fs.Bool("rotate-cert", false, "Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again.")
+				fs.Bool("yes", false, "With --rotate-cert: do not ask for confirmation.")
 			}, cmdWeb),
 		withProjectCompletion(leafCobra("diff [flags] [<pattern>]",
 			"Show uncommitted changes across all (or one) registered project(s).",
