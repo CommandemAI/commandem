@@ -175,6 +175,22 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
         }
     }
 
+    func testRejectionJustBeforeWholeSecondStagesResume() async throws {
+        try await withFixture { fixture, _ in
+            let boundary = Date(timeIntervalSince1970: 1_795_473_760)
+            let now = boundary.addingTimeInterval(-0.0001)
+            fixture.chat.rateLimit = .init(status: "rejected", type: "five_hour",
+                                           resetsAt: now.addingTimeInterval(3600), overage: false)
+            fixture.chat.enterQuotaHold(kind: .limit, raw: "Provider usage limit reached.",
+                                        midTurn: true, now: now)
+            try await waitRequest(fixture.client, .stage)
+            let requests = await fixture.client.requests()
+            let binding = try XCTUnwrap(requests.first?.spec.binding)
+            let rejectedAt = try XCTUnwrap(ChatLimitResumeSpec.date(binding.rejectedAt))
+            XCTAssertEqual(rejectedAt, boundary.addingTimeInterval(-1))
+        }
+    }
+
     func testRejectedHandlerStagesOnceAndDuplicateErrorDoesNotStageAgain() async throws {
         try await withFixture { fixture, _ in
             _ = try await stage(fixture)
