@@ -30,6 +30,7 @@ PUBLIC_SITE_TOKENS = {
     "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
     "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
     "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
+    "__LICENSE_URL__": PUBLIC_REPO_URL + "/blob/main/LICENSE",
 }
 
 
