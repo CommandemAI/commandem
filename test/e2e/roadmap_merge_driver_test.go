@@ -65,7 +65,8 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 					t.Skip("make unavailable")
 				}
 				for _, name := range []string{"Makefile", "scripts/git-hooks/post-commit",
-					"scripts/git-hooks/post-merge", "scripts/git-hooks/pre-push"} {
+					"scripts/git-hooks/post-merge", "scripts/git-hooks/pre-push",
+					"scripts/git-hooks/commit-msg"} {
 					contents, err := os.ReadFile(filepath.Join("..", "..", name))
 					if err != nil {
 						t.Fatal(err)
