@@ -175,5 +175,6 @@ Android:
   fleet clients do not pin yet.
 - **A running server keeps its certificate.** After `--rotate-cert` the
   server presents the old key until it restarts.
-- **The Mac app still shows `http://` in its Swift fallback** (`WebBoundURL`)
-  when `pair --show-url` is unavailable.
+- **The Mac app's fallback address is a guess.** When `pair --show-url` is
+  unavailable the app derives `https://<hostname>.local:7375` itself
+  (`WebBoundURL`), without the Tailscale lookup.
