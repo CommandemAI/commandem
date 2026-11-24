@@ -7,6 +7,9 @@ struct MacConnectionProfile: Codable, Identifiable, Equatable, Hashable {
     var name: String
     var baseURL: String
     var lastUsedAt: Date
+    // `sha256/<base64>` of the Mac's certificate key, from the pairing QR.
+    // Absent on profiles paired before pins existed and on plain-HTTP Macs.
+    var pin: String? = nil
 }
 
 struct ConnectionProfileCatalog: Equatable {
@@ -30,7 +33,9 @@ struct ConnectionProfileCatalog: Equatable {
     // Re-pairing the same endpoint refreshes its credential and metadata
     // rather than leaving two indistinguishable rows. Different URLs remain
     // independent even when their display names match.
-    mutating func upsert(url rawURL: String, name rawName: String,
+    // A pin is replaced only by a new pin: pairing the same Mac again without
+    // one (manual entry) must not quietly unpin it.
+    mutating func upsert(url rawURL: String, name rawName: String, pin: String? = nil,
                          now: Date = Date(), id: String = UUID().uuidString) -> MacConnectionProfile {
         let url = Self.normalizedURL(rawURL)
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,11 +46,12 @@ struct ConnectionProfileCatalog: Equatable {
             profiles[index].name = resolvedName
             profiles[index].baseURL = url
             profiles[index].lastUsedAt = now
+            if let pin { profiles[index].pin = pin }
             activeID = profiles[index].id
             return profiles[index]
         }
         let profile = MacConnectionProfile(id: id, name: resolvedName,
-                                           baseURL: url, lastUsedAt: now)
+                                           baseURL: url, lastUsedAt: now, pin: pin)
         profiles.append(profile)
         activeID = profile.id
         return profile
