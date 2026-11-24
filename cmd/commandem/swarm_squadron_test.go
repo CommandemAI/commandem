@@ -12,6 +12,7 @@ import (
 
 func TestSwarmLaunchAutomaticallyTracksSquadrons(t *testing.T) {
 	swarmTestHome(t)
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "codex@synthetic-coordinator")
 	spec := newSwarmSpec(swarm.OriginConduct, "Synthetic release", "", "Inspect fixtures")
 	roster := append(templateLaunchRoster(), swarm.Worker{Project: "synthetic-alpha", Task: "Check second assignment"})
 	launch, err := beginSwarm(spec, roster, swarm.Caps{Fanout: 2}, "")
@@ -24,8 +25,8 @@ func TestSwarmLaunchAutomaticallyTracksSquadrons(t *testing.T) {
 	}
 	for _, row := range rows {
 		coordinator := row.Member(row.Coordinator)
-		if coordinator == nil || coordinator.PID != os.Getpid() {
-			t.Fatalf("missing shared launcher liveness for project %q", row.Project)
+		if coordinator == nil || coordinator.PID != os.Getpid() || coordinator.ChatAddress != "codex@synthetic-coordinator" {
+			t.Fatalf("missing launcher liveness or chat binding for project %q", row.Project)
 		}
 		stop := squadronPlanStop(*coordinator, squadron.Deps{})
 		if stop.Action != "note" || stop.PID != 0 {

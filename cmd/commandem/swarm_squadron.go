@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
@@ -28,7 +29,8 @@ func (l *swarmLaunch) squadronFor(project string, now time.Time) string {
 	// The PID proves liveness, but this project record cannot stop a launcher
 	// shared with other projects. The swarm's stop command owns that scope.
 	if _, err := s.Join(squadron.JoinInput{ID: "launcher", Role: "coordinator",
-		PID: pid, PIDStarted: agents.ProcLstart(pid), InProcess: true}, now); err != nil {
+		PID: pid, PIDStarted: agents.ProcLstart(pid), InProcess: true,
+		ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))}, now); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: squadron coordinator: %v\n", err)
 		return ""
 	}

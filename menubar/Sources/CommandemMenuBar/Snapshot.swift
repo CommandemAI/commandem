@@ -2643,7 +2643,7 @@ enum Snapshot {
         composer.members[1].chat_address = "codex@member"
         composer.members[2].chat_address = "codex@host"
         composer.members[2].in_process = true
-        func composerShot(_ id: String, address: String, width: CGFloat, dark: Bool) {
+        func composerShot(_ id: String, address: String, width: CGFloat, dark: Bool, squadronCount: Int = 1) {
             let match = SquadronChatMatch.resolve(.init(address: address), in: [composer])
             shot(id, into: dir, size: CGSize(width: width, height: 100)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
@@ -2651,7 +2651,7 @@ enum Snapshot {
                         Text("Codex").composerChip()
                         Text("Workbench").composerChip()
                         if let match {
-                            ComposerSquadronButton(match: match, open: {})
+                            ComposerSquadronButton(match: match, count: squadronCount, open: {})
                         }
                         Image(systemName: "scope").composerChip().accessibilityLabel("Probes")
                         Spacer()
@@ -2665,6 +2665,7 @@ enum Snapshot {
         composerShot("84f-squadron-composer-coordinator-dark", address: "codex@coordinator", width: 720, dark: true)
         composerShot("84g-squadron-composer-host-narrow-dark", address: "codex@host", width: 540, dark: true)
         composerShot("84h-squadron-composer-unmatched-light", address: "codex@absent", width: 720, dark: false)
+        composerShot("84i-squadron-composer-multiple-light", address: "codex@member", width: 720, dark: false, squadronCount: 2)
     }
 
     static func renderAll(into dir: String) {
