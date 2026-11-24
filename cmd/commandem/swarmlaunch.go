@@ -38,6 +38,9 @@ type swarmLaunch struct {
 	id      string
 	workers []string   // assignment index -> roster worker id
 	caps    swarm.Caps // the caps every worker is launched with
+	teamMu  sync.Mutex
+	teams   map[string]string // project -> squadron for this launch
+	title   string
 }
 
 // newSwarmSpec builds the spec from a launch verb's --name and hidden
@@ -91,6 +94,16 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 		return nil, fmt.Errorf("create swarm record: %w", err)
 	}
 	spec.launch = l
+	if len(s.Workers) > 1 {
+		l.teams = make(map[string]string)
+		l.title = s.Name
+		if l.title == "" {
+			l.title = "Swarm " + s.ID
+		}
+		for _, w := range s.Workers {
+			l.squadronFor(w.Project, now)
+		}
+	}
 	fmt.Fprintf(os.Stderr, "commandem: swarm %s (%d worker(s)) -- stop it with `commandem kill --swarm %s`\n", s.ID, len(s.Workers), s.ID)
 	return l, nil
 }
@@ -187,10 +200,17 @@ func (l *swarmLaunch) launched(i int, runID string) {
 		return
 	}
 	var recorded swarm.Caps
+	var worker swarm.Worker
 	l.update("worker launch", func(s *swarm.Swarm) error {
 		recorded = s.Caps
+		if existing := s.Worker(wid); existing != nil {
+			worker = *existing
+		}
 		return s.MarkLaunched(wid, runID, "", time.Now())
 	})
+	if worker.State == swarm.WorkerPending {
+		l.recordSquadronWorker(worker, runID, "", time.Now())
+	}
 	// `swarm budget` without --worker changes the record's caps "for pending
 	// workers", but the launcher hands every worker the launch-time caps. A
 	// worker that starts after such a change gets the new values as a per-run
@@ -216,6 +236,7 @@ func (l *swarmLaunch) finished(i int, r orchestrate.SubResult, phase string, now
 	if wid == "" {
 		return
 	}
+	var worker swarm.Worker
 	l.update("worker outcome", func(s *swarm.Swarm) error {
 		w := s.Worker(wid)
 		if w == nil {
@@ -241,25 +262,34 @@ func (l *swarmLaunch) finished(i int, r orchestrate.SubResult, phase string, now
 		if r.Branch != "" {
 			w.Branch = r.Branch
 		}
+		worker = *w
 		return s.RecordOutcome(wid, swarm.Outcome{
 			Phase: phase, Reason: r.Reason, Err: r.Err, CostUSD: r.CostUSD, Turns: r.Turns,
 			Graded: r.Graded, GradeDetail: r.GradeDetail, DiffStat: r.DiffStat,
 		}, "launcher", now)
 	})
+	if worker.ID != "" {
+		l.recordSquadronWorker(worker, r.RunID, phase, now)
+	}
 }
 
 // close records the derived status once the launcher is done launching (the
 // launcher counts as gone: any still-pending worker can never start now) and
 // stamps EndedAt when that status is terminal.
 func (l *swarmLaunch) close(lookup swarm.Lookup) {
+	terminal := false
 	l.update("final status", func(s *swarm.Swarm) error {
 		s.Status = swarm.Derive(s, lookup, false)
-		if s.Status.Terminal() && s.EndedAt == nil {
+		terminal = s.Status.Terminal()
+		if terminal && s.EndedAt == nil {
 			at := time.Now().UTC()
 			s.EndedAt = &at
 		}
 		return nil
 	})
+	if terminal {
+		l.closeSquadrons(time.Now())
+	}
 }
 
 // setSynthesis attaches the integrate synthesis to the swarm the spec
