@@ -5,16 +5,15 @@ import SwiftUI
 struct ComposerChips: View, Equatable {
     let chat: CommandemChat
     let model: CommandemModel
-    let compact: Bool
     let identity: SquadronChatIdentity
 
     static func == (lhs: ComposerChips, rhs: ComposerChips) -> Bool {
-        lhs.chat === rhs.chat && lhs.identity == rhs.identity && lhs.compact == rhs.compact
+        lhs.chat === rhs.chat && lhs.identity == rhs.identity
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            ComposerSquadronChip(identity: identity, compact: compact, model: model, chat: chat).equatable()
+            ComposerSquadronChip(identity: identity, model: model, chat: chat).equatable()
             ChatProbeBadge(chat: chat)
         }
     }
@@ -22,7 +21,6 @@ struct ComposerChips: View, Equatable {
 
 struct ComposerSquadronChip: View, Equatable {
     let identity: SquadronChatIdentity
-    let compact: Bool
     let model: CommandemModel
     let chat: CommandemChat
     @State private var match: SquadronChatMatch?
@@ -32,7 +30,7 @@ struct ComposerSquadronChip: View, Equatable {
     @AppStorage(ProbePrefs.enabledKey) private var probesEnabled = true
 
     static func == (lhs: ComposerSquadronChip, rhs: ComposerSquadronChip) -> Bool {
-        lhs.identity == rhs.identity && lhs.compact == rhs.compact && lhs.chat === rhs.chat
+        lhs.identity == rhs.identity && lhs.chat === rhs.chat
     }
 
     #if DEBUG
@@ -60,7 +58,7 @@ struct ComposerSquadronChip: View, Equatable {
         Group {
             if let match {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
-                    ComposerSquadronButton(match: match, compact: compact) {
+                    ComposerSquadronButton(match: match) {
                         expanded = false
                         detail = nil
                         presented = match.squadron
@@ -133,7 +131,6 @@ struct ComposerSquadronChip: View, Equatable {
 
 struct ComposerSquadronButton: View {
     let match: SquadronChatMatch
-    let compact: Bool
     let open: () -> Void
     @Environment(\.overviewAppearance) private var appearance
 
@@ -141,18 +138,15 @@ struct ComposerSquadronButton: View {
         Button(action: open) {
             HStack(spacing: 5) {
                 Circle().fill(appearance.dash(match.tone)).frame(width: 7, height: 7)
-                if compact {
-                    Image(systemName: "person.3.fill").font(.system(size: 11))
-                } else {
-                    Text(BridgeDoc.clip(match.squadron.title, 18)).font(.system(size: 11)).lineLimit(1)
-                }
+                Image(systemName: "person.3.fill").font(.system(size: 11))
             }
             .composerChip()
         }
         .buttonStyle(.plain)
         .fixedSize()
         .help(match.squadron.title + " · " + match.description)
-        .accessibilityLabel(match.squadron.title)
+        .accessibilityLabel("Squadron " + match.squadron.title)
+        .accessibilityValue(match.description)
         .accessibilityIdentifier("chat.squadron.chip")
     }
 }
