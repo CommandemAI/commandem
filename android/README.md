@@ -87,6 +87,32 @@ recompute the server's counts.
   chips (single-choice sends on tap; multi-select is checkboxes + a
   "Use N selected" button) instead of raw markdown -- a choice never
   requires typing. Pure parser, no Compose dependency, fully JVM-tested.
+- **Access modes** (`data/AccessModes.kt`, `data/ChatAccessController.kt`,
+  `ui/AccessControls.kt`): the composer's Access menu sets the permission
+  mode sent as `mode` on every `POST /api/chat` (before 2026-11-24 the
+  phone sent none, so every phone chat ran in Ask). The modes, labels,
+  per-agent gating and warnings are the Mac's (`ChatModePrefs`,
+  `ProviderPermissionDisclosure`): Plan, Ask, Accept edits, Auto, Full;
+  Plan is listed but disabled for Gemini and Copilot with the reason;
+  Gemini shows its Ask and Deny rules warning. The mode is saved per chat
+  (project + session id) in a private preferences file that is excluded
+  from backup; a chat the server has not named yet keeps its mode in
+  memory until it gets an id. The agent is fixed to Claude for now: the
+  phone has no agent picker yet, so the gating for other agents is
+  covered by JVM tests rather than reachable in the app.
+- **Owner check** (`data/OwnerUnlock.kt`, `data/AndroidOwnerCheck.kt`,
+  `ui/SettingsScreen.kt`): Settings > Security has "Require biometrics or
+  screen lock for Full access and remembered approvals", off by default.
+  When on, switching a chat to Full and sending a remembered approval
+  scope each need the unlock window open: one BiometricPrompt check
+  (Class 3 biometric or the screen lock from API 30; any enrolled
+  biometric or the screen lock on API 26 to 29) lasts until the app has
+  been in the background for more than 10 minutes, the screen turns off,
+  the owner taps Lock now, or the process restarts. A failed or canceled
+  check changes nothing. Turning the setting off needs one fresh check;
+  turning it on needs none. The check guards the switch, not each
+  message: a chat already saved as Full stays Full. Settings opens from
+  the Approvals top bar and from the Access menu.
 - **Approvals** (`ui/ApprovalsScreen.kt`): `GET /api/approvals` (the
   redacted, paired-device-safe projection -- socket/nonce/owner PID stay
   server-only) plus Allow/Deny buttons POSTing
@@ -445,6 +471,17 @@ unknown fields / default missing optionals" (`ignoreUnknownKeys`,
 per-field Kotlin defaults) without a hand-rolled parser. Recorded here the
 way a Go dependency addition is recorded in the root CLAUDE.md: a
 deliberate choice, not a default.
+
+## Why `androidx.biometric`
+
+The owner check needs BiometricPrompt with the screen lock as fallback.
+The platform class only exists from API 28 and only accepts an
+authenticator set from API 30; this app's floor is API 26.
+`androidx.biometric` 1.1.0 (stable, Google-maintained, Apache 2.0) is the
+supported way to cover 26 to 29, and it is why `MainActivity` is a
+`FragmentActivity`. It merges the normal-level `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions
+into the manifest; no data leaves the device and the app never sees
+biometric data, only success, failure or cancel.
 
 ## Reconciliation validation
 
