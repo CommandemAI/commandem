@@ -3,31 +3,30 @@ import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
 import type { ProjectRow, StatusResponse } from "../api/types";
 import type { DispatchGate } from "../state/dispatchGate";
-import { ProjectCard } from "../components/ProjectCard";
-import { StalenessLabel } from "../components/StalenessLabel";
-import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { ProjectCard } from "./ProjectCard";
+import { PolledResource, useResource } from "../state/resource";
 import { navigate } from "../state/router";
 import { showToast } from "../state/toast";
 
+// "Needs you", not "Needs Attention": the Mac app's wording (web dashboard
+// audit 2026-11-24, section 4).
 const SECTIONS: Array<{ key: "attention" | "active" | "idle"; label: string }> = [
-  { key: "attention", label: "Needs Attention" },
+  { key: "attention", label: "Needs you" },
   { key: "active", label: "Active" },
   { key: "idle", label: "Idle" },
 ];
 
-/** The attention-first landing screen: attention bucket shown first and
- * expanded by default (iOS parity), then active, then idle collapsed by
- * default -- matching the existing mental model while replacing raw CLI
- * strings/unlabeled icons with real labels (design doc section 5.2). */
-export function StatusScreen(props: {
+/** Every registered project in its attention bucket: the list that used to
+ * be the whole Status screen and now sits under the Bridge tiles and cards.
+ * `filter` comes from the Bridge command bar. Polling is owned by App. */
+export function ProjectSections(props: {
   api: ApiClient;
   gate: DispatchGate;
   resource: PolledResource<StatusResponse>;
+  filter: string;
 }): React.ReactElement {
-  const { api, resource, gate } = props;
-  useResourceLifecycle(resource);
+  const { api, resource, gate, filter } = props;
   const state = useResource(resource);
-  const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ idle: true });
 
   const filtered = useMemo(() => {
@@ -67,23 +66,19 @@ export function StatusScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    // A failed read is not an empty registry.
+    return (
+      <div className="dash-error" role="alert">
+        <div>The project list could not be read: {state.error}. Your projects are not deleted.</div>
+        <button type="button" className="btn" onClick={() => resource.refreshNow()}>
+          Try again
+        </button>
+      </div>
+    );
   }
 
   return (
-    <div className="screen screen-status">
-      <div className="screen-header">
-        <h1>Status</h1>
-        <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
-      </div>
-      <input
-        type="text"
-        className="filter-input"
-        placeholder="Filter projects"
-        aria-label="Filter projects"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
+    <>
       {SECTIONS.map(({ key, label }) => {
         const list = filtered[key];
         const isCollapsed = !!collapsed[key];
@@ -121,6 +116,6 @@ export function StatusScreen(props: {
           </section>
         );
       })}
-    </div>
+    </>
   );
 }
