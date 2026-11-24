@@ -239,9 +239,9 @@ extension ModelsTests {
     }
 
     func testPairingPayloadParse() {
-        let ok = PairingPayload("commandem://pair?u=http://mac.ts.net:7375&c=123456789")
+        let ok = PairingPayload("commandem://pair?u=https://mac.ts.net:7375&c=123456789")
         XCTAssertNotNil(ok)
-        XCTAssertEqual(ok?.url, "http://mac.ts.net:7375")
+        XCTAssertEqual(ok?.url, "https://mac.ts.net:7375")
         XCTAssertEqual(ok?.code, "123456789")
         // rejects the wrong scheme, missing params, and garbage
         XCTAssertNil(PairingPayload("https://pair?u=x&c=y"))
