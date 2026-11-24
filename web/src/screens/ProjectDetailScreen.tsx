@@ -64,7 +64,7 @@ export function ProjectDetailScreen(props: {
   return (
     <div className="screen screen-project-detail">
       <div className="screen-header">
-        <button type="button" className="back-btn" aria-label="Back to Status" onClick={() => navigate({ screen: "status" })}>
+        <button type="button" className="back-btn" aria-label="Back to Bridge" onClick={() => navigate({ screen: "status" })}>
           &larr; Back
         </button>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />

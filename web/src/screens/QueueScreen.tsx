@@ -57,7 +57,7 @@ export function QueueScreen(props: {
 
   if (state.loading && !state.data) {
     return (
-      <div className="loading" role="status" aria-label="Loading the fleet queue">
+      <div className="loading" role="status" aria-label="Loading runs to review">
         Loading...
       </div>
     );
@@ -80,7 +80,7 @@ export function QueueScreen(props: {
   return (
     <div className="screen screen-queue">
       <div className="screen-header">
-        <h1>Fleet</h1>
+        <h1>Review</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       <button
