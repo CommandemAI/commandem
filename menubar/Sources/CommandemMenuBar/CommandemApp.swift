@@ -681,7 +681,7 @@ struct TitlebarPalettePill: View {
             }
         }
         .buttonStyle(.plain)
-        .help("Command palette (⌘K) — search projects or run a command")
+        .help("Command palette (⌘K) · Search projects or run a command")
     }
 }
 

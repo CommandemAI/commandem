@@ -799,7 +799,7 @@ struct ChatPaneView: View {
         let currentID = resolvedActiveWorkModeID
         return WorkModeStore.all().map { workMode in
             DeferredMenu.Item(
-                title: "\(workMode.name) — \(workMode.summary)",
+                title: "\(workMode.name) · \(workMode.summary)",
                 checked: workMode.id == currentID,
                 disabled: chat.busy) { applyWorkModeToPane(workMode) }
         }

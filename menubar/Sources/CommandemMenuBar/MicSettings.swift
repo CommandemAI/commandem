@@ -258,7 +258,7 @@ struct DictationSettingsSection: View {
                         }
                     }
                     .frame(height: 8)
-                    Text(tester.level > 0.02 ? "hearing you" : "silent — speak")
+                    Text(tester.level > 0.02 ? "hearing you" : "Silent. Try speaking.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

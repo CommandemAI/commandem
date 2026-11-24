@@ -26,7 +26,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("BriefDialog.swift", "Save & Apply writes them as a text block into each project's CLAUDE.md"), // Actual brief destination filename.
         ("BriefDialog.swift", "They will be propagated to every project's CLAUDE.md by `commandem brief --apply`"), // Generated brief instructions name the file.
         ("ChatComposerViews.swift", "Harvesting exact Claude usage"), // Claude-only statusLine quota probe.
-        ("ChatComposerViews.swift", "Usage refresh finished (no exact % returned — is claude logged in?)"), // Claude probe login failure.
+        ("ChatComposerViews.swift", "Usage refreshed without an exact percentage. Is Claude logged in?"), // Claude probe login failure.
         ("ChatComposerViews.swift", "Claude quota. "), // Accessibility text for the Claude-only quota chip.
         ("ChatComposerViews.swift", "Claude subscription quota"), // Claude subscription popover title.
         ("ChatComposerViews.swift", "another Claude session is not counted here."), // Limits of the Claude quota accounting.
@@ -200,19 +200,51 @@ final class AgentCopyGuardTests: XCTestCase {
                                       file: "RelaunchDialogSnapshots.swift").isEmpty)
     }
 
-    func testNoHardcodedAgentCopy() throws {
+    private func appSources() throws -> [URL] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CommandemMenuBar")
         let files = try FileManager.default.contentsOfDirectory(at: root,
             includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
         XCTAssertGreaterThan(files.count, 100, "Guard must scan the real app sources")
-        for file in files.sorted(by: { $0.path < $1.path }) {
+        return files.sorted { $0.path < $1.path }
+    }
+
+    func testNoHardcodedAgentCopy() throws {
+        for file in try appSources() {
             let source = try String(contentsOf: file, encoding: .utf8)
             for hit in Self.violations(source, file: file.lastPathComponent) {
                 XCTFail("\(file.lastPathComponent):\(hit.line): hardcoded agent copy: \(hit.text). Resolve through ChatAgentPrefs.label, or document the Claude-specific site.")
             }
         }
+    }
+
+    func testUserFacingSwiftLiteralsHaveNoEmDashes() throws {
+        for file in try appSources() {
+            // Snapshot.swift supplies mock conversations and sample state to
+            // the development capture harness, outside the normal app path.
+            guard file.lastPathComponent != "Snapshot.swift" else { continue }
+            let source = try String(contentsOf: file, encoding: .utf8)
+            var scanner = CopyScanner(source)
+            for hit in scanner.scan() where hit.hasUserCopyDash {
+                XCTFail("\(file.lastPathComponent):\(hit.line): em dash in user-facing Swift copy")
+            }
+        }
+    }
+
+    func testEmDashGuardCatchesVisibleCopyAndIgnoresCommentsAndDirectLogs() {
+        let source = #"""
+        // Text("comment — only")
+        /* outer /* Text("nested — comment") */ */
+        Text("Visible — label")
+        let tooltip = "Returned \u{2014} tooltip"
+        logger.debug("Diagnostic — details")
+        model.flash("Diagnostic — details")
+        """#
+        var scanner = CopyScanner(source)
+        XCTAssertEqual(scanner.scan().filter(\.hasUserCopyDash).map(\.text), [
+            "Visible — label", #"Returned \u{2014} tooltip"#, "Diagnostic — details",
+        ])
     }
 
     func testGuardRejectsNewCopyAndDoesNotConfuseIdentifiersWithProse() {
@@ -262,6 +294,16 @@ private struct CopyLiteral {
     let text: String
     let line: Int
     let directUI: Bool
+    let sourcePrefix: String
+    var hasUserCopyDash: Bool {
+        let hasDash = text.contains("\u{2014}") ||
+            text.range(of: ##"\\#*u\{0*2014\}"##, options: .regularExpression) != nil
+        guard hasDash else { return false }
+        if directUI { return true }
+        return sourcePrefix.range(of:
+            #"\b(?:(?:logger|log|Logger|Log)\.(?:trace|debug|info|notice|warning|error|critical|fault)|NSLog|os_log)\s*\(\s*$"#,
+            options: .regularExpression) == nil
+    }
     var isCopyCandidate: Bool {
         guard text.localizedCaseInsensitiveContains("claude") else { return false }
         if directUI || text == "Claude" { return true }
@@ -345,6 +387,6 @@ private struct CopyScanner {
                 if i < chars.count { text.append(chars[i]); advance() }
             } else { text.append(chars[i]); advance() }
         }
-        hits.append(CopyLiteral(text: text, line: startLine, directUI: direct))
+        hits.append(CopyLiteral(text: text, line: startLine, directUI: direct, sourcePrefix: prefix))
     }
 }

@@ -565,7 +565,7 @@ struct ProviderAccountView: View {
                     provider: provider, productFamily: privacyProductFamily) {
                     Picker("Account setting", selection: $privacyAttestation) {
                         Text("Not confirmed").tag("unknown")
-                        Text("Model improvement off — attest").tag("no_training")
+                        Text("Attest that model improvement is off").tag("no_training")
                         Text("Model improvement allowed").tag("training_eligible")
                     }
                     if privacyAttestation != "unknown" {

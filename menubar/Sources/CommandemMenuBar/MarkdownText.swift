@@ -845,7 +845,7 @@ struct MarkdownText: View {
         if text.count > displayCharCap {
             var head = String(text.prefix(displayCharCap))
             if let nl = head.lastIndex(of: "\n") { head = String(head[..<nl]) }
-            text = head + "\n\n*… content truncated for display (\(text.count) chars total) — open the source for the rest.*"
+            text = head + "\n\n*… content truncated for display (\(text.count) chars total). Open the source for the rest.*"
         }
         return parseBlocksUncapped(from: text)
     }
