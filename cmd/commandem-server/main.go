@@ -45,11 +45,16 @@ func run(args []string, stderr io.Writer) error {
 	if len(args) > 0 && (args[0] == "backup" || args[0] == "restore") {
 		return runArchive(args[0], args[1:], stderr)
 	}
+	if len(args) > 0 && args[0] == "account" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runAccount(ctx, args[1:], stderr, func(addr net.Addr) { fmt.Fprintln(stderr, accountStartupLine(addr)) })
+	}
 	fs := flag.NewFlagSet(binaryName, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "%s (PREVIEW)\n\n%s\n\n%s\n\nUsage: %s [flags]\n       %s backup --data-dir DIR --out FILE\n       %s restore --in FILE --data-dir DIR\n\n",
-			binaryName, previewNotice, teamNotice, binaryName, binaryName, binaryName)
+		fmt.Fprintf(stderr, "%s (PREVIEW)\n\n%s\n\n%s\n\nUsage: %s [flags]\n       %s account [flags]   (the optional Commandem account service; see account --help)\n       %s backup --data-dir DIR --out FILE\n       %s restore --in FILE --data-dir DIR\n\n",
+			binaryName, previewNotice, teamNotice, binaryName, binaryName, binaryName, binaryName)
 		fs.PrintDefaults()
 	}
 	mode := fs.String("mode", "local", "local (loopback, single owner) or team (one organization's own deployment)")
