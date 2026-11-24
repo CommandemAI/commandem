@@ -10,12 +10,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"flag"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +138,8 @@ func TestTeamModeRefusesToStartWithoutItsConfig(t *testing.T) {
 		"no domain or group":   {func(o *teamOptions) { o.domains = "" }, "--allowed-email-domains"},
 		"no admin":             {func(o *teamOptions) { o.admins = " , " }, "--admins"},
 		"no source binding":    {func(o *teamOptions) { o.ingress.Source = "" }, "source"},
+		"Google without hd":    {func(o *teamOptions) { o.issuer = "https://accounts.google.com" }, "--required-claim hd="},
+		"malformed claim":      {func(o *teamOptions) { o.requiredClaims = claimList{"hd"} }, "name=value"},
 	} {
 		bad := good
 		tc.breakIt(&bad)
@@ -186,6 +190,40 @@ func TestTeamModeReadsFlagsFromEnvironment(t *testing.T) {
 	t.Setenv(envPrefix+"SESSION_TTL", "soon")
 	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "SESSION_TTL") {
 		t.Fatalf("bad environment value: %v", err)
+	}
+}
+
+// F1 and F2 of the 2026-11-24 security review, at the command level.
+func TestRequiredClaimFlagAndSingleInstance(t *testing.T) {
+	google := teamFixture(t)
+	google.issuer = "https://accounts.google.com"
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	parsed := teamFlags(fs)
+	// The flag repeats; the environment carries every pair in one value.
+	if err := fs.Parse([]string{"--required-claim", "hd=example.org", "--required-claim", "tenant=one"}); err != nil ||
+		len(parsed.requiredClaims) != 2 {
+		t.Fatalf("repeated --required-claim: %v %v", parsed.requiredClaims, err)
+	}
+	fs = flag.NewFlagSet("test", flag.ContinueOnError)
+	parsed = teamFlags(fs)
+	t.Setenv(envPrefix+"REQUIRED_CLAIM", "hd=example.org, tenant=one")
+	if err := applyEnv(fs, map[string]bool{}); err != nil || len(parsed.requiredClaims) != 2 || parsed.requiredClaims[0] != "hd=example.org" {
+		t.Fatalf("%sREQUIRED_CLAIM: %v %v", envPrefix, parsed.requiredClaims, err)
+	}
+	google.requiredClaims = parsed.requiredClaims
+	first, _, err := buildTeam(google)
+	if err != nil {
+		t.Fatalf("Google issuer with hd required: %v", err)
+	}
+	defer first.Close()
+	// A second process on the same data directory (a rolling deploy) stops.
+	second, _, err := buildTeam(google)
+	if err == nil {
+		second.Close()
+		t.Fatal("a second server started on a data directory that is in use")
+	}
+	if !strings.Contains(err.Error(), "another commandem-server is already running") {
+		t.Fatalf("refusal does not say why: %v", err)
 	}
 }
 
@@ -356,6 +394,22 @@ func TestDockerfileAndDeployGuide(t *testing.T) {
 	}
 	for _, want := range []string{"PREVIEW", "has not been independently security reviewed", "Fly.io", "Render", "ECS",
 		"have not been run end to end", envSourceKey, envSessionKey, envClientSecret, "/healthz", "never runs an agent"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("deploy guide lacks %q", want)
+		}
+	}
+	// Base images are pinned by digest, so a rebuilt image cannot pick up a
+	// different base without a change to this file.
+	for _, image := range from {
+		if image != "scratch" && !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(image) {
+			t.Errorf("base image %q is not pinned by digest", image)
+		}
+	}
+	// Every Google example proves Workspace membership with the hd claim.
+	if google, hd := strings.Count(text, "https://accounts.google.com"), strings.Count(text, "hd=example.org"); google < 3 || hd < google {
+		t.Errorf("deploy guide has %d Google issuer examples and %d hd=example.org settings", google, hd)
+	}
+	for _, want := range []string{"one instance", ".lock", "RESTORE_INCOMPLETE", "next_before", "chmod 600", "minimumHealthyPercent"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("deploy guide lacks %q", want)
 		}

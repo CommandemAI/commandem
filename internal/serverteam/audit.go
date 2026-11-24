@@ -1,16 +1,17 @@
 package serverteam
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
-
-	"github.com/CommandemAI/commandem/internal/store"
 )
 
 const auditTail = 1 << 20
@@ -24,6 +25,62 @@ type AuditEntry struct {
 	Action  string `json:"action"`
 	Object  string `json:"object,omitempty"`
 	Outcome string `json:"outcome"`
+	// Suppressed is additive: on a "denied" line, how many more denied lines
+	// for this actor were left out since the last one written.
+	Suppressed int `json:"suppressed,omitempty"`
+}
+
+const (
+	deniedWindow    = 10 * time.Minute
+	deniedPerWindow = 5
+	maxDeniedActors = 10_000
+)
+
+// deniedLimiter bounds how many "denied" lines one actor can add: a few per
+// window, then a count on that actor's next line. Without it a signed-in
+// person with no role could write lines as fast as the rate limit allows and
+// push everyone else's out of a reader's first page.
+type deniedLimiter struct {
+	mu     sync.Mutex
+	actors map[string]*deniedCount
+}
+
+type deniedCount struct {
+	until            time.Time
+	written, dropped int
+}
+
+// note reports whether to write a denied line for actor now and, when it
+// starts a new window, how many lines the last window left out.
+func (d *deniedLimiter) note(actor string, now time.Time) (write bool, suppressed int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.actors == nil {
+		d.actors = map[string]*deniedCount{}
+	}
+	count := d.actors[actor]
+	if count != nil && now.Before(count.until) {
+		if count.written < deniedPerWindow {
+			count.written++
+			return true, 0
+		}
+		count.dropped++
+		return false, 0
+	}
+	if count != nil {
+		suppressed = count.dropped
+	} else if len(d.actors) >= maxDeniedActors {
+		for name, old := range d.actors {
+			if !now.Before(old.until) {
+				delete(d.actors, name)
+			}
+		}
+		if len(d.actors) >= maxDeniedActors {
+			return true, 0 // too many actors to track: write rather than lose a line
+		}
+	}
+	d.actors[actor] = &deniedCount{until: now.Add(deniedWindow), written: 1}
+	return true, suppressed
 }
 
 // auditLog appends JSON lines to one 0600 file opened O_APPEND. Each line is
@@ -45,9 +102,13 @@ func openAudit(dir string) (*auditLog, error) {
 		return nil, err
 	}
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+	if err != nil {
 		file.Close()
-		return nil, errors.New("audit log must be a private regular file")
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+		file.Close()
+		return nil, fmt.Errorf("%s has mode %04o and must be a regular file with mode 0600; fix it with: chmod 600 %s", path, info.Mode().Perm(), path)
 	}
 	// A torn last line (crash mid-write) is kept as evidence and closed off
 	// so the next entry starts on its own line.
@@ -80,34 +141,62 @@ func (a *auditLog) append(e AuditEntry) error {
 	return a.file.Sync()
 }
 
-// tail returns up to limit most recent well-formed entries, oldest first,
-// reading at most the last mebibyte.
-func (a *auditLog) tail(limit int) ([]json.RawMessage, error) {
+// page returns up to limit well-formed entries that end before byte offset
+// before (negative means the end of the log), oldest first, reading at most
+// one mebibyte. next is the offset to pass as before for the entries older
+// than these, or 0 when there are none. errAuditCursor reports an offset
+// beyond the log.
+func (a *auditLog) page(limit int, before int64) (entries []json.RawMessage, next int64, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	info, err := a.file.Stat()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	start := max(0, info.Size()-auditTail)
-	data, err := io.ReadAll(io.NewSectionReader(a.file, start, info.Size()-start))
+	end := info.Size()
+	if before >= 0 {
+		if before > end {
+			return nil, 0, errAuditCursor
+		}
+		end = before
+	}
+	// Start one byte early so a window that begins exactly on a line
+	// boundary is seen as one (an empty cut piece), not as a cut line.
+	start := max(0, end-auditTail-1)
+	data, err := io.ReadAll(io.NewSectionReader(a.file, start, end-start))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	lines := store.SplitLines(data)
-	if start > 0 && len(lines) > 0 {
-		lines = lines[1:] // the first line may be cut
+	type located struct {
+		line []byte
+		at   int64
 	}
-	out := []json.RawMessage{}
-	for _, line := range lines {
-		if json.Valid(line) {
-			out = append(out, json.RawMessage(line))
+	var lines []located
+	for offset := 0; offset < len(data); {
+		length := bytes.IndexByte(data[offset:], '\n')
+		if length < 0 {
+			length = len(data) - offset // cut by the cursor; not a whole line
+		}
+		if offset > 0 || start == 0 { // the first line of a window may be cut
+			lines = append(lines, located{data[offset : offset+length], start + int64(offset)})
+		}
+		offset += length + 1
+	}
+	next = start
+	if len(lines) > 0 {
+		next = lines[0].at
+	}
+	entries = []json.RawMessage{}
+	for i := len(lines) - 1; i >= 0 && len(entries) < limit; i-- {
+		if json.Valid(lines[i].line) {
+			entries = append(entries, json.RawMessage(lines[i].line))
+			next = lines[i].at
 		}
 	}
-	if len(out) > limit {
-		out = out[len(out)-limit:]
-	}
-	return out, nil
+	slices.Reverse(entries)
+	return entries, next, nil
 }
+
+var errAuditCursor = errors.New("audit cursor is beyond the end of the log")
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }

@@ -28,6 +28,14 @@ const (
 	discoveryMaxAge = time.Hour
 	jwksMaxAge      = time.Hour
 	jwksMinRefetch  = time.Minute
+	// discoveryRetry is how long a failed discovery fetch is remembered, so
+	// requests during an issuer outage fail at once instead of each waiting
+	// on its own fetch.
+	discoveryRetry = 30 * time.Second
+	// jwksStaleMax is the longest a cached key set is trusted while the
+	// issuer's key endpoint cannot be read. A key the issuer withdrew must
+	// not stay good for as long as that endpoint happens to fail.
+	jwksStaleMax = 24 * time.Hour
 )
 
 // errSignIn is returned for every ID token or exchange failure. The cause is
@@ -54,6 +62,9 @@ type oidcProvider struct {
 	mu       sync.Mutex
 	doc      *discovery
 	docAt    time.Time
+	docErr   error         // the last discovery failure, kept for discoveryRetry
+	docErrAt time.Time     //
+	docWait  chan struct{} // closed when the one discovery fetch in flight ends
 	keys     map[string]crypto.PublicKey
 	keysAt   time.Time
 	keysTry  time.Time
@@ -88,28 +99,63 @@ func (p *oidcProvider) getJSON(ctx context.Context, target string, into any) err
 }
 
 // discover returns the issuer's discovery document, cached for an hour. A
-// stale copy is used if a refresh fails.
+// stale copy is used if a refresh fails. One fetch runs at a time, outside
+// the mutex; other callers wait for it and share its result, and a failure
+// is remembered for discoveryRetry.
 func (p *oidcProvider) discover(ctx context.Context) (*discovery, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.doc != nil && p.now().Sub(p.docAt) < discoveryMaxAge {
-		return p.doc, nil
+	for {
+		now := p.now()
+		if p.doc != nil && now.Sub(p.docAt) < discoveryMaxAge {
+			defer p.mu.Unlock()
+			return p.doc, nil
+		}
+		if p.docErr != nil && now.Sub(p.docErrAt) < discoveryRetry {
+			defer p.mu.Unlock()
+			if p.doc != nil {
+				return p.doc, nil
+			}
+			return nil, p.docErr
+		}
+		if p.docWait == nil {
+			break
+		}
+		wait := p.docWait
+		p.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		p.mu.Lock()
 	}
+	wait := make(chan struct{})
+	p.docWait = wait
+	p.mu.Unlock()
+
+	// The fetch serves every waiting caller, so it does not end when the
+	// request that started it goes away. The HTTP client's timeout bounds it.
 	var doc discovery
-	err := p.getJSON(ctx, strings.TrimSuffix(p.issuer, "/")+"/.well-known/openid-configuration", &doc)
+	err := p.getJSON(context.WithoutCancel(ctx), strings.TrimSuffix(p.issuer, "/")+"/.well-known/openid-configuration", &doc)
 	if err == nil && doc.Issuer != p.issuer {
 		err = errors.New("discovery document names a different issuer")
 	}
 	if err == nil && !(httpsURL(doc.Authorization) && httpsURL(doc.Token) && httpsURL(doc.JWKS)) {
 		err = errors.New("discovery document endpoints must be https URLs")
 	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.docWait = nil
+	close(wait)
 	if err != nil {
+		p.docErr, p.docErrAt = fmt.Errorf("OIDC discovery: %w", err), p.now()
 		if p.doc != nil {
 			return p.doc, nil
 		}
-		return nil, fmt.Errorf("OIDC discovery: %w", err)
+		return nil, p.docErr
 	}
-	p.doc, p.docAt = &doc, p.now()
+	p.doc, p.docAt, p.docErr = &doc, p.now(), nil
 	return p.doc, nil
 }
 
@@ -201,6 +247,10 @@ func (p *oidcProvider) key(ctx context.Context, kid string) (crypto.PublicKey, e
 		} else if p.keys == nil {
 			return nil, fmt.Errorf("OIDC signing keys: %w", err)
 		}
+	}
+	if p.keys != nil && now.Sub(p.keysAt) >= jwksStaleMax {
+		p.keys = nil
+		return nil, fmt.Errorf("OIDC signing keys: the cached keys are older than %s and the issuer's key set could not be read", jwksStaleMax)
 	}
 	if key := lookup(); key != nil {
 		return key, nil
