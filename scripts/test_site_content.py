@@ -340,6 +340,32 @@ class LiveGateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 content.verify_download_target(url, fetch)
 
+    def test_live_gate_refuses_while_sha_placeholder_remains(self):
+        with self.assertRaises(ValueError) as caught:
+            content.live_gate(self.ROOT, self.fetcher())
+        self.assertIn("SHA-256 placeholder", str(caught.exception))
+
+    def test_live_release_entry_has_the_required_facts(self):
+        for name in ("releases.html", "release-notes.html"):
+            live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
+            for needle in ("1.2.0-beta.1", "November 27, 2026", "macOS 14", "Apple silicon", "notarized",
+                           "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
+                           "Commandem CLI", "MIT licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
+                           "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
+                self.assertIn(needle, live, (name, needle))
+            pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
+            self.assertNotIn("1.2.0-beta.1", pre, name)
+
+    def test_live_gate_accepts_a_page_set_with_digests_filled(self):
+        import shutil, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(self.ROOT / "gallery", root / "gallery", ignore=shutil.ignore_patterns("shots"))
+            for f in (root / "gallery").glob("*.html"):
+                text = f.read_text().replace("__RELEASE_SHA256_DESKTOP__", "a" * 64).replace("__RELEASE_SHA256_CLI__", "b" * 64)
+                f.write_text(text)
+            content.live_gate(root, self.fetcher())
+
     def test_live_gate_refuses_when_download_is_404(self):
         with self.assertRaises(ValueError):
             content.live_gate(self.ROOT, self.fetcher(download=404))

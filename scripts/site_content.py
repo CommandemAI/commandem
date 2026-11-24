@@ -43,9 +43,9 @@ def apply_launch_state(html, live=None):
 
 
 RELEASE_API_URL = "https://api.github.com/repos/CommandemAI/commandem/releases/latest"
-# Release-day token: the release script replaces it with the real digest. The
+# Release-day tokens: the release script replaces each with the real digest. The
 # LIVE build refuses while any page still carries it.
-SHA256_PLACEHOLDER = "__RELEASE_SHA256__"
+SHA256_PLACEHOLDER = "__RELEASE_SHA256_"  # prefix of __RELEASE_SHA256_DESKTOP__ and __RELEASE_SHA256_CLI__
 
 
 def fetch_url(url):
