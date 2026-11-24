@@ -433,7 +433,7 @@ func newWebServer(cfg webConfig) *webServer {
 }
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	setHTTPResponseGuards(w)
+	setWebClientGuards(w)
 	ip := webRemoteIP(r)
 	now := time.Now()
 
