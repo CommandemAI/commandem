@@ -91,7 +91,7 @@ struct SidebarActivityRail<ProjectRail: View>: View {
                     .foregroundStyle(selected == destination ? Color.accentColor : Color.secondary)
                     .disabled(destination.requiresProject && !projectSelected)
                     .help(destination.title + (selected == destination && !collapsed
-                                                ? " — hide panel" : " — show panel"))
+                                                ? " · Hide panel" : " · Show panel"))
                     .accessibilityLabel(destination.title)
                 }
             }

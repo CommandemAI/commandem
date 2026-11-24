@@ -15,7 +15,7 @@ final class ChatPromptQualityTests: XCTestCase {
         let warning = try XCTUnwrap(ChatPromptQuality.warning(for: estimate))
         XCTAssertEqual(warning.score, 2)
         XCTAssertEqual(warning.message,
-                       "Add a little more detail — coding ask with no file path")
+                       "Add a little more detail. coding ask with no file path")
         XCTAssertEqual(warning.accessibilityLabel,
                        "Review before sending: coding ask with no file path. Add details or dismiss this suggestion.")
     }

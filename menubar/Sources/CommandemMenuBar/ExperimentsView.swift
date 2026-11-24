@@ -111,7 +111,7 @@ enum ExperimentsDoc {
         appendField("Threshold", suite.threshold, to: &out)
         appendField("Stopping rule", suite.stopping_rule, to: &out)
         appendField("Arms", suite.arms.joined(separator: " · "), to: &out)
-        appendField("Protocol", suite.drift ? "DRIFT — declared revision does not match sources" : (suite.protocol_hash_actual ?? "not frozen"), to: &out)
+        appendField("Protocol", suite.drift ? "DRIFT. The declared revision does not match sources" : (suite.protocol_hash_actual ?? "not frozen"), to: &out)
         appendField("Design", suite.design, to: &out)
 		if let subject = suite.subject, !subject.isEmpty {
 			appendField("Subject", subject.keys.sorted().map { "\($0)=\(subject[$0]!)" }.joined(separator: " · "), to: &out)
