@@ -631,6 +631,9 @@ never automatically a dispatch-capable one.
 
 ### 4.2 Pairing for the web (new flow — a browser can't scan its own QR)
 
+Transport and the certificate pin carried by the pairing payload (owner
+decision 2026-11-24) are specified in `docs/pairing-transport.md`.
+
 iOS pairs via a `commandem://pair?u=&c=` custom-scheme deep link opened
 by the Camera app. A **browser tab cannot be the thing scanning a QR
 code shown on the same browser's screen** — the web client needs its
