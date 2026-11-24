@@ -432,7 +432,7 @@ struct DiscoverView: View {
                             .background(Color.accentColor.opacity(0.2), in: Capsule())
                     }
                     if p.official == true {
-                        Text("official").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                        Text("Third-party · Version pinned").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.green.opacity(0.2), in: Capsule())
                     } else {
                         Text("executable").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
@@ -943,7 +943,7 @@ struct DiscoverView: View {
             }
             pluginResults = res.plugins
             if res.registry_error != nil {
-                status = "The plugin registry is unreachable; showing the built-in official plugins."
+                status = "The plugin registry is unreachable; showing pinned upstream plugins."
             } else if res.count == 0 { status = "No published plugins match." }
         } else {
             var args = ["skills", "search", "--json", "--registry", effectiveRegistry]
