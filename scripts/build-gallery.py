@@ -49,7 +49,7 @@ import pathlib
 import re
 import sys
 import tomllib
-from site_content import clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS
+from site_content import clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS, PUBLIC_RELEASE_LIVE, live_gate
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -478,6 +478,12 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
                 or "/api/registry").strip().rstrip("/")
 if registry_url != "/api/registry":
     raise SystemExit("Website registry must use /api/registry; external client endpoints are refused.")
+
+if PUBLIC_RELEASE_LIVE:
+    try:
+        live_gate(root)
+    except ValueError as error:
+        raise SystemExit("Refusing to build the LIVE site: " + str(error))
 
 shot_urls = screenshot_urls(root)
 for name in pages(root):

@@ -305,5 +305,39 @@ class ScreenshotViewerHookTests(unittest.TestCase):
         self.assertIn('href="./site.js"', out)
 
 
+class LiveGateTests(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parent.parent
+    RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": "Commandem-1.2.0-beta.1.dmg"}]}
+
+    @classmethod
+    def fetcher(cls, download=200, api=200, release=None):
+        body = json.dumps(cls.RELEASE if release is None else release).encode()
+        def fetch(url):
+            return (api, body) if url == content.RELEASE_API_URL else (download, b"")
+        return fetch
+
+    def test_good_release_passes(self):
+        content.verify_download_target(content.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"], self.fetcher())
+
+    def test_failing_fetchers_refuse(self):
+        url = content.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"]
+        bad = (self.fetcher(download=404), lambda u: (0, b""), self.fetcher(api=404),
+               self.fetcher(release=dict(self.RELEASE, prerelease=True)),
+               self.fetcher(release=dict(self.RELEASE, draft=True)),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}))
+        for fetch in bad:
+            with self.assertRaises(ValueError):
+                content.verify_download_target(url, fetch)
+
+    def test_live_gate_refuses_when_download_is_404(self):
+        with self.assertRaises(ValueError):
+            content.live_gate(self.ROOT, self.fetcher(download=404))
+
+    def test_pre_render_never_carries_the_placeholder(self):
+        for name in content.pages(self.ROOT):
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
+            self.assertNotIn(content.SHA256_PLACEHOLDER, html, name)
+
+
 if __name__ == "__main__":
     unittest.main()
