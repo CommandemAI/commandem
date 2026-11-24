@@ -236,7 +236,7 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
             for entry in menu.items {
                 let id = try XCTUnwrap(entry.representedObject as? Int)
                 let item = try XCTUnwrap(items.first { $0.id == id })
-                XCTAssertEqual(entry.title, ChatTargetCaption.nativeLabel(item.displayTitle) + (item.busy ? " — Working" : ""))
+                XCTAssertEqual(entry.title, ChatTargetCaption.nativeLabel(item.displayTitle) + (item.busy ? " · Working" : ""))
                 XCTAssertTrue(entry.image === AgentIconImages.image(for: item.agent))
                 XCTAssertEqual(entry.toolTip, item.helpText)
             }

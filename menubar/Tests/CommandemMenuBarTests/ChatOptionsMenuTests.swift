@@ -114,7 +114,7 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertTrue(permissions.contains {
             $0.disabled && $0.title.contains("approval cards")
         })
-        try XCTUnwrap(permissions.first { $0.title.hasPrefix("Plan —") }?.action)()
+        try XCTUnwrap(permissions.first { $0.title.hasPrefix("Plan (") }?.action)()
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
         XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
         XCTAssertFalse(permissions.contains { $0.title.contains("Guarded auto") })

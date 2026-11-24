@@ -57,7 +57,7 @@ enum PlanningPreviewDocument {
             if rows.count > maxItems { append("[\(rows.count - maxItems) more; inspect the original JSON.]") }
         }
 
-        append(p.blocked ? "Blocked by the planner" : "Inspection only — not send approval", heading: true)
+        append(p.blocked ? "Blocked by the planner" : "Inspection only. Sending requires approval.", heading: true)
         append("These supplied bytes are not a fresh permission probe. No provider is contacted and no state is written.")
         append("\nSource and destination", heading: true)
         field("Source", reference(p.source))
@@ -98,7 +98,7 @@ enum PlanningPreviewDocument {
             append("\nAuthored-source omissions", heading: true)
             append("Not supplied by this preview. Do not interpret this as zero omissions. Open an authored Mission/Campaign preview JSON to inspect its source evidence.")
         }
-        append("\nProvenance — supplied evidence, not refreshed", heading: true)
+        append("\nProvenance · Supplied evidence only", heading: true)
         field("Source revision", p.sourceRevision)
         field("Binding", p.bindingID)
         field("Mapping version", p.mappingVersion)
