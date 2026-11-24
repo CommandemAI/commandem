@@ -101,6 +101,39 @@ push_stdin="$(cat)"
     printf '%s remote=%s url=%s cwd=%s chain=%s refs=%s\n' "$(date -u +%FT%TZ)" "${1:-}" "${2:-}" "$(pwd)" "$chain" "$refs" >> "$audit_dir/push-audit.log"
 } 2>/dev/null || true
 
+# NO WIP ON MAIN: `wip` checkpoints are allowed on agent branches (the
+# commit-msg hook permits them off main) but must not reach GitHub through a
+# merge into main. Refuse a push to refs/heads/main whose outgoing range holds
+# any wip subject and name the commits. Not covered by the roadmap escape hatch.
+{
+    wip_zero=0000000000000000000000000000000000000000
+    wip_fail=0
+    while read -r w_lref w_lsha w_rref w_rsha; do
+        [ -z "${w_lref:-}" ] && continue
+        [ "$w_rref" = "refs/heads/main" ] || continue
+        [ "$w_lsha" = "$wip_zero" ] && continue
+        if [ "$w_rsha" = "$wip_zero" ]; then
+            w_range=("$w_lsha" --not --remotes)
+        else
+            w_range=("$w_rsha..$w_lsha")
+        fi
+        w_bad="$(git log --format='%h %s' "${w_range[@]}" 2>/dev/null \
+            | grep -E '^[0-9a-f]+ wip(\([a-z0-9._/-]+\))?!?:' || true)"
+        if [ -n "$w_bad" ]; then
+            wip_fail=1
+            {
+                echo "pre-push REFUSED ($w_lref): wip commits on main."
+                echo "Checkpoint commits ('wip: ...') must not reach main. Offending commits:"
+                echo "$w_bad" | sed 's/^/  /'
+                echo ""
+                echo "Fix: squash or reword them on your branch (git rebase -i is not available to agents:"
+                echo "use git reset --soft <base> && git commit with a Conventional Commit subject), then land again."
+            } >&2
+        fi
+    done <<<"$push_stdin"
+    [ "$wip_fail" = 0 ]
+} || exit 1
+
 if [ "${COMMANDEM_SKIP_ROADMAP_CHECK:-}" = "1" ]; then
     echo "pre-push: roadmap-commit binding SKIPPED (COMMANDEM_SKIP_ROADMAP_CHECK=1)." >&2
     exit 0
