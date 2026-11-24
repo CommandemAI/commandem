@@ -57,7 +57,7 @@ object AccessModes {
         PLAN -> "Plan"
         ACCEPT_EDITS -> "Accept edits"
         AUTO -> "Auto"
-        FULL -> "Full"
+        FULL -> "Full access"
         else -> if (agent == "antigravity") "Default" else "Ask"
     }
 
