@@ -4,6 +4,8 @@ from email.utils import format_datetime
 import json
 from pathlib import Path
 import re
+import urllib.error
+import urllib.request
 from xml.etree import ElementTree as ET
 
 LEGACY_PAGES = ("index", "gallery", "storefront", "playground", "privacy", "security", "docs", "404")
@@ -28,6 +30,7 @@ PUBLIC_SITE_TOKENS = {
     "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
     "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
     "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
+    "__LICENSE_URL__": PUBLIC_REPO_URL + "/blob/main/LICENSE",
 }
 
 
@@ -39,11 +42,80 @@ def apply_launch_state(html, live=None):
     return html.replace("<!--LAUNCH:%s-->" % keep, "").replace("<!--/LAUNCH:%s-->" % keep, "")
 
 
+RELEASE_API_URL = "https://api.github.com/repos/CommandemAI/commandem/releases/latest"
+# Release-day tokens: the release script replaces each with the real digest. The
+# LIVE build refuses while any page still carries it.
+SHA256_PLACEHOLDER = "__RELEASE_SHA256_"  # prefix of __RELEASE_SHA256_DESKTOP__ and __RELEASE_SHA256_CLI__
+
+
+# Desktop archive as scripts/package-app.sh names it. The CLI zip is lowercase
+# (commandem-cli-...) and must not satisfy this.
+DESKTOP_ZIP = re.compile(r"Commandem-.+-macos-(?:arm64|universal)\.zip")
+
+
+def fetch_url(url):
+    """Default fetcher for the LIVE gate: (status, body bytes). Never used by PRE
+    builds or tests; tests inject their own fetcher."""
+    request = urllib.request.Request(url, headers={"User-Agent": "commandem-site-build", "Accept": "application/json, text/html"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except OSError:
+        return 0, b""
+
+
+def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
+    """Refuse a LIVE build unless the Download target resolves to a published,
+    regular (not prerelease, not draft) release that carries the Desktop zip
+    and its .sha256, named as scripts/package-app.sh writes them.
+    `fetch(url)` returns (status, body bytes). Raises ValueError on any failure."""
+    status, _ = fetch(url)
+    if status != 200:
+        raise ValueError("download target %s returned HTTP %s, not 200" % (url, status))
+    status, body = fetch(api_url)
+    if status != 200:
+        raise ValueError("latest-release lookup %s returned HTTP %s, not 200" % (api_url, status))
+    try:
+        release = json.loads(body)
+    except ValueError:
+        raise ValueError("latest-release lookup did not return JSON")
+    if release.get("prerelease") or release.get("draft"):
+        raise ValueError("latest release is a prerelease or draft; publish it as a regular release")
+    names = {str(a.get("name", "")) for a in release.get("assets", [])}
+    zips = sorted(n for n in names if DESKTOP_ZIP.fullmatch(n))
+    if not zips:
+        raise ValueError("latest release has no Commandem Desktop zip (Commandem-<version>-b<build>-macos-arm64|universal.zip)")
+    if not any(z + ".sha256" in names for z in zips):
+        raise ValueError("latest release has no .sha256 file for the Commandem Desktop zip")
+
+
+def live_gate(root: Path, fetch=fetch_url):
+    """Everything that must hold before PUBLIC_RELEASE_LIVE may build."""
+    verify_download_target(PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"], fetch)
+    left = [name for name in pages(root)
+            if SHA256_PLACEHOLDER in apply_launch_state((root / "gallery" / name).read_text(), live=True)]
+    if left:
+        raise ValueError("release SHA-256 placeholder still present in: " + ", ".join(left))
+
+
 def articles(root: Path):
     data = json.loads((root / "gallery/journal.json").read_text())
-    if data.get("schema") != 1 or data.get("edition") != "pre-release":
+    edition = data.get("edition")
+    if data.get("schema") != 1 or edition not in ("pre-release", "release"):
         raise ValueError("unreviewed Journal schema or release posture")
     cutoff = date.fromisoformat(data["prepared"])
+    # The release edition names the release date. Entries up to `prepared` are
+    # as before; a "Release" entry dated on or after `released` (the release-day
+    # post and later release notes) is also published. Dates after `prepared`
+    # in any other category stay held back. Pre-release editions never publish
+    # a Release entry past the cutoff.
+    released = None
+    if edition == "release":
+        if not data.get("released"):
+            raise ValueError("release edition needs a released date")
+        released = date.fromisoformat(data["released"])
     out, seen = [], set()
     for article in data["articles"]:
         slug = article["slug"]
@@ -55,7 +127,8 @@ def articles(root: Path):
         if article["category"] not in ("Development", "Research", "Release"):
             raise ValueError("unknown Journal category")
         day = date.fromisoformat(article["date"])
-        if article["draft"] or day > cutoff:
+        release_day = released is not None and article["category"] == "Release" and day >= released
+        if article["draft"] or (day > cutoff and not release_day):
             continue
         if not article["title"].strip() or not article["description"].strip():
             raise ValueError("missing Journal title or description")
@@ -139,11 +212,18 @@ def xml_text(tree):
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(tree, encoding="unicode") + "\n"
 
 
+def feed_description(root: Path):
+    data = json.loads((root / "gallery/journal.json").read_text())
+    if data.get("edition") == "release":
+        return "Commandem development and research articles and release notes."
+    return "Prepared pre-release development and research articles; not a public release announcement."
+
+
 def feed(root: Path):
     rss = ET.Element("rss", version="2.0")
     channel = ET.SubElement(rss, "channel")
     for tag, text in (("title", "Commandem Journal"), ("link", ORIGIN + "/journal"),
-                      ("description", "Prepared pre-release development and research articles; not a public release announcement."),
+                      ("description", feed_description(root)),
                       ("language", "en")):
         ET.SubElement(channel, tag).text = text
     for article in articles(root):
