@@ -15,7 +15,8 @@ func TestUpdatePointsAtAppUpdaterAndReleases(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("update: code=%d stderr=%q", code, stderr)
 	}
-	for _, want := range []string{"built-in updater", "https://github.com/CommandemAI/commandem/releases"} {
+	for _, want := range []string{"Installed version:", "built-in updater", "https://github.com/CommandemAI/commandem/releases",
+		"commandem-cli-", "shasum -a 256 -c", "Replace the standalone binary manually"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("update output missing %q: %q", want, out)
 		}

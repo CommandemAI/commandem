@@ -7,7 +7,7 @@
 # /api/dispatch, exactly like the menubar shell consumes `commandem stream`.
 name: Commandem
 options:
-  bundleIdPrefix: app.commandem
+  bundleIdPrefix: ai.commandem
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -37,7 +37,7 @@ targets:
         product: DesignTokens
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.commandem.ios
+        PRODUCT_BUNDLE_IDENTIFIER: ai.commandem
         MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1,2"    # iPhone + iPad
@@ -58,7 +58,7 @@ targets:
         NSCameraUsageDescription: Commandem uses the camera only to scan a one-time pairing code from your Mac.
         NSLocalNetworkUsageDescription: Commandem connects to your Commandem server on your Mac to show project status and send commands.
         CFBundleURLTypes:
-          - CFBundleURLName: app.commandem.ios.pair
+          - CFBundleURLName: ai.commandem.pair
             CFBundleURLSchemes:
               - commandem
         UILaunchScreen: {}
@@ -93,7 +93,7 @@ targets:
         product: CollaborationSyncContract
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.commandem.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: ai.commandem.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic
@@ -108,7 +108,7 @@ targets:
       - target: Commandem
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.commandem.ios.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: ai.commandem.uitests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic

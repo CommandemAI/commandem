@@ -483,11 +483,12 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertTrue(chips(bar).allSatisfy { $0.labelledWidth == $0.iconOnlyWidth })
     }
 
-    func testAChatBusyDotStillFitsInIconsOnlyMode() {
-        let bar = fixtureBar()
-        let chat = try! XCTUnwrap(chips(bar).first { $0.group.title == "Chat" })
-        XCTAssertGreaterThanOrEqual(chat.iconOnlyWidth, chips(bar)[1].iconOnlyWidth + 14 - 0.5,
-                                    "Chat reserves room for the busy dot")
+    func testChatBusyDotDoesNotWidenTheIconChip() throws {
+        let bar = fixtureBar(iconsOnly: true)
+        let chat = try XCTUnwrap(chips(bar).first { $0.group.title == "Chat" })
+        let code = try XCTUnwrap(chips(bar).first { $0.group.section == .code })
+        XCTAssertEqual(chat.iconOnlyWidth, code.iconOnlyWidth,
+                       "The dot must fit inside Chat's padding without a trailing gap")
     }
 
     // MARK: strip sub-tab change reaches the bar through the real @AppStorage
