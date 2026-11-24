@@ -65,5 +65,53 @@ class MinimumMacOSTests(unittest.TestCase):
         self.assertIn(f"macOS {pkg.group(1)} or later", (ROOT / "README.md").read_text())
 
 
+class SetDateTests(unittest.TestCase):
+    """--set-date stamps the CHANGELOG heading of the current version."""
+
+    def repo(self, tmp, heading="## [1.2.0-beta.1] - Unreleased (draft, 2026-11-19)"):
+        repo = Path(tmp)
+        (repo / "scripts").mkdir()
+        (repo / "release").mkdir()
+        shutil.copy(SCRIPT, repo / "scripts/release-version.sh")
+        (repo / "release/version.env").write_text("MARKETING_VERSION=1.2.0-beta.1\nBUILD_NUMBER_BASE=8000\n")
+        (repo / "CHANGELOG.md").write_text("# Changelog\n\n%s\n\nbody\n\n## [1.1.0] - 2026-10-01\n" % heading)
+        return repo
+
+    def run_script(self, repo, *args):
+        return subprocess.run(["bash", str(repo / "scripts/release-version.sh"), *args],
+                              capture_output=True, text=True)
+
+    def test_set_date_rewrites_only_the_current_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo(tmp)
+            p = self.run_script(repo, "--set-date", "2026-11-27")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            text = (repo / "CHANGELOG.md").read_text()
+            self.assertIn("## [1.2.0-beta.1] - 2026-11-27\n", text)
+            self.assertNotIn("Unreleased", text)
+            self.assertIn("## [1.1.0] - 2026-10-01", text)
+            # idempotent
+            self.assertEqual(self.run_script(repo, "--set-date", "2026-11-27").returncode, 0)
+
+    def test_set_date_rejects_bad_dates_and_missing_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo(tmp)
+            before = (repo / "CHANGELOG.md").read_text()
+            for bad in ("2026-13-40", "tomorrow", "2026-1-5"):
+                self.assertNotEqual(self.run_script(repo, "--set-date", bad).returncode, 0, bad)
+            self.assertNotEqual(self.run_script(repo, "--set-date").returncode, 0)
+            self.assertEqual((repo / "CHANGELOG.md").read_text(), before)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo(tmp, heading="## [9.9.9] - Unreleased")
+            p = self.run_script(repo, "--set-date", "2026-11-27")
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("1.2.0-beta.1", p.stderr)
+
+    def test_default_print_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo(tmp)
+            self.assertEqual(self.run_script(repo, "--version").stdout, "1.2.0-beta.1\n")
+
+
 if __name__ == "__main__":
     unittest.main()

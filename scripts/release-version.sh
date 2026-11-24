@@ -4,6 +4,10 @@
 #   scripts/release-version.sh                  # "1.2.0-beta.1 6853"
 #   scripts/release-version.sh --version        # marketing version only
 #   scripts/release-version.sh --build [REF]    # build number at REF (default HEAD)
+#   scripts/release-version.sh --set-date YYYY-MM-DD
+#       # stamp the CHANGELOG.md heading "## [<version>] - ..." with that
+#       # release date (replaces "Unreleased (draft, ...)"); the only mode
+#       # that writes a file, and only CHANGELOG.md.
 #
 # Version source: release/version.env (the single constant). Build number:
 # total commit count at REF (plus BUILD_NUMBER_BASE in the public export, see
@@ -43,9 +47,28 @@ build() {
   printf '%s\n' "${count}"
 }
 
+set_date() {
+  local day="${1:-}" v changelog tmp
+  case "${day}" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) die "--set-date needs YYYY-MM-DD (got '${day}')" ;;
+  esac
+  python3 -c 'import datetime,sys; datetime.date.fromisoformat(sys.argv[1])' "${day}" 2>/dev/null \
+    || die "--set-date: '${day}' is not a real calendar date"
+  v="$(marketing)"
+  changelog="${COMMANDEM_CHANGELOG:-${ROOT}/CHANGELOG.md}"
+  [ -f "${changelog}" ] || die "no changelog at ${changelog}"
+  grep -qF "## [${v}] - " "${changelog}" || die "no heading '## [${v}] - ...' in ${changelog}; add one for ${v} first"
+  tmp="$(mktemp "${changelog}.XXXXXX")"
+  V="${v}" D="${day}" awk 'index($0, "## [" ENVIRON["V"] "] - ") == 1 { print "## [" ENVIRON["V"] "] - " ENVIRON["D"]; next } { print }' "${changelog}" > "${tmp}" \
+    && mv "${tmp}" "${changelog}" || { rm -f "${tmp}"; die "could not rewrite ${changelog}"; }
+  printf '%s\n' "release-version: ${changelog##*/} heading for ${v} dated ${day}"
+}
+
 case "${1:-}" in
+  --set-date) set_date "${2:-}" ;;
   --version) marketing ;;
   --build) build "${2:-HEAD}" ;;
   "") printf '%s %s\n' "$(marketing)" "$(build HEAD)" ;;
-  *) die "usage: release-version.sh [--version | --build [REF]]" ;;
+  *) die "usage: release-version.sh [--version | --build [REF] | --set-date YYYY-MM-DD]" ;;
 esac
