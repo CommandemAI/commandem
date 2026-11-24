@@ -29,6 +29,29 @@ never executes stale logic. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build
 **no restart** — keep the app open and it picks up new logic live. Only a
 `menubar/` change needs a relaunch, so batch those and relaunch on your schedule.
 
+## Commit message hook
+
+`make hooks` also installs `scripts/git-hooks/commit-msg`, which enforces the
+CLAUDE.md commit rules:
+
+- Subject matches `<type>(<scope>): <subject>` with type `feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert`
+  (scope optional, `!` allowed), at most 72 characters.
+- No `Co-Authored-By:` trailer.
+- `wip:` / `wip(scope):` checkpoint subjects are allowed only off main, so agent
+  workbench branches may checkpoint. `fixup!`, `squash!` and `amend!` are also
+  off-main only.
+- Git's generated subjects pass: `Merge ...` and `Revert "..."`. The landing
+  style `Merge: ...` is still held to 72 characters.
+
+A refusal names the broken rule and the offending subject, and prints a valid
+example. There is no skip flag: fix the message (never `--no-verify`).
+
+The `pre-push` hook additionally refuses a push to `main` when any outgoing
+commit has a `wip` subject (so a checkpoint cannot reach GitHub inside a
+merge), and prints the offending commit ids. `COMMANDEM_SKIP_ROADMAP_CHECK=1`
+does not bypass it. Squash or reword the checkpoints on the branch first.
+Tests: `test/e2e/commitmsg_test.go`.
+
 ## Hook build concurrency
 
 `make hooks` installs the tracked hook sources. The full Go push check,
