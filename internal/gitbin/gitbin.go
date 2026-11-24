@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -54,7 +53,7 @@ func resolve() (string, error) {
 			return false
 		}
 		// Owned by root or by us: a binary another user can swap is not trusted.
-		if sys, isSys := st.Sys().(*syscall.Stat_t); isSys && sys.Uid != 0 && int(sys.Uid) != os.Getuid() {
+		if untrustedOwner(st) {
 			return false
 		}
 		return true

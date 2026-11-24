@@ -1,0 +1,9 @@
+{
+  "name": "commandem-push-relay",
+  "private": true,
+  "type": "module",
+  "description": "Content-free wake relay (APNs and FCM). No runtime dependencies.",
+  "scripts": {
+    "test": "node --test test/relay.test.mjs"
+  }
+}

@@ -170,7 +170,9 @@ public sealed class ReplyChoicesTests
         Assert.False(chat.TryUseReplyOptions(snapshot.Generation, api.Current, [1]));
         Assert.Equal("Protected logical turn", chat.Snapshot.Value.Draft); Assert.Equal(attempt, chat.Snapshot.Value.AttemptKey);
         Assert.Single(api.Turns);
-        if (outcome == "confirm") Assert.NotNull(chat.Snapshot.Value.Confirmation);
+        // A stream that ends at an unanswered confirmation is an uncertain
+        // turn now (the decision channel closed with it), not a parked card.
+        if (outcome == "confirm") { Assert.Null(chat.Snapshot.Value.Confirmation); Assert.True(chat.Snapshot.Value.CanRetry); }
         else
         {
             Assert.True(chat.Snapshot.Value.CanRetry);

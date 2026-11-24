@@ -30,7 +30,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -139,8 +138,7 @@ func isIgnored(dir, rel string) (bool, error) {
 }
 
 func ownedByMe(info os.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Getuid()
+	return ownedByCurrentUser(info)
 }
 
 // CopyIgnored copies the files matching patterns (globs relative to the
@@ -464,7 +462,7 @@ func RunScript(dir, script string, env []string, timeout time.Duration, logPath,
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = lf, lf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%s could not start: %w", label, err)
 	}
@@ -479,7 +477,7 @@ func RunScript(dir, script string, env []string, timeout time.Duration, logPath,
 		fmt.Fprintf(lf, "=== %s ok ===\n", label)
 		return nil
 	case <-ctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		killGroup(cmd.Process.Pid)
 		<-done
 		fmt.Fprintf(lf, "=== %s timed out ===\n", label)
 		return fmt.Errorf("%s timed out after %s; see %s", label, timeout, logPath)

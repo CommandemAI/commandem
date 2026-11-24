@@ -41,14 +41,13 @@ func captureCheckSystemAttributes(ctx context.Context, tg *trusted) error {
 	defer cancel()
 	cmd := exec.CommandContext(queryCtx, tg.bin, "var", "GIT_ATTR_SYSTEM")
 	cmd.Dir, cmd.Env = tg.common, tg.env()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	confineGroup(cmd)
 	cmd.WaitDelay = time.Second
 	var out, diagnostic captureSystemAttributesOutput
 	cmd.Stdout, cmd.Stderr = &out, &diagnostic
 	err := cmd.Run()
 	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		killGroup(cmd.Process.Pid)
 	}
 	if err != nil || queryCtx.Err() != nil || out.overflow || diagnostic.overflow || len(diagnostic.data) != 0 {
 		return captureSystemAttributesRefusal("could not be identified by a successful bounded query to the selected trusted Git")
@@ -94,7 +93,7 @@ func captureAdmitSystemAttributes(path string) error {
 	if before.Size() != 0 {
 		return refuse("are configured but their immutable scoped input is not implemented")
 	}
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(path)
 	if err != nil {
 		return refuse("cannot be opened as a non-symlink regular owner input")
 	}
