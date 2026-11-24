@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 )
 
 // The capture must produce what the owner's own `git add -A && git commit`
@@ -54,7 +53,7 @@ const maxOwnerFile = 1 << 20
 // readRegular reads a regular file by path without following a final symlink,
 // capped, as the trusted side's own read of an owner file.
 func readRegular(path string) ([]byte, bool) {
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(path)
 	if err != nil {
 		return nil, false
 	}
@@ -254,7 +253,7 @@ func filterNames(data []byte) []string {
 // snapshotIndex copies the index the add step left into O, which the profile
 // cannot write: a regular file, never a symlink, capped.
 func snapshotIndex(src, O string) (string, error) {
-	fd, err := syscall.Open(src, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(src)
 	if err != nil {
 		return "", fmt.Errorf("%w: the capture index is unreadable: %v", ErrInvalidCapture, err)
 	}
@@ -357,7 +356,7 @@ func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLin
 // parsing it: a regular file (never a symlink), capped, with the source's
 // modification time so racy-clean detection behaves as it would in place.
 func copyIndex(src, dst string) error {
-	fd, err := syscall.Open(src, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := openNoFollowFD(src)
 	if err != nil {
 		return err
 	}
