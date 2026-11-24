@@ -55,7 +55,8 @@ public sealed partial class MainWindow : Window
 
     private static ConnectionLease CreateConnectedClients(Connection connection)
     {
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        // Trust follows the connection: its pin when it has one, system trust otherwise.
+        var client = new HttpClient(TransportPolicy.CreateHandler(connection.Pin))
         {
             Timeout = TimeSpan.FromSeconds(45)
         };
@@ -166,10 +167,25 @@ public sealed partial class MainWindow : Window
     private async void PairConnection_Click(object sender, RoutedEventArgs args)
     {
         if (connectionOwner is null || pairingApi is null || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
-        string code = PairCodeBox.Password;
+        string server = ServerBox.Text, code = PairCodeBox.Password;
         PairCodeBox.Password = "";
-        await RunConnectionAction(() => connectionOwner.PairAsync(pairingApi, ServerBox.Text, code,
-            DeviceNameBox.Text, HttpConsent.IsChecked == true));
+        CertificatePin? pin;
+        try
+        {
+            if (PairingPayload.LooksLikePayload(server))
+            {
+                // A pasted pairing link carries the address, code and pin.
+                // Replace it at once so the one-time code does not stay on screen.
+                var payload = PairingPayload.Parse(server);
+                server = payload.Server; code = payload.Code; pin = payload.Pin;
+                ServerBox.Text = server;
+                PinBox.Text = pin?.Value ?? "";
+            }
+            else pin = string.IsNullOrWhiteSpace(PinBox.Text) ? null : CertificatePin.Parse(PinBox.Text);
+        }
+        catch (ArgumentException error) { ShowConnectionError(error.Message); return; }
+        await RunConnectionAction(() => connectionOwner.PairAsync(pairingApi, server, code,
+            DeviceNameBox.Text, HttpConsent.IsChecked == true, pin: pin));
     }
 
     private async void SaveConnection_Click(object sender, RoutedEventArgs args)
@@ -177,7 +193,8 @@ public sealed partial class MainWindow : Window
         if (connectionOwner is null || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
         try
         {
-            var next = new Connection(ServerBox.Text, TokenBox.Password, HttpConsent.IsChecked == true);
+            var pin = string.IsNullOrWhiteSpace(PinBox.Text) ? null : CertificatePin.Parse(PinBox.Text);
+            var next = new Connection(ServerBox.Text, TokenBox.Password, HttpConsent.IsChecked == true, pin);
             TokenBox.Password = "";
             await RunConnectionAction(() => connectionOwner.SaveAsync(next));
         }
@@ -285,7 +302,8 @@ public sealed partial class MainWindow : Window
     {
         if (snapshot.Revision < renderedConnectionRevision) return;
         renderedConnectionRevision = snapshot.Revision;
-        CurrentServer.Text = snapshot.IsConnected ? "Connected to " + snapshot.ServerAddress : "No active connection.";
+        CurrentServer.Text = !snapshot.IsConnected ? "No active connection."
+            : "Connected to " + snapshot.ServerAddress + (snapshot.CertificatePinned ? " (certificate pinned)" : "");
         if (snapshot.IsConnected && snapshot.Health is { } health)
         {
             DevicePermissionMessage.Text = health.DeviceScope switch
@@ -505,7 +523,7 @@ public sealed partial class MainWindow : Window
             if (closed || cancellation.IsCancellationRequested || !ReferenceEquals(client, api)) return false;
             StatusError.Message = DescribeError(error);
             StatusError.IsOpen = true;
-            PresentStatus(statusLoaded ? "Stale — status refresh failed. " : "");
+            PresentStatus(statusLoaded ? "Stale: status refresh failed. " : "");
             return false;
         }
     }
@@ -589,7 +607,7 @@ public sealed partial class MainWindow : Window
         ApiException refused => "Server response (" + (int)refused.Status + "): " + refused.Message,
         OperationCanceledException => "The server request timed out. Refresh to try again.",
         InvalidDataException => "The server response could not be read as the supported API contract.",
-        HttpRequestException => "The server could not be reached securely. Check the address, network, and certificate.",
+        HttpRequestException => "The server could not be reached securely. Check the address, network, and certificate pin.",
         _ => "The request failed. Check the connection and refresh to try again."
     };
 
@@ -598,7 +616,7 @@ public sealed partial class MainWindow : Window
         bool connectionBusy = connectionOwner?.Snapshot.IsBusy == true;
         bool editable = store is not null && !busy && !connectionBusy && !unpairDialogOpen;
         bool hasServer = !string.IsNullOrWhiteSpace(ServerBox.Text);
-        PairButton.IsEnabled = editable && hasServer && PairCodeBox.Password.Length != 0;
+        PairButton.IsEnabled = editable && hasServer && (PairCodeBox.Password.Length != 0 || PairingPayload.LooksLikePayload(ServerBox.Text));
         SaveButton.IsEnabled = editable && hasServer && TokenBox.Password.Length != 0;
         ForgetButton.IsEnabled = editable;
         UnpairButton.IsEnabled = editable && connectionOwner?.Snapshot.IsConnected == true;
@@ -607,6 +625,7 @@ public sealed partial class MainWindow : Window
         DeviceNameBox.IsEnabled = editable;
         TokenBox.IsEnabled = editable;
         HttpConsent.IsEnabled = editable;
+        PinBox.IsEnabled = editable;
         bool canCancelPair = connectionBusy && connectionOwner?.Snapshot.Operation == "pair";
         CancelConnectionButton.Visibility = canCancelPair ? Visibility.Visible : Visibility.Collapsed;
         CancelConnectionButton.IsEnabled = canCancelPair && !unpairDialogOpen;

@@ -32,6 +32,7 @@ public sealed record ConnectionSnapshot
     public bool RemoteRevocationConfirmed { get; init; }
     public bool LocalCleanupPending { get; init; }
     public bool PersistenceUncertain { get; init; }
+    public bool CertificatePinned { get; init; }
     public override string ToString() => "Connection status (credentials protected)";
 }
 
@@ -166,7 +167,7 @@ public sealed class ConnectionController : IDisposable
         var previous = clients;
         clients = null;
         connection = null;
-        Set(snapshot with { Epoch = snapshot.Epoch + 1, IsConnected = false, Health = null, Devices = null, Scope = null, AllowDispatch = false });
+        Set(snapshot with { Epoch = snapshot.Epoch + 1, IsConnected = false, Health = null, Devices = null, Scope = null, AllowDispatch = false, CertificatePinned = false });
         try { useClients(null); }
         finally { previous?.Dispose(); }
     }
@@ -185,6 +186,7 @@ public sealed class ConnectionController : IDisposable
             Set(snapshot with
             {
                 IsConnected = true, ServerAddress = candidate.Server.AbsoluteUri, DeviceName = name, Scope = scope,
+                CertificatePinned = candidate.Pin is not null,
                 AllowDispatch = allowDispatch, Health = null, Devices = null, RemoteRevocationConfirmed = false,
                 LocalCleanupPending = false, PersistenceUncertain = false, Error = null,
                 Notice = save ? "Connection saved securely." : "Saved connection loaded."
@@ -226,12 +228,13 @@ public sealed class ConnectionController : IDisposable
         });
     }
 
-    public async Task PairAsync(IPairingApi pairing, string server, string code, string deviceName, bool allowHttp = false, CancellationToken cancellation = default)
+    public async Task PairAsync(IPairingApi pairing, string server, string code, string deviceName, bool allowHttp = false,
+        CancellationToken cancellation = default, CertificatePin? pin = null)
     {
         ArgumentNullException.ThrowIfNull(pairing);
         using var attempt = Begin("pair", cancellation);
         PairingResult result;
-        try { result = await pairing.PairAsync(server, code, deviceName, allowHttp, attempt.Token).ConfigureAwait(false); }
+        try { result = await pairing.PairAsync(server, code, deviceName, allowHttp, pin, attempt.Token).ConfigureAwait(false); }
         catch { await Fail(attempt, "Pairing was not confirmed. No new connection was activated; a server outcome may still be unknown."); return; }
         await Deliver(attempt, () => Install(attempt, result.Connection, result.DeviceName, result.Scope, result.AllowDispatch, true));
     }
@@ -316,7 +319,7 @@ public sealed class ConnectionController : IDisposable
                 invalidated = current; current = null;
                 revoked = clients; clients = null; connection = null;
                 Set(snapshot with { Epoch = snapshot.Epoch + 1, IsConnected = false, IsBusy = false, Operation = null,
-                    Health = null, Devices = null, Scope = null, AllowDispatch = false, RemoteRevocationConfirmed = true,
+                    Health = null, Devices = null, Scope = null, AllowDispatch = false, CertificatePinned = false, RemoteRevocationConfirmed = true,
                     LocalCleanupPending = true, Error = "Server access was revoked. UI retirement and local credential removal remain unresolved." });
             }
             try { revoked?.Dispose(); } catch { }
