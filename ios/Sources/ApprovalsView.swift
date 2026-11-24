@@ -279,7 +279,6 @@ private struct ApprovalInboxRow: View {
     let approval: RemoteApproval
     let resolving: Bool
     let onDecision: (String, String) -> Void
-    @State private var duration = ApprovalDuration.once
 
     // A short, meaningful one-line summary shown collapsed, instead of the
     // raw command/diff by default -- the project name already lives in the
@@ -316,18 +315,6 @@ private struct ApprovalInboxRow: View {
                 Text(summaryLine).lineLimit(1)
             }
             .font(.system(.callout, design: .monospaced))
-            if approval.pattern?.isEmpty == false {
-                HStack {
-                    Text("Allow for").foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("Permission duration", selection: $duration) {
-                        ForEach(ApprovalDuration.allCases) { duration in
-                            Text(duration.label).tag(duration)
-                        }
-                    }
-                    .labelsHidden().pickerStyle(.menu).fixedSize()
-                }
-            }
             if approval.kind == "cap" {
                 Label("A fingerprint on the paired Mac is still required.",
                       systemImage: "touchid")
@@ -343,7 +330,7 @@ private struct ApprovalInboxRow: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("approval.\(approval.id).deny")
                 Button {
-                    onDecision("allow", approval.kind == "cap" ? "" : duration.rawValue)
+                    onDecision("allow", "")  // one-time only; the server refuses remembered scopes from a device
                 } label: {
                     Text(approval.kind == "cap" ? "Touch ID on Mac…" : "Allow")
                         .frame(maxWidth: .infinity)
