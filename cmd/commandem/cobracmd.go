@@ -1449,7 +1449,7 @@ func subcommands() []*cobra.Command {
 				fs.String("deployment-enforce-interval", "3m", "Managed Deployments daily-cap enforcement polling interval (floor 1m, the real API's own cron granularity). Always runs; bounds the worst-case overshoot deployment create discloses.")
 				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
 				fs.String("web-listen", webDefaultListen, "Web dashboard explicit listen address (host:port). Default: this Mac and Tailscale only.")
-				fs.Bool("web-listen-lan", false, "Web dashboard also accepts devices on your local network (all interfaces, plain HTTP). Default off.")
+				fs.Bool("web-listen-lan", false, "Web dashboard also accepts devices on your local network (all interfaces, HTTPS only). Default off.")
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 				fs.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 			}, cmdDaemon),
@@ -1706,7 +1706,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("pair", "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Suggested device name (e.g. iPhone).")
-				fs.String("url", "", "The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375).")
+				fs.String("url", "", "The URL the device should dial (default: https:// on the Tailscale MagicDNS name, else <hostname>.local:7375).")
+				fs.Bool("http", false, "Hand out a plain http:// URL on this Mac's Tailscale address instead of https://. Plain HTTP works only over Tailscale or on this Mac.")
 				fs.Bool("list", false, "List paired devices.")
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
@@ -1717,10 +1718,12 @@ func subcommands() []*cobra.Command {
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.")
-				fs.Bool("listen-lan", false, "Also accept devices on your local network (binds all interfaces over plain HTTP). Default off.")
+				fs.Bool("listen-lan", false, "Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
+				fs.Bool("rotate-cert", false, "Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again.")
+				fs.Bool("yes", false, "With --rotate-cert: do not ask for confirmation.")
 			}, cmdWeb),
 		withProjectCompletion(leafCobra("diff [flags] [<pattern>]",
 			"Show uncommitted changes across all (or one) registered project(s).",

@@ -252,7 +252,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 
 			g.Go(func() error {
 				log.Infof("daemon: web dashboard %s", webPlan.Summary())
-				if err := serveWebBinds(httpSrv, webListeners); err != nil {
+				if err := serveWebTransportBinds(httpSrv, webListeners); err != nil {
 					return fmt.Errorf("web server: %w", err)
 				}
 				return nil
