@@ -101,6 +101,60 @@ fi
                 self.assertFalse((tmp / "out").exists(), "dry run must not create output")
             return p
 
+    def export_tree(self, tmp, marker=True, dirty=False):
+        def git(*a):
+            return subprocess.run(["git", "-C", str(tmp), *a], check=True, capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+                                           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com")).stdout.strip()
+        git("init", "-q", "-b", "main")
+        (tmp / "release").mkdir()
+        (tmp / "release/version.env").write_text("x\n")
+        if marker:
+            (tmp / "release/public-export.marker").write_text("x\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "export")
+        if dirty:
+            (tmp / "release/version.env").write_text("changed\n")
+        return git("rev-parse", "HEAD")
+
+    def release_run(self, commit_of_app, **tree_kw):
+        """--release against a fixture export tree; the app's stamped commit is commit_of_app('HEAD'|other)."""
+        with tempfile.TemporaryDirectory(prefix="cm-tree-") as folder:
+            tree = Path(folder)
+            head = self.export_tree(tree, **tree_kw)
+            stamp = head if commit_of_app == "HEAD" else commit_of_app
+            marker = "<key>CommandemGitCommit</key><string>%s</string></dict>" % stamp if stamp else "</dict>"
+            import unittest.mock as mock
+            with mock.patch(__name__ + ".PLIST", PLIST.replace("</dict>", marker)):
+                return self.run_script("--dry-run", "--release", env_extra={"COMMANDEM_RELEASE_TREE": str(tree)}), head
+
+    def test_release_flag_accepts_the_export_head(self):
+        p, head = self.release_run("HEAD")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("CommandemGitCommit matches", p.stdout)
+
+    def test_release_flag_refuses_a_private_commit_in_the_app(self):
+        p, head = self.release_run("f" * 40)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not the export's HEAD", p.stderr)
+        p, head = self.release_run(None)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_release_flag_refuses_a_tree_that_is_not_the_export(self):
+        p, _ = self.release_run("HEAD", marker=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("public export tree", p.stderr)
+
+    def test_release_flag_refuses_a_dirty_export_tree(self):
+        p, _ = self.release_run("HEAD", dirty=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("uncommitted", p.stderr)
+
+    def test_without_release_flag_developer_dry_run_ignores_the_commit_rule(self):
+        p = self.run_script("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("release tree", p.stdout)
+
     def commands(self, p):
         return [l for l in p.stdout.splitlines() if l.startswith("+ ")]
 
@@ -450,6 +504,80 @@ class MakeAppcastTests(unittest.TestCase):
         for forbidden in ("--ed-key-file", "-s", "--ed-key", "--ed-private-key", "-f"):
             self.assertNotIn(forbidden, cmd[0].split())
         self.assertIn("never read or printed", p.stdout)
+
+    # --- release item assertions (runbook gap 9) ---
+
+    TAG_PREFIX = "https://github.com/CommandemAI/commandem/releases/download/v1.2.0-beta.1/"
+    ZIPNAME = "Commandem-1.2.0-beta.1-b8100-macos-arm64.zip"
+    NOTES = "Commandem 1.2.0 beta 1. Chat is now the main screen."
+    CHANGELOG = ("# Changelog\n\n## [1.2.0-beta.1] - 2026-11-27\n\nbody\n\n### Release notes for the update prompt\n\n"
+                 + NOTES + "\n\n## [1.1.0] - 2026-10-01\n\n### Release notes for the update prompt\n\nold\n")
+
+    def release_feed(self, size, url=None, version="1.2.0-beta.1", build="8100", sig="SIG==", notes=True, length=None):
+        url = url or (self.TAG_PREFIX + self.ZIPNAME)
+        desc = "<description><![CDATA[%s]]></description>" % self.NOTES if notes else ""
+        sigattr = ' sparkle:edSignature="%s"' % sig if sig else ""
+        return ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
+                '<sparkle:version>%s</sparkle:version><sparkle:shortVersionString>%s</sparkle:shortVersionString>'
+                '<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>%s'
+                '<enclosure url="%s" length="%s"%s type="application/octet-stream"/></item></channel></rss>'
+                % (build, version, desc, url, size if length is None else length, sigattr))
+
+    def run_release(self, prefix=None, changelog=CHANGELOG, env_feed_url=None, **feed_kw):
+        with tempfile.TemporaryDirectory(prefix="cm-appcast-rel-") as folder:
+            root = Path(folder)
+            (root / self.ZIPNAME).write_bytes(b"owned fake archive")
+            (root / "fixture.xml").write_text(self.release_feed(len(b"owned fake archive"), **feed_kw))
+            (root / "CHANGELOG.md").write_text(changelog)
+            tool = root / "fake-appcast"
+            tool.write_text('#!/bin/sh\ncp "$FAKE_FEED" "$4"\n')
+            tool.chmod(0o700)
+            args = ["/bin/bash", str(APPCAST), "--archives", str(root), "--tool", str(tool)]
+            if prefix:
+                args += ["--download-url-prefix", prefix]
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "FAKE_FEED": str(root / "fixture.xml"),
+                   "COMMANDEM_CHANGELOG": str(root / "CHANGELOG.md")}
+            if env_feed_url:
+                env["COMMANDEM_APPCAST_URL"] = env_feed_url
+            p = subprocess.run(args, env=env, capture_output=True, text=True, timeout=30)
+            p.notes_file = (root / (self.ZIPNAME[:-4] + ".md")).read_text() if (root / (self.ZIPNAME[:-4] + ".md")).exists() else None
+            return p
+
+    def test_release_item_that_matches_the_zip_passes_and_notes_are_written(self):
+        p = self.run_release(prefix=self.TAG_PREFIX)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(self.NOTES, p.notes_file)
+
+    def test_release_item_mismatches_are_each_refused(self):
+        for label, kw, needle in (
+            ("version", dict(version="1.1.0"), "item version"),
+            ("build", dict(build="7000"), "build number"),
+            ("url", dict(url="https://github.com/CommandemAI/commandem/releases/latest/download/" + self.ZIPNAME), "enclosure URL"),
+            ("length", dict(length=1), "length"),
+            ("signature", dict(sig=""), "edSignature"),
+            ("notes", dict(notes=False), "release notes"),
+        ):
+            with self.subTest(label):
+                p = self.run_release(prefix=self.TAG_PREFIX, **kw)
+                self.assertNotEqual(p.returncode, 0, p.stdout)
+                self.assertIn(needle, p.stderr)
+
+    def test_missing_changelog_notes_for_the_version_are_refused(self):
+        p = self.run_release(prefix=self.TAG_PREFIX, changelog="# Changelog\n\n## [9.9.9] - x\n")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Release notes for the update prompt", p.stderr)
+
+    def test_default_prefix_is_the_exact_tag_url_not_latest(self):
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": "https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--download-url-prefix " + self.TAG_PREFIX, p.stdout)
+        self.assertNotIn("releases/latest", p.stdout.split("+")[-1])
+        self.assertIn("--embed-release-notes", p.stdout)
+
+    def test_latest_prefix_is_refused(self):
+        p = self.run_appcast("--download-url-prefix", "https://github.com/CommandemAI/commandem/releases/latest/download/")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("per-tag", p.stderr)
 
     def test_refuses_without_a_prefix_source(self):
         p = self.run_appcast()

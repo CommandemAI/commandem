@@ -2,7 +2,19 @@
 # Verify a packaged Commandem.app is shaped for notarization. Read-only: it
 # never signs, uploads or contacts Apple (spctl evaluates locally).
 #
-#   scripts/verify-package.sh [--app PATH] [--allow-adhoc]
+#   scripts/verify-package.sh --zip PATH            # release check (default mode)
+#   scripts/verify-package.sh --pre-notarization [--app PATH] [--allow-adhoc]
+#
+# Two modes. RELEASE (default) is the post-notarize gate: it unzips the zip
+# that will ship (--zip) into a temp dir and checks that app, and it FAILS
+# unless `xcrun stapler validate` passes and `spctl -a -vv -t exec` accepts
+# it as Notarized Developer ID. --pre-notarization is the dry-run mode for
+# the stage before notarizing: it takes --app (or --zip) and records the
+# stapler and spctl results as INFO instead of failing. In both modes the
+# feed URL must equal the configured release feed (COMMANDEM_APPCAST_URL, else
+# the GitHub Releases appcast) and the public key must equal the committed
+# release/sparkle-public-ed-key. A sibling <zip>.sha256, if present, must match
+# the zip (release mode requires it).
 #
 # Default app: menubar/.build/package/stage/Commandem.app (what package-app.sh
 # writes). Every check prints PASS or FAIL; the exit code is non-zero if any
@@ -20,12 +32,21 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${ROOT}/menubar/.build/package/stage/Commandem.app"
 ALLOW_ADHOC=0
+PRE=0
+ZIP=""
+APP_GIVEN=0
+STAPLER="${COMMANDEM_VERIFY_STAPLER:-xcrun stapler}"
+SPCTL="${COMMANDEM_VERIFY_SPCTL:-/usr/sbin/spctl}"
+KEYFILE="${COMMANDEM_VERIFY_KEYFILE:-${ROOT}/release/sparkle-public-ed-key}"
+EXPECT_FEED="${COMMANDEM_APPCAST_URL:-https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml}"
 LIPO="${COMMANDEM_VERIFY_LIPO:-lipo}"
 FAILS=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --app) APP="${2:?--app needs a path}"; shift ;;
+    --app) APP="${2:?--app needs a path}"; APP_GIVEN=1; shift ;;
+    --zip) ZIP="${2:?--zip needs a path}"; shift ;;
+    --pre-notarization) PRE=1 ;;
     --allow-adhoc) ALLOW_ADHOC=1 ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "verify-package: unknown argument: $1" >&2; exit 2 ;;
@@ -35,6 +56,23 @@ done
 
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; FAILS=$((FAILS + 1)); }
+TMPD="$(mktemp -d "${TMPDIR:-/tmp}/verify-package.XXXXXX")"
+trap 'rm -rf "${TMPD}"' EXIT
+if [ -n "${ZIP}" ]; then
+  [ -f "${ZIP}" ] || { echo "verify-package: no zip at ${ZIP}" >&2; exit 2; }
+  if [ -f "${ZIP}.sha256" ]; then
+    want="$(awk '{print $1; exit}' "${ZIP}.sha256")"
+    got="$(shasum -a 256 "${ZIP}" | awk '{print $1}')"
+    [ "${want}" = "${got}" ] && pass "zip matches its .sha256" || fail "zip SHA-256 differs from ${ZIP##*/}.sha256 (${got} vs ${want})"
+  elif [ "${PRE}" = 0 ]; then
+    fail "no ${ZIP##*/}.sha256 beside the zip"
+  fi
+  /usr/bin/ditto -x -k "${ZIP}" "${TMPD}/unzipped" 2>"${TMPD}/ditto.err" || { echo "verify-package: cannot unzip ${ZIP}: $(head -1 "${TMPD}/ditto.err")" >&2; exit 2; }
+  APP="${TMPD}/unzipped/Commandem.app"
+  pass "checking the app inside the zip: ${ZIP##*/}"
+elif [ "${PRE}" = 0 ]; then
+  fail "release mode verifies the zip that ships: pass --zip PATH (or --pre-notarization for a stage app)"
+fi
 [ -d "${APP}" ] || { echo "verify-package: no app at ${APP}" >&2; exit 2; }
 
 HELPER="${APP}/Contents/Helpers/commandem"
@@ -96,7 +134,12 @@ done
 feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "${PLIST}" 2>/dev/null || true)"
 key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "${PLIST}" 2>/dev/null || true)"
 case "${feed}" in https://?*) pass "SUFeedURL is https" ;; *) fail "SUFeedURL missing or not https" ;; esac
+[ "${feed}" = "${EXPECT_FEED}" ] && pass "SUFeedURL is the configured release feed" || fail "SUFeedURL is not the configured release feed (got '${feed}', want '${EXPECT_FEED}')"
 [ -n "${key}" ] && pass "SUPublicEDKey present" || fail "SUPublicEDKey missing"
+expect_key="$(tr -d '[:space:]' < "${KEYFILE}" 2>/dev/null || true)"
+if [ -z "${expect_key}" ]; then fail "committed Sparkle public key missing or empty: ${KEYFILE}"
+elif [ "${key}" = "${expect_key}" ]; then pass "SUPublicEDKey matches the committed Sparkle public key"
+else fail "SUPublicEDKey does not match the committed Sparkle public key"; fi
 bn="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${PLIST}" 2>/dev/null || true)"
 case "${bn}" in ''|*[!0-9]*|0|0[0-9]*) fail "CFBundleVersion must be a positive integer (got '${bn}')" ;; *) pass "CFBundleVersion ${bn}" ;; esac
 
@@ -112,8 +155,21 @@ fi
 # 6. seal + Gatekeeper
 if codesign --verify --deep --strict "${APP}" 2>/tmp/verify-package.$$.err; then pass "codesign --verify --deep --strict"; else fail "codesign verify: $(head -1 /tmp/verify-package.$$.err)"; fi
 rm -f /tmp/verify-package.$$.err
-sp="$(/usr/sbin/spctl -a -vv -t exec "${APP}" 2>&1 | tr '\n' ' ')"
-echo "INFO  spctl (rejection expected before notarization): ${sp}"
+read -r -a STAPLER_CMD <<<"${STAPLER}"
+st="$("${STAPLER_CMD[@]}" validate "${APP}" 2>&1)"; st_rc=$?
+sp="$("${SPCTL}" -a -vv -t exec "${APP}" 2>&1)"; sp_rc=$?
+sp="$(printf '%s' "${sp}" | tr '\n' ' ')"
+if [ "${PRE}" = 1 ]; then
+  echo "INFO  stapler validate (failure expected before notarization, rc=${st_rc})"
+  echo "INFO  spctl (rejection expected before notarization): ${sp}"
+else
+  [ "${st_rc}" = 0 ] && pass "stapler validate: ticket stapled" || fail "stapler validate failed (not notarized and stapled): $(printf '%s' "${st}" | tail -1)"
+  if [ "${sp_rc}" = 0 ] && printf '%s' "${sp}" | grep -q 'accepted' && printf '%s' "${sp}" | grep -q 'Notarized Developer ID'; then
+    pass "spctl accepts the app as Notarized Developer ID"
+  else
+    fail "spctl does not accept the app as Notarized Developer ID: ${sp}"
+  fi
+fi
 
 if [ "${FAILS}" = 0 ]; then echo "verify-package: OK"; exit 0; fi
 echo "verify-package: ${FAILS} check(s) FAILED" >&2
