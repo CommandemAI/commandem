@@ -3,7 +3,7 @@
   "reviewed": "2026-11-21",
   "schema": 1,
   "sha256": {
-    "Makefile": "3a5b535723dd9fcfa16329232036f4ba118fb524dc10e72cedd0bf55ddeae6f3",
+    "Makefile": "0be82e18eec0d8afa0eb7325a1f80f6424440fad3a4ea0b29423bdc58ab9f5a1",
     "cmd/commandem/account.go": "a7fdd876d4df016aeb04ce6c9001a5811848ce7517d4e29333b7609ddc19fdcf",
     "cmd/commandem/agentq.go": "c1698ce215e43e2859dadf5649cc14a8cf3146db799832831679be608ae76292",
     "cmd/commandem/agents.go": "7699ed194df2146ebb5fb178e594998577973dbf81c327ebbeb9bea274eb824c",
