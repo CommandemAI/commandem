@@ -4,6 +4,12 @@ import Security
 // Keychain stores the bearer token securely (not UserDefaults). Tiny wrapper
 // over the Security framework -- the token is the only secret the app holds.
 enum Keychain {
+    // Readable after the first unlock (so a background wake can still reach
+    // the Mac) and never copied off this device: not in iCloud Keychain, and
+    // not restored from a backup onto another phone. A pairing token names
+    // one device on the Mac's revocation list, so it must not travel.
+    static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+
     private static let account = "commandem.bearer"
     private static let profilePrefix = "commandem.profile."
     // Pre-rename account key. load() falls back to it (and re-saves under the
@@ -17,25 +23,10 @@ enum Keychain {
     }
 
     static func load() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var out: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-           let data = out as? Data {
-            return String(data: data, encoding: .utf8)
-        }
+        if let token = load(account: account) { return token }
         // Migrate a token saved under the pre-rename key: read it, re-save under
         // the new account, and return it. One-time, transparent.
-        var legacyQuery = query
-        legacyQuery[kSecAttrAccount as String] = legacyAccount
-        var legacyOut: CFTypeRef?
-        guard SecItemCopyMatching(legacyQuery as CFDictionary, &legacyOut) == errSecSuccess,
-              let data = legacyOut as? Data,
-              let token = String(data: data, encoding: .utf8) else { return nil }
+        guard let token = load(account: legacyAccount) else { return nil }
         _ = save(token)
         return token
     }
@@ -68,38 +59,84 @@ enum Keychain {
         clear(account: legacyAccount)
     }
 
-    private static func save(_ token: String, account: String) -> Bool {
+    // Seam over the Security framework so tests exercise the attribute and
+    // migration logic without touching a real keychain.
+    static func save(_ token: String, account: String,
+                     backend: KeychainBackend = SystemKeychainBackend()) -> Bool {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: account,
         ]
         let value = Data(token.utf8)
-        let update = SecItemUpdate(base as CFDictionary,
-                                   [kSecValueData as String: value] as CFDictionary)
+        // Updating the protection class with the value also migrates an item
+        // saved before the device-only rule.
+        let update = backend.update(base, [
+            kSecValueData as String: value,
+            kSecAttrAccessible as String: accessibility,
+        ])
         if update == errSecSuccess { return true }
         guard update == errSecItemNotFound else { return false }
         var add = base
         add[kSecValueData as String] = value
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        add[kSecAttrAccessible as String] = accessibility
+        return backend.add(add) == errSecSuccess
     }
 
-    private static func load(account: String) -> String? {
+    static func load(account: String,
+                     backend: KeychainBackend = SystemKeychainBackend()) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
+            kSecReturnAttributes as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data else { return nil }
+        let (status, out) = backend.copyMatching(query)
+        guard status == errSecSuccess, let item = out as? [String: Any],
+              let data = item[kSecValueData as String] as? Data else { return nil }
+        // Items saved before the device-only rule carry the default class.
+        // Tighten them in place on first read; the token itself is untouched,
+        // and a failed update (for example while locked) retries next read.
+        if item[kSecAttrAccessible as String] as? String != accessibility {
+            _ = backend.update([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrAccount as String: account,
+            ], [kSecAttrAccessible as String: accessibility])
+        }
         return String(data: data, encoding: .utf8)
     }
 
     private static func clear(account: String) {
-        SecItemDelete([
+        _ = SystemKeychainBackend().delete([
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: account,
-        ] as CFDictionary)
+        ])
+    }
+}
+
+protocol KeychainBackend {
+    func copyMatching(_ query: [String: Any]) -> (OSStatus, Any?)
+    func add(_ attributes: [String: Any]) -> OSStatus
+    func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus
+    func delete(_ query: [String: Any]) -> OSStatus
+}
+
+struct SystemKeychainBackend: KeychainBackend {
+    func copyMatching(_ query: [String: Any]) -> (OSStatus, Any?) {
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        return (status, out)
+    }
+
+    func add(_ attributes: [String: Any]) -> OSStatus {
+        SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus {
+        SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    }
+
+    func delete(_ query: [String: Any]) -> OSStatus {
+        SecItemDelete(query as CFDictionary)
     }
 }
