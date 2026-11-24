@@ -67,10 +67,14 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # The dashboard is reached over LAN / Tailscale, often plain HTTP, so
-        # allow non-TLS loads. Prefer a Tailscale-serve HTTPS front in practice.
+        # App Transport Security stays on. The app talks to a paired Mac over
+        # HTTPS, pinning the Mac's self-signed certificate (see
+        # Sources/MobileTransport.swift), and refuses plain HTTP except to a
+        # Tailscale address or loopback. ATS does not cover IP-address hosts;
+        # this key extends the same allowance to unqualified and .local names
+        # so a Mac reached by its Bonjour name can still be pinned.
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
 
   # Unit tests (hosted in the app so @testable import Commandem works). Run via
   # `make ios-test` from the repo root -- xcodebuild + the installed simulator
