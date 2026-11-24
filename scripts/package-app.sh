@@ -9,8 +9,16 @@
 #
 #   scripts/package-app.sh [--dry-run] [--app PATH] [--out DIR] [--version V]
 #                          [--build-number N] [--binary PATH] [--entitlements FILE]
-#                          [--allow-adhoc]
+#                          [--allow-adhoc] [--release]
 #   scripts/package-app.sh --notarize [--dry-run] [--out DIR] [--version V]
+#
+# --release: the build is a public release. The app must have been built from
+# the curated public export tree (make beta-tree) and packaged from inside it:
+# the tree must carry release/public-export.marker, have no uncommitted
+# tracked changes, and the app's CommandemGitCommit must equal that tree's
+# HEAD, so the shipped app names a commit that exists in the public repo.
+# COMMANDEM_RELEASE_TREE overrides the tree (default: this checkout). Without
+# --release nothing changes: developer and dry-run builds stay as they were.
 #
 # Packaging never contacts Apple. Notarisation (the only place `notarytool`
 # appears) is a separate, explicit mode that refuses unless
@@ -43,6 +51,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DRY=0
 NOTARIZE=0
 ALLOW_ADHOC=0
+RELEASE=0
 APP="${ROOT}/menubar/.build/Commandem.app"
 OUT="${ROOT}/menubar/.build/package"
 VERSION=""
@@ -58,6 +67,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1 ;;
     --notarize) NOTARIZE=1 ;;
     --allow-adhoc) ALLOW_ADHOC=1 ;;
+    --release) RELEASE=1 ;;
     --app) APP="${2:?--app needs a path}"; shift ;;
     --out) OUT="${2:?--out needs a path}"; shift ;;
     --version) VERSION="${2:?--version needs a value}"; shift ;;
@@ -164,6 +174,18 @@ fi
 
 # ----------------------------------------------------------------- package --
 [ -d "${APP}" ] || die "app bundle not found: ${APP} (build it first: ./menubar/build.sh release)."
+if [ "${RELEASE}" = 1 ]; then
+  TREE="${COMMANDEM_RELEASE_TREE:-${ROOT}}"
+  git -C "${TREE}" cat-file -e HEAD:release/public-export.marker 2>/dev/null \
+    || die "--release: ${TREE} is not the public export tree (no committed release/public-export.marker). Stage it with 'make beta-tree', then build and package inside it; see docs/dev-workflow.md 'Packaging a release'."
+  git -C "${TREE}" diff --quiet HEAD -- 2>/dev/null \
+    || die "--release: ${TREE} has uncommitted changes to tracked files; the shipped CommandemGitCommit would not describe the build."
+  TREE_HEAD="$(git -C "${TREE}" rev-parse HEAD)"
+  APP_COMMIT="$(/usr/libexec/PlistBuddy -c 'Print :CommandemGitCommit' "${APP}/Contents/Info.plist" 2>/dev/null || true)"
+  [ "${APP_COMMIT}" = "${TREE_HEAD}" ] \
+    || die "--release: the app's CommandemGitCommit (${APP_COMMIT:-missing}) is not the export's HEAD (${TREE_HEAD}). Rebuild the app inside the export tree (./menubar/build.sh release there), then package."
+  echo "package-app: release tree ${TREE} at ${TREE_HEAD}; CommandemGitCommit matches"
+fi
 python3 -I "${ROOT}/scripts/check_no_codeedit_languages.py" app "${APP}" >&2 \
   || die "the app contains an unlicensed package (see above); refusing to package it."
 [ -f "${ENTITLEMENTS}" ] || die "entitlements file not found: ${ENTITLEMENTS}"
