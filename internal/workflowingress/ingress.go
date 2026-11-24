@@ -15,7 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/store"
 )
@@ -27,6 +30,44 @@ var identifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 type Config struct {
 	Dir, Source, Project, Workflow string
 	Secret, OperatorToken          []byte
+	// RateLimit is accepted events per minute for the source key (default 60).
+	// MaxRecords caps stored records (default 5000). Zero selects the default.
+	RateLimit, MaxRecords int
+
+	gate *gate
+	now  func() time.Time // test clock; nil means time.Now
+}
+
+const (
+	defaultRateLimit  = 60
+	defaultMaxRecords = 5000
+)
+
+// gate holds the in-memory limiter and serializes creation of new records so
+// the record cap cannot be overshot by concurrent first deliveries.
+type gate struct {
+	mu         sync.Mutex
+	tokens     float64
+	last       time.Time
+	capacity   float64
+	perSecond  float64
+	maxRecords int
+}
+
+// allow takes one token for the source key. When none is left it returns the
+// seconds until one is available.
+func (g *gate) allow(now time.Time) (bool, int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.last.IsZero() {
+		g.tokens = min(g.capacity, g.tokens+now.Sub(g.last).Seconds()*g.perSecond)
+	}
+	g.last = now
+	if g.tokens >= 1 {
+		g.tokens--
+		return true, 0
+	}
+	return false, max(1, int((1-g.tokens)/g.perSecond)+1)
 }
 
 type event struct {
@@ -46,6 +87,9 @@ type receipt struct {
 }
 
 type record struct {
+	// ReceivedAt is additive (UTC, RFC 3339); records written before it
+	// existed read as empty and still list.
+	ReceivedAt  string  `json:"received_at,omitempty"`
 	Fingerprint string  `json:"fingerprint"`
 	Event       event   `json:"event"`
 	Project     string  `json:"project"`
@@ -69,6 +113,14 @@ func New(c Config) (http.Handler, error) {
 		return nil, errors.New("workflow ingress state directory must be private")
 	}
 	c.Secret = bytes.Clone(c.Secret)
+	if c.RateLimit <= 0 {
+		c.RateLimit = defaultRateLimit
+	}
+	if c.MaxRecords <= 0 {
+		c.MaxRecords = defaultMaxRecords
+	}
+	c.gate = &gate{tokens: float64(c.RateLimit), capacity: float64(c.RateLimit),
+		perSecond: float64(c.RateLimit) / 60, maxRecords: c.MaxRecords}
 	operatorToken := c.OperatorToken
 	c.OperatorToken = nil
 	mux := http.NewServeMux()
@@ -122,7 +174,22 @@ func (c Config) handle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "source is not authorized", http.StatusForbidden)
 		return
 	}
+	// Limit per source key, after authentication, so an unauthenticated caller
+	// cannot spend the owner's allowance.
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	if ok, wait := c.gate.allow(now()); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		http.Error(w, "rate limit exceeded for this source", http.StatusTooManyRequests)
+		return
+	}
 	result, err := c.stage(e, body)
+	if errors.Is(err, errFull) {
+		http.Error(w, "review store is full; the owner must clear pending records", http.StatusInsufficientStorage)
+		return
+	}
 	if errors.Is(err, errConflict) {
 		http.Error(w, "event ID already used for another payload", http.StatusConflict)
 		return
@@ -137,7 +204,10 @@ func (c Config) handle(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(result)
 }
 
-var errConflict = errors.New("event fingerprint conflict")
+var (
+	errConflict = errors.New("event fingerprint conflict")
+	errFull     = errors.New("review store is full")
+)
 
 func (c Config) stage(e event, body []byte) (receipt, error) {
 	key := sha256.Sum256([]byte(c.Source + "\x00" + e.ID))
@@ -152,19 +222,37 @@ func (c Config) stage(e event, body []byte) (receipt, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {
 		var existing record
-		if err := json.Unmarshal(data, &existing); err != nil {
-			return receipt{}, err
-		}
-		if existing.Fingerprint != fingerprint {
+		if json.Unmarshal(data, &existing) != nil || existing.Receipt.ID == "" || existing.Receipt.Status != "pending_review" {
+			// A corrupt record is quarantined and read as empty, never
+			// overwritten in place and never a permanent 503 for this event ID.
+			if _, qerr := store.QuarantineCorrupt(path); qerr != nil {
+				return receipt{}, qerr
+			}
+			err = os.ErrNotExist
+		} else if existing.Fingerprint != fingerprint {
 			return receipt{}, errConflict
+		} else {
+			return existing.Receipt, nil
 		}
-		if existing.Receipt.ID == "" || existing.Receipt.Status != "pending_review" {
-			return receipt{}, errors.New("invalid stored receipt")
-		}
-		return existing.Receipt, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return receipt{}, err
+	}
+
+	c.gate.mu.Lock()
+	defer c.gate.mu.Unlock()
+	names, err := os.ReadDir(c.Dir)
+	if err != nil {
+		return receipt{}, err
+	}
+	stored := 0
+	for _, n := range names {
+		if eventRecord.MatchString(n.Name()) {
+			stored++
+		}
+	}
+	if stored >= c.gate.maxRecords {
+		return receipt{}, errFull
 	}
 
 	id := make([]byte, 16)
@@ -172,7 +260,11 @@ func (c Config) stage(e event, body []byte) (receipt, error) {
 		return receipt{}, err
 	}
 	result := receipt{Version: 1, ID: hex.EncodeToString(id), Status: "pending_review"}
-	data, err = json.Marshal(record{Fingerprint: fingerprint, Event: e,
+	received := time.Now()
+	if c.now != nil {
+		received = c.now()
+	}
+	data, err = json.Marshal(record{ReceivedAt: received.UTC().Format(time.RFC3339), Fingerprint: fingerprint, Event: e,
 		Project: c.Project, Workflow: c.Workflow, Receipt: result})
 	if err != nil {
 		return receipt{}, err
