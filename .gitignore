@@ -92,6 +92,9 @@ android/*.keystore
 android/*.jks
 android/*/*.keystore
 android/*/*.jks
+android/keystore.properties
+android/**/*.p12
+android/**/*.pem
 android/captures/
 android/.kotlin/
 
