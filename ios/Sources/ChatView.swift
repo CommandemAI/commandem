@@ -740,6 +740,8 @@ struct ChatSessionView: View {
                         }
                         if let warning = MobileAccessMode.warning(agent: provider, mode: mode) {
                             Text(warning)
+                        } else if let detail = MobileAccessMode.detail(agent: provider, mode: mode) {
+                            Text(detail)
                         }
                     }
                 }

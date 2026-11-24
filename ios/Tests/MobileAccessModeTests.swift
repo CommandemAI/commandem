@@ -49,7 +49,7 @@ final class MobileAccessModeTests: XCTestCase {
         let url = IOSSourceTree.root.deletingLastPathComponent().appendingPathComponent("contract/vocab.json")
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let vocab = Set(try XCTUnwrap(object["chat_modes"] as? [String]))
-        XCTAssertEqual(MobileAccessMode.offered, ["plan", "default", "acceptEdits", "bypassPermissions"])
+        XCTAssertEqual(MobileAccessMode.offered, ["plan", "default", "acceptEdits", "auto", "bypassPermissions"])
         for agent in ["claude", "codex", "gemini", "antigravity", "local", "grok", "acp:copilot"] {
             XCTAssertTrue(Set(MobileAccessMode.modes(for: agent)).isSubset(of: vocab), agent)
         }
@@ -57,7 +57,7 @@ final class MobileAccessModeTests: XCTestCase {
 
     func testLabelsRepeatTheMacWords() {
         XCTAssertEqual(MobileAccessMode.offered.map { MobileAccessMode.label($0, agent: "claude") },
-                       ["Plan", "Ask", "Accept edits", "Full access"])
+                       ["Plan", "Ask", "Accept edits", "Auto", "Full access"])
         XCTAssertEqual(MobileAccessMode.label("default", agent: "antigravity"), "Default")
         XCTAssertEqual(MobileAccessMode.modes(for: "antigravity"), ["default", "acceptEdits", "plan", "bypassPermissions"])
         XCTAssertEqual(MobileAccessMode.modes(for: "grok"), ["default", "bypassPermissions"])
@@ -70,9 +70,42 @@ final class MobileAccessModeTests: XCTestCase {
         XCTAssertNil(MobileAccessMode.unavailableReason(for: "plan", agent: "claude"))
         XCTAssertFalse(MobileAccessMode.selectable("plan", agent: "gemini"))
         XCTAssertTrue(MobileAccessMode.selectable("plan", agent: "codex"))
-        XCTAssertFalse(MobileAccessMode.selectable("auto", agent: "claude"), "the phone does not offer Auto")
         XCTAssertEqual(MobileAccessMode.effective("plan", agent: "gemini"), "default")
         XCTAssertEqual(MobileAccessMode.effective("acceptEdits", agent: "grok"), "default")
+    }
+
+    // Owner decision 2026-11-24: Auto is offered exactly where the Mac's
+    // ChatModePrefs offers it, with the same label, description and position.
+    func testAutoIsOfferedWhereTheMacOffersIt() async {
+        for agent in ["claude", "codex"] {
+            XCTAssertEqual(MobileAccessMode.modes(for: agent),
+                           ["plan", "default", "acceptEdits", "auto", "bypassPermissions"], agent)
+            XCTAssertTrue(MobileAccessMode.selectable("auto", agent: agent))
+            XCTAssertEqual(MobileAccessMode.effective("auto", agent: agent), "auto",
+                           "a stored auto must not fall back to Ask")
+            XCTAssertEqual(MobileAccessMode.label("auto", agent: agent), "Auto")
+        }
+        XCTAssertEqual(MobileAccessMode.detail(agent: "claude", mode: "auto"), "Claude approves safe actions itself")
+        XCTAssertEqual(MobileAccessMode.detail(agent: "codex", mode: "auto"), "Codex approves safe actions itself")
+        XCTAssertNil(MobileAccessMode.detail(agent: "claude", mode: "default"))
+        for agent in ["gemini", "local", "antigravity", "grok"] {
+            XCTAssertFalse(MobileAccessMode.selectable("auto", agent: agent), agent)
+            XCTAssertEqual(MobileAccessMode.effective("auto", agent: agent), "default", agent)
+        }
+        // The owner check applies to Full only: Auto never prompts.
+        let (unlock, auth) = gate([])
+        let outcome = await MobileAccessModeSwitch.request(to: "auto", agent: "claude", unlock: unlock)
+        XCTAssertEqual(outcome, .applied("auto"))
+        XCTAssertEqual(auth.prompts.count, 0)
+        let store = MobileAccessModeStore(defaults: defaults)
+        store.save("auto", project: "p", agent: "codex", sessionID: "s1")
+        XCTAssertEqual(store.mode(project: "p", agent: "codex", sessionID: "s1"), "auto")
+        let body = CommandemAPI.chatRequestBody(
+            project: "p", resume: "s1", message: "hi", mode: MobileAccessMode.effective("auto", agent: "codex"),
+            agent: "codex", model: "default", effort: "default", idempotencyKey: "k", approve: true,
+            steering: MobileAccessMode.steeringAllowed(agent: "codex", mode: "auto"))
+        XCTAssertEqual(body["mode"] as? String, "auto")
+        XCTAssertNil(body["steering"])
     }
 
     func testAnUnavailableModeCannotBeSelected() async {
