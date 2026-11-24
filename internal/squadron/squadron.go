@@ -24,7 +24,7 @@ import (
 
 // CurrentSchemaVersion is the schema this binary writes. Update refuses to
 // rewrite a file stamped higher, so a downgrade cannot strip unknown fields.
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 // Write-side bounds (design 1.1). Truncated text ends with TruncationMarker.
 const (
@@ -215,13 +215,16 @@ type Squadron struct {
 	Title         string `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
 	// the stable key; the handle is what people type.
-	Handle       string        `json:"handle,omitempty"`
-	Project      string        `json:"project"`
-	MissionRef   string        `json:"mission_ref,omitempty"`
-	SwarmID      string        `json:"swarm_id,omitempty"`
-	Coordinator  string        `json:"coordinator,omitempty"`
-	CreatedAt    time.Time     `json:"created_at"`
-	ClosedAt     *time.Time    `json:"closed_at,omitempty"`
+	Handle      string     `json:"handle,omitempty"`
+	Project     string     `json:"project"`
+	MissionRef  string     `json:"mission_ref,omitempty"`
+	SwarmID     string     `json:"swarm_id,omitempty"`
+	Coordinator string     `json:"coordinator,omitempty"`
+	OriginChat  string     `json:"origin_chat,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ClosedAt    *time.Time `json:"closed_at,omitempty"`
+	// FinishedAt records terminal work state independently of member departures or manual close.
+	FinishedAt   *time.Time    `json:"finished_at,omitempty"`
 	PlannedTasks []PlannedTask `json:"planned_tasks,omitempty"`
 	Members      []Member      `json:"members"`
 	Events       []Event       `json:"events,omitempty"`

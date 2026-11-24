@@ -43,14 +43,8 @@ final class SquadronStore {
         }
         if let existing = chatSubscriptions[key], existing.chat === chat, existing.identity == identity { return }
         chatSubscriptions[key] = ChatSubscription(chat: chat, identity: identity,
-                                                 previous: chatMatches(identity, in: openSquadrons),
+                                                 previous: SquadronChatUpdates.matches(identity, in: openSquadrons),
                                                  baselined: loadedSquadrons)
-    }
-
-    private func chatMatches(_ identity: SquadronChatIdentity, in rows: [SquadronJSON]) -> [String: SquadronJSON] {
-        Dictionary(uniqueKeysWithValues: SquadronChatMatch.resolveAll(identity, in: rows)
-            .filter { $0.source != .workbench }
-            .map { ($0.squadron.id, $0.squadron) })
     }
 
     private func postChatUpdates(_ next: [SquadronJSON], commandemPath: String?) async {
@@ -72,7 +66,7 @@ final class SquadronStore {
                 chatSubscriptions.removeValue(forKey: key)
                 continue
             }
-            let matched = chatMatches(subscription.identity, in: next)
+            let matched = SquadronChatUpdates.matches(subscription.identity, in: next)
             let previous = subscription.previous
             subscription.previous = matched
             let baselined = subscription.baselined
@@ -83,7 +77,7 @@ final class SquadronStore {
                 SquadronChatUpdates.notices(previous: previous[$0.id], current: $0)
             }
             for id in previous.keys.sorted() {
-                if let current = closed[id] {
+                if let current = closed[id], SquadronChatUpdates.isOrigin(subscription.identity, of: current) {
                     lines += SquadronChatUpdates.notices(previous: previous[id], current: current)
                 }
             }

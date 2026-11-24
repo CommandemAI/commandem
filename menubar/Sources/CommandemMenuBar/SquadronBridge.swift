@@ -140,7 +140,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var project: String = ""
     var mission_ref: String? = nil
     var coordinator: String? = nil
+    var origin_chat: String? = nil
     var created_at: String? = nil
+    var finished_at: String? = nil
     var open: Bool? = nil
     var members: [SquadronMemberJSON] = []
     var overlaps: [SquadronOverlapJSON]? = nil
@@ -150,7 +152,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var coordinator_silent: String? = nil
     enum CodingKeys: String, CodingKey {
         case overlap_files, landing_order
-        case id, title, project, mission_ref, coordinator, created_at, open, members, overlaps, summary, coordinator_silent
+        case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -159,7 +161,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         mission_ref = try c.decodeIfPresent(String.self, forKey: .mission_ref)
         coordinator = try c.decodeIfPresent(String.self, forKey: .coordinator)
+        origin_chat = try c.decodeIfPresent(String.self, forKey: .origin_chat)
         created_at = try c.decodeIfPresent(String.self, forKey: .created_at)
+        finished_at = try c.decodeIfPresent(String.self, forKey: .finished_at)
         open = try c.decodeIfPresent(Bool.self, forKey: .open)
         members = try c.decodeIfPresent([SquadronMemberJSON].self, forKey: .members) ?? []
         overlaps = try c.decodeIfPresent([SquadronOverlapJSON].self, forKey: .overlaps)

@@ -116,7 +116,7 @@ struct ComposerSquadronChip: View, Equatable {
                         }
                     }
                 }
-                if matches.contains(where: { $0.source != .workbench }), !chat.registryPreferenceKey.isEmpty {
+                if SquadronChatUpdates.isOrigin(identity, of: current), !chat.registryPreferenceKey.isEmpty {
                     Toggle("Post squadron updates in this chat", isOn: $updatesEnabled)
                         .accessibilityIdentifier("chat.squadron.updates")
                         .onChange(of: updatesEnabled) { _, enabled in

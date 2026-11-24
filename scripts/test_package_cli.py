@@ -10,6 +10,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/package-cli.sh"
+NOTARIZE = ROOT / "scripts/notarize-cli.sh"
+ARCHIVE = "commandem-cli-1.2.0-beta.1-b99-macos-universal.zip"
 
 
 class PackageCLITests(unittest.TestCase):
@@ -23,7 +25,10 @@ class PackageCLITests(unittest.TestCase):
         self.app = self.root / "Commandem.app"
         self.helper = self.app / "Contents/Helpers/commandem"
         self.helper.parent.mkdir(parents=True)
-        self.helper.write_bytes(b"signed CLI fixture")
+        self.helper.write_text("""#!/bin/sh
+[ "$*" = 'version --json' ] || exit 2
+printf '{"version":"%s"}\n' "${FIXTURE_VERSION:-1.2.0-beta.1}"
+""")
         self.helper.chmod(0o755)
         self.plist = self.app / "Contents/Info.plist"
         self.write_plist(self.rev)
@@ -31,12 +36,36 @@ class PackageCLITests(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name, body in {
-            "codesign": 'test "${FIXTURE_UNSIGNED:-0}" = 0',
+            "codesign": """
+case "$1" in
+    --verify) test "${FIXTURE_UNSIGNED:-0}" = 0; exit $? ;;
+    -d) ;;
+    *) exit 2 ;;
+esac
+case "${!#}" in
+    *.app) subject=app ;;
+    *) subject=helper ;;
+esac
+if [ "$subject" = helper ] && [ "$3" = x86_64 ]; then subject=intel; fi
+printf '%s\n' "Identifier=${FIXTURE_IDENTIFIER:-ai.commandem.cli}" >&2
+if [ "${FIXTURE_BAD_AUTHORITY:-}" != "$subject" ]; then
+    printf '%s\n' 'Authority=Developer ID Application: Fixture' >&2
+fi
+if [ "${FIXTURE_NO_RUNTIME:-}" != "$subject" ]; then
+    printf '%s\n' 'CodeDirectory v=20500 flags=0x10000(runtime) hashes=1+2' >&2
+fi
+if [ "${FIXTURE_NO_TIMESTAMP:-}" != "$subject" ]; then
+    printf '%s\n' 'Timestamp=Nov 24, 2026' >&2
+fi
+team=TESTTEAM12
+[ "${FIXTURE_WRONG_TEAM:-}" != "$subject" ] || team=OTHERTEAM1
+printf 'TeamIdentifier=%s\n' "$team" >&2
+""",
             "lipo": 'if [ "$1" = -archs ]; then echo "x86_64 arm64"; else cp "$1" "$5"; fi',
             "go": 'printf "\tbuild\tvcs.revision=%s\n\tbuild\tvcs.modified=%s\n" "$FIXTURE_REV" "${FIXTURE_DIRTY:-false}"',
         }.items():
             tool = self.bin / name
-            tool.write_text("#!/bin/sh\n" + body + "\n")
+            tool.write_text("#!/bin/bash\n" + body + "\n")
             tool.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin",
                         FIXTURE_REV=self.rev, HOME=str(self.root))
@@ -58,7 +87,7 @@ class PackageCLITests(unittest.TestCase):
         before = self.helper.read_bytes()
         result = self.package()
         self.assertEqual(result.returncode, 0, result.stderr)
-        archive = self.out / "Commandem-CLI-1.2.0-beta.1-b99-macos-universal.zip"
+        archive = self.out / ARCHIVE
         with zipfile.ZipFile(archive) as z:
             self.assertEqual(set(z.namelist()), {"commandem", "LICENSE"})
             self.assertEqual(z.read("commandem"), before)
@@ -86,6 +115,103 @@ class PackageCLITests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("clean source", result.stderr)
         self.assertFalse(self.out.exists())
+
+    def test_rejects_cli_version_that_differs_from_plist(self):
+        result = self.package(FIXTURE_VERSION="1.2.0-beta.1+other")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CLI version", result.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_rejects_invalid_release_signatures(self):
+        for env, value, diagnostic in [
+            ("FIXTURE_BAD_AUTHORITY", "app", "Developer ID Application"),
+            ("FIXTURE_BAD_AUTHORITY", "helper", "Developer ID Application"),
+            ("FIXTURE_NO_RUNTIME", "intel", "hardened runtime"),
+            ("FIXTURE_NO_TIMESTAMP", "intel", "secure timestamp"),
+            ("FIXTURE_WRONG_TEAM", "intel", "Team ID"),
+            ("FIXTURE_IDENTIFIER", "incorrect", "ai.commandem.cli"),
+        ]:
+            with self.subTest(env=env, value=value):
+                result = self.package(**{env: value})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertFalse(self.out.exists())
+
+
+class NotarizeCLITests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="commandem-notarize-cli-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.archive = self.root / ARCHIVE
+        self.archive.write_bytes(b"notarization fixture")
+        self.sidecar = Path(f"{self.archive}.sha256")
+        digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        self.sidecar.write_text(f"{digest}  {ARCHIVE}\n")
+        self.calls = self.root / "calls"
+        xcrun = self.root / "xcrun"
+        xcrun.write_text("""#!/bin/sh
+printf '%s\n' "$@" >> "$FIXTURE_CALLS"
+[ "$1" = notarytool ] && [ "$2" = submit ] || exit 2
+if [ "${FIXTURE_MUTATE:-0}" = 1 ]; then printf corrupt >> "$3"; fi
+printf '{"status":"%s","id":"fixture"}\n' "${FIXTURE_STATUS:-Accepted}"
+""")
+        xcrun.chmod(0o755)
+        self.env = dict(os.environ, PATH=f"{self.root}:/usr/bin:/bin",
+                        HOME=str(self.root), FIXTURE_CALLS=str(self.calls),
+                        COMMANDEM_NOTARIZE_APPROVED="",
+                        COMMANDEM_NOTARY_PROFILE="")
+        self.approved = dict(COMMANDEM_NOTARIZE_APPROVED="1",
+                             COMMANDEM_NOTARY_PROFILE="fixture-profile")
+
+    def notarize(self, *args, **env):
+        return subprocess.run(
+            ["/bin/bash", NOTARIZE, "--zip", self.archive, *args],
+            env=self.env | env, capture_output=True, text=True, timeout=20,
+        )
+
+    def test_missing_approval_or_profile_never_calls_xcrun(self):
+        for env, diagnostic in [
+            ({}, "COMMANDEM_NOTARIZE_APPROVED=1"),
+            ({"COMMANDEM_NOTARIZE_APPROVED": "1"}, "COMMANDEM_NOTARY_PROFILE"),
+        ]:
+            with self.subTest(diagnostic=diagnostic):
+                result = self.notarize(**env)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertFalse(self.calls.exists())
+
+    def test_approved_dry_run_prints_archive_without_running_xcrun(self):
+        result = self.notarize("--dry-run", **self.approved)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("notarytool submit", result.stdout)
+        self.assertIn(ARCHIVE, result.stdout)
+        self.assertFalse(self.calls.exists())
+
+    def test_approved_submission_preserves_archive_and_sidecar(self):
+        before = self.archive.read_bytes(), self.sidecar.read_bytes()
+        result = self.notarize(**self.approved)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls.read_text().splitlines(), [
+            "notarytool", "submit", str(self.archive), "--keychain-profile",
+            "fixture-profile", "--wait", "--output-format", "json",
+        ])
+        self.assertEqual((self.archive.read_bytes(), self.sidecar.read_bytes()), before)
+
+    def test_invalid_submission_is_refused(self):
+        result = self.notarize(FIXTURE_STATUS="Invalid", **self.approved)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Invalid", result.stderr)
+
+    def test_checksum_is_required_before_and_after_submission(self):
+        result = self.notarize(FIXTURE_MUTATE="1", **self.approved)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("checksum", result.stderr)
+        self.calls.unlink()
+        result = self.notarize(**self.approved)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("checksum", result.stderr)
+        self.assertFalse(self.calls.exists())
 
 
 if __name__ == "__main__":

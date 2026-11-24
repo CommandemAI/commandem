@@ -201,13 +201,27 @@ func (l *swarmLaunch) launched(i int, runID string) {
 	}
 	var recorded swarm.Caps
 	var worker swarm.Worker
+	stopped := false
 	l.update("worker launch", func(s *swarm.Swarm) error {
 		recorded = s.Caps
 		if existing := s.Worker(wid); existing != nil {
 			worker = *existing
 		}
+		if s.StopRequested != nil || worker.State == swarm.WorkerRemoved {
+			stopped = true
+			return nil
+		}
 		return s.MarkLaunched(wid, runID, "", time.Now())
 	})
+	if stopped {
+		// The owner can stop a worker between the initial check and run
+		// registration. Mark that exact run terminal before the launcher
+		// tries to persist its next active update or spawn the provider.
+		if err := l.stopLateRun(wid, runID); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s: could not stop late run %s: %v\n", l.id, runID, err)
+		}
+		return
+	}
 	if worker.State == swarm.WorkerPending {
 		l.recordSquadronWorker(worker, runID, "", time.Now())
 	}
@@ -227,6 +241,26 @@ func (l *swarmLaunch) launched(i int, runID string) {
 			fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s: pending caps change not applied to %s (%v)\n", l.id, runID, err)
 		}
 	}
+}
+
+func (l *swarmLaunch) stopLateRun(workerID, runID string) error {
+	runs, err := agents.LoadStore()
+	if err != nil {
+		return err
+	}
+	run := runs.GetRun(runID)
+	if run == nil || run.SwarmID != l.id || run.SwarmWorker != workerID {
+		return fmt.Errorf("run is not registered to this swarm worker")
+	}
+	if !killInFlight(run.Phase) {
+		return nil
+	}
+	stopped := *run
+	stopped.Phase, stopped.Err, stopped.EndedAt = agents.Killed, "swarm stopped before launch", time.Now().UTC()
+	if err := runs.PutRun(&stopped); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
+		return err
+	}
+	return nil
 }
 
 // finished snapshots assignment i's outcome (receipts roll over at 500 lines,
@@ -343,33 +377,40 @@ func killSwarmMembers(store *agents.Store, ref string, now time.Time) (*swarm.Sw
 		// fails (e.g. a newer-schema record): report, then keep going.
 		fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s stop not recorded (%v); killing its runs anyway\n", s.ID, err)
 	}
+	killed, err := markSwarmRunsKilled(store, st, s.ID, "", "killed via commandem kill --swarm", now)
+	return s, killed, err
+}
+
+// markSwarmRunsKilled uses the existing per-run brake without signaling the
+// launcher. A project filter preserves workers on sibling project Squadrons.
+func markSwarmRunsKilled(store *agents.Store, st *swarm.Store, id, project, reason string, now time.Time) (int, error) {
 	killed := 0
 	var killedWorkers []string
 	for _, r := range store.ListRuns() {
-		if r.SwarmID != s.ID || !killInFlight(r.Phase) {
+		if r.SwarmID != id || (project != "" && r.Project != project) || !killInFlight(r.Phase) {
 			continue
 		}
 		r.Phase = agents.Killed
-		r.Err = "killed via commandem kill --swarm"
+		r.Err = reason
 		r.EndedAt = now
 		if err := store.PutRun(r); err != nil {
 			if errors.Is(err, agents.ErrTerminalRun) {
 				continue
 			}
-			return s, killed, fmt.Errorf("persist kill of %s: %w", r.RunID, err)
+			return killed, fmt.Errorf("persist kill of %s: %w", r.RunID, err)
 		}
 		killed++
 		killedWorkers = append(killedWorkers, r.SwarmWorker)
 	}
 	if len(killedWorkers) > 0 {
-		_ = st.Update(s.ID, func(sw *swarm.Swarm) error {
+		_ = st.Update(id, func(sw *swarm.Swarm) error {
 			for _, w := range killedWorkers {
 				sw.AppendEvent(swarm.Event{At: now, Kind: swarm.EventWorkerKilled, Worker: w, Actor: "owner"})
 			}
 			return nil
 		})
 	}
-	return s, killed, nil
+	return killed, nil
 }
 
 // fleetRunPhase is a finished worker's phase: the run record's when present
