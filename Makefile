@@ -41,6 +41,9 @@ beta-tree-test:
 beta-package:
 	scripts/beta-package.sh $(BETA_ARGS)
 
+# Release mode (default) needs ZIP-based args and FAILS unless notarized and
+# stapled: make verify-package VERIFY_ARGS="--zip path/Commandem-X-macos-arm64.zip".
+# Dry run before notarizing: VERIFY_ARGS="--pre-notarization".
 verify-package:
 	scripts/verify-package.sh $(VERIFY_ARGS)
 
