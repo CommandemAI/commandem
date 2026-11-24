@@ -206,12 +206,23 @@ output has no `commandem` inside it (the app looks in `~/go/bin`,
 the hardened runtime, and uses `--timestamp=none`. None of that changes for
 local builds. Packaging runs on a finished app and never edits it.
 
-Steps (owner machine, primary checkout, main HEAD):
+Release packages are built from the curated public export tree, not from the
+private checkout, so the shipped app's `CommandemGitCommit` names a commit that
+exists in the public repo. Steps (owner machine, main HEAD committed):
 
-1. `./menubar/build.sh release` builds `menubar/.build/Commandem.app`
-   (heavy: run it under `commandem slot run`; it does not install).
-2. `make package` (add `PACKAGE_ARGS=--dry-run` to print every command and
-   run none). It needs `COMMANDEM_APPCAST_URL` and
+0. `make beta-tree TREE=/tmp/commandem-release-tree SWIFT=resolve` stages the
+   export (a fresh one-commit repo with `release/public-export.marker`). Run
+   everything below from inside that directory, not the private checkout:
+   `cd /tmp/commandem-release-tree`. Build number there is `BUILD_NUMBER_BASE`
+   plus the export's commit count. Pass `PACKAGE_ARGS=--release` to `make
+   package`: it refuses unless the tree is the export, has no uncommitted
+   tracked changes, and the app's `CommandemGitCommit` equals the tree's HEAD.
+   Developer builds and dry runs without `--release` are unchanged.
+1. `./menubar/build.sh release` builds `menubar/.build/Commandem.app` (heavy:
+   run it under `commandem slot run`; it does not install). Build it inside the
+   export tree so it stamps the export's HEAD.
+2. `make package PACKAGE_ARGS=--release` (add `--dry-run` to print every
+   command and run none; `--release` is still checked then). It needs `COMMANDEM_APPCAST_URL` and
    `COMMANDEM_SPARKLE_PUBLIC_KEY` (see "Updates" below) and refuses, naming
    the variable, if either is missing. `scripts/package-app.sh` copies the app
    to `menubar/.build/package/stage`, builds a universal (arm64 + x86_64)
@@ -236,6 +247,18 @@ Steps (owner machine, primary checkout, main HEAD):
    rewrites the checksum. It is the only step that contacts Apple and it
    refuses without the approval variable. The first real notarisation needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+After notarizing, `make verify-package VERIFY_ARGS="--zip <the zip>"` is the
+release gate: it unzips the shipped zip and fails unless the app is stapled
+(`stapler validate`), Gatekeeper accepts it as Notarized Developer ID, the feed
+URL is the configured release feed and the public key is the committed one.
+Before notarizing use `VERIFY_ARGS="--pre-notarization --app <stage app>"`.
+`make appcast` checks the generated item against the zip and embeds the
+CHANGELOG "Release notes for the update prompt"; its default download prefix is
+the exact per-tag URL. `scripts/release-version.sh --set-date YYYY-MM-DD`
+stamps the CHANGELOG heading with the release date. `make release-script-test`
+runs the packaging, verify, version, feed, export and appcast script tests (part
+of `ci-local`).
 
 One-command rehearsal: `make beta-package` builds the app (under the Swift
 build lock, `COMMANDEM_SWIFT_JOBS=4`, never installed), packages it with the
@@ -284,13 +307,15 @@ Sparkle orders updates by `CFBundleVersion`, which `scripts/release-version.sh
 public repo is a fresh one-commit export, so that count restarts at 1 and would
 sort below every build already installed. The scheme:
 
-- `release/version.env` pins `BUILD_NUMBER_BASE` (8000, above the private count
-  of about 7,170 at the switch). Never lower it.
+- `release/version.env` pins `BUILD_NUMBER_BASE` (10000; the private count was
+  7,706 on 2026-11-24 and grows about 140 a day). Raise it, never lower it.
+  `scripts/test_release_version.py` fails when the private count is within 500
+  of the base.
 - `scripts/release_public.py` adds `release/public-export.marker` to the export.
   The private repo has no such file.
 - With the marker present, build number = `BUILD_NUMBER_BASE` + commit count
   (always above the private history). Without it, build number = commit count.
-  Raise the base only if a private count could reach it before the switch.
+  Raise the base before a private count could reach it.
 - `scripts/test_release_version.py` builds a one-commit temp repo and asserts
   the number beats the private count; it also asserts `LSMinimumSystemVersion`
   in `menubar/Resources/Info.plist` equals the `Package.swift` macOS platform.
