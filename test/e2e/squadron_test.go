@@ -7,6 +7,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +49,98 @@ func squadronShowJSON(t *testing.T, c *cli, id string) map[string]any {
 		t.Fatalf("show --json must carry the named key squadron: %v\n%s", err, out)
 	}
 	return r.Squadron
+}
+
+func TestSquadronAutoQueueConcurrentClaims(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	writeF(t, filepath.Join(dir, "commandem.toml"), "name = \"alpha\"\n[[mission]]\nid = \"m-1234abcd\"\ntitle = \"Synthetic work\"\nstatus = \"now\"\n[[mission.task]]\ntitle = \"Only pending task\"\n")
+	id := squadronNew(t, c, "alpha", "--mission", "m-1234abcd")
+	if _, stderr, code := c.run("squadron", "queue", id, "--resume"); code != 0 {
+		t.Fatalf("resume queue: exit %d: %s", code, stderr)
+	}
+	const workers = 8
+	results := make(chan string, workers)
+	for i := range workers {
+		name := fmt.Sprintf("worker-%d", i)
+		if _, stderr, code := c.run("squadron", "join", "--squadron", id, "--as", name); code != 0 {
+			t.Fatalf("join %s: exit %d: %s", name, code, stderr)
+		}
+	}
+	for i := range workers {
+		go func(name string) {
+			out, _, code := c.run("squadron", "claim", id, "--as", name)
+			if code == 0 && strings.Contains(out, "Next: task") {
+				results <- name
+				return
+			}
+			results <- ""
+		}(fmt.Sprintf("worker-%d", i))
+	}
+	var winners []string
+	for range workers {
+		if name := <-results; name != "" {
+			winners = append(winners, name)
+		}
+	}
+	if len(winners) != 1 {
+		t.Fatalf("exactly one of %d child processes may claim the task: %v", workers, winners)
+	}
+	board := squadronShowJSON(t, c, id)
+	tasks := board["planned_tasks"].([]any)
+	task := tasks[0].(map[string]any)
+	if task["state"] != "claimed" || task["claimed_by"] != winners[0] || task["attempts"] != float64(1) {
+		t.Fatalf("durable claim disagrees with winner %s: %v", winners[0], task)
+	}
+	if _, stderr, code := c.run("squadron", "done", id, "--as", winners[0], "--task-ref", "1", "--attempt", "1"); code != 0 {
+		t.Fatalf("complete only task: exit %d: %s", code, stderr)
+	}
+	done := squadronShowJSON(t, c, id)
+	if done["finished_at"] == nil {
+		t.Fatal("empty terminal board has no durable finish time")
+	}
+}
+
+func TestSquadronLinkMovesStableOriginBetweenChats(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("bravo")
+	id := squadronNew(t, c, "alpha", "--chat-address", "codex@old-runtime")
+	oldTab, newTab := "alpha\x01tab:1", "alpha\x01tab:2"
+	originEnv := []string{"COMMANDEM_CHAT_ADDRESS=codex@old-runtime", "COMMANDEM_CHAT_PREFERENCE_KEY=" + oldTab}
+	if _, stderr, code := c.runEnv(originEnv, "squadron", "beat", "--squadron", id, "--as", "coordinator", "--task", "Review fixture"); code != 0 {
+		t.Fatalf("upgrade origin on next write: exit %d: %s", code, stderr)
+	}
+	if row := squadronShowJSON(t, c, id); row["origin_chat_tab"] != oldTab {
+		t.Fatalf("the live legacy origin did not acquire its stable identity: %v", row["origin_chat_tab"])
+	}
+	for range 2 {
+		if _, stderr, code := c.run("squadron", "link", "alpha", id, "--chat", newTab, "--chat-address", "codex@new-runtime"); code != 0 {
+			t.Fatalf("move board: exit %d: %s", code, stderr)
+		}
+	}
+	moved := squadronShowJSON(t, c, id)
+	if moved["origin_chat_tab"] != newTab {
+		t.Fatalf("origin identity: got %v", moved["origin_chat_tab"])
+	}
+	count := 0
+	for _, item := range moved["events"].([]any) {
+		event := item.(map[string]any)
+		if event["kind"] != "origin_chat_move" {
+			continue
+		}
+		count++
+		move := event["origin_move"].(map[string]any)
+		if move["from_tab"] != oldTab || move["to_tab"] != newTab || move["to_label"] != "Tab 2" {
+			t.Fatalf("move event failed to identify both sides: %v", move)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected one durable move, got %d", count)
+	}
+	if _, stderr, code := c.run("squadron", "link", "alpha", id, "--chat", "bravo\x01tab:2"); code == 0 || !strings.Contains(stderr, "belongs to project") {
+		t.Fatalf("another project's tab must be refused: exit %d: %s", code, stderr)
+	}
 }
 
 func squadronMember(t *testing.T, sq map[string]any, name string) map[string]any {

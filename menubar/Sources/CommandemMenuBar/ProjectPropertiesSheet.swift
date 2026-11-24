@@ -29,7 +29,7 @@ struct ProjectPropertiesSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    row("Folder", project.workingDir.isEmpty ? "—" : project.workingDir,
+                    row("Folder", project.workingDir.isEmpty ? "-" : project.workingDir,
                         mono: true, selectable: true)
                     row("Group", group?.isEmpty == false ? group! : "Ungrouped")
                     row("Tags", (project.tags?.isEmpty == false)

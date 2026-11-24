@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.commandem.android.data.AccessModes
 import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.OptionsBlock
 import app.commandem.android.data.parseOptionsBlock
@@ -49,6 +50,9 @@ import app.commandem.android.model.ChatMessage
  * half -- a fenced ` ```options `/` ```options-multi ` block in an
  * assistant message as TAPPABLE CHIPS ([OptionsChips]) instead of raw
  * markdown text, so a choice never requires typing.
+ *
+ * Above the composer sits the Access menu ([AccessBar]): the permission
+ * mode this chat sends with every turn.
  *
  * Pure UI (no I/O): [ChatScreenHost] owns the network call, the streaming
  * accumulation ([app.commandem.android.data.ChatTurnState]), and the
@@ -70,6 +74,13 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     mutationAccess: MutationAccess = MutationAccess.Unknown,
+    accessAgent: String = "claude",
+    accessMode: String = AccessModes.ASK,
+    onAccessModeSelected: (String) -> Unit = {},
+    accessError: String? = null,
+    sessionUnlocked: Boolean = false,
+    onLockNow: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier,
@@ -100,6 +111,16 @@ fun ChatScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat.error"),
                     )
                 }
+                AccessBar(
+                    agent = accessAgent,
+                    mode = accessMode,
+                    onSelect = onAccessModeSelected,
+                    enabled = mutationAccess.canMutate,
+                    error = accessError,
+                    sessionUnlocked = sessionUnlocked,
+                    onLockNow = onLockNow,
+                    onOpenSettings = onOpenSettings,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

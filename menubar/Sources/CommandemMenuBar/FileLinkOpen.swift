@@ -127,7 +127,7 @@ enum FileLinkOpen {
             NSLog("commandem-filelink: kind=%@ destination=%@", kind, destination.rawValue)
         }
         guard FileManager.default.fileExists(atPath: absPath) else {
-            model.flash("Couldn’t open \((absPath as NSString).lastPathComponent) — it no longer exists.")
+            model.flash("Couldn’t open \((absPath as NSString).lastPathComponent). The file no longer exists.")
             return
         }
 
@@ -193,7 +193,7 @@ enum FileLinkOpen {
             deliver(p.name, rel)
             return
         }
-        model.flash("Outside a registered project — opening the default application.")
+        model.flash("Outside a registered project. Opening the default application.")
         openInSystem(absPath, model: model)
     }
 

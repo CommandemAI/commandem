@@ -756,7 +756,7 @@ struct QuickActionsButton: View {
         }
         .buttonStyle(HoverFillButtonStyle())
         .accessibilityLabel("Quick Actions")
-        .help("Quick Actions — frequent messages, saved templates, scripts, and context to insert.")
+        .help("Quick Actions · Frequent messages, saved templates, scripts, and context to insert.")
         .popover(isPresented: $isPresented, arrowEdge: .top) {
             content
                 .frame(width: 340)

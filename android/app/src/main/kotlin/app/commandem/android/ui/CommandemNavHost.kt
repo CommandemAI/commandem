@@ -27,6 +27,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.commandem.android.data.AccessModeStore
+import app.commandem.android.data.InMemoryAccessModeStore
+import app.commandem.android.data.OwnerGate
 import app.commandem.android.data.CommandemApi
 import app.commandem.android.data.Connection
 import app.commandem.android.data.CredentialStore
@@ -70,6 +73,8 @@ fun CommandemNavHost(
     apiFactory: (Connection) -> CommandemApi = { HttpCommandemApi(it) },
     windowSizeClass: WindowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 640.dp)),
     foldPosture: FoldPosture = FoldPosture.FLAT,
+    accessModeStore: AccessModeStore = remember { InMemoryAccessModeStore() },
+    ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
 ) {
     val navController = rememberNavController()
     var connection by remember { mutableStateOf(credentialStore.load()) }
@@ -105,7 +110,7 @@ fun CommandemNavHost(
         composable(Routes.SETUP) {
             SetupScreen(
                 testConnection = { candidate -> apiFactory(candidate).status() },
-                pair = { baseUrl, code, name -> pairDevice(baseUrl, code, name) },
+                pair = { baseUrl, code, name, pin -> pairDevice(baseUrl, code, name, pin) },
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate
@@ -146,8 +151,16 @@ fun CommandemNavHost(
         composable(Routes.APPROVALS) {
             val currentApi = api
             if (currentApi != null) {
-                ApprovalsScreenHost(api = currentApi, onBack = { navController.popBackStack() })
+                ApprovalsScreenHost(
+                    api = currentApi,
+                    onBack = { navController.popBackStack() },
+                    ownerGate = ownerGate,
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                )
             }
+        }
+        composable(Routes.SETTINGS) {
+            SettingsScreenHost(ownerGate = ownerGate, onBack = { navController.popBackStack() })
         }
         composable(Routes.ROADMAP) {
             val currentApi = api
@@ -208,6 +221,9 @@ fun CommandemNavHost(
                     projectName = projectName,
                     sessionId = sessionId,
                     onBack = { navController.popBackStack() },
+                    accessModeStore = accessModeStore,
+                    ownerGate = ownerGate,
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onSessionStarted = { newId ->
                         // Replace the "new chat" back-stack entry with the now-
                         // real session id, so Back from here lands on the
@@ -268,6 +284,7 @@ internal object Routes {
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
     const val ROADMAP = "roadmap"
+    const val SETTINGS = "settings"
 
     /** The five destinations the [NavigationSuiteScaffold] bottom bar/
      * rail switches between; every other route (Setup, a project's
