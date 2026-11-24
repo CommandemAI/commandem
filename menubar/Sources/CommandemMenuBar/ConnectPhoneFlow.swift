@@ -73,6 +73,13 @@ struct ConnectPhonePanel: View {
     // Swift fallback. Used both to start the server and to DISCLOSE the address.
     @State private var boundURL = ""
     @AppStorage(WebServerPrefs.keepAvailableKey) private var keepAvailable = false
+    @AppStorage(WebServerPrefs.allowLANKey) private var allowLAN = false
+
+    // The advertised URL falls back to <hostname>.local when no Tailscale name
+    // resolved; that address is only reachable with local network access on.
+    private var tailscaleMissing: Bool {
+        !boundURL.isEmpty && (boundURL.contains(".local:") || boundURL.contains("localhost"))
+    }
 
     init(model: CommandemModel, preview: Bool = false) {
         self.model = model
@@ -92,6 +99,23 @@ struct ConnectPhonePanel: View {
 
             disclosure
             serverControls
+            Toggle("Allow devices on my local network", isOn: Binding(
+                get: { preview ? false : allowLAN },
+                set: { enabled in
+                    guard !preview else { return }
+                    allowLAN = enabled
+                    // The bind is fixed at launch: restart so the change applies.
+                    if supervisor.state.isActive {
+                        supervisor.stop()
+                        supervisor.start(
+                            commandemPath: model.commandemPath,
+                            boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL,
+                            allowLAN: enabled)
+                    }
+                }))
+                .disabled(model.commandemPath == nil && !preview)
+            Text("Off by default: only this Mac and Tailscale can connect. Turning it on lets any device on your local network reach the server over plain HTTP; the bearer token is still required.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Keep phone access available", isOn: Binding(
                 get: { preview ? false : keepAvailable },
                 set: { enabled in
@@ -100,7 +124,8 @@ struct ConnectPhonePanel: View {
                     if enabled {
                         supervisor.start(
                             commandemPath: model.commandemPath,
-                            boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL)
+                            boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL,
+                            allowLAN: allowLAN)
                     } else {
                         supervisor.stop()
                     }
@@ -132,7 +157,7 @@ struct ConnectPhonePanel: View {
             Label("This exposes dispatch on your network", systemImage: "exclamationmark.shield")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(StatusPalette.warn)
-            Text("Starting the server makes Commandem reachable over your LAN and Tailscale with dispatch enabled, so a paired phone can run mutating actions (ack, snooze, open, run, stop, kill) on your projects. Pairing uses a single-use code; only devices you pair get a token.")
+            Text("Starting the server makes Commandem reachable on this Mac and over Tailscale (not your local network unless you turn that on below) with dispatch enabled, so a paired phone can run mutating actions (ack, snooze, open, run, stop, kill) on your projects. Pairing uses a single-use code; only devices you pair get a token.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 4) {
@@ -140,6 +165,19 @@ struct ConnectPhonePanel: View {
                 Text(boundURL.isEmpty ? "resolving…" : boundURL)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
+            }
+            if allowLAN {
+                // Plain HTTP on the local network: the pairing code and bearer
+                // token cross it unencrypted. Say so where the address shows.
+                Text("Local network access is on. Connections on your local network use plain HTTP, so the pairing code and tokens are not encrypted in transit. Use it only on a network you trust.")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StatusPalette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if tailscaleMissing {
+                Text("Tailscale was not detected, so phone access works on this Mac only. Start Tailscale, or turn on local network access below.")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StatusPalette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,7 +194,8 @@ struct ConnectPhonePanel: View {
             case .stopped, .failed:
                 Button {
                     supervisor.start(commandemPath: model.commandemPath,
-                                     boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL)
+                                     boundURL: boundURL.isEmpty ? WebBoundURL.fallback() : boundURL,
+                                     allowLAN: allowLAN)
                 } label: {
                     Label("Start pairing server", systemImage: "play.fill")
                 }
