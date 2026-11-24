@@ -4,6 +4,8 @@ from email.utils import format_datetime
 import json
 from pathlib import Path
 import re
+import urllib.error
+import urllib.request
 from xml.etree import ElementTree as ET
 
 LEGACY_PAGES = ("index", "gallery", "storefront", "playground", "privacy", "security", "docs", "404")
@@ -28,6 +30,7 @@ PUBLIC_SITE_TOKENS = {
     "__RELEASES_ATOM_URL__": PUBLIC_REPO_URL + "/releases.atom",
     "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
     "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
+    "__LICENSE_URL__": PUBLIC_REPO_URL + "/blob/main/LICENSE",
 }
 
 
@@ -37,6 +40,64 @@ def apply_launch_state(html, live=None):
     keep, drop = ("LIVE", "PRE") if live else ("PRE", "LIVE")
     html = re.sub(r"<!--LAUNCH:%s-->.*?<!--/LAUNCH:%s-->" % (drop, drop), "", html, flags=re.S)
     return html.replace("<!--LAUNCH:%s-->" % keep, "").replace("<!--/LAUNCH:%s-->" % keep, "")
+
+
+RELEASE_API_URL = "https://api.github.com/repos/CommandemAI/commandem/releases/latest"
+# Release-day tokens: the release script replaces each with the real digest. The
+# LIVE build refuses while any page still carries it.
+SHA256_PLACEHOLDER = "__RELEASE_SHA256_"  # prefix of __RELEASE_SHA256_DESKTOP__ and __RELEASE_SHA256_CLI__
+
+
+# Desktop archive as scripts/package-app.sh names it. The CLI zip is lowercase
+# (commandem-cli-...) and must not satisfy this.
+DESKTOP_ZIP = re.compile(r"Commandem-.+-macos-(?:arm64|universal)\.zip")
+
+
+def fetch_url(url):
+    """Default fetcher for the LIVE gate: (status, body bytes). Never used by PRE
+    builds or tests; tests inject their own fetcher."""
+    request = urllib.request.Request(url, headers={"User-Agent": "commandem-site-build", "Accept": "application/json, text/html"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except OSError:
+        return 0, b""
+
+
+def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
+    """Refuse a LIVE build unless the Download target resolves to a published,
+    regular (not prerelease, not draft) release that carries the Desktop zip
+    and its .sha256, named as scripts/package-app.sh writes them.
+    `fetch(url)` returns (status, body bytes). Raises ValueError on any failure."""
+    status, _ = fetch(url)
+    if status != 200:
+        raise ValueError("download target %s returned HTTP %s, not 200" % (url, status))
+    status, body = fetch(api_url)
+    if status != 200:
+        raise ValueError("latest-release lookup %s returned HTTP %s, not 200" % (api_url, status))
+    try:
+        release = json.loads(body)
+    except ValueError:
+        raise ValueError("latest-release lookup did not return JSON")
+    if release.get("prerelease") or release.get("draft"):
+        raise ValueError("latest release is a prerelease or draft; publish it as a regular release")
+    names = {str(a.get("name", "")) for a in release.get("assets", [])}
+    zips = sorted(n for n in names if DESKTOP_ZIP.fullmatch(n))
+    if not zips:
+        raise ValueError("latest release has no Commandem Desktop zip (Commandem-<version>-b<build>-macos-arm64|universal.zip)")
+    if not any(z + ".sha256" in names for z in zips):
+        raise ValueError("latest release has no .sha256 file for the Commandem Desktop zip")
+
+
+def live_gate(root: Path, fetch=fetch_url):
+    """Everything that must hold before PUBLIC_RELEASE_LIVE may build."""
+    verify_download_target(PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"], fetch)
+    left = [name for name in pages(root)
+            if SHA256_PLACEHOLDER in apply_launch_state((root / "gallery" / name).read_text(), live=True)]
+    if left:
+        raise ValueError("release SHA-256 placeholder still present in: " + ", ".join(left))
 
 
 def articles(root: Path):
