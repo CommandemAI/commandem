@@ -98,19 +98,26 @@ type record struct {
 }
 
 func New(c Config) (http.Handler, error) {
+	handler, _, err := build(c)
+	return handler, err
+}
+
+// build validates the config and returns the handler with the bound config
+// (limits defaulted, gate created) that served it.
+func build(c Config) (http.Handler, Config, error) {
 	if c.Dir == "" || !identifier.MatchString(c.Source) ||
 		strings.TrimSpace(c.Project) == "" || strings.TrimSpace(c.Workflow) == "" || len(c.Secret) < 32 {
-		return nil, errors.New("workflow ingress requires a state directory, source, project, workflow and a 32-byte secret")
+		return nil, c, errors.New("workflow ingress requires a state directory, source, project, workflow and a 32-byte secret")
 	}
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
-		return nil, err
+		return nil, c, err
 	}
 	info, err := os.Lstat(c.Dir)
 	if err != nil {
-		return nil, err
+		return nil, c, err
 	}
 	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("workflow ingress state directory must be private")
+		return nil, c, errors.New("workflow ingress state directory must be private")
 	}
 	c.Secret = bytes.Clone(c.Secret)
 	if c.RateLimit <= 0 {
@@ -127,10 +134,10 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /v1/events", c.handle)
 	if len(operatorToken) != 0 {
 		if err := c.registerReviewList(mux, operatorToken); err != nil {
-			return nil, err
+			return nil, c, err
 		}
 	}
-	return mux, nil
+	return mux, c, nil
 }
 
 func (c Config) handle(w http.ResponseWriter, r *http.Request) {

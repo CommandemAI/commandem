@@ -128,7 +128,6 @@ public sealed class P2StateTests
     [Theory]
     [InlineData("result")]
     [InlineData("error")]
-    [InlineData("confirm")]
     public async Task StreamReducerPreservesFullMessageAndDistinguishesTerminalOutcomes(string terminal)
     {
         var api = new FakeApi { Stream = (_, _) => Events([
@@ -147,9 +146,9 @@ public sealed class P2StateTests
         Assert.Equal("new-native-id", state.SessionId);
         Assert.False(state.IsSending);
         Assert.Equal(terminal == "result", state.Completed);
-        Assert.Equal(terminal == "confirm", state.Confirmation is not null);
+        // In-turn confirmations are covered by ChatConfirmationTests.
+        Assert.Null(state.Confirmation);
         if (terminal == "error") Assert.Equal("fixture failure", state.Error);
-        if (terminal == "confirm") Assert.Contains("confirmation", state.Notice!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
