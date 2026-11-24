@@ -39,7 +39,7 @@ struct SetupView: View {
                 } header: {
                     Text("Pair this device")
                 } footer: {
-                    Text("On your Mac, open Commandem Home and choose Connect your phone, then scan the QR. This device gets its own token you can revoke any time — nothing leaves your machine.")
+                    Text("On your Mac, open Commandem and choose Connect your phone, then scan the QR. This device gets its own token you can revoke any time. Nothing leaves your machine.")
                 }
 
                 if let error {
@@ -51,7 +51,7 @@ struct SetupView: View {
                 }
 
                 Section {
-                    TextField("http://100.x.y.z:7375", text: $url)
+                    TextField("https://100.x.y.z:7375", text: $url)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
