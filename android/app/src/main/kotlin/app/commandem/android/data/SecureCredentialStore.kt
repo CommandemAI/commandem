@@ -17,8 +17,12 @@ import javax.crypto.spec.GCMParameterSpec
  * Keychain.swift stores one `commandem.bearer` account per Mac). P1 scope
  * is one server, not iOS's later multi-profile `ConnectionProfiles.swift` --
  * see android/README.md's P1 note.
+ *
+ * [pin] is the paired Mac's certificate pin (`sha256/<base64>`), saved so
+ * every later https request checks the same key. Null for a connection
+ * paired without one (plain http over Tailscale, or an older pairing).
  */
-data class Connection(val baseUrl: String, val token: String)
+data class Connection(val baseUrl: String, val token: String, val pin: String? = null)
 
 /** The seam SetupScreen/HomeViewModel read and write; swappable for a test fake. */
 interface CredentialStore {
@@ -63,18 +67,26 @@ class KeystoreCredentialStore(
         val encodedToken = prefs.getString(KEY_TOKEN, null) ?: return null
         val url = decrypt(encodedURL) ?: return null
         val token = decrypt(encodedToken) ?: return null
-        return Connection(baseUrl = url, token = token)
+        // A stored pin that no longer decrypts must not read back as "no
+        // pin": that would silently drop the certificate check.
+        val encodedPin = prefs.getString(KEY_PIN, null)
+        val pin = if (encodedPin == null) null else decrypt(encodedPin) ?: return null
+        return Connection(baseUrl = url, token = token, pin = pin)
     }
 
     override fun save(connection: Connection) {
         prefs.edit()
             .putString(KEY_URL, encrypt(connection.baseUrl))
             .putString(KEY_TOKEN, encrypt(connection.token))
+            .apply {
+                val pin = connection.pin
+                if (pin.isNullOrBlank()) remove(KEY_PIN) else putString(KEY_PIN, encrypt(pin))
+            }
             .apply()
     }
 
     override fun clear() {
-        prefs.edit().remove(KEY_URL).remove(KEY_TOKEN).apply()
+        prefs.edit().remove(KEY_URL).remove(KEY_TOKEN).remove(KEY_PIN).apply()
     }
 
     private fun secretKey(): SecretKey {
@@ -131,5 +143,6 @@ class KeystoreCredentialStore(
         const val GCM_TAG_BITS = 128
         const val KEY_URL = "connection_url"
         const val KEY_TOKEN = "connection_token"
+        const val KEY_PIN = "connection_pin"
     }
 }

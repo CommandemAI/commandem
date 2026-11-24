@@ -38,4 +38,22 @@ class PairingPayloadTest {
     fun rejectsAnEmptyQuery() {
         assertNull(PairingPayload.parse("commandem://pair?"))
     }
+
+    @Test
+    fun readsTheOptionalCertificatePinWithItsBase64Padding() {
+        val pin = "sha256/q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA="
+        val payload = PairingPayload.parse("commandem://pair?u=https://mac.tailnet.ts.net:7375&c=123456&pin=$pin")
+        assertEquals("https://mac.tailnet.ts.net:7375", payload?.url)
+        assertEquals("123456", payload?.code)
+        assertEquals(pin, payload?.pin)
+        assertEquals(32, SpkiPin.parse(payload?.pin)?.size)
+    }
+
+    @Test
+    fun anOlderPairingLinkWithoutAPinStillParses() {
+        val payload = PairingPayload.parse("commandem://pair?u=http://100.101.102.103:7375&c=123456")
+        assertEquals("http://100.101.102.103:7375", payload?.url)
+        assertNull(payload?.pin)
+        assertNull(PairingPayload.parse("commandem://pair?u=http://h:7375&c=1&pin=")?.pin)
+    }
 }

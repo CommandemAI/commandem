@@ -7,25 +7,25 @@ final class ConnectionProfilesTests: XCTestCase {
         let secondDate = Date(timeIntervalSince1970: 200)
         var catalog = ConnectionProfileCatalog(profiles: [], activeID: nil)
 
-        let first = catalog.upsert(url: " http://studio-mac.local:7375/// ", name: "",
+        let first = catalog.upsert(url: " https://studio-mac.local:7375/// ", name: "",
                                    now: firstDate, id: "first")
-        let refreshed = catalog.upsert(url: "http://studio-mac.local:7375/", name: "Studio",
+        let refreshed = catalog.upsert(url: "https://studio-mac.local:7375/", name: "Studio",
                                        now: secondDate, id: "unused")
 
         XCTAssertEqual(first.name, "studio-mac.local")
         XCTAssertEqual(refreshed.id, "first")
         XCTAssertEqual(catalog.profiles, [
             MacConnectionProfile(id: "first", name: "Studio",
-                                 baseURL: "http://studio-mac.local:7375", lastUsedAt: secondDate),
+                                 baseURL: "https://studio-mac.local:7375", lastUsedAt: secondDate),
         ])
         XCTAssertEqual(catalog.activeID, "first")
     }
 
     func testRemovingActiveProfileSelectsMostRecentlyUsedRemainingMac() {
         var catalog = ConnectionProfileCatalog(profiles: [
-            MacConnectionProfile(id: "older", name: "Older", baseURL: "http://older", lastUsedAt: .init(timeIntervalSince1970: 10)),
-            MacConnectionProfile(id: "active", name: "Active", baseURL: "http://active", lastUsedAt: .init(timeIntervalSince1970: 30)),
-            MacConnectionProfile(id: "newer", name: "Newer", baseURL: "http://newer", lastUsedAt: .init(timeIntervalSince1970: 20)),
+            MacConnectionProfile(id: "older", name: "Older", baseURL: "https://older", lastUsedAt: .init(timeIntervalSince1970: 10)),
+            MacConnectionProfile(id: "active", name: "Active", baseURL: "https://active", lastUsedAt: .init(timeIntervalSince1970: 30)),
+            MacConnectionProfile(id: "newer", name: "Newer", baseURL: "https://newer", lastUsedAt: .init(timeIntervalSince1970: 20)),
         ], activeID: "active")
 
         XCTAssertEqual(catalog.remove("active")?.name, "Active")
@@ -36,7 +36,7 @@ final class ConnectionProfilesTests: XCTestCase {
         let suiteName = "ConnectionProfilesTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let profile = MacConnectionProfile(id: "one", name: "Mac", baseURL: "http://mac:7375",
+        let profile = MacConnectionProfile(id: "one", name: "Mac", baseURL: "https://mac:7375",
                                            lastUsedAt: Date(timeIntervalSince1970: 123))
         let catalog = ConnectionProfileCatalog(profiles: [profile], activeID: profile.id)
 

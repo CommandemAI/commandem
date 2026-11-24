@@ -9,22 +9,24 @@ final class MobileRecoveryInboxTests: XCTestCase {
         super.setUp()
         MobileRecoveryInboxURLProtocol.reset()
         XCTAssertTrue(URLProtocol.registerClass(MobileRecoveryInboxURLProtocol.self))
+        MobileTransport.useSession(protocolClasses: [MobileRecoveryInboxURLProtocol.self])
     }
 
     override func tearDown() {
         URLProtocol.unregisterClass(MobileRecoveryInboxURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [])
         MobileRecoveryInboxURLProtocol.reset()
         super.tearDown()
     }
 
     func testAuthenticatedGETRetainsSharedContractWithoutProjectOrMutationArguments() async throws {
-        let api = CommandemAPI(baseURL: " http://mobile-recovery.invalid/ ", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: " https://mobile-recovery.invalid/ ", token: "fixture-token", demo: false)
         let retry = mobileRecoveryEntry(id: "retained-retry", state: "retry", attempts: 2)
         let conflict = mobileRecoveryEntry(id: "retained-conflict", state: "pending")
         MobileRecoveryInboxURLProtocol.respond(body: try mobileRecoveryData(retries: [retry], conflicts: [conflict]))
         let envelope = try await api.recoveryInbox()
         let request = try XCTUnwrap(MobileRecoveryInboxURLProtocol.requests.first)
-        XCTAssertEqual(request.url?.absoluteString, "http://mobile-recovery.invalid/api/collaboration/recovery-inbox")
+        XCTAssertEqual(request.url?.absoluteString, "https://mobile-recovery.invalid/api/collaboration/recovery-inbox")
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.timeoutInterval, 15)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-token")
@@ -39,7 +41,7 @@ final class MobileRecoveryInboxTests: XCTestCase {
     }
 
     func testActualGETMustInvokeStaticDecoderInsteadOfPlainDecodableAdmission() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "fixture-token", demo: false)
         let retry = mobileRecoveryEntry(id: "retry", state: "retry", attempts: 0)
         let conflict = mobileRecoveryEntry(id: "conflict", state: "pending")
         var badRetry = retry
@@ -88,7 +90,7 @@ final class MobileRecoveryInboxTests: XCTestCase {
     }
 
     func testActualHTTPAndMalformedFailuresHaveContentFreeDiagnostics() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "fixture-token", demo: false)
         for status in [401, 404, 503] {
             MobileRecoveryInboxURLProtocol.respond(status: status, body: Data(#"{"error":"private-response-canary"}"#.utf8))
             let model = MobileRecoveryInboxModel()
@@ -113,7 +115,7 @@ final class MobileRecoveryInboxTests: XCTestCase {
     }
 
     func testDemoIsExplicitSyntheticEvidenceAndUsesZeroHTTPRequests() async {
-        let api = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "fixture-token", demo: true)
+        let api = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "fixture-token", demo: true)
         let model = MobileRecoveryInboxModel()
         await model.refresh(api)
         XCTAssertEqual(model.state, .ready)
@@ -126,17 +128,17 @@ final class MobileRecoveryInboxTests: XCTestCase {
     }
 
     func testCapturedAPIContextDistinguishesCredentialBytesWithoutDisplayingSecrets() {
-        let composed = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "caf\u{e9}", demo: false)
-        let decomposed = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "cafe\u{301}", demo: false)
+        let composed = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "caf\u{e9}", demo: false)
+        let decomposed = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "cafe\u{301}", demo: false)
         XCTAssertEqual(composed.token, decomposed.token)
         XCTAssertNotEqual(composed.recoveryInboxContext, decomposed.recoveryInboxContext)
         XCTAssertEqual(String(reflecting: composed.recoveryInboxContext), "MobileDestinationsContext(redacted)")
-        let changed = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "different-fixture-token", demo: false)
+        let changed = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "different-fixture-token", demo: false)
         XCTAssertNotEqual(composed.recoveryInboxContext, changed.recoveryInboxContext)
     }
 
     func testHeldActualGETCannotPublishAfterReset() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "fixture-token", demo: false)
         MobileRecoveryInboxURLProtocol.respond(body: try mobileRecoveryData(conflicts: [mobileRecoveryEntry(id: "late", state: "pending")]), hold: true)
         let model = MobileRecoveryInboxModel()
         let pending = Task { await model.refresh(api) }
@@ -152,7 +154,7 @@ final class MobileRecoveryInboxTests: XCTestCase {
     }
 
     func testCancelledActualGETStopsTransportWithoutPublishingFailure() async throws {
-        let api = CommandemAPI(baseURL: "http://mobile-recovery.invalid", token: "fixture-token", demo: false)
+        let api = CommandemAPI(baseURL: "https://mobile-recovery.invalid", token: "fixture-token", demo: false)
         MobileRecoveryInboxURLProtocol.respond(body: try mobileRecoveryData(conflicts: [mobileRecoveryEntry(id: "cancelled", state: "pending")]), hold: true)
         let model = MobileRecoveryInboxModel()
         let pending = Task { await model.refresh(api) }
@@ -223,7 +225,7 @@ final class MobileRecoveryInboxTests: XCTestCase {
                 let old = Task { await model.refresh(service) }
                 await service.waitForRequest()
                 if transition == "reset" { model.reset() }
-                else { service.recoveryInboxContext = mobileRecoveryContext(profile: transition == "profile" ? "new-profile" : "fixture-profile", url: transition == "url" ? "http://new.invalid" : "http://fixture.invalid", credential: transition == "credential" ? 2 : 1) }
+                else { service.recoveryInboxContext = mobileRecoveryContext(profile: transition == "profile" ? "new-profile" : "fixture-profile", url: transition == "url" ? "https://new.invalid" : "https://fixture.invalid", credential: transition == "credential" ? 2 : 1) }
                 service.hold = false
                 service.value = try mobileRecoveryEnvelope(conflicts: [mobileRecoveryEntry(id: "new-evidence", state: "pending")])
                 await model.refresh(service)
@@ -362,7 +364,7 @@ private func mobileRecoveryEnvelope(retries: [[String: Any]] = [], conflicts: [[
     try CollaborationRecoveryInboxEnvelope.decode(mobileRecoveryData(retries: retries, conflicts: conflicts))
 }
 
-private func mobileRecoveryContext(profile: String = "fixture-profile", url: String = "http://fixture.invalid", credential: UInt8 = 1, configured: Bool = true) -> MobileDestinationsContext {
+private func mobileRecoveryContext(profile: String = "fixture-profile", url: String = "https://fixture.invalid", credential: UInt8 = 1, configured: Bool = true) -> MobileDestinationsContext {
     MobileDestinationsContext(profileID: profile, baseURL: url, configured: configured, demo: false, credentialFingerprint: Data([credential]))
 }
 

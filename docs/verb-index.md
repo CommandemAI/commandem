@@ -4,6 +4,16 @@
 
 ## Build & Run
 
+`commandem-server` is a separate binary, not a `commandem` verb. PREVIEW:
+loopback only, one owner, one source, one project, one workflow. It accepts
+HMAC-signed feedback at `POST /v1/events`, stores a pending review record and
+returns a receipt (an exact retry returns the same receipt; changed bytes
+return 409; past `-rate-limit` returns 429; past `-max-records` returns 507).
+An optional operator token lists pending-review metadata at
+`GET /v1/reviews/pending`. It never dispatches an agent. `make build` builds
+it to `./commandem-server`; it is not in the release bundle yet. See
+`docs/plans/website-workflow-gateway.md`.
+
 ```bash
 # CLI smoke check
 commandem --version

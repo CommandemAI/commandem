@@ -360,11 +360,14 @@ struct PairResponse: Codable {
     }
 }
 
-// PairingPayload parses the commandem://pair?u=<url>&c=<code> QR contents (the
-// string a scanned QR yields). Pure -> testable without the camera.
+// PairingPayload parses the commandem://pair?u=<url>&c=<code>[&pin=sha256/<base64>]
+// QR contents (the string a scanned QR yields). `pin` is the SHA-256 of the
+// Mac certificate's public key; it is optional so a QR from a Mac that
+// predates pins still pairs. Pure -> testable without the camera.
 struct PairingPayload {
     let url: String
     let code: String
+    let pin: TransportPin?
 
     init?(_ scanned: String) {
         guard let comps = URLComponents(string: scanned),
@@ -372,11 +375,21 @@ struct PairingPayload {
               let items = comps.queryItems else { return nil }
         var u: String?
         var cc: String?
+        var rawPin: String?
         for it in items {
             if it.name == "u" { u = it.value }
             if it.name == "c" { cc = it.value }
+            if it.name == "pin" { rawPin = it.value }
         }
         guard let uu = u, let code = cc, !uu.isEmpty, !code.isEmpty else { return nil }
+        // A pin that is present but unreadable fails the scan: pairing
+        // without it would silently drop the protection the Mac asked for.
+        if let rawPin, !rawPin.isEmpty {
+            guard let parsed = TransportPin(rawPin) else { return nil }
+            pin = parsed
+        } else {
+            pin = nil
+        }
         url = uu
         self.code = code
     }

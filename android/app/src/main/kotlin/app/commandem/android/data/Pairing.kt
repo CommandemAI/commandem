@@ -2,7 +2,6 @@ package app.commandem.android.data
 
 import app.commandem.android.model.PairResult
 import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,10 +20,14 @@ import kotlinx.serialization.json.buildJsonObject
  * `/api/pair` is unauthenticated BY DESIGN on the server (the one-time
  * code IS the credential; cmd/commandem/web.go's routing dispatches it
  * before the bearer-auth gate) -- this call sends no Authorization header.
+ *
+ * [pin] is the certificate pin from the pairing payload (`sha256/<base64>`),
+ * or null for an older pairing that carried none. The connection goes
+ * through the transport gate (Transport.kt), so the code is never sent to a
+ * plain http address outside Tailscale or to a server that fails the pin.
  */
-suspend fun pairDevice(baseUrl: String, code: String, name: String): PairResult = withContext(Dispatchers.IO) {
-    val connectionAttempt = (URL(pairUrl(baseUrl)).openConnection() as HttpURLConnection)
-    try {
+suspend fun pairDevice(baseUrl: String, code: String, name: String, pin: String? = null): PairResult = withContext(Dispatchers.IO) {
+    withCommandemConnection(pairUrl(baseUrl), pin) { connectionAttempt ->
         connectionAttempt.requestMethod = "POST"
         connectionAttempt.doOutput = true
         connectionAttempt.connectTimeout = PAIR_TIMEOUT_MS
@@ -51,8 +54,6 @@ suspend fun pairDevice(baseUrl: String, code: String, name: String): PairResult 
         } catch (_: Exception) {
             throw ApiException("Unexpected response from the server.")
         }
-    } finally {
-        connectionAttempt.disconnect()
     }
 }
 
