@@ -1307,6 +1307,7 @@ struct SettingsWindowView: View {
         "commandem.lastSelection",
         "commandem.focusGroup",                   // active group selection (state)
         WebServerPrefs.keepAvailableKey,           // explicit network-access authorization
+        WebServerPrefs.allowLANKey,                // explicit local-network authorization (off by default)
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
         RoadmapTabPrefs.perProjectKey,             // per-project last-used roadmap tab (view state)

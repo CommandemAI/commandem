@@ -34,6 +34,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	codexsrc "github.com/CommandemAI/commandem/internal/sources/codex"
 	geminisrc "github.com/CommandemAI/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
@@ -851,7 +852,9 @@ func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 }
 
 // handleApprovalDecision answers any live approval in the shared registry,
-// including one raised by a desktop chat. The server rereads the 0600 entry
+// including one raised by a desktop chat. A remembered scope is allowed (same
+// as the Mac) but bound to the entry's own pattern and recorded with the device
+// name (recordDeviceGrant). The server rereads the 0600 entry
 // and supplies its nonce and socket; the paired client cannot forge either.
 // Missing entries and failed socket delivery are explicit stale decisions.
 func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
@@ -876,8 +879,8 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
-	if !validApprovalScope(d.Decision, d.Scope, true) {
-		http.Error(w, `{"error":"scope requires an allow decision and must be session, project, or global"}`, http.StatusBadRequest)
+	if !validDeviceApprovalScope(d.Decision, d.Scope) {
+		http.Error(w, errInvalidApprovalScope, http.StatusBadRequest)
 		return
 	}
 	e, ok, err := approvals.Get(d.ID)
@@ -889,25 +892,30 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"approval already answered or expired"}`, http.StatusNotFound)
 		return
 	}
-	if d.Scope != "" && strings.TrimSpace(e.Pattern) == "" {
+	// The scope is remembered against the pending entry's own pattern. The
+	// request has no pattern field to honor: a client never picks the rule.
+	scope, pattern := d.Scope, e.Pattern
+	if scope != "" && (strings.TrimSpace(pattern) == "" || e.Kind == "cap") {
 		http.Error(w, `{"error":"this request supports one-time approval only"}`, http.StatusBadRequest)
 		return
 	}
+	if scope == "" {
+		pattern = ""
+	}
 	timeout := 3 * time.Second
 	if e.Kind == "cap" {
-		if d.Scope != "" {
-			http.Error(w, `{"error":"CapBroker requests are exact-command, one-use approvals"}`, http.StatusBadRequest)
-			return
-		}
 		timeout = 90 * time.Second
 	}
 	source := "web_api"
 	if d.Source == "mobile" {
 		source = "mobile"
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, source, timeout); err != nil {
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, scope, pattern, source, timeout); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
+	}
+	if scope != "" {
+		s.recordDeviceGrant(r, e, scope, pattern)
 	}
 	fmt.Fprintf(os.Stderr, "commandem: web approval decision delivered decision=%s\n", d.Decision)
 	writeJSON(w, contract.ApprovalDecisionResponse{OK: true, ID: e.ID, Decision: d.Decision})
@@ -1917,7 +1925,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		Decision  string `json:"decision"`   // "allow" | "deny"
 		Reason    string `json:"reason,omitempty"`
 		Scope     string `json:"scope,omitempty"`
-		Pattern   string `json:"pattern,omitempty"`
+		Pattern   string `json:"pattern,omitempty"` // accepted for old clients, never forwarded
 		Source    string `json:"source,omitempty"`
 	}
 	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
@@ -1932,8 +1940,8 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
-	if !validApprovalScope(d.Decision, d.Scope, strings.TrimSpace(d.Pattern) != "") {
-		http.Error(w, `{"error":"scope requires an allow decision, a pattern, and session, project, or global"}`, http.StatusBadRequest)
+	if !validDeviceApprovalScope(d.Decision, d.Scope) {
+		http.Error(w, errInvalidApprovalScope, http.StatusBadRequest)
 		return
 	}
 	// A decisionLine is disambiguated from a user turn PURELY by a non-empty
@@ -1947,32 +1955,67 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no pending approval turn for that key"}`, http.StatusNotFound)
 		return
 	}
+	// A remembered scope binds to the PENDING request's own pattern, read from
+	// the shared registry by confirm_id; the client's pattern is never used.
+	scope, pattern := d.Scope, ""
+	var pending approvals.Entry
+	if scope != "" {
+		e, ok, _ := approvals.Get(d.ConfirmID)
+		if !ok || strings.TrimSpace(e.Pattern) == "" || e.Kind == "cap" {
+			http.Error(w, `{"error":"this request supports one-time approval only"}`, http.StatusBadRequest)
+			return
+		}
+		pending, pattern = e, e.Pattern
+	}
 	source := "web_api"
 	if d.Source == "mobile" {
 		source = "mobile"
 	}
 	line, _ := json.Marshal(map[string]string{
 		"confirm_id": d.ConfirmID, "decision": d.Decision,
-		"reason": d.Reason, "scope": d.Scope, "pattern": d.Pattern,
+		"reason": d.Reason, "scope": scope, "pattern": pattern,
 		"source": source,
 	})
 	if _, err := pw.Write(append(line, '\n')); err != nil {
 		http.Error(w, `{"error":"the turn is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}
+	if scope != "" {
+		s.recordDeviceGrant(r, pending, scope, pattern)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
-// validApprovalScope keeps every HTTP approval surface on the proxy protocol's
-// exact scope vocabulary. Empty means one-time. Remembered decisions are only
-// meaningful for Allow and require a server-derived operation pattern.
-func validApprovalScope(decision, scope string, hasPattern bool) bool {
+// errInvalidApprovalScope refuses a scope that is not session, project or
+// global, or a scope on a deny.
+const errInvalidApprovalScope = `{"error":"scope must be session, project or global, and only on an allow"}`
+
+// validDeviceApprovalScope accepts the same scope vocabulary the Mac offers.
+// Empty means one-time.
+func validDeviceApprovalScope(decision, scope string) bool {
 	if scope == "" {
 		return true
 	}
-	if decision != "allow" || !hasPattern {
-		return false
+	return decision == "allow" && (scope == "session" || scope == "project" || scope == "global")
+}
+
+// recordDeviceGrant appends a device-originated remembered grant to
+// device-grants.jsonl in the support directory, with the device name, so the
+// owner can see it on the Mac and remove the rule with the policy verbs.
+func (s *webServer) recordDeviceGrant(r *http.Request, e approvals.Entry, scope, pattern string) {
+	device := "static-token"
+	if !bearerAuth(r, s.cfg.Token) {
+		if name, ok := s.devices.nameFor(bearerToken(r)); ok {
+			device = name
+		}
 	}
-	return scope == "session" || scope == "project" || scope == "global"
+	line, _ := json.Marshal(map[string]string{
+		"ts": time.Now().UTC().Format(time.RFC3339), "device": device, "scope": scope,
+		"project": e.Project, "tool": e.Tool, "pattern": pattern, "approval_id": e.ID,
+	})
+	if path := support.Path("device-grants.jsonl"); path != "" {
+		_ = store.AppendLineCapped(path, line, 0o600, 2000)
+	}
+	fmt.Fprintf(os.Stderr, "commandem: device %q remembered an approval scope=%s project=%s tool=%s\n", device, scope, e.Project, e.Tool)
 }

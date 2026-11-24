@@ -1110,15 +1110,14 @@ func TestWebChatDecisionChannel(t *testing.T) {
 	}()
 
 	w := webReq(t, s, "POST", "/api/chat/decision", tok,
-		`{"key":"turn-1","confirm_id":"c1","decision":"allow","scope":"project","pattern":"go test","source":"mobile"}`)
+		`{"key":"turn-1","confirm_id":"c1","decision":"allow","source":"mobile"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("decision POST = %d: %s", w.Code, w.Body.String())
 	}
 	select {
 	case l := <-lineCh:
 		if !strings.Contains(l, `"confirm_id":"c1"`) || !strings.Contains(l, `"decision":"allow"`) ||
-			!strings.Contains(l, `"scope":"project"`) || !strings.Contains(l, `"pattern":"go test"`) ||
-			!strings.Contains(l, `"source":"mobile"`) {
+			strings.Contains(l, `"scope":"project"`) || !strings.Contains(l, `"source":"mobile"`) {
 			t.Fatalf("decisionLine = %q", l)
 		}
 	case <-time.After(2 * time.Second):
@@ -1205,7 +1204,7 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 	}
 
 	w = webReq(t, s, "POST", "/api/approvals/decision", "test-web-token",
-		`{"id":"mobile-a1","decision":"allow","scope":"global","source":"mobile"}`)
+		`{"id":"mobile-a1","decision":"allow","source":"mobile"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("approval decision = %d: %s", w.Code, w.Body.String())
 	}
@@ -1215,8 +1214,8 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 	select {
 	case msg := <-received:
 		if msg["id"] != "mobile-a1" || msg["decision"] != "allow" ||
-			msg["nonce"] != "server-only-nonce" || msg["scope"] != "global" ||
-			msg["pattern"] != "go test" || msg["source"] != "mobile" {
+			msg["nonce"] != "server-only-nonce" || msg["scope"] != "" ||
+			msg["pattern"] != "" || msg["source"] != "mobile" {
 			t.Fatalf("delivered decision = %#v", msg)
 		}
 	case <-time.After(2 * time.Second):
@@ -1229,26 +1228,5 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 		`{"id":"mobile-a1","decision":"deny"}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("stale approval decision = %d, want 404: %s", w.Code, w.Body.String())
-	}
-}
-
-func TestValidApprovalScope(t *testing.T) {
-	for _, tc := range []struct {
-		decision, scope string
-		hasPattern      bool
-		want            bool
-	}{
-		{"allow", "", false, true},
-		{"deny", "", false, true},
-		{"allow", "session", true, true},
-		{"allow", "project", true, true},
-		{"allow", "global", true, true},
-		{"deny", "project", true, false},
-		{"allow", "project", false, false},
-		{"allow", "forever", true, false},
-	} {
-		if got := validApprovalScope(tc.decision, tc.scope, tc.hasPattern); got != tc.want {
-			t.Errorf("validApprovalScope(%q, %q, %v) = %v, want %v", tc.decision, tc.scope, tc.hasPattern, got, tc.want)
-		}
 	}
 }

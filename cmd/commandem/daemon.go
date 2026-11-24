@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -48,6 +48,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	deploymentEnforceIntervalStr, _ := cmd.Flags().GetString("deployment-enforce-interval")
 	web, _ := cmd.Flags().GetBool("web")
 	webListen, _ := cmd.Flags().GetString("web-listen")
+	webListenLAN, _ := cmd.Flags().GetBool("web-listen-lan")
 	webTokenFile, _ := cmd.Flags().GetString("web-token-file")
 	webAllowDispatch, _ := cmd.Flags().GetBool("web-allow-dispatch")
 
@@ -227,9 +228,15 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 				return 1
 			}
 			var buildErr error
-			httpSrv, buildErr = buildWebServer(webListen, webToken, binPath, 5*time.Second, webAllowDispatch)
+			webPlan := planWebBinds(webListen, webListenLAN, webPort, net.InterfaceAddrs)
+			httpSrv, buildErr = buildWebServer(webPlan.Addrs[0], webToken, binPath, 5*time.Second, webAllowDispatch)
 			if buildErr != nil {
 				fmt.Fprintf(os.Stderr, "commandem: %v\n", buildErr)
+				return 1
+			}
+			webListeners, lerr := webPlan.Listen()
+			if lerr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: web server: %v\n", lerr)
 				return 1
 			}
 
@@ -243,10 +250,9 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 				return httpSrv.Shutdown(shutdownCtx)
 			})
 
-			listen := webListen
 			g.Go(func() error {
-				log.Infof("daemon: web dashboard started on %s", listen)
-				if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Infof("daemon: web dashboard %s", webPlan.Summary())
+				if err := serveWebBinds(httpSrv, webListeners); err != nil {
 					return fmt.Errorf("web server: %w", err)
 				}
 				return nil
