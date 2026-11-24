@@ -307,10 +307,10 @@ func TestParsePinAcceptsBothBase64Alphabets(t *testing.T) {
 	}
 }
 
-// opensslVectorPin is the SPKI fingerprint of testdata/openssl-p256.pem as
+// opensslVectorPin is the SPKI fingerprint of testdata/openssl-p256.crt as
 // computed by OpenSSL 4.1.0, independently of this package:
 //
-//	openssl x509 -in testdata/openssl-p256.pem -pubkey -noout |
+//	openssl x509 -in testdata/openssl-p256.crt -pubkey -noout |
 //	  openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64
 //
 // The certificate itself was made by openssl (req -x509 -newkey ec, P-256);
@@ -331,7 +331,7 @@ func parsePEMCert(t *testing.T, pemBytes []byte) *x509.Certificate {
 }
 
 func TestPinMatchesOpenSSLVector(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("testdata", "openssl-p256.pem"))
+	raw, err := os.ReadFile(filepath.Join("testdata", "openssl-p256.crt"))
 	if err != nil {
 		t.Fatal(err)
 	}
