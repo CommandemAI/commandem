@@ -4,5 +4,9 @@
 # gallery.html itself still exists as a minimal redirect page for a direct
 # .html hit, this rule covers the clean URL.
 /gallery  /storefront  301
+# Common guesses. /download goes to the releases page, which carries the
+# download links in both launch states; /guides goes to the guides index.
+/download  /releases  301
+/guides  /docs  301
 # Keep only the unknown-route contract: missing pages are 404s, not the homepage.
 /*  /404.html  404
