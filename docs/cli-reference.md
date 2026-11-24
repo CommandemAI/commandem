@@ -2328,13 +2328,14 @@ Pair a phone with the web surface: print a QR + one-time code that mints a per-d
 
 | flag | meaning |
 |---|---|
+| `--http` | Hand out a plain http:// URL on this Mac's Tailscale address instead of https://. Plain HTTP works only over Tailscale or on this Mac. |
 | `--json` | Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR. |
 | `--list` | List paired devices. |
 | `--name` | Suggested device name (e.g. iPhone). |
 | `--revoke` | Revoke the device with this name. |
 | `--scope` | Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read. |
 | `--show-url` | Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code. |
-| `--url` | The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375). |
+| `--url` | The URL the device should dial (default: https:// on the Tailscale MagicDNS name, else <hostname>.local:7375). |
 | `--web` | Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it. |
 
 ### `commandem plugins [search|show|official|install|remove|publish|init|verify] ...`
@@ -2465,7 +2466,9 @@ Serve a mobile-responsive web dashboard for project status and dispatch.
 | `--allow-dispatch` | Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only. |
 | `--interval` | Status refresh interval. |
 | `--listen` | Host:port to bind. |
+| `--rotate-cert` | Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again. |
 | `--token-file` | Path to a file whose contents are the required bearer token. |
+| `--yes` | With --rotate-cert: do not ask for confirmation. |
 
 ### `commandem webhook`
 
