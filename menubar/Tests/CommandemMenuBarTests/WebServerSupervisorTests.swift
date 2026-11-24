@@ -134,7 +134,7 @@ final class WebServerSupervisorTests: XCTestCase {
         let t0 = Date()
         let first = WebBoundURL.fallback(cache: cache)
         XCTAssertLessThan(Date().timeIntervalSince(t0), 0.1)
-        XCTAssertEqual(first, "http://localhost:7375")
+        XCTAssertEqual(first, "https://localhost:7375")
         release.signal()
         let deadline = Date().addingTimeInterval(3)
         var url = first
@@ -142,29 +142,29 @@ final class WebServerSupervisorTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.02)
             url = WebBoundURL.fallback(cache: cache)
         }
-        XCTAssertEqual(url, "http://studio.local:7375")
+        XCTAssertEqual(url, "https://studio.local:7375")
     }
 
     func testDerivePrefersTailscaleAndTrimsDot() {
         XCTAssertEqual(
             WebBoundURL.derive(tailscaleDNSName: "mac.tailnet.ts.net.", hostname: "mac"),
-            "http://mac.tailnet.ts.net:7375")
+            "https://mac.tailnet.ts.net:7375")
     }
 
     func testDeriveFallsBackToHostnameWithLocalSuffix() {
         XCTAssertEqual(
             WebBoundURL.derive(tailscaleDNSName: nil, hostname: "studio"),
-            "http://studio.local:7375")
+            "https://studio.local:7375")
         // Empty tailscale is treated as absent.
         XCTAssertEqual(
             WebBoundURL.derive(tailscaleDNSName: "  ", hostname: "studio"),
-            "http://studio.local:7375")
+            "https://studio.local:7375")
     }
 
     func testDeriveLeavesDottedHostname() {
         XCTAssertEqual(
             WebBoundURL.derive(tailscaleDNSName: nil, hostname: "box.example.com"),
-            "http://box.example.com:7375")
+            "https://box.example.com:7375")
     }
 
     // MARK: state machine
