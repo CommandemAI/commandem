@@ -66,6 +66,7 @@ final class WireVocabTests: XCTestCase {
         let squadron_member_statuses: [String]?
         let squadron_staleness: [String]?
         let squadron_events: [String]?
+        let squadron_task_states: [String]?
         // billing_kind from model --check-account (internal/agentaccount).
         let account_billing_kinds: [String]?
         // Launch card (unit 9): optional until its keys land in this tree.
@@ -291,6 +292,8 @@ extension WireVocabTests {
             SquadronStalenessVocab.allCases.map(\.rawValue), v.squadron_staleness ?? [])
         assertSetForExtension("squadron_events",
             SquadronEventVocab.allCases.map(\.rawValue), v.squadron_events ?? [])
+        assertSetForExtension("squadron_task_states",
+            SquadronTaskStateVocab.allCases.map(\.rawValue), v.squadron_task_states ?? [])
         XCTAssertEqual(SquadronMemberStatusVocab.from("nonsense"), .running)
     }
 

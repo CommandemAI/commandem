@@ -1627,9 +1627,9 @@ List .claude/skills across projects + user level; `skills new <name> [<pattern>]
 | `--user` | With `new`: target the USER level (~/.claude/skills) instead of a project. |
 | `--yes` | Skip the multi-project write confirmation. |
 
-### `commandem squadron [new|join|beat|leave|ls|show|stop|close|link|rename] [<project>] [<id>]`
+### `commandem squadron [new|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]`
 
-A group of agent lanes working one job, visible whether or not Commandem launched them: lanes write themselves in with join/beat/leave; ls/show derive staleness, overlap, git state and grade; stop acts only on a recorded pid or writes a stop note.
+A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.
 
 | flag | meaning |
 |---|---|
@@ -1638,32 +1638,42 @@ A group of agent lanes working one job, visible whether or not Commandem launche
 | `--all` | With ls: include closed squadrons. With stop: stop every live member (one confirmation); the squadron closes only if every lane ended or left, otherwise it stays open and each lane is reported. |
 | `--always` | Remember the answer: with a claim warning, proceed without warning; with stop --all, do not ask again. |
 | `--as` | Member name (default COMMANDEM_SQUADRON_MEMBER, else the workbench slot name). With new: the coordinator. |
+| `--attempt` | With done: the attempt number printed by claim or the previous done. |
 | `--auto-join` | With beat: join first when the member is not in the squadron (used by heavy.sh). |
 | `--blocked` | With beat: mark blocked, with the reason. |
 | `--brief` | With ls --json: skip git observation (fast); git-derived fields are absent. |
 | `--build-label` | With join/beat: the heavy.sh label of the build this member waits on or runs. |
-| `--chat-address` | With join/beat: the lane's chat address (agent@lane), so a stop note can be delivered. Join defaults to COMMANDEM_CHAT_ADDRESS. |
+| `--chat` | With link: move the squadron to a stable chat tab identity in the same project. |
+| `--chat-address` | With join/beat: the lane's live address for stop notes. With link --chat: the destination's live address, if available. |
+| `--chat-label` | With link --chat: the destination tab's display name for the move notice. |
+| `--check` | With done: record the check the worker reports. This does not run or verify it. |
 | `--claim` | With join/beat: claim a unit of work (repeatable), e.g. signing. A duplicate warns and proceeds. |
+| `--closed-limit` | With ls --all: include at most this many recently closed squadrons, plus all open squadrons. |
 | `--cost` | With beat: dollars spent so far (reported, not measured). |
 | `--dir` | With join: the lane's workbench directory (default: the workbench cwd). |
 | `--done` | With leave: the lane claims it finished. |
 | `--dry-run` | With stop: show what would be stopped. |
 | `--fail-first-seen` | With beat: CLAIM that this check failed on the unchanged base. A claim never makes work verified. |
+| `--failed` | With done: report a failed attempt and its reason. |
 | `--in-process` | With join: the lane runs inside the coordinator's process. |
-| `--json` | Emit a named JSON object (squadron, squadrons, member or stop). |
+| `--json` | Emit a named JSON object (squadron, squadrons, member, stop or queue). |
 | `--member` | With stop: stop only this member. |
 | `--mission` | With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref. |
 | `--model` | With join/beat: model name. Join defaults to COMMANDEM_SQUADRON_MODEL; beat corrects it. Never inferred: an empty model reads "model not reported". |
+| `--off` | With queue: disable new claims. |
 | `--paths` | With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench. |
+| `--pause` | With queue: pause new claims. |
 | `--pid` | With join/beat: the lane's own process id (its start time is recorded so stop can verify it); a beat from a restarted lane replaces the old pid. Omit for a lane inside the coordinator's process. |
+| `--reason` | With queue --pause: explain why. |
+| `--resume` | With queue: enable or resume claims. |
 | `--role` | With join: free-text role (builder, auditor, research, ...). |
 | `--session` | With join/beat: a stable session identity (chat session id or address). If the pid ends but this session has a live chat process, the member reads restarted, not stopped. |
 | `--squadron` | Squadron id, handle or name; exact, then unique prefix, then unique substring (default COMMANDEM_SQUADRON). |
 | `--status` | With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped. |
 | `--stopped` | With leave: the lane left without finishing, with the reason. |
 | `--swarm` | With new: link a launched swarm by id. |
-| `--task` | The member's current one-line task (200 bytes). |
-| `--task-ref` | With join/beat: a planned Mission task (its number), which also fills --task. |
+| `--task` | With join/beat: the member's current one-line task. With release: the task reference. |
+| `--task-ref` | With join/beat: a planned Mission task number that also fills --task. With done: the reference from claim. |
 | `--title` | With new: the squadron's title. With rename: the new title (the handle follows). |
 | `--tokens` | With beat: tokens used so far (reported, not measured). |
 | `--yes` | With stop --all: skip the confirmation. |

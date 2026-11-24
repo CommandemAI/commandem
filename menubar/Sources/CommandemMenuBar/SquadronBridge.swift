@@ -133,6 +133,44 @@ struct SquadronSummaryJSON: Decodable, Equatable {
     }
 }
 
+struct SquadronPlannedTaskJSON: Decodable, Equatable, Identifiable {
+    let ref: String
+    let task_id: String?
+    let title: String
+    let state: String?
+    let claimed_by: String?
+    let claimed_at: String?
+    let attempts: Int?
+    let done_at: String?
+    let result: String?
+
+    var id: String { ref }
+    var boardState: SquadronTaskStateVocab { state.flatMap(SquadronTaskStateVocab.init(rawValue:)) ?? .pending }
+}
+
+struct SquadronQueueJSON: Decodable, Equatable {
+    let enabled: Bool
+    let paused_at: String?
+    let pause_reason: String?
+    let consecutive_failures: Int?
+    let finished_at: String?
+}
+
+struct SquadronOriginMoveJSON: Decodable, Equatable {
+    let from_address: String?
+    let from_tab: String?
+    let to_tab: String?
+    let to_label: String?
+}
+
+struct SquadronEventJSON: Decodable, Equatable {
+    let seq: Int?
+    let kind: String
+    let detail: String?
+    let origin_move: SquadronOriginMoveJSON?
+    var eventKind: SquadronEventVocab? { SquadronEventVocab(rawValue: kind) }
+}
+
 /// One squadron of `squadron ls --json` (internal/squadron View).
 struct SquadronJSON: Decodable, Equatable, Identifiable {
     let id: String
@@ -141,9 +179,13 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var mission_ref: String? = nil
     var coordinator: String? = nil
     var origin_chat: String? = nil
+    var origin_chat_tab: String? = nil
     var created_at: String? = nil
     var finished_at: String? = nil
     var open: Bool? = nil
+    var queue: SquadronQueueJSON? = nil
+    var planned_tasks: [SquadronPlannedTaskJSON] = []
+    var events: [SquadronEventJSON] = []
     var members: [SquadronMemberJSON] = []
     var overlaps: [SquadronOverlapJSON]? = nil
     var summary: SquadronSummaryJSON? = nil
@@ -151,7 +193,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var landing_order: [SquadronLandingStepJSON] = []
     var coordinator_silent: String? = nil
     enum CodingKeys: String, CodingKey {
-        case overlap_files, landing_order
+        case overlap_files, landing_order, origin_chat_tab, queue, planned_tasks, events
         case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
@@ -162,9 +204,13 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         mission_ref = try c.decodeIfPresent(String.self, forKey: .mission_ref)
         coordinator = try c.decodeIfPresent(String.self, forKey: .coordinator)
         origin_chat = try c.decodeIfPresent(String.self, forKey: .origin_chat)
+        origin_chat_tab = try c.decodeIfPresent(String.self, forKey: .origin_chat_tab)
         created_at = try c.decodeIfPresent(String.self, forKey: .created_at)
         finished_at = try c.decodeIfPresent(String.self, forKey: .finished_at)
         open = try c.decodeIfPresent(Bool.self, forKey: .open)
+        queue = try c.decodeIfPresent(SquadronQueueJSON.self, forKey: .queue)
+        planned_tasks = try c.decodeIfPresent([SquadronPlannedTaskJSON].self, forKey: .planned_tasks) ?? []
+        events = try c.decodeIfPresent([SquadronEventJSON].self, forKey: .events) ?? []
         members = try c.decodeIfPresent([SquadronMemberJSON].self, forKey: .members) ?? []
         overlaps = try c.decodeIfPresent([SquadronOverlapJSON].self, forKey: .overlaps)
         summary = try c.decodeIfPresent(SquadronSummaryJSON.self, forKey: .summary)
@@ -235,6 +281,7 @@ struct SquadronChatIdentity: Equatable {
     var address: String
     var session: String?
     var workbench: String?
+    var tab: String?
 }
 
 struct SquadronChatMatch: Equatable {
