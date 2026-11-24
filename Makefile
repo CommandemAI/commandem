@@ -112,6 +112,8 @@ site-verify: gallery
 	@python3 scripts/test_verify_docs_freshness.py
 	@python3 scripts/test_verify_site_package.py
 	@python3 scripts/test_clickwindow.py
+	@python3 scripts/test_site_content.py
+	@python3 scripts/test_site_live_variant.py
 	@python3 scripts/verify-site.py
 	@python3 scripts/verify_site_package.py
 	@python3 scripts/verify_docs_freshness.py
