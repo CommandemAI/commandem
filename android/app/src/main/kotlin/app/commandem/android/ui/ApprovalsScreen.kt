@@ -27,6 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.commandem.android.data.ApprovalScopes
 import app.commandem.android.data.MutationAccess
 import app.commandem.android.model.Approval
 import app.commandem.android.model.ApprovalsResponse
@@ -47,6 +57,10 @@ fun ApprovalsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onDecide: (id: String, decision: String) -> Unit = { _, _ -> },
+    onAlwaysAllow: (id: String, scope: String) -> Unit = { _, _ -> },
+    sessionUnlocked: Boolean = false,
+    onLockNow: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
     decidingId: String? = null,
     decidingError: String? = null,
     mutationAccess: MutationAccess = MutationAccess.Unknown,
@@ -59,6 +73,13 @@ fun ApprovalsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (onOpenSettings != null) {
+                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("approvals.settings")) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Open settings")
+                        }
                     }
                 },
             )
@@ -89,6 +110,7 @@ fun ApprovalsScreen(
                             modifier = Modifier.padding(16.dp).testTag("approvals.error"),
                         )
                     }
+                    if (sessionUnlocked) UnlockedRow(onLockNow = onLockNow, modifier = Modifier.padding(horizontal = 8.dp))
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().testTag("approvals.list"),
                         contentPadding = PaddingValues(vertical = 8.dp),
@@ -100,6 +122,7 @@ fun ApprovalsScreen(
                                 canDecide = mutationAccess.canMutate,
                                 onAllow = { onDecide(approval.id, "allow") },
                                 onDeny = { onDecide(approval.id, "deny") },
+                                onAlwaysAllow = { scope -> onAlwaysAllow(approval.id, scope) },
                             )
                         }
                     }
@@ -116,6 +139,7 @@ private fun ApprovalRow(
     canDecide: Boolean,
     onAllow: () -> Unit,
     onDeny: () -> Unit,
+    onAlwaysAllow: (String) -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -157,6 +181,30 @@ private fun ApprovalRow(
                 ) { Text("Deny") }
                 if (deciding) {
                     CircularProgressIndicator(modifier = Modifier.testTag("approvals.deciding.${approval.id}"))
+                }
+            }
+            // A standing grant needs a pattern to remember (the server refuses
+            // a scope without one), so the menu only shows when there is one.
+            if (!approval.pattern.isNullOrBlank()) {
+                var scopeMenuOpen by remember(approval.id) { mutableStateOf(false) }
+                Box {
+                    TextButton(
+                        onClick = { scopeMenuOpen = true },
+                        enabled = canDecide && !deciding,
+                        modifier = Modifier.testTag("approvals.always.${approval.id}"),
+                    ) { Text("Always allow") }
+                    DropdownMenu(expanded = scopeMenuOpen, onDismissRequest = { scopeMenuOpen = false }) {
+                        ApprovalScopes.remembered.forEach { scope ->
+                            DropdownMenuItem(
+                                text = { Text(ApprovalScopes.label(scope)) },
+                                onClick = {
+                                    scopeMenuOpen = false
+                                    onAlwaysAllow(scope)
+                                },
+                                modifier = Modifier.testTag("approvals.scope.${approval.id}.$scope"),
+                            )
+                        }
+                    }
                 }
             }
         }
