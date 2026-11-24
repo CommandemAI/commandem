@@ -757,8 +757,8 @@ golangci:
 # .github/workflows/ci.yml: build + gofmt/vet + tests + govulncheck +
 # golangci-lint. The pre-commit/pre-push hooks already run the first three;
 # run this before a release tag or on demand for the full parity check.
-ci-local: build lint test release-script-test vulncheck golangci
-	@echo "commandem: local CI gate passed (build + fmt/vet + test + release-script-test + govulncheck + golangci-lint)"
+ci-local: build lint test release-script-test cross-check vulncheck golangci
+	@echo "commandem: local CI gate passed (build + fmt/vet + test + release-script-test + cross-check + govulncheck + golangci-lint)"
 
 # Local model stress battery, tier-2 controls (internal/harnesstest): builds the
 # 14 deliberately broken commandem binaries with `go build -overlay` and
@@ -786,13 +786,11 @@ harness-mutants:
 # docs/known-limitations.md), not a regression. Gating this check on `go vet`
 # would make it red from day one instead of catching a FUTURE regression.
 #
-# Not wired into `ci-local` (which intentionally mirrors
-# .github/workflows/ci.yml's exact gate list) or any pre-commit/pre-push
-# hook: a cold cross-compile of all four GOOS/GOARCH combinations measured
-# ~80s with an empty build cache (warm, ~7s), and this repo's push hooks
-# were deliberately kept lean after the 2026-08 hooks audit found hook
-# latency itself caused parallel-session races. Run it standalone, the same
-# "before a release tag" cadence as `make ci-local`.
+# Wired into `ci-local` (2026-11-24, Mission m-92ecc379): the Windows build
+# broke again unnoticed (gitbin, antigravitybin, runcapture, workbench) because
+# nothing ran this target. It is not in a pre-commit/pre-push hook: a cold
+# cross-compile of four GOOS/GOARCH combinations measured ~80s (warm, ~7s) and
+# hook latency caused parallel-session races (2026-08 hooks audit).
 cross-check:
 	@echo "commandem: cross-compiling (not running) for windows/amd64, windows/arm64, linux/amd64, linux/arm64..."
 	GOOS=windows GOARCH=amd64 go build ./...

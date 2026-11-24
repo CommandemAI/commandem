@@ -556,7 +556,8 @@ only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
 (`go test ./...`) hooks are the enforcement for main; server CI stays the
 trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
 "Run workflow" button. **`make ci-local` runs the ENTIRE server gate locally**
-(build + fmt/vet + tests + govulncheck + golangci-lint, same pinned version +
+(build + fmt/vet + tests + `make cross-check` (windows and linux
+cross-builds, added 2026-11-24) + govulncheck + golangci-lint, same pinned version +
 config) -- added 2026-09-12 when the account hit 90% of its monthly Actions
 minutes and CI was paused fleet-wide (Pathem's per-push macOS runs billed at
 10x and were ~70% of the burn; its push trigger is dropped to this repo's
