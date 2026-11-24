@@ -185,9 +185,16 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             guard actual.process.ppid == recordedParent, knownParent else { throw invalid("prearm_native_parent_mismatch") }
             let peer = try XCTUnwrap(record["peer_after"] as? [String: Any])
             let permit: [String: Any] = ["peer": peer, "native_parent_checked": true]
+            // The peer reads as soon as the final name appears. Publish only
+            // after the complete receipt has its required private mode.
+            let staged = root.appendingPathComponent(".permit-" + UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: staged) }
             try JSONSerialization.data(withJSONObject: permit, options: [.sortedKeys])
-                .write(to: target, options: [.withoutOverwriting])
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+                .write(to: staged, options: [.withoutOverwriting])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
+            guard renamex_np(staged.path, target.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
         }
     }
     /// Runs from the ordinary parent after its owned XCTest worker has exited,
