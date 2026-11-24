@@ -142,6 +142,14 @@ struct ApprovalsView: View {
         resolving.insert(approval.id)
         Task {
             defer { resolving.remove(approval.id) }
+            // A remembered scope passes the owner check first; when that
+            // check fails nothing is sent and the approval stays pending.
+            let gate = await MobileApprovalScopeGate.resolve(
+                decision: decision, scope: scope, unlock: MobileOwnerUnlock.shared)
+            guard case .send(let scope) = gate else {
+                decisionError = MobileApprovalScopeGate.blockedNotice
+                return
+            }
             do {
                 let accepted = try await api.approvalDecision(
                     id: approval.id, decision: decision, scope: scope, runID: approval.runID)

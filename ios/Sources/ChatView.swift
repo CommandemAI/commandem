@@ -383,6 +383,11 @@ struct ChatSessionView: View {
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
     @State private var providers = ChatProviderOption.fallbacks
+    // The chat's Access mode (MobileAccessMode). Saved per chat once the
+    // session has an id; a new chat starts in Ask.
+    @State private var accessMode = MobileAccessMode.ask
+    @State private var accessNotice: String?
+    @ObservedObject private var ownerUnlock = MobileOwnerUnlock.shared
     // true whenever `providers` is the static fallback list because the
     // live /api/chat/options call either failed or came back genuinely
     // empty -- distinct from "providers == fallbacks because that's just
@@ -548,6 +553,7 @@ struct ChatSessionView: View {
             }
         }
         .task {
+            accessMode = MobileAccessModeStore().mode(project: project, agent: provider, sessionID: sessionID)
             await refreshOptions()
             normalizeSelections()
             await loadTranscript()
@@ -583,9 +589,16 @@ struct ChatSessionView: View {
     }
 
     // decide answers the pending tool-approval and resumes the paused turn.
+    // A remembered scope passes the owner check first (MobileApprovalScopeGate);
+    // when that check fails nothing is sent and the sheet stays open.
     private func decide(_ a: PendingApproval, _ decision: String, scope: String = "") {
-        pendingApproval = nil
         Task {
+            let gate = await MobileApprovalScopeGate.resolve(decision: decision, scope: scope, unlock: ownerUnlock)
+            guard case .send(let scope) = gate else {
+                sendError = MobileApprovalScopeGate.blockedNotice
+                return
+            }
+            pendingApproval = nil
             do {
                 try await api.chatDecision(key: a.key, confirmID: a.confirmID,
                                            decision: decision, scope: scope,
@@ -669,10 +682,12 @@ struct ChatSessionView: View {
                         }
                     }
                     .disabled(streaming || effortOptionsForCurrentModel.count == 1)
+                    accessMenu
                 }
                 .pickerStyle(.menu)
                 .font(.caption)
             }
+            accessCaptions
             if optionsStale {
                 Button {
                     Task { await refreshOptions() }
@@ -689,9 +704,97 @@ struct ChatSessionView: View {
         .onChange(of: provider) { _, _ in
             model = selectedProvider.initialModel
             effort = selectedProvider.initialEffort
+            // A new chat that changes agent keeps its mode only when the
+            // new agent can run it; otherwise it falls back to Ask.
+            accessMode = MobileAccessMode.effective(accessMode, agent: provider)
+        }
+        .onChange(of: sessionID) { _, _ in
+            // The server just named (or renamed) this chat: save its mode
+            // under the id so reopening the chat restores it.
+            MobileAccessModeStore().save(accessMode, project: project, agent: provider, sessionID: sessionID)
         }
         .onChange(of: model) { _, _ in
             if !selectedProvider.effortChoices(model: model).contains(effort) { effort = "default" }
+        }
+    }
+
+    // The Access menu: the rows the selected agent supports, in the Mac's
+    // order and words. A mode the agent cannot run is listed disabled with
+    // its reason instead of being hidden.
+    private var accessMenu: some View {
+        let current = MobileAccessMode.effective(accessMode, agent: provider)
+        return Menu {
+            ForEach(MobileAccessMode.modes(for: provider), id: \.self) { mode in
+                if let reason = MobileAccessMode.unavailableReason(for: mode, agent: provider) {
+                    Button {} label: {
+                        Text("Plan unavailable")
+                        Text(reason)
+                    }
+                    .disabled(true)
+                } else {
+                    Button { pickAccessMode(mode) } label: {
+                        if mode == current {
+                            Label(MobileAccessMode.label(mode, agent: provider), systemImage: "checkmark")
+                        } else {
+                            Text(MobileAccessMode.label(mode, agent: provider))
+                        }
+                        if let warning = MobileAccessMode.warning(agent: provider, mode: mode) {
+                            Text(warning)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Access: \(MobileAccessMode.label(current, agent: provider))",
+                  systemImage: current == MobileAccessMode.full ? "exclamationmark.shield.fill" : "wrench.and.screwdriver")
+        }
+        .disabled(streaming)
+        .accessibilityIdentifier("chat.access")
+    }
+
+    @ViewBuilder
+    private var accessCaptions: some View {
+        let current = MobileAccessMode.effective(accessMode, agent: provider)
+        if let warning = MobileAccessMode.warning(agent: provider, mode: current) {
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption2)
+                .foregroundStyle(current == MobileAccessMode.full ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("chat.access.warning")
+        }
+        if let accessNotice {
+            Text(accessNotice).font(.caption2).foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("chat.access.notice")
+        }
+        if ownerUnlock.showsUnlocked {
+            HStack(spacing: 8) {
+                Label(MobileOwnerUnlock.unlockedLabel, systemImage: "lock.open.fill")
+                    .foregroundStyle(.secondary)
+                Button(MobileOwnerUnlock.lockNowLabel) { ownerUnlock.lockNow() }
+                    .accessibilityIdentifier("chat.access.lock-now")
+            }
+            .font(.caption2)
+            .accessibilityIdentifier("chat.access.unlocked")
+        }
+    }
+
+    // Only `.applied` changes the mode: an unavailable row, a failed check
+    // and a canceled check all leave the chat as it was.
+    private func pickAccessMode(_ mode: String) {
+        accessNotice = nil
+        Task {
+            switch await MobileAccessModeSwitch.request(to: mode, agent: provider, unlock: ownerUnlock) {
+            case .applied(let applied):
+                accessMode = applied
+                MobileAccessModeStore().save(applied, project: project, agent: provider, sessionID: sessionID)
+            case .unavailable(let reason):
+                accessNotice = reason
+            case .authenticationFailed:
+                accessNotice = MobileAccessModeSwitch.failedNotice
+            case .authenticationCanceled:
+                break
+            }
         }
     }
 
@@ -926,9 +1029,10 @@ struct ChatSessionView: View {
         steering.availableReset()
         do {
             for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
+                                               mode: MobileAccessMode.effective(accessMode, agent: provider),
                                                agent: provider, model: model, effort: effort,
                                                idempotencyKey: key, approve: true,
-                                               steering: provider == "claude" || provider == "codex") {
+                                               steering: MobileAccessMode.steeringAllowed(agent: provider, mode: accessMode)) {
                 guard streamID == id, !Task.isCancelled else { return }
                 streamTurn.consume(ev)
                 streamText = streamTurn.text
