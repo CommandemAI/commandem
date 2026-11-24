@@ -804,6 +804,8 @@ hooks: build
 	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"; \
 	install -m 0755 scripts/git-hooks/post-merge "$$HOOKDIR/post-merge"; \
 	echo "commandem: installed post-merge hook -> $$HOOKDIR/post-merge"; \
+	install -m 0755 scripts/git-hooks/commit-msg "$$HOOKDIR/commit-msg"; \
+	echo "commandem: installed commit-msg hook -> $$HOOKDIR/commit-msg"; \
 	if [ -f "$$HOOKDIR/pre-push" ] && ! grep -q "commandem pre-push" "$$HOOKDIR/pre-push"; then \
 		echo "commandem: existing unrelated pre-push hook found -- NOT overwriting."; \
 		echo "commandem: chain scripts/git-hooks/pre-push from $$HOOKDIR/pre-push yourself."; \

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# commandem commit-msg: enforce the commit conventions in CLAUDE.md
+# "Hard rules > Commits".
+#
+# Rules (the message file is $1):
+#   1. Subject is `<type>(<scope>): <subject>` (Conventional Commits), where
+#      type is feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert,
+#      scope is optional, `!` after the scope marks a breaking change.
+#   2. Subject is at most 72 characters.
+#   3. No `Co-Authored-By:` trailer.
+#   4. `wip` checkpoints are allowed only off main (agent workbench branches).
+#      The pre-push hook also refuses pushing a wip commit to main.
+# Generated subjects pass: `Merge ...`, `Revert "..."`, and (off main only)
+# `fixup!`/`squash!`/`amend!`. `Merge: ...` (the landing style) is still held
+# to the 72-character limit; git's own `Merge branch ...` is not.
+#
+# Why a hook: measured on main 2026-11-24, 66 of 7,138 non-merge subjects were
+# nonconforming and 278 of 1,377 recent non-merge subjects exceeded 72
+# characters. Dependency-free: bash + git plumbing only. Install: `make hooks`.
+
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
+msgfile="${1:-}"
+[ -n "$msgfile" ] && [ -f "$msgfile" ] || exit 0
+
+# Drop git's comment lines, then take the first non-empty line as the subject.
+body="$(grep -v '^#' "$msgfile" || true)"
+subject="$(printf '%s\n' "$body" | awk 'NF { print; exit }')"
+[ -z "$subject" ] && exit 0   # empty message: git itself aborts the commit
+
+branch="$(git symbolic-ref -q --short HEAD 2>/dev/null || true)"
+on_main=0
+[ "$branch" = "main" ] && on_main=1
+
+# Character count (not bytes) so a non-ASCII subject is not over-counted.
+len="$(printf '%s' "$subject" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')"
+
+example='feat(chat): add receipt links to chat turns'
+errors=()
+
+# Rule 3 applies to every commit, generated or not.
+trailer="$(printf '%s\n' "$body" | grep -iE '^[[:space:]]*co-authored-by:' | head -1 || true)"
+if [ -n "$trailer" ]; then
+    errors+=("rule: no Co-Authored-By trailer. Offending line: '$trailer'. Remove it.")
+fi
+
+conv='^(feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert)(\([a-z0-9._/-]+\))?!?: .+'
+
+if [[ "$subject" == "Merge: "* ]]; then
+    if [ "$len" -gt 72 ]; then
+        errors+=("rule: subject at most 72 characters. 'Merge: ...' subject is $len characters (over by $((len - 72))): '$subject'")
+    fi
+elif [[ "$subject" == Merge\ * ]]; then
+    :   # git-generated merge subject
+elif [[ "$subject" == 'Revert "'* ]]; then
+    :   # git-generated revert subject
+elif [[ "$subject" =~ ^(fixup|squash|amend)!\  ]]; then
+    if [ "$on_main" = 1 ]; then
+        errors+=("rule: '${subject%%!*}!' commits are allowed only off main; autosquash them before landing. Offending subject: '$subject'")
+    fi
+elif [[ "$subject" =~ ^wip(\([a-z0-9._/-]+\))?!?:\  ]]; then
+    if [ "$on_main" = 1 ]; then
+        errors+=("rule: no 'wip' subjects on main (checkpoints are for agent branches). Offending subject: '$subject'. Use a real type, or commit on a branch.")
+    elif [ "$len" -gt 72 ]; then
+        errors+=("rule: subject at most 72 characters. Subject is $len characters (over by $((len - 72))): '$subject'")
+    fi
+else
+    if ! [[ "$subject" =~ $conv ]]; then
+        errors+=("rule: subject must be '<type>(<scope>): <subject>' with type feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert. Offending subject: '$subject'")
+    fi
+    if [ "$len" -gt 72 ]; then
+        errors+=("rule: subject at most 72 characters. Subject is $len characters (over by $((len - 72))): '$subject'")
+    fi
+fi
+
+if [ "${#errors[@]}" -gt 0 ]; then
+    {
+        echo "commit-msg REFUSED: commit message breaks the repo conventions (CLAUDE.md, Hard rules > Commits)."
+        for e in "${errors[@]}"; do echo "  - $e"; done
+        echo ""
+        echo "Valid subject example: $example"
+        echo "Fix the message and commit again (do not use --no-verify)."
+    } >&2
+    exit 1
+fi
+exit 0
