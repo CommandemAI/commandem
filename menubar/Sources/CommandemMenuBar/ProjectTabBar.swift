@@ -302,9 +302,10 @@ extension TabLayoutPrefs {
 // coarser re-creates the 2026-08-09 popup re-sync cost.
 struct ChatTabLiveDot: View {
     var chat: CommandemChat
+    let accent: Color
     var body: some View {
         if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
-            Text(" •")
+            Circle().fill(accent).accessibilityHidden(true)
         }
     }
 }

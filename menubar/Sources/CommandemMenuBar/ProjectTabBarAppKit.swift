@@ -642,9 +642,8 @@ private final class ProjectGroupDropIndicatorView: NSView {
 /// WITHOUT a drag, not on `mouseDown` immediately like `ChatTabChipView` -- see
 /// the design doc's Phase 2 section for why the two can't share that choice.
 ///
-/// The icon, label and live dot sit in one inner horizontal stack, so hiding
-/// the label (the width fallback, `setLabelVisible`) collapses it with no
-/// constraint churn and the chip shrinks to its icon.
+/// The icon and label use an inner stack. The live dot overlays the
+/// trailing padding, so neither busy state nor label visibility adds space.
 final class ProjectGroupChipView: NSView, NSDraggingSource {
     weak var bar: ProjectGroupChipBarView?
     let group: ProjectTabBar.Group
@@ -718,8 +717,6 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Stable space for the chat busy dot, including while the leaf is idle.
-    private static let liveDotReserve: CGFloat = 14
     private static let chipPadding: CGFloat = 8
     private static let iconLabelGap: CGFloat = 4
     private static let maxWidth: CGFloat = 220
@@ -761,19 +758,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         // Mission 662's StreamingTail discipline, ported: `ChatTabLiveDot`
         // reads `chat.busy`/`chat.streaming`/`chat.thinking` live, so it must
         // stay a NARROW, isolated leaf -- never a property this chip itself
-        // reads (that would re-create the 2026-08-09 popup-resync storm this
-        // file's own history warns about). A tiny, non-interactive
-        // NSHostingView carries exactly that one leaf; it never participates
-        // in this chip's drag/click handling.
-        var reserve: CGFloat = 0
-        if let liveDotChat {
-            let host = NSHostingView(rootView: ChatTabLiveDot(chat: liveDotChat))
-            host.translatesAutoresizingMaskIntoConstraints = false
-            host.widthAnchor.constraint(equalToConstant: Self.liveDotReserve).isActive = true
-            members.append(host)
-            reserve = Self.liveDotReserve
-        }
-
+        // reads (that would re-create the 2026-08-09 popup-resync storm).
         let stack = NSStackView(views: members)
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -788,10 +773,22 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
 
+        if let liveDotChat {
+            let host = NSHostingView(rootView: ChatTabLiveDot(chat: liveDotChat, accent: Color(nsColor: accent)))
+            host.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(host)
+            NSLayoutConstraint.activate([
+                host.widthAnchor.constraint(equalToConstant: 5),
+                host.heightAnchor.constraint(equalToConstant: 5),
+                host.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+                host.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+
         let iconWidth = iconPointSize + 2
-        iconOnlyWidth = Self.chipPadding * 2 + iconWidth + reserve
+        iconOnlyWidth = Self.chipPadding * 2 + iconWidth
         labelledWidth = labelField == nil ? iconOnlyWidth
-            : min(Self.maxWidth, Self.chipPadding * 2 + iconWidth + Self.iconLabelGap + labelWidth + reserve)
+            : min(Self.maxWidth, iconOnlyWidth + Self.iconLabelGap + labelWidth)
         labelVisible = true
         updateGaps()
     }
