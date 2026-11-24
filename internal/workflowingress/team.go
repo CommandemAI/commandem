@@ -82,6 +82,7 @@ type Reviews struct {
 
 // Open is New plus the review store used by team mode.
 func Open(c Config) (http.Handler, *Reviews, error) {
+	c.capUndecided = true
 	handler, bound, err := build(c)
 	if err != nil {
 		return nil, nil, err
@@ -89,6 +90,10 @@ func Open(c Config) (http.Handler, *Reviews, error) {
 	bound.Secret = nil
 	return handler, &Reviews{c: bound, byID: map[string]string{}, files: map[string]indexed{}}, nil
 }
+
+// ValidReceiptID reports whether id has the shape of a receipt ID. Callers
+// check it before logging an ID a person typed.
+func ValidReceiptID(id string) bool { return receiptID.MatchString(id) }
 
 // ParseReviewQuery validates the pending-list query string.
 func ParseReviewQuery(raw string) (limit int, cursor string, err error) { return reviewQuery(raw) }

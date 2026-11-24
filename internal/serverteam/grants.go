@@ -1,6 +1,7 @@
 package serverteam
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,10 @@ type grantsFile struct {
 	// SessionFloor is additive: sessions for the user issued before this
 	// time (Unix milliseconds) are refused. Sign-out sets it.
 	SessionFloor map[string]int64 `json:"session_floor,omitempty"`
+	// Subjects is additive: the issuer's "sub" for each email that holds a
+	// role, recorded at that person's first sign-in. An email is a name the
+	// issuer can hand to someone else; the subject is the account itself.
+	Subjects map[string]string `json:"subjects,omitempty"`
 }
 
 // grantStore holds explicit role grants keyed by lowercase email. It is the
@@ -55,16 +60,28 @@ type grantStore struct {
 	path   string
 	admins map[string]bool // from configuration; not editable over HTTP
 	data   grantsFile
+	// disk is the file content this process last read or wrote (nil: no
+	// file). save refuses when the file no longer matches, which means
+	// another process wrote it: the single-instance lock is the main guard,
+	// and this catches a volume where that lock does not work.
+	disk []byte
 }
 
 var errConfigAdmin = errors.New("this admin is set in the server configuration and can only be changed there")
+
+// errGrantsChanged is returned instead of overwriting another writer's file.
+var errGrantsChanged = errors.New("role grants file changed on disk since this server read it: another instance is writing the same data directory. Nothing was written; run one instance and restart this one")
+
+// errSubject marks a sign-in by a different issuer account than the one the
+// role is bound to.
+var errSubject = errors.New("this email's role is bound to a different account at the issuer")
 
 func openGrants(dir string, admins []string) (*grantStore, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	g := &grantStore{path: filepath.Join(dir, "grants.json"), admins: map[string]bool{},
-		data: grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}}}
+		data: grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}, Subjects: map[string]string{}}}
 	for _, a := range admins {
 		g.admins[a] = true
 	}
@@ -80,7 +97,14 @@ func openGrants(dir string, admins []string) (*grantStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || json.Unmarshal(data, &loaded) != nil || loaded.Schema < 1 {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+		// Wrong permissions are an operator mistake on a file that may be
+		// perfectly good, so the server stops and says so. Quarantining here
+		// would silently drop every role and every sign-out.
+		return nil, fmt.Errorf("%s has mode %04o and must be a regular file with mode 0600; fix it with: chmod 600 %s (and chmod 700 its directory). Refusing to start rather than set every granted role aside",
+			g.path, info.Mode().Perm(), g.path)
+	}
+	if json.Unmarshal(data, &loaded) != nil || loaded.Schema < 1 {
 		// Quarantined and read as empty: every granted role is gone until an
 		// admin restores or re-grants. Fewer rights, never more.
 		moved, qerr := store.QuarantineCorrupt(g.path)
@@ -101,6 +125,13 @@ func openGrants(dir string, admins []string) (*grantStore, error) {
 	for email, floor := range loaded.SessionFloor {
 		g.data.SessionFloor[email] = floor
 	}
+	for email, subject := range loaded.Subjects {
+		// A binding lives only as long as the role it protects.
+		if _, granted := g.data.Grants[email]; (granted || g.admins[email]) && subject != "" {
+			g.data.Subjects[email] = subject
+		}
+	}
+	g.disk = data
 	return g, nil
 }
 
@@ -125,15 +156,25 @@ func (g *grantStore) save(next grantsFile) error {
 	if err != nil {
 		return err
 	}
+	current, err := os.ReadFile(g.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !bytes.Equal(current, g.disk) || (err == nil) != (g.disk != nil) {
+		return errGrantsChanged
+	}
 	if err := store.WriteAtomic(g.path, data, 0o600); err != nil {
 		return err
 	}
-	g.data = next
+	g.data, g.disk = next, data
 	return nil
 }
 
 func (g *grantStore) copyLocked() grantsFile {
-	next := grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}}
+	next := grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}, Subjects: map[string]string{}}
+	for k, v := range g.data.Subjects {
+		next.Subjects[k] = v
+	}
 	for k, v := range g.data.Grants {
 		next.Grants[k] = v
 	}
@@ -166,7 +207,37 @@ func (g *grantStore) revoke(email string) (bool, error) {
 	}
 	next := g.copyLocked()
 	delete(next.Grants, email)
+	// The binding goes with the grant, so a later grant to this email binds
+	// to whoever signs in first after it. That is how an Admin resets one.
+	delete(next.Subjects, email)
 	return true, g.save(next)
+}
+
+// subject returns the issuer account email's role is bound to, or "".
+func (g *grantStore) subject(email string) string {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.data.Subjects[email]
+}
+
+// bindSubject is called at sign-in. An email that holds a role is bound to
+// the first subject that signs in with it; a later sign-in with another
+// subject gets errSubject. An email with no role is not recorded.
+func (g *grantStore) bindSubject(email, subject string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if bound := g.data.Subjects[email]; bound != "" {
+		if bound != subject {
+			return errSubject
+		}
+		return nil
+	}
+	if _, granted := g.data.Grants[email]; !granted && !g.admins[email] {
+		return nil
+	}
+	next := g.copyLocked()
+	next.Subjects[email] = subject
+	return g.save(next)
 }
 
 // endSessions refuses every session for email issued before now. Floors
