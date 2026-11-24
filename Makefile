@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -71,6 +71,7 @@ release-script-test:
 	@python3 scripts/test_release_version.py
 	@python3 scripts/test_beta_package_feed.py
 	@python3 scripts/test_release_public.py
+	@python3 -m unittest scripts.test_android_release
 
 # Sparkle appcast for the archives in menubar/.build/appcast (copy each notarised zip there; run after
 # notarize). Signs with the Keychain EdDSA key; uploads nothing.
@@ -90,7 +91,9 @@ build:
 	@build_tmp=$$(mktemp -d .commandem-build.XXXXXX) || exit $$?; \
 	trap 'rm -rf "$$build_tmp"' EXIT; \
 	CGO_ENABLED=0 go build $(LDFLAGS) -o "$$build_tmp/commandem" ./cmd/commandem && \
-	mv "$$build_tmp/commandem" ./commandem
+	CGO_ENABLED=0 go build -o "$$build_tmp/commandem-server" ./cmd/commandem-server && \
+	mv "$$build_tmp/commandem" ./commandem && \
+	mv "$$build_tmp/commandem-server" ./commandem-server
 
 # Generate the groff man page (man/commandem.1) from the live command tree.
 # Packagers install it into a $MANPATH/man1 directory.
@@ -865,6 +868,18 @@ android-test: generate-contract-kotlin
 	else \
 		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
 	fi
+
+# Signed release bundle for Play (ai.commandem.android). Fails with a clear
+# message when the owner's upload key is not configured; see
+# scripts/android-release.sh for the environment variables and the gitignored
+# android/keystore.properties. Never uploads. `make android-release
+# ANDROID_RELEASE_ARGS=--check` only checks the configuration.
+android-release:
+	@JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" ANDROID_HOME="$(ANDROID_SDK_ROOT)" \
+		scripts/android-release.sh $(ANDROID_RELEASE_ARGS)
+
+android-release-test:
+	python3 -m unittest scripts.test_android_release
 
 # --- API contract client codegen (docs/design-api-contract.md section 5) --
 #
