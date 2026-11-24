@@ -1,4 +1,20 @@
-# Windows native preview
+# Commandem remote for Windows (preview)
+
+## What this is
+
+This is a **remote client for a Commandem server running on a Mac**. It is not
+Commandem for Windows: it runs no agents, holds no orchestration state and
+does not embed or start the Go core. Without a paired Mac it shows a
+connection form and nothing else.
+
+| Question | Answer today |
+| --- | --- |
+| What does it do? | Pairs with a Mac, then shows status, the Needs you inbox (read-only), chat with in-turn approvals, queue approvals, the roadmap and runs. |
+| Status | Preview. Not a supported build; the public download page still says so. |
+| Package | One self-signed ARM64 MSIX, for the owner's own PCs. Installing it needs an administrator to import the certificate. It cannot be handed to anyone else. |
+| x64 | Not accepted. Task `t-727a80d4` is open: the only x64 evidence is a cross-build and an emulated smoke on the ARM64 VM. See [the x64 gate](../docs/windows-x64-release-gate.md). |
+| Signing, updates | No publicly trusted signature, no update channel, package version 1.0.0.0. |
+| Evidence | Every recorded screenshot and UI check used synthetic fixtures. No recorded run drives a real chat turn against a real Mac. |
 
 Mission `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`, uses WinUI 3 and
 the shared, generated API contract. This is an unpackaged Windows ARM64/x64 client connecting to an existing Commandem HTTP
@@ -75,13 +91,34 @@ or machine configuration change in the script.
 Open **Connection and devices**, enter the server URL, a one-time code created
 on the Mac and a device name, then choose **Pair this device**. The server
 chooses the device's scope. Existing tokens remain available through the
-collapsed manual-token section. HTTPS is the default;
-unencrypted HTTP requires an explicit choice and sends the bearer without TLS,
-so use that option only on a trusted network. URLs containing credentials,
-queries, or fragments are refused. Production HTTP requests refuse redirects.
+collapsed manual-token section. URLs containing credentials, queries, or
+fragments are refused. Production HTTP requests refuse redirects.
+
+Transport rules (`Commandem.Client/TransportSecurity.cs`):
+
+- **HTTPS is the default.** The Mac serves a self-signed certificate and
+  prints its pin in the pairing link as `pin=sha256/<base64>`: the SHA-256 of
+  the certificate's SubjectPublicKeyInfo. Paste the whole
+  `commandem://pair?u=...&c=...&pin=...` link into **Server URL**, or type the
+  pin into **Certificate pin**.
+- **With a pin, the pin is the whole trust decision.** The client connects
+  only to a server holding that key, including for the first request that
+  carries the one-time code. A different key is refused even if Windows would
+  trust its certificate. Chain and name errors are ignored, because a
+  self-signed certificate always has them.
+- **Without a pin** (a pairing made before the Mac published one, or a server
+  with a publicly trusted certificate) ordinary Windows certificate validation
+  applies. A pairing link that names a pin the client cannot parse is refused;
+  it never falls back to unpinned.
+- **Plain HTTP needs the checkbox and a private address.** It is accepted only
+  for loopback (`localhost`, `127.0.0.0/8`, `::1`) and Tailscale
+  (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, `*.ts.net`). Any other host,
+  including a LAN address, is refused even with the checkbox ticked. A saved
+  HTTP connection to such a host no longer loads; pair again over HTTPS.
 
 The token is saved in Windows Credential Locker. The settings JSON contains
-only the server URL and the HTTP opt-in, never the token. Tokens must not enter
+only the server URL, the HTTP opt-in and the public certificate pin, never the
+token. Tokens must not enter
 command arguments, committed fixtures, screenshots, or build logs. The API
 client attaches the bearer to requests and redacts it from displayed server
 error messages. Invalid saved metadata can be reset without selecting an
@@ -129,6 +166,16 @@ choice fills an editable draft; multi-selection uses an explicit Use selected
 action. Neither action sends automatically. Duplicate labels retain their
 source positions, and stale message/context callbacks cannot replace a new
 draft. Read-only devices can edit locally while Send remains disabled.
+
+A default-mode turn is sent with `approve`, so a tool that needs permission
+raises a pending approval card above the composer instead of ending the turn.
+The card names the tool, shows the server's preview and offers **Allow once**
+and **Deny**. Both post a one-time decision to `/api/chat/decision` (the turn
+key, the confirm id and the decision, nothing else). This client cannot send a
+remembered scope; "always allow" stays a decision made on the Mac. Several
+requests queue, a request answered on the Mac removes its card, and a request
+that needs a form says to answer it on the Mac. Steering (mid-turn
+corrections) is not built.
 
 Assistant replies support native headings, lists, quotes, emphasis, literal
 code and explicit HTTP(S) links. Thinking/tool sections start collapsed and
@@ -254,6 +301,13 @@ uninstalled first (`Remove-AppxPackage`), since MSIX ties package identity to
 the signer.
 
 ## Verification
+
+**Unrun increment (November 24):** in-turn approvals, certificate pinning and
+the HTTP host policy were written on a Mac with no .NET SDK. Their C# has not
+been compiled and their tests (`ChatConfirmationTests`, `TransportSecurityTests`
+and the edited cases in `ConnectionTests`, `PairingApiTests`, `P2StreamTests`,
+`P2StateTests`, `ReplyChoicesTests`) have not been run. The counts below
+predate them. Run `validate.ps1` on the VM before relying on any of it.
 
 Native build, HTTP/controller tests and window observation are separate claims.
 The P1 baseline passed **64 native Windows ARM64 tests**, including a GUID-owned
