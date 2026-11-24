@@ -1,7 +1,9 @@
 // commandem-server is the standalone review-only intake service.
 //
-// PREVIEW: loopback only, one owner, one source, one project, one workflow.
-// It stores signed feedback for the owner to review and never dispatches work.
+// PREVIEW. Local mode (the default) is loopback only, one owner, one source,
+// one project, one workflow. Team mode (--mode team) is one organization's
+// own deployment with organization sign-in and roles; see team.go.
+// In both modes it stores signed feedback for review and never dispatches work.
 package main
 
 import (
@@ -40,13 +42,19 @@ func main() {
 }
 
 func run(args []string, stderr io.Writer) error {
+	if len(args) > 0 && (args[0] == "backup" || args[0] == "restore") {
+		return runArchive(args[0], args[1:], stderr)
+	}
 	fs := flag.NewFlagSet(binaryName, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "%s (PREVIEW)\n\n%s\n\nUsage: %s [flags]\n\n", binaryName, previewNotice, binaryName)
+		fmt.Fprintf(stderr, "%s (PREVIEW)\n\n%s\n\n%s\n\nUsage: %s [flags]\n       %s backup --data-dir DIR --out FILE\n       %s restore --in FILE --data-dir DIR\n\n",
+			binaryName, previewNotice, teamNotice, binaryName, binaryName, binaryName)
 		fs.PrintDefaults()
 	}
-	listen := fs.String("listen", "127.0.0.1:7380", "loopback address to listen on (non-loopback is refused)")
+	mode := fs.String("mode", "local", "local (loopback, single owner) or team (one organization's own deployment)")
+	team := teamFlags(fs)
+	listen := fs.String("listen", "127.0.0.1:7380", "address to listen on (local mode: loopback only; team mode: required)")
 	secretFile := fs.String("secret-file", "", "private file containing the source HMAC key")
 	operatorTokenFile := fs.String("operator-token-file", "", "private file containing a separate bearer token for listing pending reviews")
 	var config workflowingress.Config
@@ -59,7 +67,39 @@ func run(args []string, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	return serve(*listen, *secretFile, *operatorTokenFile, config)
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if !set["mode"] {
+		if fromEnv := os.Getenv(envPrefix + "MODE"); fromEnv != "" {
+			*mode = fromEnv
+		}
+	}
+	switch *mode {
+	case "local":
+		// Local mode is the preview exactly as it shipped. A team flag here is
+		// a mistake worth stopping for, not something to ignore.
+		for _, name := range teamOnlyFlags {
+			if set[name] {
+				return fmt.Errorf("--%s needs --mode team", name)
+			}
+		}
+		return serve(*listen, *secretFile, *operatorTokenFile, config)
+	case "team":
+		if err := applyEnv(fs, set); err != nil {
+			return err
+		}
+		if set["state"] || set["operator-token-file"] {
+			return errors.New("team mode stores records under --data-dir and lists reviews by signed-in role; --state and --operator-token-file are local mode only")
+		}
+		team.listen, team.sourceKeyFile, team.ingress = *listen, *secretFile, config
+		if !set["listen"] {
+			team.listen = ""
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return serveTeam(ctx, *team, func(addr net.Addr) { fmt.Fprintln(os.Stderr, teamStartupLine(addr, team.behindProxy)) })
+	}
+	return fmt.Errorf("unknown --mode %q: use local or team", *mode)
 }
 
 func startupLine(addr net.Addr) string {

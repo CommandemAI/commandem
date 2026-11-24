@@ -69,7 +69,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
-                    <TextBlock x:Name="ConnectionState" Text="Disconnected — add a server connection to load your projects." TextWrapping="Wrap" />
+                    <TextBlock x:Name="ConnectionState" Text="Disconnected. Add a server connection to load your projects." TextWrapping="Wrap" />
                     <TextBlock x:Name="ReadOnlyMessage" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh now" Click="Refresh_Click" IsEnabled="False" />
@@ -134,13 +134,17 @@
                         <Expander x:Name="SetupPanel" Header="Pair this device" IsExpanded="True" HorizontalAlignment="Stretch"
                                   AutomationProperties.AutomationId="PairSetup">
                             <StackPanel Spacing="12" HorizontalAlignment="Stretch">
-                                <TextBlock Text="Create a one-time code with commandem pair on your server computer. That code determines this device's permissions."
+                                <TextBlock Text="Create a one-time code with commandem pair on your Mac. That code determines this device's permissions. You can paste the whole pairing link into Server URL instead of typing each field."
                                            TextWrapping="Wrap" />
-                                <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-server:8080"
+                                <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-mac:7375"
                                          AutomationProperties.AutomationId="PairServer" />
-                                <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP on a trusted network"
+                                <TextBox x:Name="PinBox" Header="Certificate pin (optional)" PlaceholderText="sha256/..."
+                                         AutomationProperties.AutomationId="PairCertificatePin" />
+                                <TextBlock Text="The pin identifies your Mac's certificate. With a pin, this app connects only to the server that holds that key. Leave it empty for a server with a publicly trusted certificate."
+                                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP to a Tailscale or loopback address"
                                           AutomationProperties.AutomationId="PairHttpConsent" />
-                                <TextBlock Text="HTTP exposes the pairing code, device token and server data to the network. Use HTTPS when possible."
+                                <TextBlock Text="HTTP is refused for any other address. It is not encrypted by this app, so it relies on Tailscale to protect the pairing code, device token and server data."
                                            TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <PasswordBox x:Name="PairCodeBox" Header="Pairing code" PasswordRevealMode="Hidden"
                                              AutomationProperties.AutomationId="PairCode" />

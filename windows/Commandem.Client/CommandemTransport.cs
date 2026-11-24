@@ -90,6 +90,10 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
         using var line = new MemoryStream();
         var block = new byte[8192];
         long total = 0;
+        // In a turn sent with Approve, `confirm` is a question inside the turn
+        // and the stream continues after the answer. Without Approve the server
+        // stops at the confirmation, so it ends the stream there.
+        bool interactive = payload.Approve == true;
         bool terminalOrConfirmation = false;
         int read;
         while ((read = await input.ReadAsync(block, cancellation)) > 0)
@@ -108,7 +112,7 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
                 var value = DecodeEvent(line.ToArray());
                 line.SetLength(0);
                 if (value is null) continue;
-                terminalOrConfirmation |= value.Event is "result" or "error" or "confirm";
+                terminalOrConfirmation |= value.Event is "result" or "error" || (!interactive && value.Event == "confirm");
                 yield return value;
             }
         }
@@ -156,7 +160,7 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
             "api/session" when method == HttpMethod.Get => ["project", "provider", "id", "before", "limit"],
             "api/chat/options" when method == HttpMethod.Get => ["project"],
             "api/pair/current" when method == HttpMethod.Delete => [],
-            "api/dispatch" or "api/approvals/decision" or "api/chat" when method == HttpMethod.Post => [],
+            "api/dispatch" or "api/approvals/decision" or "api/chat" or "api/chat/decision" when method == HttpMethod.Post => [],
             _ => throw new ArgumentException("The request route is not available to this client.")
         };
         if (route.Contains('#') || route.Contains('\\')) throw new ArgumentException("The request route is invalid.");

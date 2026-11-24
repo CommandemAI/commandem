@@ -17,6 +17,7 @@ struct BridgeAction: Equatable {
         case reviewPrivacyRecovery
         /// Squadron stop actions. Targets are `<squadron id>/<member id>` and `<squadron id>`.
         case stopMember, stopSquadron
+        case pauseSquadronQueue, resumeSquadronQueue
         case openSquadronChat, openSquadronWorkbench, closeSquadron
     }
     let verb: Verb
@@ -82,6 +83,9 @@ struct BridgeSquadron: Equatable, Identifiable {
     var overlapFiles: [SquadronOverlapFileJSON] = []
     var landingOrder: [SquadronLandingStepJSON] = []
     var stopAll: BridgeAction? = nil
+    var queue: SquadronQueueJSON? = nil
+    var plannedTasks: [SquadronPlannedTaskJSON] = []
+    var queueAction: BridgeAction? = nil
 }
 
 struct SquadronProgressSegment: Equatable {
