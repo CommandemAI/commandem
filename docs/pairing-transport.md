@@ -29,6 +29,11 @@ HTTPS by default; plain HTTP is accepted only over Tailscale.
 the same port (default 7375). The first byte of a connection decides: a TLS
 handshake goes to TLS, anything else is treated as plain HTTP.
 
+Which addresses listen is a separate rule (`cmd/commandem/web_bind.go`): this
+Mac and its Tailscale addresses by default, the local network only with
+`--listen-lan` or an explicit `--listen`. Every bound address gets the same
+transport rule, so a local-network bind serves HTTPS and refuses plain HTTP.
+
 Plain HTTP is served only when one of these holds:
 
 | Path | Rule |
