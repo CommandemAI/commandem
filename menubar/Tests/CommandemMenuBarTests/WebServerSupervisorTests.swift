@@ -23,18 +23,52 @@ private final class FakeHandle: WebProcessHandle {
 private final class FakeLauncher: WebProcessLauncher {
     var launched = 0
     var lastTokenFile = ""
+    var lastAllowLAN: Bool?
     let handle = FakeHandle()
     var onExit: ((Int32) -> Void)?
-    func launch(commandemPath: String, tokenFile: String,
+    func launch(commandemPath: String, tokenFile: String, allowLAN: Bool,
                 onExit: @escaping (Int32) -> Void) throws -> WebProcessHandle {
         launched += 1
         lastTokenFile = tokenFile
+        lastAllowLAN = allowLAN
         self.onExit = onExit
         return handle
     }
 }
 
 final class WebServerSupervisorTests: XCTestCase {
+
+    // MARK: LAN opt-in
+
+    func testLaunchArgumentsPassLANFlagOnlyWhenOptedIn() {
+        let off = WebLaunchArguments.build(tokenFile: "/t", allowLAN: false)
+        XCTAssertFalse(off.contains("--listen-lan"), "default must not open the LAN")
+        XCTAssertEqual(off, ["web", "--token-file", "/t", "--allow-dispatch"])
+        let on = WebLaunchArguments.build(tokenFile: "/t", allowLAN: true)
+        XCTAssertTrue(on.contains("--listen-lan"))
+    }
+
+    func testAllowLANPrefDefaultsOffAndIsIsolated() {
+        let suite = "WebServerSupervisorTests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(WebServerPrefs.allowLAN(defaults: d))
+        d.set(true, forKey: WebServerPrefs.allowLANKey)
+        XCTAssertTrue(WebServerPrefs.allowLAN(defaults: d))
+    }
+
+    @MainActor
+    func testSupervisorForwardsAllowLANToLauncher() {
+        let launcher = FakeLauncher()
+        let sup = WebServerSupervisor()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac:7375", launcher: launcher)
+        XCTAssertEqual(launcher.lastAllowLAN, false, "start defaults to no LAN")
+        sup.stop()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac:7375", allowLAN: true,
+                  launcher: launcher)
+        XCTAssertEqual(launcher.lastAllowLAN, true)
+        sup.stop()
+    }
 
     // MARK: token
 

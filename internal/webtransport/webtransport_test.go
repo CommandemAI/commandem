@@ -199,3 +199,51 @@ func TestTailscaleAddrs(t *testing.T) {
 		t.Errorf("TailscaleAddrs = %v", got)
 	}
 }
+
+// Several bound addresses (this Mac plus each Tailscale address) share one
+// server; each one answers HTTPS, and Shutdown stops them all.
+func TestServeAllAnswersOnEveryListener(t *testing.T) {
+	id, err := tlscert.Store{Dir: filepath.Join(t.TempDir(), "tls")}.LoadOrCreate([]string{"localhost", "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lns []net.Listener
+	for i := 0; i < 2; i++ {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lns = append(lns, ln)
+	}
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	done := make(chan error, 1)
+	go func() { done <- ServeAll(srv, lns, id.ServerConfig(), NewGate(macInterfaces)) }()
+	cfg, err := tlscert.ClientConfig(id.Pin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 5 * time.Second}
+	for _, ln := range lns {
+		resp, err := client.Get("https://" + ln.Addr().String() + "/")
+		if err != nil {
+			t.Fatalf("GET on %s: %v", ln.Addr(), err)
+		}
+		_ = resp.Body.Close()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+		t.Errorf("ServeAll returned %v, want http.ErrServerClosed", err)
+	}
+	for _, ln := range lns {
+		if _, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second); err == nil {
+			t.Errorf("listener %s is still open after Shutdown", ln.Addr())
+		}
+	}
+}

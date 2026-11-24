@@ -319,10 +319,10 @@ struct DiscoverView: View {
                         let starters = libraryFiltered.filter { $0.category == "starter" }
                         let analysis = libraryFiltered.filter { $0.category != "starter" }
                         if !starters.isEmpty {
-                            librarySection("Starters — build a new project", starters)
+                            librarySection("Starters · Build a new project", starters)
                         }
                         if !analysis.isEmpty {
-                            librarySection("Analysis — run against a project", analysis)
+                            librarySection("Analysis · Run against a project", analysis)
                         }
                     }
                     .padding(Space.md)
@@ -663,7 +663,7 @@ struct DiscoverView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        Text("Add a provider's MCP server to a project — the agent you dispatch (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent))) then uses it natively. Commandem wires it; it never reimplements it.")
+                        Text("Add a provider's MCP server to a project. The agent you dispatch (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent))) then uses it natively. Commandem wires it; it never reimplements it.")
                             .font(.caption).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
                         ForEach(mcpResults) { mcpRow($0) }
@@ -1051,7 +1051,7 @@ struct PluginReviewSheet: View {
                         if let lint = d.lint, !lint.isEmpty {
                             Text("Lint findings").font(.headline)
                             ForEach(lint) { f in
-                                Text("[\(f.severity.uppercased())] line \(f.line): \(f.match) — \(f.note)")
+                                Text("[\(f.severity.uppercased())] line \(f.line): \(f.match) · \(f.note)")
                                     .font(.caption)
                                     .foregroundStyle(StatusPalette.color(f.severity == "red" ? .bad : .warn))
                             }

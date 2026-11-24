@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ import (
 
 // planInboxTimingFixture keeps the actual default inbox path, including both
 // gh searches. Only the unrelated four Plan sources and the gh executable are fake.
-func planInboxTimingFixture(t *testing.T, held bool) (planSnapshot, time.Duration) {
+func planInboxTimingFixture(t *testing.T, held bool) (planSnapshot, time.Duration, []string) {
 	t.Helper()
 	root := t.TempDir()
 	home, support, bin, repo := filepath.Join(root, "home"), filepath.Join(root, "support"), filepath.Join(root, "bin"), filepath.Join(root, "repo")
@@ -93,9 +94,18 @@ printf '[]\n'
 	}
 	now := time.Now()
 	collectors := defaultPlanCollectors(now)
+	var releaseStarted atomic.Bool
+	var afterRelease []string
 	// These original diagnostic controls retain the authoritative full-PR path.
 	collectors.inbox = func(ctx context.Context, cutoff time.Time) ([]inboxItem, error) {
-		return gatherInbox(ctx, cutoff, "", false), nil
+		observe := ctx.Value(inboxTimingKey{}).(func(string, time.Duration))
+		timed := context.WithValue(ctx, inboxTimingKey{}, func(name string, duration time.Duration) {
+			if releaseStarted.Load() {
+				afterRelease = append(afterRelease, name)
+			}
+			observe(name, duration)
+		})
+		return gatherInbox(timed, cutoff, "", false), nil
 	}
 	collectors.inboxCoverage = nil
 	collectors.roadmaps = func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error) { return nil, nil, nil }
@@ -143,10 +153,11 @@ printf '[]\n'
 			timer.Stop()
 			t.Fatal("fixture deadline before release")
 		}
+		hold = time.Since(start)
+		releaseStarted.Store(true)
 		if _, err := gate.WriteString("release\n"); err != nil {
 			t.Fatal(err)
 		}
-		hold = time.Since(start)
 	}
 	var got planSnapshot
 	select {
@@ -171,7 +182,7 @@ printf '[]\n'
 		}
 	}
 	t.Logf("HEALTHY_ORIGINAL_OUTPUT search_calls=2 reminder_count=1 held_ms=%d source_ms=%v", hold.Milliseconds(), got.SourceMS)
-	return got, hold
+	return got, hold, afterRelease
 }
 
 // planPRPolicyFixture runs the actual inbox collectors against one private repo.
@@ -412,7 +423,7 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 			name = "held_pr"
 		}
 		t.Run(name, func(t *testing.T) {
-			got, hold := planInboxTimingFixture(t, held)
+			got, hold, afterRelease := planInboxTimingFixture(t, held)
 			keys := []string{"approvals", "runs", "privacy_recovery", "remote_runs", "roadmap_conflicts", "owned_reminders", "prs", "finish"}
 			var missing []string
 			var total int64
@@ -437,10 +448,10 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 				if got.SourceMS["inbox.prs"] < minimum {
 					t.Fatalf("PR attribution missing known hold: prs_ms=%d hold_ms=%d", got.SourceMS["inbox.prs"], hold.Milliseconds())
 				}
-				for _, key := range keys {
-					if key != "prs" && got.SourceMS["inbox."+key] >= hold.Milliseconds()/2 {
-						t.Fatalf("unqualified interference or wrong attribution: %s_ms=%d", key, got.SourceMS["inbox."+key])
-					}
+				// Unrelated work can be slow under load. The FIFO handshake tells
+				// us which leg was still in flight when the fixture released it.
+				if order := strings.Join(afterRelease, ","); order != "prs,finish" {
+					t.Fatalf("wrong attribution after PR release: got %q, want prs,finish", order)
 				}
 			}
 		})

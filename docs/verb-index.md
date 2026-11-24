@@ -718,7 +718,8 @@ commandem notify                # standalone attention-bucket watcher; sends
 commandem web --token-file F    # mobile web dashboard: status + dispatch
                               #   over HTTP. Bearer-token auth (min length
                               #   enforced), rate limiting, dark theme.
-                              #   Binds 0.0.0.0:7375 (LAN/Tailscale).
+                              #   Binds this Mac + Tailscale on :7375;
+                              #   --listen-lan opts in to the local network.
                               #   STATUS-ONLY by default; mutating dispatch
                               #   (ack/snooze/open/run/stop) requires the
                               #   opt-in --allow-dispatch (+ a >=32-char

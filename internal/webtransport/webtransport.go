@@ -232,26 +232,53 @@ const tlsHandshakeRecord = 0x16
 // same port, with plain HTTP limited by gate. It returns when the listener
 // fails or srv is shut down, like http.Server.Serve.
 func Serve(srv *http.Server, ln net.Listener, cfg *tls.Config, gate *Gate) error {
+	return ServeAll(srv, []net.Listener{ln}, cfg, gate)
+}
+
+// ServeAll is Serve over several listeners (one per bound address). Every
+// listener gets the same rule. It returns the first real failure, closing the
+// server so the other listeners stop too, or http.ErrServerClosed once srv
+// has been shut down.
+func ServeAll(srv *http.Server, lns []net.Listener, cfg *tls.Config, gate *Gate) error {
 	if gate == nil {
 		gate = NewGate(nil)
 	}
 	srv.Handler = gate.Handler(srv.Handler)
-	sp := &splitter{
-		ln:    ln,
-		tls:   make(chan net.Conn),
-		plain: make(chan net.Conn),
-		done:  make(chan struct{}),
+	errc := make(chan error, 2*len(lns))
+	var splitters []*splitter
+	for _, ln := range lns {
+		sp := &splitter{
+			ln:    ln,
+			tls:   make(chan net.Conn),
+			plain: make(chan net.Conn),
+			done:  make(chan struct{}),
+		}
+		splitters = append(splitters, sp)
+		go sp.run()
+		go func() { errc <- srv.Serve(tls.NewListener(&chanListener{sp: sp, ch: sp.tls}, cfg)) }()
+		go func() { errc <- srv.Serve(&chanListener{sp: sp, ch: sp.plain}) }()
 	}
-	go sp.run()
-	errc := make(chan error, 2)
-	go func() { errc <- srv.Serve(tls.NewListener(&chanListener{sp: sp, ch: sp.tls}, cfg)) }()
-	go func() { errc <- srv.Serve(&chanListener{sp: sp, ch: sp.plain}) }()
-	err := <-errc
-	sp.close()
-	if other := <-errc; err == nil || errors.Is(err, net.ErrClosed) {
-		err = other
+	var first error
+	for i := 0; i < 2*len(lns); i++ {
+		err := <-errc
+		if err == nil || errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
+			continue
+		}
+		if first == nil {
+			first = err
+			_ = srv.Close()
+			for _, sp := range splitters {
+				sp.close()
+			}
+		}
 	}
-	return err
+	for _, sp := range splitters {
+		sp.close()
+	}
+	if first != nil {
+		return first
+	}
+	return http.ErrServerClosed
 }
 
 // splitter accepts from one listener and hands each connection to the TLS or

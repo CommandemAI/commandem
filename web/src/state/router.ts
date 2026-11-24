@@ -56,8 +56,10 @@ export function parseHash(hash: string): Route {
     return { screen: "chat" };
   }
   if (screen === "inbox") return { screen: "inbox" };
-  if (screen === "queue") return { screen: "queue" };
-  if (screen === "roadmap") return { screen: "roadmap" };
+  // The tabs read Plan, Bridge and Review; the older hashes still resolve
+  // (bookmarks, and the installed app's manifest shortcuts).
+  if (screen === "queue" || screen === "review") return { screen: "queue" };
+  if (screen === "roadmap" || screen === "plan") return { screen: "roadmap" };
   if (screen === "settings") return { screen: "settings" };
   if (screen === "share") {
     const params = new URLSearchParams(queryPart ?? "");
@@ -74,13 +76,13 @@ export function parseHash(hash: string): Route {
 export function routeToHash(route: Route): string {
   switch (route.screen) {
     case "status":
-      return "#/status";
+      return "#/bridge";
     case "inbox":
       return "#/inbox";
     case "queue":
-      return "#/queue";
+      return "#/review";
     case "roadmap":
-      return "#/roadmap";
+      return "#/plan";
     case "settings":
       return "#/settings";
     case "project":

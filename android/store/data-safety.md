@@ -19,7 +19,7 @@ most conservative reading, the alternative answers are in the last section.
 
 | Claim | Where to check |
 |---|---|
-| One permission, `INTERNET` | `android/app/src/main/AndroidManifest.xml` |
+| One declared permission, `INTERNET`; the `androidx.biometric` library adds `USE_BIOMETRIC` and its older twin `USE_FINGERPRINT` for the optional on-device owner check (the app receives only success, failure or cancel) | `android/app/src/main/AndroidManifest.xml`, `android/README.md` |
 | No analytics, ads, crash or Play Services SDK | `android/app/build.gradle.kts` dependencies |
 | Every connection goes to the paired server through one gate | `android/app/src/main/kotlin/app/commandem/android/data/Transport.kt`, `TransportGateTest` |
 | Credentials encrypted at rest, excluded from backup | `data/SecureCredentialStore.kt`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml` |

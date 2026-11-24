@@ -2465,7 +2465,8 @@ Serve a mobile-responsive web dashboard for project status and dispatch.
 |---|---|
 | `--allow-dispatch` | Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only. |
 | `--interval` | Status refresh interval. |
-| `--listen` | Host:port to bind. |
+| `--listen` | Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only. |
+| `--listen-lan` | Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off. |
 | `--rotate-cert` | Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again. |
 | `--token-file` | Path to a file whose contents are the required bearer token. |
 | `--yes` | With --rotate-cert: do not ask for confirmation. |
@@ -2550,7 +2551,8 @@ Foreground check-runner loop (launchd-managed in production).
 | `--uninstall` | Unload + remove the launchd agent, then exit. |
 | `--web` | Also serve the web dashboard in-process (requires --web-token-file). |
 | `--web-allow-dispatch` | Enable the dashboard's mutating dispatch endpoint (default status-only). |
-| `--web-listen` | Web dashboard listen address (host:port). |
+| `--web-listen` | Web dashboard explicit listen address (host:port). Default: this Mac and Tailscale only. |
+| `--web-listen-lan` | Web dashboard also accepts devices on your local network (all interfaces, HTTPS only). Default off. |
 | `--web-token-file` | Path to the bearer-token file for the web dashboard. |
 
 ### `commandem env`

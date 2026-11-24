@@ -20,15 +20,24 @@ test("NavTabs: the inbox tab is labelled 'Inbox', matching the Mac menubar app's
 });
 
 // Trigger: design review. Six text-only 0.68rem tabs overflowed a phone; the
-// bar is now five icon+label tabs and Settings lives in the header.
-test("NavTabs: five tabs, each with an icon, and no Settings tab", () => {
+// bar is five icon+label tabs and Settings lives in the header. Web dashboard
+// audit 2026-11-24: the tabs read Status, Inbox, Chat, Fleet, Roadmap while
+// the Mac app follows Plan, Bridge, Review. Same names, same order.
+test("NavTabs: Plan, Bridge, Review, then Chat and Inbox, each with an icon, and no Settings tab", () => {
   const html = render();
-  for (const label of ["Status", "Inbox", "Chat", "Fleet", "Roadmap"]) {
-    assert.match(html, new RegExp(`>${label}<`), `missing tab label ${label}`);
+  const labels = [...html.matchAll(/<span class="nav-label"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Plan", "Bridge", "Review", "Chat", "Inbox"]);
+  for (const old of ["Status", "Fleet", "Roadmap"]) {
+    assert.doesNotMatch(html, new RegExp(`>${old}<`), `old tab name ${old} is back`);
   }
   assert.doesNotMatch(html, />Settings</);
   assert.equal((html.match(/<button/g) ?? []).length, 5);
   assert.equal((html.match(/<svg[^>]*aria-hidden="true"/g) ?? []).length, 5);
+});
+
+test("NavTabs: Bridge is the tab marked current on the default route", () => {
+  const html = render();
+  assert.match(html, /aria-current="page"[^>]*aria-label="Bridge"/);
 });
 
 test("NavTabs: an Inbox count badge appears only when something needs you, and names the count", () => {

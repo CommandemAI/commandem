@@ -123,13 +123,13 @@ final class RoadmapPulseTests: XCTestCase {
         let p = RoadmapPulse.compute(
             missions: Array(repeating: mission("now"), count: 7),
             campaigns: [], today: today)
-        XCTAssertEqual(p.headline, "7 missions in flight — more than one person can carry")
+        XCTAssertEqual(p.headline, "7 missions in flight, more than one person can carry")
     }
 
     func testHeadlineNamesAnIdleRoadmapWithAQueue() {
         let p = RoadmapPulse.compute(missions: [mission("next"), mission("next")],
                                      campaigns: [], today: today)
-        XCTAssertEqual(p.headline, "Nothing in flight — 2 queued and ready to start")
+        XCTAssertEqual(p.headline, "Nothing in flight. 2 queued and ready to start")
     }
 
     /// Silence is a feature: a healthy roadmap says nothing, so the line keeps

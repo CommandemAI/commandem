@@ -172,3 +172,75 @@ export type SwarmDetailResponse = CommandemApiSwarmV1;
 export type SwarmReport = SwarmDetailResponse["swarm"]["report"];
 export type SwarmWorkerRow = NonNullable<SwarmReport["workers"]>[number];
 export type SwarmEventItem = NonNullable<SwarmReport["events"]>[number];
+
+// ---- GET /api/bridge ----------------------------------------------------
+//
+// Hand-typed (unlike the generated-backed shapes above): /api/bridge is a
+// long-tail route not yet in the versioned contract registry
+// (docs/design-api-contract.md, "migrate opportunistically"). The Go source
+// of truth is cmd/commandem/web_bridge.go; keep the two in step.
+
+/** "ok" is an exact count, "partial" a lower bound, "unknown" a failed read.
+ * `value` is null when unknown: unknown is never zero. */
+export type BridgeTileState = "ok" | "partial" | "unknown" | string;
+
+export interface BridgeTile {
+  id: "waiting" | "running" | "queued" | "failed" | string;
+  label: string;
+  state: BridgeTileState;
+  value: number | null;
+  detail: string;
+  help: string;
+  reason?: string;
+}
+
+export interface BridgeRow {
+  kind: "waiting" | "running" | "queued" | "failed" | string;
+  item_kind?: string;
+  title: string;
+  detail?: string;
+  age?: string;
+  run_id?: string;
+  node?: string;
+}
+
+export interface BridgeCard {
+  project: string;
+  waiting: number | null;
+  running: number | null;
+  queued: number | null;
+  failed: number | null;
+  rows: BridgeRow[];
+  rows_total: number;
+}
+
+export interface BridgeResponse {
+  generated_at: string;
+  tiles: BridgeTile[];
+  cards: BridgeCard[];
+  cards_total: number;
+  card_cap: number;
+  row_cap: number;
+  sources: Record<string, { status: string; error?: string }>;
+  stale?: boolean;
+}
+
+// ---- GET /api/themes ----------------------------------------------------
+
+/** The display-safe palette subset handleThemes serves (web.go). */
+export interface ThemePalette {
+  id: string;
+  name: string;
+  appearance: "dark" | "light" | string;
+  background: string;
+  foreground: string;
+  accent: string;
+  status?: { good?: string; warn?: string; bad?: string; info?: string };
+  surfaces?: { base?: string; surface?: string; elevated?: string; sidebar?: string; inset?: string };
+  source?: string;
+}
+
+export interface ThemesResponse {
+  active: string;
+  themes: ThemePalette[];
+}
