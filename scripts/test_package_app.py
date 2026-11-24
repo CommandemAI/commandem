@@ -101,6 +101,60 @@ fi
                 self.assertFalse((tmp / "out").exists(), "dry run must not create output")
             return p
 
+    def export_tree(self, tmp, marker=True, dirty=False):
+        def git(*a):
+            return subprocess.run(["git", "-C", str(tmp), *a], check=True, capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+                                           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com")).stdout.strip()
+        git("init", "-q", "-b", "main")
+        (tmp / "release").mkdir()
+        (tmp / "release/version.env").write_text("x\n")
+        if marker:
+            (tmp / "release/public-export.marker").write_text("x\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "export")
+        if dirty:
+            (tmp / "release/version.env").write_text("changed\n")
+        return git("rev-parse", "HEAD")
+
+    def release_run(self, commit_of_app, **tree_kw):
+        """--release against a fixture export tree; the app's stamped commit is commit_of_app('HEAD'|other)."""
+        with tempfile.TemporaryDirectory(prefix="cm-tree-") as folder:
+            tree = Path(folder)
+            head = self.export_tree(tree, **tree_kw)
+            stamp = head if commit_of_app == "HEAD" else commit_of_app
+            marker = "<key>CommandemGitCommit</key><string>%s</string></dict>" % stamp if stamp else "</dict>"
+            import unittest.mock as mock
+            with mock.patch(__name__ + ".PLIST", PLIST.replace("</dict>", marker)):
+                return self.run_script("--dry-run", "--release", env_extra={"COMMANDEM_RELEASE_TREE": str(tree)}), head
+
+    def test_release_flag_accepts_the_export_head(self):
+        p, head = self.release_run("HEAD")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("CommandemGitCommit matches", p.stdout)
+
+    def test_release_flag_refuses_a_private_commit_in_the_app(self):
+        p, head = self.release_run("f" * 40)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not the export's HEAD", p.stderr)
+        p, head = self.release_run(None)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_release_flag_refuses_a_tree_that_is_not_the_export(self):
+        p, _ = self.release_run("HEAD", marker=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("public export tree", p.stderr)
+
+    def test_release_flag_refuses_a_dirty_export_tree(self):
+        p, _ = self.release_run("HEAD", dirty=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("uncommitted", p.stderr)
+
+    def test_without_release_flag_developer_dry_run_ignores_the_commit_rule(self):
+        p = self.run_script("--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("release tree", p.stdout)
+
     def commands(self, p):
         return [l for l in p.stdout.splitlines() if l.startswith("+ ")]
 
