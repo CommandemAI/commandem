@@ -1,0 +1,20 @@
+name = "commandem-push-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# No production route and no DNS are configured here; both need the owner's go.
+workers_dev = false
+
+[[kv_namespaces]]
+binding = "RELAY_KV"
+id = "REPLACE_WITH_PRODUCTION_NAMESPACE_ID"
+
+# Test deployment: `wrangler deploy --env test` publishes
+# commandem-push-relay-test.<account>.workers.dev with its own KV namespace.
+[env.test]
+name = "commandem-push-relay-test"
+workers_dev = true
+kv_namespaces = [{ binding = "RELAY_KV", id = "REPLACE_WITH_TEST_NAMESPACE_ID" }]
+
+# Secrets are never written here. Set them with `wrangler secret put`:
+#   APNS_KEY (PKCS8 PEM of the .p8), APNS_KEY_ID, APNS_TEAM_ID,
+#   FCM_SERVICE_ACCOUNT (service account JSON, firebase.messaging scope)

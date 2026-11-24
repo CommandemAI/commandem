@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "Shared wake-signing vectors. wake_key = HMAC-SHA256(device_secret, mac_id); signature = hex(HMAC-SHA256(wake_key, canonical)); canonical = commandem-wake-v1, device_id, mac_id, ts, nonce joined by LF with no trailing newline. Read by workers/push-relay/test and internal/pushrelay.",
+  "vectors": [
+    {
+      "note": "basic",
+      "device_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "device_id": "d0123456789abcdef0123456789abcdef",
+      "mac_id": "mac-AbC123_-xyz",
+      "ts": 1790000000,
+      "nonce": "n0nce-AAAAAAAAAAAAAAAA",
+      "wake_key": "46e9b7fc1bd4cfa4ad87adc9b88f122043a4e9ffca514738a64d36ea3f945dc4",
+      "canonical": "commandem-wake-v1\nd0123456789abcdef0123456789abcdef\nmac-AbC123_-xyz\n1790000000\nn0nce-AAAAAAAAAAAAAAAA",
+      "signature": "595471e5fa781215cce5335b09239b4ded9b4f79c8531be361d15f0210e85500"
+    },
+    {
+      "note": "different ts and nonce change the signature",
+      "device_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "device_id": "d0123456789abcdef0123456789abcdef",
+      "mac_id": "mac-AbC123_-xyz",
+      "ts": 1790000001,
+      "nonce": "n0nce-AAAAAAAAAAAAAAAB",
+      "wake_key": "46e9b7fc1bd4cfa4ad87adc9b88f122043a4e9ffca514738a64d36ea3f945dc4",
+      "canonical": "commandem-wake-v1\nd0123456789abcdef0123456789abcdef\nmac-AbC123_-xyz\n1790000001\nn0nce-AAAAAAAAAAAAAAAB",
+      "signature": "6056826d939dd300eb3e94b0eed6a7ce17e8df7c153f5d94e6d2ae582283ad86"
+    },
+    {
+      "note": "other device and mac",
+      "device_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "device_id": "ffffffffffffffffffffffffffffffff",
+      "mac_id": "MACID0000001",
+      "ts": 1,
+      "nonce": "0123456789abcdef",
+      "wake_key": "f5d65f85b988adc07213025ba8274c5b3f81af07cc6f307b5ffe43d4fffdda1a",
+      "canonical": "commandem-wake-v1\nffffffffffffffffffffffffffffffff\nMACID0000001\n1\n0123456789abcdef",
+      "signature": "376fc4a415a11c8a795bcc65694745d3f274b38a3bf509933426716531b9b9ff"
+    }
+  ]
+}
