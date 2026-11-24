@@ -369,6 +369,14 @@ extension BridgePlan {
                                  overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
         out.overlapFiles = sq.overlap_files
         out.landingOrder = sq.landing_order
+        out.queue = sq.queue
+        out.plannedTasks = sq.planned_tasks
+        if !sq.planned_tasks.isEmpty, sq.queue?.finished_at == nil, sq.finished_at == nil, sq.open != false {
+            let acceptingClaims = sq.queue?.enabled == true && sq.queue?.paused_at == nil
+            let label = acceptingClaims ? "Pause queue" : (sq.queue == nil ? "Start queue" : "Resume queue")
+            out.queueAction = BridgeAction(verb: acceptingClaims ? .pauseSquadronQueue : .resumeSquadronQueue,
+                                           targetID: sq.id, label: label)
+        }
         if members.contains(where: { $0.actions.contains { $0.verb == .stopMember } }) {
             let hasProcess = members.contains { $0.member.isLive && $0.member.stop_mode == "pid" }
             let label = hasProcess ? "Stop whole squadron" : "Ask all to stop"

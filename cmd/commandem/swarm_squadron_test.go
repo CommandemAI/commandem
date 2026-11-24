@@ -91,6 +91,7 @@ func TestSquadronStopPreservesSiblingProject(t *testing.T) {
 func TestSwarmLaunchAutomaticallyTracksSquadrons(t *testing.T) {
 	swarmTestHome(t)
 	t.Setenv("COMMANDEM_CHAT_ADDRESS", "codex@synthetic-coordinator")
+	t.Setenv("COMMANDEM_CHAT_PREFERENCE_KEY", "synthetic-project\x01tab:4")
 	spec := newSwarmSpec(swarm.OriginConduct, "Synthetic release", "", "Inspect fixtures")
 	roster := append(templateLaunchRoster(), swarm.Worker{Project: "synthetic-alpha", Task: "Check second assignment"})
 	launch, err := beginSwarm(spec, roster, swarm.Caps{Fanout: 2}, "")
@@ -107,6 +108,9 @@ func TestSwarmLaunchAutomaticallyTracksSquadrons(t *testing.T) {
 		coordinator := row.Member(row.Coordinator)
 		if coordinator == nil || coordinator.PID != os.Getpid() || coordinator.ChatAddress != "codex@synthetic-coordinator" {
 			t.Fatalf("missing launcher liveness or chat binding for project %q", row.Project)
+		}
+		if row.OriginChatTab != "synthetic-project\x01tab:4" {
+			t.Fatalf("missing durable origin tab for project %q", row.Project)
 		}
 		stop := squadronPlanStop(*coordinator, squadron.Deps{})
 		if stop.Action != "note" || stop.PID != 0 {
