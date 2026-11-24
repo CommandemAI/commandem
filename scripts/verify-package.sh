@@ -22,8 +22,7 @@
 # reported loudly: it can never be notarized.
 #
 # Checks: embedded CLI at Contents/Helpers/commandem (executable, arm64, runs);
-# hardened runtime flag on the app, the CLI and Sparkle; Developer ID authority
-# and secure timestamp; one Team ID across all signed code; entitlements within
+# hardened runtime and secure timestamp on every Mach-O slice; Developer ID authority; one Team ID across all signed code; entitlements within
 # the allowlist (no debug or library-validation exceptions); Sparkle feed keys
 # and an integer build number; license guard; codesign --verify --deep
 # --strict; spctl result recorded (rejection is expected before notarization).
@@ -92,16 +91,9 @@ fi
 # 2. signature details per code object
 details() { codesign -dv --verbose=4 "$1" 2>&1; }
 APP_D="$(details "${APP}")"
-for target in "${APP}" "${HELPER}" "${FW}"; do
-  [ -e "${target}" ] || continue
-  d="$(details "${target}")"
-  rel="${target#"${APP}"/}"; [ "${target}" != "${APP}" ] || rel="(app bundle)"
-  if printf '%s\n' "${d}" | grep -E '^CodeDirectory .*flags=0x[0-9a-f]+\(' | grep -q 'runtime'; then
-    pass "hardened runtime on ${rel}"
-  else
-    fail "hardened runtime flag missing on ${rel}"
-  fi
-done
+audit_flags=()
+if [ "${ALLOW_ADHOC}" = 1 ]; then audit_flags+=(--allow-adhoc); fi
+python3 -I "${ROOT}/scripts/bundle-signatures.py" verify "${APP}" ${audit_flags[@]+"${audit_flags[@]}"} || FAILS=$((FAILS + 1))
 if printf '%s\n' "${APP_D}" | grep -q '^Authority=Developer ID Application:'; then
   pass "signed by a Developer ID Application identity"
   printf '%s\n' "${APP_D}" | grep -q '^Timestamp=' && pass "secure timestamp present" || fail "no secure timestamp (notarization requires one)"
