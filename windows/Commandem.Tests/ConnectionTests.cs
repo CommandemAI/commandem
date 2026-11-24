@@ -12,7 +12,7 @@ public sealed class ConnectionTests
         var address = Connection.NormalizeServerAddress("  https://example.invalid/prefix///  ");
         Assert.Equal("https://example.invalid/prefix/", address.AbsoluteUri);
         Assert.Equal(address, new Connection("https://example.invalid/prefix///", Token).Server);
-        Assert.Equal("http://example.invalid/prefix/", Connection.NormalizeServerAddress("http://example.invalid/prefix", allowHttp: true).AbsoluteUri);
+        Assert.Equal("http://127.0.0.1:7375/prefix/", Connection.NormalizeServerAddress("http://127.0.0.1:7375/prefix", allowHttp: true).AbsoluteUri);
     }
 
     [Theory]
@@ -56,10 +56,94 @@ public sealed class ConnectionTests
     [Fact]
     public void HttpRequiresAnExplicitChoice()
     {
-        Assert.Throws<ArgumentException>(() => new Connection("http://example.invalid", Token));
-        var connection = new Connection("http://example.invalid/gateway", Token, allowHttp: true);
-        Assert.Equal("http://example.invalid/gateway/", connection.Server.AbsoluteUri);
+        Assert.Throws<ArgumentException>(() => new Connection("http://100.101.102.103:7375", Token));
+        var connection = new Connection("http://100.101.102.103:7375/gateway", Token, allowHttp: true);
+        Assert.Equal("http://100.101.102.103:7375/gateway/", connection.Server.AbsoluteUri);
         Assert.True(connection.AllowHttp);
+    }
+
+    // Consent is necessary, not sufficient: a LAN or public host stays HTTPS-only.
+    [Theory]
+    [InlineData("http://example.invalid")]
+    [InlineData("http://192.168.1.20:7375")]
+    [InlineData("http://10.0.0.5:7375")]
+    [InlineData("http://100.128.0.1:7375")]
+    [InlineData("http://ts.net")]
+    [InlineData("http://mac.ts.net.example.invalid")]
+    public void HttpConsentDoesNotReachBeyondTailscaleOrLoopback(string server)
+    {
+        var error = Assert.Throws<ArgumentException>(() => new Connection(server, Token, allowHttp: true));
+        Assert.Equal(TransportPolicy.PlainHttpRefusal, error.Message);
+        Assert.Throws<ArgumentException>(() => Connection.NormalizeServerAddress(server, allowHttp: true));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:7375")]
+    [InlineData("http://127.0.0.1:7375")]
+    [InlineData("http://[::1]:7375")]
+    [InlineData("http://100.64.0.1:7375")]
+    [InlineData("http://100.127.255.254:7375")]
+    [InlineData("http://[fd7a:115c:a1e0::1]:7375")]
+    [InlineData("http://mac.tailnet.ts.net:7375")]
+    [InlineData("http://MAC.Tailnet.TS.NET.:7375")]
+    public void HttpWithConsentReachesTailscaleAndLoopback(string server) =>
+        Assert.True(new Connection(server, Token, allowHttp: true).AllowHttp);
+
+    [Fact]
+    public void ACertificatePinRequiresHttps()
+    {
+        var pin = CertificatePin.Parse(PinText);
+        Assert.Equal(pin, new Connection("https://example.invalid", Token, pin: pin).Pin);
+        Assert.Null(new Connection("https://example.invalid", Token).Pin);
+        Assert.Throws<ArgumentException>(() => new Connection("http://127.0.0.1:7375", Token, allowHttp: true, pin: pin));
+    }
+
+    private const string PinText = "sha256/4d+n1u2JMcmL+WRj4vQM+pP+WqGscm8gPEnH6ZeKTWM=";
+
+    [Fact]
+    public void PersistenceRoundTripsThePublicPinBesideTheAddress()
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.Path, "connection.json");
+        var store = new ConnectionStore(path, new MemoryVault());
+        store.Save(new Connection("https://example.invalid", Token, pin: CertificatePin.Parse(PinText)));
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(3, document.RootElement.EnumerateObject().Count());
+        Assert.Equal(PinText, document.RootElement.GetProperty("Pin").GetString());
+        Assert.Equal(PinText, Assert.IsType<Connection>(store.Load()).Pin!.Value);
+    }
+
+    [Fact]
+    public void ASettingsFileFromBeforePinsLoadsAsUnpinned()
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.Path, "connection.json");
+        var vault = new MemoryVault();
+        var store = new ConnectionStore(path, vault);
+        store.Save(new Connection("https://example.invalid", Token));
+        File.WriteAllText(path, "{\"ServerUrl\":\"https://example.invalid/\",\"AllowHttp\":false}");
+        var loaded = Assert.IsType<Connection>(store.Load());
+        Assert.Null(loaded.Pin);
+        Assert.Equal(Token, loaded.Token);
+    }
+
+    // A damaged pin must not quietly become "no pin": that would trade a
+    // pinned connection for ordinary system trust without anyone choosing it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("sha256/short")]
+    [InlineData("md5/4d+n1u2JMcmL+WRj4vQM+pP+WqGscm8gPEnH6ZeKTWM=")]
+    public void ADamagedStoredPinFailsTheLoadInsteadOfDroppingThePin(string pin)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.Path, "connection.json");
+        var vault = new MemoryVault();
+        var store = new ConnectionStore(path, vault);
+        store.Save(new Connection("https://example.invalid", Token));
+        File.WriteAllText(path, JsonSerializer.Serialize(new { ServerUrl = "https://example.invalid/", AllowHttp = false, Pin = pin }));
+        int reads = vault.ReadCount;
+        Assert.Throws<ArgumentException>(() => store.Load());
+        Assert.Equal(reads, vault.ReadCount);
     }
 
     [Theory]

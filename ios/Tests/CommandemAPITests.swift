@@ -252,16 +252,18 @@ final class CommandemAPITests: XCTestCase {
     override func setUp() {
         super.setUp()
         URLProtocol.registerClass(StubURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [StubURLProtocol.self])
         StubURLProtocol.reset()
     }
 
     override func tearDown() {
         URLProtocol.unregisterClass(StubURLProtocol.self)
+        MobileTransport.useSession(protocolClasses: [])
         super.tearDown()
     }
 
     private func freshAPI() -> CommandemAPI {
-        CommandemAPI(baseURL: "http://stub.test:7375",
+        CommandemAPI(baseURL: "https://stub.test:7375",
                      token: "test-token-test-token-test-token-xx",
                      demo: false)
     }
@@ -358,7 +360,7 @@ final class CommandemAPITests: XCTestCase {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent("commandem-api-events-\(UUID().uuidString).jsonl")
         let recorder = MobileInteractionRecorder(path: path, deviceID: "ios-test-device")
-        let api = CommandemAPI(baseURL: "http://stub.test:7375",
+        let api = CommandemAPI(baseURL: "https://stub.test:7375",
                                token: "test-token-test-token-test-token-xx",
                                demo: false, interactions: recorder)
         StubURLProtocol.reset(body: #"{"ok":true,"decision":"allow"}"#)
@@ -622,13 +624,13 @@ final class CommandemAPITests: XCTestCase {
         let api = CommandemAPI(baseURL: "", token: "", demo: false)
 
         await api.handlePairingURL(
-            URL(string: "commandem://pair?u=http://192.168.4.35:7375&c=123456789")!,
+            URL(string: "commandem://pair?u=https://192.168.4.35:7375&c=123456789")!,
             deviceName: "Field iPhone")
 
         XCTAssertTrue(api.configured)
         XCTAssertFalse(api.pairingInProgress)
         XCTAssertNil(api.pairingError)
-        XCTAssertEqual(api.baseURL, "http://192.168.4.35:7375")
+        XCTAssertEqual(api.baseURL, "https://192.168.4.35:7375")
         XCTAssertEqual(StubURLProtocol.captured.count, 1)
         let captured = StubURLProtocol.captured[0]
         XCTAssertEqual(captured.request.url?.path, "/api/pair")

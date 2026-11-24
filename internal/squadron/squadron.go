@@ -24,7 +24,7 @@ import (
 
 // CurrentSchemaVersion is the schema this binary writes. Update refuses to
 // rewrite a file stamped higher, so a downgrade cannot strip unknown fields.
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 // Write-side bounds (design 1.1). Truncated text ends with TruncationMarker.
 const (
@@ -97,39 +97,55 @@ var Stalenesses = []Staleness{StalenessFresh, StalenessQuiet, StalenessStale, St
 
 // Event kinds (vocab squadron_events). Heartbeats are never events.
 const (
-	EventCreated      = "created"
-	EventJoined       = "joined"
-	EventTaskChanged  = "task_changed"
-	EventStatusChange = "status_changed"
-	EventStale        = "stale"
-	EventClaimOverlap = "claim_overlap"
-	EventStopped      = "stopped"
-	EventLeftDone     = "left_done"
-	EventLeftStopped  = "left_stopped"
-	EventClosed       = "closed"
+	EventCreated         = "created"
+	EventJoined          = "joined"
+	EventTaskChanged     = "task_changed"
+	EventStatusChange    = "status_changed"
+	EventStale           = "stale"
+	EventClaimOverlap    = "claim_overlap"
+	EventStopped         = "stopped"
+	EventLeftDone        = "left_done"
+	EventLeftStopped     = "left_stopped"
+	EventClosed          = "closed"
+	EventQueueClaim      = "queue_claim"
+	EventQueueCompletion = "queue_completion"
+	EventQueueBlocked    = "queue_blocked"
+	EventQueuePause      = "queue_pause"
+	EventQueueFinish     = "queue_finish"
+	EventOriginChatMove  = "origin_chat_move"
 )
 
 // EventKinds lists every event kind, in vocab order.
 var EventKinds = []string{
 	EventCreated, EventJoined, EventTaskChanged, EventStatusChange, EventStale,
 	EventClaimOverlap, EventStopped, EventLeftDone, EventLeftStopped, EventClosed,
+	EventQueueClaim, EventQueueCompletion, EventQueueBlocked, EventQueuePause, EventQueueFinish,
+	EventOriginChatMove,
 }
 
 // Event is one entry in a squadron's history.
 type Event struct {
-	At     time.Time `json:"at"`
-	Kind   string    `json:"kind"`
-	Member string    `json:"member,omitempty"`
-	Detail string    `json:"detail,omitempty"`
+	Seq        uint64          `json:"seq,omitempty"`
+	At         time.Time       `json:"at"`
+	Kind       string          `json:"kind"`
+	Member     string          `json:"member,omitempty"`
+	Detail     string          `json:"detail,omitempty"`
+	OriginMove *OriginChatMove `json:"origin_move,omitempty"`
 }
 
-// PlannedTask is an open Mission task a squadron was launched against. A
-// launch from a Mission fills these from the Mission's open tasks; a member
-// joins one with --task-ref.
+// PlannedTask is a task from the linked Mission. Manual boards use its
+// identity and title. The queue also records claims and outcomes.
 type PlannedTask struct {
-	Ref    string `json:"ref"`
-	TaskID string `json:"task_id,omitempty"`
-	Title  string `json:"title"`
+	Ref       string     `json:"ref"`
+	TaskID    string     `json:"task_id,omitempty"`
+	Title     string     `json:"title"`
+	State     TaskState  `json:"state,omitempty"`
+	ClaimedBy string     `json:"claimed_by,omitempty"`
+	ClaimedAt *time.Time `json:"claimed_at,omitempty"`
+	Attempts  int        `json:"attempts,omitempty"`
+	DoneAt    *time.Time `json:"done_at,omitempty"`
+	Result    string     `json:"result,omitempty"`
+	Check     string     `json:"check,omitempty"`
 }
 
 // Member is one lane. Fields here are REPORTED; derived values live on
@@ -215,17 +231,19 @@ type Squadron struct {
 	Title         string `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
 	// the stable key; the handle is what people type.
-	Handle      string     `json:"handle,omitempty"`
-	Project     string     `json:"project"`
-	MissionRef  string     `json:"mission_ref,omitempty"`
-	SwarmID     string     `json:"swarm_id,omitempty"`
-	Coordinator string     `json:"coordinator,omitempty"`
-	OriginChat  string     `json:"origin_chat,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ClosedAt    *time.Time `json:"closed_at,omitempty"`
+	Handle        string     `json:"handle,omitempty"`
+	Project       string     `json:"project"`
+	MissionRef    string     `json:"mission_ref,omitempty"`
+	SwarmID       string     `json:"swarm_id,omitempty"`
+	Coordinator   string     `json:"coordinator,omitempty"`
+	OriginChat    string     `json:"origin_chat,omitempty"`
+	OriginChatTab string     `json:"origin_chat_tab,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	ClosedAt      *time.Time `json:"closed_at,omitempty"`
 	// FinishedAt records terminal work state independently of member departures or manual close.
 	FinishedAt   *time.Time    `json:"finished_at,omitempty"`
 	PlannedTasks []PlannedTask `json:"planned_tasks,omitempty"`
+	Queue        *TaskQueue    `json:"queue,omitempty"`
 	Members      []Member      `json:"members"`
 	Events       []Event       `json:"events,omitempty"`
 }
@@ -269,7 +287,11 @@ func (s *Squadron) Member(id string) *Member {
 
 // AddEvent appends an event, bounded to MaxEvents (oldest dropped).
 func (s *Squadron) AddEvent(now time.Time, kind, member, detail string) {
-	s.Events = append(s.Events, Event{At: now.UTC(), Kind: kind, Member: member, Detail: truncate(detail, MaxReasonBytes)})
+	var seq uint64 = 1
+	if n := len(s.Events); n > 0 {
+		seq = s.Events[n-1].Seq + 1
+	}
+	s.Events = append(s.Events, Event{Seq: seq, At: now.UTC(), Kind: kind, Member: member, Detail: truncate(detail, MaxReasonBytes)})
 	if len(s.Events) > MaxEvents {
 		s.Events = append([]Event(nil), s.Events[len(s.Events)-MaxEvents:]...)
 	}

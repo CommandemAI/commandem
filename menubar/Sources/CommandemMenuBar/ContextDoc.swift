@@ -88,7 +88,7 @@ enum ContextDoc {
         var out = AttributedString()
         func section(_ title: String, _ value: String) {
             var heading = AttributedString(title + "\n"); heading.font = .caption.bold(); out += heading
-            var body = AttributedString((value.isEmpty ? "—" : value) + "\n\n")
+            var body = AttributedString((value.isEmpty ? "-" : value) + "\n\n")
             body.font = .caption; body.foregroundColor = .secondary; out += body
         }
         section("STATE", entry.state.uppercased())

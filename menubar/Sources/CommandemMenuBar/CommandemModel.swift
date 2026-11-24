@@ -897,7 +897,7 @@ final class CommandemModel {
         return privacyRecoveryInbox.hasSnapshot || reviewTotal != nil || known > 0 ? known : nil
     }
     var effectiveReviewCountLabel: String {
-        guard let total = effectiveReviewTotal else { return "—" }
+        guard let total = effectiveReviewTotal else { return "-" }
         return "\(total)" + (effectiveReviewProjection.isComplete ? "" : "+")
     }
 
@@ -1173,7 +1173,7 @@ final class CommandemModel {
                 return
             }
             // Status/ordinary text must not erase a synchronous refusal/action.
-            flash("Registered \(target.displayName) — opening")
+            flash("Registered \(target.displayName). Opening now.")
             requestCreatedProjectOpen(target, refresh: true)
         }
     }

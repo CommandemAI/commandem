@@ -8,6 +8,12 @@ namespace Commandem.Windows.Client;
 public interface IPairingApi
 {
     Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CancellationToken cancellation = default);
+
+    // Pinned pairing. An implementation that cannot enforce a pin refuses a
+    // pinned request instead of pairing without the check.
+    Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CertificatePin? pin, CancellationToken cancellation = default) =>
+        pin is null ? PairAsync(server, code, deviceName, allowHttp, cancellation)
+            : throw new NotSupportedException("This pairing client cannot verify a certificate pin.");
 }
 
 // Local connection state, not a wire record. Never synthesize diagnostics from
@@ -27,6 +33,7 @@ public sealed class PairingResult(Connection connection, string deviceName, stri
 public sealed class PairingApi : IPairingApi, IDisposable
 {
     private readonly HttpClient http;
+    private readonly bool ownsTransport;
     private readonly TimeSpan timeout;
     private static readonly Action<JsonElement> ValidateEnvelope = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.pair_response.v1.json");
 
@@ -35,17 +42,18 @@ public sealed class PairingApi : IPairingApi, IDisposable
         this.timeout = timeout ?? TimeSpan.FromSeconds(20);
         if (this.timeout <= TimeSpan.Zero || this.timeout.TotalMilliseconds > uint.MaxValue - 1)
             throw new ArgumentOutOfRangeException(nameof(timeout));
-        http = new HttpClient(handler ?? new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            UseDefaultCredentials = false
-        }) { Timeout = Timeout.InfiniteTimeSpan };
+        ownsTransport = handler is null;
+        http = new HttpClient(handler ?? TransportPolicy.CreateHandler(null)) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    public async Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CancellationToken cancellation = default)
+    public Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CancellationToken cancellation = default) =>
+        PairAsync(server, code, deviceName, allowHttp, null, cancellation);
+
+    public async Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CertificatePin? pin, CancellationToken cancellation = default)
     {
         var address = Connection.NormalizeServerAddress(server, allowHttp);
+        if (pin is not null && address.Scheme != "https")
+            throw new ArgumentException("A certificate pin requires an HTTPS server address.");
         if (string.IsNullOrWhiteSpace(code) || code.Length > 4096)
             throw new ArgumentException("Enter the one-time code shown on your Mac.");
         if (deviceName is null || deviceName.Length > 4096)
@@ -61,6 +69,11 @@ public sealed class PairingApi : IPairingApi, IDisposable
             writer.WriteString("name", deviceName.Trim());
             writer.WriteEndObject();
         }
+        // The first contact carries the one-time code, so it is pinned too. An
+        // injected handler is a test seam and owns its own trust decision.
+        using var pinned = pin is not null && ownsTransport
+            ? new HttpClient(TransportPolicy.CreateHandler(pin)) { Timeout = Timeout.InfiniteTimeSpan } : null;
+        var client = pinned ?? http;
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "api/pair"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new ByteArrayContent(body.ToArray());
@@ -69,7 +82,7 @@ public sealed class PairingApi : IPairingApi, IDisposable
         {
             // Exactly one exchange. The server consumes the code before token
             // minting, so a timeout or failed read can never justify a resend.
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             byte[] bytes = await CommandemTransport.ReadBoundedAsync(response, deadline.Token);
             if (response.StatusCode != HttpStatusCode.OK) throw Refused(response.StatusCode);
             try
@@ -82,7 +95,7 @@ public sealed class PairingApi : IPairingApi, IDisposable
                     ?? throw new InvalidDataException("The pairing response is empty.");
                 if (wire.Name is null || wire.Scope is null)
                     throw new InvalidDataException("The pairing response is missing device metadata.");
-                var connection = new Connection(address.AbsoluteUri, wire.Token, allowHttp);
+                var connection = new Connection(address.AbsoluteUri, wire.Token, allowHttp, pin);
                 // Unknown scope remains explicit metadata; only the ordinary
                 // fresh health check can authorize actions on this connection.
                 return new PairingResult(connection, Redact(wire.Name, wire.Token, code.Trim()), Redact(wire.Scope, wire.Token, code.Trim()), wire.AllowDispatch);

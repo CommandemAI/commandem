@@ -33,7 +33,7 @@ struct HelpView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Commandem is the layer ABOVE your coding agents — one place to see what needs you across every repo, agent, and machine, and to dispatch work back to them. The CLI is the product; this window is a view of it (every command below has a `--json` form).")
+                    Text("Commandem is the layer ABOVE your coding agents. It gives you one place to see what needs you across every repo, agent, and machine, and to dispatch work back to them. The CLI is the product; this window is a view of it (every command below has a `--json` form).")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -110,9 +110,9 @@ extension HelpView {
             title: "Attention: what needs you",
             body: """
             Every project sorts into one of three buckets, shown by the colored dot in the sidebar:
-            **Needs attention** (orange) — a failing check, a finished agent run awaiting review, a PR to review, or a chat waiting on your answer. **Active** (blue) — a job running, or you're working in it right now. **Idle** (dim) — nothing to do.
+            **Needs attention** (orange) means a failing check, a finished agent run awaiting review, a PR to review, or a chat waiting on your answer. **Active** (blue) means a job running, or you're working in it right now. **Idle** (dim) means nothing to do.
 
-            **Dismiss** (mute until the state changes) or **Snooze** (defer 24h) anything that isn't worth your attention right now — right-click a row, or ⌘D / ⌘E.
+            **Dismiss** (mute until the state changes) or **Snooze** (defer 24h) anything that isn't worth your attention right now. Right-click a row, or use ⌘D / ⌘E.
             """,
             commands: ["commandem status", "commandem ack <project>", "commandem snooze <project>"]
         ),
@@ -120,9 +120,9 @@ extension HelpView {
             icon: "checkmark.seal",
             title: "Checks & tests",
             body: """
-            A **check** is the command Commandem runs to know if a project is healthy — usually its test or build command. You set it once as `check_command` in the project's **commandem.toml** (for example `go test ./...` or `npm test`). When a check FAILS, the project enters **Needs attention**; when it passes again, it clears.
+            A **check** is the command Commandem runs to know if a project is healthy. It is usually its test or build command. You set it once as `check_command` in the project's **commandem.toml** (for example `go test ./...` or `npm test`). When a check FAILS, the project enters **Needs attention**; when it passes again, it clears.
 
-            This is different from **Engineering health** (the letter grade on the Roadmap tab): that's a one-off audit of hygiene — are there tests at all, linting, pre-commit hooks, a trunk-based workflow — not the pass/fail of your test suite.
+            This is different from **Engineering health** (the letter grade on the Roadmap tab): that's a one-off audit of tests, linting, pre-commit hooks, and trunk-based workflow. It measures different things from your test suite.
 
             The **Deploy** gate runs your check command (your tests) and the health audit before it ships, so a red suite blocks the release.
             """,
@@ -136,7 +136,7 @@ extension HelpView {
             icon: "map",
             title: "Roadmap: campaigns & missions",
             body: """
-            A roadmap is organized around **Campaigns** (the goals you're working toward) and **Missions** (the work). Each Mission can declare which Campaign it **supports**, so you can see whether the work actually moves a goal — a Mission tied to no Campaign is flagged *unaligned*.
+            A roadmap is organized around **Campaigns** (the goals you're working toward) and **Missions** (the work). Each Mission can declare which Campaign it **supports**, so you can see whether the work actually moves a goal. A Mission tied to no Campaign is flagged *unaligned*.
 
             The **Next** banner names the single highest-leverage next step (deterministic, no AI). **Work on it** and the per-Campaign / per-Mission chat buttons tee that item up in the project's chat composer for you to review and send. **Next steps** (the ✦ button) is the AI version.
             """,
@@ -150,7 +150,7 @@ extension HelpView {
             icon: "brain",
             title: "Chat & agents",
             body: """
-            **Chat** is a live proxy to a coding agent (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent)) by default; other agents selectable) running on your machine, in the real repo. It's a convenience so you don't leave the window — the differentiator is everything AROUND it.
+            **Chat** is a live proxy to a coding agent (\(ChatAgentPrefs.label(ChatAgentPrefs.globalAgent)) by default; other agents selectable) running on your machine, in the real repo. It's a convenience so you don't leave the window. The rest of Commandem provides the surrounding context.
 
             The **agent runtime** runs work unattended: `enqueue` stages a task, the `runner` drains the queue, `autopilot` runs a goal to completion, `conduct`/`orchestrate` fan a goal across many repos. Nothing runs until **you** start it, every unattended run is confined by a non-overridable **egress denylist** (no push / publish / network by default), and **Kill** is the hard brake.
             """,
@@ -164,7 +164,7 @@ extension HelpView {
             icon: "rectangle.split.2x1",
             title: "Panes, tabs & Bridge",
             body: """
-            The **sidebar** lists projects grouped by attention. Selecting one opens its **detail** — the toolbar buttons switch with \(ToolbarShortcuts.helpSummary) (the digits follow the buttons the bar shows, in its order; Plan, Bridge and Review open the last pane used there, Code its first tab); the remaining digits are unassigned. ⌘⌥[ and ⌘⌥] step through the visible tabs in toolbar order. Every binding is editable in the ⌘/ shortcut list. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's Overview.
+            The **sidebar** lists projects grouped by attention. Selecting one opens its **detail**. The toolbar buttons switch with \(ToolbarShortcuts.helpSummary) (the digits follow the buttons the bar shows, in its order; Plan, Bridge and Review open the last pane used there, Code its first tab); the remaining digits are unassigned. ⌘⌥[ and ⌘⌥] step through the visible tabs in toolbar order. Every binding is editable in the ⌘/ shortcut list. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's Overview.
 
             **Bridge** opens over your panes from its toolbar button, ⌘⌥B, or ⌘⇧H. Start work or send a message across projects, and see what is waiting, running, or queued. **Matrix** connects conversations and handoffs across projects and agents while preserving the source session behind every node. Opening a project closes Bridge.
             """,
@@ -174,7 +174,7 @@ extension HelpView {
             icon: "list.bullet.rectangle",
             title: "The feed & activity",
             body: """
-            The **Log** is a cross-project timeline — commits, finished agent runs, deploys, and check failures/recoveries. It's curated to what's worth a glance by default; routine check polling is folded away behind **Show N routine updates**. You can attach a local note to any event.
+            The **Log** is a cross-project timeline for commits, finished agent runs, deploys, and check failures/recoveries. It's curated to what's worth a glance by default; routine check polling is folded away behind **Show N routine updates**. You can attach a local note to any event.
             """,
             commands: ["commandem activity", "commandem digest   # the weekly summary"]
         ),
@@ -182,7 +182,7 @@ extension HelpView {
             icon: "keyboard",
             title: "Keyboard & the command palette",
             body: """
-            Press **⌘K** (or ⌘P) for the **command palette** — jump to any project or run any action by name. Press **⌘/** for the full, editable **keyboard-shortcut** list. Most things you can click, you can also type.
+            Press **⌘K** (or ⌘P) for the **command palette**. Jump to any project or run any action by name. Press **⌘/** for the full, editable **keyboard-shortcut** list. Most things you can click, you can also type.
             """,
             commands: []
         ),

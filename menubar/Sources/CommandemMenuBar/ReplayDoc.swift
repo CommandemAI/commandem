@@ -74,7 +74,7 @@ enum ReplayDoc {
             case .timeline:
                 line = AttributedString("\(time(event.ts))  \(event.grade.uppercased())  \(event.kind)  \(slice(event.summary))\n")
             case .narrative:
-                line = AttributedString("\(event.grade.capitalized): \(event.actor) recorded \(event.kind) — \(slice(event.summary))\n")
+                line = AttributedString("\(event.grade.capitalized): \(event.actor) recorded \(event.kind) · \(slice(event.summary))\n")
             }
             line.font = .system(.caption, design: mode == .timeline ? .monospaced : .default)
             line.foregroundColor = event.grade == "observed" ? StatusPalette.good : StatusPalette.warn

@@ -181,10 +181,10 @@ final class ChatModelNudgeTests: XCTestCase {
         defer { catalogue.restoreForTesting(saved) }
         let s = ChatModelNudge.Suggestion(model: "haiku", effort: "low", tier: "trivial")
         // With no observed target, the owner-approved alias contract says latest.
-        XCTAssertEqual(s.message, "This looks trivial — Haiku (Latest) at low effort would be faster")
+        XCTAssertEqual(s.message, "This looks trivial. Haiku (Latest) at low effort would be faster.")
         XCTAssertEqual(s.buttonTitle, "Use Haiku (Latest) · low")
         XCTAssertTrue(catalogue.accept(Data(#"{"alias_targets":{"haiku":{"id":"owned-haiku-current","name":"Owned Haiku"}}}"#.utf8)))
-        XCTAssertEqual(s.message, "This looks trivial — Owned Haiku at low effort would be faster")
+        XCTAssertEqual(s.message, "This looks trivial. Owned Haiku at low effort would be faster.")
         XCTAssertEqual(s.buttonTitle, "Use Owned Haiku · low")
     }
 
@@ -193,16 +193,16 @@ final class ChatModelNudgeTests: XCTestCase {
         catalogue.resetForTesting(directory: nil)
         defer { catalogue.restoreForTesting(saved) }
         let s = ChatModelNudge.Suggestion(model: "sonnet", effort: nil, tier: "moderate")
-        XCTAssertEqual(s.message, "This looks routine — Sonnet (Latest) would be faster")
+        XCTAssertEqual(s.message, "This looks routine. Sonnet (Latest) would be faster.")
         XCTAssertEqual(s.buttonTitle, "Use Sonnet (Latest)")
         XCTAssertTrue(catalogue.accept(Data(#"{"alias_targets":{"sonnet":{"id":"owned-sonnet-current","name":"Owned Sonnet"}}}"#.utf8)))
-        XCTAssertEqual(s.message, "This looks routine — Owned Sonnet would be faster")
+        XCTAssertEqual(s.message, "This looks routine. Owned Sonnet would be faster.")
         XCTAssertEqual(s.buttonTitle, "Use Owned Sonnet")
     }
 
     func testSuggestionMessageAndButtonForEffortOnly() {
         let s = ChatModelNudge.Suggestion(model: nil, effort: "low", tier: "simple")
-        XCTAssertEqual(s.message, "This looks simple — low effort would be enough")
+        XCTAssertEqual(s.message, "This looks simple. The low effort setting would be enough.")
         XCTAssertEqual(s.buttonTitle, "Use low effort")
     }
 }

@@ -87,6 +87,32 @@ recompute the server's counts.
   chips (single-choice sends on tap; multi-select is checkboxes + a
   "Use N selected" button) instead of raw markdown -- a choice never
   requires typing. Pure parser, no Compose dependency, fully JVM-tested.
+- **Access modes** (`data/AccessModes.kt`, `data/ChatAccessController.kt`,
+  `ui/AccessControls.kt`): the composer's Access menu sets the permission
+  mode sent as `mode` on every `POST /api/chat` (before 2026-11-24 the
+  phone sent none, so every phone chat ran in Ask). The modes, labels,
+  per-agent gating and warnings are the Mac's (`ChatModePrefs`,
+  `ProviderPermissionDisclosure`): Plan, Ask, Accept edits, Auto, Full;
+  Plan is listed but disabled for Gemini and Copilot with the reason;
+  Gemini shows its Ask and Deny rules warning. The mode is saved per chat
+  (project + session id) in a private preferences file that is excluded
+  from backup; a chat the server has not named yet keeps its mode in
+  memory until it gets an id. The agent is fixed to Claude for now: the
+  phone has no agent picker yet, so the gating for other agents is
+  covered by JVM tests rather than reachable in the app.
+- **Owner check** (`data/OwnerUnlock.kt`, `data/AndroidOwnerCheck.kt`,
+  `ui/SettingsScreen.kt`): Settings > Security has "Require biometrics or
+  screen lock for Full access and remembered approvals", off by default.
+  When on, switching a chat to Full and sending a remembered approval
+  scope each need the unlock window open: one BiometricPrompt check
+  (Class 3 biometric or the screen lock from API 30; any enrolled
+  biometric or the screen lock on API 26 to 29) lasts until the app has
+  been in the background for more than 10 minutes, the screen turns off,
+  the owner taps Lock now, or the process restarts. A failed or canceled
+  check changes nothing. Turning the setting off needs one fresh check;
+  turning it on needs none. The check guards the switch, not each
+  message: a chat already saved as Full stays Full. Settings opens from
+  the Approvals top bar and from the Access menu.
 - **Approvals** (`ui/ApprovalsScreen.kt`): `GET /api/approvals` (the
   redacted, paired-device-safe projection -- socket/nonce/owner PID stay
   server-only) plus Allow/Deny buttons POSTing
@@ -223,10 +249,10 @@ cd android
 ANDROID_SERIAL=emulator-5554 nice -n 10 ./gradlew connectedDebugAndroidTest \
   --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
-adb -s emulator-5554 pull /sdcard/Android/data/ai.commandem/files/screenshots ./captures
+adb -s emulator-5554 pull /sdcard/Android/data/ai.commandem.android/files/screenshots ./captures
 # After inspection, remove the test APKs from this emulator:
-adb -s emulator-5554 uninstall ai.commandem.test
-adb -s emulator-5554 uninstall ai.commandem
+adb -s emulator-5554 uninstall ai.commandem.android.test
+adb -s emulator-5554 uninstall ai.commandem.android
 ```
 
 Verify `adb -s emulator-5554 emu avd name` reports `commandem-test` before
@@ -246,12 +272,66 @@ your phone, enable USB debugging in Developer Options, accept the "Allow
 USB debugging" prompt on the phone). Uninstall with:
 
 ```bash
-adb uninstall ai.commandem
+adb uninstall ai.commandem.android
 ```
 
 `./gradlew installDebug` fails loudly if zero or more than one device is
 connected (`adb devices` for a sanity check; `-d`/`-e` or `ANDROID_SERIAL`
 to disambiguate multiple).
+
+## Transport and release
+
+### Which addresses the app will connect to
+
+- `https://` to any host. When the pairing link carries
+  `pin=sha256/<base64>` (the SHA-256 of the Mac certificate's public key),
+  the app saves it with the token and refuses a server whose key differs.
+  The Mac's certificate is self-signed, so the pin is what identifies it.
+  Without a pin, the system certificate authorities decide.
+- `http://` only to a Tailscale address (`100.64.0.0/10`,
+  `fd7a:115c:a1e0::/48`) or to the device itself. A name such as a MagicDNS
+  name is resolved first; every answer must be in range, and the app then
+  dials the checked address. Any other plain http address is refused before
+  a socket opens, with a message that says why.
+
+Android's network security config cannot express an address range, so
+`res/xml/network_security_config.xml` permits cleartext and
+`data/Transport.kt` is the gate. `TransportGateTest` fails if another main
+source opens a connection itself. Before this gate the app targeted SDK 35
+with no cleartext allowance, and the on-device test showed every `http://`
+pairing failing with "Cleartext HTTP traffic to 127.0.0.1 not permitted".
+
+Tests: `HostPolicyTest`, `SpkiPinTest`, `PinnedHttpsPairingTest` (a real
+https server with a throwaway self-signed certificate) and
+`TransportGateTest` run on the JVM. `LoopbackPairingDeviceTest` runs on a
+device or emulator, under the platform's real network policy.
+
+Limits: the manual-token path under "Advanced" has no pin field, so it works
+over Tailscale http or https with a publicly trusted certificate only. A pin
+is checked against the certificate's key, not its expiry date.
+
+### Signed release bundle
+
+```bash
+make android-release                             # build, sign, verify
+make android-release ANDROID_RELEASE_ARGS=--check   # configuration check only
+```
+
+The upload key is held by the owner and is never in this repository. The
+build reads it from four environment variables
+(`COMMANDEM_ANDROID_KEYSTORE`, `COMMANDEM_ANDROID_KEYSTORE_PASSWORD`,
+`COMMANDEM_ANDROID_KEY_ALIAS`, `COMMANDEM_ANDROID_KEY_PASSWORD`) or from the
+gitignored `android/keystore.properties` (`storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`). With neither, `make android-release` stops with
+a message and builds nothing. After the build it rejects a bundle that is
+unsigned or signed with the Android debug key. It never uploads.
+
+Store listing drafts for the owner are in `store/`: `privacy-policy.md` (to
+host at a public URL) and `data-safety.md` (answers for the Data safety
+form).
+
+No em-dashes in user-facing text: `CopyLintTest` scans `strings.xml` and the
+string literals in the main Kotlin sources.
 
 ## Project layout
 
@@ -261,7 +341,7 @@ android/
 ├── gradle/libs.versions.toml      - version catalog (one place to bump a dep)
 ├── gradle/wrapper/                - committed Gradle wrapper
 └── app/
-    ├── build.gradle.kts           - applicationId ai.commandem,
+    ├── build.gradle.kts           - applicationId ai.commandem.android,
     │                                 minSdk 26, targetSdk/compileSdk 35
     └── src/
         ├── main/
@@ -391,6 +471,17 @@ unknown fields / default missing optionals" (`ignoreUnknownKeys`,
 per-field Kotlin defaults) without a hand-rolled parser. Recorded here the
 way a Go dependency addition is recorded in the root CLAUDE.md: a
 deliberate choice, not a default.
+
+## Why `androidx.biometric`
+
+The owner check needs BiometricPrompt with the screen lock as fallback.
+The platform class only exists from API 28 and only accepts an
+authenticator set from API 30; this app's floor is API 26.
+`androidx.biometric` 1.1.0 (stable, Google-maintained, Apache 2.0) is the
+supported way to cover 26 to 29, and it is why `MainActivity` is a
+`FragmentActivity`. It merges the normal-level `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions
+into the manifest; no data leaves the device and the app never sees
+biometric data, only success, failure or cancel.
 
 ## Reconciliation validation
 
