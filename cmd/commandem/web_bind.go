@@ -69,7 +69,7 @@ func planWebBinds(listen string, lan bool, port string, lister func() ([]net.Add
 func (p webBindPlan) Summary() string {
 	switch {
 	case p.LAN:
-		return "listening on all interfaces (" + strings.Join(p.Addrs, ", ") + "), including your local network over plain HTTP"
+		return "listening on all interfaces (" + strings.Join(p.Addrs, ", ") + "), including your local network over HTTPS"
 	case p.Explicit:
 		return "listening on " + strings.Join(p.Addrs, ", ")
 	case p.Tailscale:

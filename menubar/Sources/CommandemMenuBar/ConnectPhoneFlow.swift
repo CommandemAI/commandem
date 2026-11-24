@@ -114,7 +114,7 @@ struct ConnectPhonePanel: View {
                     }
                 }))
                 .disabled(model.commandemPath == nil && !preview)
-            Text("Off by default: only this Mac and Tailscale can connect. Turning it on lets any device on your local network reach the server over plain HTTP; the bearer token is still required.")
+            Text("Off by default: only this Mac and Tailscale can connect. Turning it on lets any device on your local network reach the server over HTTPS; the bearer token is still required.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Keep phone access available", isOn: Binding(
                 get: { preview ? false : keepAvailable },
@@ -169,7 +169,7 @@ struct ConnectPhonePanel: View {
             if allowLAN {
                 // Plain HTTP on the local network: the pairing code and bearer
                 // token cross it unencrypted. Say so where the address shows.
-                Text("Local network access is on. Connections on your local network use plain HTTP, so the pairing code and tokens are not encrypted in transit. Use it only on a network you trust.")
+                Text("Local network access is on. Devices on your local network connect over HTTPS and check this Mac's certificate from the pairing code. Use it only on a network you trust.")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(StatusPalette.warn)
                     .fixedSize(horizontal: false, vertical: true)
