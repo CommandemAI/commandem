@@ -1,59 +1,35 @@
-/* Design tokens. Status hues come from the shared contract tokens
- * (contract/gen/tokens.css, the same source the native apps use). Dark is
- * the default; a light block follows the OS preference. EVERY text/background
- * pair below was checked against WCAG AA (4.5:1 text, 3:1 large/UI):
- *   - primary fills use --cmd-accent-solid (white on it is 5.17:1 dark,
- *     6.70:1 light); --cmd-accent is the lighter TEXT blue (>= 5.5:1 on every
- *     surface), because the token blue fails as text on dark surfaces (4.36:1)
- *     and white on the token blue fails as a fill (3.65:1).
- *   - the token light-mode status colours (#34C759 etc.) are far below 4.5:1
- *     as text on white, so the light block darkens them and says so.
- * The `--cmd-*` naming leaves room for GET /api/themes to override at runtime. */
+/* Design tokens. The colors are a THEME, not hand-picked values: at runtime
+ * src/state/theme.ts derives every --cmd-* color below from the palette that
+ * GET /api/themes serves (the Mac app's active theme) and writes them on the
+ * root element. The block here is only the first paint, before that read
+ * answers and on the sign-in screen: it is the derived Commandem Midnight
+ * theme, value for value. state/theme.test.ts fails if any value here differs
+ * from what theme.ts derives for Midnight, if a color token is added that the
+ * theme does not derive, or if any text/background pair in any built-in theme
+ * drops under WCAG AA (4.5:1). To change a color, change the derivation.
+ * Provider hues still come from the shared contract tokens. */
 @import "../../../contract/gen/tokens.css";
 
 :root {
   color-scheme: dark;
-  --cmd-bg: #1a1a2e;
-  --cmd-surface: #16213e;
-  --cmd-input-bg: #0f3460;
-  --cmd-border: #2a4a75;
-  --cmd-fg: #e0e0e0;
-  --cmd-fg-dim: #a3acc0;
-  --cmd-placeholder: #aab3c5;
-  --cmd-accent: #6cb0ff;
-  --cmd-accent-solid: #2563eb;
-  --cmd-status-warn: var(--cm-status-standard-warn-dark);
-  --cmd-status-good: var(--cm-status-standard-good-dark);
-  --cmd-status-bad: #ff6b8a; /* token bad-dark (#FF453A) is 4.09:1 on its own tint */
-  --cmd-status-bad-solid: #b3234a;
-  --cmd-accent-tint: rgba(58, 134, 255, 0.15);
-  --cmd-good-tint: rgba(48, 209, 88, 0.15);
-  --cmd-warn-tint: rgba(255, 159, 10, 0.18);
-  --cmd-bad-tint: rgba(255, 69, 58, 0.14);
+  --cmd-bg: #0b1020;
+  --cmd-surface: #171d2d;
+  --cmd-input-bg: #0a0f1e;
+  --cmd-border: #393f51;
+  --cmd-fg: #dbe7ff;
+  --cmd-fg-dim: #929cb1;
+  --cmd-placeholder: #929cb1;
+  --cmd-accent: #7c9cff;
+  --cmd-accent-solid: #576db3;
+  --cmd-status-good: #63d48a;
+  --cmd-status-warn: #e7c75f;
+  --cmd-status-bad: #ff6b6b;
+  --cmd-status-bad-solid: #bf5050;
+  --cmd-accent-tint: rgba(124, 156, 255, 0.15);
+  --cmd-good-tint: rgba(99, 212, 138, 0.15);
+  --cmd-warn-tint: rgba(231, 199, 95, 0.15);
+  --cmd-bad-tint: rgba(255, 107, 107, 0.15);
   --cmd-radius: 10px;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --cmd-bg: #f5f6fa;
-    --cmd-surface: #ffffff;
-    --cmd-input-bg: #eef0f6;
-    --cmd-border: #c9cedb;
-    --cmd-fg: #1c1c28;
-    --cmd-fg-dim: #5a6275;
-    --cmd-placeholder: #596074;
-    --cmd-accent: #1d4ed8;
-    --cmd-accent-solid: #1d4ed8;
-    --cmd-status-warn: #9a3a0c;
-    --cmd-status-good: #036a4a;
-    --cmd-status-bad: #c8102e;
-    --cmd-status-bad-solid: #b3234a;
-    --cmd-accent-tint: rgba(29, 78, 216, 0.1);
-    --cmd-good-tint: rgba(3, 106, 74, 0.12);
-    --cmd-warn-tint: rgba(154, 58, 12, 0.12);
-    --cmd-bad-tint: rgba(200, 16, 46, 0.1);
-  }
 }
 
 input::placeholder, textarea::placeholder { color: var(--cmd-placeholder); opacity: 1; }
@@ -171,6 +147,9 @@ button { font: inherit; color: inherit; }
 
 /* ---- Screens ---- */
 .screen { padding: 16px; max-width: 640px; margin: 0 auto; }
+/* The Bridge is a dashboard: on a wide window it uses the room for tiles
+ * and a card grid instead of one phone-width column. */
+.screen-bridge { max-width: 1040px; }
 .screen-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; }
 .screen-header h1 { font-size: 1.3rem; font-weight: 700; }
 .staleness-label { font-size: 0.72rem; color: var(--cmd-fg-dim); white-space: nowrap; }
@@ -505,3 +484,78 @@ button { font: inherit; color: inherit; }
 }
 .card-overflow-reason { font-size: 0.75rem; color: var(--cmd-fg-dim); max-width: 220px; }
 .detail-actions .project-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+
+/* ---- Bridge dashboard (Mission m-92ecc379) ----
+ * The shared tile and card system: one tile surface, one card surface. The
+ * tile grid always wraps (adaptive minimum 160px, the Mac app's DashTileGrid
+ * rule) and never scrolls sideways, so no tile can be clipped. */
+.command-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+.command-input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 0.95rem;
+  border: 1px solid var(--cmd-border); border-radius: var(--cmd-radius);
+  background: var(--cmd-input-bg); color: var(--cmd-fg);
+}
+.command-input:focus-visible, .dash-tile:focus-visible { outline: 2px solid var(--cmd-accent); outline-offset: 2px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.dash-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px;
+  padding: 12px 14px; text-align: left; cursor: pointer; border-radius: var(--cmd-radius);
+  background: var(--cmd-surface); border: 1px solid var(--cmd-border); color: var(--cmd-fg);
+}
+.dash-tile-label { font-size: 0.75rem; color: var(--cmd-fg-dim); font-weight: 600; }
+.dash-tile-value { font-size: 1.7rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dash-tile-detail { font-size: 0.75rem; color: var(--cmd-fg-dim); }
+.dash-tile-needs { border-color: var(--cmd-status-warn); }
+.dash-tile-needs .dash-tile-value { color: var(--cmd-status-warn); }
+.dash-tile-failed { border-color: var(--cmd-status-bad); }
+.dash-tile-failed .dash-tile-value { color: var(--cmd-status-bad); }
+.dash-tile-quiet .dash-tile-value { color: var(--cmd-fg-dim); }
+/* Unknown is its own look (dashed, dim, smaller word), never a quiet zero. */
+.dash-tile-unknown { border-style: dashed; }
+.dash-tile-unknown .dash-tile-value, .dash-tile-loading .dash-tile-value { font-size: 1.15rem; line-height: 1.7; color: var(--cmd-fg-dim); }
+.screen-bridge .section { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; align-items: start; }
+.screen-bridge .section > .subsection-header, .screen-bridge .section > .dash-empty,
+.screen-bridge .section > .dash-more, .screen-bridge .section > .section-header,
+.screen-bridge .section > .section-body { grid-column: 1 / -1; }
+.screen-bridge .section-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 10px; align-items: start; }
+.screen-bridge .section-body > .empty-state { grid-column: 1 / -1; }
+.dash-card { margin-bottom: 0; display: flex; flex-direction: column; gap: 8px; }
+.dash-card-head { display: flex; flex-direction: column; gap: 6px; }
+.dash-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.dash-chip { font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; background: var(--cmd-accent-tint); color: var(--cmd-accent); }
+.dash-chip-needs { background: var(--cmd-warn-tint); color: var(--cmd-status-warn); }
+.dash-chip-failed { background: var(--cmd-bad-tint); color: var(--cmd-status-bad); }
+.dash-chip-unknown { background: none; border: 1px dashed var(--cmd-border); color: var(--cmd-fg-dim); }
+.dash-rows { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.dash-row { display: flex; flex-direction: column; gap: 1px; font-size: 0.82rem; padding-left: 8px; border-left: 2px solid var(--cmd-border); }
+.dash-row-waiting { border-left-color: var(--cmd-status-warn); }
+.dash-row-failed { border-left-color: var(--cmd-status-bad); }
+.dash-row-running { border-left-color: var(--cmd-accent); }
+.dash-row-kind { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--cmd-fg-dim); }
+.dash-row-title { overflow-wrap: anywhere; }
+.dash-row-meta, .dash-more { font-size: 0.75rem; color: var(--cmd-fg-dim); }
+.dash-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-empty, .dash-error {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px; border-radius: var(--cmd-radius); border: 1px dashed var(--cmd-border);
+  color: var(--cmd-fg-dim); font-size: 0.88rem; margin-bottom: 10px;
+}
+.dash-error { border: 1px solid var(--cmd-status-bad); background: var(--cmd-bad-tint); color: var(--cmd-status-bad); }
+.dash-error .btn { color: var(--cmd-fg); }
+.dash-error .muted { width: 100%; color: var(--cmd-fg); }
+.dash-error code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.banner-warn { background: var(--cmd-warn-tint); color: var(--cmd-status-warn); }
+
+/* ---- Chat access mode ---- */
+.chat-compose { flex-wrap: wrap; }
+.chat-access { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.78rem; }
+.chat-access-label { color: var(--cmd-fg-dim); font-weight: 600; }
+.chat-access-select {
+  min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--cmd-border);
+  background: var(--cmd-input-bg); color: var(--cmd-fg); font: inherit;
+}
+.chat-access-desc { color: var(--cmd-fg-dim); }
+.chat-access-note { flex-basis: 100%; color: var(--cmd-fg-dim); }
+.chat-access-warn { color: var(--cmd-status-warn); }
+.settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.9rem; }
+.settings-check input { width: 20px; height: 20px; }

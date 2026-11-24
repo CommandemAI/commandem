@@ -6,12 +6,15 @@ type Tab = { screen: Route["screen"]; label: string; icon: React.ReactElement };
 
 const SVG = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, focusable: false as const };
 
+// The Mac app's order and names: Plan, then Bridge, then Review, with Chat
+// and Inbox after them. The route ids underneath are unchanged ("roadmap",
+// "status", "queue"): labels can change without renaming what they point at.
 const TABS: Tab[] = [
-  { screen: "status", label: "Status", icon: <svg {...SVG}><path d="M3 12h4l3-8 4 16 3-8h4" /></svg> },
-  { screen: "inbox", label: "Inbox", icon: <svg {...SVG}><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" /></svg> },
+  { screen: "roadmap", label: "Plan", icon: <svg {...SVG}><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg> },
+  { screen: "status", label: "Bridge", icon: <svg {...SVG}><path d="M3 12h4l3-8 4 16 3-8h4" /></svg> },
+  { screen: "queue", label: "Review", icon: <svg {...SVG}><path d="M9 11l3 3 8-8" /><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></svg> },
   { screen: "chat", label: "Chat", icon: <svg {...SVG}><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg> },
-  { screen: "queue", label: "Fleet", icon: <svg {...SVG}><rect x="3" y="4" width="18" height="6" rx="1" /><rect x="3" y="14" width="18" height="6" rx="1" /><path d="M7 7h.01M7 17h.01" /></svg> },
-  { screen: "roadmap", label: "Roadmap", icon: <svg {...SVG}><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg> },
+  { screen: "inbox", label: "Inbox", icon: <svg {...SVG}><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" /></svg> },
 ];
 
 /** The unread-style count shown on the Inbox tab; capped so it never
