@@ -276,7 +276,7 @@ struct ModeMenu: View {
                     return DeferredMenu.Item(title: reason, disabled: true)
                 }
                 return DeferredMenu.Item(
-                    title: "\(ChatModePrefs.providerLabel(m, agent: agent)) — \(ChatModePrefs.providerDescription(m, agent: agent))",
+                    title: "\(ChatModePrefs.providerLabel(m, agent: agent)) (\(ChatModePrefs.providerDescription(m, agent: agent)))",
                     checked: m == ChatModePrefs.effective(mode, agent: agent)) { mode = m }
             }
         }

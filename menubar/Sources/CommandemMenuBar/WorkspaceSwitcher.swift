@@ -51,7 +51,7 @@ struct WorkspaceMenuContent: View {
     var body: some View {
         Button {
             CommandemDispatch.workspaceUse(commandemPath: model.commandemPath, name: "")
-            model.flash("Workspace cleared — all projects")
+            model.flash("Workspace cleared. Showing all projects.")
             active = ""
         } label: {
             Label(active.isEmpty ? "✓ All projects" : "All projects", systemImage: "square.grid.2x2")

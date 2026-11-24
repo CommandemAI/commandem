@@ -122,9 +122,9 @@ extension ChatModelNudge.Suggestion {
     // message: the single quiet line shown in the chip.
     var message: String {
         switch (modelName, effort) {
-        case let (m?, e?): return "\(lead) — \(m) at \(e) effort would be faster"
-        case let (m?, nil): return "\(lead) — \(m) would be faster"
-        case let (nil, e?): return "\(lead) — \(e) effort would be enough"
+        case let (m?, e?): return "\(lead). \(m) at \(e) effort would be faster."
+        case let (m?, nil): return "\(lead). \(m) would be faster."
+        case let (nil, e?): return "\(lead). The \(e) effort setting would be enough."
         default: return lead
         }
     }

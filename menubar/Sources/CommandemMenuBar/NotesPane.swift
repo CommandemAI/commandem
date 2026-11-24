@@ -116,7 +116,7 @@ struct NotesPaneBody: View {
                     Image(systemName: ConversationLanguage.privateNotesIcon)
                         .font(.largeTitle).foregroundStyle(.secondary)
                     Text("No private notes for \(project) yet.").foregroundStyle(.secondary)
-                    Text("A private per-project scratchpad — decisions, TODOs, links.")
+                    Text("A private per-project scratchpad for decisions, TODOs, links.")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -190,7 +190,7 @@ struct ActivityFeedView: View {
                     if hiddenCount > 0 { showAllButton(hiddenCount) }
                 } else {
                     Text(hiddenKinds.isEmpty ? "No events in the feed."
-                         : "No events — \(hiddenKinds.count) event type(s) are hidden.")
+                         : "No events to show. \(hiddenKinds.count) event type(s) are hidden.")
                         .foregroundStyle(.secondary).font(.callout)
                 }
             } else if filtered.isEmpty {

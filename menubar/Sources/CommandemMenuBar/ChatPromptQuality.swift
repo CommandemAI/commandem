@@ -83,7 +83,7 @@ enum ChatPromptQuality {
         let score: Int
         let reason: String
 
-        var message: String { "Add a little more detail — \(reason)" }
+        var message: String { "Add a little more detail. \(reason)" }
         var accessibilityLabel: String {
             "Review before sending: \(reason). Add details or dismiss this suggestion."
         }

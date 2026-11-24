@@ -655,14 +655,14 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
 
                 Toggle("Arm hard-floor overrides (prompt for ssh, cloud CLIs, publishers, history rewrite)", isOn: $allowOverride)
-                Text("The strongest chat hatch: with the approval gate live, EVERY floor command \u{2014} including the hard floor (ssh, scp, rsync, nc, aws/gcloud/az, npm/cargo/gem publish, git reset/rebase/filter) \u{2014} PROMPTS you Allow/Deny per call instead of being walled, and each approval is logged. Your standing \u{201C}never\u{201D} policy rules still win. UNATTENDED agents are never affected. Leave off unless you routinely run these from chat.")
+                Text("The strongest chat hatch: with the approval gate live, EVERY floor command, including the hard floor (ssh, scp, rsync, nc, aws/gcloud/az, npm/cargo/gem publish, git reset/rebase/filter), PROMPTS you Allow/Deny per call instead of being walled, and each approval is logged. Your standing \u{201C}never\u{201D} policy rules still win. UNATTENDED agents are never affected. Leave off unless you routinely run these from chat.")
                     .font(.caption).foregroundStyle(allowOverride ? .orange : .secondary)
 
                 Picker("Guarded auto behavior", selection: $chatAutonomy) {
-                    Text("Standard \u{2014} block outward").tag("standard")
-                    Text("Guarded \u{2014} prompt on outward").tag("guarded")
+                    Text("Standard · Block outward actions").tag("standard")
+                    Text("Guarded · Ask before outward actions").tag("guarded")
                     Text("Guarded + web reads auto").tag("guarded-web")
-                    Text("True full auto \u{2014} nothing blocked").tag("full")
+                    Text("True full auto · Nothing blocked").tag("full")
                 }
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
@@ -1009,7 +1009,7 @@ struct SettingsWindowView: View {
                     Text(e).font(.caption).foregroundStyle(.red)
                 }
                 Toggle("Quit when the window is closed", isOn: $quitOnWindowClose)
-                Text("Off (default): closing the window keeps Commandem running in the menu bar (⭐) + Dock so the status stream, notifications, and chats persist — reopen from the Dock or the menu bar. On: closing the window quits the app entirely. ⌘Q always quits.")
+                Text("Off (default): closing the window keeps Commandem running in the menu bar (⭐) + Dock so the status stream, notifications, and chats persist. Reopen from the Dock or the menu bar. On: closing the window quits the app entirely. ⌘Q always quits.")
                     .font(.caption).foregroundStyle(.secondary)
                 TerminalPersistenceSettingsRow()
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
@@ -1430,7 +1430,7 @@ struct SettingsWindowView: View {
         case "guarded":
             return "In Guarded auto: edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
         case "guarded-web":
-            return "Like Guarded, but web reads (curl, wget, WebFetch) also run without prompts \u{2014} only mutating outward actions (git push, gh) prompt. Irreversible tools stay blocked."
+            return "Like Guarded, but web reads (curl, wget, WebFetch) also run without prompts. Only mutating outward actions (git push, gh) prompt. Irreversible tools stay blocked."
         case "full":
             return "TRUE FULL AUTO: every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
         default:

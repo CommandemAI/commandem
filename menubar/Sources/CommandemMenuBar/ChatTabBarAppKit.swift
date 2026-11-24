@@ -442,7 +442,7 @@ final class ChatTabBarContainerView: NSView {
             // Same short caption as the strip even when its title is visually
             // hidden. Working is separate text, never a replacement agent mark.
             let caption = ChatTargetCaption.nativeLabel(chip.item.displayTitle)
-            let title = caption + (chip.item.busy ? " — Working" : "")
+            let title = caption + (chip.item.busy ? " · Working" : "")
             let item = menu.addItem(withTitle: title,
                                     action: #selector(overflowItemSelected(_:)), keyEquivalent: "")
             item.image = images[chip.item.id]
