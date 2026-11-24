@@ -24,13 +24,14 @@ func (l *swarmLaunch) squadronFor(project string, now time.Time) string {
 	}
 	s := squadron.New(l.title, project, now)
 	s.SwarmID = l.id
+	s.OriginChat = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 	pid := os.Getpid()
 	s.AddEvent(now, squadron.EventCreated, "launcher", s.Title)
-	// The PID proves liveness, but this project record cannot stop a launcher
-	// shared with other projects. The swarm's stop command owns that scope.
+	// The PID proves liveness. A project stop uses the linked worker records
+	// so it never signals a launcher shared with other projects.
 	if _, err := s.Join(squadron.JoinInput{ID: "launcher", Role: "coordinator",
 		PID: pid, PIDStarted: agents.ProcLstart(pid), InProcess: true,
-		ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))}, now); err != nil {
+		ChatAddress: s.OriginChat}, now); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: squadron coordinator: %v\n", err)
 		return ""
 	}
@@ -76,6 +77,12 @@ func (l *swarmLaunch) closeSquadrons(now time.Time) {
 			}
 			if err := s.Leave(s.Coordinator, true, "", now); err != nil {
 				return err
+			}
+			// For native assignments, the launcher has observed a terminal
+			// swarm. A Mission board needs its own task-level completion.
+			if len(s.PlannedTasks) == 0 && s.FinishedAt == nil {
+				finished := now.UTC()
+				s.FinishedAt = &finished
 			}
 			return s.Close(now)
 		}); err != nil {

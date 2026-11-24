@@ -120,17 +120,15 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 	return 0
 }
 
-// updateNotice is what `commandem update` prints. The module path is not
-// the public repo's path, so `go install <module>@latest` cannot fetch a
-// release; updates ship as the Mac app's built-in updater and as GitHub
-// Releases downloads.
-const updateNotice = "Update the Mac app via its built-in updater, or download from https://github.com/CommandemAI/commandem/releases"
-
 // cmdUpdate points at the supported update paths. It never installs
 // anything itself and never runs automatically. --restart-daemon is kept
 // so existing scripts do not break; it has nothing to restart now.
 func cmdUpdate(_ *cobra.Command, _ []string) int {
-	fmt.Println(updateNotice)
+	fmt.Printf("Installed version: %s\n", resolveVersion())
+	fmt.Println("Desktop: update the Mac app via its built-in updater.")
+	fmt.Println("Standalone macOS CLI: download the commandem-cli-*.zip and matching .sha256 from https://github.com/CommandemAI/commandem/releases.")
+	fmt.Println("In the download folder, run shasum -a 256 -c <archive>.sha256 with the downloaded sidecar's name.")
+	fmt.Println("Replace the standalone binary manually after the checksum passes.")
 	return 0
 }
 

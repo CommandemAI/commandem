@@ -32,11 +32,32 @@ final class SquadronChatIdentityTests: XCTestCase {
         var finished = blocked
         finished.members[0].status = "done"
         finished.members[0].left_at = "fixture-time"
-        XCTAssertEqual(SquadronChatUpdates.notices(previous: blocked, current: finished),
-                       ["Squadron Fixture · 1 finished, 0 stopped."])
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: blocked, current: finished).isEmpty)
         var closed = finished
         closed.open = false
         XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+        finished.finished_at = "2026-11-24T00:00:00Z"
+        XCTAssertEqual(SquadronChatUpdates.notices(previous: blocked, current: finished),
+                       ["Squadron Fixture · 1 finished, 0 stopped."])
+        closed = finished
+        closed.open = false
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+    }
+
+    func testNoticesStayWithOriginAfterItLeaves() throws {
+        var group = try squadron(member: "builder")
+        group.origin_chat = "codex@origin"
+        group.members[0].chat_address = "codex@member"
+        group.members[0].session_id = "session-member"
+        var origin = try XCTUnwrap(squadron(member: "origin").members.first)
+        origin.chat_address = "codex@origin"
+        origin.left_at = "2026-11-24T00:00:00Z"
+        group.members.append(origin)
+
+        XCTAssertEqual(SquadronChatUpdates.matches(.init(address: "codex@origin"), in: [group]).keys.sorted(), [group.id])
+        XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@member", session: "session-member"), in: [group]).isEmpty)
+        group.origin_chat = nil
+        XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@origin"), in: [group]).isEmpty)
     }
 
     func testChatUpdatesPreferenceIsPerTabAndDefaultsOn() throws {

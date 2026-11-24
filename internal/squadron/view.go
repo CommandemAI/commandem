@@ -177,8 +177,10 @@ type View struct {
 	MissionRef    string        `json:"mission_ref,omitempty"`
 	SwarmID       string        `json:"swarm_id,omitempty"`
 	Coordinator   string        `json:"coordinator,omitempty"`
+	OriginChat    string        `json:"origin_chat,omitempty"`
 	CreatedAt     time.Time     `json:"created_at"`
 	ClosedAt      *time.Time    `json:"closed_at,omitempty"`
+	FinishedAt    *time.Time    `json:"finished_at,omitempty"`
 	Open          bool          `json:"open"`
 	StaleMinutes  int           `json:"stale_minutes"`
 	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
@@ -227,8 +229,8 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	mins := int(thr / time.Minute)
 	v := View{
 		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
-		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator,
-		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, Open: !s.Closed(), StaleMinutes: mins,
+		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, OriginChat: s.OriginChat,
+		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
 		PlannedTasks: s.PlannedTasks, Events: s.Events,
 		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
 	}

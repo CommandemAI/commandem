@@ -60,6 +60,10 @@ if [ -n "${KEYFILE}" ]; then
 fi
 
 [ -d "${ARCHIVES}" ] || [ "${DRY}" = 1 ] || die "archives directory not found: ${ARCHIVES}"
+for archive in "${ARCHIVES}"/commandem-cli-*.zip "${ARCHIVES}"/Commandem-CLI-*.zip; do
+  [ -f "$archive" ] || continue
+  die "standalone CLI archive ${archive##*/} belongs outside the Sparkle appcast directory."
+done
 if [ "${DRY}" = 0 ]; then
   [ -x "${TOOL}" ] || die "generate_appcast not found at ${TOOL}; run 'swift package resolve' in menubar/ or pass --tool."
   ls "${ARCHIVES}"/Commandem-*-macos-*.zip >/dev/null 2>&1 || die "no Commandem-*-macos-*.zip in ${ARCHIVES}."

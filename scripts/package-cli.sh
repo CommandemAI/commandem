@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Make a local standalone CLI ZIP from the exact signed helper in a staged app.
 # Usage: scripts/package-cli.sh --commit FULL_SHA [--app APP] [--out DIR]
-# Run after make package. This ZIP requires its own distribution verification.
+# Run after make package, then use the separately approved make notarize-cli.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,6 +10,25 @@ out="$root/menubar/.build/package/cli"
 revision=""
 
 die() { printf 'package-cli: %s\n' "$*" >&2; exit 1; }
+
+release_signature_team() {
+  local subject="$1" path="$2" details team
+  shift 2
+  details="$(codesign -d "$@" --verbose=4 "$path" 2>&1)" || die "$subject signature details are unavailable"
+  printf '%s\n' "$details" | grep -Eq '^Authority=Developer ID Application: .+' \
+    || die "$subject must be signed with a Developer ID Application identity"
+  printf '%s\n' "$details" | grep -Eq '^CodeDirectory .*flags=0x[[:xdigit:]]+\(([^)]*,)?runtime(,[^)]*)?\)' \
+    || die "$subject is missing the hardened runtime flag"
+  printf '%s\n' "$details" | grep -Eq '^Timestamp=.+' \
+    || die "$subject is missing a secure timestamp"
+  team="$(printf '%s\n' "$details" | sed -n 's/^TeamIdentifier=//p')"
+  [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "$subject has an invalid Team ID"
+  if [ "$subject" != "staged app" ]; then
+    printf '%s\n' "$details" | grep -Fxq 'Identifier=ai.commandem.cli' \
+      || die "$subject must have signing identifier ai.commandem.cli"
+  fi
+  printf '%s\n' "$team"
+}
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -33,6 +52,7 @@ plist="$app/Contents/Info.plist"
 helper="$app/Contents/Helpers/commandem"
 [ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ]   || die "missing executable helper in staged app: $helper"
 codesign --verify --deep --strict "$app" || die "app signature verification failed"
+app_team="$(release_signature_team "staged app" "$app")"
 
 app_revision="$(/usr/libexec/PlistBuddy -c 'Print :CommandemGitCommit' "$plist")"
 [ "$app_revision" = "$revision" ] || die "app commit $app_revision does not match $revision"
@@ -51,6 +71,8 @@ case "$archs" in
   *) die "expected a universal CLI, got $archs" ;;
 esac
 for arch in arm64 x86_64; do
+  cli_team="$(release_signature_team "$arch CLI" "$tmp/commandem" --arch "$arch")"
+  [ "$cli_team" = "$app_team" ] || die "$arch CLI Team ID does not match staged app Team ID"
   lipo "$tmp/commandem" -thin "$arch" -output "$tmp/$arch"
   metadata="$(go version -m "$tmp/$arch")"
   actual="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.revision$/ { print $2 }')"
@@ -58,9 +80,17 @@ for arch in arm64 x86_64; do
   modified="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.modified$/ { print $2 }')"
   [ "$modified" = false ] || die "$arch CLI lacks clean source metadata"
 done
+# Normal CLI startup can recover abandoned sessions, even for a version query.
+mkdir -p "$tmp/home" "$tmp/support"
+version_json="$(HOME="$tmp/home" COMMANDEM_HOME="$tmp/support" COMMANDEM_SUPPORT_DIR="$tmp/support" \
+  "$tmp/commandem" version --json)" || die "could not read CLI version"
+cli_version="$(printf '%s\n' "$version_json" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["version"])')" \
+  || die "could not parse CLI version"
+[ "$cli_version" = "$version" ] || die "CLI version $cli_version does not match staged app version $version"
+
 git -C "$root" show "$revision:LICENSE" > "$tmp/LICENSE"   || die "cannot read the license from $revision"
 
-archive="Commandem-CLI-$version-b$build-macos-universal.zip"
+archive="commandem-cli-$version-b$build-macos-universal.zip"
 (
   cd "$tmp"
   /usr/bin/zip -q -X "$archive" commandem LICENSE
@@ -69,4 +99,4 @@ archive="Commandem-CLI-$version-b$build-macos-universal.zip"
 mkdir -p "$out"
 mv -f "$tmp/$archive" "$tmp/$archive.sha256" "$out/"
 printf 'package-cli: %s\n' "$out/$archive"
-printf 'package-cli: local package only. Verify standalone notarization before distribution.\n'
+printf 'package-cli: local package only. Use the separately approved make notarize-cli before distribution.\n'

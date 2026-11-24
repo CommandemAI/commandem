@@ -203,10 +203,9 @@ echo "package-app: updater feed ${FEED_URL}; public key (not secret) ${SPARKLE_K
 # 1. universal commandem binary (arm64 + x86_64)
 if [ -z "${BINARY}" ]; then
   BUILD_TMP="${OUT}/gobuild"
-  GOVER="${V}+$(git -C "${ROOT}" describe --tags --always --dirty 2>/dev/null || echo dev)"
   run mkdir -p "${BUILD_TMP}"
-  run env CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -C "${ROOT}" -ldflags "-X main.version=${GOVER}" -o "${BUILD_TMP}/commandem-arm64" ./cmd/commandem
-  run env CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -C "${ROOT}" -ldflags "-X main.version=${GOVER}" -o "${BUILD_TMP}/commandem-amd64" ./cmd/commandem
+  run env CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -C "${ROOT}" -ldflags "-X main.version=${V}" -o "${BUILD_TMP}/commandem-arm64" ./cmd/commandem
+  run env CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -C "${ROOT}" -ldflags "-X main.version=${V}" -o "${BUILD_TMP}/commandem-amd64" ./cmd/commandem
   run lipo -create -output "${BUILD_TMP}/commandem" "${BUILD_TMP}/commandem-arm64" "${BUILD_TMP}/commandem-amd64"
   BINARY="${BUILD_TMP}/commandem"
 else
@@ -239,7 +238,7 @@ run plutil -replace CFBundleVersion -string "${B}" "${PLIST_PATH}"
 run plutil -replace CFBundleShortVersionString -string "${V}" "${PLIST_PATH}"
 
 # 3. sign nested code first, then the bundle (inside-out; no --deep)
-run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
+run codesign --force --options runtime ${TS_FLAG} --identifier ai.commandem.cli --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
 for runtime in "${APP}/Contents/Frameworks"/libswift*.dylib; do
   [ -f "${runtime}" ] || continue
   run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/Contents/Frameworks/$(basename "${runtime}")"

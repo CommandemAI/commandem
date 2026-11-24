@@ -210,9 +210,22 @@ Steps (owner machine, primary checkout, main HEAD):
    reports rejected until notarisation.
 3. `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`
    submits the zip with `notarytool`, staples the staged app, re-zips and
-   rewrites the checksum. It is the only step that contacts Apple and it
-   refuses without the approval variable. The first real notarisation needs the
+   rewrites the checksum. It refuses without the approval variable. The first real notarization needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+For a standalone macOS CLI, run `make package-cli` with
+`CLI_PACKAGE_ARGS="--commit <full release commit>"` after staging the signed
+desktop app. The ZIP contains the same universal helper and the license.
+Packaging checks both helper slices for Developer ID, hardened runtime, a
+secure timestamp and the app's Team ID, then checks the packaged binary's
+reported version. Keep `commandem-cli-<version>-b<build>-macos-universal.zip`
+and its SHA-256 sidecar outside the Sparkle appcast directory.
+
+The CLI ZIP has its own notarization submission. Rehearse through
+`make notarize-cli` with the approved profile and
+`CLI_NOTARIZE_ARGS="--zip <CLI ZIP> --dry-run"`. A real submission requires
+the owner's approval and `COMMANDEM_NOTARIZE_APPROVED=1`. Standalone
+updates are manual. Verify the sidecar before replacing the binary.
 
 One-command rehearsal: `make beta-package` builds the app (under the Swift
 build lock, `COMMANDEM_SWIFT_JOBS=4`, never installed), packages it with the
