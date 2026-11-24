@@ -212,6 +212,9 @@ func (c Config) readReview(root *os.Root, name string) (reviewRow, error) {
 			Source string `json:"source"`
 		} `json:"event"`
 		Receipt receipt `json:"receipt"`
+		// Review is additive: team mode records a decision here. A decided
+		// record is no longer pending.
+		Review json.RawMessage `json:"review"`
 	}
 	decoder := json.NewDecoder(io.LimitReader(file, maxReviewRecord+1))
 	if decoder.Decode(&stored) != nil || decoder.Decode(new(any)) != io.EOF ||
@@ -219,7 +222,7 @@ func (c Config) readReview(root *os.Root, name string) (reviewRow, error) {
 		return reviewRow{}, errCorrupt
 	}
 	if stored.Project != c.Project || stored.Workflow != c.Workflow || stored.Event.Source != c.Source ||
-		stored.Receipt.Status != "pending_review" {
+		stored.Receipt.Status != "pending_review" || (len(stored.Review) != 0 && string(stored.Review) != "null") {
 		return reviewRow{}, nil
 	}
 	return reviewRow{ID: stored.Receipt.ID, Status: stored.Receipt.Status, Project: c.Project,
