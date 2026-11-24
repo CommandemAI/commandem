@@ -1,0 +1,300 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeFile(t *testing.T, dir, name, data string, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(data), mode); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(path, mode)
+	return path
+}
+
+// teamFixture returns a complete, valid team-mode option set that ends TLS itself.
+func teamFixture(t *testing.T) teamOptions {
+	t.Helper()
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	for _, name := range []string{envSourceKey, envSessionKey, envClientSecret, envPrefix + "MODE"} {
+		t.Setenv(name, "")
+	}
+	dir := t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	o := teamOptions{
+		listen: "127.0.0.1:0", dataDir: filepath.Join(dir, "data"), publicURL: "https://commandem.example.org",
+		tlsCert:        writeFile(t, dir, "cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), 0o644),
+		tlsKey:         writeFile(t, dir, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})), 0o600),
+		sourceKeyFile:  writeFile(t, dir, "source", strings.Repeat("k", 40), 0o600),
+		sessionKeyFile: writeFile(t, dir, "session", strings.Repeat("s", 40), 0o600),
+		issuer:         "https://issuer.example", clientID: "client", domains: "example.org", admins: "root@example.org",
+	}
+	o.ingress.Source, o.ingress.Project, o.ingress.Workflow = "website", "fixture-project", "intake@1"
+	return o
+}
+
+func TestLocalModeIsTheDefaultAndStaysLoopback(t *testing.T) {
+	t.Setenv(envPrefix+"MODE", "")
+	// These all reach local mode's own loopback refusal, flag or no flag.
+	for _, args := range [][]string{
+		{"--listen", "0.0.0.0:7380"},
+		{"--mode", "local", "--listen", "0.0.0.0:7380"},
+		{"--mode=local", "--listen", "192.168.1.5:7380"},
+	} {
+		err := run(args, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "loopback") {
+			t.Errorf("%v: %v, want the loopback refusal", args, err)
+		}
+	}
+	// Team variables in the environment do not leak into local mode.
+	t.Setenv(envPrefix+"LISTEN", "0.0.0.0:9999")
+	if err := run([]string{"--listen", "127.0.0.1:0"}, io.Discard); err == nil || !strings.Contains(err.Error(), "source key") {
+		t.Errorf("local mode with team environment: %v, want the local source-key error", err)
+	}
+	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "source key") {
+		t.Errorf("local default listen was overridden by the environment: %v", err)
+	}
+	for _, flag := range teamOnlyFlags {
+		value := "x"
+		if flag == "behind-proxy" {
+			value = "true"
+		}
+		if flag == "session-ttl" {
+			value = "1h"
+		}
+		if flag == "user-rate-limit" || flag == "ip-rate-limit" {
+			value = "5"
+		}
+		err := run([]string{"--" + flag + "=" + value}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "needs --mode team") {
+			t.Errorf("--%s in local mode: %v", flag, err)
+		}
+	}
+	if err := run([]string{"--mode", "cloud"}, io.Discard); err == nil || !strings.Contains(err.Error(), "unknown --mode") {
+		t.Errorf("unknown mode: %v", err)
+	}
+}
+
+func TestTeamModeRefusesToStartWithoutItsConfig(t *testing.T) {
+	good := teamFixture(t)
+	if handler, tlsConfig, err := buildTeam(good); err != nil || tlsConfig == nil {
+		t.Fatalf("complete config refused: %v", err)
+	} else {
+		handler.Close()
+	}
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		breakIt func(o *teamOptions)
+		want    string
+	}{
+		"no listen address":    {func(o *teamOptions) { o.listen = "" }, "--listen"},
+		"no TLS and no proxy":  {func(o *teamOptions) { o.tlsCert, o.tlsKey = "", "" }, "refuses plain HTTP"},
+		"certificate only":     {func(o *teamOptions) { o.tlsKey = "" }, "both"},
+		"TLS and proxy":        {func(o *teamOptions) { o.behindProxy, o.proxyIPHeader = true, "X-Forwarded-For" }, "choose one"},
+		"readable TLS key":     {func(o *teamOptions) { os.Chmod(o.tlsKey, 0o644) }, "private"},
+		"proxy without header": {func(o *teamOptions) { o.tlsCert, o.tlsKey, o.behindProxy = "", "", true }, "--proxy-ip-header"},
+		"no data directory":    {func(o *teamOptions) { o.dataDir = "" }, "--data-dir"},
+		"no source key":        {func(o *teamOptions) { o.sourceKeyFile = "" }, "source key"},
+		"no session key":       {func(o *teamOptions) { o.sessionKeyFile = "" }, "session key"},
+		"readable session key": {func(o *teamOptions) { o.sessionKeyFile = writeFile(t, dir, "open", strings.Repeat("s", 40), 0o644) }, "session key"},
+		"short session key":    {func(o *teamOptions) { o.sessionKeyFile = writeFile(t, dir, "short", "short", 0o600) }, "32 bytes"},
+		"one key for both":     {func(o *teamOptions) { o.sessionKeyFile = o.sourceKeyFile }, "different"},
+		"no issuer":            {func(o *teamOptions) { o.issuer = "" }, "--oidc-issuer"},
+		"no client ID":         {func(o *teamOptions) { o.clientID = "" }, "--oidc-client-id"},
+		"no public URL":        {func(o *teamOptions) { o.publicURL = "" }, "--public-url"},
+		"no domain or group":   {func(o *teamOptions) { o.domains = "" }, "--allowed-email-domains"},
+		"no admin":             {func(o *teamOptions) { o.admins = " , " }, "--admins"},
+		"no source binding":    {func(o *teamOptions) { o.ingress.Source = "" }, "source"},
+	} {
+		bad := good
+		tc.breakIt(&bad)
+		handler, _, err := buildTeam(bad)
+		if err == nil {
+			handler.Close()
+			t.Errorf("%s: started anyway", name)
+		} else if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error %q does not name %q", name, err, tc.want)
+		}
+		os.Chmod(good.tlsKey, 0o600)
+	}
+	if err := run([]string{"--mode", "team"}, io.Discard); err == nil {
+		t.Error("bare --mode team started")
+	}
+	for _, flag := range []string{"--state=/tmp/x", "--operator-token-file=/tmp/x"} {
+		if err := run([]string{"--mode", "team", flag}, io.Discard); err == nil || !strings.Contains(err.Error(), "local mode only") {
+			t.Errorf("%s in team mode: %v", flag, err)
+		}
+	}
+}
+
+func TestTeamModeReadsFlagsFromEnvironment(t *testing.T) {
+	o := teamFixture(t)
+	t.Setenv(envPrefix+"MODE", "team")
+	t.Setenv(envPrefix+"DATA_DIR", o.dataDir)
+	t.Setenv(envPrefix+"TLS_CERT", o.tlsCert)
+	t.Setenv(envPrefix+"TLS_KEY", o.tlsKey)
+	t.Setenv(envPrefix+"SECRET_FILE", o.sourceKeyFile)
+	t.Setenv(envSessionKey, strings.Repeat("e", 40))
+	t.Setenv(envPrefix+"SOURCE", "website")
+	t.Setenv(envPrefix+"PROJECT", "fixture-project")
+	t.Setenv(envPrefix+"WORKFLOW", "intake@1")
+	t.Setenv(envPrefix+"OIDC_ISSUER", o.issuer)
+	t.Setenv(envPrefix+"OIDC_CLIENT_ID", o.clientID)
+	t.Setenv(envPrefix+"PUBLIC_URL", o.publicURL)
+	t.Setenv(envPrefix+"ADMINS", o.admins)
+	t.Setenv(envPrefix+"ALLOWED_EMAIL_DOMAINS", o.domains)
+	// Everything but the listen address is set, so that is what is missing.
+	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "--listen") {
+		t.Fatalf("environment-only team config: %v, want only the listen address missing", err)
+	}
+	// A file and a variable for one secret is refused.
+	t.Setenv(envSourceKey, strings.Repeat("d", 40))
+	if err := run([]string{"--listen", "127.0.0.1:0"}, io.Discard); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("secret from two sources: %v", err)
+	}
+	t.Setenv(envPrefix+"SESSION_TTL", "soon")
+	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "SESSION_TTL") {
+		t.Fatalf("bad environment value: %v", err)
+	}
+}
+
+func startTeam(t *testing.T, o teamOptions) net.Addr {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan net.Addr, 1), make(chan error, 1)
+	go func() { done <- serveTeam(ctx, o, func(a net.Addr) { ready <- a }) }()
+	t.Cleanup(func() { cancel(); <-done })
+	select {
+	case addr := <-ready:
+		return addr
+	case err := <-done:
+		done <- err
+		t.Fatalf("team server did not start: %v", err)
+	}
+	return nil
+}
+
+func TestTeamModeServesTLSOnlyAndStoresUnderTheDataDir(t *testing.T) {
+	o := teamFixture(t)
+	addr := startTeam(t, o)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, Timeout: 5 * time.Second}
+	resp, err := client.Get("https://" + addr.String() + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Strict-Transport-Security") == "" || resp.TLS == nil || resp.TLS.Version < tls.VersionTLS12 {
+		t.Fatalf("TLS health check: %d, HSTS %q", resp.StatusCode, resp.Header.Get("Strict-Transport-Security"))
+	}
+	resp, err = client.Get("https://" + addr.String() + "/v1/reviews/pending")
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("review list without a session: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	// Plain HTTP to the same port never reaches the handler.
+	if plain, err := http.Get("http://" + addr.String() + "/healthz"); err == nil {
+		body, _ := io.ReadAll(plain.Body)
+		plain.Body.Close()
+		if plain.StatusCode == 200 || plain.Header.Get("Strict-Transport-Security") != "" {
+			t.Fatalf("plain HTTP was served: %d %s", plain.StatusCode, body)
+		}
+	}
+	for _, sub := range []string{"records", "team", "audit"} {
+		info, err := os.Stat(filepath.Join(o.dataDir, sub))
+		if err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s under the data directory: %v %v", sub, info, err)
+		}
+	}
+	if line := teamStartupLine(addr, false); !strings.Contains(line, "PREVIEW") || !strings.Contains(line, "not independently security reviewed") {
+		t.Errorf("startup line: %s", line)
+	}
+}
+
+func TestBehindProxyServesPlainHTTPOnlyForRequestsMarkedHTTPS(t *testing.T) {
+	o := teamFixture(t)
+	o.tlsCert, o.tlsKey, o.behindProxy, o.proxyIPHeader = "", "", true, "X-Forwarded-For"
+	addr := startTeam(t, o)
+	get := func(proto string) int {
+		req, _ := http.NewRequest("GET", "http://"+addr.String()+"/v1/me", nil)
+		if proto != "" {
+			req.Header.Set("X-Forwarded-Proto", proto)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := get(""); code != http.StatusForbidden {
+		t.Errorf("direct plain HTTP: %d, want 403", code)
+	}
+	if code := get("http"); code != http.StatusForbidden {
+		t.Errorf("proxy says plain HTTP: %d, want 403", code)
+	}
+	if code := get("https"); code != http.StatusUnauthorized {
+		t.Errorf("proxy says https: %d, want 401 (reached the session check)", code)
+	}
+}
+
+func TestBackupAndRestoreCommands(t *testing.T) {
+	o := teamFixture(t)
+	handler, _, err := buildTeam(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.Close()
+	archive := filepath.Join(t.TempDir(), "b.tar.gz")
+	restored := filepath.Join(t.TempDir(), "restored")
+	var out bytes.Buffer
+	if err := run([]string{"backup", "--data-dir", o.dataDir, "--out", archive}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"restore", "--in", archive, "--data-dir", restored}, &out); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := os.ReadFile(filepath.Join(o.dataDir, "audit", "audit.jsonl"))
+	got, err := os.ReadFile(filepath.Join(restored, "audit", "audit.jsonl"))
+	if err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("audit log after the command round trip: %v", err)
+	}
+	if err := run([]string{"restore", "--in", archive, "--data-dir", o.dataDir}, &out); err == nil || !strings.Contains(err.Error(), "not empty") {
+		t.Errorf("restore over live state: %v", err)
+	}
+	for _, args := range [][]string{{"backup"}, {"backup", "--data-dir", o.dataDir}, {"restore", "--data-dir", restored}, {"backup", "--data-dir", o.dataDir, "--out", archive, "extra"}} {
+		if err := run(args, &out); err == nil {
+			t.Errorf("%v: accepted", args)
+		}
+	}
+}
