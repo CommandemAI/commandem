@@ -5,6 +5,7 @@
 // ReadableStream rather than EventSource (EventSource cannot set headers).
 import type {
   ApprovalsResponse,
+  BridgeResponse,
   DispatchResponse,
   HealthResponse,
   InboxResponse,
@@ -19,6 +20,7 @@ import type {
   StatusResponse,
   SwarmDetailResponse,
   SwarmsResponse,
+  ThemesResponse,
 } from "./types";
 
 const TOKEN_KEY = "commandem_token";
@@ -185,6 +187,16 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify({ kind, ref, decision }),
     });
+  }
+
+  /** The Bridge: four tile counts and capped project cards, computed in Go. */
+  getBridge(): Promise<BridgeResponse> {
+    return this.request<BridgeResponse>("/api/bridge");
+  }
+
+  /** The palette catalog and the Mac app's active theme id. */
+  getThemes(): Promise<ThemesResponse> {
+    return this.request<ThemesResponse>("/api/themes");
   }
 
   getHealth(): Promise<HealthResponse> {

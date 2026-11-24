@@ -53,3 +53,24 @@ test("parseHash: an unrecognized screen falls back to status, matching the pre-e
   assert.deepEqual(parseHash("#/nonsense"), { screen: "status" });
   assert.deepEqual(parseHash(""), { screen: "status" });
 });
+
+// Mission m-92ecc379: the tabs read Plan, Bridge, Review. The address bar
+// follows, and every older hash (bookmarks, the installed app's manifest
+// shortcuts "/#/status" and "/#/queue") still lands on the same screen.
+test("routeToHash: the three renamed tabs use their new names", () => {
+  assert.equal(routeToHash({ screen: "status" }), "#/bridge");
+  assert.equal(routeToHash({ screen: "roadmap" }), "#/plan");
+  assert.equal(routeToHash({ screen: "queue" }), "#/review");
+});
+
+test("parseHash: new and old hashes both resolve, and Bridge is the default", () => {
+  assert.deepEqual(parseHash("#/bridge"), { screen: "status" });
+  assert.deepEqual(parseHash("#/status"), { screen: "status" });
+  assert.deepEqual(parseHash("#/plan"), { screen: "roadmap" });
+  assert.deepEqual(parseHash("#/roadmap"), { screen: "roadmap" });
+  assert.deepEqual(parseHash("#/review"), { screen: "queue" });
+  assert.deepEqual(parseHash("#/queue"), { screen: "queue" });
+  for (const route of [{ screen: "status" }, { screen: "roadmap" }, { screen: "queue" }] as const) {
+    assert.deepEqual(parseHash(routeToHash(route)), route);
+  }
+});

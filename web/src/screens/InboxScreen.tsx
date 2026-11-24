@@ -3,6 +3,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import type { InboxItem, InboxResponse } from "../api/types";
 import { InboxRow } from "../components/InboxRow";
 import { StalenessLabel } from "../components/StalenessLabel";
+import { DISPATCH_GATE_MESSAGES, type DispatchGate } from "../state/dispatchGate";
 import { PolledResource, useResource } from "../state/resource";
 import { showToast } from "../state/toast";
 
@@ -23,8 +24,12 @@ import { showToast } from "../state/toast";
 export function InboxScreen(props: {
   api: ApiClient;
   resource: PolledResource<InboxResponse>;
+  /** The one dispatch gate every screen shares (from GET /api/health). A
+   * device already known to be read-only sees disabled buttons and the
+   * reason up front, not live buttons that fail on the first tap. */
+  gate?: DispatchGate;
 }): React.ReactElement {
-  const { api, resource } = props;
+  const { api, resource, gate = "ok" } = props;
   // Polling is owned by App (the Inbox tab badge needs it on every screen).
   const state = useResource(resource);
   const [dispatchBlockedReason, setDispatchBlockedReason] = useState<string | null>(null);
@@ -67,13 +72,14 @@ export function InboxScreen(props: {
   }
 
   const items = state.data?.items ?? [];
+  const blockedReason = gate !== "ok" ? DISPATCH_GATE_MESSAGES[gate] : dispatchBlockedReason;
   return (
     <div className="screen screen-inbox">
       <div className="screen-header">
         <h1>Inbox</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
-      {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
+      {blockedReason && <div className="banner banner-info">{blockedReason}</div>}
       {items.length === 0 ? (
         <div className="empty-state">Nothing needs you right now.</div>
       ) : (
@@ -82,7 +88,7 @@ export function InboxScreen(props: {
             key={`${item.kind}:${item.ref}`}
             item={item}
             onDecision={handleDecision}
-            dispatchDisabledReason={dispatchBlockedReason ?? undefined}
+            dispatchDisabledReason={blockedReason ?? undefined}
           />
         ))
       )}

@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AccessModePicker } from "../components/AccessModePicker";
+import { chatTurnBody, effectiveMode, resolveModeChange, type ChatMode } from "../format/chatMode";
+import { loadChatMode, loadConfirmFull, loadSessionAgent, saveChatMode, saveSessionAgent } from "../state/chatModeStore";
 import { ApiClient, ApiError } from "../api/client";
 import type { ProjectRow, SessionsResponse } from "../api/types";
 import { ChatMessageBubble } from "../components/ChatMessageBubble";
@@ -129,7 +132,10 @@ function ChatSessionList(props: { api: ApiClient; project: string }): React.Reac
             key={s.id}
             type="button"
             className="chat-session-row"
-            onClick={() => navigate({ screen: "chat", project, session: s.id })}
+            onClick={() => {
+              saveSessionAgent(project, s.id, s.provider);
+              navigate({ screen: "chat", project, session: s.id });
+            }}
           >
             <span className="chat-session-title">{s.title || "(untitled session)"}</span>
             <span className="chat-session-meta">
@@ -153,6 +159,15 @@ function ChatSessionList(props: { api: ApiClient; project: string }): React.Reac
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `turn-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** window.confirm, kept behind one name so the Full confirmation is the
+ * browser's own modal (no inline script or style, content-policy safe). */
+/** The agent a web turn runs on when none is named (the server default). */
+const DEFAULT_CHAT_AGENT = "claude";
+
+function confirmInBrowser(message: string): boolean {
+  return typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(message) : false;
 }
 
 function ChatTranscript(props: {
@@ -185,6 +200,20 @@ function ChatTranscript(props: {
   const activeRequestRef = useRef<string | null>(null);
   const gate = dispatchGate(allowDispatch, deviceScope);
   const canDispatch = gate === "ok";
+  // Access mode, remembered per chat. The agent is the listed session's
+  // provider when this chat was opened from the list, else the server's
+  // default agent. A stored mode the agent cannot honor falls back to Ask.
+  const agent = useMemo(
+    () => (isNew ? null : loadSessionAgent(project, initialSession)) ?? DEFAULT_CHAT_AGENT,
+    [project, initialSession, isNew],
+  );
+  const [mode, setMode] = useState<ChatMode>(() => effectiveMode(loadChatMode(project, initialSession), agent));
+  function changeMode(requested: string) {
+    const next = resolveModeChange(mode, requested, agent, { confirmFull: loadConfirmFull(), confirm: confirmInBrowser });
+    if (next === mode) return;
+    setMode(next);
+    saveChatMode(project, resumeId || initialSession, next);
+  }
 
   // Keep the newest message in view as the transcript grows or streams.
   useEffect(() => {
@@ -269,7 +298,7 @@ function ChatTranscript(props: {
     abortRef.current = controller;
     try {
       await api.streamChat(
-        { project, resume: resumeId, message: trimmed, idempotency_key: idempotencyKey },
+        chatTurnBody({ project, resume: resumeId, message: trimmed, idempotencyKey, mode, agent }),
         (event) => {
           if (activeRequestRef.current !== requestID) return;
           const kind = typeof event.event === "string" ? event.event : "";
@@ -303,6 +332,9 @@ function ChatTranscript(props: {
               if (typeof event.session_id === "string" && event.session_id) {
                 ownSessionRef.current = event.session_id;
                 setResumeId(event.session_id);
+                // The chat now has its own id: its mode and agent follow it.
+                saveChatMode(project, event.session_id, mode);
+                saveSessionAgent(project, event.session_id, agent);
                 // Silent URL reconciliation for shareability -- does not
                 // remount ChatTranscript (its parent keys it by PROJECT
                 // only, see ChatScreen), so an in-flight stream is
@@ -417,6 +449,7 @@ function ChatTranscript(props: {
           void send(draft);
         }}
       >
+        <AccessModePicker agent={agent} mode={mode} disabled={!canDispatch || sending} onChange={changeMode} />
         <label htmlFor="chat-compose-input" className="sr-only">
           Message
         </label>
