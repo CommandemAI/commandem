@@ -21,7 +21,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import app.commandem.android.data.ApiException
+import androidx.compose.runtime.collectAsState
+import app.commandem.android.data.AccessModeStore
+import app.commandem.android.data.AccessSwitchResult
+import app.commandem.android.data.ChatAccessController
 import app.commandem.android.data.ChatEvent
+import app.commandem.android.data.InMemoryAccessModeStore
+import app.commandem.android.data.InMemorySecuritySettingsStore
+import app.commandem.android.data.OwnerAuthResult
+import app.commandem.android.data.OwnerGate
+import app.commandem.android.data.OwnerUnlockSession
+import app.commandem.android.data.decideApproval
 import app.commandem.android.data.ChatTurnState
 import app.commandem.android.data.CommandemApi
 import app.commandem.android.data.MutationAccess
@@ -285,13 +295,26 @@ fun ProjectDetailScreenHost(
     )
 }
 
+/**
+ * Loads pending approvals and sends decisions. Allow and Deny go straight
+ * out; an "Always allow" scope goes through [decideApproval], which asks
+ * [ownerGate] first and sends nothing when the check fails or is canceled.
+ */
 @Composable
-fun ApprovalsScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun ApprovalsScreenHost(
+    api: CommandemApi,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
+    onOpenSettings: () -> Unit = {},
+) {
     val access = rememberMutationAccess(api)
     var state by remember(api) { mutableStateOf<LoadState<ApprovalsResponse>>(LoadState.Loading) }
     var decidingId by remember(api) { mutableStateOf<String?>(null) }
     var decidingError by remember(api) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val checkRequired by ownerGate.required.collectAsState()
+    val unlocked by ownerGate.session.unlocked.collectAsState()
 
     suspend fun load() {
         state = try {
@@ -305,6 +328,27 @@ fun ApprovalsScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack
 
     LaunchedEffect(api) { load() }
 
+    fun decide(id: String, decision: String, rememberScope: String) {
+        if (decidingId != null) return
+        decidingError = null
+        decidingId = id
+        scope.launch {
+            try {
+                when (val result = decideApproval(api, ownerGate, id, decision, rememberScope)) {
+                    is OwnerAuthResult.Success -> load()
+                    is OwnerAuthResult.Failed -> decidingError = result.message
+                    is OwnerAuthResult.Canceled -> Unit
+                }
+            } catch (e: ApiException) {
+                decidingError = e.userMessage("Could not record that decision.")
+            } catch (e: Exception) {
+                decidingError = e.userMessage("Could not record that decision.")
+            } finally {
+                decidingId = null
+            }
+        }
+    }
+
     ApprovalsScreen(
         mutationAccess = access,
         state = state,
@@ -312,22 +356,51 @@ fun ApprovalsScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack
         onBack = onBack,
         decidingId = decidingId,
         decidingError = decidingError,
-        onDecide = { id, decision ->
-            decidingError = null
-            decidingId = id
+        onDecide = { id, decision -> decide(id, decision, "") },
+        onAlwaysAllow = { id, rememberScope -> decide(id, "allow", rememberScope) },
+        sessionUnlocked = checkRequired && unlocked,
+        onLockNow = { ownerGate.session.lockNow() },
+        onOpenSettings = onOpenSettings,
+    )
+}
+
+/** Owns the Security setting: turning it off runs one owner check first. */
+@Composable
+fun SettingsScreenHost(ownerGate: OwnerGate, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val required by ownerGate.required.collectAsState()
+    val unlocked by ownerGate.session.unlocked.collectAsState()
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    SettingsScreen(
+        requireOwnerCheck = required,
+        onRequireOwnerCheckChange = { on ->
+            error = null
             scope.launch {
-                try {
-                    api.approvalDecision(id = id, decision = decision)
-                    load()
-                } catch (e: ApiException) {
-                    decidingError = e.userMessage("Could not record that decision.")
-                } catch (e: Exception) {
-                    decidingError = e.userMessage("Could not record that decision.")
-                } finally {
-                    decidingId = null
-                }
+                val result = ownerGate.setRequired(on, "Confirm it is you to turn off this check")
+                if (result is OwnerAuthResult.Failed) error = result.message
             }
         },
+        modifier = modifier,
+        error = error,
+        sessionUnlocked = required && unlocked,
+        onLockNow = { ownerGate.session.lockNow() },
+        onBack = onBack,
+    )
+}
+
+/**
+ * The default gate for previews and tests that pass none: the setting is
+ * off, and if it is turned on every check fails, so nothing is ever
+ * unlocked by a host that forgot to pass the real gate.
+ */
+@Composable
+fun rememberUnavailableOwnerGate(): OwnerGate = remember {
+    OwnerGate(
+        InMemorySecuritySettingsStore(),
+        OwnerUnlockSession(
+            authenticator = { OwnerAuthResult.Failed("The screen lock check is not available here.") },
+            now = { 0L },
+        ),
     )
 }
 
@@ -396,8 +469,22 @@ fun ChatScreenHost(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onSessionStarted: (String) -> Unit = {},
+    agent: String = "claude",
+    accessModeStore: AccessModeStore = remember { InMemoryAccessModeStore() },
+    ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
+    onOpenSettings: () -> Unit = {},
 ) {
     val access = rememberMutationAccess(api)
+    // The chat's Access mode: loaded from the store for this chat, changed
+    // only through the controller (agent rules + the owner check for Full),
+    // and sent as `mode` on every turn below.
+    val accessController = remember(agent, projectName, sessionId, accessModeStore, ownerGate) {
+        ChatAccessController(agent, projectName, sessionId, accessModeStore, ownerGate)
+    }
+    var accessMode by remember(accessController) { mutableStateOf(accessController.mode) }
+    var accessError by remember(accessController) { mutableStateOf<String?>(null) }
+    val checkRequired by ownerGate.required.collectAsState()
+    val unlocked by ownerGate.session.unlocked.collectAsState()
     var messages by remember(api, sessionId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var currentSessionId by remember(sessionId) { mutableStateOf(sessionId) }
     var loadState by remember(sessionId) {
@@ -458,12 +545,17 @@ fun ChatScreenHost(
                     resume = resumeId ?: "",
                     message = trimmed,
                     idempotencyKey = idempotencyKey,
+                    agent = agent,
+                    mode = accessController.mode,
                 ) { event ->
                     turn = turn.fold(event)
                     streamingText = turn.assistantText
                     val newSessionId = turn.sessionId
                     if (newSessionId != null && newSessionId != currentSessionId) {
                         currentSessionId = newSessionId
+                        // Save the mode under the new id before the caller
+                        // re-opens this chat by that id.
+                        accessController.bindSession(newSessionId)
                         if (resumeId == null) onSessionStarted(newSessionId)
                     }
                 }
@@ -501,5 +593,21 @@ fun ChatScreenHost(
         sendError = sendError,
         modifier = modifier,
         onBack = onBack,
+        accessAgent = agent,
+        accessMode = accessMode,
+        onAccessModeSelected = { requested ->
+            accessError = null
+            scope.launch {
+                when (val result = accessController.select(requested)) {
+                    is AccessSwitchResult.Applied -> accessMode = result.mode
+                    is AccessSwitchResult.Refused -> accessError = result.reason
+                    is AccessSwitchResult.Canceled -> Unit
+                }
+            }
+        },
+        accessError = accessError,
+        sessionUnlocked = checkRequired && unlocked,
+        onLockNow = { ownerGate.session.lockNow() },
+        onOpenSettings = onOpenSettings,
     )
 }
