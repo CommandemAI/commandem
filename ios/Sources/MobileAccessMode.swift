@@ -7,22 +7,26 @@ import LocalAuthentication
 // Gemini warnings repeat the Mac app's ChatModePrefs and
 // ProviderPermissionDisclosure so both screens say the same thing.
 //
-// The phone offers four of the Mac's modes. "auto" is left out on purpose
-// (owner decision 2026-11-24 names Plan, Ask, Accept edits and Full).
+// Auto is offered exactly where the Mac offers it (owner decision
+// 2026-11-24). Like the Mac, it needs no extra confirmation; the optional
+// owner check applies to Full only.
 enum MobileAccessMode {
     static let plan = "plan"
     static let ask = "default"
     static let acceptEdits = "acceptEdits"
+    static let auto = "auto"
     static let full = "bypassPermissions"
 
-    /// Every mode the phone can send, in escalating order.
-    static let offered = [plan, ask, acceptEdits, full]
+    /// Every mode the phone can send, in escalating order (the Mac's
+    /// ChatModePrefs.all).
+    static let offered = [plan, ask, acceptEdits, auto, full]
 
     /// The rows the menu shows for an agent, in the Mac's order. A row may be
     /// present but unavailable; see `unavailableReason`.
     static func modes(for agent: String) -> [String] {
         switch agent {
         case "antigravity": return [ask, acceptEdits, plan, full]
+        case "gemini", "local": return [plan, ask, acceptEdits, full]
         case "grok", "muse": return [ask, full]
         default: return offered
         }
@@ -52,9 +56,21 @@ enum MobileAccessMode {
         switch effective(mode, agent: agent) {
         case acceptEdits: return "Accept edits"
         case plan: return "Plan"
+        case auto: return "Auto"
         case full: return "Full access"
         default: return agent == "antigravity" ? "Default" : "Ask"
         }
+    }
+
+    /// The Mac's one-line description, shown under the row where the mode
+    /// needs one.
+    static func detail(agent: String, mode: String) -> String? {
+        guard mode == auto, selectable(mode, agent: agent) else { return nil }
+        return "\(agentLabel(agent)) approves safe actions itself"
+    }
+
+    private static func agentLabel(_ agent: String) -> String {
+        ChatProviderOption.fallbacks.first { $0.id == agent }?.label ?? agent.capitalized
     }
 
     /// The caption under a menu row and under the composer for the active mode.
