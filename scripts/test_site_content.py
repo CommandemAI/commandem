@@ -120,7 +120,7 @@ class LaunchSectionTests(unittest.TestCase):
                 continue
             self.assertIn(token, html)
             self.assertTrue(url.startswith(content.PUBLIC_REPO_URL + "/"))
-        for label in ("Download for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
+        for label in ("Download the beta for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
                       "Join the discussion", "hello@commandem.ai"):
             self.assertIn(label, html)
         self.assertTrue(content.PUBLIC_SITE_TOKENS["__RELEASES_ATOM_URL__"].endswith("/releases.atom"))
@@ -143,8 +143,19 @@ class LaunchSectionTests(unittest.TestCase):
             if token == "__REPO_URL__":
                 continue  # used by the research source note, not the home page
             self.assertIn(token, live)
-        self.assertIn("Download for Mac (Apple silicon)", live)
+        self.assertIn("Download the beta for Mac (Apple silicon)", live)
         self.assertNotIn("Public beta coming", live)
+        # B2/B3/B5: LIVE keeps beta wording, a visible Discord button and the license.
+        hero = live[live.index('<section class="hero">'):live.index('id="app-window"')]
+        final = live[live.index('<section class="final">'):live.index("</main>")]
+        for part in (hero, final):
+            self.assertIn("Join the Discord</a>", part)
+            self.assertIn('class="btn ghost" href="https://commandem.ai/discord"', part)
+            self.assertIn("beta", part.lower())
+            self.assertIn("MIT licensed", part)
+        self.assertIn("public beta", hero.lower())
+        self.assertNotIn('class="btn ghost" href="__RELEASES_ATOM_URL__"', final)
+        self.assertIn("Download the beta", live[:live.index("<main")])
         self.assertNotIn("<!--LAUNCH", live)
 
     def test_prelaunch_pages_never_link_into_the_repo(self):
