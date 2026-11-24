@@ -12,7 +12,7 @@ final class SquadronComposerIsolationTests: XCTestCase {
 
         var body: some View {
             VStack {
-                ComposerChips(chat: chat, model: model, compact: false,
+                ComposerChips(chat: chat, model: model,
                               identity: .init(address: "codex@fixture"))
                     .equatable()
                 StreamingSibling(chat: chat, paint: streamPaint)

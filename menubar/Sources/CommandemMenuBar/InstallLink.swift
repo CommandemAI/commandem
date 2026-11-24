@@ -197,7 +197,7 @@ struct InstallPreview: Equatable {
             ? "None are turned on by installing. Binding the hook to a project is a separate, owner-confirmed step."
             : "None declared. A plugin does nothing until you run it."
         return InstallPreview(
-            kindLabel: official ? "Official plugin" : "Plugin", slug: slug, summary: description,
+            kindLabel: official ? "Pinned third-party plugin" : "Plugin", slug: slug, summary: description,
             installTitle: "Install plugin",
             sections: [
                 Section(title: "Version and checksum", body: "v\(version)\nsha256 \(sha256)", monospaced: true),

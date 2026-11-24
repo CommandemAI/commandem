@@ -228,7 +228,7 @@ func pluginsSearch(cmd *cobra.Command, args []string) int {
 		// Unreachable: degrade to the builtin official + featured lists
 		// instead of an empty failure, and say so.
 		offline = err.Error()
-		fmt.Fprintf(os.Stderr, "commandem: %s; showing the built-in official plugins only\n", offline)
+		fmt.Fprintf(os.Stderr, "commandem: %s; showing the pinned upstream plugins only\n", offline)
 		res.Plugins, res.Featured = nil, nil
 	}
 	featured := mergeFeatured(res.Featured)
@@ -250,7 +250,7 @@ func pluginsSearch(cmd *cobra.Command, args []string) int {
 			tag = " [featured]"
 		}
 		if p.Official {
-			tag += " [official]"
+			tag += " [third-party · version pinned]"
 		}
 		fmt.Printf("  %-22s v%-8s %4d↓  %s%s%s\n", p.Slug, p.Version, p.Downloads, p.Manifest.Description, capsSummary(p.Manifest.Caps), tag)
 	}
@@ -265,7 +265,7 @@ type pluginCatalogRow struct {
 	Submitter string                   `json:"submitter,omitempty"`
 	Downloads int                      `json:"downloads"`
 	// Additive fields (the existing shape is frozen): Featured marks the
-	// curated list, Official a first-party entry that ships with the binary,
+	// curated list, Official the legacy routing flag for a pinned entry,
 	// Installed whether an official bundle is already on disk.
 	Featured  bool `json:"featured,omitempty"`
 	Official  bool `json:"official,omitempty"`
@@ -777,19 +777,20 @@ func pluginsShowOfficial(cmd *cobra.Command, o officialPlugin) int {
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 		return emitJSON(map[string]any{"plugin": row, "commit": o.Commit, "archive_sha256": o.ArchiveSHA, "archive_url": o.ArchiveURL})
 	}
-	fmt.Printf("Official plugin %q v%s (by commandem)\n%s\n\nUpstream commit: %s\nArchive: %s\nArchive SHA-256 (pinned): %s\n",
-		o.Slug, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA)
+	fmt.Printf("Third-party plugin %q v%s (by %s)\n%s\n\nUpstream commit: %s\nArchive: %s\nArchive SHA-256 (pinned): %s\n",
+		o.Slug, o.Version, o.Author, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA)
 	fmt.Println("Installing fetches and verifies the bundle only. Turning it on is a separate, owner-confirmed step per project (Off, Check or Clean).")
 	return 0
 }
 
-// pluginsOfficial prints the builtin first-party catalog. It is offline (no
+// pluginsOfficial prints the pinned upstream catalog. It is offline (no
 // registry call) and is what the website build reads, so the storefront and
 // the app list the same pinned entries from one Go source of truth.
 func pluginsOfficial(cmd *cobra.Command) int {
 	type item struct {
 		Slug        string `json:"slug"`
 		Title       string `json:"title"`
+		Author      string `json:"author"`
 		Version     string `json:"version"`
 		Description string `json:"description"`
 		Commit      string `json:"commit"`
@@ -803,7 +804,7 @@ func pluginsOfficial(cmd *cobra.Command) int {
 	}
 	items := make([]item, 0, len(officialPlugins))
 	for _, o := range officialPlugins {
-		items = append(items, item{o.Slug, o.Title, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA, feat[o.Slug]})
+		items = append(items, item{o.Slug, o.Title, o.Author, o.Version, o.Description, o.Commit, o.ArchiveURL, o.ArchiveSHA, feat[o.Slug]})
 	}
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 		return emitJSON(map[string]any{"official": items, "count": len(items)})

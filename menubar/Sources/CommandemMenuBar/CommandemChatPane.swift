@@ -1153,7 +1153,7 @@ struct ChatPaneView: View {
                             .help("The selected account will apply after this turn. Open the agent selector to review it.")
                     }
                     ComposerChips(
-                        chat: chat, model: model, compact: compact,
+                        chat: chat, model: model,
                         identity: SquadronChatIdentity(address: chat.announceAddress, session: chat.sessionID,
                                                        workbench: chatWorkbench ? workbenchInfo?.dir : nil))
                         .equatable()

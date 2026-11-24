@@ -392,7 +392,7 @@ if plug_dir.is_dir():
             continue
         artifacts.append(parse_plugin(f))
 
-# Official first-party plugins come from the Go source of truth
+# Pinned upstream plugins come from the Go source of truth
 # (internal/recipehub/official.go) via `commandem plugins official --json`,
 # written to dist/official-plugins.json by `make recipes-index`. Never
 # duplicated here: a missing file is a build error, not an empty section.
@@ -402,7 +402,8 @@ if not _official_path.is_file():
 for o in json.loads(_official_path.read_text())["official"]:
     artifacts.append({
         "kind": "plugin", "name": o["slug"], "title": o["title"], "version": o["version"],
-        "description": o["description"], "source": "official", "official": True,
+        "description": o["description"], "source": "third-party", "pinned_upstream": True,
+        "author": o["author"],
         "install": "commandem plugins install " + o["slug"],
         "tags": derive_tags(o["slug"] + " " + o["description"]),
         "commit": o["commit"], "archive_url": o["archive_url"], "archive_sha256": o["archive_sha256"],

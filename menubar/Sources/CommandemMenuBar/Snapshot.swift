@@ -2643,7 +2643,7 @@ enum Snapshot {
         composer.members[1].chat_address = "codex@member"
         composer.members[2].chat_address = "codex@host"
         composer.members[2].in_process = true
-        func composerShot(_ id: String, address: String, width: CGFloat, dark: Bool) {
+        func composerShot(_ id: String, address: String, width: CGFloat, dark: Bool, squadronCount: Int = 1) {
             let match = SquadronChatMatch.resolve(.init(address: address), in: [composer])
             shot(id, into: dir, size: CGSize(width: width, height: 100)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
@@ -2651,7 +2651,7 @@ enum Snapshot {
                         Text("Codex").composerChip()
                         Text("Workbench").composerChip()
                         if let match {
-                            ComposerSquadronButton(match: match, compact: width < 560, open: {})
+                            ComposerSquadronButton(match: match, count: squadronCount, open: {})
                         }
                         Image(systemName: "scope").composerChip().accessibilityLabel("Probes")
                         Spacer()
@@ -2665,6 +2665,7 @@ enum Snapshot {
         composerShot("84f-squadron-composer-coordinator-dark", address: "codex@coordinator", width: 720, dark: true)
         composerShot("84g-squadron-composer-host-narrow-dark", address: "codex@host", width: 540, dark: true)
         composerShot("84h-squadron-composer-unmatched-light", address: "codex@absent", width: 720, dark: false)
+        composerShot("84i-squadron-composer-multiple-light", address: "codex@member", width: 720, dark: false, squadronCount: 2)
     }
 
     static func renderAll(into dir: String) {
@@ -6565,11 +6566,11 @@ enum Snapshot {
                 DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost())
             }
         }
-        // Plugins storefront: the Featured section first, with the official
+        // Plugins storefront: the Featured section first, with the pinned
         // watermark remover as the one-click entry, then the rest.
         let discoverPluginRows = (try? JSONDecoder().decode([DiscoverView.DiscoverPlugin].self, from: Data("""
             [{"slug":"watermark-remover","version":"0.7.0","downloads":0,"featured":true,"official":true,"installed":false,
-              "submitter":"commandem","manifest":{"description":"Checks invisible AI watermarks and hidden characters in files an agent writes. Off until you turn it on per project.","capabilities":{"network":false,"read_project":true,"write_project":true}}},
+              "submitter":"guillaumemeyer","manifest":{"description":"Checks for or cleans hidden characters in files you own or have permission to modify. Off until you turn it on per project.","capabilities":{"network":false,"read_project":true,"write_project":true}}},
              {"slug":"api-error-audit","version":"1.2.0","downloads":41,"submitter":"alice",
               "manifest":{"description":"Summarizes API error rates from your logs.","capabilities":{"network":false}}}]
             """.utf8))) ?? []

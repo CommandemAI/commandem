@@ -9,6 +9,69 @@ final class SquadronChatIdentityTests: XCTestCase {
                                                     coordinator: coordinator, members: [member], summary: "{}"))
     }
 
+    func testOneChatFindsEveryMatchingSquadron() throws {
+        var first = try squadron(member: "alpha")
+        first.members[0].chat_address = "codex@fixture"
+        var second = try XCTUnwrap(BridgeFixtures.squadron(
+            id: "sq-abcdef12", title: "Second", coordinator: "beta",
+            members: [BridgeFixtures.squadronMember(id: "beta", task: "Fixture")], summary: "{}"))
+        second.members[0].session_id = "session-fixture"
+        let matches = SquadronChatMatch.resolveAll(.init(address: "codex@fixture", session: "session-fixture"),
+                                                   in: [second, first, first])
+        XCTAssertEqual(matches.map(\.squadron.id), [first.id, second.id])
+    }
+
+    func testChatUpdatesReportBlockersAndCompletionOnce() throws {
+        let original = try squadron(member: "builder")
+        var blocked = original
+        blocked.members[0].status = "blocked"
+        blocked.members[0].blocked_reason = "Waiting on fixture"
+        XCTAssertEqual(SquadronChatUpdates.notices(previous: original, current: blocked),
+                       ["Squadron Fixture · builder is blocked · Waiting on fixture"])
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: blocked, current: blocked).isEmpty)
+        var finished = blocked
+        finished.members[0].status = "done"
+        finished.members[0].left_at = "fixture-time"
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: blocked, current: finished).isEmpty)
+        var closed = finished
+        closed.open = false
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+        finished.finished_at = "2026-11-24T00:00:00Z"
+        XCTAssertEqual(SquadronChatUpdates.notices(previous: blocked, current: finished),
+                       ["Squadron Fixture · 1 finished, 0 stopped."])
+        closed = finished
+        closed.open = false
+        XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+    }
+
+    func testNoticesStayWithOriginAfterItLeaves() throws {
+        var group = try squadron(member: "builder")
+        group.origin_chat = "codex@origin"
+        group.members[0].chat_address = "codex@member"
+        group.members[0].session_id = "session-member"
+        var origin = try XCTUnwrap(squadron(member: "origin").members.first)
+        origin.chat_address = "codex@origin"
+        origin.left_at = "2026-11-24T00:00:00Z"
+        group.members.append(origin)
+
+        XCTAssertEqual(SquadronChatUpdates.matches(.init(address: "codex@origin"), in: [group]).keys.sorted(), [group.id])
+        XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@member", session: "session-member"), in: [group]).isEmpty)
+        group.origin_chat = nil
+        XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@origin"), in: [group]).isEmpty)
+    }
+
+    func testChatUpdatesPreferenceIsPerTabAndDefaultsOn() throws {
+        let suite = "squadron-chat-updates-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(SquadronChatUpdates.enabled(tab: "first", defaults: defaults))
+        SquadronChatUpdates.setEnabled(false, tab: "first", defaults: defaults)
+        XCTAssertFalse(SquadronChatUpdates.enabled(tab: "first", defaults: defaults))
+        XCTAssertTrue(SquadronChatUpdates.enabled(tab: "second", defaults: defaults))
+        SquadronChatUpdates.setEnabled(true, tab: "first", defaults: defaults)
+        XCTAssertTrue(SquadronChatUpdates.enabled(tab: "first", defaults: defaults))
+    }
+
     func testAddressBeatsSessionAndSessionBeatsWorkbenchAcrossTheList() throws {
         var address = try squadron(member: "address")
         var session = try squadron(member: "session")

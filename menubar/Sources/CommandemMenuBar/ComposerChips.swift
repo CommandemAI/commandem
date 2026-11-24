@@ -5,16 +5,15 @@ import SwiftUI
 struct ComposerChips: View, Equatable {
     let chat: CommandemChat
     let model: CommandemModel
-    let compact: Bool
     let identity: SquadronChatIdentity
 
     static func == (lhs: ComposerChips, rhs: ComposerChips) -> Bool {
-        lhs.chat === rhs.chat && lhs.identity == rhs.identity && lhs.compact == rhs.compact
+        lhs.chat === rhs.chat && lhs.identity == rhs.identity
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            ComposerSquadronChip(identity: identity, compact: compact, model: model, chat: chat).equatable()
+            ComposerSquadronChip(identity: identity, model: model, chat: chat).equatable()
             ChatProbeBadge(chat: chat)
         }
     }
@@ -22,17 +21,17 @@ struct ComposerChips: View, Equatable {
 
 struct ComposerSquadronChip: View, Equatable {
     let identity: SquadronChatIdentity
-    let compact: Bool
     let model: CommandemModel
     let chat: CommandemChat
-    @State private var match: SquadronChatMatch?
+    @State private var matches: [SquadronChatMatch] = []
+    @State private var updatesEnabled = true
     @State private var presented: SquadronJSON?
     @State private var expanded = false
     @State private var detail: SquadronJSON?
     @AppStorage(ProbePrefs.enabledKey) private var probesEnabled = true
 
     static func == (lhs: ComposerSquadronChip, rhs: ComposerSquadronChip) -> Bool {
-        lhs.identity == rhs.identity && lhs.compact == rhs.compact && lhs.chat === rhs.chat
+        lhs.identity == rhs.identity && lhs.chat === rhs.chat
     }
 
     #if DEBUG
@@ -58,9 +57,9 @@ struct ComposerSquadronChip: View, Equatable {
         let store = SquadronStore.shared
         let key = MatchInput(identity: identity, revision: store.revision)
         Group {
-            if let match {
+            if let match = matches.first {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
-                    ComposerSquadronButton(match: match, compact: compact) {
+                    ComposerSquadronButton(match: match, count: matches.count) {
                         expanded = false
                         detail = nil
                         presented = match.squadron
@@ -79,8 +78,11 @@ struct ComposerSquadronChip: View, Equatable {
             presented = request.squadron
         }
         .task(id: key) {
-            let next = SquadronChatMatch.resolve(identity, in: store.openSquadrons)
-            if next != match { match = next }
+            let next = SquadronChatMatch.resolveAll(identity, in: store.openSquadrons)
+            if next != matches { matches = next }
+            let enabled = SquadronChatUpdates.enabled(tab: chat.registryPreferenceKey)
+            if enabled != updatesEnabled { updatesEnabled = enabled }
+            store.watchChat(chat, identity: identity)
             #if DEBUG
             Self.onMatchCheckForTesting?()
             #endif
@@ -102,8 +104,28 @@ struct ComposerSquadronChip: View, Equatable {
         context.confirmSquadronMemberStops = true
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.sm) {
+                if matches.count > 1, matches.contains(where: { $0.squadron.id == current.id }) {
+                    Picker("Squadron", selection: Binding(get: { current.id }, set: { id in
+                        guard let next = matches.first(where: { $0.squadron.id == id }) else { return }
+                        expanded = false
+                        detail = nil
+                        presented = next.squadron
+                    })) {
+                        ForEach(matches, id: \.squadron.id) { match in
+                            Text(match.squadron.title).tag(match.squadron.id)
+                        }
+                    }
+                }
+                if SquadronChatUpdates.isOrigin(identity, of: current), !chat.registryPreferenceKey.isEmpty {
+                    Toggle("Post squadron updates in this chat", isOn: $updatesEnabled)
+                        .accessibilityIdentifier("chat.squadron.updates")
+                        .onChange(of: updatesEnabled) { _, enabled in
+                            SquadronChatUpdates.setEnabled(enabled, tab: chat.registryPreferenceKey)
+                            store.watchChat(chat, identity: identity)
+                        }
+                }
                 BridgeSquadronCard(squadron: card, now: Date(), expanded: expanded) { expanded.toggle() }
-                if let match, match.squadron.id == current.id {
+                if let match = matches.first(where: { $0.squadron.id == current.id }) {
                     Text(match.description).font(.caption).foregroundStyle(.secondary)
                 }
                 Text(ProbeBadgeState.resolve(override: chat.probeOverride, masterOn: probesEnabled).accessibilityLabel)
@@ -133,26 +155,27 @@ struct ComposerSquadronChip: View, Equatable {
 
 struct ComposerSquadronButton: View {
     let match: SquadronChatMatch
-    let compact: Bool
+    var count = 1
     let open: () -> Void
+
+    private var label: String {
+        count == 1 ? "Squadron " + match.squadron.title : "\(count) squadrons"
+    }
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 5) {
                 Circle().fill(appearance.dash(match.tone)).frame(width: 7, height: 7)
-                if compact {
-                    Image(systemName: "person.3.fill").font(.system(size: 11))
-                } else {
-                    Text(BridgeDoc.clip(match.squadron.title, 18)).font(.system(size: 11)).lineLimit(1)
-                }
+                Image(systemName: "person.3.fill").font(.system(size: 11))
             }
             .composerChip()
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help(match.squadron.title + " · " + match.description)
-        .accessibilityLabel(match.squadron.title)
+        .help(count == 1 ? match.squadron.title + " · " + match.description : label)
+        .accessibilityLabel(label)
+        .accessibilityValue(count == 1 ? match.description : "Open the squadron list")
         .accessibilityIdentifier("chat.squadron.chip")
     }
 }

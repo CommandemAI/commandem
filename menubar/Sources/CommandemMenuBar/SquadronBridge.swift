@@ -140,7 +140,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var project: String = ""
     var mission_ref: String? = nil
     var coordinator: String? = nil
+    var origin_chat: String? = nil
     var created_at: String? = nil
+    var finished_at: String? = nil
     var open: Bool? = nil
     var members: [SquadronMemberJSON] = []
     var overlaps: [SquadronOverlapJSON]? = nil
@@ -150,7 +152,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var coordinator_silent: String? = nil
     enum CodingKeys: String, CodingKey {
         case overlap_files, landing_order
-        case id, title, project, mission_ref, coordinator, created_at, open, members, overlaps, summary, coordinator_silent
+        case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -159,7 +161,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         mission_ref = try c.decodeIfPresent(String.self, forKey: .mission_ref)
         coordinator = try c.decodeIfPresent(String.self, forKey: .coordinator)
+        origin_chat = try c.decodeIfPresent(String.self, forKey: .origin_chat)
         created_at = try c.decodeIfPresent(String.self, forKey: .created_at)
+        finished_at = try c.decodeIfPresent(String.self, forKey: .finished_at)
         open = try c.decodeIfPresent(Bool.self, forKey: .open)
         members = try c.decodeIfPresent([SquadronMemberJSON].self, forKey: .members) ?? []
         overlaps = try c.decodeIfPresent([SquadronOverlapJSON].self, forKey: .overlaps)
@@ -243,6 +247,10 @@ struct SquadronChatMatch: Equatable {
     var hostedMembers: Int = 0
 
     static func resolve(_ identity: SquadronChatIdentity, in squadrons: [SquadronJSON]) -> Self? {
+        resolveAll(identity, in: squadrons).first
+    }
+
+    static func resolveAll(_ identity: SquadronChatIdentity, in squadrons: [SquadronJSON]) -> [Self] {
         func same(_ lhs: String?, _ rhs: String?) -> Bool {
             guard let lhs, !lhs.isEmpty else { return false }
             return lhs == rhs
@@ -252,21 +260,23 @@ struct SquadronChatMatch: Equatable {
             (.session, { same(identity.session, $0.session_id) || same(identity.address, $0.session_id) }),
             (.workbench, { same(identity.workbench, $0.workbench_dir) }),
         ]
+        var results: [Self] = []
+        var matchedIDs = Set<String>()
         for (source, matches) in selectors {
-            for squadron in squadrons where squadron.open != false {
+            for squadron in squadrons where squadron.open != false && !matchedIDs.contains(squadron.id) {
                 let matching = squadron.members.filter { $0.isLive && matches($0) }
+                guard let first = matching.first else { continue }
+                matchedIDs.insert(squadron.id)
                 if let coordinator = matching.first(where: { $0.id == squadron.coordinator && $0.in_process != true }) {
-                    return Self(squadron: squadron, member: coordinator, source: source, role: .coordinator)
-                }
-                if let member = matching.first(where: { $0.in_process != true }) {
-                    return Self(squadron: squadron, member: member, source: source, role: .member)
-                }
-                if let host = matching.first {
-                    return Self(squadron: squadron, member: host, source: source, role: .host, hostedMembers: matching.count)
+                    results.append(Self(squadron: squadron, member: coordinator, source: source, role: .coordinator))
+                } else if let member = matching.first(where: { $0.in_process != true }) {
+                    results.append(Self(squadron: squadron, member: member, source: source, role: .member))
+                } else {
+                    results.append(Self(squadron: squadron, member: first, source: source, role: .host, hostedMembers: matching.count))
                 }
             }
         }
-        return nil
+        return results
     }
 
     var description: String {
