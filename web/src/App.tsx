@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, loadStoredToken } from "./api/client";
-import type { HealthResponse, InboxResponse, ProjectDetail, ProjectDiffResponse, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
+import type { BridgeResponse, HealthResponse, InboxResponse, ProjectDetail, ProjectDiffResponse, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
 import { NavTabs } from "./components/NavTabs";
 import { BrandWordmark } from "./components/BrandWordmark";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
@@ -10,6 +10,8 @@ import { installRouter, navigate, routeSignal } from "./state/router";
 import { toastSignal } from "./state/toast";
 import { useIsWide } from "./state/useIsWide";
 import { AuthScreen } from "./screens/AuthScreen";
+import { BridgeScreen, createBridgeResource } from "./screens/BridgeScreen";
+import { applyServedTheme } from "./state/theme";
 import { dispatchGate } from "./state/dispatchGate";
 import { ChatScreen } from "./screens/ChatScreen";
 import { createProjectDiffResource, DiffScreen } from "./screens/DiffScreen";
@@ -20,7 +22,6 @@ import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
 import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ShareScreen } from "./screens/ShareScreen";
-import { StatusScreen } from "./screens/StatusScreen";
 import { createSwarmDetailResource, SwarmDetailScreen } from "./screens/SwarmDetailScreen";
 import { createSwarmsLimitSignal, createSwarmsResource, SwarmsScreen } from "./screens/SwarmsScreen";
 
@@ -146,6 +147,25 @@ function AuthenticatedApp(props: {
     [inboxResource],
   );
 
+  // The Bridge (the default screen) polls only while it is open; the
+  // resource lives here so its last read survives a tab switch.
+  const bridgeResource = useMemo((): PolledResource<BridgeResponse> => createBridgeResource(api), [api]);
+
+  // Colors follow the Mac app's active theme (Midnight when none is set).
+  // One read per sign-in: a failed read keeps the stylesheet's Midnight.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getThemes()
+      .then((themes) => {
+        if (!cancelled) applyServedTheme(themes);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
   const queueLimitSignal = useMemo(() => createQueueLimitSignal(), []);
   const queueResource = useMemo(
     () =>
@@ -260,8 +280,10 @@ function AuthenticatedApp(props: {
       <div className="app-body">
         {isWide && <NavTabs current={route} wide inboxCount={inboxCount} />}
         <main className="app-main">
-          {route.screen === "status" && <StatusScreen api={api} resource={statusResource} gate={gate} />}
-          {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} />}
+          {route.screen === "status" && (
+            <BridgeScreen api={api} gate={gate} bridge={bridgeResource} status={statusResource} />
+          )}
+          {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} gate={gate} />}
           {route.screen === "queue" && (
             <QueueScreen
               api={api}

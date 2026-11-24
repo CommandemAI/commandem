@@ -470,7 +470,7 @@ struct ThemeSettingsSection: View {
             if r.ok, let d = r.output.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                let n = obj["imported"] as? Int {
-                status = "Imported \(n) themes from your editors — pick one above."
+                status = "Imported \(n) themes from your editors. Pick one above."
             } else {
                 status = r.stderr.isEmpty ? "No VS Code themes found." : r.stderr
             }
@@ -488,7 +488,7 @@ struct ThemeSettingsSection: View {
         Task {
             busy = true
             let r = await ThemeStore.importTheme(url.path, commandemPath: commandemPath)
-            status = r.name.map { "Imported \($0) — applied." } ?? (r.error ?? "Import failed.")
+            status = r.name.map { "Imported \($0) and applied it." } ?? (r.error ?? "Import failed.")
             await reload()
             busy = false
         }

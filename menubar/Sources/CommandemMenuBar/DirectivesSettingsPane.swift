@@ -212,7 +212,7 @@ struct DirectivesEditorSheet: View {
                         .font(.caption)
                     HStack(spacing: 6) {
                         Text("Pseudonym").font(.caption).foregroundStyle(.secondary)
-                        TextField("optional — blank = use your real name", text: $pseudonymDraft)
+                        TextField("Optional. Leave blank to use your real name.", text: $pseudonymDraft)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption)
                             .focused($pseudonymFocused)

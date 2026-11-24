@@ -353,6 +353,15 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { retireShortcutCapture(.appBackgrounded) }
+            // The owner-check window (MobileOwnerUnlock) counts background
+            // time only; an inactive phase such as the app switcher or the
+            // Face ID sheet itself does not start the clock.
+            if phase == .background { MobileOwnerUnlock.shared.didEnterBackground() }
+            if phase == .active { MobileOwnerUnlock.shared.didBecomeActive() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+            // The device locked.
+            MobileOwnerUnlock.shared.deviceDidLock()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             retireShortcutCapture(.accessibilityArbitration)

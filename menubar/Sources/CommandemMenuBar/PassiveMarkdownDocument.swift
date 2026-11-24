@@ -39,7 +39,7 @@ enum PassiveMarkdownDocument {
                 writer.append("│ ", font: body)
                 inline(text, font: body, references: references, writer: writer)
             case .rule:
-                writer.append("———", font: body)
+                writer.append("───", font: body)
             case .code(let text, _):
                 writer.append(text, font: .monospacedSystemFont(ofSize: body.pointSize, weight: .regular))
             case .image(let alt, _):

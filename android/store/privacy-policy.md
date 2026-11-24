@@ -55,7 +55,10 @@ page for details: [public URL of docs/privacy.md].
 
 ## Permissions
 
-The app requests one permission: network access, to reach your Mac.
+The app requests network access, to reach your Mac. If you turn on the
+optional security check, it also uses your phone's biometric or screen-lock
+prompt. That check happens on your phone; the app learns only whether it
+succeeded and never receives biometric data.
 
 ## Children
 

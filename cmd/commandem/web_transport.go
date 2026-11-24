@@ -99,27 +99,34 @@ func webCertHosts() []string {
 	return hosts
 }
 
-// serveWebTransport binds srv.Addr and serves srv over HTTPS, with plain HTTP
-// limited to loopback and Tailscale. It replaces http.Server.ListenAndServe
-// for the phone and web surface.
-func serveWebTransport(srv *http.Server) error {
-	ln, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		return err
-	}
-	return serveWebTransportOn(srv, ln)
-}
-
-func serveWebTransportOn(srv *http.Server, ln net.Listener) error {
+// serveWebTransportBinds serves srv on the listeners the bind policy opened
+// (web_bind.go), over HTTPS, with plain HTTP limited to loopback and
+// Tailscale. It replaces serveWebBinds for the phone and web surface and
+// keeps its contract: nil after a clean shutdown, the first failure
+// otherwise. The bind policy decides WHICH addresses listen; this decides
+// what each one accepts, so a local-network bind serves HTTPS and refuses
+// plain HTTP.
+func serveWebTransportBinds(srv *http.Server, lns []net.Listener) error {
 	id, err := webCertStore().LoadOrCreate(webCertHosts())
 	if err != nil {
-		_ = ln.Close()
+		for _, ln := range lns {
+			_ = ln.Close()
+		}
 		return err
 	}
 	fmt.Fprintf(os.Stderr,
-		"commandem: serving HTTPS on %s (certificate pin %s); plain HTTP is accepted only from this Mac and over Tailscale\n",
-		ln.Addr(), id.Pin())
-	return webtransport.Serve(srv, ln, id.ServerConfig(), webtransport.NewGate(webInterfaceLister))
+		"commandem: serving HTTPS (certificate pin %s); plain HTTP is accepted only from this Mac and over Tailscale\n",
+		id.Pin())
+	err = webtransport.ServeAll(srv, lns, id.ServerConfig(), webtransport.NewGate(webInterfaceLister))
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// serveWebTransportOn serves one listener; tests use it.
+func serveWebTransportOn(srv *http.Server, ln net.Listener) error {
+	return serveWebTransportBinds(srv, []net.Listener{ln})
 }
 
 // webRotateCert replaces the certificate key. It is the only path that

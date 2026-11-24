@@ -208,7 +208,7 @@ struct ReviewQueueSummary: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.count == rhs.count }
 
-    static func valueLabel(_ count: Int?) -> String { count.map(String.init) ?? "—" }
+    static func valueLabel(_ count: Int?) -> String { count.map(String.init) ?? "-" }
     static func accessibleValue(_ count: Int?) -> String {
         "Review queue excluding pull requests: " + (count.map(String.init) ?? "count unavailable")
     }
