@@ -7,5 +7,8 @@ Flags:
       --allow-dispatch      Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.
   -h, --help                help for web
       --interval string     Status refresh interval. (default "5s")
-      --listen string       Host:port to bind. (default "0.0.0.0:7375")
+      --listen string       Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.
+      --listen-lan          Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off.
+      --rotate-cert         Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again.
       --token-file string   Path to a file whose contents are the required bearer token.
+      --yes                 With --rotate-cert: do not ask for confirmation.
