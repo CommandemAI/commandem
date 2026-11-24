@@ -181,6 +181,22 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertIn("Limited; can skip your Ask and Deny rules", row)
         self.assertEqual(row.count("<td>"), 5)
 
+    def test_user_facing_text_has_no_retired_label_em_dash_or_british_spelling(self):
+        british = re.compile(r"\b(colour|behaviour|centre|licence|organis\w*|optimis(?:e|es|ed|ing|ation)|favourite|cancelled|grey|recognis\w*)\b", re.I)
+        problems = []
+        for name in content.pages(self.ROOT):
+            html = (self.ROOT / "gallery" / name).read_text()
+            html = html.replace("transcriptColourRaw", "")  # a frozen source identifier
+            html = re.sub(r"<script.*?</script>|<style.*?</style>", "", html, flags=re.S)
+            text = re.sub(r"<code>.*?</code>|(?:href|id)=\"[^\"]*\"|commandem swarm", "", html, flags=re.S)  # the verb and anchors keep their names
+            if "\u2014" in text:
+                problems.append((name, "em-dash"))
+            if re.search(r"\bswarms?\b", text, re.I):
+                problems.append((name, "Swarm label"))
+            if british.search(text):
+                problems.append((name, british.search(text).group(0)))
+        self.assertEqual(problems, [])
+
     def test_sitemap_omits_the_gallery_redirect(self):
         locs = re.findall(r"<loc>(.*?)</loc>", content.sitemap(self.ROOT))
         self.assertNotIn("https://commandem.ai/gallery", locs)
