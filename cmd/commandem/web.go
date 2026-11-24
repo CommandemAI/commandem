@@ -5,9 +5,13 @@ package main
 // read-only verb allowlist), the web surface is designed for use on
 // a phone or tablet on a local network:
 //
-//   - Binds 0.0.0.0:7375 by default (LAN-accessible). The user is
-//     expected to be on a trusted network; the bearer token provides
-//     the auth gate.
+//   - Binds this Mac (127.0.0.1) and the Tailscale interface address(es)
+//     on port 7375 by default; with no Tailscale it is this Mac only, and
+//     the startup line says so. The local network is an explicit opt-in
+//     (--listen-lan, or an explicit --listen address). Every bound address
+//     serves HTTPS with the Mac's pinned certificate; plain HTTP is accepted
+//     only on loopback and over Tailscale (web_transport.go). The bearer
+//     token is the auth gate in every case.
 //
 //   - Bearer-token authentication on every request except /healthz.
 //     The browser prompts for the token on first load and stores it
@@ -27,7 +31,6 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -63,7 +66,10 @@ import (
 )
 
 const (
-	webDefaultListen = "0.0.0.0:7375"
+	// webDefaultListen is empty: the bind policy (web_bind.go) decides. The
+	// default is this Mac and Tailscale only; --listen-lan or an explicit
+	// --listen opts in to the local network.
+	webDefaultListen = ""
 	webDefaultRate   = 60 // requests per minute per remote IP
 	// webMinTokenLen is the hard floor for the bearer token on the
 	// LAN-exposed dashboard; webDispatchTokenLen is the stronger floor
@@ -78,6 +84,7 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		return webRotateCert(yes)
 	}
 	listen, _ := cmd.Flags().GetString("listen")
+	listenLAN, _ := cmd.Flags().GetBool("listen-lan")
 	tokenFile, _ := cmd.Flags().GetString("token-file")
 	intervalStr, _ := cmd.Flags().GetString("interval")
 
@@ -110,9 +117,15 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 
-	httpSrv, startErr := buildWebServer(listen, token, binPath, interval, allowDispatch)
+	plan := planWebBinds(listen, listenLAN, webPort, net.InterfaceAddrs)
+	httpSrv, startErr := buildWebServer(plan.Addrs[0], token, binPath, interval, allowDispatch)
 	if startErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", startErr)
+		return 1
+	}
+	lns, lerr := plan.Listen()
+	if lerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", lerr)
 		return 1
 	}
 
@@ -146,9 +159,9 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop/kill)"
 	}
 	fmt.Fprintf(os.Stderr,
-		"commandem: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
-		listen, interval, dispatchState)
-	if err := serveWebTransport(httpSrv); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		"commandem: web dashboard %s (bearer-token auth; refresh %s; %s)\n",
+		plan.Summary(), interval, dispatchState)
+	if err := serveWebTransportBinds(httpSrv, lns); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", err)
 		return 1
 	}
@@ -431,7 +444,7 @@ func newWebServer(cfg webConfig) *webServer {
 }
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	setHTTPResponseGuards(w)
+	setWebClientGuards(w)
 	ip := webRemoteIP(r)
 	now := time.Now()
 

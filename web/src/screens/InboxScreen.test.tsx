@@ -34,3 +34,23 @@ test("InboxScreen: an empty inbox still renders the heading and an empty-state m
   const html = renderToStaticMarkup(React.createElement(InboxScreen, { api, resource }));
   assert.match(html, /Nothing needs you right now\./);
 });
+
+// Mission m-92ecc379 (web dashboard audit 2026-11-24, "Gating"): the Bridge
+// already disabled actions from the health scope while Inbox showed live
+// Allow and Deny to a read-only device until the first refusal. One rule
+// serves both now: a device known to be read-only sees disabled buttons and
+// the reason before it taps anything.
+test("InboxScreen: a read-only device sees disabled decisions and the reason up front", () => {
+  const data: InboxResponse = {
+    items: [{ kind: "plan", project: "alpha", title: "tidy the queue", ref: "run-1", urgency: 90 }],
+    by_kind: null,
+    total: 1,
+  } as unknown as InboxResponse;
+  const open = renderToStaticMarkup(React.createElement(InboxScreen, { api, resource: fixtureResource(data), gate: "ok" }));
+  assert.doesNotMatch(open, /disabled=""/);
+  const readOnly = renderToStaticMarkup(
+    React.createElement(InboxScreen, { api, resource: fixtureResource(data), gate: "read_only" }),
+  );
+  assert.match(readOnly, /This device is read-only/);
+  assert.ok((readOnly.match(/disabled=""/g) ?? []).length >= 1, "decision buttons must be disabled");
+});

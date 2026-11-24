@@ -66,13 +66,13 @@ struct RoadmapPulse: Equatable {
                 : "\(overdue.count) campaigns past due (\(names)…)"
         }
         if wipOver {
-            return "\(inFlight) missions in flight — more than one person can carry"
+            return "\(inFlight) missions in flight, more than one person can carry"
         }
         if !dueSoon.isEmpty {
             return "\(dueSoon.joined(separator: ", ")) due within \(Self.dueSoonDays) days"
         }
         if inFlight == 0 && queued > 0 {
-            return "Nothing in flight — \(queued) queued and ready to start"
+            return "Nothing in flight. \(queued) queued and ready to start"
         }
         if inFlight == 0 && queued == 0 && openTotal == 0 && shipped > 0 {
             return "Everything on the roadmap is shipped"

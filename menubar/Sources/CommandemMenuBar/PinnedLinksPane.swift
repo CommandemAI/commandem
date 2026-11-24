@@ -35,7 +35,7 @@ struct PinnedLinksPaneView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "link").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No pinned links for \(project) yet.").foregroundStyle(.secondary)
-                    Text("Pin the URLs you open for this project — docs, a dashboard, the tracker.")
+                    Text("Pin the URLs you open for this project, such as docs, a dashboard, the tracker.")
                         .font(.caption).foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
                 }

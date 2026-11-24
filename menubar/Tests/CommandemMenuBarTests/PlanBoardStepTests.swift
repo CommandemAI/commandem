@@ -48,7 +48,7 @@ final class PlanBoardStepTests: XCTestCase {
         let cards = try decode()
         let land = try XCTUnwrap(cards.first { $0.missionID == "m-land" })
         XCTAssertTrue(PlanBoardSteps.label(land.step).hasPrefix(RoadmapView.missionStepTrackString(3)))
-        XCTAssertEqual(PlanBoardSteps.label(nil), "\u{2014}")
+        XCTAssertEqual(PlanBoardSteps.label(nil), "-")
     }
 
     func testStepUnavailableWhenNoCardCarriesOne() throws {
