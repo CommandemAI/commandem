@@ -36,6 +36,10 @@ type Config struct {
 
 	gate *gate
 	now  func() time.Time // test clock; nil means time.Now
+	// capUndecided is set by Open (team mode): only records still waiting
+	// for a decision count against MaxRecords. Local mode never decides a
+	// record, and counts every file as it always has.
+	capUndecided bool
 }
 
 const (
@@ -52,6 +56,41 @@ type gate struct {
 	capacity   float64
 	perSecond  float64
 	maxRecords int
+	// decided remembers, per record file, whether it carries a decision, so
+	// the cap check reads each file once and again only when it changes.
+	decided map[string]decidedMark
+}
+
+type decidedMark struct {
+	size    int64
+	modTime time.Time
+	decided bool
+}
+
+// isDecided reports whether the record file carries a review decision. A
+// file that cannot be read or parsed counts as undecided, so damage can only
+// make the cap tighter. The caller holds g.mu.
+func (g *gate) isDecided(dir string, entry os.DirEntry) bool {
+	info, err := entry.Info()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxReviewRecord {
+		return false
+	}
+	if mark, ok := g.decided[entry.Name()]; ok && mark.size == info.Size() && mark.modTime.Equal(info.ModTime()) {
+		return mark.decided
+	}
+	var stored struct {
+		Review json.RawMessage `json:"review"`
+	}
+	data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+	if err != nil || json.Unmarshal(data, &stored) != nil {
+		return false
+	}
+	mark := decidedMark{size: info.Size(), modTime: info.ModTime(), decided: len(stored.Review) != 0 && string(stored.Review) != "null"}
+	if g.decided == nil {
+		g.decided = map[string]decidedMark{}
+	}
+	g.decided[entry.Name()] = mark
+	return mark.decided
 }
 
 // allow takes one token for the source key. When none is left it returns the
@@ -254,7 +293,7 @@ func (c Config) stage(e event, body []byte) (receipt, error) {
 	}
 	stored := 0
 	for _, n := range names {
-		if eventRecord.MatchString(n.Name()) {
+		if eventRecord.MatchString(n.Name()) && !(c.capUndecided && c.gate.isDecided(c.Dir, n)) {
 			stored++
 		}
 	}
