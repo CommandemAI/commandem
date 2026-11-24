@@ -1,0 +1,177 @@
+package main
+
+// Transport for the phone and web surface (owner decision 2026-11-24): HTTPS
+// by default with the Mac's own pinned certificate; plain HTTP only on
+// loopback and over Tailscale. The certificate lives in internal/tlscert and
+// the accept rule in internal/webtransport; this file is the thin glue that
+// gives them the support directory, the machine's names, and stderr.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/tlscert"
+	"github.com/CommandemAI/commandem/internal/webtransport"
+)
+
+// Seams for tests: the interface table and the Tailscale name lookup (which
+// shells out) are replaced so a test never depends on the host's network.
+var (
+	webInterfaceLister  webtransport.Lister = webtransport.SystemInterfaces
+	webTailscaleDNSName                     = tailscaleDNSName
+)
+
+// webCertStore is the Mac's TLS identity: <support>/tls/web-{cert,key}.pem.
+func webCertStore() tlscert.Store {
+	dir := support.Dir()
+	if dir != "" {
+		dir = filepath.Join(dir, "tls")
+	}
+	return tlscert.Store{
+		Dir: dir,
+		Logf: func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", args...)
+		},
+	}
+}
+
+// tailscaleDNSName returns this machine's MagicDNS name, or "" when the
+// tailscale CLI is absent, logged out, or slow.
+func tailscaleDNSName() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tailscale", "status", "--json").Output()
+	if err != nil {
+		return ""
+	}
+	var st struct {
+		Self struct {
+			DNSName string `json:"DNSName"`
+		} `json:"Self"`
+	}
+	if json.Unmarshal(out, &st) != nil {
+		return ""
+	}
+	return strings.TrimSuffix(st.Self.DNSName, ".")
+}
+
+// localWebHostname is the LAN name a phone can resolve: the host name, with
+// ".local" added to a bare single label.
+func localWebHostname() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return "localhost"
+	}
+	if !strings.HasSuffix(host, ".local") && !strings.Contains(host, ".") {
+		host += ".local"
+	}
+	return host
+}
+
+// webCertHosts lists every name and address a client may dial this Mac by,
+// for the certificate's subject alternative names. Clients pin the key and do
+// not depend on these, but a browser shows them and a strict client may
+// check them.
+func webCertHosts() []string {
+	hosts := []string{"localhost", "127.0.0.1", "::1"}
+	if raw, err := os.Hostname(); err == nil && raw != "" {
+		hosts = append(hosts, raw)
+	}
+	hosts = append(hosts, localWebHostname())
+	if ifs, err := webInterfaceLister(); err == nil {
+		for _, a := range webtransport.TailscaleAddrs(ifs) {
+			hosts = append(hosts, a.String())
+		}
+	}
+	if name := webTailscaleDNSName(); name != "" {
+		hosts = append(hosts, name)
+	}
+	return hosts
+}
+
+// serveWebTransport binds srv.Addr and serves srv over HTTPS, with plain HTTP
+// limited to loopback and Tailscale. It replaces http.Server.ListenAndServe
+// for the phone and web surface.
+func serveWebTransport(srv *http.Server) error {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	return serveWebTransportOn(srv, ln)
+}
+
+func serveWebTransportOn(srv *http.Server, ln net.Listener) error {
+	id, err := webCertStore().LoadOrCreate(webCertHosts())
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+	fmt.Fprintf(os.Stderr,
+		"commandem: serving HTTPS on %s (certificate pin %s); plain HTTP is accepted only from this Mac and over Tailscale\n",
+		ln.Addr(), id.Pin())
+	return webtransport.Serve(srv, ln, id.ServerConfig(), webtransport.NewGate(webInterfaceLister))
+}
+
+// webRotateCert replaces the certificate key. It is the only path that
+// changes the pin, and it asks first: every device that pinned the old key
+// refuses this Mac until it pairs again.
+func webRotateCert(yes bool) int {
+	if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --rotate-cert is refused inside an unattended agent run or a plugin; it unpairs every device.")
+		return 1
+	}
+	st := webCertStore()
+	if old, err := st.Load(); err == nil {
+		fmt.Fprintf(os.Stderr, "Current certificate pin: %s\n", old.Pin())
+	}
+	if !yes {
+		fmt.Fprint(os.Stderr, "Rotating makes a new key. Every paired phone and browser will refuse this Mac over HTTPS until it pairs again. Continue? [y/N] ")
+		if !confirmYes() {
+			fmt.Fprintln(os.Stderr, "commandem: certificate kept.")
+			return 1
+		}
+	}
+	id, err := st.Rotate(webCertHosts())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("%s\n", id.Pin())
+	fmt.Fprintln(os.Stderr, "commandem: restart phone access so the server presents the new certificate, then pair each device again.")
+	return 0
+}
+
+// pairingHTTPClient returns the client `commandem pair` uses to reach its own
+// server at an https:// URL, and the pin to hand the device. When this Mac
+// has a certificate, the client accepts only that key. errors.Is(err,
+// tlscert.ErrPinMismatch) from a request then means the URL is fronted by a
+// different certificate (a Tailscale serve front or a reverse proxy), and the
+// caller falls back to system trust with no pin.
+func pairingHTTPClient() (*http.Client, string) {
+	id, err := webCertStore().Load()
+	if err != nil {
+		if !errors.Is(err, tlscert.ErrNotFound) {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		}
+		return nil, ""
+	}
+	cfg, err := tlscert.ClientConfig(id.Pin())
+	if err != nil {
+		return nil, ""
+	}
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}, id.Pin()
+}
+
+// pairSystemClient reaches an https:// pairing URL that presents some other
+// certificate, using ordinary certificate trust. A test replaces it.
+var pairSystemClient = http.DefaultClient

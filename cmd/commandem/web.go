@@ -73,6 +73,10 @@ const (
 )
 
 func cmdWeb(cmd *cobra.Command, _ []string) int {
+	if rotate, _ := cmd.Flags().GetBool("rotate-cert"); rotate {
+		yes, _ := cmd.Flags().GetBool("yes")
+		return webRotateCert(yes)
+	}
 	listen, _ := cmd.Flags().GetString("listen")
 	tokenFile, _ := cmd.Flags().GetString("token-file")
 	intervalStr, _ := cmd.Flags().GetString("interval")
@@ -146,11 +150,7 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	fmt.Fprintf(os.Stderr,
 		"commandem: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
 		listen, interval, dispatchState)
-	if allowDispatch && strings.HasPrefix(listen, "0.0.0.0") {
-		fmt.Fprintln(os.Stderr,
-			"commandem: warning: dispatch is exposed over plaintext HTTP on the LAN. Prefer a Tailscale-serve HTTPS front or a TLS reverse proxy; the bearer token is the only barrier.")
-	}
-	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := serveWebTransport(httpSrv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", err)
 		return 1
 	}

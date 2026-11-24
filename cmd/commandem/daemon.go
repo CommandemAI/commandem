@@ -246,7 +246,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 			listen := webListen
 			g.Go(func() error {
 				log.Infof("daemon: web dashboard started on %s", listen)
-				if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				if err := serveWebTransport(httpSrv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 					return fmt.Errorf("web server: %w", err)
 				}
 				return nil
