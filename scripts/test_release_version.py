@@ -113,5 +113,20 @@ class SetDateTests(unittest.TestCase):
             self.assertEqual(self.run_script(repo, "--version").stdout, "1.2.0-beta.1\n")
 
 
+class GateWiringTests(unittest.TestCase):
+    """The release script tests must be reachable from a gate (runbook gap 14)."""
+    TESTS = ("test_package_app.py", "test_verify_package.py", "test_release_version.py",
+             "test_beta_package_feed.py", "test_release_public.py")
+
+    def test_release_script_test_target_runs_every_script_test_and_ci_local_runs_it(self):
+        mk = Path(os.environ.get("COMMANDEM_MAKEFILE", ROOT / "Makefile")).read_text()
+        body = re.search(r"^release-script-test:\n((?:\t.*\n)+)", mk, re.M)
+        self.assertIsNotNone(body, "no release-script-test target")
+        for name in self.TESTS:
+            self.assertIn("scripts/" + name, body.group(1))
+        ci = re.search(r"^ci-local:(.*)$", mk, re.M)
+        self.assertIn("release-script-test", ci.group(1).split())
+
+
 if __name__ == "__main__":
     unittest.main()
