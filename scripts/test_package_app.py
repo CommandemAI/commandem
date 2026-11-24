@@ -495,6 +495,80 @@ class MakeAppcastTests(unittest.TestCase):
             self.assertNotIn(forbidden, cmd[0].split())
         self.assertIn("never read or printed", p.stdout)
 
+    # --- release item assertions (runbook gap 9) ---
+
+    TAG_PREFIX = "https://github.com/CommandemAI/commandem/releases/download/v1.2.0-beta.1/"
+    ZIPNAME = "Commandem-1.2.0-beta.1-b8100-macos-arm64.zip"
+    NOTES = "Commandem 1.2.0 beta 1. Chat is now the main screen."
+    CHANGELOG = ("# Changelog\n\n## [1.2.0-beta.1] - 2026-11-27\n\nbody\n\n### Release notes for the update prompt\n\n"
+                 + NOTES + "\n\n## [1.1.0] - 2026-10-01\n\n### Release notes for the update prompt\n\nold\n")
+
+    def release_feed(self, size, url=None, version="1.2.0-beta.1", build="8100", sig="SIG==", notes=True, length=None):
+        url = url or (self.TAG_PREFIX + self.ZIPNAME)
+        desc = "<description><![CDATA[%s]]></description>" % self.NOTES if notes else ""
+        sigattr = ' sparkle:edSignature="%s"' % sig if sig else ""
+        return ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
+                '<sparkle:version>%s</sparkle:version><sparkle:shortVersionString>%s</sparkle:shortVersionString>'
+                '<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>%s'
+                '<enclosure url="%s" length="%s"%s type="application/octet-stream"/></item></channel></rss>'
+                % (build, version, desc, url, size if length is None else length, sigattr))
+
+    def run_release(self, prefix=None, changelog=CHANGELOG, env_feed_url=None, **feed_kw):
+        with tempfile.TemporaryDirectory(prefix="cm-appcast-rel-") as folder:
+            root = Path(folder)
+            (root / self.ZIPNAME).write_bytes(b"owned fake archive")
+            (root / "fixture.xml").write_text(self.release_feed(len(b"owned fake archive"), **feed_kw))
+            (root / "CHANGELOG.md").write_text(changelog)
+            tool = root / "fake-appcast"
+            tool.write_text('#!/bin/sh\ncp "$FAKE_FEED" "$4"\n')
+            tool.chmod(0o700)
+            args = ["/bin/bash", str(APPCAST), "--archives", str(root), "--tool", str(tool)]
+            if prefix:
+                args += ["--download-url-prefix", prefix]
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "FAKE_FEED": str(root / "fixture.xml"),
+                   "COMMANDEM_CHANGELOG": str(root / "CHANGELOG.md")}
+            if env_feed_url:
+                env["COMMANDEM_APPCAST_URL"] = env_feed_url
+            p = subprocess.run(args, env=env, capture_output=True, text=True, timeout=30)
+            p.notes_file = (root / (self.ZIPNAME[:-4] + ".md")).read_text() if (root / (self.ZIPNAME[:-4] + ".md")).exists() else None
+            return p
+
+    def test_release_item_that_matches_the_zip_passes_and_notes_are_written(self):
+        p = self.run_release(prefix=self.TAG_PREFIX)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(self.NOTES, p.notes_file)
+
+    def test_release_item_mismatches_are_each_refused(self):
+        for label, kw, needle in (
+            ("version", dict(version="1.1.0"), "item version"),
+            ("build", dict(build="7000"), "build number"),
+            ("url", dict(url="https://github.com/CommandemAI/commandem/releases/latest/download/" + self.ZIPNAME), "enclosure URL"),
+            ("length", dict(length=1), "length"),
+            ("signature", dict(sig=""), "edSignature"),
+            ("notes", dict(notes=False), "release notes"),
+        ):
+            with self.subTest(label):
+                p = self.run_release(prefix=self.TAG_PREFIX, **kw)
+                self.assertNotEqual(p.returncode, 0, p.stdout)
+                self.assertIn(needle, p.stderr)
+
+    def test_missing_changelog_notes_for_the_version_are_refused(self):
+        p = self.run_release(prefix=self.TAG_PREFIX, changelog="# Changelog\n\n## [9.9.9] - x\n")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Release notes for the update prompt", p.stderr)
+
+    def test_default_prefix_is_the_exact_tag_url_not_latest(self):
+        p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": "https://github.com/CommandemAI/commandem/releases/latest/download/appcast.xml"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("--download-url-prefix " + self.TAG_PREFIX, p.stdout)
+        self.assertNotIn("releases/latest", p.stdout.split("+")[-1])
+        self.assertIn("--embed-release-notes", p.stdout)
+
+    def test_latest_prefix_is_refused(self):
+        p = self.run_appcast("--download-url-prefix", "https://github.com/CommandemAI/commandem/releases/latest/download/")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("per-tag", p.stderr)
+
     def test_refuses_without_a_prefix_source(self):
         p = self.run_appcast()
         self.assertNotEqual(p.returncode, 0)

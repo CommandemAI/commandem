@@ -17,8 +17,21 @@
 # the archives directory and uploads nothing. Publishing the archives and the
 # appcast to the owner's site is a separate, owner-approved action.
 #
-# Download URL prefix: --download-url-prefix, else the directory part of
-# COMMANDEM_APPCAST_URL (archives hosted beside the feed). No default URL.
+# Download URL prefix: --download-url-prefix, else derived from
+# COMMANDEM_APPCAST_URL: a GitHub ".../releases/latest/download/appcast.xml"
+# feed becomes the exact per-tag URL ".../releases/download/v<version>/" (the
+# version from release/version.env), because "latest" would repoint every older
+# item at the newest release. Any other feed URL: the directory beside it. A
+# real (https) prefix containing /releases/latest/ is refused.
+#
+# Checks after generate_appcast, for every archive named
+# Commandem-<version>-b<build>-macos-<arch>.zip: the item's version, build
+# number, enclosure URL (prefix + exact file name), length and edSignature
+# match the zip, and the release notes for that version (CHANGELOG.md,
+# "Release notes for the update prompt" under that version's heading) are
+# embedded in the item. They are written beside the zip as <zip>.md and passed
+# with --embed-release-notes. A loopback prefix (the update-path negative
+# control) skips the release-notes requirement only.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -47,12 +60,20 @@ done
 if [ -z "${PREFIX}" ]; then
   FEED="${COMMANDEM_APPCAST_URL:-}"
   [ -n "${FEED}" ] || die "set COMMANDEM_APPCAST_URL or pass --download-url-prefix (where the archives will be hosted)."
-  PREFIX="${FEED%/*}/"
+  case "${FEED}" in
+    */releases/latest/download/*)
+      TAGV="$("${ROOT}/scripts/release-version.sh" --version 2>/dev/null)" || die "cannot read the release version (release/version.env) to build the per-tag download URL."
+      PREFIX="${FEED%%/releases/latest/download/*}/releases/download/v${TAGV}/" ;;
+    *) PREFIX="${FEED%/*}/" ;;
+  esac
 fi
 # https only, with one exception: a loopback prefix, used by
 # scripts/update-path-test.sh to serve a throwaway feed on this Mac.
 case "${PREFIX}" in https://?*|http://127.0.0.1:*) ;; *) die "download URL prefix must be an https URL." ;; esac
 case "${PREFIX}" in */) ;; *) PREFIX="${PREFIX}/" ;; esac
+case "${PREFIX}" in
+  https://*/releases/latest/*) die "download URL prefix must be the exact per-tag URL (.../releases/download/v<version>/), not releases/latest: it would repoint every older item at the newest release." ;;
+esac
 # A key file may only sign the loopback negative-control feed; a real https
 # release must sign from the Keychain, never from a file on disk.
 if [ -n "${KEYFILE}" ]; then
@@ -67,10 +88,15 @@ fi
 
 echo "make-appcast: signs with the EdDSA key in your login Keychain (never read or printed here); uploads nothing."
 printf '+'
-printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
+printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --embed-release-notes ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
 printf '\n'
 if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0; fi
-"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
+CHANGELOG="${COMMANDEM_CHANGELOG:-${ROOT}/CHANGELOG.md}"
+STRICT_NOTES=1
+case "${PREFIX}" in http://127.0.0.1:*) STRICT_NOTES=0 ;; esac
+python3 -I "${ROOT}/scripts/appcast_check.py" notes "${ARCHIVES}" "${CHANGELOG}" "${STRICT_NOTES}" || exit 1
+"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" --embed-release-notes ${KEYFILE:+--ed-key-file "${KEYFILE}"} --account "${ACCOUNT}" "${ARCHIVES}"
+python3 -I "${ROOT}/scripts/appcast_check.py" check "${ARCHIVES}" "${PREFIX}" "${STRICT_NOTES}" || exit 1
 # generate_appcast infers hardware requirements from the app's architecture
 # slices (its --help: "detecting which architecture slices are available") and
 # writes <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
