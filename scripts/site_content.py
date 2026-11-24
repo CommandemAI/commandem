@@ -102,9 +102,20 @@ def live_gate(root: Path, fetch=fetch_url):
 
 def articles(root: Path):
     data = json.loads((root / "gallery/journal.json").read_text())
-    if data.get("schema") != 1 or data.get("edition") != "pre-release":
+    edition = data.get("edition")
+    if data.get("schema") != 1 or edition not in ("pre-release", "release"):
         raise ValueError("unreviewed Journal schema or release posture")
     cutoff = date.fromisoformat(data["prepared"])
+    # The release edition names the release date. Entries up to `prepared` are
+    # as before; a "Release" entry dated on or after `released` (the release-day
+    # post and later release notes) is also published. Dates after `prepared`
+    # in any other category stay held back. Pre-release editions never publish
+    # a Release entry past the cutoff.
+    released = None
+    if edition == "release":
+        if not data.get("released"):
+            raise ValueError("release edition needs a released date")
+        released = date.fromisoformat(data["released"])
     out, seen = [], set()
     for article in data["articles"]:
         slug = article["slug"]
@@ -116,7 +127,8 @@ def articles(root: Path):
         if article["category"] not in ("Development", "Research", "Release"):
             raise ValueError("unknown Journal category")
         day = date.fromisoformat(article["date"])
-        if article["draft"] or day > cutoff:
+        release_day = released is not None and article["category"] == "Release" and day >= released
+        if article["draft"] or (day > cutoff and not release_day):
             continue
         if not article["title"].strip() or not article["description"].strip():
             raise ValueError("missing Journal title or description")
@@ -200,11 +212,18 @@ def xml_text(tree):
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(tree, encoding="unicode") + "\n"
 
 
+def feed_description(root: Path):
+    data = json.loads((root / "gallery/journal.json").read_text())
+    if data.get("edition") == "release":
+        return "Commandem development and research articles and release notes."
+    return "Prepared pre-release development and research articles; not a public release announcement."
+
+
 def feed(root: Path):
     rss = ET.Element("rss", version="2.0")
     channel = ET.SubElement(rss, "channel")
     for tag, text in (("title", "Commandem Journal"), ("link", ORIGIN + "/journal"),
-                      ("description", "Prepared pre-release development and research articles; not a public release announcement."),
+                      ("description", feed_description(root)),
                       ("language", "en")):
         ET.SubElement(channel, tag).text = text
     for article in articles(root):
