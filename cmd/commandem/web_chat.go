@@ -851,7 +851,8 @@ func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 }
 
 // handleApprovalDecision answers any live approval in the shared registry,
-// including one raised by a desktop chat. The server rereads the 0600 entry
+// including one raised by a desktop chat, one time only: a remembered scope
+// is refused (see errRememberedScopeFromDevice). The server rereads the 0600 entry
 // and supplies its nonce and socket; the paired client cannot forge either.
 // Missing entries and failed socket delivery are explicit stale decisions.
 func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
@@ -876,8 +877,8 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
-	if !validApprovalScope(d.Decision, d.Scope, true) {
-		http.Error(w, `{"error":"scope requires an allow decision and must be session, project, or global"}`, http.StatusBadRequest)
+	if d.Scope != "" {
+		http.Error(w, errRememberedScopeFromDevice, http.StatusBadRequest)
 		return
 	}
 	e, ok, err := approvals.Get(d.ID)
@@ -889,23 +890,15 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"approval already answered or expired"}`, http.StatusNotFound)
 		return
 	}
-	if d.Scope != "" && strings.TrimSpace(e.Pattern) == "" {
-		http.Error(w, `{"error":"this request supports one-time approval only"}`, http.StatusBadRequest)
-		return
-	}
 	timeout := 3 * time.Second
 	if e.Kind == "cap" {
-		if d.Scope != "" {
-			http.Error(w, `{"error":"CapBroker requests are exact-command, one-use approvals"}`, http.StatusBadRequest)
-			return
-		}
 		timeout = 90 * time.Second
 	}
 	source := "web_api"
 	if d.Source == "mobile" {
 		source = "mobile"
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, source, timeout); err != nil {
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, "", "", source, timeout); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}
@@ -1917,7 +1910,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		Decision  string `json:"decision"`   // "allow" | "deny"
 		Reason    string `json:"reason,omitempty"`
 		Scope     string `json:"scope,omitempty"`
-		Pattern   string `json:"pattern,omitempty"`
+		Pattern   string `json:"pattern,omitempty"` // accepted for old clients, never forwarded
 		Source    string `json:"source,omitempty"`
 	}
 	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
@@ -1932,8 +1925,8 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"decision must be allow or deny"}`, http.StatusBadRequest)
 		return
 	}
-	if !validApprovalScope(d.Decision, d.Scope, strings.TrimSpace(d.Pattern) != "") {
-		http.Error(w, `{"error":"scope requires an allow decision, a pattern, and session, project, or global"}`, http.StatusBadRequest)
+	if d.Scope != "" {
+		http.Error(w, errRememberedScopeFromDevice, http.StatusBadRequest)
 		return
 	}
 	// A decisionLine is disambiguated from a user turn PURELY by a non-empty
@@ -1953,8 +1946,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 	}
 	line, _ := json.Marshal(map[string]string{
 		"confirm_id": d.ConfirmID, "decision": d.Decision,
-		"reason": d.Reason, "scope": d.Scope, "pattern": d.Pattern,
-		"source": source,
+		"reason": d.Reason, "source": source,
 	})
 	if _, err := pw.Write(append(line, '\n')); err != nil {
 		http.Error(w, `{"error":"the turn is no longer accepting decisions"}`, http.StatusConflict)
@@ -1964,15 +1956,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
-// validApprovalScope keeps every HTTP approval surface on the proxy protocol's
-// exact scope vocabulary. Empty means one-time. Remembered decisions are only
-// meaningful for Allow and require a server-derived operation pattern.
-func validApprovalScope(decision, scope string, hasPattern bool) bool {
-	if scope == "" {
-		return true
-	}
-	if decision != "allow" || !hasPattern {
-		return false
-	}
-	return scope == "session" || scope == "project" || scope == "global"
-}
+// errRememberedScopeFromDevice is the refusal for any remembered scope sent
+// over the paired-device API. A phone or browser answers allow once or deny;
+// standing rules are set on the desktop, where the owner sees the pattern.
+const errRememberedScopeFromDevice = `{"error":"a paired device can answer one-time only (allow once or deny); remembered approvals are set on the desktop"}`
