@@ -17,10 +17,13 @@ package health
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/managedhook"
 )
 
 // prePushHookScript is the roadmap-binding pre-push hook, embedded so
@@ -95,17 +98,16 @@ func checkManagedHook(name, hookFile, marker, script, workingDir string) Result 
 		r.Message = "not a git repo"
 		return r
 	}
-	data, err := os.ReadFile(filepath.Join(hooksDir, hookFile))
-	switch {
-	case err == nil && string(data) == script:
+	switch managedhook.Inspect(hooksDir, hookFile, marker, script) {
+	case managedhook.Current:
 		r.Status = StatusPass
 		r.Message = "installed (current)"
-	case err == nil && strings.Contains(string(data), marker):
+	case managedhook.Outdated:
 		r.Status = StatusFail
 		r.Message = "installed but outdated (re-apply updates in place)"
 		r.Fixable = true
 		r.FixHint = "run `commandem health --apply --check " + name + "`"
-	case err == nil:
+	case managedhook.Foreign:
 		r.Status = StatusFail
 		r.Message = "foreign " + hookFile + " hook present (never overwritten)"
 		r.FixHint = "chain the commandem hook from yours yourself, or remove it and re-run --apply"
@@ -126,17 +128,12 @@ func applyFixManagedHook(hookFile, marker, script, workingDir string, c *Result,
 	if hooksDir == "" {
 		return false
 	}
-	hookPath := filepath.Join(hooksDir, hookFile)
-	if data, err := os.ReadFile(hookPath); err == nil && !strings.Contains(string(data), marker) {
-		fmt.Fprintf(os.Stderr, "commandem: %s: foreign %s hook present; not overwriting\n", workingDir, hookFile)
-		return false
-	}
-	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: install %s in %s: %v\n", hookFile, workingDir, err)
-		return false
-	}
-	if err := os.WriteFile(hookPath, []byte(script), 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: install %s in %s: %v\n", hookFile, workingDir, err)
+	if err := managedhook.Install(hooksDir, hookFile, marker, script); err != nil {
+		if errors.Is(err, managedhook.ErrForeign) {
+			fmt.Fprintf(os.Stderr, "commandem: %s: foreign %s hook present; not overwriting\n", workingDir, hookFile)
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: install %s in %s: %v\n", hookFile, workingDir, err)
+		}
 		return false
 	}
 	c.Status = StatusPass
