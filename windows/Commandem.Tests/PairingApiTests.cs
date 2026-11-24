@@ -144,8 +144,54 @@ public sealed class PairingApiTests
     public async Task ExplicitHttpConsentIsRetained()
     {
         using var api = Reply(Valid);
-        var result = await api.PairAsync("http://fixture.invalid", Code, "Device", true);
+        var result = await api.PairAsync("http://100.101.102.103:7375", Code, "Device", true);
         Assert.True(result.Connection.AllowHttp);
+    }
+
+    [Theory]
+    [InlineData("http://fixture.invalid")]
+    [InlineData("http://192.168.1.20:7375")]
+    public async Task HttpConsentCannotSendAPairingCodeBeyondTailscaleOrLoopback(string address)
+    {
+        int requests = 0;
+        using var api = new PairingApi(new Handler((_, _) => { requests++; return Task.FromResult(Json(Valid)); }));
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => api.PairAsync(address, Code, "Device", true));
+        Assert.Equal(TransportPolicy.PlainHttpRefusal, error.Message);
+        Assert.Equal(0, requests);
+    }
+
+    private static readonly CertificatePin Pin = CertificatePin.Parse("sha256/4d+n1u2JMcmL+WRj4vQM+pP+WqGscm8gPEnH6ZeKTWM=");
+
+    [Fact]
+    public async Task APinFromThePairingLinkStaysWithTheNewConnection()
+    {
+        using var api = Reply(Valid);
+        var result = await api.PairAsync("https://fixture.invalid", Code, "Device", false, Pin);
+        Assert.Equal(Pin, result.Connection.Pin);
+        Assert.Null((await Reply(Valid).PairAsync("https://fixture.invalid", Code, "Device", false)).Connection.Pin);
+    }
+
+    [Fact]
+    public async Task APinOverPlainHttpIsRefusedBeforeAnyExchange()
+    {
+        int requests = 0;
+        using var api = new PairingApi(new Handler((_, _) => { requests++; return Task.FromResult(Json(Valid)); }));
+        await Assert.ThrowsAsync<ArgumentException>(() => api.PairAsync("http://127.0.0.1:7375", Code, "Device", true, Pin));
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
+    public async Task APairingClientThatCannotCheckAPinRefusesAPinnedRequest()
+    {
+        IPairingApi legacy = new UnpinnedOnly();
+        Assert.NotNull(await legacy.PairAsync("https://fixture.invalid", Code, "Device", false, null));
+        await Assert.ThrowsAsync<NotSupportedException>(() => legacy.PairAsync("https://fixture.invalid", Code, "Device", false, Pin));
+    }
+
+    private sealed class UnpinnedOnly : IPairingApi
+    {
+        public Task<PairingResult> PairAsync(string server, string code, string deviceName, bool allowHttp, CancellationToken cancellation = default) =>
+            Task.FromResult(new PairingResult(new Connection(server, Token, allowHttp), deviceName, "read", false));
     }
 
     [Theory]
