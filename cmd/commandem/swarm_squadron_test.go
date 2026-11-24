@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -20,6 +21,16 @@ func TestSwarmLaunchAutomaticallyTracksSquadrons(t *testing.T) {
 	rows, err := squadron.Open().List()
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("expected one squadron per project, got %d (err=%v)", len(rows), err)
+	}
+	for _, row := range rows {
+		coordinator := row.Member(row.Coordinator)
+		if coordinator == nil || coordinator.PID != os.Getpid() {
+			t.Fatalf("missing shared launcher liveness for project %q", row.Project)
+		}
+		stop := squadronPlanStop(*coordinator, squadron.Deps{})
+		if stop.Action != "note" || stop.PID != 0 {
+			t.Fatalf("project %q could target the shared launcher: %+v", row.Project, stop)
+		}
 	}
 	launch.launched(0, "synthetic-run")
 	launch.launched(0, "synthetic-run")

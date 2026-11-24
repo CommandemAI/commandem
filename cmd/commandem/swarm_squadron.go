@@ -25,8 +25,10 @@ func (l *swarmLaunch) squadronFor(project string, now time.Time) string {
 	s.SwarmID = l.id
 	pid := os.Getpid()
 	s.AddEvent(now, squadron.EventCreated, "launcher", s.Title)
+	// The PID proves liveness, but this project record cannot stop a launcher
+	// shared with other projects. The swarm's stop command owns that scope.
 	if _, err := s.Join(squadron.JoinInput{ID: "launcher", Role: "coordinator",
-		PID: pid, PIDStarted: agents.ProcLstart(pid)}, now); err != nil {
+		PID: pid, PIDStarted: agents.ProcLstart(pid), InProcess: true}, now); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: squadron coordinator: %v\n", err)
 		return ""
 	}
