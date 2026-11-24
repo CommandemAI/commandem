@@ -16,6 +16,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/CommandemAI/commandem/internal/commitidentity"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -104,6 +105,12 @@ func existingInstallConfig() ModuleConfig {
 // fresh install has sane modules. A corrupt file falls back to defaults (never
 // blocks brief); the raw bytes are quarantined for recovery.
 func LoadModuleConfig() ModuleConfig {
+	c := loadStoredModuleConfig()
+	applyCommitIdentity(&c)
+	return c
+}
+
+func loadStoredModuleConfig() ModuleConfig {
 	p := ModuleConfigPath()
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -115,6 +122,30 @@ func LoadModuleConfig() ModuleConfig {
 		return DefaultModuleConfig()
 	}
 	return c
+}
+
+// applyCommitIdentity makes the Commit identity setting (`commandem
+// identity`, internal/commitidentity) the one source of truth for the privacy
+// module's two parameters. With mode github-noreply, hide_email is true no
+// matter what the stored value says. With any mode other than "leave", the
+// setting's author name is the pseudonym, and no name means no pseudonym
+// (`identity` seeds the name from the stored pseudonym when a mode is first
+// chosen, so nothing is dropped). Mode "leave" changes nothing: the
+// stored directive values stand, as they did before the setting existed.
+// Whether the module is enabled at all stays the directive's own choice.
+func applyCommitIdentity(c *ModuleConfig) {
+	ci, err := commitidentity.Load()
+	if err != nil {
+		return
+	}
+	owned, hideEmail, pseudonym := ci.DirectiveOverlay()
+	if !owned {
+		return
+	}
+	if hideEmail {
+		c.Privacy.HideEmail = true
+	}
+	c.Privacy.Pseudonym = pseudonym
 }
 
 // SaveModuleConfig persists the config atomically.

@@ -211,7 +211,7 @@ var verbGroupID = map[string]string{
 	// Registry & hygiene
 	"provider": "registry", "acp": "registry",
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
-	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
+	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
@@ -407,6 +407,25 @@ func subcommands() []*cobra.Command {
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdOnboard),
+		leafCobra("identity [<pattern>]", "Commit identity: the author name and email for every registered repository; --apply writes repo-local git config and the pre-commit check, --scan counts other author emails.",
+			func(fs *pflag.FlagSet) {
+				fs.String("mode", "", "leave (do nothing, the default), github-noreply (<id>+<login>@users.noreply.github.com) or custom (--email). With a project: also inherit.")
+				fs.String("email", "", "The author email for mode custom.")
+				fs.String("name", "", "Optional author name (a pseudonym). Empty leaves user.name alone.")
+				fs.String("login", "", "Your GitHub login, for github-noreply when gh cannot be asked.")
+				fs.Int64("id", 0, "Your numeric GitHub user id, for github-noreply when gh cannot be asked.")
+				fs.Bool("detect", false, "Ask the GitHub CLI (gh api user) for your login and id and show the noreply address.")
+				fs.String("enforce", "", "on or off: install the managed pre-commit check that refuses a commit under another author email. With a project: also inherit.")
+				fs.Bool("clear", false, "Remove the named project's override so it follows the fleet setting.")
+				fs.Bool("apply", false, "Save the setting and write repo-local git config and hooks (default: show the plan, write nothing).")
+				fs.Bool("settings-only", false, "With --apply: save the setting but leave every repository untouched.")
+				fs.Bool("global", false, "Also plan (or with --apply, write) your global git config. Never touched otherwise.")
+				fs.Bool("no-plan", false, "Show only the setting; inspect no repository.")
+				fs.Bool("check", false, "For your own pre-commit hook: exit 1 when the commit being made in the current repository carries another author email. Silent otherwise.")
+				fs.Bool("scan", false, "Count, per project, the commits on the current branch that carry another author email. Rewrites nothing.")
+				fs.Bool("show-emails", false, "Include author email addresses (the scan's per-address counts and each repository's current user.email). Off by default.")
+				fs.Bool("json", false, "Emit a JSON object under the key \"identity\".")
+			}, cmdIdentity),
 		leafCobra("persona [ls | show <name> | apply <name>]", "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "With apply: preview the changes, write nothing.")
