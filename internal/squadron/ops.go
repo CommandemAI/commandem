@@ -143,6 +143,9 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	if !in.Status.Valid() {
 		return nil, fmt.Errorf("unknown status %q", in.Status)
 	}
+	if err := s.validateQueuedTaskRef(in.ID, in.TaskRef); err != nil {
+		return nil, err
+	}
 	if in.Task == "" && in.TaskRef != "" {
 		in.Task = s.plannedTitle(in.TaskRef)
 	}
@@ -150,6 +153,13 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	warns := s.claimWarnings(in.ID, claims, paths, now)
 
 	m := s.Member(in.ID)
+	if m != nil && in.Dir != "" && s.Queue != nil {
+		for _, task := range s.PlannedTasks {
+			if task.State == TaskClaimed && task.ClaimedBy == m.ID && workbenchKey(in.Dir) != workbenchKey(m.WorkbenchDir) {
+				return nil, fmt.Errorf("%s must finish or release task %s before changing workbenches", m.ID, task.Ref)
+			}
+		}
+	}
 	if m == nil {
 		if len(s.Members) >= MaxMembers {
 			return nil, fmt.Errorf("squadron %s already has %d members", s.ID, MaxMembers)
@@ -230,9 +240,14 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if m.LeftAt != nil {
 		return false, nil, fmt.Errorf("%w: %q already left %s; run `commandem squadron join` to return", ErrNoMember, in.ID, s.ID)
 	}
-	if in.Task == nil && in.TaskRef != nil {
-		if t := s.plannedTitle(*in.TaskRef); t != "" {
-			in.Task = &t
+	if in.TaskRef != nil {
+		if err := s.validateQueuedTaskRef(in.ID, *in.TaskRef); err != nil {
+			return false, nil, err
+		}
+		if in.Task == nil {
+			if t := s.plannedTitle(*in.TaskRef); t != "" {
+				in.Task = &t
+			}
 		}
 	}
 	for _, f := range []struct {
@@ -320,6 +335,7 @@ func (s *Squadron) Leave(id string, done bool, reason string, now time.Time) err
 		s.AddEvent(now, EventLeftStopped, id, reason)
 	}
 	m.recordTrack(now)
+	s.recoverDepartedClaims(id, now)
 	return nil
 }
 
@@ -395,6 +411,9 @@ func (s *Squadron) RecordStop(id, detail string, killed bool, now time.Time) err
 		m.LeftAt, m.Status, m.LeaveReason = &t, StatusStopped, truncate(detail, MaxReasonBytes)
 	}
 	s.AddEvent(now, EventStopped, id, detail)
+	if killed {
+		s.recoverDepartedClaims(id, now)
+	}
 	return nil
 }
 
@@ -403,6 +422,9 @@ func (s *Squadron) RecordStop(id, detail string, killed bool, now time.Time) err
 func (s *Squadron) LinkMission(ref string, tasks []PlannedTask) error {
 	if s.Closed() {
 		return fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	if s.Queue != nil && (tasks != nil || ref != s.MissionRef) {
+		return fmt.Errorf("the Mission board cannot be replaced after the task queue has been configured")
 	}
 	s.MissionRef = ref
 	if tasks != nil {
