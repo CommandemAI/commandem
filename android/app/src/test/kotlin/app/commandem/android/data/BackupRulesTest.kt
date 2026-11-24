@@ -52,4 +52,18 @@ class BackupRulesTest {
             "app/src/main/kotlin/app/commandem/android/data/SecureCredentialStore.kt").map(::File).first { it.exists() }.readText()
         assertTrue(src.contains("\"commandem_secure_prefs\""))
     }
+
+    // The Access-mode and Security-setting file must not ride a backup
+    // either: a restore must not arrive with a chat already in Full.
+    private val accessFile = "commandem_access_prefs.xml"
+
+    @Test fun accessPrefsAreExcludedEverywhere() {
+        assertTrue(excludes(root("backup_rules.xml")).contains("sharedpref" to accessFile))
+        val r = root("data_extraction_rules.xml")
+        assertTrue(excludes(section(r, "cloud-backup")).contains("sharedpref" to accessFile))
+        assertTrue(excludes(section(r, "device-transfer")).contains("sharedpref" to accessFile))
+        val src = listOf("src/main/kotlin/app/commandem/android/data/AndroidOwnerCheck.kt",
+            "app/src/main/kotlin/app/commandem/android/data/AndroidOwnerCheck.kt").map(::File).first { it.exists() }.readText()
+        assertTrue(src.contains("\"commandem_access_prefs\""))
+    }
 }

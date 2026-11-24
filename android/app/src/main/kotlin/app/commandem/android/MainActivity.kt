@@ -1,13 +1,16 @@
 package app.commandem.android
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
 import app.commandem.android.data.KeystoreCredentialStore
+import app.commandem.android.data.OwnerCheck
+import app.commandem.android.data.OwnerGate
+import app.commandem.android.data.SharedPreferencesAccessStore
 import app.commandem.android.ui.CommandemNavHost
 import app.commandem.android.ui.adaptive.rememberAppWindowSizeClass
 import app.commandem.android.ui.adaptive.rememberFoldPosture
@@ -38,12 +41,20 @@ import app.commandem.android.ui.theme.CommandemTheme
  * `android:configChanges` entry on this Activity in AndroidManifest.xml
  * for why a fold/unfold recomputes these without tearing the whole
  * composition (and its in-memory state) down.
+ *
+ * A FragmentActivity (still a ComponentActivity) because BiometricPrompt
+ * needs one. The owner check ([OwnerCheck]) lives for the process; this
+ * Activity tells it when the app leaves and returns to the foreground so
+ * the unlock window can close after 10 minutes in the background.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val credentialStore = KeystoreCredentialStore(applicationContext)
+        val accessStore = SharedPreferencesAccessStore(applicationContext)
+        OwnerCheck.attach(this)
+        val ownerGate = OwnerGate(accessStore, OwnerCheck.session)
         setContent {
             CommandemTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -51,9 +62,28 @@ class MainActivity : ComponentActivity() {
                         credentialStore = credentialStore,
                         windowSizeClass = rememberAppWindowSizeClass(this),
                         foldPosture = rememberFoldPosture(this),
+                        accessModeStore = accessStore,
+                        ownerGate = ownerGate,
                     )
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        OwnerCheck.session.onForegrounded()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation or fold that recreates the Activity is not the app
+        // leaving the foreground.
+        if (!isChangingConfigurations) OwnerCheck.session.onBackgrounded()
+    }
+
+    override fun onDestroy() {
+        OwnerCheck.detach(this)
+        super.onDestroy()
     }
 }
