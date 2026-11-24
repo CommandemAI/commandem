@@ -180,6 +180,9 @@ class LaunchSectionTests(unittest.TestCase):
         row = re.search(r"<tr><th scope=\"row\">Owner Ask and Deny rules enforced</th>(.*?)</tr>", html).group(1)
         self.assertIn("Limited; can skip your Ask and Deny rules", row)
         self.assertEqual(row.count("<td>"), 5)
+        self.assertNotIn("best effort", row)
+        self.assertNotIn("<td>Unknown</td>", row)
+        self.assertIn("not yet verified against a real model", row)
 
     def test_user_facing_text_has_no_retired_label_em_dash_or_british_spelling(self):
         british = re.compile(r"\b(colour|behaviour|centre|licence|organis\w*|optimis(?:e|es|ed|ing|ation)|favourite|cancelled|grey|recognis\w*)\b", re.I)
@@ -349,7 +352,9 @@ class ScreenshotViewerHookTests(unittest.TestCase):
 
 class LiveGateTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parent.parent
-    RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": "Commandem-1.2.0-beta.1.dmg"}]}
+    ASSETS = ("Commandem-1.2.0-beta.1-b412-macos-arm64.zip", "Commandem-1.2.0-beta.1-b412-macos-arm64.zip.sha256",
+              "commandem-cli-1.2.0-beta.1-darwin-arm64.zip", "commandem-cli-1.2.0-beta.1-darwin-arm64.zip.sha256")
+    RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": n} for n in ASSETS]}
 
     @classmethod
     def fetcher(cls, download=200, api=200, release=None):
@@ -366,7 +371,12 @@ class LiveGateTests(unittest.TestCase):
         bad = (self.fetcher(download=404), lambda u: (0, b""), self.fetcher(api=404),
                self.fetcher(release=dict(self.RELEASE, prerelease=True)),
                self.fetcher(release=dict(self.RELEASE, draft=True)),
-               self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}))
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.2.0-beta.1.dmg"}]}),
+               # only the lowercase CLI zip: must not pass as the Desktop app
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in self.ASSETS[2:]]}),
+               # Desktop zip without its checksum file
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[0],) + self.ASSETS[2:]]}))
         for fetch in bad:
             with self.assertRaises(ValueError):
                 content.verify_download_target(url, fetch)

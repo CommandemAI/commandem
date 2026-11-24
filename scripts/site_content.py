@@ -48,6 +48,11 @@ RELEASE_API_URL = "https://api.github.com/repos/CommandemAI/commandem/releases/l
 SHA256_PLACEHOLDER = "__RELEASE_SHA256_"  # prefix of __RELEASE_SHA256_DESKTOP__ and __RELEASE_SHA256_CLI__
 
 
+# Desktop archive as scripts/package-app.sh names it. The CLI zip is lowercase
+# (commandem-cli-...) and must not satisfy this.
+DESKTOP_ZIP = re.compile(r"Commandem-.+-macos-(?:arm64|universal)\.zip")
+
+
 def fetch_url(url):
     """Default fetcher for the LIVE gate: (status, body bytes). Never used by PRE
     builds or tests; tests inject their own fetcher."""
@@ -63,7 +68,8 @@ def fetch_url(url):
 
 def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
     """Refuse a LIVE build unless the Download target resolves to a published,
-    regular (not prerelease, not draft) release that carries a .dmg asset.
+    regular (not prerelease, not draft) release that carries the Desktop zip
+    and its .sha256, named as scripts/package-app.sh writes them.
     `fetch(url)` returns (status, body bytes). Raises ValueError on any failure."""
     status, _ = fetch(url)
     if status != 200:
@@ -77,8 +83,12 @@ def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
         raise ValueError("latest-release lookup did not return JSON")
     if release.get("prerelease") or release.get("draft"):
         raise ValueError("latest release is a prerelease or draft; publish it as a regular release")
-    if not any(str(a.get("name", "")).endswith(".dmg") for a in release.get("assets", [])):
-        raise ValueError("latest release has no .dmg asset")
+    names = {str(a.get("name", "")) for a in release.get("assets", [])}
+    zips = sorted(n for n in names if DESKTOP_ZIP.fullmatch(n))
+    if not zips:
+        raise ValueError("latest release has no Commandem Desktop zip (Commandem-<version>-b<build>-macos-arm64|universal.zip)")
+    if not any(z + ".sha256" in names for z in zips):
+        raise ValueError("latest release has no .sha256 file for the Commandem Desktop zip")
 
 
 def live_gate(root: Path, fetch=fetch_url):
