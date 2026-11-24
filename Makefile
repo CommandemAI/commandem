@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -41,11 +41,24 @@ beta-tree-test:
 beta-package:
 	scripts/beta-package.sh $(BETA_ARGS)
 
+# Release mode (default) needs ZIP-based args and FAILS unless notarized and
+# stapled: make verify-package VERIFY_ARGS="--zip path/Commandem-X-macos-arm64.zip".
+# Dry run before notarizing: VERIFY_ARGS="--pre-notarization".
 verify-package:
 	scripts/verify-package.sh $(VERIFY_ARGS)
 
 notarize:
 	scripts/package-app.sh --notarize $(PACKAGE_ARGS)
+
+# The release script tests (packaging, verify-package, version/build number, the
+# beta feed, the public export, the appcast). They stub every Apple and network
+# tool, so this never signs, notarizes or uploads. Part of `ci-local`.
+release-script-test:
+	@python3 scripts/test_package_app.py
+	@python3 scripts/test_verify_package.py
+	@python3 scripts/test_release_version.py
+	@python3 scripts/test_beta_package_feed.py
+	@python3 scripts/test_release_public.py
 
 # Sparkle appcast for the archives in menubar/.build/appcast (copy each notarised zip there; run after
 # notarize). Signs with the Keychain EdDSA key; uploads nothing.
@@ -99,6 +112,8 @@ site-verify: gallery
 	@python3 scripts/test_verify_docs_freshness.py
 	@python3 scripts/test_verify_site_package.py
 	@python3 scripts/test_clickwindow.py
+	@python3 scripts/test_site_content.py
+	@python3 scripts/test_site_live_variant.py
 	@python3 scripts/verify-site.py
 	@python3 scripts/verify_site_package.py
 	@python3 scripts/verify_docs_freshness.py
@@ -730,8 +745,8 @@ golangci:
 # .github/workflows/ci.yml: build + gofmt/vet + tests + govulncheck +
 # golangci-lint. The pre-commit/pre-push hooks already run the first three;
 # run this before a release tag or on demand for the full parity check.
-ci-local: build lint test vulncheck golangci
-	@echo "commandem: local CI gate passed (build + fmt/vet + test + govulncheck + golangci-lint)"
+ci-local: build lint test release-script-test vulncheck golangci
+	@echo "commandem: local CI gate passed (build + fmt/vet + test + release-script-test + govulncheck + golangci-lint)"
 
 # Local model stress battery, tier-2 controls (internal/harnesstest): builds the
 # 14 deliberately broken commandem binaries with `go build -overlay` and
