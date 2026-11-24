@@ -29,7 +29,7 @@ class AccessModesTest {
         assertEquals("Ask", AccessModes.label("default", "claude"))
         assertEquals("Accept edits", AccessModes.label("acceptEdits", "claude"))
         assertEquals("Auto", AccessModes.label("auto", "claude"))
-        assertEquals("Full", AccessModes.label("bypassPermissions", "claude"))
+        assertEquals("Full access", AccessModes.label("bypassPermissions", "claude"))
         assertEquals("Default", AccessModes.label("default", "antigravity"))
     }
 
