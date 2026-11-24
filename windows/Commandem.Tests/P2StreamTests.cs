@@ -131,7 +131,6 @@ public sealed class P2StreamTests
 
     [Theory]
     [InlineData("missing-key")]
-    [InlineData("interactive-approval")]
     [InlineData("steering")]
     public async Task UnsupportedOrUnidentifiedTurnsNeverOpenHttp(string kind)
     {
@@ -140,11 +139,44 @@ public sealed class P2StreamTests
         var request = kind switch
         {
             "missing-key" => Turn with { IdempotencyKey = "" },
-            "interactive-approval" => Turn with { Approve = true },
-            _ => Turn with { Steering = true }
+            _ => Turn with { Approve = true, Steering = true }
         };
         await Assert.ThrowsAsync<ArgumentException>(() => Collect(Api(http).SendChatTurnAsync(request)));
         Assert.Equal(0, requests);
+    }
+
+    // Before in-turn approvals were wired, an Approve turn was refused before
+    // any request (ArgumentException), so both of these failed.
+    [Fact]
+    public async Task ApprovedTurnStreamsPastAConfirmationToItsResult()
+    {
+        string? sent = null;
+        using var http = new HttpClient(new Handler(request =>
+        {
+            if (request.Method == HttpMethod.Get) return Health();
+            sent = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new(HttpStatusCode.OK) { Content = new StreamContent(Bytes(
+                "{\"event\":\"confirm\",\"confirm_id\":\"c-1\",\"tool\":\"Bash\",\"tool_input\":\"git status\"}\n" +
+                "{\"event\":\"tool_result\",\"text\":\"clean\"}\n{\"event\":\"result\"}\n")) };
+        }));
+        var events = await Collect(Api(http).SendChatTurnAsync(Turn with { Approve = true }));
+        Assert.Equal(new[] { "confirm", "tool_result", "result" }, events.Select(e => e.Event));
+        Assert.Equal("c-1", events[0].ConfirmId);
+        using var body = JsonDocument.Parse(sent!);
+        Assert.True(body.RootElement.GetProperty("approve").GetBoolean());
+        Assert.False(body.RootElement.TryGetProperty("steering", out _));
+    }
+
+    [Fact]
+    public async Task ApprovedTurnThatEndsAtAnUnansweredConfirmationIsNotASuccess()
+    {
+        const string body = "{\"event\":\"confirm\",\"confirm_id\":\"c-1\"}\n";
+        using var approved = Http(Bytes(body));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Collect(Api(approved).SendChatTurnAsync(Turn with { Approve = true })));
+        // Control: without Approve the server stops at the confirmation, so the
+        // same bytes are a complete (if unanswerable) stream.
+        using var plain = Http(Bytes(body));
+        Assert.Equal("confirm", Assert.Single(await Collect(Api(plain).SendChatTurnAsync(Turn))).Event);
     }
 
     private static Commandem.Windows.Client.Connection Connection() => new("https://example.invalid/prefix", Token);
