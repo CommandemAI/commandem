@@ -15,7 +15,7 @@ struct MobileDestinationsView: View {
                 Text(projectName).textSelection(.enabled)
                     .accessibilityIdentifier("destinations.project")
                 if model.demo {
-                    Label("Synthetic demo — no destination was contacted", systemImage: "theatermasks")
+                    Label("Synthetic demo: no destination was contacted", systemImage: "theatermasks")
                         .accessibilityIdentifier("destinations.demo")
                 }
                 stateSummary
@@ -56,7 +56,7 @@ struct MobileDestinationsView: View {
                         metadata("Watcher", health.watcherState)
                     } else { Text(row.healthExplanation ?? "Health unavailable").foregroundStyle(.secondary) }
                     if let adapter = row.adapter {
-                        Text("Static adapter evidence — not live authorization").font(.footnote)
+                        Text("Static adapter evidence, not live authorization").font(.footnote)
                         metadata("Conformance scope", adapter.conformance)
                         ForEach(adapter.capabilities.resources.keys.sorted(), id: \.self) { kind in
                             if let resource = adapter.capabilities.resources[kind] {
@@ -100,7 +100,7 @@ struct MobileDestinationsView: View {
                 .accessibilityIdentifier("destinations.empty")
         case .unavailable, .failed: Text(model.errorMessage ?? "Saved configuration unavailable.").foregroundStyle(.secondary)
         case .stale:
-            Text("Last-good saved configuration — refresh failed. This data may be stale.").foregroundStyle(.orange)
+            Text("Last-good saved configuration. Refresh failed. This data may be stale.").foregroundStyle(.orange)
             if let error = model.errorMessage { Text(error).font(.footnote) }
         }
         if model.loading && model.state != .loading { ProgressView("Refreshing…") }

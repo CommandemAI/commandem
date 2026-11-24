@@ -1,9 +1,32 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// Release signing. The upload key is held by the owner and is never in this
+// repository. Its location and passwords come from the environment or from
+// the gitignored android/keystore.properties (storeFile, storePassword,
+// keyAlias, keyPassword). With neither present the release build stays
+// unsigned, and `make android-release` refuses to run (scripts/
+// android-release.sh), so an unsigned or debug-signed bundle never ships.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun signingValue(environmentName: String, propertyName: String): String? =
+    System.getenv(environmentName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propertyName)?.trim()?.takeIf { it.isNotBlank() }
+
+val uploadStoreFile = signingValue("COMMANDEM_ANDROID_KEYSTORE", "storeFile")
+val uploadStorePassword = signingValue("COMMANDEM_ANDROID_KEYSTORE_PASSWORD", "storePassword")
+val uploadKeyAlias = signingValue("COMMANDEM_ANDROID_KEY_ALIAS", "keyAlias")
+val uploadKeyPassword = signingValue("COMMANDEM_ANDROID_KEY_PASSWORD", "keyPassword")
+val hasUploadKey = listOf(uploadStoreFile, uploadStorePassword, uploadKeyAlias, uploadKeyPassword).all { it != null }
 
 android {
     namespace = "app.commandem.android"
@@ -24,10 +47,21 @@ android {
         getByName("main") {
             kotlin.srcDir("../../contract/gen/kotlin")
         }
+        // FakeHttpServer is shared by the JVM unit tests and the on-device
+        // transport test, so both exercise the real HTTP client against the
+        // same loopback server.
+        getByName("test") {
+            kotlin.srcDir("src/sharedTest/kotlin")
+        }
+        getByName("androidTest") {
+            kotlin.srcDir("src/sharedTest/kotlin")
+        }
     }
 
     defaultConfig {
-        applicationId = "ai.commandem"
+        // The package registered in Play Console (owner, 2026-11-24). The
+        // Kotlin namespace above is separate and stays as it is.
+        applicationId = "ai.commandem.android"
         // minSdk 26: the same floor the Go core's Kotlin-adjacent contract
         // relies on elsewhere in this project -- java.time is available
         // natively from API 26, so the client needs no core-library
@@ -40,8 +74,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = rootProject.file(uploadStoreFile!!)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

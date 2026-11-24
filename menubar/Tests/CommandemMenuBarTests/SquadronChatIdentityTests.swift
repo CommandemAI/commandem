@@ -22,26 +22,30 @@ final class SquadronChatIdentityTests: XCTestCase {
     }
 
     func testChatUpdatesReportBlockersAndCompletionOnce() throws {
-        let original = try squadron(member: "builder")
-        var blocked = original
+        var blocked = try squadron(member: "builder")
+        blocked.origin_chat = "codex@origin"
         blocked.members[0].status = "blocked"
         blocked.members[0].blocked_reason = "Waiting on fixture"
-        XCTAssertEqual(SquadronChatUpdates.notices(previous: original, current: blocked),
-                       ["Squadron Fixture · builder is blocked · Waiting on fixture"])
-        XCTAssertTrue(SquadronChatUpdates.notices(previous: blocked, current: blocked).isEmpty)
+        let origin = SquadronChatIdentity(address: "codex@origin")
+        var cursor = SquadronChatUpdates.Cursor()
+        XCTAssertEqual(SquadronChatUpdates.queueNotices(current: blocked, identity: origin,
+                                                        catchingUp: true, cursor: &cursor),
+                       ["Squadron Fixture · While this chat was closed: 0 blockers raised, 1 still open"])
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: blocked, identity: origin,
+                                                       catchingUp: true, cursor: &cursor).isEmpty)
         var finished = blocked
         finished.members[0].status = "done"
         finished.members[0].left_at = "fixture-time"
-        XCTAssertTrue(SquadronChatUpdates.notices(previous: blocked, current: finished).isEmpty)
-        var closed = finished
-        closed.open = false
-        XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+        finished.open = false
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: finished, identity: origin,
+                                                       catchingUp: true, cursor: &cursor).isEmpty)
         finished.finished_at = "2026-11-24T00:00:00Z"
-        XCTAssertEqual(SquadronChatUpdates.notices(previous: blocked, current: finished),
-                       ["Squadron Fixture · 1 finished, 0 stopped."])
-        closed = finished
-        closed.open = false
-        XCTAssertTrue(SquadronChatUpdates.notices(previous: finished, current: closed).isEmpty)
+        let summary = SquadronChatUpdates.queueNotices(current: finished, identity: origin,
+                                                       catchingUp: true, cursor: &cursor)
+        XCTAssertEqual(summary.count, 1)
+        XCTAssertTrue(summary[0].hasPrefix("Squadron Fixture · While this chat was closed: 0 blockers raised, 0 still open · finished at "))
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: finished, identity: origin,
+                                                       catchingUp: true, cursor: &cursor).isEmpty)
     }
 
     func testNoticesStayWithOriginAfterItLeaves() throws {
@@ -58,6 +62,120 @@ final class SquadronChatIdentityTests: XCTestCase {
         XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@member", session: "session-member"), in: [group]).isEmpty)
         group.origin_chat = nil
         XCTAssertTrue(SquadronChatUpdates.matches(.init(address: "codex@origin"), in: [group]).isEmpty)
+    }
+
+    func testQueueNoticesResumeFromSavedCursorInOriginTab() async throws {
+        let group = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {
+                "id": "sq-12345678", "title": "Fixture", "origin_chat": "codex@old-address",
+                "origin_chat_tab": "fixture-origin", "queue": {"enabled": true},
+                "members": [{"id":"builder","chat_address":"codex@other"}],
+                "planned_tasks": [
+                    {"ref":"1", "title":"Check fixture", "state":"done", "result":"verified"},
+                    {"ref":"2", "title":"Review fixture", "state":"claimed", "claimed_by":"builder","attempts":2},
+                    {"ref":"3", "title":"Publish fixture"}
+                ],
+                "events": [
+                    {"seq": 3, "kind": "queue_completion", "detail": "builder finished 1, took 2: Review fixture"},
+                    {"seq": 1, "kind": "queue_claim", "detail": "builder took 1: Check fixture"}
+                ]
+            }
+            """#.utf8))
+        let reopened = SquadronChatIdentity(address: "codex@new-address", tab: "fixture-origin")
+        XCTAssertTrue(SquadronChatUpdates.isOrigin(reopened, of: group))
+        XCTAssertFalse(SquadronChatUpdates.isOrigin(.init(address: "codex@other", tab: "fixture-member"), of: group))
+        XCTAssertEqual(group.planned_tasks.map(\.boardState), [.done, .claimed, .pending])
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let key = SquadronChatUpdates.cursorKey(reopened, for: group)
+        let file = SquadronNoticeCursorFile(directory: directory)
+        await file.save([key: .init(seq: 1)])
+        let loaded = await SquadronNoticeCursorFile(directory: directory).load()
+        var cursor = try XCTUnwrap(loaded[key])
+        XCTAssertEqual(SquadronChatUpdates.queueNotices(current: group, identity: reopened,
+                                                        catchingUp: true, cursor: &cursor),
+                       ["Squadron Fixture · While this chat was closed: 0 blockers raised, 0 still open · 0 claimed, 1 completed"])
+        XCTAssertEqual(cursor.seq, 3)
+        await file.save([key: cursor])
+        let reloaded = await SquadronNoticeCursorFile(directory: directory).load()
+        cursor = try XCTUnwrap(reloaded[key])
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: group, identity: reopened,
+                                                       catchingUp: true, cursor: &cursor).isEmpty)
+    }
+
+    func testQueueFinishUsesBoardMarkerAndTaskOutcomes() throws {
+        let group = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {"id":"sq-12345678","title":"Fixture","origin_chat":"codex@origin","open":false,
+             "created_at":"2026-11-24T00:00:00Z",
+             "queue":{"enabled":true,"finished_at":"2026-11-24T00:02:03Z"},
+             "planned_tasks":[
+                 {"ref":"1","title":"Check fixture","state":"done","result":"verified"},
+                 {"ref":"2","title":"Review fixture","state":"failed"},
+                 {"ref":"3","title":"Inspect fixture","state":"done","result":"claimed"}
+             ],"events":[{"seq":1,"kind":"queue_finish","detail":"Raw finish event"}]}
+            """#.utf8))
+        let origin = SquadronChatIdentity(address: "codex@origin")
+        var cursor = SquadronChatUpdates.Cursor()
+        let summary = SquadronChatUpdates.queueNotices(current: group, identity: origin,
+                                                       catchingUp: false, cursor: &cursor)
+        XCTAssertEqual(summary.count, 1)
+        XCTAssertTrue(summary.last?.contains("2 done (1 verified by check, 1 claimed), 1 failed, 0 unclaimed. Finished at ") == true)
+        XCTAssertTrue(summary.last?.contains("Elapsed 2m 3s. Failed tasks: Review fixture.") == true)
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: group, identity: origin,
+                                                       catchingUp: false, cursor: &cursor).isEmpty)
+    }
+
+    func testCatchUpIsOneNumericLineWithUnseenBlockersAndFinish() throws {
+        let group = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {"id":"sq-12345678","title":"Fixture","origin_chat_tab":"owner","open":true,
+             "queue":{"enabled":true,"finished_at":"2026-11-24T00:00:00Z"},
+             "members":[{"id":"worker","status":"waiting_owner"}],
+             "events":[{"seq":1,"kind":"queue_blocked","detail":"Usage limit"},
+                       {"seq":2,"kind":"status_changed","detail":"waiting_owner"},
+                       {"seq":3,"kind":"status_changed","detail":"running"}]}
+            """#.utf8))
+        let owner = SquadronChatIdentity(address: "codex@owner", tab: "owner")
+        var cursor = SquadronChatUpdates.Cursor()
+        let summary = SquadronChatUpdates.queueNotices(current: group, identity: owner,
+                                                       catchingUp: true, cursor: &cursor)
+        let date = try XCTUnwrap(ISODateCache.parse("2026-11-24T00:00:00Z"))
+        XCTAssertEqual(summary, [
+            "Squadron Fixture · While this chat was closed: 2 blockers raised, 1 still open · finished at \(date.formatted(date: .abbreviated, time: .shortened))"
+        ])
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: group, identity: owner,
+                                                       catchingUp: true, cursor: &cursor).isEmpty)
+    }
+
+    func testOwnerMoveGivesFormerTabOneNoticeAndNewTabCurrentBoard() throws {
+        let group = try JSONDecoder().decode(SquadronJSON.self, from: Data(#"""
+            {"id":"sq-12345678","title":"Fixture","origin_chat":"codex@old","origin_chat_tab":"new-tab",
+             "queue":{"enabled":true,"paused_at":"2026-11-24T00:00:00Z","pause_reason":"Owner paused"},
+             "planned_tasks":[{"ref":"1","title":"Inspect"}],
+             "events":[{"seq":1,"kind":"queue_claim","detail":"Former owner history"},
+                       {"seq":2,"kind":"origin_chat_move","origin_move":{
+                         "from_address":"codex@old","from_tab":"old-tab","to_tab":"new-tab","to_label":"Planning"}}]}
+            """#.utf8))
+        let old = SquadronChatIdentity(address: "codex@old", tab: "old-tab")
+        let new = SquadronChatIdentity(address: "codex@new", tab: "new-tab")
+        let bystander = SquadronChatIdentity(address: "codex@old", tab: "unrelated")
+        XCTAssertFalse(SquadronChatUpdates.isOrigin(old, of: group))
+        XCTAssertTrue(SquadronChatUpdates.isOrigin(new, of: group))
+        XCTAssertFalse(SquadronChatUpdates.receives(bystander, row: group))
+        var formerCursor = SquadronChatUpdates.Cursor()
+        XCTAssertEqual(SquadronChatUpdates.queueNotices(current: group, identity: old,
+                                                        catchingUp: true, cursor: &formerCursor),
+                       ["Squadron Fixture · Updates moved to Planning."])
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: group, identity: old,
+                                                       catchingUp: true, cursor: &formerCursor).isEmpty)
+
+        var newCursor = SquadronChatUpdates.Cursor()
+        let catchUp = SquadronChatUpdates.queueNotices(current: group, identity: new,
+                                                       catchingUp: false, cursor: &newCursor)
+        XCTAssertEqual(catchUp, ["Squadron Fixture · Updates moved here: 0 blockers raised, 2 still open · board: 1 pending, 0 claimed, 0 done, 0 failed"])
+        XCTAssertFalse(catchUp.joined().contains("Former owner history"))
+        XCTAssertTrue(SquadronChatUpdates.queueNotices(current: group, identity: new,
+                                                       catchingUp: true, cursor: &newCursor).isEmpty)
     }
 
     func testChatUpdatesPreferenceIsPerTabAndDefaultsOn() throws {

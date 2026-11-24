@@ -1,0 +1,53 @@
+{
+  "vectors_version": 1,
+  "signature_header": "X-Commandem-Signature",
+  "signature_scheme": "hmac-sha256 over the exact request body bytes, hex, prefixed sha256=",
+  "path": "/v1/events",
+  "content_type": "application/json",
+  "key": "fixture-key-with-at-least-32-bytes",
+  "cases": [
+    {
+      "name": "plain",
+      "source": "fixture-site",
+      "id": "trial-1",
+      "message": "A sample report",
+      "body": "{\"schema_version\":1,\"id\":\"trial-1\",\"source\":\"fixture-site\",\"type\":\"feedback\",\"payload\":{\"message\":\"A sample report\"}}",
+      "signature": "sha256=d4372b371c2df7556b452cbc79ad8676cdf76afc1681d6f51b6d93e5b862e6b9"
+    },
+    {
+      "name": "html-escapes",
+      "source": "fixture-site",
+      "id": "trial-2",
+      "message": "a <b> & c > d",
+      "body": "{\"schema_version\":1,\"id\":\"trial-2\",\"source\":\"fixture-site\",\"type\":\"feedback\",\"payload\":{\"message\":\"a \\u003cb\\u003e \\u0026 c \\u003e d\"}}",
+      "signature": "sha256=07074eb0df2f17e8ef9dbe86dab75eefead31c400c59df29d7990424cfc6ae0d"
+    },
+    {
+      "name": "unicode-newline",
+      "source": "other-site",
+      "id": "evt.3_x",
+      "message": "café ☃\nline two \"quoted\"",
+      "body": "{\"schema_version\":1,\"id\":\"evt.3_x\",\"source\":\"other-site\",\"type\":\"feedback\",\"payload\":{\"message\":\"café ☃\\nline two \\\"quoted\\\"\"}}",
+      "signature": "sha256=ed5936431e77a95e09d347f86852b7266818b95cf7d6e48a4056ba2afe05b0c6"
+    }
+  ],
+  "rejected_ids": [
+    "space id",
+    "",
+    "-lead",
+    "a/b"
+  ],
+  "rejected_base_urls": [
+    "http://example.invalid",
+    "http://localhost:7380",
+    "ftp://127.0.0.1",
+    "https://user:secret@example.invalid",
+    "https://example.invalid?key=secret",
+    "https://example.invalid#frag"
+  ],
+  "accepted_base_urls": [
+    "https://example.invalid",
+    "http://127.0.0.1:7380",
+    "http://[::1]:7380/base"
+  ]
+}

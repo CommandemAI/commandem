@@ -1,0 +1,658 @@
+// Package serverteam is team mode for Commandem Server: organization sign-in
+// (OIDC), role grants, an audit log, and the review endpoints for one
+// organization's own deployment.
+//
+// PREVIEW. It holds event records, role grants and an audit log only. It
+// never runs an agent, holds no model or tool credentials, and decides no
+// policy: tools, credentials, the queue and each owner's Deny and Ask rules
+// stay on that person's own machine.
+//
+// One deployment serves one organization. Everything that belongs to that
+// organization (issuer and client, who may sign in, the config admins, the
+// data directory, and through it the grants and the audit log) enters through
+// Config and lives on the Server built from it. The package keeps no global
+// state, so a later multi-organization mode can build one Server per
+// organization without touching the checks in here. That mode is not built.
+package serverteam
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/workflowingress"
+)
+
+const (
+	defaultSessionTTL = 8 * time.Hour
+	maxSessionTTL     = 24 * time.Hour
+	defaultUserRate   = 120
+	defaultIPRate     = 300
+	maxGrants         = 10_000
+	maxActionBody     = 8 << 10
+	maxAuditPage      = 500
+)
+
+// Config is everything team mode needs. New refuses a config that is
+// missing any required part.
+type Config struct {
+	// PublicURL is the https origin people use, for example
+	// https://commandem.example.org. The OIDC redirect URI and the CSRF
+	// origin check are derived from it.
+	PublicURL string
+	// DataDir is the mounted volume. Team state lives in DataDir/team and
+	// DataDir/audit; records live in DataDir/records (owned by the ingress).
+	DataDir string
+
+	Issuer, ClientID string
+	ClientSecret     []byte // optional: a public client relies on PKCE alone
+	Scopes           string // default "openid email"
+
+	SessionKey []byte // at least 32 bytes
+	SessionTTL time.Duration
+
+	// At least one of AllowedDomains and AllowedGroups is required. When
+	// both are set a person must satisfy both.
+	AllowedDomains []string
+	AllowedGroups  []string
+	GroupsClaim    string // default "groups"
+
+	// Admins are emails that always hold Admin. At least one is required,
+	// or nobody could grant a role.
+	Admins []string
+
+	// BehindProxy says TLS ends at one reverse proxy in front of this
+	// process. ProxyIPHeader is the single header that proxy sets with the
+	// client address. Requests the proxy did not mark as https are refused.
+	BehindProxy   bool
+	ProxyIPHeader string
+
+	UserRate, IPRate int // requests per minute; zero selects the default
+
+	Ingress http.Handler
+	Reviews *workflowingress.Reviews
+
+	HTTPClient *http.Client     // OIDC calls; nil selects a strict default
+	Now        func() time.Time // test clock
+	Log        io.Writer        // sign-in failure causes; nil means stderr
+}
+
+// Server is the team-mode HTTP handler.
+type Server struct {
+	c       Config
+	origin  string
+	keys    keys
+	oidc    *oidcProvider
+	grants  *grantStore
+	audit   *auditLog
+	nonces  usedNonces
+	perIP   *limiter
+	perUser *limiter
+	mux     *http.ServeMux
+}
+
+var emailShape = regexp.MustCompile(`^[^\s@<>"',;:\\/\x00-\x1f]+@[a-z0-9.-]+$`)
+
+// NormalizeEmail lowercases an email and reports whether it has a usable shape.
+func NormalizeEmail(raw string) (string, bool) {
+	email := strings.ToLower(strings.TrimSpace(raw))
+	return email, len(email) <= 254 && emailShape.MatchString(email)
+}
+
+func New(c Config) (*Server, error) {
+	public, err := url.Parse(c.PublicURL)
+	if err != nil || public.Scheme != "https" || public.Host == "" || strings.Trim(public.Path, "/") != "" ||
+		public.RawQuery != "" || public.Fragment != "" || public.User != nil {
+		return nil, errors.New("team mode requires --public-url as an https origin with no path, for example https://commandem.example.org")
+	}
+	origin := "https://" + public.Host
+	switch {
+	case c.DataDir == "":
+		return nil, errors.New("team mode requires --data-dir")
+	case !httpsURL(c.Issuer) || c.ClientID == "":
+		return nil, errors.New("team mode requires --oidc-issuer (an https URL) and --oidc-client-id")
+	case len(c.SessionKey) < 32:
+		return nil, errors.New("team mode requires a session key of at least 32 bytes")
+	case len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0:
+		return nil, errors.New("team mode requires --allowed-email-domains or --allowed-groups; it will not admit every account the issuer knows")
+	case len(c.Admins) == 0:
+		return nil, errors.New("team mode requires at least one --admins email")
+	case c.BehindProxy && !headerName.MatchString(c.ProxyIPHeader):
+		return nil, errors.New("--behind-proxy requires --proxy-ip-header, the one header your proxy sets with the client address")
+	case !c.BehindProxy && c.ProxyIPHeader != "":
+		return nil, errors.New("--proxy-ip-header is only trusted with --behind-proxy")
+	case c.Ingress == nil || c.Reviews == nil:
+		return nil, errors.New("team mode requires the intake handler and review store")
+	}
+	if c.SessionTTL == 0 {
+		c.SessionTTL = defaultSessionTTL
+	}
+	if c.SessionTTL < time.Minute || c.SessionTTL > maxSessionTTL {
+		return nil, errors.New("--session-ttl must be between 1m and 24h")
+	}
+	admins := make([]string, 0, len(c.Admins))
+	for _, raw := range c.Admins {
+		email, ok := NormalizeEmail(raw)
+		if !ok {
+			return nil, fmt.Errorf("admin %q is not an email address", raw)
+		}
+		admins = append(admins, email)
+	}
+	for i, domain := range c.AllowedDomains {
+		c.AllowedDomains[i] = strings.ToLower(strings.TrimSpace(domain))
+		if c.AllowedDomains[i] == "" || strings.ContainsAny(c.AllowedDomains[i], "@ */") {
+			return nil, fmt.Errorf("allowed email domain %q must be a plain domain such as example.org", domain)
+		}
+	}
+	if c.Scopes == "" {
+		c.Scopes = "openid email"
+	}
+	if !contains(strings.Fields(c.Scopes), "openid") {
+		return nil, errors.New("--oidc-scopes must include openid")
+	}
+	if c.GroupsClaim == "" {
+		c.GroupsClaim = "groups"
+	}
+	if c.UserRate <= 0 {
+		c.UserRate = defaultUserRate
+	}
+	if c.IPRate <= 0 {
+		c.IPRate = defaultIPRate
+	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	if c.Log == nil {
+		c.Log = os.Stderr
+	}
+	if c.HTTPClient == nil {
+		c.HTTPClient = &http.Client{Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	s := &Server{c: c, origin: origin,
+		perIP: newLimiter(c.IPRate, 50_000), perUser: newLimiter(c.UserRate, 10_000)}
+	if s.keys, err = deriveKeys(c.SessionKey); err != nil {
+		return nil, err
+	}
+	if s.grants, err = openGrants(filepath.Join(c.DataDir, "team"), admins); err != nil {
+		return nil, fmt.Errorf("role grants: %w", err)
+	}
+	if s.audit, err = openAudit(filepath.Join(c.DataDir, "audit")); err != nil {
+		return nil, fmt.Errorf("audit log: %w", err)
+	}
+	s.oidc = &oidcProvider{issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
+		redirectURL: origin + "/auth/callback", scopes: c.Scopes, client: c.HTTPClient, now: c.Now}
+
+	mux := http.NewServeMux()
+	mux.Handle("POST /v1/events", c.Ingress)
+	// Adding a session route? Update sessionRoutes; the role test fails
+	// until the new route is in its matrix.
+	mux.HandleFunc("GET /auth/login", s.login)
+	mux.HandleFunc("GET /auth/callback", s.callback)
+	mux.HandleFunc("POST /auth/logout", s.signedIn(RoleNone, s.logout))
+	mux.HandleFunc("GET /v1/me", s.signedIn(RoleNone, s.me))
+	mux.HandleFunc("GET /v1/reviews/pending", s.signedIn(RoleViewer, s.pending))
+	mux.HandleFunc("GET /v1/reviews/{id}", s.signedIn(RoleViewer, s.review))
+	mux.HandleFunc("POST /v1/reviews/{id}/notes", s.signedIn(RoleCollaborator, s.note))
+	mux.HandleFunc("POST /v1/reviews/{id}/decision", s.signedIn(RoleApprover, s.decide))
+	mux.HandleFunc("GET /v1/admin/grants", s.signedIn(RoleAdmin, s.listGrants))
+	mux.HandleFunc("PUT /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.setGrant))
+	mux.HandleFunc("DELETE /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.revokeGrant))
+	mux.HandleFunc("GET /v1/admin/audit", s.signedIn(RoleAdmin, s.readAudit))
+	s.mux = mux
+	return s, nil
+}
+
+// sessionRoutes is how many routes signedIn guards.
+const sessionRoutes = 10
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// Close releases the audit log file.
+func (s *Server) Close() error { return s.audit.file.Close() }
+
+// clientAddr is the peer address, or in proxy mode the last value of the one
+// configured header: the entry the adjacent proxy appended, which the client
+// cannot choose. It falls back to the peer (the proxy) when the header is
+// missing, which limits everyone together rather than nobody.
+func (s *Server) clientAddr(r *http.Request) netip.Addr {
+	if s.c.BehindProxy {
+		values := r.Header.Values(s.c.ProxyIPHeader)
+		if len(values) > 0 {
+			parts := strings.Split(values[len(values)-1], ",")
+			if addr, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+				return addr
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	addr, _ := netip.ParseAddr(host)
+	return addr
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Strict-Transport-Security", "max-age=31536000")
+	// The server returns JSON and plain text only, so nothing may load,
+	// run, frame or submit from a response.
+	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Cache-Control", "no-store")
+
+	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+		// Platform health checks reach the port directly, without the proxy.
+		io.WriteString(w, "ok\n")
+		return
+	}
+	if s.c.BehindProxy {
+		proto := r.Header.Values("X-Forwarded-Proto")
+		if len(proto) != 1 || proto[0] != "https" {
+			http.Error(w, "plain HTTP is refused; use https", http.StatusForbidden)
+			return
+		}
+	}
+	if ok, wait := s.perIP.allow(ipKey(s.clientAddr(r)), s.c.Now()); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		http.Error(w, "rate limit exceeded for this address", http.StatusTooManyRequests)
+		return
+	}
+	s.mux.ServeHTTP(w, r)
+}
+
+type caller struct {
+	session session
+	role    Role
+}
+
+type callerKey struct{}
+
+func who(r *http.Request) caller { return r.Context().Value(callerKey{}).(caller) }
+
+// signedIn wraps a handler with, in order: a valid session, the per-user
+// rate limit, the CSRF check for anything that changes state, and the role
+// check. The role is read from the grant store on every request, so a
+// revocation applies to the very next one.
+func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		now := s.c.Now()
+		cookie, err := r.Cookie(sessionCookie)
+		var sess session
+		ok := err == nil
+		if ok {
+			sess, ok = s.keys.readSession(cookie.Value, now)
+		}
+		if ok && sess.IssuedAt < s.grants.sessionFloor(sess.Email) {
+			ok = false
+		}
+		if !ok {
+			http.Error(w, "sign in at /auth/login", http.StatusUnauthorized)
+			return
+		}
+		if allowed, wait := s.perUser.allow(sess.Email, now); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(wait))
+			http.Error(w, "rate limit exceeded for this user", http.StatusTooManyRequests)
+			return
+		}
+		role := s.grants.role(sess.Email)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if reason := s.csrf(r, sess); reason != "" {
+				http.Error(w, reason, http.StatusForbidden)
+				return
+			}
+		}
+		if !role.atLeast(need) {
+			if need.atLeast(RoleCollaborator) {
+				// Refused attempts at actions that are audited when they succeed.
+				s.audit.append(AuditEntry{Time: stamp(now), Actor: sess.Email, Role: string(role),
+					Action: r.Pattern, Outcome: "denied"})
+			}
+			http.Error(w, "your role does not allow this", http.StatusForbidden)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{sess, role})))
+	}
+}
+
+// csrf returns why a state-changing request is refused, or "". A cookie is
+// sent by the browser on its own; these two checks need something only a
+// page from this origin has. The Origin header, when the browser sends one,
+// must be this server's. The token header must match the session's token,
+// which is only readable from GET /v1/me by a same-origin page.
+func (s *Server) csrf(r *http.Request, sess session) string {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.origin {
+		return "cross-origin request refused"
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return "cross-site request refused"
+	}
+	if !hmac.Equal([]byte(r.Header.Get(csrfHeader)), []byte(s.keys.csrfToken(sess))) {
+		return "missing or wrong " + csrfHeader + " header; read csrf_token from GET /v1/me"
+	}
+	return ""
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(value)
+}
+
+// readBody decodes a small JSON object and refuses unknown fields.
+func readBody(w http.ResponseWriter, r *http.Request, into any) bool {
+	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if contentType != "application/json" {
+		http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxActionBody))
+	d.DisallowUnknownFields()
+	if d.Decode(into) != nil || d.Decode(new(any)) != io.EOF {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	state, nonce, verifier := randomToken(), randomToken(), randomToken()
+	challenge := sha256.Sum256([]byte(verifier))
+	target, err := s.oidc.authURL(r.Context(), state, nonce, b64.EncodeToString(challenge[:]))
+	if err != nil {
+		fmt.Fprintln(s.c.Log, "commandem-server:", err)
+		http.Error(w, "the identity provider is not reachable", http.StatusServiceUnavailable)
+		return
+	}
+	setCookie(w, loginCookie, s.keys.sealLogin(loginState{State: state, Nonce: nonce, Verifier: verifier,
+		Expiry: s.c.Now().Add(loginTTL).UnixMilli()}), loginTTL)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// admitted applies the email-domain and group restriction to a verified ID token.
+func (s *Server) admitted(claims idClaims, raw map[string]json.RawMessage) (string, error) {
+	email, ok := NormalizeEmail(claims.Email)
+	if !ok || !bool(claims.EmailVerified) {
+		// An unverified email is whatever the person typed at the issuer, so
+		// it cannot carry a role or prove a domain.
+		return "", signInErr("the issuer did not provide a verified email")
+	}
+	if len(s.c.AllowedDomains) != 0 && !contains(s.c.AllowedDomains, email[strings.LastIndexByte(email, '@')+1:]) {
+		return email, signInErr("email domain is not allowed")
+	}
+	if len(s.c.AllowedGroups) != 0 {
+		member := false
+		for _, group := range groups(raw, s.c.GroupsClaim) {
+			member = member || contains(s.c.AllowedGroups, group)
+		}
+		if !member {
+			return email, signInErr("not a member of an allowed group")
+		}
+	}
+	return email, nil
+}
+
+func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
+	now := s.c.Now()
+	fail := func(status int, err error) {
+		fmt.Fprintln(s.c.Log, "commandem-server:", err)
+		setCookie(w, loginCookie, "", 0)
+		// One message for every cause: the response must not tell a caller
+		// which check failed.
+		http.Error(w, "sign-in failed; start again at /auth/login", status)
+	}
+	cookie, err := r.Cookie(loginCookie)
+	if err != nil {
+		fail(http.StatusBadRequest, errors.New("sign-in failed: no sign-in in progress for this browser"))
+		return
+	}
+	pending, err := s.keys.openLogin(cookie.Value, now)
+	if err != nil {
+		fail(http.StatusBadRequest, err)
+		return
+	}
+	query := r.URL.Query()
+	if !hmac.Equal([]byte(query.Get("state")), []byte(pending.State)) {
+		fail(http.StatusBadRequest, errors.New("sign-in failed: state mismatch"))
+		return
+	}
+	code := query.Get("code")
+	if query.Get("error") != "" || code == "" || len(code) > 4096 {
+		fail(http.StatusBadRequest, errors.New("sign-in failed: the issuer returned no code"))
+		return
+	}
+	if s.nonces.used(pending.Nonce) {
+		fail(http.StatusBadRequest, errors.New("sign-in failed: this sign-in was already completed (replay)"))
+		return
+	}
+	token, err := s.oidc.exchange(r.Context(), code, pending.Verifier)
+	var claims idClaims
+	var raw map[string]json.RawMessage
+	if err == nil {
+		claims, raw, err = s.oidc.verifyIDToken(r.Context(), token, pending.Nonce)
+	}
+	if err != nil {
+		status := http.StatusBadGateway
+		var refused *signInError
+		if errors.As(err, &refused) {
+			status = http.StatusForbidden
+		}
+		fail(status, err)
+		return
+	}
+	email, err := s.admitted(claims, raw)
+	if err != nil {
+		if email != "" {
+			s.audit.append(AuditEntry{Time: stamp(now), Actor: email, Action: "session.signin", Outcome: "denied"})
+		}
+		fail(http.StatusForbidden, err)
+		return
+	}
+	if !s.nonces.claim(pending.Nonce, pending.Expiry, now) {
+		fail(http.StatusBadRequest, errors.New("sign-in failed: this sign-in was already completed (replay)"))
+		return
+	}
+	if err := s.audit.append(AuditEntry{Time: stamp(now), Actor: email, Role: string(s.grants.role(email)),
+		Action: "session.signin", Outcome: "ok"}); err != nil {
+		fail(http.StatusServiceUnavailable, fmt.Errorf("audit log: %w", err))
+		return
+	}
+	sess := session{ID: randomToken(), Subject: claims.Subject, Email: email,
+		IssuedAt: now.UnixMilli(), Expiry: now.Add(s.c.SessionTTL).UnixMilli()}
+	setCookie(w, loginCookie, "", 0)
+	setCookie(w, sessionCookie, s.keys.signSession(sess), s.c.SessionTTL)
+	http.Redirect(w, r, "/v1/me", http.StatusSeeOther)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	c := who(r)
+	// Clearing the cookie only asks the browser to forget it. The floor makes
+	// the server refuse every copy of it.
+	if err := s.grants.endSessions(c.session.Email, s.c.Now().Add(time.Millisecond), s.c.SessionTTL); err != nil {
+		http.Error(w, "could not sign out", http.StatusServiceUnavailable)
+		return
+	}
+	s.audit.append(AuditEntry{Time: stamp(s.c.Now()), Actor: c.session.Email, Role: string(c.role), Action: "session.signout", Outcome: "ok"})
+	setCookie(w, sessionCookie, "", 0)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	c := who(r)
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "email": c.session.Email, "role": c.role,
+		"csrf_token": s.keys.csrfToken(c.session), "expires_at": stamp(time.UnixMilli(c.session.Expiry))})
+}
+
+func (s *Server) pending(w http.ResponseWriter, r *http.Request) {
+	limit, cursor, err := workflowingress.ParseReviewQuery(r.URL.RawQuery)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	page, err := s.c.Reviews.Pending(limit, cursor)
+	if err != nil {
+		http.Error(w, "could not read pending reviews", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func reviewError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, workflowingress.ErrReviewNotFound):
+		http.Error(w, "review not found", http.StatusNotFound)
+	case errors.Is(err, workflowingress.ErrReviewDecided):
+		http.Error(w, "review already decided", http.StatusConflict)
+	case errors.Is(err, workflowingress.ErrReviewFull):
+		http.Error(w, "review cannot hold more notes", http.StatusConflict)
+	case errors.Is(err, workflowingress.ErrReviewInput):
+		http.Error(w, "invalid review input", http.StatusBadRequest)
+	default:
+		http.Error(w, "could not update the review", http.StatusServiceUnavailable)
+	}
+}
+
+func (s *Server) review(w http.ResponseWriter, r *http.Request) {
+	detail, err := s.c.Reviews.Get(r.PathValue("id"))
+	if err != nil {
+		reviewError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+// audited writes the audit line before the action runs, so no action exists
+// without its line, and adds a "failed" line if the action then fails.
+func (s *Server) audited(w http.ResponseWriter, r *http.Request, action, object string, act func() error) bool {
+	c := who(r)
+	entry := AuditEntry{Time: stamp(s.c.Now()), Actor: c.session.Email, Role: string(c.role), Action: action, Object: object, Outcome: "ok"}
+	if err := s.audit.append(entry); err != nil {
+		http.Error(w, "audit log unavailable; nothing was changed", http.StatusServiceUnavailable)
+		return false
+	}
+	if err := act(); err != nil {
+		entry.Outcome = "failed"
+		s.audit.append(entry)
+		if errors.Is(err, errConfigAdmin) {
+			http.Error(w, err.Error(), http.StatusConflict)
+		} else {
+			reviewError(w, err)
+		}
+		return false
+	}
+	return true
+}
+
+func (s *Server) note(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	var detail workflowingress.ReviewDetail
+	if s.audited(w, r, "review.note", r.PathValue("id"), func() (err error) {
+		detail, err = s.c.Reviews.AddNote(r.PathValue("id"), body.Text, who(r).session.Email, s.c.Now())
+		return err
+	}) {
+		writeJSON(w, http.StatusOK, detail)
+	}
+}
+
+func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Decision string `json:"decision"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if body.Decision != workflowingress.DecisionAccepted && body.Decision != workflowingress.DecisionDismissed {
+		http.Error(w, `decision must be "accepted" or "dismissed"`, http.StatusBadRequest)
+		return
+	}
+	var detail workflowingress.ReviewDetail
+	if s.audited(w, r, "review."+body.Decision, r.PathValue("id"), func() (err error) {
+		detail, err = s.c.Reviews.Decide(r.PathValue("id"), body.Decision, who(r).session.Email, s.c.Now())
+		return err
+	}) {
+		writeJSON(w, http.StatusOK, detail)
+	}
+}
+
+func (s *Server) listGrants(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "grants": s.grants.list()})
+}
+
+func (s *Server) setGrant(w http.ResponseWriter, r *http.Request) {
+	email, ok := NormalizeEmail(r.PathValue("email"))
+	var body struct {
+		Role Role `json:"role"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if !ok || !validRole(body.Role) {
+		http.Error(w, "expected an email and a role of viewer, collaborator, approver or admin", http.StatusBadRequest)
+		return
+	}
+	if len(s.grants.list()) >= maxGrants {
+		http.Error(w, "grant limit reached", http.StatusInsufficientStorage)
+		return
+	}
+	if s.audited(w, r, "grant.set."+string(body.Role), email, func() error {
+		return s.grants.set(email, body.Role, who(r).session.Email, s.c.Now())
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) revokeGrant(w http.ResponseWriter, r *http.Request) {
+	email, ok := NormalizeEmail(r.PathValue("email"))
+	if !ok {
+		http.Error(w, "expected an email", http.StatusBadRequest)
+		return
+	}
+	if s.audited(w, r, "grant.revoke", email, func() error {
+		_, err := s.grants.revoke(email)
+		return err
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) readAudit(w http.ResponseWriter, r *http.Request) {
+	limit := 100
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxAuditPage {
+			http.Error(w, "audit limit must be between 1 and 500", http.StatusBadRequest)
+			return
+		}
+		limit = n
+	}
+	entries, err := s.audit.tail(limit)
+	if err != nil {
+		http.Error(w, "could not read the audit log", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "entries": entries})
+}

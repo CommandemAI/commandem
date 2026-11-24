@@ -14,11 +14,11 @@ struct SquadronDetail: View {
                 .textSelection(.enabled)
             let lanes = SquadronActivity.lanes(squadron.members)
             if lanes.isEmpty {
-                Text("Activity history starts once lanes beat on the updated binary.")
+                Text("Activity history starts when lanes report a pulse on the updated binary.")
                     .font(.caption).foregroundStyle(appearance.secondary)
             } else {
                 Text("Activity in the last 8 hours").font(.subheadline)
-                Text("Gaps mark periods without a recorded beat.")
+                Text("Gaps mark periods without a recorded pulse.")
                     .font(.caption).foregroundStyle(appearance.secondary)
                 activity(lanes)
             }

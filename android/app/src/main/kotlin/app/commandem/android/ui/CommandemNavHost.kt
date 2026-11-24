@@ -105,7 +105,7 @@ fun CommandemNavHost(
         composable(Routes.SETUP) {
             SetupScreen(
                 testConnection = { candidate -> apiFactory(candidate).status() },
-                pair = { baseUrl, code, name -> pairDevice(baseUrl, code, name) },
+                pair = { baseUrl, code, name, pin -> pairDevice(baseUrl, code, name, pin) },
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate
