@@ -62,10 +62,10 @@ export function SwarmsScreen(props: {
         <button
           type="button"
           className="back-btn"
-          aria-label="Back to Fleet"
+          aria-label="Back to Review"
           onClick={() => navigate({ screen: "queue" })}
         >
-          &larr; Fleet
+          &larr; Review
         </button>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>

@@ -141,7 +141,7 @@ export function RoadmapScreen(props: { resource: PolledResource<RoadmapResponse>
   return (
     <div className="screen screen-roadmap">
       <div className="screen-header">
-        <h1>Roadmap</h1>
+        <h1>Plan</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       <p className="muted roadmap-summary">

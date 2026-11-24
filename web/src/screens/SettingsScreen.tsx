@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { loadConfirmFull, saveConfirmFull } from "../state/chatModeStore";
 import { ApiClient, ApiError, clearStoredToken } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
@@ -72,6 +73,8 @@ export function SettingsScreen(props: { api: ApiClient; onSignOut: () => void })
           Unpair this device
         </button>
       </section>
+
+      <FullAccessConfirmSetting />
 
       <section className="section">
         <h2 className="subsection-header">Paired devices</h2>
@@ -231,6 +234,33 @@ function PushSection(props: { api: ApiClient }): React.ReactElement {
           {subscribed ? "Turn off notifications" : "Turn on notifications"}
         </button>
       )}
+    </section>
+  );
+}
+
+/** "Confirm before switching to Full access": an opt-in check on this
+ * browser, off by default (owner decision 2026-11-24). When on, the chat
+ * Access picker asks before Full; when off, it switches without a dialog. */
+export function FullAccessConfirmSetting(): React.ReactElement {
+  const [on, setOn] = React.useState(() => loadConfirmFull());
+  return (
+    <section className="section">
+      <h2 className="subsection-header">Chat access</h2>
+      <label className="settings-check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            saveConfirmFull(e.target.checked);
+            setOn(e.target.checked);
+          }}
+        />
+        <span>Confirm before switching to Full access</span>
+      </label>
+      <p className="muted">
+        Off unless you turn it on. In Full, agents on your Mac run commands and change files without asking. This
+        setting is kept in this browser only.
+      </p>
     </section>
   );
 }

@@ -36,7 +36,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
           here.
         </div>
         <button type="button" className="btn" onClick={() => navigate({ screen: "status" })}>
-          Back to Status
+          Back to Bridge
         </button>
       </div>
     );
@@ -52,7 +52,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
     setError("");
     try {
       await api.dispatch("enqueue", selectedProject, { task: trimmedTask });
-      showToast(`Added to queue for ${selectedProject}. Review it in Fleet before it runs.`);
+      showToast(`Added to queue for ${selectedProject}. Check it in Review before it runs.`);
       navigate({ screen: "queue" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not reach the server.");
@@ -66,7 +66,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
       <div className="screen-header">
         <h1>Share to Commandem</h1>
       </div>
-      <p className="muted">Nothing runs until you start it from Fleet.</p>
+      <p className="muted">Nothing runs until you start it from Review.</p>
 
       <label htmlFor="share-task" className="sr-only">
         Task draft
