@@ -13,7 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(os.environ.get("COMMANDEM_RELEASE_VERSION_SCRIPT", ROOT / "scripts/release-version.sh"))
-PRIVATE_COUNT_NOW = 7200  # a little above the private repo's count at the audit (about 7,166)
+PRIVATE_COUNT_NOW = 7800  # a little above the private repo's count at the 2026-11-24 audit (7,706)
 
 
 def git(repo, *args):
@@ -53,6 +53,31 @@ class BuildNumberFloorTests(unittest.TestCase):
 
     def test_export_marker_is_added_by_release_public(self):
         self.assertIn("release/public-export.marker", (ROOT / "scripts/release_public.py").read_text())
+
+
+class BuildNumberBaseHeadroomTests(unittest.TestCase):
+    MARGIN = 500
+
+    def base(self):
+        text = Path(os.environ.get("COMMANDEM_VERSION_ENV", ROOT / "release/version.env")).read_text()
+        return int(re.search(r"^BUILD_NUMBER_BASE=(\d+)$", text, re.M).group(1))
+
+    def test_base_is_at_least_10000(self):
+        self.assertGreaterEqual(self.base(), 10000)
+
+    def test_private_commit_count_is_not_within_500_of_the_base(self):
+        # In the private repo only: the export has a one-commit history and the marker.
+        if (ROOT / "release/public-export.marker").exists():
+            self.skipTest("public export tree")
+        shallow = git(ROOT, "rev-parse", "--is-shallow-repository")
+        if shallow != "false":
+            self.skipTest("shallow clone: the commit count is not trustworthy")
+        count = int(git(ROOT, "rev-list", "--count", "HEAD"))
+        base = self.base()
+        self.assertGreater(abs(base - count), self.MARGIN,
+                           "private commit count %d is within %d of BUILD_NUMBER_BASE %d: raise the base "
+                           "(never lower it) before the two histories can collide or reorder in Sparkle"
+                           % (count, self.MARGIN, base))
 
 
 class MinimumMacOSTests(unittest.TestCase):
