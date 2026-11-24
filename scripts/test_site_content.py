@@ -166,6 +166,21 @@ class LaunchSectionTests(unittest.TestCase):
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
 
+    def test_guess_redirects_precede_the_404_catch_all(self):
+        rules = [ln.split() for ln in (self.ROOT / "gallery/_redirects").read_text().splitlines()
+                 if ln.strip() and not ln.lstrip().startswith("#")]
+        order = [r[0] for r in rules]
+        self.assertIn(["/download", "/releases", "301"], rules)
+        self.assertIn(["/guides", "/docs", "301"], rules)
+        self.assertEqual(order[-1], "/*")
+        self.assertLess(order.index("/download"), order.index("/*"))
+
+    def test_capability_matrix_states_the_gemini_approval_limit(self):
+        html = (self.ROOT / "gallery/capabilities.html").read_text()
+        row = re.search(r"<tr><th scope=\"row\">Owner Ask and Deny rules enforced</th>(.*?)</tr>", html).group(1)
+        self.assertIn("Limited; can skip your Ask and Deny rules", row)
+        self.assertEqual(row.count("<td>"), 5)
+
     def test_sitemap_omits_the_gallery_redirect(self):
         locs = re.findall(r"<loc>(.*?)</loc>", content.sitemap(self.ROOT))
         self.assertNotIn("https://commandem.ai/gallery", locs)
