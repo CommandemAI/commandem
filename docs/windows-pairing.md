@@ -10,8 +10,12 @@ landed at `52569220`; later parity tasks remain separate units.
 **Connection and devices** is a visible navigation destination. Enter the server
 URL, the one-time code created on the Mac and a device name, then choose Pair.
 The code stays a string, including leading zeroes, and is hidden in the form.
-A collapsed manual-token section supports existing tokens. HTTPS is the default;
-HTTP requires explicit consent. The client never chooses or elevates its scope.
+A collapsed manual-token section supports existing tokens. HTTPS is the default,
+pinned to the Mac's certificate when the pairing link carries
+`pin=sha256/<base64>`; HTTP requires explicit consent and a Tailscale or
+loopback address. The whole `commandem://pair?...` link can be pasted into the
+Server URL field. See the transport rules in [the Windows README](../windows/README.md).
+The client never chooses or elevates its scope.
 
 Code exchange uses a separate unauthenticated HTTP client, fixed `api/pair`
 path, JSON string fields `code` and `name`, and no saved bearer, cookies or
