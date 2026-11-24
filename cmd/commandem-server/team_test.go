@@ -298,3 +298,69 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 		}
 	}
 }
+
+// The image must run as a fixed non-root user on a minimal base, write only
+// to the data volume, and carry no secret. The deploy guide must name every
+// setting and say plainly that this is an unreviewed preview.
+func TestDockerfileAndDeployGuide(t *testing.T) {
+	raw, err := os.ReadFile("Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var from, user []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		switch fields[0] {
+		case "FROM":
+			from = append(from, fields[1])
+		case "USER":
+			user = append(user, fields[1])
+		}
+	}
+	final := from[len(from)-1]
+	if !strings.Contains(final, "distroless") && final != "scratch" {
+		t.Errorf("final image %q is not distroless or scratch", final)
+	}
+	if len(user) != 1 || user[0] != "65532:65532" {
+		t.Errorf("USER lines %v, want exactly one non-root numeric user", user)
+	}
+	docker := string(raw)
+	for _, want := range []string{`VOLUME ["/data"]`, "COMMANDEM_SERVER_DATA_DIR=/data", "COMMANDEM_SERVER_MODE=team",
+		"CGO_ENABLED=0", "--read-only", `ENTRYPOINT ["/commandem-server"]`} {
+		if !strings.Contains(docker, want) {
+			t.Errorf("Dockerfile lacks %q", want)
+		}
+	}
+	for _, secret := range []string{envSourceKey, envSessionKey, envClientSecret} {
+		if strings.Contains(docker, secret) {
+			t.Errorf("Dockerfile mentions the secret variable %s", secret)
+		}
+	}
+	if ignore, err := os.ReadFile("Dockerfile.dockerignore"); err != nil || !strings.Contains(string(ignore), "\n*\n") {
+		t.Errorf("Dockerfile.dockerignore must exclude everything by default: %v", err)
+	}
+
+	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "server-deploy.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(guide)
+	for _, flag := range append([]string{"mode", "listen", "secret-file", "source", "project", "workflow"}, teamOnlyFlags...) {
+		env := envPrefix + strings.ToUpper(strings.ReplaceAll(flag, "-", "_"))
+		if !strings.Contains(text, "--"+flag) || !strings.Contains(text, env) {
+			t.Errorf("deploy guide does not document --%s and %s", flag, env)
+		}
+	}
+	for _, want := range []string{"PREVIEW", "has not been independently security reviewed", "Fly.io", "Render", "ECS",
+		"have not been run end to end", envSourceKey, envSessionKey, envClientSecret, "/healthz", "never runs an agent"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("deploy guide lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "—") {
+		t.Error("deploy guide contains an em-dash")
+	}
+}
