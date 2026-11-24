@@ -2061,7 +2061,7 @@ struct RoadmapView: View {
             }
             .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, Space.xs)
             if missions.isEmpty {
-                Text("No missions yet \u{2014} add the first one below.")
+                Text("No missions yet. Add the first one below.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
             }
             projectBoard
@@ -2393,7 +2393,7 @@ struct RoadmapView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Campaigns").font(.headline)
             if campaigns.isEmpty {
-                Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
+                Text("No campaigns yet. Add one to group missions around a shared outcome.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // ONE document instead of N cards (see campaignsDoc). The
@@ -3584,7 +3584,7 @@ struct RoadmapView: View {
                                  Task { await setStatus(i, status) }
                              })
             } else if missions.isEmpty {
-                Text("No missions yet — add the first one below.")
+                Text("No missions yet. Add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // The settled-vs-live split (see workflowSplit's doc): rows for
@@ -3626,7 +3626,7 @@ struct RoadmapView: View {
                     Button {
                         showAllMissions = true
                     } label: {
-                        Label("Showing \(Self.missionRowCap) of \(displayOrder.count) missions — show all",
+                        Label("Showing \(Self.missionRowCap) of \(displayOrder.count) missions. Show all.",
                               systemImage: "chevron.down")
                             .font(.caption)
                     }
@@ -3783,7 +3783,7 @@ struct RoadmapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
-                        Text("+\(docPair.hidden) completed missions — Show all to see them")
+                        Text("+\(docPair.hidden) completed missions. Show all to see them.")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
@@ -4120,7 +4120,7 @@ struct RoadmapView: View {
                 .foregroundStyle(.tint)
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 .background(Color.accentColor.opacity(0.14), in: Capsule())
-                .help("\(cs.count) roadmap-history entr\(cs.count == 1 ? "y" : "ies") — open the mission to read/add")
+                .help("\(cs.count) roadmap-history entr\(cs.count == 1 ? "y" : "ies"). Open the mission to read or add entries.")
             }
             if let target = missionCommentTarget(idx) {
                 LocalCommentButton(count: localCommentCounts[target], targetLabel: target.title) {
@@ -4172,7 +4172,7 @@ struct RoadmapView: View {
                 .font(.caption2)
         }
         .buttonStyle(.borderless)
-        .help(current.isEmpty ? "Set a mission due date" : "Due \(current) — click to edit")
+        .help(current.isEmpty ? "Set a mission due date" : "Due \(current). Click to edit.")
         .popover(isPresented: Binding(
             get: { duePickerFor == idx },
             set: { if !$0 { duePickerFor = nil } })) {
@@ -4230,7 +4230,7 @@ struct RoadmapView: View {
                 // -- the full title in a per-mission capsule was what broke the row
                 // formatting. The name is in the tooltip + the campaigns section.
                 let num = campaigns.firstIndex { $0.title == current }.map { $0 + 1 }
-                Text(current.isEmpty ? "—" : (num.map { "C\($0)" } ?? "C?"))
+                Text(current.isEmpty ? "-" : (num.map { "C\($0)" } ?? "C?"))
                     .font(.system(size: dim(12), weight: .semibold).monospacedDigit()).lineLimit(1)
                     .padding(.horizontal, dim(7)).padding(.vertical, dim(3))
                     .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.accentColor.opacity(0.14),
@@ -4918,7 +4918,7 @@ struct RoadmapView: View {
         guard !t.isEmpty else { return }
         ChatRegistry.shared.viewState(for: project).tab = .chat
         MissionChatDraft.stage(t, project: project, commandemPath: model.commandemPath)
-        model.flash("Drafted in \(project) chat — review and send")
+        model.flash("Drafted in \(project) chat. Review and send.")
     }
 
     /// Opens the launch card for a Mission. Needs the durable id: a Mission
@@ -5435,7 +5435,7 @@ struct HealthSummary {
 
     // Letter grade from the pass ratio -- opinionated, mirrors the CLI's spirit.
     var grade: String {
-        guard total > 0 else { return "—" }
+        guard total > 0 else { return "-" }
         let r = Double(passed) / Double(total)
         switch r {
         case 1.0: return "A"

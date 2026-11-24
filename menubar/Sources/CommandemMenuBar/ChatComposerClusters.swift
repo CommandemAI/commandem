@@ -419,7 +419,7 @@ struct ComposerCommandMenu: View, Equatable {
                 if let reason = ChatModePrefs.unavailableReason(for: value, agent: chatAgent) {
                     return DeferredMenu.Item(title: reason, disabled: true)
                 }
-                return DeferredMenu.Item(title: "\(ChatModePrefs.providerLabel(value, agent: chatAgent)) — \(ChatModePrefs.providerDescription(value, agent: chatAgent))",
+                return DeferredMenu.Item(title: "\(ChatModePrefs.providerLabel(value, agent: chatAgent)) (\(ChatModePrefs.providerDescription(value, agent: chatAgent)))",
                                   checked: value == ChatModePrefs.effective(mode.wrappedValue, agent: chatAgent)) { mode.wrappedValue = value }
             }
             if let notice = ProviderPermissionDisclosure.menuNotice(
