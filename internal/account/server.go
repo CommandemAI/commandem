@@ -83,6 +83,10 @@ type Config struct {
 	// Off, none of those routes exist.
 	EnableTeams bool
 
+	// InviteMailer, when set, tells an invited address that an invite is
+	// waiting. It is a notice only; nil sends nothing.
+	InviteMailer func(to, organization string)
+
 	// Contact is the privacy contact shown in the notice.
 	Contact string
 
@@ -634,7 +638,14 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, sessionCookie, token, s.c.SessionTTL, http.SameSiteLaxMode)
-	http.Redirect(w, r, "/account", http.StatusSeeOther)
+	target := "/account"
+	if s.teams != nil {
+		// A team server sent this browser here to sign in: go back to its request.
+		if resume := s.teams.resume(w, r); resume != "" {
+			target = resume
+		}
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // appToken trades the app's one-time code and PKCE verifier for its session

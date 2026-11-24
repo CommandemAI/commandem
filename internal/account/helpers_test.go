@@ -108,6 +108,7 @@ type fakeOIDC struct {
 	clock    *clock
 	clientID string
 	apple    bool
+	origin   string // the account service's public origin
 
 	mu     sync.Mutex
 	codes  map[string]pendingCode
@@ -117,7 +118,7 @@ type fakeOIDC struct {
 
 func newFakeOIDC(t *testing.T, c *clock, clientID string, apple bool) *fakeOIDC {
 	testKeys()
-	f := &fakeOIDC{t: t, clock: c, clientID: clientID, apple: apple, codes: map[string]pendingCode{}, key: rsaKey}
+	f := &fakeOIDC{t: t, clock: c, clientID: clientID, apple: apple, origin: testOrigin, codes: map[string]pendingCode{}, key: rsaKey}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/authorize",
@@ -135,7 +136,7 @@ func newFakeOIDC(t *testing.T, c *clock, clientID string, apple bool) *fakeOIDC 
 		delete(f.codes, r.PostForm.Get("code"))
 		if !ok || r.PostForm.Get("grant_type") != "authorization_code" || s256(r.PostForm.Get("code_verifier")) != code.challenge ||
 			r.PostForm.Get("client_id") != f.clientID || !f.secretOK(r.PostForm.Get("client_secret")) ||
-			!strings.HasPrefix(r.PostForm.Get("redirect_uri"), testOrigin+"/auth/callback/") || r.Header.Get("Authorization") != "" {
+			!strings.HasPrefix(r.PostForm.Get("redirect_uri"), f.origin+"/auth/callback/") || r.Header.Get("Authorization") != "" {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
 		}
@@ -205,7 +206,8 @@ type githubEmail struct {
 // fakeGitHub is GitHub's OAuth2 endpoints and the two API calls sign-in
 // makes. A person's sub is their numeric id.
 type fakeGitHub struct {
-	srv *httptest.Server
+	srv    *httptest.Server
+	origin string
 
 	mu     sync.Mutex
 	codes  map[string]pendingCode
@@ -215,7 +217,7 @@ type fakeGitHub struct {
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	f := &fakeGitHub{codes: map[string]pendingCode{}, tokens: map[string]person{}}
+	f := &fakeGitHub{origin: testOrigin, codes: map[string]pendingCode{}, tokens: map[string]person{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -224,7 +226,7 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 		code, ok := f.codes[r.PostForm.Get("code")]
 		delete(f.codes, r.PostForm.Get("code"))
 		if !ok || s256(r.PostForm.Get("code_verifier")) != code.challenge || r.PostForm.Get("client_id") != githubClient ||
-			r.PostForm.Get("client_secret") != providerSecret || r.PostForm.Get("redirect_uri") != testOrigin+"/auth/callback/github" {
+			r.PostForm.Get("client_secret") != providerSecret || r.PostForm.Get("redirect_uri") != f.origin+"/auth/callback/github" {
 			// GitHub answers 200 with an error field.
 			json.NewEncoder(w).Encode(map[string]any{"error": "bad_verification_code"})
 			return
@@ -292,6 +294,7 @@ func newEnv(t *testing.T, changes ...func(*Config)) *env {
 	for _, change := range changes {
 		change(&e.cfg)
 	}
+	e.google.origin, e.apple.origin, e.github.origin = e.cfg.PublicURL, e.cfg.PublicURL, e.cfg.PublicURL
 	e.restart()
 	return e
 }
@@ -351,7 +354,7 @@ func (e *env) do(c call) *httptest.ResponseRecorder {
 		r.AddCookie(c.as.cookie)
 		if c.method != http.MethodGet && !c.noCSRF {
 			r.Header.Set(csrfHeader, c.as.csrf)
-			r.Header.Set("Origin", testOrigin)
+			r.Header.Set("Origin", e.cfg.PublicURL)
 		}
 	}
 	for _, cookie := range c.cookies {
@@ -397,7 +400,7 @@ func (e *env) begin(provider string, start *httptest.ResponseRecorder, who perso
 	a := &attempt{provider: provider, login: findCookie(start, loginCookie), query: target.Query()}
 	q := a.query
 	if a.login == nil || q.Get("code_challenge_method") != "S256" || len(q.Get("state")) < 32 ||
-		q.Get("redirect_uri") != testOrigin+"/auth/callback/"+provider {
+		q.Get("redirect_uri") != e.cfg.PublicURL+"/auth/callback/"+provider {
 		e.t.Fatalf("authorization request is wrong: %s", target)
 	}
 	switch provider {

@@ -97,6 +97,40 @@ func TestAccountServesTheLaunchSliceOverTLS(t *testing.T) {
 	}
 }
 
+func TestAccountEnableTeamsTurnsOnTheIssuer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready, done := make(chan net.Addr, 1), make(chan error, 1)
+	args := append(accountArgs(t), "--enable-teams")
+	go func() { done <- runAccount(ctx, args, io.Discard, func(a net.Addr) { ready <- a }) }()
+	var addr net.Addr
+	select {
+	case addr = <-ready:
+	case err := <-done:
+		t.Fatalf("account service did not start: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("account service did not start in time")
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, Timeout: 5 * time.Second}
+	for _, path := range []string{"/.well-known/openid-configuration", "/oauth/jwks"} {
+		resp, err := client.Get("https://" + addr.String() + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "{") {
+			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+		if path == "/oauth/jwks" && !strings.Contains(string(body), `"P-256"`) {
+			t.Fatalf("key set: %s", body)
+		}
+		if path != "/oauth/jwks" && !strings.Contains(string(body), `"issuer":"https://account.example.org"`) {
+			t.Fatalf("discovery: %s", body)
+		}
+	}
+}
+
 func TestAccountRefusesAnUnsafeOrIncompleteCommandLine(t *testing.T) {
 	base := accountArgs(t)
 	// "account" is dispatched before the mode flags, and fails closed with nothing configured.
