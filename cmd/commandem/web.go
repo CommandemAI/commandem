@@ -131,10 +131,8 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	startBinaryWatch(ctx, cancel, "web", "", "", &swapped)
 
 	// Start the Web Push attention watcher (tied to the shutdown ctx). Inert
-	// until a browser subscribes; recovered from the server's Handler.
-	if ws, ok := httpSrv.Handler.(*webServer); ok && ws.push != nil {
-		go ws.push.Watch(ctx)
-	}
+	// until a browser subscribes; recovered through webRootHandler.
+	startWebPushWatcher(ctx, httpSrv)
 
 	go func() {
 		<-ctx.Done()
@@ -188,7 +186,7 @@ func buildWebServer(listen, token, binPath string, interval time.Duration, allow
 	})
 	return &http.Server{
 		Addr:              listen,
-		Handler:           gzipAPIResponses(srv),
+		Handler:           webRootHandler{Handler: gzipAPIResponses(srv), server: srv},
 		ReadHeaderTimeout: 5 * time.Second,
 		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
 		// plausible on a days-up server: bound idle/read/write so one
