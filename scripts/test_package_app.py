@@ -30,7 +30,7 @@ ENTITLEMENTS = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n'
 
 
 class PackageAppTests(unittest.TestCase):
-    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None, runtime=None, unresolved=False):
+    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None, runtime=None, unresolved=False, extra_helper=False, incomplete_signer=False):
         with tempfile.TemporaryDirectory(prefix="cm-package-") as folder:
             tmp = Path(folder)
             app = tmp / "Commandem.app"
@@ -38,6 +38,10 @@ class PackageAppTests(unittest.TestCase):
             (app / "Contents/Info.plist").write_text(PLIST)
             magic = bytes.fromhex("cffaedfe")
             (app / "Contents/MacOS/Commandem").write_bytes(magic)
+            if extra_helper:
+                extra = app / "Contents/Helpers/extra tool"
+                extra.parent.mkdir()
+                extra.write_bytes(magic)
             (tmp / "lipo.sh").write_text('#!/bin/sh\nprintf "%s\\n" "$FIXTURE_ARCHS"\n')
             fakebin = tmp / "bin"
             fakebin.mkdir()
@@ -57,8 +61,11 @@ fi
             (tmp / "lipo.sh").chmod(0o755)
             fw = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
             for rel in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Updater.app"):
-                (fw / rel).mkdir(parents=True)
-            (fw / "Autoupdate").write_text("x")
+                executable = fw / rel / "Contents/MacOS" / Path(rel).stem
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(magic)
+            (fw / "Autoupdate").write_bytes(magic)
+            (fw / "Sparkle").write_bytes(magic)
             if runtime and not unresolved:
                 (app / "Contents/Frameworks" / runtime).write_bytes(magic)
             (app / "Contents/Frameworks/Sparkle.framework/Versions/Current").symlink_to("B")
@@ -91,14 +98,28 @@ fi
             def output_state():
                 return {str(p.relative_to(tmp / "out")): p.read_bytes()
                         for p in (tmp / "out").rglob("*") if p.is_file()}
+            if incomplete_signer:
+                codesign = fakebin / "codesign"
+                codesign.write_text("""#!/bin/sh
+case "$1:$*" in
+  -dvvv:*extra*) echo 'CodeDirectory v=20400 flags=0x0(none)' >&2 ;;
+  -dvvv:*) echo 'CodeDirectory v=20500 flags=0x10000(runtime)' >&2
+           echo 'Timestamp=fixture' >&2 ;;
+esac
+""")
+                codesign.chmod(0o755)
+                args = ("--binary", str(app / "Contents/MacOS/Commandem"), *args)
             before_output = output_state()
             argv = ["/bin/bash", str(script or SCRIPT),
                     "--app", str(app), "--out", str(tmp / "out"),
                     "--entitlements", str(tmp / "e.entitlements"), *args]
             p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30)
-            self.assertEqual(output_state(), before_output, "dry run must not create or change output")
-            if staged_build is None:
-                self.assertFalse((tmp / "out").exists(), "dry run must not create output")
+            if incomplete_signer:
+                p.archived = any((tmp / "out").glob("*.zip"))
+            else:
+                self.assertEqual(output_state(), before_output, "dry run must not create or change output")
+                if staged_build is None:
+                    self.assertFalse((tmp / "out").exists(), "dry run must not create output")
             return p
 
     def export_tree(self, tmp, marker=True, dirty=False):
@@ -158,14 +179,34 @@ fi
     def commands(self, p):
         return [l for l in p.stdout.splitlines() if l.startswith("+ ")]
 
+    def test_packager_refuses_extra_helper_left_with_developer_signature(self):
+        result = self.run_script(extra_helper=True, incomplete_signer=True,
+                                 app_archs="arm64 x86_64")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Contents/Helpers/extra tool", result.stdout)
+        self.assertIn("hardened runtime flag missing", result.stdout)
+        self.assertIn("secure timestamp missing", result.stdout)
+        self.assertFalse(result.archived)
+
+    def test_packager_signs_unlisted_macho_and_checks_before_zipping(self):
+        result = self.run_script("--dry-run", extra_helper=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands(result)
+        sign = next((i for i, line in enumerate(commands)
+                     if "codesign --force" in line and "extra" in line), None)
+        self.assertIsNotNone(sign, commands)
+        check = next(i for i, line in enumerate(commands) if "bundle-signatures.py verify" in line)
+        archive = next(i for i, line in enumerate(commands) if "ditto -c -k" in line)
+        self.assertLess(sign, check)
+        self.assertLess(check, archive)
+
     def test_package_dry_run_sequence_and_flags(self):
         p = self.run_script("--dry-run")
         self.assertEqual(p.returncode, 0, p.stderr)
         cmds = self.commands(p)
         signs = [i for i, c in enumerate(cmds) if "codesign --force" in c]
-        # CLI helper, 2 XPC services, Autoupdate, Updater.app, framework, bundle
-        self.assertEqual(len(signs), 7, cmds)
-        nested, bundle = cmds[signs[0]], cmds[signs[-1]]
+        nested = next(cmds[i] for i in signs if cmds[i].endswith("Contents/Helpers/commandem"))
+        bundle = cmds[signs[-1]]
         self.assertIn("Contents/Helpers/commandem", nested)
         self.assertIn("--identifier ai.commandem.cli", nested)
         self.assertNotIn("--entitlements", nested)
@@ -301,6 +342,8 @@ fi
                     (ROOT / "scripts/check_no_codeedit_languages.py").read_text())
                 (clone / "scripts/verify-bundle-linkage.py").write_text(
                     (ROOT / "scripts/verify-bundle-linkage.py").read_text())
+                (clone / "scripts/bundle-signatures.py").write_text(
+                    (ROOT / "scripts/bundle-signatures.py").read_text())
                 p = self.run_script("--dry-run", script=clone / "scripts/package-app.sh",
                                     env_extra={"COMMANDEM_BUILD_NUMBER": ""})
                 if ok:
@@ -407,7 +450,7 @@ fi
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("AD-HOC", p.stderr)
         signs = [c for c in self.commands(p) if "codesign --force" in c]
-        self.assertEqual(len(signs), 7)
+        self.assertTrue(signs)
         for c in signs:
             self.assertIn("--options runtime", c)
             self.assertIn("--timestamp=none", c)

@@ -35,9 +35,8 @@
 # `scripts/release-version.sh --build` (commit count, plus
 # BUILD_NUMBER_BASE in the public export). The marketing version defaults to
 # release/version.env (see scripts/release-version.sh), else --version.
-# Sparkle.framework and every nested helper are
-# signed inside-out (XPC services, Autoupdate, Updater.app, framework) with
-# the hardened runtime and timestamp before the bundle is signed.
+# Every staged Mach-O and enclosing code bundle is signed inside-out with
+# the hardened runtime and timestamp, then audited before archiving.
 #
 # Identity: from menubar/signing-identity.sh (commandem_codesign_identity;
 # honours COMMANDEM_CODESIGN_IDENTITY). Never hardcoded here. A Developer ID
@@ -260,33 +259,18 @@ run plutil -replace CFBundleVersion -string "${B}" "${PLIST_PATH}"
 run plutil -replace CFBundleShortVersionString -string "${V}" "${PLIST_PATH}"
 
 # 3. sign nested code first, then the bundle (inside-out; no --deep)
-run codesign --force --options runtime ${TS_FLAG} --identifier ai.commandem.cli --sign "${IDENTITY}" "${STAGED_APP}/${HELPER_REL}"
-for runtime in "${APP}/Contents/Frameworks"/libswift*.dylib; do
-  [ -f "${runtime}" ] || continue
-  run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_APP}/Contents/Frameworks/$(basename "${runtime}")"
-done
-# Sparkle 2 for a non-sandboxed app (its "Sign Sparkle" guidance): re-sign with
-# OUR identity, innermost first, hardened runtime + timestamp, no entitlements
-# and no --deep. Same Team ID as the app is what lets library validation load
-# the framework without disable-library-validation. Layout is read from the
-# source app (identical to the stage; the stage does not exist in a dry run).
-SPARKLE_FW="${APP}/${SPARKLE_FW_REL}"
-STAGED_FW="${STAGED_APP}/${SPARKLE_FW_REL}"
-for ver in "${SPARKLE_FW}"/Versions/*; do
-  [ -d "${ver}" ] && [ ! -L "${ver}" ] || continue
-  vname="$(basename "${ver}")"
-  for xpc in "${ver}"/XPCServices/*.xpc; do
-    [ -e "${xpc}" ] || continue
-    run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/XPCServices/$(basename "${xpc}")"
-  done
-  [ ! -e "${ver}/Autoupdate" ] || run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Autoupdate"
-  [ ! -e "${ver}/Updater.app" ] || run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}/Versions/${vname}/Updater.app"
-done
-run codesign --force --options runtime ${TS_FLAG} --sign "${IDENTITY}" "${STAGED_FW}"
+if [ "${DRY}" = 1 ]; then
+  python3 -I "${ROOT}/scripts/bundle-signatures.py" sign "${APP}" "${STAGED_APP}" --identity="${IDENTITY}" --dry-run
+else
+  python3 -I "${ROOT}/scripts/bundle-signatures.py" sign "${STAGED_APP}" "${STAGED_APP}" --identity="${IDENTITY}"
+fi
 run codesign --force --options runtime ${TS_FLAG} --entitlements "${ENTITLEMENTS}" --sign "${IDENTITY}" "${STAGED_APP}"
 
 # 4. verify (spctl is expected to reject until the app is notarised)
 run codesign --verify --deep --strict --verbose=2 "${STAGED_APP}"
+audit_flags=()
+if [ "${IDENTITY}" = "-" ]; then audit_flags+=(--allow-adhoc); fi
+run python3 -I "${ROOT}/scripts/bundle-signatures.py" verify "${STAGED_APP}" ${audit_flags[@]+"${audit_flags[@]}"}
 run codesign -dv --verbose=2 "${STAGED_APP}"
 if [ "${DRY}" = 1 ]; then
   echo "+ /usr/sbin/spctl -a -vv -t exec ${STAGED_APP}   # (expected: rejected, until notarised)"
