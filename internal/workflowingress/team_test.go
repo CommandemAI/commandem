@@ -122,3 +122,42 @@ func TestDecisionKeepsUnknownFieldsAndQuarantinesCorrupt(t *testing.T) {
 		t.Fatalf("unknown field kept=%v, corrupt quarantined=%v", kept, quarantined)
 	}
 }
+
+// F8 of the 2026-11-24 security review: decided records used to count
+// against the cap for ever, and team mode has no delete, so a busy or
+// flooded store ended in a permanent 507. Only undecided records count now.
+func TestDecidedRecordsDoNotCountAgainstTheCap(t *testing.T) {
+	c := hardeningConfig(t)
+	c.OperatorToken, c.MaxRecords = nil, 2
+	h, reviews, err := Open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptOf := func(id string) string {
+		var got receipt
+		json.Unmarshal(postEvent(h, c, id).Body.Bytes(), &got)
+		return got.ID
+	}
+	first := receiptOf("one")
+	receiptOf("two")
+	if w := postEvent(h, c, "three"); w.Code != 507 {
+		t.Fatalf("third undecided record: %d, want 507", w.Code)
+	}
+	if _, err := reviews.Decide(first, DecisionDismissed, "a@example.org", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if w := postEvent(h, c, "three"); w.Code != 202 {
+		t.Fatalf("intake after one record was decided: %d %s, want 202", w.Code, w.Body)
+	}
+	if w := postEvent(h, c, "four"); w.Code != 507 {
+		t.Fatalf("cap on undecided records no longer holds: %d", w.Code)
+	}
+	// A record that cannot be parsed still counts: damage never loosens the cap.
+	names, _ := filepath.Glob(filepath.Join(c.Dir, "*.json"))
+	for _, name := range names {
+		os.WriteFile(name, []byte(`{"review":`), 0o600)
+	}
+	if w := postEvent(h, c, "five"); w.Code != 507 {
+		t.Fatalf("intake over unreadable records: %d, want 507", w.Code)
+	}
+}
