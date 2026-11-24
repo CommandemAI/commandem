@@ -163,3 +163,9 @@ func TestReceivedAt(t *testing.T) {
 		t.Fatalf("old record without received_at: %d rows %d", code, len(rows))
 	}
 }
+
+func signBody(key []byte, body string) string {
+	mac := hmac.New(sha256.New, key)
+	io.WriteString(mac, body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
