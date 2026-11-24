@@ -46,6 +46,48 @@ class ContentTests(unittest.TestCase):
             self.assertEqual(ET.fromstring(content.feed(self.root)).findall("channel/item"), [])
             self.article.update(old)
 
+    def release_edition(self, **extra):
+        self.data.update(edition="release", released="2026-11-27", prepared="2026-11-21")
+        self.data.update(extra)
+        self.article.update(category="Release", date="2026-11-27", slug="journal-example")
+        self.save()
+
+    def test_release_edition_publishes_the_release_day_entry(self):
+        # the release-day entry is dated after `prepared`; the old cutoff dropped it
+        self.release_edition()
+        self.assertIn("journal-example.html", content.pages(self.root))
+        item = ET.fromstring(content.feed(self.root)).find("channel/item")
+        self.assertIsNotNone(item)
+        self.assertNotIn("not a public release announcement",
+                         ET.fromstring(content.feed(self.root)).findtext("channel/description"))
+        self.article["date"] = "2026-12-02"  # a later release-notes post also counts
+        self.save()
+        self.assertIn("journal-example.html", content.pages(self.root))
+
+    def test_release_edition_still_holds_back_early_release_and_other_future_entries(self):
+        self.release_edition()
+        self.article["date"] = "2026-11-26"  # a Release entry before the release date and after prepared
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+        self.article.update(date="2026-11-30", category="Development")  # other categories keep the cutoff
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+
+    def test_release_edition_needs_a_release_date_and_pre_release_never_publishes_future_release_entries(self):
+        self.release_edition()
+        del self.data["released"]
+        self.save()
+        with self.assertRaises(ValueError):
+            content.articles(self.root)
+        self.data.update(edition="pre-release")
+        self.article.update(category="Release", date="2026-11-27")
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+        self.data["edition"] = "bogus"
+        self.save()
+        with self.assertRaises(ValueError):
+            content.articles(self.root)
+
     def test_invalid_duplicate_and_missing_page_refused(self):
         for key, value in (("slug", "../private"), ("draft", "false"),
                            ("category", "Unreviewed"), ("title", "")):
@@ -159,9 +201,10 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertNotIn("<!--LAUNCH", live)
 
     def test_prelaunch_pages_never_link_into_the_repo(self):
-        self.assertIs(content.PUBLIC_RELEASE_LIVE, False)
+        # Explicitly the PRE variant, so this stays green when the flag flips on
+        # release day; the LIVE variant is covered by test_site_live_variant.py.
         for name in content.pages(self.ROOT):
-            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text())
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
             for tok in content.PUBLIC_SITE_TOKENS:
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
