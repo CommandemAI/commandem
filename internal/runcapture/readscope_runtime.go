@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"syscall"
 )
 
 // The OS entries are reviewed source paths, not broad OS-directory grants.
@@ -84,7 +83,7 @@ func captureReadRuntimeFiles(executable string, forbidden ...string) (captureRea
 		if err != nil || !captureOSDataExactAlias(logical, canonical) {
 			return refuse("a reviewed OS conversion database cannot be resolved safely")
 		}
-		fd, err := syscall.Open(canonical, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		fd, err := openNoFollowFD(canonical)
 		if err != nil {
 			return refuse("a reviewed OS conversion database cannot be opened")
 		}
@@ -153,7 +152,7 @@ func captureReadRuntimeFiles(executable string, forbidden ...string) (captureRea
 				return fmt.Errorf("native runtime image is inside a capture data root")
 			}
 		}
-		fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		fd, err := openNoFollowFD(path)
 		if err != nil {
 			return fmt.Errorf("native runtime image %q cannot be opened", filepath.Base(path))
 		}
@@ -294,11 +293,7 @@ func captureRuntimeOwner(info os.FileInfo) (int, bool) {
 	if info == nil {
 		return 0, false
 	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return 0, false
-	}
-	return int(owner.Uid), true
+	return statUID(info)
 }
 
 // A reviewed OS data name may have its exact counterpart under an OS root
