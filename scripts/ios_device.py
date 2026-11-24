@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IOS_DIR = ROOT / "ios"
 PROJECT = IOS_DIR / "Commandem.xcodeproj"
 DERIVED = IOS_DIR / "build-device"
-BUNDLE_ID = "app.commandem.ios"
+BUNDLE_ID = "ai.commandem"
 DEVELOPMENT_IDENTITY = re.compile(
     r'\s*\d+\)\s+([A-Fa-f0-9]{40})\s+"Apple Development: [^"\r\n]+"\s*'
 )

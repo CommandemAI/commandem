@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-private let mobileChatLog = Logger(subsystem: "app.commandem.ios", category: "chat")
+private let mobileChatLog = Logger(subsystem: "ai.commandem", category: "chat")
 
 // Reachability + chat client methods, kept apart from the core CommandemAPI so
 // the mobile-parity surface reads as one unit.
