@@ -1,0 +1,7 @@
+# Used by BuildKit for cmd/commandem-server/Dockerfile only: send the Go
+# sources the server needs and nothing else (no .git, apps, sites or secrets).
+*
+!go.mod
+!go.sum
+!cmd/commandem-server
+!internal
