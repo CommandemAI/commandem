@@ -82,6 +82,11 @@ func TestPluginsSearchUnreachableFallsBackToBuiltinFeatured(t *testing.T) {
 	if len(res.Plugins) == 0 || res.Plugins[0].Slug != "watermark-remover" || !res.Plugins[0].Featured || !res.Plugins[0].Official {
 		t.Fatalf("builtin featured watermark remover missing first: %+v", res.Plugins)
 	}
+	code, show := execVerbStdout(t, "plugins", "show", "watermark-remover")
+	if code != 0 || !strings.Contains(show, "Third-party plugin") ||
+		!strings.Contains(show, "by guillaumemeyer") || strings.Contains(show, "Official plugin") {
+		t.Fatalf("pinned plugin must identify its upstream author: %d %s", code, show)
+	}
 	if !strings.Contains(res.RegistryError, "unreachable") || strings.Contains(res.RegistryError, `Get "`) {
 		t.Fatalf("error must be readable, got %q", res.RegistryError)
 	}

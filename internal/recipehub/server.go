@@ -186,7 +186,7 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 			return
 		}
 		// Catalog rows: latest approved manifest summary, no raw bodies.
-		// Official is additive: first-party entries that ship with the
+		// Official is the legacy routing flag for pinned entries that ship with the
 		// binary are listed even on an empty registry, so featured.json
 		// and the app's Discover agree with the website.
 		type row struct {
@@ -204,7 +204,7 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 			isOfficial[o.Slug] = true
 			if o.Matches(q) {
 				rows = append(rows, row{Slug: o.Slug, Version: o.Version, Manifest: o.Manifest(),
-					Submitter: "commandem", Official: true})
+					Submitter: o.Author, Official: true})
 			}
 		}
 		for _, e := range list {

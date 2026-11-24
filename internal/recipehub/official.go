@@ -2,7 +2,7 @@ package recipehub
 
 import "strings"
 
-// OfficialPlugin is a first-party marketplace entry that ships with the
+// OfficialPlugin is a pinned upstream catalog entry that ships with the
 // binary, so the storefront works offline and on an empty registry. Unlike a
 // registry script plugin it wraps an external bundle that is pinned by the
 // SHA-256 of the exact release archive. Installing it only fetches and
@@ -14,6 +14,7 @@ type OfficialPlugin struct {
 	Slug        string
 	Title       string
 	Version     string
+	Author      string
 	Description string
 	Commit      string // upstream commit the archive is pinned to
 	ArchiveURL  string
@@ -26,8 +27,9 @@ var OfficialPlugins = []OfficialPlugin{{
 	Slug:    "watermark-remover",
 	Title:   "Watermark Remover",
 	Version: "0.7.0",
-	Description: "Checks (or cleans) invisible AI watermarks and hidden characters in files an agent writes. " +
-		"Official, pinned upstream bundle; off until you turn it on per project.",
+	Author:  "guillaumemeyer",
+	Description: "Checks for or cleans hidden characters in files you own or have permission to modify. " +
+		"Off until you turn it on per project.",
 	Commit:     "321d93d2efd6a8b26915c5eb5193d9d1701e2c4b",
 	ArchiveURL: "https://codeload.github.com/guillaumemeyer/watermarks-remover/tar.gz/321d93d2efd6a8b26915c5eb5193d9d1701e2c4b",
 	ArchiveSHA: "feb26ddd246ac4cf9f46054bf23ae7406d79fae9e7359db2dadfeb35c508f890",

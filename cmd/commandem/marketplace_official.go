@@ -76,7 +76,7 @@ func officialRow(o officialPlugin, featured bool) pluginCatalogRow {
 		Slug: o.Slug, Version: o.Version, Official: true, Featured: featured,
 		Installed: officialInstalled(o),
 		Manifest:  o.Manifest(),
-		Submitter: "commandem",
+		Submitter: o.Author,
 	}
 }
 
@@ -252,7 +252,7 @@ func extractOfficialArchive(data []byte, dst string) error {
 // named) bind the project in Check mode through the owner-confirmed hook path.
 func pluginsInstallOfficial(cmd *cobra.Command, o officialPlugin, args []string) int {
 	if os.Getenv("COMMANDEM_PLUGIN") == "1" || os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
-		fmt.Fprintln(os.Stderr, "commandem: installing an official plugin is owner-only; plugins and unattended agents cannot do it")
+		fmt.Fprintln(os.Stderr, "commandem: installing a pinned plugin is owner-only; plugins and unattended agents cannot do it")
 		return 1
 	}
 	if len(args) > 2 {
@@ -260,7 +260,7 @@ func pluginsInstallOfficial(cmd *cobra.Command, o officialPlugin, args []string)
 		return 2
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
-	fmt.Printf("Official plugin %q v%s (upstream commit %s)\n%s\nArchive SHA-256 pinned: %s\n", o.Slug, o.Version, o.Commit[:12], o.Description, o.ArchiveSHA)
+	fmt.Printf("Third-party plugin %q v%s (upstream commit %s)\n%s\nArchive SHA-256 pinned: %s\n", o.Slug, o.Version, o.Commit[:12], o.Description, o.ArchiveSHA)
 	if !officialInstalled(o) {
 		if !yes {
 			fmt.Print("Download and verify this bundle? [y/N] ")
@@ -304,7 +304,7 @@ func fetchOfficialBundle(o officialPlugin) int {
 		return 1
 	}
 	if len(data) > maxOfficialArchive {
-		fmt.Fprintln(os.Stderr, "commandem: official plugin archive is larger than the allowed size; refusing")
+		fmt.Fprintln(os.Stderr, "commandem: pinned plugin archive is larger than the allowed size; refusing")
 		return 1
 	}
 	sum := sha256.Sum256(data)

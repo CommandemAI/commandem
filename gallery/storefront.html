@@ -135,7 +135,7 @@
   .badge.kind.skill { background: color-mix(in srgb, var(--k-skill) 20%, transparent); color: var(--k-skill); }
   .badge.tag { background: transparent; border: 1px solid var(--border); }
   .badge.community { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
-  .badge.official { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+  .badge.pinned { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
   .badge.measured { background: color-mix(in srgb, var(--k-skill) 22%, transparent); color: var(--k-skill); font-weight: 600; }
   .badge.verdict-helps { background: color-mix(in srgb, var(--ok) 26%, transparent); color: var(--ok); font-weight: 700; }
   .badge.verdict-hurts { background: color-mix(in srgb, var(--k-plugin) 26%, transparent); color: var(--k-plugin); font-weight: 700; }
@@ -518,7 +518,7 @@
     var badges = document.createElement("div"); badges.className = "badges";
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
-    if (a.official) badges.appendChild(badge("official", "official"));
+    if (a.pinned_upstream) badges.appendChild(badge("Third-party · Version pinned", "pinned"));
     if (isRiskyPlugin(a)) badges.appendChild(badge("● network/writes", "caution"));
     tw.appendChild(badges);
     head.appendChild(tw); c.appendChild(head);
@@ -611,9 +611,9 @@
     return '<div class="cap-box">' + rows.join("") + "</div>";
   }
 
-  function officialDetail(a) {
-    var html = '<p class="dlg-hint">Official first-party plugin, version ' + escapeHTML(a.version || "") + ". " +
-      "It ships with Commandem and is pinned to one upstream release by the SHA-256 of its archive. " +
+  function pinnedDetail(a) {
+    var html = '<p class="dlg-hint">Third-party plugin, version ' + escapeHTML(a.version || "") + ". " +
+      "Upstream author: " + escapeHTML(a.author || "") + ". Commandem downloads and verifies a checksum-pinned upstream release. " +
       "It is off until you turn it on per project; installing only downloads and verifies the files.</p>";
     html += '<p class="dlg-hint">Install it from the app (Discover, one click) or with <code>' + escapeHTML(a.install || "") +
       "</code>. Then choose Check or Clean for a project.</p>";
@@ -624,7 +624,7 @@
   }
 
   function pluginDetail(a) {
-    if (a.official) return officialDetail(a);
+    if (a.pinned_upstream) return pinnedDetail(a);
     var html = "";
     if (a.example_plugin) {
       html += '<p class="dlg-hint">Example plugin. It has not been reviewed, and the capabilities below are ' +
@@ -680,7 +680,7 @@
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
     if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
-    if (a.official) badges.appendChild(badge("official", "official"));
+    if (a.pinned_upstream) badges.appendChild(badge("Third-party · Version pinned", "pinned"));
     if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
     if (a.verdict && a.verdict.verdict) badges.appendChild(verdictBadge(a.verdict));
     (a.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
