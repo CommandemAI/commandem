@@ -754,7 +754,7 @@ extension ChatPaneView {
         if let n = rewindBeforeIndex {
             HStack(spacing: Space.sm) {
                 Image(systemName: "pencil.and.outline")
-                Text("Editing message \(n) — send to rewind the conversation to here")
+                Text("Editing message \(n). Send to rewind the conversation to this message.")
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Button("Cancel") {
@@ -815,10 +815,9 @@ extension ChatPaneView {
         guard supported else {
             return "Quick Answer is unavailable for \(provider). Use Send to queue the question for the running agent."
         }
-        return "Quick Answer — answer this now, alongside the running task, with a separate "
-            + "one-shot agent (same model). It does NOT interrupt the task and "
-            + "the task will NOT see this message — use plain Send to give the "
-            + "running agent a follow-up instruction."
+        return "Quick Answer runs a separate one-shot agent with the same model. "
+            + "The running task continues and won't see this question. "
+            + "To give the running agent a follow-up instruction, use plain Send."
     }
 
     // The + attach button (clipboard image, else file picker; drag/paste
@@ -872,7 +871,7 @@ extension ChatPaneView {
             if let f = report?.real?.fiveHour, let d = report?.real?.sevenDay {
                 model.flash("Exact usage: 5h \(Int(f.usedPercentage))% · 7d \(Int(d.usedPercentage))%")
             } else {
-                model.flash("Usage refresh finished (no exact % returned — is claude logged in?)")
+                model.flash("Usage refreshed without an exact percentage. Is Claude logged in?")
             }
         }
     }
@@ -923,7 +922,7 @@ extension ChatPaneView {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             if let r = usage?.real, r.isStale || r.isSessionStale {
-                Text("Exact % captured \(r.ageShort) — commandem only sees turns it drives, so work in a terminal or another Claude session is not counted here.")
+                Text("Exact usage captured \(r.ageShort). Work in a terminal or another Claude session is not counted here.")
                     .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             } else if usage?.real == nil {
                 Text("No exact percentage is cached for this Profile yet. Refresh runs one minimal provider turn.")

@@ -204,7 +204,7 @@ struct ProjectDashboardDocument: NSViewRepresentable {
                                                  section: section, block: block.id, action: action.id)
                     } else {
                         let reason = bounded(action.unavailableReason ?? "Exact route is unavailable", bytes: 256)
-                        append((title.isEmpty ? "Action" : title) + " — Unavailable: "
+                        append((title.isEmpty ? "Action" : title) + " · Unavailable: "
                                + (reason.isEmpty ? "Exact route is unavailable" : reason) + "\n",
                                font: style.body, color: style.secondary)
                     }

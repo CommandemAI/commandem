@@ -611,7 +611,7 @@ struct WeekView: View {
         VStack(alignment: .trailing, spacing: 2) {
             // A count that may be missing items carries a "+" and says why on
             // hover; a bare number would read as complete.
-            Text(value.map { partial == nil ? String($0) : "\($0)+" } ?? "—")
+            Text(value.map { partial == nil ? String($0) : "\($0)+" } ?? "-")
                 .font(.title3.bold().monospacedDigit()).foregroundStyle(color)
                 .help(partial ?? "")
             Text(label).font(.caption2).foregroundStyle(.secondary)

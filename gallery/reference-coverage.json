@@ -111,10 +111,10 @@
       },
       "target": "reference-preferences.html#item-208"
     },
-    "control:DirectivesSettingsPane:TextField:optional — blank = use your real name": {
+    "control:DirectivesSettingsPane:TextField:Optional. Leave blank to use your real name.": {
       "evidence": {
         "kind": "control",
-        "key": "optional — blank = use your real name",
+        "key": "Optional. Leave blank to use your real name.",
         "type": "TextField",
         "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
       },

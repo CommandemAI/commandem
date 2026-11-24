@@ -90,33 +90,33 @@ struct PolicyCategory: Identifiable {
 // human-facing gloss).
 let policyCatalog: [PolicyCategory] = [
     PolicyCategory(id: "net", title: "Network & egress",
-                   subtitle: "Reach the internet or other hosts — the exfiltration surface.",
+                   subtitle: "Reach the internet or other hosts, the exfiltration surface.",
                    commands: [
-                       .init(pattern: "curl", title: "curl", desc: "Fetch or send data over HTTP(S) — can upload files or secrets anywhere."),
+                       .init(pattern: "curl", title: "curl", desc: "Fetch or send data over HTTP(S). Can upload files or secrets anywhere."),
                        .init(pattern: "wget", title: "wget", desc: "Download files from the network."),
                        .init(pattern: "ssh", title: "ssh", desc: "Open a shell or run commands on a remote host.", hardFloor: true),
                        .init(pattern: "scp", title: "scp", desc: "Copy files to/from a remote host over SSH.", hardFloor: true),
                        .init(pattern: "sftp", title: "sftp", desc: "Transfer files to/from a remote host.", hardFloor: true),
                        .init(pattern: "rsync", title: "rsync", desc: "Sync files to/from a remote host.", hardFloor: true),
-                       .init(pattern: "nc", title: "nc (netcat)", desc: "Raw network connections — a reverse-shell / exfiltration tool.", hardFloor: true),
-                       .init(pattern: "ncat", title: "ncat", desc: "netcat variant — raw network connections.", hardFloor: true),
+                       .init(pattern: "nc", title: "nc (netcat)", desc: "Raw network connections used for reverse shells or data exfiltration.", hardFloor: true),
+                       .init(pattern: "ncat", title: "ncat", desc: "A netcat variant for raw network connections.", hardFloor: true),
                        .init(pattern: "telnet", title: "telnet", desc: "Raw TCP connections to a remote host.", hardFloor: true),
                        .init(pattern: "WebFetch", title: "WebFetch", desc: "Claude's built-in web-fetch tool."),
                    ]),
     PolicyCategory(id: "git", title: "Git history & remotes",
-                   subtitle: "Publish code or rewrite history — hard to undo once pushed.",
+                   subtitle: "Publish code or rewrite history. Changes are hard to undo once pushed.",
                    commands: [
-                       .init(pattern: "git push", title: "git push", desc: "Publish commits to a remote — can overwrite remote history."),
-                       .init(pattern: "git reset", title: "git reset", desc: "Move HEAD / unstage — can discard local commits.", hardFloor: true),
+                       .init(pattern: "git push", title: "git push", desc: "Publish commits to a remote. Can overwrite remote history."),
+                       .init(pattern: "git reset", title: "git reset", desc: "Move HEAD or unstage changes. Can discard local commits.", hardFloor: true),
                        .init(pattern: "git rebase", title: "git rebase", desc: "Rewrite commit history.", hardFloor: true),
                        .init(pattern: "git filter-repo", title: "git filter-repo", desc: "Rewrite the ENTIRE repo history.", hardFloor: true),
                        .init(pattern: "git filter-branch", title: "git filter-branch", desc: "Rewrite entire repo history (legacy).", hardFloor: true),
-                       .init(pattern: "git remote", title: "git remote", desc: "Change remote URLs — can redirect where code is pushed.", hardFloor: true),
-                       .init(pattern: "git tag", title: "git tag", desc: "Create/delete tags — can move release pointers.", hardFloor: true),
-                       .init(pattern: "gh", title: "gh (GitHub CLI)", desc: "GitHub CLI — PRs, releases, repo + settings changes."),
+                       .init(pattern: "git remote", title: "git remote", desc: "Change remote URLs. Can redirect where code is pushed.", hardFloor: true),
+                       .init(pattern: "git tag", title: "git tag", desc: "Create or delete tags. Can move release pointers.", hardFloor: true),
+                       .init(pattern: "gh", title: "gh (GitHub CLI)", desc: "GitHub CLI for pull requests, releases, and repository and settings changes."),
                    ]),
     PolicyCategory(id: "pub", title: "Package publishing",
-                   subtitle: "Release a package to a public registry — irreversible.",
+                   subtitle: "Release a package to a public registry. This is irreversible.",
                    commands: [
                        .init(pattern: "npm publish", title: "npm publish", desc: "Publish a package to npm.", hardFloor: true),
                        .init(pattern: "pnpm publish", title: "pnpm publish", desc: "Publish an npm package (pnpm).", hardFloor: true),
@@ -128,16 +128,16 @@ let policyCatalog: [PolicyCategory] = [
     PolicyCategory(id: "cloud", title: "Cloud CLIs",
                    subtitle: "Create, destroy, or bill cloud resources.",
                    commands: [
-                       .init(pattern: "aws", title: "aws", desc: "AWS CLI — create/destroy resources and incur cost.", hardFloor: true),
+                       .init(pattern: "aws", title: "aws", desc: "AWS CLI to create or destroy resources and incur costs.", hardFloor: true),
                        .init(pattern: "gcloud", title: "gcloud", desc: "Google Cloud CLI.", hardFloor: true),
                        .init(pattern: "az", title: "az", desc: "Azure CLI.", hardFloor: true),
                    ]),
     PolicyCategory(id: "agents", title: "Nested agents",
                    subtitle: "An unattended run must not respawn a bare agent (it would inherit none of this run's wall).",
                    commands: [
-                       .init(pattern: "claude", title: "claude", desc: "Spawn a nested claude — would run OUTSIDE this run's tool denylist (floor-laundering).", hardFloor: true),
-                       .init(pattern: "codex", title: "codex", desc: "Spawn a nested codex agent — runs outside this run's wall.", hardFloor: true),
-                       .init(pattern: "gemini", title: "gemini", desc: "Spawn a nested gemini agent — runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "claude", title: "claude", desc: "Spawn a nested claude that runs outside this run's tool denylist (floor-laundering).", hardFloor: true),
+                       .init(pattern: "codex", title: "codex", desc: "Spawn a nested codex agent that runs outside this run's wall.", hardFloor: true),
+                       .init(pattern: "gemini", title: "gemini", desc: "Spawn a nested gemini agent that runs outside this run's wall.", hardFloor: true),
                        .init(pattern: "agy", title: "agy (Antigravity)", desc: "Spawn a nested agy agent. It runs outside this run's wall.", hardFloor: true),
                        .init(pattern: "grok", title: "grok", desc: "Spawn a nested grok agent. It runs outside this run's wall.", hardFloor: true),
                        .init(pattern: "goose", title: "goose", desc: "Spawn a nested goose agent. It runs outside this run's wall.", hardFloor: true),
@@ -243,7 +243,7 @@ struct PolicyEditorSheet: View {
                 }
                 .pickerStyle(.segmented).fixedSize().labelsHidden()
                 Text(eff.floorMode == "disclosed"
-                     ? "Your machine, your rules — protection is disclosure, not walls."
+                     ? "Your machine, your rules. Guardrail overrides are disclosed at the start of each run."
                      : "Catastrophic-class commands refuse lifts (ssh, publishers, cloud CLIs).")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
@@ -265,7 +265,7 @@ struct PolicyEditorSheet: View {
                     Text("Power mode").font(.callout.weight(.semibold))
                 }
                 .toggleStyle(.switch).controlSize(.small)
-                Text("Auto-accept everything the policy allows — prompts only for Ask entries and gated sets.")
+                Text("Auto-accept everything the policy allows. Prompt only for Ask entries and gated sets.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
             }
@@ -300,7 +300,7 @@ struct PolicyEditorSheet: View {
             if floorFullyLifted {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.shield.fill").foregroundStyle(StatusPalette.bad)
-                    Text("Guardrails OFF for \(scopeProject ?? "ALL projects") — every gated command is permitted in unattended runs.")
+                    Text("Guardrails OFF for \(scopeProject ?? "ALL projects"). Every gated command is permitted in unattended runs.")
                         .font(.caption.weight(.medium))
                     Spacer()
                     Button("Restore floor") { restoreWholeFloor() }
@@ -369,7 +369,7 @@ struct PolicyEditorSheet: View {
                         .help("Lift every gated command for \(scopeProject ?? "all projects").\n\nGlobal requires typing to confirm;\na single project is one click.\n\nStays disclosed at every run start;\na banner shows while off.")
                     }
                     Button("Reset to safe defaults", role: .destructive) { resetAll() }
-                        .help("Remove every override — every command back to its default deny.")
+                        .help("Remove every override and restore the default deny for each command.")
                 }
                 .padding(Space.md)
             }
@@ -418,7 +418,7 @@ struct PolicyEditorSheet: View {
         } message: {
             Text(liftCandidate?.ask == true
                  ? "Lifts the floor deny and routes it to an interactive Allow/Deny prompt. Unattended agents still DENY it. Written to policy.toml (unsafe_allow + ask) and disclosed at every run start."
-                 : "Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start — never silent.")
+                 : "Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start.")
         }
         .sheet(isPresented: $showGlobalDisableConfirm) { globalDisableConfirmSheet }
     }
@@ -431,7 +431,7 @@ struct PolicyEditorSheet: View {
         return VStack(alignment: .leading, spacing: Space.md) {
             Label("Disable ALL guardrails, for ALL projects?", systemImage: "exclamationmark.shield.fill")
                 .font(.headline).foregroundStyle(StatusPalette.bad)
-            Text("Every gated command (git push, ssh, aws, curl, publishers, WebFetch, …) will be PERMITTED in unattended agent runs across every registered repo. It stays disclosed — a banner while off + stderr at every run start — but nothing will block an agent from running these.")
+            Text("Every gated command (git push, ssh, aws, curl, publishers, WebFetch, …) will be PERMITTED in unattended agent runs across every registered repo. A banner shows while guardrails are off, and each run discloses this on stderr at startup. Agents can run these commands.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
@@ -576,7 +576,7 @@ struct PolicyEditorSheet: View {
             seq += [["policy", "rm", "allow", c], ["policy", "rm", "ask", c]]
         }
         for r in customRules { seq.append(["policy", "rm", r.tier, r.friendly]) }
-        runSeq(seq, then: "Reset — every command back to its default.")
+        runSeq(seq, then: "Reset every command to its default.")
     }
 
     // runSeq runs policy mutations in order, then reloads once. Every command
