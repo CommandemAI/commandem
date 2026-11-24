@@ -14,6 +14,13 @@ An optional operator token lists pending-review metadata at
 it to `./commandem-server`; it is not in the release bundle yet. See
 `docs/plans/website-workflow-gateway.md`.
 
+`commandem-server --mode team` (also a PREVIEW, not independently security
+reviewed) is one organization's own deployment: OIDC sign-in, the roles
+Viewer, Collaborator, Approver and Admin, an append-only audit log, and TLS or
+one trusted proxy. `commandem-server backup` and `commandem-server restore`
+copy the data directory to and from one archive. Local mode stays the
+default. See `docs/server-deploy.md`.
+
 ```bash
 # CLI smoke check
 commandem --version
