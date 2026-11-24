@@ -46,6 +46,48 @@ class ContentTests(unittest.TestCase):
             self.assertEqual(ET.fromstring(content.feed(self.root)).findall("channel/item"), [])
             self.article.update(old)
 
+    def release_edition(self, **extra):
+        self.data.update(edition="release", released="2026-11-27", prepared="2026-11-21")
+        self.data.update(extra)
+        self.article.update(category="Release", date="2026-11-27", slug="journal-example")
+        self.save()
+
+    def test_release_edition_publishes_the_release_day_entry(self):
+        # the release-day entry is dated after `prepared`; the old cutoff dropped it
+        self.release_edition()
+        self.assertIn("journal-example.html", content.pages(self.root))
+        item = ET.fromstring(content.feed(self.root)).find("channel/item")
+        self.assertIsNotNone(item)
+        self.assertNotIn("not a public release announcement",
+                         ET.fromstring(content.feed(self.root)).findtext("channel/description"))
+        self.article["date"] = "2026-12-02"  # a later release-notes post also counts
+        self.save()
+        self.assertIn("journal-example.html", content.pages(self.root))
+
+    def test_release_edition_still_holds_back_early_release_and_other_future_entries(self):
+        self.release_edition()
+        self.article["date"] = "2026-11-26"  # a Release entry before the release date and after prepared
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+        self.article.update(date="2026-11-30", category="Development")  # other categories keep the cutoff
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+
+    def test_release_edition_needs_a_release_date_and_pre_release_never_publishes_future_release_entries(self):
+        self.release_edition()
+        del self.data["released"]
+        self.save()
+        with self.assertRaises(ValueError):
+            content.articles(self.root)
+        self.data.update(edition="pre-release")
+        self.article.update(category="Release", date="2026-11-27")
+        self.save()
+        self.assertNotIn("journal-example.html", content.pages(self.root))
+        self.data["edition"] = "bogus"
+        self.save()
+        with self.assertRaises(ValueError):
+            content.articles(self.root)
+
     def test_invalid_duplicate_and_missing_page_refused(self):
         for key, value in (("slug", "../private"), ("draft", "false"),
                            ("category", "Unreviewed"), ("title", "")):
@@ -120,7 +162,7 @@ class LaunchSectionTests(unittest.TestCase):
                 continue
             self.assertIn(token, html)
             self.assertTrue(url.startswith(content.PUBLIC_REPO_URL + "/"))
-        for label in ("Download for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
+        for label in ("Download the beta for Mac (Apple silicon)", "Release feed", "Watch releases on GitHub",
                       "Join the discussion", "hello@commandem.ai"):
             self.assertIn(label, html)
         self.assertTrue(content.PUBLIC_SITE_TOKENS["__RELEASES_ATOM_URL__"].endswith("/releases.atom"))
@@ -143,17 +185,63 @@ class LaunchSectionTests(unittest.TestCase):
             if token == "__REPO_URL__":
                 continue  # used by the research source note, not the home page
             self.assertIn(token, live)
-        self.assertIn("Download for Mac (Apple silicon)", live)
+        self.assertIn("Download the beta for Mac (Apple silicon)", live)
         self.assertNotIn("Public beta coming", live)
+        # B2/B3/B5: LIVE keeps beta wording, a visible Discord button and the license.
+        hero = live[live.index('<section class="hero">'):live.index('id="app-window"')]
+        final = live[live.index('<section class="final">'):live.index("</main>")]
+        for part in (hero, final):
+            self.assertIn("Join the Discord</a>", part)
+            self.assertIn('class="btn ghost" href="https://commandem.ai/discord"', part)
+            self.assertIn("beta", part.lower())
+            self.assertIn("MIT licensed", part)
+        self.assertIn("public beta", hero.lower())
+        self.assertNotIn('class="btn ghost" href="__RELEASES_ATOM_URL__"', final)
+        self.assertIn("Download the beta", live[:live.index("<main")])
         self.assertNotIn("<!--LAUNCH", live)
 
     def test_prelaunch_pages_never_link_into_the_repo(self):
-        self.assertIs(content.PUBLIC_RELEASE_LIVE, False)
+        # Explicitly the PRE variant, so this stays green when the flag flips on
+        # release day; the LIVE variant is covered by test_site_live_variant.py.
         for name in content.pages(self.ROOT):
-            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text())
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
             for tok in content.PUBLIC_SITE_TOKENS:
                 self.assertNotIn(tok, html, name)
             self.assertNotIn("github.com/CommandemAI/commandem", html, name)
+
+    def test_guess_redirects_precede_the_404_catch_all(self):
+        rules = [ln.split() for ln in (self.ROOT / "gallery/_redirects").read_text().splitlines()
+                 if ln.strip() and not ln.lstrip().startswith("#")]
+        order = [r[0] for r in rules]
+        self.assertIn(["/download", "/releases", "301"], rules)
+        self.assertIn(["/guides", "/docs", "301"], rules)
+        self.assertEqual(order[-1], "/*")
+        self.assertLess(order.index("/download"), order.index("/*"))
+
+    def test_capability_matrix_states_the_gemini_approval_limit(self):
+        html = (self.ROOT / "gallery/capabilities.html").read_text()
+        row = re.search(r"<tr><th scope=\"row\">Owner Ask and Deny rules enforced</th>(.*?)</tr>", html).group(1)
+        self.assertIn("Limited; can skip your Ask and Deny rules", row)
+        self.assertEqual(row.count("<td>"), 5)
+        self.assertNotIn("best effort", row)
+        self.assertNotIn("<td>Unknown</td>", row)
+        self.assertIn("not yet verified against a real model", row)
+
+    def test_user_facing_text_has_no_retired_label_em_dash_or_british_spelling(self):
+        british = re.compile(r"\b(colour|behaviour|centre|licence|organis\w*|optimis(?:e|es|ed|ing|ation)|favourite|cancelled|grey|recognis\w*)\b", re.I)
+        problems = []
+        for name in content.pages(self.ROOT):
+            html = (self.ROOT / "gallery" / name).read_text()
+            html = html.replace("transcriptColourRaw", "")  # a frozen source identifier
+            html = re.sub(r"<script.*?</script>|<style.*?</style>", "", html, flags=re.S)
+            text = re.sub(r"<code>.*?</code>|(?:href|id)=\"[^\"]*\"|commandem swarm", "", html, flags=re.S)  # the verb and anchors keep their names
+            if "\u2014" in text:
+                problems.append((name, "em-dash"))
+            if re.search(r"\bswarms?\b", text, re.I):
+                problems.append((name, "Swarm label"))
+            if british.search(text):
+                problems.append((name, british.search(text).group(0)))
+        self.assertEqual(problems, [])
 
     def test_sitemap_omits_the_gallery_redirect(self):
         locs = re.findall(r"<loc>(.*?)</loc>", content.sitemap(self.ROOT))
@@ -303,6 +391,73 @@ class ScreenshotViewerHookTests(unittest.TestCase):
         self.assertIn('url=/storefront"', out)
         self.assertIn('./shots/a.png', out)
         self.assertIn('href="./site.js"', out)
+
+
+class LiveGateTests(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parent.parent
+    ASSETS = ("Commandem-1.2.0-beta.1-b412-macos-arm64.zip", "Commandem-1.2.0-beta.1-b412-macos-arm64.zip.sha256",
+              "commandem-cli-1.2.0-beta.1-darwin-arm64.zip", "commandem-cli-1.2.0-beta.1-darwin-arm64.zip.sha256")
+    RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": n} for n in ASSETS]}
+
+    @classmethod
+    def fetcher(cls, download=200, api=200, release=None):
+        body = json.dumps(cls.RELEASE if release is None else release).encode()
+        def fetch(url):
+            return (api, body) if url == content.RELEASE_API_URL else (download, b"")
+        return fetch
+
+    def test_good_release_passes(self):
+        content.verify_download_target(content.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"], self.fetcher())
+
+    def test_failing_fetchers_refuse(self):
+        url = content.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"]
+        bad = (self.fetcher(download=404), lambda u: (0, b""), self.fetcher(api=404),
+               self.fetcher(release=dict(self.RELEASE, prerelease=True)),
+               self.fetcher(release=dict(self.RELEASE, draft=True)),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.2.0-beta.1.dmg"}]}),
+               # only the lowercase CLI zip: must not pass as the Desktop app
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in self.ASSETS[2:]]}),
+               # Desktop zip without its checksum file
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[0],) + self.ASSETS[2:]]}))
+        for fetch in bad:
+            with self.assertRaises(ValueError):
+                content.verify_download_target(url, fetch)
+
+    def test_live_gate_refuses_while_sha_placeholder_remains(self):
+        with self.assertRaises(ValueError) as caught:
+            content.live_gate(self.ROOT, self.fetcher())
+        self.assertIn("SHA-256 placeholder", str(caught.exception))
+
+    def test_live_release_entry_has_the_required_facts(self):
+        for name in ("releases.html", "release-notes.html"):
+            live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
+            for needle in ("1.2.0-beta.1", "November 27, 2026", "macOS 14", "Apple silicon", "notarized",
+                           "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
+                           "Commandem CLI", "MIT licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
+                           "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
+                self.assertIn(needle, live, (name, needle))
+            pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
+            self.assertNotIn("1.2.0-beta.1", pre, name)
+
+    def test_live_gate_accepts_a_page_set_with_digests_filled(self):
+        import shutil, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(self.ROOT / "gallery", root / "gallery", ignore=shutil.ignore_patterns("shots"))
+            for f in (root / "gallery").glob("*.html"):
+                text = f.read_text().replace("__RELEASE_SHA256_DESKTOP__", "a" * 64).replace("__RELEASE_SHA256_CLI__", "b" * 64)
+                f.write_text(text)
+            content.live_gate(root, self.fetcher())
+
+    def test_live_gate_refuses_when_download_is_404(self):
+        with self.assertRaises(ValueError):
+            content.live_gate(self.ROOT, self.fetcher(download=404))
+
+    def test_pre_render_never_carries_the_placeholder(self):
+        for name in content.pages(self.ROOT):
+            html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
+            self.assertNotIn(content.SHA256_PLACEHOLDER, html, name)
 
 
 if __name__ == "__main__":
