@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.Connection
+import app.commandem.android.data.PairingPayload
+import app.commandem.android.data.SpkiPin
 import app.commandem.android.model.PairResult
 import kotlinx.coroutines.launch
 
@@ -50,13 +52,14 @@ import kotlinx.coroutines.launch
 fun SetupScreen(
     modifier: Modifier = Modifier,
     testConnection: suspend (Connection) -> Unit,
-    pair: suspend (baseUrl: String, code: String, name: String) -> PairResult = { _, _, _ ->
+    pair: suspend (baseUrl: String, code: String, name: String, pin: String?) -> PairResult = { _, _, _, _ ->
         error("pair not wired")
     },
     onConnected: (Connection) -> Unit,
 ) {
     var pairUrl by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
+    var pairPin by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
 
@@ -83,9 +86,22 @@ fun SetupScreen(
             )
             OutlinedTextField(
                 value = pairUrl,
-                onValueChange = { pairUrl = it; pairError = null },
-                label = { Text("Server URL") },
-                placeholder = { Text("http://100.x.y.z:7375") },
+                onValueChange = { entered ->
+                    // A pasted pairing link fills in the address, the code
+                    // and the certificate pin in one step.
+                    val link = PairingPayload.parse(entered)
+                    if (link != null) {
+                        pairUrl = link.url
+                        pairCode = link.code
+                        pairPin = link.pin.orEmpty()
+                    } else {
+                        pairUrl = entered
+                    }
+                    pairError = null
+                },
+                label = { Text("Server URL or pairing link") },
+                placeholder = { Text("https://your-mac:7375") },
+                supportingText = { Text("Plain http works only over Tailscale (100.x.y.z).") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth().testTag("setup.pairUrl"),
@@ -98,6 +114,14 @@ fun SetupScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().testTag("setup.pairCode"),
+            )
+            OutlinedTextField(
+                value = pairPin,
+                onValueChange = { pairPin = it; pairError = null },
+                label = { Text("Certificate pin (optional)") },
+                placeholder = { Text("sha256/... from `commandem pair`") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("setup.pairPin"),
             )
             if (pairError != null) {
                 Text(
@@ -114,11 +138,15 @@ fun SetupScreen(
                     pairing = true
                     val baseUrl = pairUrl.trim()
                     val code = pairCode.trim()
+                    val enteredPin = pairPin
                     scope.launch {
                         try {
-                            val result = pair(baseUrl, code, deviceDisplayName())
+                            // Canonical form, or a clear error for a pin
+                            // that was mistyped. Never "no pin" by accident.
+                            val pin = SpkiPin.normalize(enteredPin)
+                            val result = pair(baseUrl, code, deviceDisplayName(), pin)
                             pairing = false
-                            onConnected(Connection(baseUrl = baseUrl, token = result.token))
+                            onConnected(Connection(baseUrl = baseUrl, token = result.token, pin = pin))
                         } catch (e: ApiException) {
                             pairing = false
                             pairError = e.message ?: "Could not pair."
@@ -149,7 +177,7 @@ fun SetupScreen(
                 value = url,
                 onValueChange = { url = it; error = null },
                 label = { Text("Server URL") },
-                placeholder = { Text("http://100.x.y.z:7375") },
+                placeholder = { Text("https://your-mac:7375") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth().testTag("setup.url"),
