@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -713,6 +713,17 @@ web-client-typecheck:
 web-client-test:
 	cd web && npm test
 
+# Push relay Worker tests (workers/push-relay): node:test against the Worker
+# module with a fake fetch, in-memory KV and throwaway keys. No npm install,
+# no network, no Cloudflare resources. Needs only Node; without it the target
+# says so loudly and skips, like the web client targets.
+push-relay-test:
+	@if command -v node >/dev/null 2>&1; then \
+		cd workers/push-relay && node --test test/relay.test.mjs; \
+	else \
+		echo "commandem: push-relay-test SKIPPED: node not installed (the Worker tests did not run)"; \
+	fi
+
 vet:
 	go vet ./...
 fmt:
@@ -757,8 +768,8 @@ golangci:
 # .github/workflows/ci.yml: build + gofmt/vet + tests + govulncheck +
 # golangci-lint. The pre-commit/pre-push hooks already run the first three;
 # run this before a release tag or on demand for the full parity check.
-ci-local: build lint test release-script-test cross-check vulncheck golangci
-	@echo "commandem: local CI gate passed (build + fmt/vet + test + release-script-test + cross-check + govulncheck + golangci-lint)"
+ci-local: build lint test push-relay-test release-script-test cross-check vulncheck golangci
+	@echo "commandem: local CI gate passed (build + fmt/vet + test + push-relay-test + release-script-test + cross-check + govulncheck + golangci-lint)"
 
 # Local model stress battery, tier-2 controls (internal/harnesstest): builds the
 # 14 deliberately broken commandem binaries with `go build -overlay` and
