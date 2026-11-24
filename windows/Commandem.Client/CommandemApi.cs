@@ -33,7 +33,25 @@ public interface ICommandemP2Api : ICommandemApi
     Task<RoadmapResponse> GetRoadmapAsync(CancellationToken cancellation = default);
     Task<DispatchResponse> KillRunAsync(string runId, CancellationToken cancellation = default);
     Task<DispatchResponse> EnqueueAsync(string project, string task, CancellationToken cancellation = default);
+
+    // Answers one `confirm` event of a running turn that was sent with
+    // Approve. There is deliberately no scope or pattern parameter: a paired
+    // device decides one request, once. An API without a decision channel refuses.
+    Task DecideChatConfirmationAsync(string turnKey, string confirmId, string decision, CancellationToken cancellation = default) =>
+        throw new NotSupportedException("This connection cannot answer an approval inside a chat turn.");
 }
+
+// The body of POST api/chat/decision. The server has no generated record for
+// it, so the three fields this client is allowed to send are fixed here. The
+// server also accepts scope and pattern (a remembered decision); they are
+// absent by construction.
+internal sealed record ChatDecisionRequest(
+    [property: System.Text.Json.Serialization.JsonPropertyName("key")] string Key,
+    [property: System.Text.Json.Serialization.JsonPropertyName("confirm_id")] string ConfirmId,
+    [property: System.Text.Json.Serialization.JsonPropertyName("decision")] string Decision);
+
+internal sealed record ChatDecisionReceipt(
+    [property: System.Text.Json.Serialization.JsonPropertyName("ok")] bool Ok);
 
 public sealed class CommandemApi(HttpClient http, Connection connection, TimeSpan? timeout = null, TimeSpan? chatTimeout = null) : ICommandemP2Api
 {
@@ -111,9 +129,20 @@ public sealed class CommandemApi(HttpClient http, Connection connection, TimeSpa
     public async IAsyncEnumerable<ChatEvent> SendChatTurnAsync(ChatTurnRequest request, [EnumeratorCancellation] CancellationToken cancellation = default)
     {
         Required(request.Project, "project"); Required(request.Message, "message"); Required(request.IdempotencyKey, "idempotency key");
-        if (request.Approve == true || request.Steering == true) throw new ArgumentException("Interactive approval and steering are not available in this client.");
+        // Approve opens the in-turn decision channel, keyed by the idempotency
+        // key required above. Steering (mid-turn corrections) is still not built.
+        if (request.Steering == true) throw new ArgumentException("Steering is not available in this client.");
         await RequireMutationAccess(cancellation);
         await foreach (var value in transport.PostChatAsync(request, cancellation)) yield return value;
+    }
+    public async Task DecideChatConfirmationAsync(string turnKey, string confirmId, string decision, CancellationToken cancellation = default)
+    {
+        Required(turnKey, "turn key"); Required(confirmId, "confirmation id");
+        if (decision is not ("allow" or "deny")) throw new ArgumentException("Choose allow or deny.");
+        await RequireMutationAccess(cancellation);
+        var result = await transport.PostAsync<ChatDecisionRequest, ChatDecisionReceipt>("api/chat/decision",
+            new(turnKey, confirmId, decision), cancellation);
+        if (!result.Ok) throw new InvalidDataException("The server did not confirm this decision.");
     }
     private async Task RequireMutationAccess(CancellationToken cancellation)
     {
