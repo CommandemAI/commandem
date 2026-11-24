@@ -1448,7 +1448,8 @@ func subcommands() []*cobra.Command {
 				fs.String("notify-interval", "30s", "Notification watcher polling interval (floor 5s).")
 				fs.String("deployment-enforce-interval", "3m", "Managed Deployments daily-cap enforcement polling interval (floor 1m, the real API's own cron granularity). Always runs; bounds the worst-case overshoot deployment create discloses.")
 				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
-				fs.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
+				fs.String("web-listen", webDefaultListen, "Web dashboard explicit listen address (host:port). Default: this Mac and Tailscale only.")
+				fs.Bool("web-listen-lan", false, "Web dashboard also accepts devices on your local network (all interfaces, plain HTTP). Default off.")
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 				fs.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 			}, cmdDaemon),
@@ -1715,7 +1716,8 @@ func subcommands() []*cobra.Command {
 			}, cmdPair),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
-				fs.String("listen", webDefaultListen, "Host:port to bind.")
+				fs.String("listen", webDefaultListen, "Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.")
+				fs.Bool("listen-lan", false, "Also accept devices on your local network (binds all interfaces over plain HTTP). Default off.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")

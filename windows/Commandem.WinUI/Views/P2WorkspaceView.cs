@@ -68,6 +68,20 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly Button send = Button("Send", "P2Send");
     private readonly Button stop = Button("Stop receiving", "P2Stop");
     private readonly Button retry = Button("Retry same message", "P2Retry");
+    // The pending approval card for a `confirm` inside the running turn. Its
+    // two actions are one-time decisions; no remembered scope is offered.
+    private readonly TextBlock confirmTitle = Text("", "P2ConfirmTitle");
+    private readonly TextBlock confirmWarning = Text("", "P2ConfirmWarning");
+    private readonly TextBox confirmPreview = Output("Request", "P2ConfirmPreview", 110);
+    private readonly TextBlock confirmState = Text("", "P2ConfirmState");
+    private readonly Button confirmAllow = Button(ChatConfirmationCard.AllowOnceLabel, "P2ConfirmAllowOnce");
+    private readonly Button confirmDeny = Button(ChatConfirmationCard.DenyLabel, "P2ConfirmDeny");
+    private readonly Border confirmCard = new()
+    {
+        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
+        BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Gray), Visibility = Visibility.Collapsed
+    };
+    private string? shownConfirmId;
     private readonly ListView approvalList = List("P2Approvals", 220);
     private readonly TextBox approvalPreview = Output("Selected request", "P2ApprovalPreview", 150);
     private readonly TextBlock approvalNotice = Text("No approval snapshot loaded.", "P2ApprovalNotice");
@@ -139,7 +153,11 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         // Chat's transcript owns its scroll area; a surrounding ScrollViewer
         // would measure it unbounded and push the reply/composer out of view.
         var chats = Screen("P2ChatSessions", 1, newChat, sessions);
-        var conversation = Screen("P2Conversation", 1, older, transcript, draft, Row(send, stop, retry));
+        AutomationProperties.SetAutomationId(confirmCard, "P2ConfirmCard");
+        AutomationProperties.SetName(confirmCard, "Pending approval");
+        confirmTitle.FontSize = 16;
+        confirmCard.Child = new StackPanel { Spacing = 8, Children = { confirmTitle, confirmWarning, confirmPreview, Row(confirmAllow, confirmDeny), confirmState } };
+        var conversation = Screen("P2Conversation", 1, older, transcript, confirmCard, draft, Row(send, stop, retry));
         var chatColumns = new Grid { ColumnSpacing = 14 };
         chatColumns.ColumnDefinitions.Add(new() { Width = new GridLength(220) });
         chatColumns.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -228,6 +246,8 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         send.Click += async (_, _) => await Safe(() => chat.SendAsync(cancellation: lifetime.Token));
         stop.Click += (_, _) => chat.CancelReceiving();
         retry.Click += async (_, _) => await Safe(() => chat.RetryAsync(lifetime.Token));
+        confirmAllow.Click += async (_, _) => await DecideConfirmation("allow");
+        confirmDeny.Click += async (_, _) => await DecideConfirmation("deny");
         allow.Click += async (_, _) => await Decide("allow");
         deny.Click += async (_, _) => await Decide("deny");
         kill.Click += async (_, _) => await Safe(KillSelected);
@@ -461,8 +481,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         if (draft.Text != s.Draft) draft.Text = s.Draft;
         RenderMessages(Presentation.ChatMessages(s), snapshot.Generation,
             api is not null && !s.IsSending && !s.IsLoadingTranscript && !s.IsLoadingSessions && !s.CanRetry && s.Confirmation is null);
+        RenderConfirmation(s);
         chatNotice.Text = s.Error ?? s.SessionError ?? s.Notice ?? (s.Confirmation is not null
-            ? "The server is waiting for confirmation. The message has not completed."
+            ? "The agent is waiting for your decision below. The message has not completed."
             : s.IsSending ? "Receiving the reply. Stopping reception does not confirm whether server execution stopped."
             : s.Completed ? "Reply complete."
             : s.IsLoadingTranscript || s.IsLoadingSessions ? "Updating chats…"
@@ -793,6 +814,39 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         "\nBranch: " + SnapshotText(receipt.Branch) + "\nDiff summary: " + SnapshotText(receipt.DiffStat) +
         "\nFinished: " + Presentation.Time(receipt.FinishedAt) + "\nGrade: " + SnapshotText(receipt.Graded));
     private static string BoundSnapshot(string text) => text.Length <= 12000 ? text : text[..12000] + "\nSnapshot display shortened at 12,000 characters.";
+
+    // Shows the oldest pending request. The card is addressed by confirm_id,
+    // so a click always answers the request that was on screen when it was made.
+    private void RenderConfirmation(ChatState s)
+    {
+        var pending = s.IsSending ? s.Confirmation : null;
+        if (pending is null)
+        {
+            shownConfirmId = null;
+            confirmCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var card = ChatConfirmationCard.From(pending);
+        shownConfirmId = card.CanDecide ? card.ConfirmId : null;
+        confirmTitle.Text = card.Title;
+        confirmWarning.Text = card.Warning ?? "";
+        confirmWarning.Visibility = card.Warning is null ? Visibility.Collapsed : Visibility.Visible;
+        if (confirmPreview.Text != card.Preview) confirmPreview.Text = card.Preview;
+        bool deciding = s.DecidingConfirmId is not null;
+        confirmAllow.IsEnabled = confirmDeny.IsEnabled = card.CanDecide && !deciding && s.Access.CanMutate;
+        int waiting = s.PendingConfirmations.Count - 1;
+        confirmState.Text = card.Unavailable
+            ?? (deciding ? "Sending your decision."
+            : !s.Access.CanMutate ? s.Access.Reason ?? "This device cannot answer requests."
+            : "Your answer applies to this request only." + (waiting > 0 ? " " + Presentation.Count(waiting, "more request") + " waiting." : ""));
+        confirmCard.Visibility = Visibility.Visible;
+    }
+
+    private async Task DecideConfirmation(string decision)
+    {
+        if (shownConfirmId is { } id)
+            await Safe(() => chat.DecideConfirmationAsync(id, decision, lifetime.Token));
+    }
 
     private async Task Decide(string decision)
     {
