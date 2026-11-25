@@ -61,9 +61,11 @@ struct DirectivesEditorSheet: View {
     @State private var pendingPersona: PersonaOption?  // drives the apply confirm
 
     private let fixture: Bool
-    init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false }
-    init(fixtureModules: [DirectiveModule], fixturePersonas: [PersonaOption] = [], fixtureActive: String = "") {
-        self.commandemPath = nil; self.fixture = true
+    private let fixtureIdentity: CommitIdentityState?
+    init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false; self.fixtureIdentity = nil }
+    init(fixtureModules: [DirectiveModule], fixturePersonas: [PersonaOption] = [], fixtureActive: String = "",
+         fixtureIdentity: CommitIdentityState? = nil) {
+        self.commandemPath = nil; self.fixture = true; self.fixtureIdentity = fixtureIdentity
         _modules = State(initialValue: fixtureModules); _loading = State(initialValue: false)
         _personas = State(initialValue: fixturePersonas); _activePersona = State(initialValue: fixtureActive)
     }
@@ -116,6 +118,13 @@ struct DirectivesEditorSheet: View {
                     } footer: {
                         Text("Enabled modules render above your directives.md prose. Configure the same set from the CLI with `commandem onboard`.")
                             .font(.caption2)
+                    }
+                    // Commit identity sits beside the privacy module because it
+                    // is the setting that module's two parameters follow.
+                    if !fixture {
+                        Section("Commit identity") { CommitIdentitySection(commandemPath: commandemPath) }
+                    } else if let fixtureIdentity {
+                        Section("Commit identity") { CommitIdentitySection(fixtureState: fixtureIdentity) }
                     }
                     if showPreview {
                         Section("Preview (rendered into CLAUDE.md)") {
