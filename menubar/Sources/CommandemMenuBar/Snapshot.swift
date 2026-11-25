@@ -2754,6 +2754,10 @@ enum Snapshot {
             renderLimitSettingsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "commit-identity" {
+            renderCommitIdentitySamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "cli-install" {
             renderCLIInstallSamples(into: dir)
             return
@@ -2773,6 +2777,7 @@ enum Snapshot {
         renderLimitSettingsSamples(into: dir)
         renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
+        renderCommitIdentitySamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)
 #if DEBUG

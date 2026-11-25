@@ -308,6 +308,7 @@ final class SnapshotTests: XCTestCase {
         expected += MissionsPaneSnapshotCatalog.names
         expected += PlanDashboardSnapshotCatalog.names
         expected += LimitSettingsSnapshotCatalog.names
+        expected += CommitIdentitySnapshotCatalog.names
         expected += ChatModelBulkSnapshotCatalog.names
         expected += NativeStatusSnapshotCatalog.names
         expected.append("03g-created-project-default-destination.png")

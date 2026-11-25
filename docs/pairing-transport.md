@@ -86,7 +86,7 @@ The value is always `sha256/` followed by 43 characters from
 
 In Go the hashed bytes are `cert.RawSubjectPublicKeyInfo`; a test vector
 checks them against an independent `openssl` fingerprint
-(`internal/tlscert/testdata/openssl-p256.pem`). A client must accept both
+(`internal/tlscert/testdata/openssl-p256.crt`). A client must accept both
 base64 alphabets, with or without padding.
 
 The digest is over the certificate's SubjectPublicKeyInfo, the same input as
