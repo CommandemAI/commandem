@@ -15,7 +15,7 @@ import SwiftTerm
 // refuses to CREATE a cloud session unless stdin/stdout is a real TTY, but
 // that TTY need not be a visible window -- a bare `pty.fork()` with no
 // Terminal.app in the process tree at all was sufficient (probed 2026-09-24,
-// created session_015DTRg5Mu6SykzcdmhnGC4R). SwiftTerm's `HeadlessTerminal`
+// created session_01SYNTHETIC_EXAMPLE). SwiftTerm's `HeadlessTerminal`
 // (a first-class, documented package feature, not a private hack) is exactly
 // this: a real PTY-backed `LocalProcess` feeding a real `Terminal` emulator
 // buffer with nothing rendered to screen. So dispatch runs fully off-screen by
