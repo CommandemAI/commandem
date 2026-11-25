@@ -758,6 +758,13 @@
       "takes_project": true
     },
     {
+      "name": "profile",
+      "short": "Agent profiles: the name, picture, identifying tags and record of each agent (the stable id like claude-4 stays underneath). `profile ls [query] --json` lists every agent with its tag line, status ring and record, naming new agents on first sight from an editable list; query words match the id, name or any tag, and key:value (agent:claude, role:builder, squadron:x) matches one tag. `show <id|name>`, `rename <id|name> <new name>`, `set-picture <id|name> robot|robot:<seed>|<image path>`, and `names [--set-file F|--reset]` edit the name list (agent_profiles.json, agent_names.txt).",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "prefs",
       "short": "Get or set global commandem preferences (e.g. default_mode).",
       "group": "self",

@@ -718,6 +718,26 @@ commandem agents [<pat>]        # list .claude/agents/*.md per project
                               #   name is normalized to a kebab-case
                               #   identifier) -- how the Commander fleet
                               #   orchestrator gets a name of your choosing.
+commandem profile [ls|show|rename|set-picture|names] [--json]
+                              # agent profiles: the name, picture, tags and
+                              #   record of each agent; the stable id (claude-4)
+                              #   stays underneath. `ls [query]` names unseen
+                              #   squadron members on first sight from an
+                              #   editable list (agent_names.txt; built-in
+                              #   default) and prints each with tag line
+                              #   (agent, role, model, squadron, Loadout), full
+                              #   tags (+ account, workbench), status ring
+                              #   (busy|waiting|failed|idle) and a record
+                              #   counted from squadron boards (reports, not
+                              #   verified). Query words match id, name or any
+                              #   tag; key:value (agent:claude) matches one.
+                              #   `rename <id|name> <new>` refuses a duplicate;
+                              #   `set-picture <id|name> robot|robot:<seed>|
+                              #   <abs image path>`; `names [--set-file F|
+                              #   --reset]`. --json keys: profiles, profile,
+                              #   name_list. State: agent_profiles.json
+                              #   (additive, atomic, corrupt quarantined,
+                              #   newer schema read-only).
 commandem search [flags] <query>
                               # git grep in parallel across every
                               #   registered project's working_dir.
