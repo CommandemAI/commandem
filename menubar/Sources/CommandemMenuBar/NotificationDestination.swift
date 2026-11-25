@@ -88,7 +88,7 @@ enum NotificationDestination {
         // A plan lives in the inbox tab (its row carries "Approve run"); the
         // inbox has no select-by-id, so this opens the tab, not the row.
         case .plan: return (inbox, nil)
-        case .fleet, .reminder: return hasProject ? (project, nil) : nil
+        case .fleet, .reminder, .ownerStep: return hasProject ? (project, nil) : nil
         case .attention: return hasProject ? (project, nil) : nil
         case .review: return (reviews, nil)
         case .killed: return hasProject ? (projectDiff, nil) : nil

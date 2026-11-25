@@ -1,0 +1,30 @@
+{
+  "$id": "https://commandem.app/contract/link_poll_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The phone asks whether the owner has decided. Generated from internal/contract.LinkPollRequest; do not hand-edit.",
+  "properties": {
+    "poll_secret": {
+      "type": "string"
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "signature": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "poll_secret",
+    "request_id",
+    "signature",
+    "timestamp"
+  ],
+  "title": "commandem Mac POST /api/link/poll request v1",
+  "type": "object"
+}

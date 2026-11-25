@@ -217,13 +217,13 @@ var verbGroupID = map[string]string{
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
-	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
+	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
-	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
+	"focus": "self", "reminders": "self", "owner-steps": "status", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
 	"statusline": "self", "setup": "self",
 }
 
@@ -262,12 +262,22 @@ func subcommands() []*cobra.Command {
 				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.")
 				fs.String("session-id", "", "Exact terminal epoch for shell-session attach/close.")
 				fs.Bool("fleet", false, "With shell-session, use the app-level terminal rooted in the home directory.")
+				fs.String("label", "", "With shell-session create: a label for the tab (at most 64 characters).")
+				fs.String("origin", "", "With shell-session create: who opened the tab, owner or agent.")
+				fs.String("lane", "", "With shell-session create: the agent lane that asked for the tab.")
+				fs.String("request", "", "With shell-session create: the terminal request id the tab answers.")
+				fs.Bool("no-integration", false, "With shell-session create: start a plain shell with no command marks.")
+				fs.Bool("exclude-scrollback", false, "Exclude the affected terminal holders from saving scrollback.")
+				_ = fs.MarkHidden("exclude-scrollback")
+				fs.Bool("restore", false, "With shell-session create: show saved terminal history after first attach.")
+				fs.Bool("save-scrollback", false, "With shell-session close-all: save bounded scrollback from attached tabs before closing.")
+				fs.StringArray("skip-project", nil, "With --save-scrollback: skip this project; may be repeated.")
 				fs.Bool("json", false, "Emit terminal-session references as JSON; attach is a PTY operation.")
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
 				fs.Bool("pathem", false, "Open the project in the Pathem file manager (if installed).")
-				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml `agent`.")
+				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml `agent`. With shell-session create it names the agent that asked for the tab.")
 				fs.Bool("print", false, "Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
 				fs.String("cloud", "", "Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.")
@@ -1732,9 +1742,23 @@ func subcommands() []*cobra.Command {
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
 				fs.Bool("show-url", false, "Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code.")
+				fs.Bool("loopback-only", false, "Restrict the pairing code and resulting token to loopback connections. Requires a literal loopback --url.")
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),
+		leafCobra("link", "Link a phone signed in to your Commandem account with one click on this Mac: status, pending requests, allow or deny, and the local setting.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the machine-readable object.")
+				fs.String("scope", "", "With allow: read (default) or dispatch. The owner chooses; the phone never does.")
+				fs.Bool("enable", false, "With config: turn on linking through the Commandem account (off by default).")
+				fs.Bool("disable", false, "With config: turn linking off.")
+				fs.String("service-url", "", "With config: the account service origin (https).")
+				fs.String("account-id", "", "With config or keygen: the signed-in account id.")
+				fs.String("mac-device-id", "", "With config: this Mac's id at the account service.")
+				fs.Bool("sign-out", false, "With config: forget the account (linking then refuses everything).")
+				fs.String("name", "", "With keygen: the device name to register.")
+				fs.String("role", "", "With keygen: mac (default) or phone.")
+			}, cmdLink),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.")
@@ -2066,8 +2090,11 @@ func subcommands() []*cobra.Command {
 				fs.String("add-task", "", "With --set N: add a checklist task to Mission N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of Mission N done/undone.")
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
-				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
+				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
+				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step).")
+				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")
+				fs.String("anchor", "", "With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
 				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
@@ -2131,6 +2158,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
+		leafCobra("owner-steps [<pattern>]", "List the things only you can do (Mission tasks in state ask); --done ID or --snooze ID acts on one.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON under the key owner_steps.")
+				fs.String("done", "", "Mark the owner step with this task id done (the owner's act; refused in an unattended run).")
+				fs.String("snooze", "", "Hide the owner step with this task id for --for (default 24h).")
+				fs.String("unsnooze", "", "Clear the snooze on this task id.")
+				fs.String("for", "", "With --snooze: how long (Go duration, e.g. 4h).")
+				fs.Bool("all", false, "Include snoozed steps.")
+			}, cmdOwnerSteps),
 		leafCobra("reminders", "List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

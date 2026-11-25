@@ -1,0 +1,18 @@
+{
+  "$id": "https://commandem.app/contract/account_assertion_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Ask the account service for a five-minute device assertion addressed to one of the account's Macs. Generated from internal/contract.AccountAssertionRequest; do not hand-edit.",
+  "properties": {
+    "audience": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "audience"
+  ],
+  "title": "commandem POST /v1/devices/{id}/assertion request v1",
+  "type": "object"
+}

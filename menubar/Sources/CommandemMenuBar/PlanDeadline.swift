@@ -13,7 +13,7 @@ import Foundation
 // can never make a Mission look on track.
 enum PlanDeadline {
     /// The at-risk window: a deadline this many days away or closer.
-    static let defaultRiskDays = 3
+    static let defaultRiskDays = policyRiskDays
 
     enum State: String, CaseIterable, Equatable {
         /// Landed and checked, both by the deadline.
@@ -104,14 +104,13 @@ enum PlanDeadline {
     static func state(_ facts: Facts, now: Date, riskDays: Int = defaultRiskDays,
                       calendar: Calendar = .current) -> State {
         guard let raw = facts.deadline, let end = dayEnd(raw, calendar: calendar) else { return .noDeadline }
-        if facts.landed && facts.checked {
-            let finished = [facts.landedAt, facts.checkedAt].compactMap { $0 }.max()
-            if let finished, finished >= end { return .doneLate }
-            return .onTrack
-        }
-        if now >= end { return .late }
+        let finished = facts.landed && facts.checked
+        let completion = [facts.landedAt, facts.checkedAt].compactMap { $0 }.max()
+        let finishedAfterEnd = completion.map { $0 >= end } ?? false
         let riskStart = calendar.date(byAdding: .day, value: -max(0, riskDays), to: end) ?? end
-        return now >= riskStart ? .atRisk : .upcoming
+        let key = (finished ? 8 : 0) | (finishedAfterEnd ? 4 : 0)
+            | (now >= end ? 2 : 0) | (now >= riskStart ? 1 : 0)
+        return policyStates[key]
     }
 
     static func state(_ mission: CommandemRoadmapBoard.Mission, now: Date,

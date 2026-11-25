@@ -268,6 +268,13 @@ enum InboxKindVocab: String, CaseIterable {
     case conflict
     case run
     case killed
+    case ownerStep = "owner_step"
+}
+
+/// Mirrors contract/vocab.json needs_you_categories (Go: rules.CategoryYourSteps):
+/// the Needs you groups the shell lays out on their own. Asserted by WireVocabTests.
+enum NeedsYouCategoryVocab: String, CaseIterable {
+    case yourSteps = "your_steps"
 }
 
 // Agent Builder (Mission m-ad137ec2, docs/design-agent-builder.md section

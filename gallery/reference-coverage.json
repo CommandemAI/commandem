@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-11-25",
-  "source": "f95f73a0242075c99e8bd9971c84f766a83d4686",
+  "source": "ed780226aa55852fced26d7195835fa282eacc66",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -2171,6 +2171,14 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-project.html#config"
+    },
+    "project:design": {
+      "evidence": {
+        "kind": "project",
+        "key": "design",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-workspaces.html#design"
     },
     "project:diff": {
       "evidence": {
