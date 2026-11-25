@@ -184,7 +184,7 @@ func TestSwarmTemplateExecuteLoadoutDelivery(t *testing.T) {
 	if code != 0 {
 		t.Fatal(code, out, se)
 	}
-	if !strings.Contains(se, "Loadout \"exec-lo\"") || !strings.Contains(se, "tool floor stays") || !strings.Contains(se, "read-only inspection run") {
+	if !strings.Contains(se, "Loadout \"exec-lo\"") || !strings.Contains(se, "tool floor stays") || !strings.Contains(se, "NOT engine-enforced") {
 		t.Fatalf("Loadout effects not disclosed at spawn: %q", se)
 	}
 	var sawModel, sawReadOnly bool
@@ -221,5 +221,89 @@ func TestSwarmTemplateExecuteLoadoutDelivery(t *testing.T) {
 	}
 	if !found["exec-lo"] || !found["exec-plan"] {
 		t.Fatalf("squadron member rows do not carry the Loadout: %v", found)
+	}
+}
+
+// F1: a Loadout's read-only never substitutes for the verifier of a
+// non-Claude worker. Same refusal with and without the Loadout.
+func TestSwarmTemplateLoadoutReadOnlyDoesNotWaiveVerify(t *testing.T) {
+	f := newTemplateExecutionFixture(t)
+	writeTestLoadouts(t, os.Getenv("COMMANDEM_HOME"),
+		loadout.Loadout{ID: "g", Name: "gem-default", Agent: "gemini", PermissionMode: "default"})
+	_, _, raw, err := swarmtemplate.Open().LoadReadOnly("foreground", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strip := func(text string) string {
+		// third worker is gemini; drop its verify line
+		i := strings.LastIndex(text, "verify=")
+		j := strings.Index(text[i:], "\n")
+		return text[:i] + text[i+j+1:]
+	}
+	control := strip(string(raw))
+	if _, err = swarmtemplate.Open().Save("foreground", []byte(control)); err != nil {
+		t.Fatal(err)
+	}
+	// Control: the first two workers keep verify; only gemini lacks it.
+	code, out, ctlErr := templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json")
+	if code == 0 || !strings.Contains(ctlErr, "--verify is required") {
+		t.Fatal("control must be refused for the missing verify", code, out, ctlErr)
+	}
+	withLoadout := strings.Replace(control, "agent=\"gemini\"", "loadout=\"gem-default\"\nagent=\"gemini\"", 1)
+	if withLoadout == control {
+		t.Fatal("INVALID_FIXTURE")
+	}
+	if _, err = swarmtemplate.Open().Save("foreground", []byte(withLoadout)); err != nil {
+		t.Fatal(err)
+	}
+	code, out, se := templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json")
+	if code == 0 || !strings.Contains(se, "--verify is required") || len(f.witnesses(t)) != 0 {
+		t.Fatalf("a Loadout's read-only waived the verifier: code=%d out=%s err=%s", code, out, se)
+	}
+}
+
+// F3: preview never moves a corrupt app file, even inside an agent run.
+func TestSwarmTemplateLoadoutPreviewDoesNotQuarantine(t *testing.T) {
+	f := templateCLISetup(t)
+	path := filepath.Join(f.support, loadout.FileName)
+	templateCLIWrite(t, path, "{corrupt")
+	templateCLISave(t, "corrupt", "name='corrupt'\n[targets]\nprojects=['Alpha']\n[task]\ntext='x'\n[routing]\nloadout='review-loadout'\n")
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if se := templateCLIFail(t, "run", "corrupt", "--json"); !strings.Contains(se, "unreadable") {
+		t.Fatal(se)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("preview moved the app's file", err)
+	}
+	if _, err := os.Stat(path + ".corrupt"); err == nil {
+		t.Fatal("preview quarantined")
+	}
+}
+
+// F2, F4, F5, F8 in one preview.
+func TestSwarmTemplateLoadoutDisclosureAndAvailability(t *testing.T) {
+	f := templateCLISetup(t)
+	writeTestLoadouts(t, f.support,
+		loadout.Loadout{ID: "p", Name: "planner", Agent: "claude", PermissionMode: "plan", Integrations: []string{"gh"}},
+		loadout.Loadout{ID: "n", Name: "noagent", Model: "opus", Account: "claude-work", PermissionMode: "bypassPermissions"},
+		loadout.Loadout{ID: "s", Name: "strict", Agent: "claude", PermissionMode: "bypassPermissions", PrivacyMode: "strict"})
+	plan := loadoutPreview(t, f, "disc", "name='disc'\n[[worker]]\nproject='Alpha'\ntask='1'\nloadout='planner'\n[[worker]]\nproject='Alpha'\ntask='2'\nagent='codex'\nloadout='noagent'\n")
+	a, b := plan.Workers[0].LoadoutApplied, plan.Workers[1]
+	if !strings.Contains(a.ModeNote, "NOT engine-enforced") || strings.Contains(a.ModeNote, "inspection run") {
+		t.Fatalf("overclaiming note: %s", a.ModeNote)
+	}
+	joined := strings.Join(a.NotApplied, "|")
+	if !strings.Contains(joined, "persona") || !strings.Contains(joined, "integrations (1 listed)") {
+		t.Fatalf("dropped fields not disclosed: %v", a.NotApplied)
+	}
+	if b.Routing.Agent != "codex" || b.Routing.Account != "" || b.Routing.Model != "" || b.LoadoutApplied.Skipped == "" {
+		t.Fatalf("agent-less Loadout leaked provider fields: %+v / %+v", b.Routing, b.LoadoutApplied)
+	}
+	if !plan.ExecutionAvailable {
+		t.Fatal("no blockers: execution should be available")
+	}
+	blocked := loadoutPreview(t, f, "blk", "name='blk'\n[[worker]]\nproject='Alpha'\ntask='1'\nloadout='strict'\n")
+	if blocked.ExecutionAvailable || len(blocked.LoadoutBlockers) == 0 {
+		t.Fatalf("blockers must make execution unavailable: %+v", blocked)
 	}
 }

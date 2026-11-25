@@ -1167,6 +1167,7 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 	opts.loadout = route.loadout
 	if route.readOnly {
 		opts.readOnly = true // tighten only; never cleared by a route
+		opts.loadoutReadOnly = true
 	}
 	if route.missionRef != "" {
 		// An operation lane's Mission was planned from the roadmap, not typed.
@@ -1208,14 +1209,18 @@ type acrossRunOpts struct {
 	verifyCmd            string
 	verifyGuard          bool   // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
 	loadout              string // Loadout name recorded on the swarm member row
-	allowWeb             bool
-	allow                []string // per-run --allow escape hatch (lifted denylist entries)
-	kind                 string   // receipt kind + progress label ("orchestrate" | "conduct")
-	branchTag            string   // worktree branch prefix ("orch" | "conduct")
-	readOnly             bool
-	onLimit              string
-	waitQuota            time.Duration
-	waitQuotaSet         bool
+	// loadoutReadOnly marks readOnly that came from a Loadout. It must never
+	// stand in for the verifier at admission (a read-only claim from a
+	// Loadout is not a check), so the admission floor ignores it.
+	loadoutReadOnly bool
+	allowWeb        bool
+	allow           []string // per-run --allow escape hatch (lifted denylist entries)
+	kind            string   // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag       string   // worktree branch prefix ("orch" | "conduct")
+	readOnly        bool
+	onLimit         string
+	waitQuota       time.Duration
+	waitQuotaSet    bool
 	// missionRef is the shared default durable roadmap Mission reference
 	// (roadmap.MissionRef.String() form) for every assignment in this
 	// fan-out; initialWorkerRoute.missionRef overrides it per-assignment
@@ -1310,7 +1315,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			b, rule, fallbacks = runtime.Binding, runtime.Limits, runtime.Fallbacks
 			opts.effort, opts.accountSource = b.Effort, accountSourceStored
-			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly && !o.loadoutReadOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
@@ -1325,7 +1330,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			if err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
-			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly && !o.loadoutReadOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
