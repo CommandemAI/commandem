@@ -3,11 +3,21 @@
 
 Commandem is honest about this because the whole product is a trust argument.
 
-**What Commandem itself does:** nothing sneaky. There is no hosted backend, no
-account, no telemetry, and no analytics. Commandem is a single binary on your
+**What Commandem itself does:** nothing sneaky. No account is required, and
+there is no telemetry, no analytics, and no hosted backend or relay by default.
+Commandem is a single binary on your
 machine. Your registry, chat transcripts, cross-project memory, and agent state
 live on **your disk** (`~/Library/Application Support/commandem/`) and are never
 sent anywhere by us. We do not proxy, intercept, or store your code.
+
+**What Commandem itself contacts:**
+
+- **Update check (packaged app):** automatic checks start only after you agree
+  when the app asks; "Check for Updates" works any time.
+- **`commandem version --check`:** asks GitHub for the list of release tags,
+  only when you run it.
+- **Marketplace:** the registry at `registry.commandem.app` is contacted when you
+  open Discover, search or install. Set your own registry URL to change that.
 
 **What does leave your machine:** whatever you send to a model. Frontier models
 run in the provider's cloud, that is unavoidable, and we will not pretend
