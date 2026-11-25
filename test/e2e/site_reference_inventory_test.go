@@ -64,9 +64,11 @@ import (
 // 2026-11-24: add identity (Commit identity), one CLI row reviewed against cmd/commandem/identity.go.
 // 2026-11-25: terminal adds one row in 650dc97f2. The served link uses
 // the same anchor on the clean /reference-cli route.
-const siteReferenceReviewedRowCount = "611"
-const siteReferenceAuthoredIdentitySHA256 = "ed964d2c62f4b3abae72d83cde540f92576f9dfa7e38c6467e844d1b0d5ae2f0"
-const siteReferenceServedIdentitySHA256 = "f572299b32c0bd61cbb6edbdd845c885a3ce9568d93baafb327674eeeaa7dfdc"
+// The per-project Design tab adds one identity on the workspace reference.
+// 2026-11-25: add the owner-steps CLI row on both routes.
+const siteReferenceReviewedRowCount = "613"
+const siteReferenceAuthoredIdentitySHA256 = "a828e0b68b7359cfb8879697029d82d99602b299d19fb0637a1045989f165c38"
+const siteReferenceServedIdentitySHA256 = "f90fbb1704c648aceade309a16c628219d41ebf9f88f1aa091b3ac85de0d2f23"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

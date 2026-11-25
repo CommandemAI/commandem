@@ -138,3 +138,14 @@ func TestScanCleanTextIsNil(t *testing.T) {
 		t.Errorf("clean text produced findings: %+v", got)
 	}
 }
+
+// The bearer rule keeps "Bearer " and masks the token. It shipped with a
+// single capture group, so Redact's keep-prefix path (which needs group 2)
+// returned every bearer match unchanged (smart terminals G privacy review H1).
+func TestRedactMasksBearerTokens(t *testing.T) {
+	in := "Authorization: Bearer abcdefghijklmnopqrstuvwx and more"
+	got, n := Redact(in)
+	if n != 1 || got != "Authorization: Bearer [redacted:bearer] and more" {
+		t.Fatalf("bearer not masked: n=%d got=%q", n, got)
+	}
+}

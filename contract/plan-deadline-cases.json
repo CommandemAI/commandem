@@ -1,0 +1,9 @@
+[
+  {"due":"2026-11-20","now":"2026-11-17T23:59:59Z","finished":false,"completion":"","state":"upcoming"},
+  {"due":"2026-11-20","now":"2026-11-18T00:00:00Z","finished":false,"completion":"","state":"atRisk"},
+  {"due":"2026-11-20","now":"2026-11-21T00:00:00Z","finished":false,"completion":"","state":"late"},
+  {"due":"2026-11-20","now":"2026-11-22T00:00:00Z","finished":true,"completion":"2026-11-20T23:59:59Z","state":"onTrack"},
+  {"due":"2026-11-20","now":"2026-11-22T00:00:00Z","finished":true,"completion":"2026-11-21T00:00:00Z","state":"doneLate"},
+  {"due":"2026-11-20","now":"2026-11-22T00:00:00Z","finished":true,"completion":"","state":"onTrack"},
+  {"due":"2026-02-30","now":"2026-02-20T00:00:00Z","finished":false,"completion":"","state":"noDeadline"}
+]

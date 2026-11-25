@@ -239,7 +239,7 @@ struct AgentModelSettingsView: View {
             Divider()
             // The optional Commandem account, above and apart from the agent
             // accounts. Draws nothing until an account service is configured.
-            CommandemAccountSection(model: .shared)
+            CommandemAccountSection(model: .shared, link: .shared)
 
             HSplitView {
                 agentList

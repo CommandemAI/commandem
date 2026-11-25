@@ -1,0 +1,27 @@
+{
+  "$id": "https://commandem.app/contract/link_challenge_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A single-use nonce the phone signs to prove it holds its device key. Generated from internal/contract.LinkChallengeResponse; do not hand-edit.",
+  "properties": {
+    "audience": {
+      "type": "string"
+    },
+    "expires_in_seconds": {
+      "type": "integer"
+    },
+    "nonce": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "audience",
+    "expires_in_seconds",
+    "nonce",
+    "schema_version"
+  ],
+  "title": "commandem Mac POST /api/link/challenge response v1",
+  "type": "object"
+}

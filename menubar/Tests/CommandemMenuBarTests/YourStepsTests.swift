@@ -1,0 +1,172 @@
+import XCTest
+@testable import CommandemMenuBar
+
+private final class CallLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String] = []
+    private var mainFlags: [Bool] = []
+    func record(_ s: String) {
+        lock.lock(); entries.append(s); mainFlags.append(Thread.isMainThread); lock.unlock()
+    }
+    var calls: [String] { lock.lock(); defer { lock.unlock() }; return entries }
+    var anyOnMain: Bool { lock.lock(); defer { lock.unlock() }; return mainFlags.contains(true) }
+}
+
+private struct RecordingRunner: YourStepRunner {
+    let log: CallLog
+    var succeed = true
+    func done(project: String, taskID: String) async -> Bool {
+        log.record("done \(project) \(taskID)"); return succeed
+    }
+    func snooze(project: String, taskID: String, hours: Int) async -> Bool {
+        log.record("snooze \(project) \(taskID) \(hours)"); return succeed
+    }
+}
+
+@MainActor
+final class YourStepsTests: XCTestCase {
+    private func step(_ id: String = "owner_step:P:t-1", anchor: String? = "latest") -> YourStep {
+        YourStep(id: id, project: "P", taskID: "t-1", title: "Create the record", anchor: anchor)
+    }
+
+    // MARK: note parsing
+
+    func testNoteSegmentsSeparateTextLinkAndCommand() {
+        let segs = StepNoteParser.segments("Open https://example.com/apps now.\n$ xcrun altool --list-apps\nRun `make install` after.")
+        XCTAssertTrue(segs.contains(.link(URL(string: "https://example.com/apps")!)))
+        XCTAssertTrue(segs.contains(.command("xcrun altool --list-apps")))
+        XCTAssertTrue(segs.contains(.command("make install")))
+        XCTAssertTrue(segs.contains(.text("Open")))
+    }
+
+    func testNoteWithoutMarkupIsOneTextSegment() {
+        XCTAssertEqual(StepNoteParser.segments("Pick the signing provider."), [.text("Pick the signing provider.")])
+        XCTAssertEqual(StepNoteParser.segments(""), [])
+    }
+
+    // MARK: Done and Snooze call the verb off main
+
+    func testDoneRunsTheVerbOffMainAndHidesTheCard() async {
+        let log = CallLog()
+        let c = YourStepsController(runner: RecordingRunner(log: log))
+        let s = step()
+        await c.markDone(s)
+        XCTAssertEqual(log.calls, ["done P t-1"])
+        XCTAssertFalse(log.anyOnMain, "the verb must not run on the main thread")
+        XCTAssertTrue(c.visible([s]).isEmpty)
+        XCTAssertNil(c.failure)
+    }
+
+    func testSnoozeRunsTheVerbOffMain() async {
+        let log = CallLog()
+        let c = YourStepsController(runner: RecordingRunner(log: log))
+        await c.snooze(step(), hours: 4)
+        XCTAssertEqual(log.calls, ["snooze P t-1 4"])
+        XCTAssertFalse(log.anyOnMain)
+    }
+
+    func testFailedVerbRestoresTheCardAndSaysSo() async {
+        let c = YourStepsController(runner: RecordingRunner(log: CallLog(), succeed: false))
+        let s = step()
+        await c.markDone(s)
+        XCTAssertEqual(c.visible([s]), [s], "a failed Done must not hide the step")
+        XCTAssertNotNil(c.failure)
+    }
+
+    func testVerbArguments() {
+        XCTAssertEqual(CommandemYourStepRunner.doneArgs(project: "P", taskID: "t-1"), ["owner-steps", "P", "--done", "t-1"])
+        XCTAssertEqual(CommandemYourStepRunner.snoozeArgs(project: "P", taskID: "t-1", hours: 24),
+                       ["owner-steps", "P", "--snooze", "t-1", "--for", "24h"])
+    }
+
+    // MARK: wire to item to step
+
+    private func wire(_ json: String) throws -> NextItemWire {
+        try JSONDecoder().decode(NextItemWire.self, from: Data(json.utf8))
+    }
+
+    func testOwnerStepWireDecodesIntoAStep() throws {
+        let w = try wire(#"""
+        {"id":"owner_step:P:t-1","kind":"owner_step","project":"P","reason":"Create the record","ref":"t-1",
+         "category":"your_steps","mission_id":"m-1","mission_title":"Ship","note":"$ make install",
+         "chat_session":"claude:tab-1","anchor":"msg-9","age":"2d"}
+        """#)
+        let item = NeedsYouBuilder.item(from: w)
+        XCTAssertEqual(item.kind, .ownerStep)
+        let s = YourStep(item: item)
+        XCTAssertEqual(s?.taskID, "t-1")
+        XCTAssertEqual(s?.missionTitle, "Ship")
+        XCTAssertEqual(s?.anchor, "msg-9")
+        XCTAssertEqual(s?.note, "$ make install")
+        XCTAssertEqual(NeedsYouCategoryVocab.yourSteps.rawValue, "your_steps")
+    }
+
+    func testRoutingOpensChatAtTheAnchor() throws {
+        let step = NeedsYouBuilder.item(from: try wire(#"{"id":"owner_step:P:t-1","kind":"owner_step","project":"P","reason":"x","ref":"t-1","anchor":"msg-9"}"#))
+        XCTAssertEqual(NeedsYouRoute.route(for: step), .chatAnchor(project: "P", anchor: "msg-9", itemID: "owner_step:P:t-1"))
+        let waiting = NeedsYouBuilder.item(from: try wire(#"{"id":"asked:P","kind":"stalled","project":"P","reason":"asked","anchor":"last-ask","question":"Which region?","options":["us","eu"]}"#))
+        XCTAssertEqual(NeedsYouRoute.route(for: waiting), .chatAnchor(project: "P", anchor: "last-ask", itemID: "asked:P"))
+        XCTAssertEqual(waiting.question, "Which region?")
+        XCTAssertEqual(waiting.options, ["us", "eu"])
+        // A stalled row with no anchor keeps the old route.
+        let plain = NeedsYouBuilder.item(from: try wire(#"{"id":"stalled:P:claude:s1","kind":"stalled","project":"P","reason":"quiet"}"#))
+        XCTAssertEqual(NeedsYouRoute.route(for: plain), .projectTab("P", .chat))
+    }
+
+    // MARK: anchor resolution and the marker
+
+    func testAnchorResolution() {
+        let u = CommandemChat.ChatMessage(role: "user", text: "hi")
+        var a1 = CommandemChat.ChatMessage(role: "assistant", text: "first"); a1.sourceID = "s-1"
+        let a2 = CommandemChat.ChatMessage(role: "assistant", text: "Which region?")
+        let msgs = [u, a1, a2]
+        XCTAssertEqual(NeedsYouAnchor.resolve("latest", in: msgs), a2.id)
+        XCTAssertEqual(NeedsYouAnchor.resolve("last-ask", in: msgs), a2.id)
+        XCTAssertEqual(NeedsYouAnchor.resolve("src:s-1", in: msgs), a1.id)
+        XCTAssertEqual(NeedsYouAnchor.resolve(a1.id.uuidString, in: msgs), a1.id)
+        XCTAssertEqual(NeedsYouAnchor.resolve("gone-message", in: msgs), a2.id, "a stale anchor lands on the last assistant message")
+        XCTAssertNil(NeedsYouAnchor.resolve(nil, in: msgs))
+        XCTAssertNil(NeedsYouAnchor.resolve("", in: msgs))
+    }
+
+    func testMarkerFollowsTheItemAndClearsOnDoneAndSnooze() async throws {
+        let markers = NeedsYouChatMarkers.shared
+        let item = NeedsYouBuilder.item(from: try wire(#"{"id":"owner_step:MK:t-1","kind":"owner_step","project":"MK","reason":"x","ref":"t-1","anchor":"latest"}"#))
+        markers.reconcile(items: [item])
+        XCTAssertEqual(markers.marker(for: "MK")?.anchor, "latest")
+        // Done clears it at once.
+        let c = YourStepsController(runner: RecordingRunner(log: CallLog()))
+        await c.markDone(YourStep(item: item)!)
+        XCTAssertNil(markers.marker(for: "MK"))
+        // Snooze clears it too.
+        markers.reconcile(items: [item])
+        XCTAssertNotNil(markers.marker(for: "MK"))
+        await c.snooze(YourStep(item: item)!)
+        XCTAssertNil(markers.marker(for: "MK"))
+        // And a list that no longer holds the item drops the marker.
+        markers.reconcile(items: [item])
+        markers.reconcile(items: [])
+        XCTAssertNil(markers.marker(for: "MK"))
+    }
+
+    func testGoToChatBumpsTheJumpTokenAndSetsTheMarker() {
+        let markers = NeedsYouChatMarkers.shared
+        let before = markers.token(for: "GT")
+        markers.goToChat(project: "GT", anchor: "msg-3")
+        XCTAssertEqual(markers.token(for: "GT"), before + 1)
+        XCTAssertEqual(markers.marker(for: "GT")?.anchor, "msg-3")
+        markers.clear(itemID: "goto:GT")
+    }
+
+    // MARK: option chips draft, never send
+
+    func testChipDraftsInTheComposerWithoutSending() {
+        let project = "ChipDraftProject"
+        let chat = ChatRegistry.shared.chat(for: project)
+        let before = chat.messages.count
+        AskedQuestionChips.draft("Add tests now", project: project)
+        XCTAssertEqual(chat.pendingDraft, "Add tests now")
+        XCTAssertEqual(chat.messages.count, before, "a chip must not send a message")
+        XCTAssertFalse(chat.busy)
+    }
+}

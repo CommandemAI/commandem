@@ -90,6 +90,8 @@ type Account struct {
 	Identities []Identity `json:"identities"`
 	Emails     []Email    `json:"emails"`
 	Sessions   []Session  `json:"sessions,omitempty"`
+	// Devices are the device public keys registered for device linking.
+	Devices []DeviceKey `json:"devices,omitempty"`
 }
 
 func (a *Account) clone() *Account {
@@ -97,6 +99,7 @@ func (a *Account) clone() *Account {
 	c.Identities = append([]Identity(nil), a.Identities...)
 	c.Emails = append([]Email(nil), a.Emails...)
 	c.Sessions = append([]Session(nil), a.Sessions...)
+	c.Devices = append([]DeviceKey(nil), a.Devices...)
 	return &c
 }
 
@@ -147,6 +150,8 @@ var (
 	errIdentityTaken = errors.New("this sign-in is linked to another account")
 	errTooMany       = errors.New("this account has reached its limit")
 	errSignupsPaused = errors.New("sign-ups are paused")
+	errHourlyCap     = fmt.Errorf("%w: hourly cap reached", errSignupsPaused)
+	errTotalCap      = fmt.Errorf("%w: total cap reached", errSignupsPaused)
 	errNoAccount     = errors.New("no such account")
 )
 
@@ -376,8 +381,11 @@ func (s *accounts) signIn(provider, subject, address string, now time.Time, allo
 	if _, taken := s.email[address]; taken {
 		return nil, false, errEmailTaken
 	}
-	if !allowCreate || len(s.byID) >= s.max {
-		return nil, false, errSignupsPaused
+	if len(s.byID) >= s.max {
+		return nil, false, errTotalCap
+	}
+	if !allowCreate {
+		return nil, false, errHourlyCap
 	}
 	next := &Account{ID: newID(), Created: stamp(now), Identities: []Identity{id},
 		Emails: []Email{{Address: address, Provider: provider, Subject: subject, AssertedAt: now.UnixMilli()}}}
@@ -513,3 +521,21 @@ func (s *accounts) remove(accountID string) error {
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// mutate runs fn on a copy of the account and commits it when fn returns nil.
+func (s *accounts) mutate(accountID string, fn func(next *Account) error) (*Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing := s.byID[accountID]
+	if existing == nil {
+		return nil, errNoAccount
+	}
+	next := existing.clone()
+	if err := fn(next); err != nil {
+		return nil, err
+	}
+	if err := s.commit(existing, next); err != nil {
+		return nil, err
+	}
+	return next.clone(), nil
+}

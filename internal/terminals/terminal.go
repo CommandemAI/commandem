@@ -17,10 +17,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/shellinteg"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
+// schemaVersion is what this binary writes (absent on disk means 1). A writer
+// refuses to rewrite a record stamped with a newer version than it knows.
+const schemaVersion = 2
+
+// Session is the on-disk terminal reference. Fields after CreatedAt are
+// additive (schema 2); none of them holds terminal text or the mark nonce.
 type Session struct {
 	ID        string    `json:"id"`
 	Project   string    `json:"project"`
@@ -28,11 +35,43 @@ type Session struct {
 	Socket    string    `json:"socket"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"created_at"`
+
+	SchemaVersion  int    `json:"schema_version,omitempty"`
+	Label          string `json:"label,omitempty"`
+	Origin         string `json:"origin,omitempty"` // owner | agent
+	Agent          string `json:"agent,omitempty"`
+	Lane           string `json:"lane,omitempty"`
+	RequestID      string `json:"request_id,omitempty"`
+	Integration    string `json:"integration,omitempty"` // zsh | bash | fish | none | disabled
+	BracketedPaste bool   `json:"bracketed_paste,omitempty"`
+}
+
+// StartOptions are the explicit, owner-facing choices for a new tab.
+type StartOptions struct {
+	Label         string
+	Origin        string // "", owner or agent
+	Agent, Lane   string
+	RequestID     string
+	NoIntegration bool
+	// ArgvPrefix runs the shell under a prefix command, e.g.
+	// {"/usr/bin/arch", "-x86_64"}. It is the seam for an Intel (Rosetta)
+	// tab; nothing sets it yet. The first element must be absolute.
+	ArgvPrefix []string
+	// RestorePrefix prepares scrollback for this exact holder after the
+	// launcher has been installed. A failed start calls its cleanup.
+	RestorePrefix     func(Session) ([]string, func())
+	ExcludeScrollback bool
 }
 
 const startingGrace = 30 * time.Second
 
-type Manager struct{ Root, Sockets, Screen string }
+type Manager struct {
+	Root, Sockets, Screen string
+	AfterClose            func(Session)
+	// noLauncher starts the shell at once instead of at the first attach. It
+	// exists so a test can show the blank-gap mechanism the launcher removes.
+	noLauncher bool
+}
 
 var idPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
 
@@ -96,6 +135,15 @@ func (m Manager) save(s Session) error {
 	if e != nil {
 		return e
 	}
+	if b, err := os.ReadFile(p); err == nil {
+		var have struct {
+			SchemaVersion int `json:"schema_version"`
+		}
+		if json.Unmarshal(b, &have) == nil && have.SchemaVersion > schemaVersion {
+			return errors.New("terminal record is stamped with a newer schema; refusing to rewrite it")
+		}
+	}
+	s.SchemaVersion = schemaVersion
 	b, e := json.Marshal(s)
 	if e != nil {
 		return e
@@ -229,7 +277,13 @@ func (m Manager) List(project, root string) ([]Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) > 128 {
+	records := 0
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".json") {
+			records++
+		}
+	}
+	if records > 128 {
 		return nil, errors.New("terminal reference limit reached; close archived references explicitly")
 	}
 	for _, entry := range entries {
@@ -257,7 +311,43 @@ func (m Manager) List(project, root string) ([]Session, error) {
 	return out, nil
 }
 func (m Manager) Create(ctx context.Context, project, root, shell string, args []string) (Session, error) {
+	return m.CreateWith(ctx, project, root, shell, args, StartOptions{})
+}
+
+// shimDir is where the shell integration scripts live: next to the terminal
+// namespace, inside the support directory.
+func (m Manager) shimDir() string {
+	return filepath.Join(filepath.Dir(m.Root), "shell-integration", "v1")
+}
+
+func validOptions(o StartOptions) error {
+	if len(o.Label) > 64 || len(o.Agent) > 64 || len(o.Lane) > 64 || len(o.RequestID) > 64 {
+		return errors.New("terminal label, agent, lane and request must be at most 64 characters")
+	}
+	for _, v := range []string{o.Label, o.Agent, o.Lane, o.RequestID} {
+		for _, r := range v {
+			if r < 0x20 || r == 0x7f {
+				return errors.New("terminal metadata cannot contain control characters")
+			}
+		}
+	}
+	if o.Origin != "" && o.Origin != "owner" && o.Origin != "agent" {
+		return errors.New("terminal origin must be owner or agent")
+	}
+	if len(o.ArgvPrefix) > 0 && !filepath.IsAbs(o.ArgvPrefix[0]) {
+		return errors.New("terminal argv prefix must start with an absolute path")
+	}
+	return nil
+}
+
+// CreateWith starts a holder with shell integration (unless disabled) and the
+// metadata in o. The shell does not start until the first display attaches,
+// so it starts at the attached size.
+func (m Manager) CreateWith(ctx context.Context, project, root, shell string, args []string, o StartOptions) (Session, error) {
 	var s Session
+	if err := validOptions(o); err != nil {
+		return s, err
+	}
 	if project == "" {
 		return s, errors.New("terminal needs an explicit scope")
 	}
@@ -279,22 +369,105 @@ func (m Manager) Create(ctx context.Context, project, root, shell string, args [
 	if _, err = rand.Read(bytes); err != nil {
 		return s, err
 	}
-	s = Session{ID: hex.EncodeToString(bytes), Project: project, Root: root, State: "starting", CreatedAt: time.Now().UTC()}
-	if err = m.save(s); err != nil {
+	s = Session{ID: hex.EncodeToString(bytes), Project: project, Root: root, State: "starting", CreatedAt: time.Now().UTC(), SchemaVersion: schemaVersion,
+		Label: o.Label, Origin: o.Origin, Agent: o.Agent, Lane: o.Lane, RequestID: o.RequestID}
+	paths := shellinteg.Paths{Dir: m.shimDir(), Marks: m.marksPath(s.ID)}
+	if err = createMarks(paths.Marks); err != nil {
 		return s, err
 	}
-	created, err := m.start(ctx, s, root, shell, args)
+	// A script set that cannot be written degrades to a plain shell: a tab
+	// without marks beats no tab.
+	launcher := paths.LauncherPath()
+	if m.noLauncher || shellinteg.Materialize(paths) != nil {
+		launcher = ""
+		o.NoIntegration = true
+	}
+	nonce := make([]byte, 8)
+	if _, err = rand.Read(nonce); err != nil {
+		return s, err
+	}
+	launch := shellinteg.Build(shell, args, s.ID, hex.EncodeToString(nonce), paths, m.env(), o.NoIntegration)
+	s.Integration = launch.Kind
+	s.BracketedPaste = launch.Kind == shellinteg.KindZsh || launch.Kind == shellinteg.KindFish
+	if launch.Kind == shellinteg.KindBash {
+		s.BracketedPaste = bashSupportsBracketedPaste(shell)
+	}
+	if launch.Kind == shellinteg.KindZsh || launch.Kind == shellinteg.KindBash || launch.Kind == shellinteg.KindFish {
+		if err = writePrivate(m.noncePath(s.ID), []byte(hex.EncodeToString(nonce))); err != nil {
+			m.removeSidecars(s.ID)
+			return s, err
+		}
+	} else {
+		_ = os.Remove(paths.Marks) // nothing will write marks
+	}
+	if err = m.save(s); err != nil {
+		m.removeSidecars(s.ID)
+		return s, err
+	}
+	if o.ExcludeScrollback {
+		if err = m.markScrollbackExcluded(s.ID); err != nil {
+			p, _ := m.record(s.ID)
+			_ = os.Remove(p)
+			m.removeSidecars(s.ID)
+			return s, err
+		}
+	}
+	prefix := o.ArgvPrefix
+	cleanup := func() {}
+	if launcher != "" && o.RestorePrefix != nil {
+		prefix, cleanup = o.RestorePrefix(s)
+	}
+	created, err := m.start(ctx, s, root, launch, launcher, prefix)
 	if err != nil {
 		// A failed start must not leave a reference that reads unknown
 		// forever and counts toward the scope limits.
 		if p, perr := m.record(s.ID); perr == nil {
 			_ = os.Remove(p)
 		}
+		m.removeSidecars(s.ID)
 		m.quitByName(s.ID)
+		cleanup()
 		return s, err
 	}
 	return created, nil
 }
+func (m Manager) noncePath(id string) string { return filepath.Join(m.Root, id+".nonce") }
+
+// removeSidecars deletes a terminal's marks and nonce files.
+func (m Manager) removeSidecars(id string) {
+	_ = os.Remove(m.marksPath(id))
+	_ = os.Remove(m.noncePath(id))
+	_ = os.Remove(m.scrollbackExclusionPath(id))
+}
+
+func writePrivate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// bashSupportsBracketedPaste reports whether the shell is bash 5.1 or newer
+// (macOS /bin/bash is 3.2 and has none).
+func bashSupportsBracketedPaste(shell string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, shell, "-c", `echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"`).Output()
+	if err != nil {
+		return false
+	}
+	var maj, min int
+	if _, err := fmt.Sscanf(strings.TrimSpace(string(out)), "%d.%d", &maj, &min); err != nil {
+		return false
+	}
+	return maj > 5 || (maj == 5 && min >= 1)
+}
+
 func (m Manager) quitByName(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -303,13 +476,20 @@ func (m Manager) quitByName(id string) {
 	cmd.WaitDelay = time.Second
 	_ = cmd.Run()
 }
-func (m Manager) start(ctx context.Context, s Session, root, shell string, args []string) (Session, error) {
+func (m Manager) start(ctx context.Context, s Session, root string, launch shellinteg.Launch, launcher string, prefix []string) (Session, error) {
 	var err error
-	argv := []string{"-c", "/dev/null", "-U", "-dmS", "cmterm-" + s.ID, "-h", "10000", shell}
-	argv = append(argv, args...)
+	argv := []string{"-c", "/dev/null", "-U", "-dmS", "cmterm-" + s.ID, "-h", "10000"}
+	prog := append(append([]string{}, prefix...), launch.Argv...)
+	env := append(m.env(), launch.Env...)
+	if launcher != "" {
+		// The launcher holds the shell until the first attach, then execs it.
+		argv = append(argv, "/bin/sh", launcher)
+		env = append(env, "COMMANDEM_TERM_SCREEN="+m.Screen)
+	}
+	argv = append(argv, prog...)
 	cmd := exec.CommandContext(ctx, m.Screen, argv...)
 	cmd.Dir = root
-	cmd.Env = m.env()
+	cmd.Env = env
 	cmd.WaitDelay = time.Second
 	// Screen's diagnostic output is not terminal content and is never forwarded.
 	if err = cmd.Run(); err != nil {
@@ -395,6 +575,10 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 	if err := m.save(s); err != nil {
 		return err
 	}
+	m.removeSidecars(s.ID)
+	if m.AfterClose != nil {
+		m.AfterClose(s)
+	}
 	p, _ := m.record(s.ID)
 	return os.Remove(p)
 }
@@ -406,6 +590,11 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 // unknown are retained, as with Close. It reports how many were closed and how
 // many were retained.
 func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error) {
+	return m.CloseAllBeforeQuit(ctx, nil)
+}
+
+// CloseAllBeforeQuit runs before an eligible attached holder is closed.
+func (m Manager) CloseAllBeforeQuit(ctx context.Context, before func(Session)) (closed, retained int, err error) {
 	if err = privateDir(m.Root); err != nil {
 		return 0, 0, err
 	}
@@ -431,6 +620,9 @@ func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error)
 			continue
 		}
 		if state == "running" {
+			if before != nil && m.attached(ctx, s.Socket) {
+				before(s)
+			}
 			cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "quit")
 			cmd.Env = m.env()
 			cmd.WaitDelay = time.Second
@@ -439,9 +631,32 @@ func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error)
 				continue
 			}
 		}
+		m.removeSidecars(s.ID)
+		if m.AfterClose != nil {
+			m.AfterClose(s)
+		}
 		if p, perr := m.record(s.ID); perr == nil && os.Remove(p) == nil {
 			closed++
 		}
 	}
 	return closed, retained, nil
+}
+
+func (m Manager) attached(ctx context.Context, socket string) bool {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-ls")
+	cmd.Env = m.env()
+	cmd.WaitDelay = time.Second
+	out, _ := cmd.Output()
+	if len(out) > 65536 {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && fields[0] == socket && strings.HasSuffix(strings.TrimSpace(line), "(Attached)") {
+			return true
+		}
+	}
+	return false
 }

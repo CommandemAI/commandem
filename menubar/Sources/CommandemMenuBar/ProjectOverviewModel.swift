@@ -138,6 +138,11 @@ struct ProjectOverviewInputs: Equatable {
     var newsUnread: Int? = nil
     var receiptAttributionNote: String? = nil
     var agentActivity: OverviewSource<OverviewActivity> = .unavailable("Reading cached agent activity…")
+    /// Agent tracker sources (`workbench ls`, `squadron ls`); see AgentTracker.swift.
+    var workbenches: OverviewSource<[WorkbenchSlotJSON]> = .unavailable("Not read yet")
+    var squadrons: OverviewSource<[SquadronJSON]> = .unavailable("Not read yet")
+    /// Campaigns from the Roadmap view's own load; nil-safe default until it reports.
+    var campaigns: OverviewSource<[OverviewCampaignRow]> = .unavailable("The roadmap is still loading")
 }
 
 // MARK: Outcome (labels only; the classification lives in Go)
@@ -313,6 +318,7 @@ enum OverviewDestination: Equatable, Sendable {
     case approvals                   // Inbox approvals
     case agents                      // Agent runs pane
     case chat                        // the project's chat tab
+    case campaigns                   // Plan, Campaigns tab
 
     /// The window's one-shot command string for destinations that open a pane
     /// through `model.pendingWindowCommand`; nil for those that switch a project or
@@ -325,7 +331,7 @@ enum OverviewDestination: Equatable, Sendable {
         case .approvals: return "approvals"
         case .inboxReview: return "inbox"
         case .receipts, .receiptRun: return "receipts" // WorkPane.receipts.command
-        case .diff, .chat, .missions, .news: return nil
+        case .diff, .chat, .missions, .news, .campaigns: return nil
         }
     }
 }
@@ -849,7 +855,7 @@ enum OverviewNeeds {
     /// not known yet (the saved dashboard's own rows then stand in).
     static func live(_ summary: NeedsYouSummary, project: String) -> OverviewSource<[OverviewNeed]>? {
         guard summary.isKnown else { return nil }
-        return .ok(summary.items(for: project).map(OverviewNeed.init(live:)))
+        return .ok(summary.items(for: project).filter { $0.kind != .ownerStep }.map(OverviewNeed.init(live:))) // steps: ProjectYourStepsSection
     }
 
     /// Decodes the opaque rows against the real NeedsItem keys. A row without a
@@ -954,6 +960,13 @@ struct ProjectOverviewModel: Equatable {
     var chips: [OverviewChip]
     /// Unread project updates (the News tab's count); nil when not known.
     var newsUnread: Int?
+    /// Row 1 (work) and row 2 (repo) of the project Bridge Overview. `tiles`
+    /// stays as it was; the page draws these two rows instead.
+    var workTiles: [OverviewTile] = []
+    var repoTiles: [OverviewTile] = []
+    var agentTracker: OverviewSource<AgentTracker> = .unavailable("Not read yet")
+    var tokensHeader = OverviewTokensHeader(value: "Unknown", subtitle: nil)
+    var campaigns: OverviewSource<OverviewCampaignStrip> = .unavailable("The roadmap is still loading")
 
     static func make(_ i: ProjectOverviewInputs, now: Date, calendar: Calendar = .current) -> Self {
         let snap = i.dashboard.value
@@ -1061,7 +1074,17 @@ struct ProjectOverviewModel: Equatable {
                 .map { "Saved data, read \($0)" } ?? (snap == nil ? "Saved data could not be read" : nil),
             tiles: tiles, needsYou: needs, agents: agents, missions: missions,
             commits: commits, runs: runs, receiptAttributionNote: i.receiptAttributionNote, agentActivity: i.agentActivity, changes: changes,
-            chips: chips(snap: snap), newsUnread: i.newsUnread)
+            chips: chips(snap: snap), newsUnread: i.newsUnread,
+            workTiles: OverviewWorkTiles.make(
+                tracker: snap?.tracker.status.isAvailable == true ? snap?.tracker.rows : nil,
+                trackerWhy: snap == nil ? (i.dashboard.reason ?? "Not read") : (snap?.tracker.reason ?? "Not read"),
+                needs: needs, receipts: i.receipts, project: i.project, now: now),
+            repoTiles: tiles.filter { ["checks", "uncommitted", "sync", "missions"].contains($0.id) },
+            agentTracker: AgentTrackerBuilder.build(
+                workbenches: i.workbenches, squadrons: i.squadrons,
+                lanes: snap?.tracker.status.isAvailable == true ? snap?.tracker.rows : nil, now: now),
+            tokensHeader: OverviewTokensHeader.make(i.tokens),
+            campaigns: OverviewCampaigns.build(i.campaigns))
     }
 
     /// Health shows only what the tiles do not: monitor and workbenches. (Checks
@@ -1099,6 +1122,10 @@ struct ProjectOverviewModel: Equatable {
         if case .ok(let l) = agents {
             let rows = l.rows.filter { has($0.title, $0.task, $0.stateLabel, $0.stateNote) }
             m.agents = .ok(OverviewAgentList(rows: rows, hiddenCount: 0, older: nil))
+        }
+        if case .ok(var t) = agentTracker {
+            t.rows = t.rows.filter { has($0.name, $0.agent, $0.model, $0.currentLine, $0.lastLine, $0.status.label) }
+            m.agentTracker = .ok(t)
         }
         if case .ok(let l) = missions {
             m.missions = .ok(OverviewMissionList(rows: l.rows.filter { has($0.title, $0.status) }, hasMore: false))

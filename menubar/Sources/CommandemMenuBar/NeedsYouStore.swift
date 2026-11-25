@@ -166,6 +166,7 @@ final class NeedsYouStore {
         guard !Task.isCancelled else { return }
         if next != source { source = next }
         if !hidden.isEmpty { hidden = [] }
+        NeedsYouChatMarkers.shared.reconcile(items: items(model: model)) // YourSteps.swift: Go-to-chat markers
     }
 
     private func failed(_ message: String) -> NeedsYouSource {

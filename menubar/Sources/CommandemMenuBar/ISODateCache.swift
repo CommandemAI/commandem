@@ -73,6 +73,25 @@ enum ISODateCache {
         return parsed
     }
 
+    /// Shared FORMATTING formatters (2026-11-25: the watchdog's own restart path
+    /// and every ChatTrace line built a new ISO8601DateFormatter per call; the
+    /// hang sample caught the sampler thread inside that ICU init for the
+    /// whole capture). ISO8601DateFormatter is documented thread-safe.
+    private static let stampSeconds: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    /// `2026-11-25T13:46:19Z`, from one cached formatter.
+    static func string(from date: Date) -> String { stampSeconds.string(from: date) }
+
+    /// `2026-11-25T13:46:19.123Z`, from one cached formatter.
+    static func fractionalString(from date: Date) -> String { fractional.string(from: date) }
+
+    /// Parses a fractional-seconds stamp with the cached formatter.
+    static func parseFractional(_ iso: String) -> Date? { fractional.date(from: iso) }
+
     /// parseGoTime is `parse` plus the `GoTime.hasRealYear` guard: the ONE
     /// place a Go-emitted timestamp that MIGHT be the zero/placeholder value
     /// should turn into a Date. See `GoTime` below for why this exists and

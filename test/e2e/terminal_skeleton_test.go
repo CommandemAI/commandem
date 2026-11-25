@@ -6,9 +6,7 @@ import (
 	"testing"
 )
 
-// Slice V: the terminal verb routes, shows its help byte-for-byte as the
-// golden pins it, and every action is a stub that exits 1 with the named
-// message until its slice lands.
+// The terminal router's help is part of the CLI contract.
 func TestTerminalHelpMatchesGolden(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -22,19 +20,12 @@ func TestTerminalHelpMatchesGolden(t *testing.T) {
 	}
 }
 
-func TestTerminalActionsAreStubs(t *testing.T) {
+func TestTerminalRoutingRefusesUnknownActions(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	for _, action := range []string{"ls", "read", "blocks", "check", "run", "type", "share", "log", "evidence", "commands"} {
-		out, errOut, code := c.run("terminal", action, "demo")
-		if code != 1 || out != "" || !strings.Contains(errOut, "commandem: terminal "+action+" is not built yet") {
-			t.Fatalf("%s: code=%d out=%q err=%q", action, code, out, errOut)
-		}
-	}
-	// Agent runs may reach read and blocks (owner decision 3); the stub must
-	// not refuse them early. Plugins are the later slice's refusal.
-	_, errOut, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "terminal", "read", "demo")
-	if code != 1 || !strings.Contains(errOut, "terminal read is not built yet") {
+	// Agent runs may reach blocks and its normal argument validation.
+	_, errOut, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "terminal", "blocks", "demo")
+	if code != 2 || !strings.Contains(errOut, "terminal blocks needs --tab") {
 		t.Fatalf("agent-run read: code=%d err=%q", code, errOut)
 	}
 	if _, errOut, code := c.run("terminal", "bogus", "demo"); code != 2 || !strings.Contains(errOut, "unknown terminal action") {

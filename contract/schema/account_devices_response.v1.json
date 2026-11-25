@@ -1,0 +1,49 @@
+{
+  "$id": "https://commandem.app/contract/account_devices_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The account's registered device keys. Generated from internal/contract.AccountDevicesResponse; do not hand-edit.",
+  "properties": {
+    "devices": {
+      "items": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "thumbprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "name",
+          "role",
+          "thumbprint"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "devices",
+    "schema_version"
+  ],
+  "title": "commandem GET /v1/devices response v1",
+  "type": "object"
+}

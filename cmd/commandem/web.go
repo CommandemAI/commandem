@@ -32,6 +32,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/devicelink"
 	"io"
 	"net"
 	"net/http"
@@ -334,6 +335,10 @@ type webServer struct {
 	// request limit (60/min) is too generous a quota-drain ceiling for a
 	// leaked token. 6/min matches human usage (preview, tweak, re-preview).
 	planLimiter *rateLimiter
+	// link is the Mac's account device-linking state (web_link.go) and
+	// linkLimiter its tighter per-IP bucket: the routes are unauthenticated.
+	link        *devicelink.Linker
+	linkLimiter *rateLimiter
 	// fleetCache memoizes the remote fleet-node /api/queue pull (see
 	// remoteQueueCached) so a dead or slow node costs at most one timeout
 	// per fleetPullInterval across every /api/queue request this server
@@ -440,6 +445,8 @@ func newWebServer(cfg webConfig) *webServer {
 		rateLimiter: newRateLimiter(cfg.Rate),
 		push:        newPushManager(),
 		planLimiter: newRateLimiter(6),
+		link:        newLinker(),
+		linkLimiter: newRateLimiter(20),
 	}
 }
 
@@ -491,6 +498,18 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Account device linking: unauthenticated BY DESIGN like pairing (the
+	// signed assertion, the key proof and the owner's click are the auth),
+	// inert unless the owner turned linking on. See web_link.go.
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, linkRoutePrefix) {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.handleLink(w, r)
+		return
+	}
+
 	// Bound failed authentication attempts as well as authenticated requests.
 	if !s.allow(ip, now) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
@@ -500,10 +519,17 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Auth gate (everything else: the /api/* data + dispatch surface).
 	// A request authenticates with EITHER the static --token-file token or a
 	// per-device token minted by `commandem pair` (revocable individually).
-	if !bearerAuth(r, s.cfg.Token) && !s.devices.authenticate(bearerToken(r)) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
+	if !bearerAuth(r, s.cfg.Token) {
+		token := bearerToken(r)
+		if strings.HasPrefix(token, loopbackTokenPrefix) && !webRequestFromLoopback(r) {
+			http.Error(w, "this device token is restricted to loopback", http.StatusForbidden)
+			return
+		}
+		if !s.devices.authenticate(token) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
 	}
 
 	// Routes (all authenticated), dispatched through webRoutes -- the single
@@ -1490,6 +1516,12 @@ func webJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// RemoteAddr is the transport peer. Forwarding headers are not identity.
+func webRequestFromLoopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return err == nil && net.ParseIP(host).IsLoopback()
 }
 
 func webRemoteIP(r *http.Request) string {

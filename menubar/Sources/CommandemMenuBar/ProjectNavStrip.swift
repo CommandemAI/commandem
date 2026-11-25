@@ -70,7 +70,7 @@ struct ProjectNavStrip: View, Equatable {
             case .plan: return [.roadmap(.missions), .roadmap(.campaigns), .tab(.notes), .tab(.links)]
             case .monitor: return [.tab(.overview), .tab(.actions), .tab(.board), .tab(.activity), .tab(.log), .tab(.config)]
             case .review: return [.roadmap(.news), .tab(.history), .tab(.stats), .tab(.graph)]
-            case .code: return [.tab(.files), .tab(.search), .tab(.diff)]
+            case .code: return [.tab(.files), .tab(.search), .tab(.diff), .tab(.design)]
             }
         }
     }
@@ -109,17 +109,22 @@ struct ProjectNavStrip: View, Equatable {
                 ForEach(roadmapOnly ? Self.roadmapEntries : section.entries, id: \.self) { entry in
                     let on = entry == selected
                     Button { if !on { select(entry) } } label: {
-                        Text(label(entry))
-                            .font(.caption.weight(on ? .semibold : .regular))
-                            .lineLimit(1)
-                            .fixedSize()
+                        HStack(spacing: 4) {
+                            Text(entry.title)
+                                .font(.caption.weight(on ? .semibold : .regular))
+                                .lineLimit(1)
+                                .fixedSize()
+                            // The unread count is a badge, not a bare number in the label.
+                            if entry == .roadmap(.news) { NewsCountBadge(count: newsBadge) }
+                        }
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Capsule().fill(on ? Color.accentColor.opacity(0.18) : Color.clear))
                             .foregroundStyle(on ? Color.accentColor : Color.secondary)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(label(entry))
+                    .accessibilityLabel(entry == .roadmap(.news)
+                        ? NewsBadge.accessibilityLabel(title: entry.title, count: newsBadge) : label(entry))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
                 Spacer(minLength: 0)

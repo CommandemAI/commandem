@@ -448,6 +448,8 @@ struct ChatPaneView: View {
     @State private var pendingAgentAccountClearsOverride = false
     @State private var activeWorkModeID = ""
     @State private var loadoutStaging = LoadoutStaging()
+    /// Agent and privacy picks made during a running turn (see PaneChangeStaging).
+    @State private var paneStaging = PaneChangeStaging()
     // The (agent, model, effort) triple queueModelSwitch() last considered
     // SETTLED -- i.e. not itself the side effect of an agent switch. chatAgent's
     // own didSet (ChatPrefs.swift) reassigns chatModel AND chatEffort to the new
@@ -797,18 +799,105 @@ struct ChatPaneView: View {
     /// semantics, showing the active Loadout's name next to the icon when room
     /// allows and falling back to icon-only below the narrow-pane threshold.
     private func loadoutMenuItems() -> [DeferredMenu.Item] {
-        Self.loadoutMenuItems(
+        var items = Self.loadoutMenuItems(
             workModes: WorkModeStore.all(), currentID: resolvedActiveWorkModeID,
-            pendingID: loadoutStaging.pendingID) { requestWorkMode($0) }
+            pendingID: loadoutStaging.pendingID, pane: loadoutPaneSettings) { requestWorkMode($0) }
+        if let drifted = driftedWorkMode {
+            items += Self.loadoutDriftItems(drifted, update: { updateLoadoutFromPane(drifted) },
+                                            revert: { revertToLoadout(drifted) })
+        }
+        return items
+    }
+
+    /// Update and Revert rows offered once the pane drifted from its Loadout.
+    static func loadoutDriftItems(_ workMode: WorkMode, update: @escaping () -> Void,
+                                  revert: @escaping () -> Void) -> [DeferredMenu.Item] {
+        var items: [DeferredMenu.Item] = [.separator]
+        if !workMode.builtIn { items.append(.init(title: "Update \(workMode.name)…", action: update)) }
+        items.append(.init(title: "Revert to \(workMode.name)", action: revert))
+        return items
+    }
+
+    private var loadoutPaneSettings: LoadoutPaneSettings {
+        LoadoutPaneSettings(agent: chatAgent, model: chatModel, effort: chatEffort,
+                            mode: effectiveAccessMode, account: agentAccount, privacy: privacyMode)
+    }
+
+    /// The Loadout applied to THIS pane, when the pane has since drifted from it.
+    private var driftedWorkMode: WorkMode? {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        guard TestPrefsOverride.defaults.string(forKey: WorkModeStore.paneActiveKey(key)) != nil,
+              let applied = selectedWorkMode, applied.supportsPaneApplication,
+              !applied.changes(from: loadoutPaneSettings).isEmpty else { return nil }
+        return applied
+    }
+
+    private func updateLoadoutFromPane(_ workMode: WorkMode) {
+        let now = loadoutPaneSettings
+        let changes = workMode.changes(from: now)
+        guard !changes.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Update \(workMode.name)?"
+        alert.informativeText = LoadoutDrift.updatePrompt(name: workMode.name, changes: changes)
+        alert.addButton(withTitle: "Update")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var custom = WorkModeStore.custom()
+        guard let i = custom.firstIndex(where: { $0.id == workMode.id }) else { return }
+        custom[i] = workMode.updated(from: now)
+        WorkModeStore.saveCustom(custom)
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: workMode.id)
+        chat.notice = "\(workMode.name) updated."
+    }
+
+    private func revertToLoadout(_ workMode: WorkMode) {
+        if chat.busy {
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            loadoutStaging.stage(workMode, key: key)
+            chat.notice = "Revert to \(workMode.name) set. Applies on your next message."
+        } else {
+            applyWorkModeToPane(workMode)
+        }
+    }
+
+    private func saveCurrentSetupAsLoadout() {
+        let alert = NSAlert()
+        alert.messageText = "Save current setup as a Loadout"
+        alert.informativeText = "Saves this chat's agent, model, effort, access, account and privacy."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Loadout name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let saved = WorkMode.saved(name: name, from: loadoutPaneSettings)
+        WorkModeStore.saveCustom(WorkModeStore.custom() + [saved])
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: saved.id)
+        chat.notice = "Saved Loadout \(saved.name)."
+    }
+
+    private func handleLoadoutShortcut(_ note: Notification) {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        guard let info = note.userInfo, info["namespace"] as? String == key,
+              let command = info["command"] as? String,
+              let target = LoadoutCycle.target(
+                command: command, modes: WorkModeStore.all(),
+                currentID: loadoutStaging.pendingID ?? resolvedActiveWorkModeID) else { return }
+        requestWorkMode(target)
+        if loadoutStaging.pendingID == nil { chat.notice = "Loadout \(target.name) applied." }
     }
 
     /// Never disabled: a Loadout picked mid-turn is staged, not refused.
     static func loadoutMenuItems(workModes: [WorkMode], currentID: String, pendingID: String?,
+                                 pane: LoadoutPaneSettings? = nil,
                                  pick: @escaping (WorkMode) -> Void) -> [DeferredMenu.Item] {
         workModes.map { workMode in
             let staged = workMode.id == pendingID
+            let detail = pane.map { workMode.menuDetail(changesFrom: $0) } ?? workMode.menuDetail()
             return DeferredMenu.Item(
-                title: "\(workMode.name) · \(workMode.menuDetail())" + (staged ? " (next message)" : ""),
+                title: "\(workMode.name) · \(detail)" + (staged ? " (next message)" : ""),
                 checked: workMode.id == (pendingID ?? currentID)) { pick(workMode) }
         }
     }
@@ -832,24 +921,29 @@ struct ChatPaneView: View {
         applyWorkModeToPane(workMode)
     }
 
-    var composerLoadoutIdentity: String { resolvedActiveWorkModeID + "|" + activeWorkModeName }
+    var composerLoadoutIdentity: String {
+        resolvedActiveWorkModeID + "|" + activeWorkModeName + (driftedWorkMode != nil ? "|modified" : "")
+    }
 
     static let loadoutLabelMinAvailableWidth: CGFloat = 132
 
-    static func loadoutChipTitle(workModeName: String?, availableWidth: CGFloat) -> String? {
+    static func loadoutChipTitle(workModeName: String?, availableWidth: CGFloat, modified: Bool = false) -> String? {
         guard let name = workModeName, !name.isEmpty, name != "Loadout",
               availableWidth >= loadoutLabelMinAvailableWidth else {
             return nil
         }
         let budget = availableWidth - 60
         let maxChars = min(24, max(6, Int((budget - 34) / 6.8)))
-        return compactHeaderValue(name, cap: maxChars)
+        guard modified else { return compactHeaderValue(name, cap: maxChars) }
+        // Truncate the name, never the suffix that says the pane drifted.
+        return LoadoutDrift.chipTitle(name: compactHeaderValue(name, cap: max(4, maxChars - 11)), modified: true)
     }
 
     @ViewBuilder func loadoutHeaderControl(availableWidth: CGFloat = 500) -> some View {
         let density = ControlDensityPrefs.effective(controlDensityName)
-        let tip = "Loadout: \(activeWorkModeName). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings."
-        if let label = Self.loadoutChipTitle(workModeName: selectedWorkMode?.name, availableWidth: availableWidth) {
+        let modified = driftedWorkMode != nil
+        let tip = "Loadout: \(activeWorkModeName)\(modified ? " (modified)" : ""). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings."
+        if let label = Self.loadoutChipTitle(workModeName: selectedWorkMode?.name, availableWidth: availableWidth, modified: modified) {
             DeferredMenu(
                 title: label,
                 symbolName: "slider.horizontal.3",
@@ -858,9 +952,8 @@ struct ChatPaneView: View {
                 density: density,
                 toolTip: tip,
                 contextItems: {
-                    [.init(title: "Loadout Settings…") {
-                        model.openSettings(.loadouts)
-                    }]
+                    [.init(title: "Save Current Setup as Loadout…") { saveCurrentSetupAsLoadout() },
+                     .init(title: "Loadout Settings…") { model.openSettings(.loadouts) }]
                 }) {
                 loadoutMenuItems()
             }
@@ -875,9 +968,8 @@ struct ChatPaneView: View {
                 density: density,
                 toolTip: tip,
                 contextItems: {
-                    [.init(title: "Loadout Settings…") {
-                        model.openSettings(.loadouts)
-                    }]
+                    [.init(title: "Save Current Setup as Loadout…") { saveCurrentSetupAsLoadout() },
+                     .init(title: "Loadout Settings…") { model.openSettings(.loadouts) }]
                 }) {
                 loadoutMenuItems()
             }
@@ -1156,7 +1248,7 @@ struct ChatPaneView: View {
                 // scrolls rather than clips -- the SAME overflow idiom this
                 // app's own toolbar/tab-strip already uses (ChatTabBarHost).
                 HStack(spacing: 8) {
-                    ComposerProviderPill(agent: $chatAgent, model: $chatModel,
+                    ComposerProviderPill(agent: agentPickerBinding, model: $chatModel,
                                          commandemPath: model.commandemPath,
                                          account: agentAccount,
                                          profileItems: AgentAccountProfiles.supports(chatAgent)
@@ -1178,6 +1270,12 @@ struct ChatPaneView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .help("The selected account will apply after this turn. Open the agent selector to review it.")
+                    }
+                    if !paneStaging.isEmpty {
+                        Text("Change queued")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help("The agent or privacy change applies after this turn.")
                     }
                     ComposerChips(
                         chat: chat, model: model,
@@ -1938,6 +2036,7 @@ struct ChatPaneView: View {
                     onBrowseSavedHistory: savedHistoryPresentation?.isAvailable == true ? browseSavedHistoryFromOptionalRenderer : nil,
                     onOpenSavedActivity: openAppKitSavedActivity,
                     findScrollTarget: findScrollTarget,
+                    needsYouMessage: NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: chat.messages), // YourSteps.swift
                     bubbleColorName: bubbleColorName,
                     // Jump-to-latest: the callback flips only at the bottom
                     // boundary (not per scroll tick), and the token bump scrolls
@@ -1971,6 +2070,7 @@ struct ChatPaneView: View {
                     scrollToLatestToken: chatJumpToken,
                     agentName: ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(NeedsYouJumpModifier(project: project, messages: chat.messages, target: $findScrollTarget)) // YourSteps.swift
                     // The optional background shows through. Native text
                     // composes appearance into its own AppKit edit menu.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
@@ -2228,10 +2328,12 @@ struct ChatPaneView: View {
             // 2026-08-22). Wait for the turn to finish, then restart with the
             // new mode (the in-flight message completes and persists to the
             // session first). Another mode change cancels this task via
-            // chatKey, so we never wait on a stale target; a ~30s cap keeps a
-            // wedged turn from stranding the mode change forever.
+            // chatKey, so we never wait on a stale target. There is no cap: the
+            // old 30s cap stopped a still-running reply. Stop is the only way
+            // to cut a turn; pickers stage their change instead (PaneChangeStaging).
             var waited = 0
-            while chat.busy && !Task.isCancelled && waited < 150 {
+            while !IdentityRestartPolicy.mayRestartNow(chatBusy: chat.busy, waitedTicks: waited)
+                    && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 waited += 1
             }
@@ -2536,6 +2638,8 @@ struct ChatPaneView: View {
         .onChange(of: chat.busy) { isBusy in
             if isBusy { cancelHistoryRecallFetch() }
             settleStagedWorkMode()
+            settleStagedPaneChanges()
+            if !isBusy, chat.settlePendingAccessSwitchIfIdle() { chat.controlKey = chatKey }
             guard !isBusy, let pending = pendingAgentAccount else { return }
             let clearOverride = pendingAgentAccountClearsOverride
             pendingAgentAccount = nil
@@ -2650,7 +2754,9 @@ struct ChatPaneView: View {
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             agentAccount = ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: key)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { note in
+            // Loadout shortcuts ride this notification (the body is at its type-check ceiling).
+            handleLoadoutShortcut(note)
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
@@ -2876,6 +2982,39 @@ struct ChatPaneView: View {
             chat.notice = "\(value.label) is unavailable for \(ChatAgentPrefs.label(chatAgent)); no verified ephemeral adapter exists."
             return
         }
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        switch paneStaging.requestPrivacy(value, current: privacyMode, busy: chat.busy, key: key) {
+        case .staged:
+            chat.notice = "Privacy set to \(value.label). Applies on your next message."
+            return
+        case .unchanged: return
+        case .applyNow: break
+        }
+        applyPrivacyMode(value)
+    }
+
+    private var agentPickerBinding: Binding<String> {
+        Binding(get: { chatAgent }, set: { requestAgentChange($0) })
+    }
+
+    private func requestAgentChange(_ new: String) {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        switch paneStaging.requestAgent(new, current: chatAgent, busy: chat.busy, key: key) {
+        case .applyNow: chatAgent = new
+        case .staged: chat.notice = "Agent set to \(ChatAgentPrefs.label(new)). Applies on your next message."
+        case .unchanged: break
+        }
+    }
+
+    private func settleStagedPaneChanges() {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        guard let settled = paneStaging.settle(busy: chat.busy, key: key) else { return }
+        // Privacy first: the agent change swaps the pane's chat object.
+        if let privacy = settled.privacy { applyPrivacyMode(privacy) }
+        if let agent = settled.agent { chatAgent = agent }
+    }
+
+    private func applyPrivacyMode(_ value: PrivacyMode) {
         let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
         if value.usesEphemeralRetention {
             pick = .fresh

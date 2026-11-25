@@ -179,7 +179,7 @@ func mcpToolDefinitions() []mcpToolDef {
 }
 
 func mcpBuiltinToolDefinitions() []mcpToolDef {
-	return []mcpToolDef{
+	return append([]mcpToolDef{
 		{
 			Name:        "commandem_status",
 			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `commandem status --json`.",
@@ -448,8 +448,8 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 				"properties": map[string]any{
 					"kind": map[string]any{
 						"type":        "string",
-						"description": "Filter to one kind: approval | plan | blocked | reminder | killed | review | run | conflict.",
-						"enum":        []string{"approval", "plan", "blocked", "reminder", "killed", "review", "run", "conflict"},
+						"description": "Filter to one kind: approval | plan | blocked | reminder | killed | review | run | conflict | owner_step.",
+						"enum":        []string{"approval", "plan", "blocked", "reminder", "killed", "review", "run", "conflict", "owner_step"},
 					},
 					"no_prs": map[string]any{
 						"type":        "boolean",
@@ -529,7 +529,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 			},
 		},
 		mcpSwarmsToolDefinition(),
-	}
+	}, mcpTerminalToolDefinitions()...)
 }
 
 // ----- tool dispatch ---------------------------------------------------
@@ -590,6 +590,10 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolBoardPost(rawArgs)
 	case "commandem_swarms":
 		return mcpToolSwarms(rawArgs)
+	case "commandem_terminal_list":
+		return mcpToolTerminalList(rawArgs)
+	case "commandem_terminal_read":
+		return mcpToolTerminalRead(ctx, rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},

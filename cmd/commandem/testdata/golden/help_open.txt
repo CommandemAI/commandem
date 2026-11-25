@@ -4,17 +4,25 @@ Usage:
   commandem open [flags] <pattern>
 
 Flags:
-      --agent agent            Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml agent.
-      --claude                 Open a claude session in the project working_dir (default).
-      --cloud <task>           Dispatch a Claude Code <task> cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.
-      --code                   Open the project in VS Code.
-      --fleet                  With shell-session, use the app-level terminal rooted in the home directory.
-  -h, --help                   help for open
-      --json                   Emit terminal-session references as JSON; attach is a PTY operation.
-      --list-agents            List the known agent CLIs and whether each is installed, then exit.
-      --pathem                 Open the project in the Pathem file manager (if installed).
-      --print                  Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).
-      --session-id string      Exact terminal epoch for shell-session attach/close.
-      --shell-session string   Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.
-      --teleport               Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.
-      --terminal               Open a Terminal window in the project working_dir.
+      --agent agent                Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml agent. With shell-session create it names the agent that asked for the tab.
+      --claude                     Open a claude session in the project working_dir (default).
+      --cloud <task>               Dispatch a Claude Code <task> cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.
+      --code                       Open the project in VS Code.
+      --fleet                      With shell-session, use the app-level terminal rooted in the home directory.
+  -h, --help                       help for open
+      --json                       Emit terminal-session references as JSON; attach is a PTY operation.
+      --label string               With shell-session create: a label for the tab (at most 64 characters).
+      --lane string                With shell-session create: the agent lane that asked for the tab.
+      --list-agents                List the known agent CLIs and whether each is installed, then exit.
+      --no-integration             With shell-session create: start a plain shell with no command marks.
+      --origin string              With shell-session create: who opened the tab, owner or agent.
+      --pathem                     Open the project in the Pathem file manager (if installed).
+      --print                      Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).
+      --request string             With shell-session create: the terminal request id the tab answers.
+      --restore                    With shell-session create: show saved terminal history after first attach.
+      --save-scrollback            With shell-session close-all: save bounded scrollback from attached tabs before closing.
+      --session-id string          Exact terminal epoch for shell-session attach/close.
+      --shell-session string       Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.
+      --skip-project stringArray   With --save-scrollback: skip this project; may be repeated.
+      --teleport                   Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.
+      --terminal                   Open a Terminal window in the project working_dir.

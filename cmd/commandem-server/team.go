@@ -171,6 +171,9 @@ func loadTLS(certFile, keyFile string) (*tls.Config, error) {
 // and, unless a proxy ends TLS, the TLS configuration. It refuses to return
 // a handler that would be served over plain HTTP without a declared proxy.
 func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
+	if err := serverteam.CheckStorageSupport(); err != nil {
+		return nil, nil, err
+	}
 	if o.listen == "" {
 		return nil, nil, errors.New("team mode requires --listen (for example 0.0.0.0:8443)")
 	}

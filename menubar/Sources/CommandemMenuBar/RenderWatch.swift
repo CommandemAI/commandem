@@ -231,6 +231,14 @@ enum RenderWatch {
     /// One deferral log line per wedge episode (reset when main services the
     /// beat, alongside hangReported).
     private static var restartDeferLogged = false
+    /// Main-thread reading at the previous tick (for the per-tick CPU delta),
+    /// the live verdict from the latest tick, and the verdict of this
+    /// episode's stack sample (set when its report lands, cleared when main
+    /// services the beat).
+    private static var lastMainReading: (at: Date, cpu: Double)?
+    private static var liveMainVerdict = MainThreadVerdict.unknown
+    private static var sampleMainVerdict = MainThreadVerdict.unknown
+    private static var withheldLogged = false
     /// Whether THIS wedge episode has been saturated at any tick (seeded when
     /// the beat is armed, OR-ed each tick while it is outstanding). The
     /// restart bar keys on this, never on the instantaneous read: the 08:10Z
@@ -315,6 +323,28 @@ enum RenderWatch {
         if starved { return false }
         let bar = saturated ? threshold * saturatedRecoverMultiplier : threshold
         return since >= bar
+    }
+
+    /// How long a saturated episode whose main thread is DESCHEDULED (runnable
+    /// but starved, per `MainThreadVerdict`) is allowed to run before the
+    /// restart is permitted anyway. 2026-11-25: a restart at 126 s could not
+    /// give the app CPU, cost 14 chats, and failed to relaunch; two earlier
+    /// hangs in the same episode (8 s, 18 s) recovered on their own. The 15
+    /// minute value is a judgment, not a measurement.
+    static let descheduledRestartCeiling: TimeInterval = 900
+
+    /// The production decision: the saturation-deferral policy plus the
+    /// main-thread verdict. A saturated episode whose main is descheduled is
+    /// not restarted until `ceiling`; every other verdict (blocked, running,
+    /// unknown) keeps today's bounded restart.
+    static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
+                              alreadyRecovering: Bool, saturated: Bool,
+                              mainVerdict: MainThreadVerdict,
+                              ceiling: TimeInterval = descheduledRestartCeiling) -> Bool {
+        guard shouldRecover(since: since, threshold: threshold,
+                            alreadyRecovering: alreadyRecovering, saturated: saturated) else { return false }
+        if saturated, mainVerdict == .descheduled, since < ceiling { return false }
+        return true
     }
 
     /// Observe the actual restart decision, rather than treating the low-CPU
@@ -649,6 +679,12 @@ enum RenderWatch {
         log("DIAGNOSTIC BUILD: debug symbols; wedge samples self-name; quiet-week clock paused")
         persist("DIAGNOSTIC debug build running -- field-day instrumentation; quiet-week clock does NOT run on this build")
         #endif
+        MainThreadVerdict.captureMainThreadPort()
+        // Report how the previous auto-restart's relaunch ended, once, after the
+        // helper had time to finish writing its receipt.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
+            if let line = RecoveryRelaunch.consumeReceipt() { persist("RELAUNCH-RECEIPT " + line) }
+        }
         schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
         #if DEBUG
         debugFreezeIfRequested()
@@ -883,8 +919,21 @@ enum RenderWatch {
         subAtLastTick = sb
         guard hangThreshold > 0 else { return }
 
+        // Live main-thread state: run state plus CPU spent this tick. A runnable
+        // main that used almost no CPU is DESCHEDULED (starved), not stuck.
+        let mainReading = MainThreadVerdict.readMainThread()
         let modalNow = mainRunLoopIsTracking()
         lock.lock()
+        if let reading = mainReading {
+            if let prev = lastMainReading {
+                liveMainVerdict = MainThreadVerdict.live(
+                    runState: reading.runState, cpuDelta: reading.cpuSeconds - prev.cpu,
+                    wallDelta: now.timeIntervalSince(prev.at))
+            }
+            lastMainReading = (now, reading.cpuSeconds)
+        } else {
+            liveMainVerdict = .unknown
+        }
         if modalNow && beatSentAt != nil { episodeModal = true }
         // A stall exists only while a beat is still outstanding. No pending
         // beat => main serviced the last one => zero stall.
@@ -923,9 +972,17 @@ enum RenderWatch {
         // outstanding beat revalidated. The confirmed pre-fix bug consumed
         // both before a heuristic skip without ever calling the sampler;
         // it does not establish the cause of any particular field freeze.
+        let mainVerdict = MainThreadVerdict.combine(live: liveMainVerdict, sample: sampleMainVerdict)
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
-                          alreadyRecovering: recovering, saturated: saturated)
+                          alreadyRecovering: recovering, saturated: saturated,
+                          mainVerdict: mainVerdict)
+        // The restart bar was crossed but the verdict withholds it: say so once
+        // per episode (and again as the ceiling approaches via the HANG lines).
+        let withheld = !recover && !recoveryDisabledThisSession && !recovering && !withheldLogged &&
+            shouldRecover(since: since, threshold: recoverThreshold,
+                          alreadyRecovering: false, saturated: saturated)
+        if withheld { withheldLogged = true }
         let deferRestart = !recover && saturated && !restartDeferLogged &&
             !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
@@ -934,6 +991,8 @@ enum RenderWatch {
         if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
         let ctxForRecover = lastContext
+        let liveVerdictForLog = liveMainVerdict
+        let sampleVerdictForLog = sampleMainVerdict
         let episodeStarved = starved
         let arm = beatSentAt == nil
         if arm {
@@ -1006,6 +1065,8 @@ enum RenderWatch {
                 + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote()
+                + " mainVerdict=\(mainVerdict.rawValue) mainLive=\(liveVerdictForLog.rawValue)"
+                + " " + HostPressureNote.line()
                 + " " + recoveryObservation.note)
             // Request the unresponsive main-thread stack automatically. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
@@ -1050,6 +1111,14 @@ enum RenderWatch {
         // Deferral disclosure: the restart bar was crossed, but the episode
         // had a saturated tick, so the restart waits. Logged once
         // per episode; the elevated bar still fires if the wedge outlives it.
+        if withheld {
+            let s = String(format: "%.0f", since)
+            let ceiling = Int(descheduledRestartCeiling)
+            log("restart WITHHELD at \(s)s: host saturated and main thread \(mainVerdict.rawValue); ceiling \(ceiling)s")
+            persist("HANG restart withheld \(s)s pane=\(ctxForRecover) mainVerdict=\(mainVerdict.rawValue)"
+                    + " live=\(liveVerdictForLog.rawValue) sample=\(sampleVerdictForLog.rawValue) ceiling=\(ceiling)s "
+                    + HostPressureNote.line() + loadNote() + " " + recoveryObservation.note)
+        }
         if deferRestart {
             let s = String(format: "%.0f", since)
             let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
@@ -1083,6 +1152,8 @@ enum RenderWatch {
             sampleBudget.completeEpisode()
             axCallersSampledThisEpisode = false
             restartDeferLogged = false
+            withheldLogged = false
+            sampleMainVerdict = .unknown
             episodeSaturated = false
             lock.unlock()
             // Refresh the cached content shape while healthy (every ~5s):
@@ -1199,11 +1270,14 @@ enum RenderWatch {
         // Each lookup has its own timeout; the shared post-signal polling
         // window is separate, so total cleanup time scales with targets.
         ChatProcessLedger.reapOwnChatProxies()
-        let bundle = Bundle.main.bundleURL.path
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1; open \"$1\"", "sh", bundle]
-        try? p.run()
+        // The relauncher WAITS for this process to be gone (a starved exit took
+        // 8+ s on 2026-11-25, and a fixed `sleep 1; open` ran while this pid was
+        // still alive, so LaunchServices refused it), then opens the bundle,
+        // verifies a new instance appeared, retries once with `open -n`, and
+        // writes a receipt the next launch logs.
+        let helper = RecoveryRelaunch.launch(bundle: Bundle.main.bundleURL.path,
+                                             parentPid: getpid(), receipt: RecoveryRelaunch.receiptURL)
+        persist("RELAUNCH helper \(helper) parent=\(getpid()) receipt=\(RecoveryRelaunch.receiptURL.lastPathComponent)")
         // Give the log/notify subprocesses a beat to flush, then hard-exit.
         // exit() from a background thread tears the whole process down even
         // though main is wedged -- a clean NSApp.terminate would need main.
@@ -1985,7 +2059,10 @@ enum RenderWatch {
                 persist(line)
                 if case let .verifiedOutput(artifact, _) = outcome {
                     let wait = HangPressureSnapshot.mainWait(in: artifact)
-                    persist("sample request=\(requestID.uuidString) observed-main-wait=\(wait.rawValue) cause=unresolved")
+                    let verdict = HangPressureSnapshot.mainVerdict(in: artifact)
+                    lock.lock(); if beatSentAt != nil { sampleMainVerdict = verdict }; lock.unlock()
+                    persist("sample request=\(requestID.uuidString) observed-main-wait=\(wait.rawValue) cause=unresolved"
+                            + " main-verdict=\(verdict.rawValue)")
                 }
                 completion.finish("sample")
             })

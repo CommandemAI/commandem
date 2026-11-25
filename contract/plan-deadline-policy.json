@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "risk_days": 3,
+  "bit_order": ["finished", "finished_at_or_after_end", "now_at_or_after_end", "now_inside_risk_window"],
+  "states": [
+    "upcoming", "atRisk", "late", "late",
+    "upcoming", "atRisk", "late", "late",
+    "onTrack", "onTrack", "onTrack", "onTrack",
+    "doneLate", "doneLate", "doneLate", "doneLate"
+  ]
+}
