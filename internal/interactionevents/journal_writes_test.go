@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -40,18 +39,24 @@ func seedJournal(t *testing.T, path string, n int, base time.Time) {
 	}
 }
 
-func inodeOf(t *testing.T, path string) uint64 {
+func journalFileInfo(t *testing.T, path string) os.FileInfo {
 	t.Helper()
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return info.Sys().(*syscall.Stat_t).Ino
+	defer file.Close()
+	// Stat the handle so Windows records this file's identity before a rename.
+	info, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
 }
 
 // An append to a journal exactly at its row cap must not rewrite the file
 // every time. WriteAtomic replaces the inode, so rewrites are counted by
-// inode changes; bytes rewritten = rewrites x file size.
+// file identity changes; bytes rewritten = rewrites x file size.
 func TestAppendAtCapDoesNotRewriteEveryAppend(t *testing.T) {
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	path := filepath.Join(t.TempDir(), "interaction_go.jsonl")
@@ -61,16 +66,16 @@ func TestAppendAtCapDoesNotRewriteEveryAppend(t *testing.T) {
 
 	const appends = 100
 	rewrites := 0
-	last := inodeOf(t, path)
+	last := journalFileInfo(t, path)
 	start := time.Now()
 	for i := 0; i < appends; i++ {
 		e := rowEvent(fmt.Sprintf("new-%06d", i), now.Add(time.Hour))
 		if _, err := j.Append(e, false); err != nil {
 			t.Fatal(err)
 		}
-		if ino := inodeOf(t, path); ino != last {
+		if info := journalFileInfo(t, path); !os.SameFile(last, info) {
 			rewrites++
-			last = ino
+			last = info
 		}
 	}
 	elapsed := time.Since(start)

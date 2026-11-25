@@ -8,8 +8,9 @@ import (
 )
 
 // Explicit reviewed publication identities, not a dist/server-discovered allowlist.
-// main527:8 legacy +29 content +4 eligible Journal pages. The two additions
-// came from89b236f7f and80b545635; the historical39 guard predates both.
+// Keep released Journal articles and handbook pages in the same launch gate.
+// journal-five-weeks (13608be02) is published through the Journal catalog.
+// known-issues (2887f847f) is a public handbook page linked from Docs and Releases.
 func siteLaunchReviewedHTMLFiles() []string {
 	return []string{
 		"404.html",
@@ -28,8 +29,10 @@ func siteLaunchReviewedHTMLFiles() []string {
 		"journal-architecture.html",
 		"journal-continuity.html",
 		"journal-experiments.html",
+		"journal-five-weeks.html",
 		"journal-verification.html",
 		"journal.html",
+		"known-issues.html",
 		"playground.html",
 		"privacy.html",
 		"reference-cli.html",
@@ -104,10 +107,9 @@ func validateSiteLaunchHTMLInventory(names []string) error {
 	return nil
 }
 
-// Frozen actual root-dist snapshot, independently compared to immutable main527
-// publication inputs before authoring. Matching real Glob delivery is separately
-// required through TestSiteLaunchBrowser; this fixture is not a fresh-build claim.
-const siteLaunchObserved41HTML = `404.html
+// Frozen root-dist snapshot from main 572ce4bc5, compared with the authored
+// publication inputs. TestSiteLaunchBrowser checks the current built inventory.
+const siteLaunchObserved43HTML = `404.html
 capabilities.html
 contribute.html
 docs.html
@@ -123,8 +125,10 @@ index.html
 journal-architecture.html
 journal-continuity.html
 journal-experiments.html
+journal-five-weeks.html
 journal-verification.html
 journal.html
+known-issues.html
 playground.html
 privacy.html
 reference-cli.html
@@ -151,8 +155,8 @@ troubleshooting.html`
 
 func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	t.Parallel()
-	actual := strings.Fields(siteLaunchObserved41HTML)
-	if len(actual) != 41 {
+	actual := strings.Fields(siteLaunchObserved43HTML)
+	if len(actual) != 43 {
 		t.Fatal("INVALID: recorded actual dist fixture lost a filename")
 	}
 	target := -1
@@ -171,7 +175,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	substitution := append([]string(nil), actual...)
 	substitution[target] = "unrelated.html"
 	if len(substitution) != len(actual) {
-		t.Fatal("INVALID: substitution must preserve the actual41 count")
+		t.Fatal("INVALID: substitution must preserve the actual43 count")
 	}
 	cases := []struct {
 		name      string
@@ -180,7 +184,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 		extra     string
 		duplicate string
 	}{
-		{name: "actual41", input: actual},
+		{name: "actual43", input: actual},
 		{name: "missing-conversation-guide", input: missing, missing: "guide-conversations.html"},
 		{name: "extra-page", input: extra, extra: "unrelated.html"},
 		{name: "duplicate-page", input: duplicate, duplicate: "guide-conversations.html"},
@@ -191,7 +195,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 			err := validateSiteLaunchHTMLInventory(tc.input)
 			if tc.missing == "" && tc.extra == "" && tc.duplicate == "" {
 				if err != nil {
-					t.Fatalf("actual reviewed41 must pass: %v", err)
+					t.Fatalf("actual reviewed43 must pass: %v", err)
 				}
 				return
 			}

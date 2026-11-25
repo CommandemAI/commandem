@@ -55,6 +55,19 @@ from site_screenshots import screenshot_urls, version_screenshots, copy_screensh
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
+# Regenerate the known-issues page and docs block from docs/known-issues.json
+# so the site always carries the current list. The isolated package build copies
+# only a fixed input list; when the generator or its JSON is not in the copy, say
+# so and use the committed gallery/known-issues.html (scripts/test_known_issues.py
+# fails if that page is stale, so the committed page is never silently old).
+import subprocess
+_ki = [root / "scripts" / "known_issues.py", root / "docs" / "known-issues.json", root / "docs" / "known-limitations.md"]
+if all(p.is_file() for p in _ki):
+    subprocess.run([sys.executable, str(_ki[0]), "--write"], check=True)
+else:
+    print("known-issues: generator inputs not present in this tree; skipped regeneration, "
+          "using the committed gallery/known-issues.html", file=sys.stderr)
+
 # --- .md recipe parser (mirrors internal/recipe/recipe.go) -----------------
 FM_RE = re.compile(r"\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n", re.S)
 YAML_FM_RE = re.compile(r"---[ \t]*\n(.*?)\n---[ \t]*\n", re.S)
