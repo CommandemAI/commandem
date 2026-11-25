@@ -4437,6 +4437,7 @@ struct CommandemWindowView: View {
             case "chatTab:undoClose": CloseTabShortcut.undoCurrent()
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
+            case let c where c.hasPrefix("loadout:"): LoadoutShortcut.post(command: c, project: selection)
             case "project:prev": stepSelection(-1)
             case "guidedNew":
 #if DEBUG

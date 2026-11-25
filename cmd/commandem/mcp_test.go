@@ -78,28 +78,30 @@ func TestMCPToolsList(t *testing.T) {
 	tools := mcpToolDefinitions()
 
 	wantNames := map[string]bool{
-		"commandem_status":     true,
-		"commandem_search":     true,
-		"commandem_health":     true,
-		"commandem_projects":   true,
-		"commandem_open":       true,
-		"commandem_monitor":    true,
-		"commandem_recall":     true,
-		"commandem_activity":   true,
-		"commandem_roadmap":    true,
-		"commandem_queue":      true,
-		"commandem_approvals":  true,
-		"commandem_repos":      true,
-		"commandem_context":    true,
-		"commandem_tokens":     true,
-		"commandem_stalled":    true,
-		"commandem_skills":     true,
-		"commandem_board":      true,
-		"commandem_board_post": true,
-		"commandem_saturate":   true,
-		"commandem_inbox":      true,
-		"commandem_measure":    true,
-		"commandem_swarms":     true,
+		"commandem_status":        true,
+		"commandem_search":        true,
+		"commandem_health":        true,
+		"commandem_projects":      true,
+		"commandem_open":          true,
+		"commandem_monitor":       true,
+		"commandem_recall":        true,
+		"commandem_activity":      true,
+		"commandem_roadmap":       true,
+		"commandem_queue":         true,
+		"commandem_approvals":     true,
+		"commandem_repos":         true,
+		"commandem_context":       true,
+		"commandem_tokens":        true,
+		"commandem_stalled":       true,
+		"commandem_skills":        true,
+		"commandem_board":         true,
+		"commandem_board_post":    true,
+		"commandem_saturate":      true,
+		"commandem_inbox":         true,
+		"commandem_measure":       true,
+		"commandem_swarms":        true,
+		"commandem_terminal_list": true,
+		"commandem_terminal_read": true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -158,8 +160,8 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 22 {
-		t.Errorf("tools count = %d, want 22", len(tools))
+	if len(tools) != 24 {
+		t.Errorf("tools count = %d, want 24", len(tools))
 	}
 }
 
