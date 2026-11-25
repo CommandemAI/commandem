@@ -2578,6 +2578,19 @@ struct CommandemWindowView: View {
 #endif
     }
 
+    /// Opens (or creates) the pinned Admiral tab from anywhere: selects the
+    /// host project, shows its chat section and selects the tab.
+    private func openAdmiralTab() {
+        guard let host = AdmiralTab.hostProject(in: model.projects.map(\.name)) else { return }
+        let paneKey = ChatRegistry.storageKey(for: host)
+        let tab = AdmiralTab.ensureSelected(paneKey: paneKey)
+        let viewState = chatRegistry.viewState(for: host)
+        viewState.tab = .chat
+        _ = chatRegistry.chat(project: host, key: tab.namespace,
+                              agent: chatRegistry.viewState(project: host, key: tab.namespace).chatAgent)
+        model.navigate(to: host, reason: "opened the \(AdmiralBranding.name) tab")
+    }
+
     private func selectProjectFromUser(_ name: String?) {
         model.cancelCreatedProjectOpen()
         selection = name
@@ -4397,6 +4410,7 @@ struct CommandemWindowView: View {
                     if consumePendingWorkPaneInputs(pane) { openWorkPane(pane) }
                 }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
+            case AdmiralTab.windowCommand: openAdmiralTab()
             case "nextWaiting": NextWaitingController.shared.press(model: model)
             // Selecting a project does not close the Needs You overlay (only Home
             // closes on selection), and re-selecting the current project fires
@@ -6323,6 +6337,14 @@ struct ProjectDetailView: View {
         chatRegistry?.closeChatTab(namespace: ns)
     }
 
+    private func admiralHeader(namespace ns: String) -> some View {
+        let name = project.name
+        let agent = selectedChatState.chatAgent
+        return AdmiralTabHeader(commandemPath: model.commandemPath, deliver: { text in
+            chatRegistry?.chat(project: name, key: ns, agent: agent).pendingDraft = text
+        })
+    }
+
     private func undoCloseChatTab() {
         guard ComposerFlushRegistry.flushSelectedChatTab(inPane: state.prefKey),
               let restored = ChatTabStore.undoClose(in: state.prefKey) else { return }
@@ -6886,6 +6908,7 @@ struct ProjectDetailView: View {
                                          openTabNames: openChatTabNames)
                         }
                     }
+                    if AdmiralTab.isTab(namespace: ns) { admiralHeader(namespace: ns) }
                     if let file = tabs.fileTab(tabs.selected) {
                         if PassiveMarkdownRequest.supports(path: file.path) {
                             PassiveMarkdownPane(project: file.project, relativePath: file.path,

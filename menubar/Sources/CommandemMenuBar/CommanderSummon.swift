@@ -39,6 +39,20 @@ enum CommanderSummon {
     /// A bare address with no task (e.g. "@Commander") returns nil -- there is
     /// nothing to delegate, so it sends as an ordinary message.
     static func parse(_ raw: String, agentName: String) -> String? {
+        if let task = parseExact(raw, agentName: agentName) { return task }
+        // The owner-facing name is Admiral; `@admiral` is an alias for the same
+        // super-agent and `@commander` keeps working.
+        for alias in aliases where alias.lowercased() != agentName.lowercased() {
+            if let task = parseExact(raw, agentName: alias) { return task }
+        }
+        return nil
+    }
+
+    /// Extra names that summon the same agent (the configured name, Commander by default, always works too; the
+    /// delegation target stays the `commander` subagent).
+    static let aliases = ["Admiral"]
+
+    private static func parseExact(_ raw: String, agentName: String) -> String? {
         let name = agentName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)

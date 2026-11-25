@@ -1182,7 +1182,7 @@ extension ChatPaneView {
 
     private func submit() {
         cancelHistoryRecallFetch()
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = AdmiralTab.addressed(draft.trimmingCharacters(in: .whitespacesAndNewlines), namespace: chatNamespace)
         guard ComposerSubmissionPolicy.canSubmit(
             trimmedText: text,
             imageCount: chat.pendingImages.count,
