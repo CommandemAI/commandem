@@ -125,12 +125,14 @@ func (o *Org) client(id string) *Client {
 }
 
 var (
-	errNoOrg     = errors.New("no such organization")
-	errForbidden = errors.New("your role does not allow this")
-	errLastOwner = errors.New("an organization always has an Owner: make someone else an Owner first, or delete the organization")
-	errLimit     = errors.New("limit reached")
-	errInvalid   = errors.New("invalid request")
-	errNoInvite  = errors.New("no such invite")
+	errNoOrg      = errors.New("no such organization")
+	errForbidden  = errors.New("your role does not allow this")
+	errLastOwner  = errors.New("an organization always has an Owner: make someone else an Owner first, or delete the organization")
+	errLimit      = errors.New("limit reached")
+	errInvalid    = errors.New("invalid request")
+	errRate       = errors.New("too many invites")
+	errEmailStale = errors.New("this address needs a fresh sign-in to confirm")
+	errNoInvite   = errors.New("no such invite")
 )
 
 // orgs is the organization store: the same single-writer shape as accounts.
@@ -337,6 +339,15 @@ func (s *orgs) accept(orgID, inviteID string, a *Account, now time.Time) (*Org, 
 	if found == nil {
 		// Wrong email, expired, revoked and unknown all read the same.
 		return nil, "", errNoInvite
+	}
+	// The invite stands only while the person who made it could still make
+	// it: removing or demoting an inviter must not leave a way back in.
+	if inviter := existing.role(found.InvitedBy); !inviter.atLeast(RoleAdmin) || (found.Role == RoleOwner && inviter != RoleOwner) {
+		return nil, "", errNoInvite
+	}
+	// A provider must have vouched for the address recently, not just once.
+	if !a.freshEmail(found.Email, now) {
+		return nil, "", errEmailStale
 	}
 	next.Invites = kept
 	if m := next.member(a.ID); m != nil {

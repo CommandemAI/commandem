@@ -22,6 +22,12 @@ var pages = template.Must(template.New("pages").Parse(`
 <ul>{{range .Providers}}<li><a href="/auth/login/{{.Name}}">Sign in with {{.Label}}</a></li>{{end}}</ul>
 <p>{{.Notice}} Questions: {{.Contact}}.</p>
 </body></html>{{end}}
+{{define "confirm"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in to Commandem</title></head><body>
+<h1>Sign in to the Commandem app?</h1>
+<p>You are about to sign in to the Commandem app as {{.Email}}. Continue only if you just chose to sign in from the app on your Mac.</p>
+<form method="post" action="/auth/app/confirm"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Continue to the app</button></form>
+<p>If you did not start this, close this window. Nothing has been shared with any app.</p>
+</body></html>{{end}}
 {{define "account"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your Commandem account</title></head><body>
 <h1>Your Commandem account</h1>
 <p>Signed in as {{.Account.Email}}.</p>
