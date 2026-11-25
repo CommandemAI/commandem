@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -18,19 +19,28 @@ import (
 
 func projectDashboardCommand() *cobra.Command {
 	return leafCobra("dashboard PROJECT", "Read the bounded project dashboard from stored evidence; no provider probes, dispatch, cleanup or migration.", func(f *pflag.FlagSet) {
+		f.Bool("fleet", false, "Read the fleet Bridge command view instead of one project.")
 		f.Bool("json", false, "Emit dashboard schema v1 with explicit unavailable/unknown source states.")
 	}, cmdProjectDashboard)
 }
 func cmdProjectDashboard(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
-	if len(args) != 1 || !jsonOut {
-		fmt.Fprintln(cmd.ErrOrStderr(), "commandem: projects dashboard requires one project and --json; no state was changed.")
+	fleet, _ := cmd.Flags().GetBool("fleet")
+	if !jsonOut || (fleet && len(args) != 0) || (!fleet && len(args) != 1) {
+		fmt.Fprintln(cmd.ErrOrStderr(), "commandem: projects dashboard requires PROJECT --json or --fleet --json; no state was changed.")
 		return 2
 	}
 	configs, err := registry.LoadFrom(support.InspectionPath("projects"))
 	if err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), "commandem: dashboard registry unavailable; no state was changed.")
 		return 1
+	}
+	if fleet {
+		view := projectdashboard.CollectFleet(cmd.Context(), configs, projectdashboard.InspectionPaths(), time.Now())
+		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(view); err != nil {
+			return 1
+		}
+		return 0
 	}
 	cfg, err := checks.MatchConfig(args[0], configs)
 	if err != nil {
@@ -87,7 +97,7 @@ func projectsDashboardEarly(args []string, out, errout io.Writer) (bool, int) {
 		return false, 0
 	}
 	if args[topIndex] == "help" && len(args) > topIndex+2 && (args[topIndex+1] == "projects" || args[topIndex+1] == "ls") && args[topIndex+2] == "dashboard" {
-		fmt.Fprintln(out, "Usage: commandem projects dashboard PROJECT --json")
+		fmt.Fprintln(out, "Usage: commandem projects dashboard PROJECT --json | --fleet --json")
 		return true, 0
 	}
 	if args[topIndex] != "projects" && args[topIndex] != "ls" {
@@ -118,7 +128,7 @@ func projectsDashboardEarly(args []string, out, errout io.Writer) (bool, int) {
 	}
 	help, _ := cmd.Flags().GetBool("help")
 	if help {
-		fmt.Fprintln(out, "Usage: commandem projects dashboard PROJECT --json\nRead-only stored project observations; unavailable account slots remain unknown. No probes, dispatch or startup cleanup.")
+		fmt.Fprintln(out, "Usage: commandem projects dashboard PROJECT --json | --fleet --json\nRead-only stored project observations; unavailable account slots remain unknown. No probes, dispatch or startup cleanup.")
 		return true, 0
 	}
 	for _, arg := range cmd.Flags().Args() {
