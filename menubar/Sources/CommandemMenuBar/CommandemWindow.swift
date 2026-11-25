@@ -4665,12 +4665,11 @@ struct CommandemWindowView: View {
             // them in @State: break that cycle now that the window is closing.
             workPaneHost.detachOwner()
             matrixPaneActions.detach()
-            DispatchQueue.main.async {
-                let reg = MainWindowRegistry.shared
-                if !reg.trayMinimized && reg.liveWindows().isEmpty {
-                    chatRegistry.stopAllForWindowClose()
-                    TerminalRegistry.shared.stopAll()
-                }
+            // A view disappearing is not a window closing (m-1c612ea2): the
+            // check waits a grace period and needs no registered window left.
+            MainWindowTeardown.windowViewDisappeared {
+                chatRegistry.stopAllForWindowClose()
+                TerminalRegistry.shared.stopAll()
             }
         }
         .overlay(alignment: .bottom) {
