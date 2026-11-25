@@ -255,6 +255,7 @@ struct BridgePaneView: View {
                                 admiralTile: fixedInput != nil ? previewAdmiral : AdmiralTile.make(phase: admiral.phase, now: now),
                                 admiralLines: fixedInput != nil ? previewAdmiralLines : AdmiralTile.extraLines(phase: admiral.phase, now: now),
                                 openAdmiral: { model.pendingWindowCommand = AdmiralTab.windowCommand },
+                                launchSquadron: { model.pendingWindowCommand = "launchSquadron" },
                                 openPlan: { paneHost?.handoff(.pane(.plan)) },
                                 toggleCommandSection: { section in
                                     if expandedCommand.contains(section) { expandedCommand.remove(section) } else { expandedCommand.insert(section) }

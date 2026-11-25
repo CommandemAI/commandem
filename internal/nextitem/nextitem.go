@@ -100,11 +100,16 @@ type Item struct {
 	// Mission the step belongs to, its note (steps, link or command), and the
 	// chat session plus transcript message that asks. For a waiting chat row
 	// ChatSession and Anchor name the session and the last asking message.
-	MissionID    string   `json:"mission_id,omitempty"`
-	MissionTitle string   `json:"mission_title,omitempty"`
-	Note         string   `json:"note,omitempty"`
-	ChatSession  string   `json:"chat_session,omitempty"`
-	Anchor       string   `json:"anchor,omitempty"`
+	MissionID    string `json:"mission_id,omitempty"`
+	MissionTitle string `json:"mission_title,omitempty"`
+	Note         string `json:"note,omitempty"`
+	ChatSession  string `json:"chat_session,omitempty"`
+	Anchor       string `json:"anchor,omitempty"`
+	// Additive owner-step data: the saved asking message (redacted, capped)
+	// and why the anchor could not be resolved to a concrete message.
+	AskExcerpt   string   `json:"ask_excerpt,omitempty"`
+	AskExcerptAt string   `json:"ask_excerpt_at,omitempty"`
+	AnchorNote   string   `json:"anchor_note,omitempty"`
 	Question     string   `json:"question,omitempty"`
 	Options      []string `json:"options,omitempty"`
 }
