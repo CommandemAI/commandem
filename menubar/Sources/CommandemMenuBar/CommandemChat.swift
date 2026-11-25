@@ -5628,7 +5628,7 @@ final class CommandemChat {
                      automaticReason: item.automaticReason ?? .restoredMessage)
             }
             scheduleHoldRelease()
-            ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=hold resetsAt=\(ISO8601DateFormatter().string(from: at))")
+            ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=hold resetsAt=\(ISODateCache.string(from: at))")
             return
         }
         ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=\(ChatLifecyclePrefs.resumeUnsent.rawValue)")
@@ -9050,7 +9050,7 @@ enum ChatTrace {
     static func note(_ msg: String) {
         guard enabled else { return }
         let path = ThemeStore.supportDir.appendingPathComponent("chat_events.log").path
-        let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
+        let line = "\(ISODateCache.string(from: Date()))  \(msg)\n"
         if let h = FileHandle(forWritingAtPath: path) {
             h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
         } else {
