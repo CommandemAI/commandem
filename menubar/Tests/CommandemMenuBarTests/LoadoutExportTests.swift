@@ -48,6 +48,36 @@ final class LoadoutExportTests: XCTestCase {
         XCTAssertEqual(try? Data(contentsOf: real), before)
     }
 
+    func testExportNeverTargetsRealSupportDirUnderTest() {
+        // Standard defaults, no prefs override, under test, no support override:
+        // this is the exact shape that would hit the real directory.
+        XCTAssertFalse(LoadoutExport.mayExport(defaultsAreStandard: true, prefsOverrideActive: false,
+                                               underTest: true, environment: [:]))
+        XCTAssertFalse(LoadoutExport.mayExport(defaultsAreStandard: true, prefsOverrideActive: false,
+                                               underTest: true, environment: ["COMMANDEM_SUPPORT_DIR": ""]))
+        XCTAssertTrue(LoadoutExport.mayExport(defaultsAreStandard: true, prefsOverrideActive: false,
+                                              underTest: true, environment: ["COMMANDEM_SUPPORT_DIR": "/tmp/x"]))
+        XCTAssertFalse(LoadoutExport.mayExport(defaultsAreStandard: false, prefsOverrideActive: false,
+                                               underTest: false, environment: [:]))
+        XCTAssertFalse(LoadoutExport.mayExport(defaultsAreStandard: true, prefsOverrideActive: true,
+                                               underTest: false, environment: [:]))
+        XCTAssertTrue(LoadoutExport.mayExport(defaultsAreStandard: true, prefsOverrideActive: false,
+                                              underTest: false, environment: [:]))
+        XCTAssertTrue(LoadoutExport.runningUnderTest)
+    }
+
+    func testSaveCustomWithStandardDefaultsDoesNotWriteRealFile() throws {
+        // Real-path guard: with no support override in this test process, a
+        // saveCustom on the standard defaults must leave the real file alone.
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipIf(!(env["COMMANDEM_SUPPORT_DIR"] ?? "").isEmpty || !(env["COMMANDEM_HOME"] ?? "").isEmpty,
+                       "a support override is set; the real path is not in play")
+        let real = CommandemSupportDir.resolved.appendingPathComponent(LoadoutExport.fileName)
+        let before = try? Data(contentsOf: real)
+        LoadoutExport.syncToSupportDir(defaults: .standard)
+        XCTAssertEqual(try? Data(contentsOf: real), before)
+    }
+
     func testChoicePrecedenceAndEffectWording() {
         var c = SquadronLoadoutChoice(squadronWide: "Fast Coding", perWorker: [1: "Deep Research"])
         XCTAssertEqual(c.effective(worker: 0), "Fast Coding")

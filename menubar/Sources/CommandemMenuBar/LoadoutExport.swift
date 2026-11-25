@@ -87,11 +87,34 @@ enum LoadoutExport {
         }
     }
 
-    /// Export the real Loadouts to the real support directory. Only the app's
-    /// own preferences feed it: under tests `TestPrefsOverride.active` is set
-    /// and this is a no-op, so no test can touch the real support directory.
+    /// True when this process is a test run (XCTest loaded).
+    static var runningUnderTest: Bool {
+        NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    /// Whether an export may touch the support directory. Pure, so a test can
+    /// prove the real path is never written: only the app's own standard
+    /// preferences feed it, and under a test run it needs an explicit support
+    /// directory override (COMMANDEM_SUPPORT_DIR or COMMANDEM_HOME).
+    static func mayExport(defaultsAreStandard: Bool, prefsOverrideActive: Bool,
+                          underTest: Bool, environment: [String: String]) -> Bool {
+        guard defaultsAreStandard, !prefsOverrideActive else { return false }
+        if underTest {
+            let overridden = ["COMMANDEM_SUPPORT_DIR", "COMMANDEM_HOME"].contains {
+                !(environment[$0] ?? "").isEmpty
+            }
+            return overridden
+        }
+        return true
+    }
+
+    /// Export the Loadouts to the support directory (see `mayExport`).
     static func syncToSupportDir(defaults: UserDefaults = TestPrefsOverride.defaults) {
-        guard TestPrefsOverride.active == nil, defaults === UserDefaults.standard else { return }
+        guard mayExport(defaultsAreStandard: defaults === UserDefaults.standard,
+                        prefsOverrideActive: TestPrefsOverride.active != nil,
+                        underTest: runningUnderTest,
+                        environment: ProcessInfo.processInfo.environment) else { return }
         _ = write(WorkModeStore.all(defaults: defaults), into: CommandemSupportDir.resolved)
     }
 }
