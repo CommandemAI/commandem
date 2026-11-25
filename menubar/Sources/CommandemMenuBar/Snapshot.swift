@@ -200,8 +200,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 // .terminateLater reply asynchronously, after the delegate
                 // method has actually returned .terminateLater below.
                 DispatchQueue.main.async {
-                    TerminalRegistry.shared.stopAll()
                     TerminalRegistry.shared.sweepHoldersForQuit()
+                    TerminalRegistry.shared.stopAll()
                     WebServerSupervisor.shared.stopAll()
                     CommandemStream.active?.stop()
                     CommandemStream.active = nil
@@ -233,8 +233,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         // Coalesced read bookmarks reach disk here (see ChatLastRead).
         ChatLastRead.flushAll()
         ChatRegistry.shared.stopAll(preserveForRelaunch: true)
-        TerminalRegistry.shared.stopAll()
         TerminalRegistry.shared.sweepHoldersForQuit()
+        TerminalRegistry.shared.stopAll()
         WebServerSupervisor.shared.stopAll()
         CommandemStream.active?.stop()
         CommandemStream.active = nil
@@ -2704,6 +2704,11 @@ enum Snapshot {
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
             renderLoadoutChipSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "terminal-extras" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderTerminalExtrasSamples(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {

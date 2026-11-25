@@ -567,6 +567,11 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 // unknown are retained, as with Close. It reports how many were closed and how
 // many were retained.
 func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error) {
+	return m.CloseAllBeforeQuit(ctx, nil)
+}
+
+// CloseAllBeforeQuit runs before an eligible attached holder is closed.
+func (m Manager) CloseAllBeforeQuit(ctx context.Context, before func(Session)) (closed, retained int, err error) {
 	if err = privateDir(m.Root); err != nil {
 		return 0, 0, err
 	}
@@ -592,6 +597,9 @@ func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error)
 			continue
 		}
 		if state == "running" {
+			if before != nil && m.attached(ctx, s.Socket) {
+				before(s)
+			}
 			cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "quit")
 			cmd.Env = m.env()
 			cmd.WaitDelay = time.Second
@@ -606,4 +614,23 @@ func (m Manager) CloseAll(ctx context.Context) (closed, retained int, err error)
 		}
 	}
 	return closed, retained, nil
+}
+
+func (m Manager) attached(ctx context.Context, socket string) bool {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-ls")
+	cmd.Env = m.env()
+	cmd.WaitDelay = time.Second
+	out, _ := cmd.Output()
+	if len(out) > 65536 {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && fields[0] == socket && strings.HasSuffix(strings.TrimSpace(line), "(Attached)") {
+			return true
+		}
+	}
+	return false
 }
