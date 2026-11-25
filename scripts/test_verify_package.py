@@ -31,7 +31,7 @@ def sh(*argv, **kw):
 class VerifyPackageTests(unittest.TestCase):
     def build(self, tmp, helper=True, runtime=True, entitlements=GOOD_ENT,
               feed=True, build_number="4242", exec_helper=True,
-              feed_url=FEED, key=KEY):
+              feed_url=FEED, key=KEY, extra_helper=False):
         app = tmp / "Commandem.app"
         (app / "Contents/MacOS").mkdir(parents=True)
         shutil.copy("/usr/bin/true", app / "Contents/MacOS/Commandem")
@@ -51,6 +51,11 @@ class VerifyPackageTests(unittest.TestCase):
             os.chmod(app / "Contents/Helpers/commandem", 0o755 if exec_helper else 0o644)
             sh("codesign", "--force", *opts, "--timestamp=none", "--sign", "-",
                str(app / "Contents/Helpers/commandem"))
+        if extra_helper:
+            extra = app / "Contents/Helpers/extra tool"
+            shutil.copy("/usr/bin/true", extra)
+            r = sh("codesign", "--force", "--timestamp=none", "--sign", "-", str(extra))
+            self.assertEqual(r.returncode, 0, r.stderr)
         ent = tmp / "e.entitlements"
         ent.write_text(ENT % entitlements)
         r = sh("codesign", "--force", *opts, "--timestamp=none", "--entitlements",
@@ -102,6 +107,12 @@ class VerifyPackageTests(unittest.TestCase):
                 (tmp / (zp.name + ".sha256")).write_text(("0" * 64 if corrupt_sha else digest) + "  " + zp.name + "\n")
             return subprocess.run(["/bin/bash", str(SCRIPT), "--allow-adhoc", "--zip", str(zp), *args],
                                   env=self.env(tmp, **(env_kw or {})), capture_output=True, text=True, timeout=60)
+
+    def test_release_zip_rejects_extra_helper_without_runtime(self):
+        result = self.verify_zip(build_kw={"extra_helper": True})
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Contents/Helpers/extra tool", result.stdout)
+        self.assertIn("hardened runtime", result.stdout)
 
     def test_good_package_passes(self):
         p = self.verify()

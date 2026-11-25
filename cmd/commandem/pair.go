@@ -27,7 +27,16 @@ package main
 // invalidation step is needed and none of pairing's checks are weakened by
 // re-arming often.
 //
+// Transport (owner decision 2026-11-24; docs/pairing-transport.md): the URL a
+// device is handed is https:// by default, and when the server at that URL
+// presents this Mac's own certificate the payload also carries its public-key
+// fingerprint as `pin=sha256/<base64url>`. The device pins that key instead
+// of trusting a certificate authority. The parameter is additive: a client
+// that does not know it ignores it. `--http` hands out an http:// URL on the
+// Mac's literal Tailscale address, the only plain path server and phone accept.
+//
 //	commandem pair [--name iPhone] [--url https://mac.tailnet.ts.net:7375]
+//	commandem pair --http                     # plain HTTP, Tailscale only
 //	commandem pair --web                      # https:// QR for any browser
 //	commandem pair --list
 //	commandem pair --revoke <name>
@@ -36,16 +45,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 	"github.com/spf13/cobra"
+
+	"github.com/CommandemAI/commandem/internal/tlscert"
+	"github.com/CommandemAI/commandem/internal/webtransport"
 )
 
 // pairingCodeTTL is how long an armed pairing code stays valid before
@@ -64,6 +76,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	showURL, _ := cmd.Flags().GetBool("show-url")
 	scope, _ := cmd.Flags().GetString("scope")
 	web, _ := cmd.Flags().GetBool("web")
+	plainHTTP, _ := cmd.Flags().GetBool("http")
 
 	if list {
 		return pairList(jsonOut)
@@ -87,7 +100,11 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	}
 
 	if url == "" {
-		url = detectWebURL()
+		scheme := "https"
+		if plainHTTP {
+			scheme = "http"
+		}
+		url = detectWebURLScheme(scheme)
 	}
 
 	// --show-url just reports the URL a phone should dial (Tailscale MagicDNS
@@ -103,15 +120,13 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
 		return 1
 	}
-	if err := verifyPairingServer(url, proof); err != nil {
+	pin, err := verifyPairingServerPin(url, proof)
+	if err != nil {
 		clearPairingPreflight(proof)
 		fmt.Fprintf(os.Stderr, "commandem: cannot issue pairing code: %v\n", err)
 		return 1
 	}
-	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
-	if web {
-		payload = fmt.Sprintf("%s/pair?c=%s", strings.TrimRight(url, "/"), code)
-	}
+	payload := pairingPayload(url, code, pin, web)
 
 	// --json: a GUI renders its OWN crisp QR from the payload (the Mac pairing
 	// panel), so emit the fields instead of the ANSI QR. The code is already
@@ -126,6 +141,10 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 			"ttl_seconds":    int(pairingCodeTTL.Seconds()),
 			"scope":          scope,
 			"web":            web,
+		}
+		// Additive: present only when the device must pin (see pairingPayload).
+		if pin != "" {
+			out["pin"] = pin
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
@@ -144,16 +163,68 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
 	}
 	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n  Scope: %s\n", url, code, scope)
+	if pin != "" {
+		fmt.Printf("  Pin:  %s\n", pin)
+	}
+	if strings.HasPrefix(url, "http://") {
+		fmt.Printf("\nThis is a plain HTTP address. It works only over Tailscale, by Tailscale address (100.x.y.z), or on this Mac.\n")
+	}
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
 	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")
 	return 0
 }
 
+// pairingPayload is the string a QR encodes. The app form is
+// commandem://pair?u=<url>&c=<code>[&pin=sha256/<base64url>] and the web form
+// is <url>/pair?c=<code>[&pin=sha256/<base64url>]; neither value is
+// percent-encoded (the pin's alphabet needs none). pin is set exactly when
+// the URL is https:// and the server there presents this Mac's own
+// certificate: a client that sees it must refuse any other key, and a client
+// that does not see it uses ordinary certificate trust (https://) or the
+// Tailscale-only plain path (http://).
+func pairingPayload(url, code, pin string, web bool) string {
+	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
+	if web {
+		payload = fmt.Sprintf("%s/pair?c=%s", strings.TrimRight(url, "/"), code)
+	}
+	if pin != "" {
+		payload += "&pin=" + pin
+	}
+	return payload
+}
+
 func verifyPairingServer(rawURL, proof string) error {
+	_, err := verifyPairingServerPin(rawURL, proof)
+	return err
+}
+
+// verifyPairingServerPin proves the server at rawURL is this Commandem (the
+// preflight proof) and returns the certificate pin the device must use, or ""
+// when there is nothing to pin.
+func verifyPairingServerPin(rawURL, proof string) (string, error) {
 	base, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") {
-		return fmt.Errorf("invalid server URL %q", rawURL)
+		return "", fmt.Errorf("invalid server URL %q", rawURL)
 	}
+	if base.Scheme == "https" {
+		if client, pin := pairingHTTPClient(); client != nil {
+			err := pairingPreflight(client, base, proof)
+			if !errors.Is(err, tlscert.ErrPinMismatch) {
+				if err != nil {
+					pin = ""
+				}
+				return pin, err
+			}
+			// The URL presents a different certificate: a Tailscale serve
+			// front or a reverse proxy. Check it with ordinary trust and
+			// hand out no pin.
+		}
+		return "", pairingPreflight(pairSystemClient, base, proof)
+	}
+	return "", pairingPreflight(http.DefaultClient, base, proof)
+}
+
+func pairingPreflight(client *http.Client, base *url.URL, proof string) error {
 	endpoint := *base
 	endpoint.Path = "/api/pair/preflight"
 	endpoint.RawQuery = ""
@@ -163,7 +234,10 @@ func verifyPairingServer(rawURL, proof string) error {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
+	if errors.Is(err, tlscert.ErrPinMismatch) {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("pairing server at %s is unreachable; start Commandem's phone server and try again", base.Host)
 	}
@@ -265,28 +339,31 @@ func pairRevoke(name string) int {
 
 // detectWebURL best-efforts the URL a phone should dial: the machine's
 // Tailscale MagicDNS name if the tailscale CLI is present (the normal
-// deployment), else the LAN hostname. Port is the web default.
-func detectWebURL() string {
-	if out, err := exec.Command("tailscale", "status", "--json").Output(); err == nil {
-		var st struct {
-			Self struct {
-				DNSName string `json:"DNSName"`
-			} `json:"Self"`
-		}
-		if json.Unmarshal(out, &st) == nil {
-			if d := strings.TrimSuffix(st.Self.DNSName, "."); d != "" {
-				return "http://" + d + ":7375"
+// deployment), else the LAN hostname. Port is the web default. HTTPS is the
+// default scheme; "http" is the Tailscale-only bridge (`pair --http`).
+func detectWebURL() string { return detectWebURLScheme("https") }
+
+func detectWebURLScheme(scheme string) string {
+	// Plain HTTP is dialed by literal Tailscale address, never by name: the
+	// phone refuses http:// to any name (a name can resolve anywhere), and
+	// the server serves plain HTTP only on that address.
+	if scheme == "http" {
+		if ifs, err := webInterfaceLister(); err == nil {
+			addrs := webtransport.TailscaleAddrs(ifs)
+			for _, a := range addrs {
+				if a.Is4() {
+					return "http://" + a.String() + ":7375"
+				}
+			}
+			if len(addrs) > 0 {
+				return "http://[" + addrs[0].String() + "]:7375"
 			}
 		}
 	}
-	host, err := os.Hostname()
-	if err != nil || host == "" {
-		host = "localhost"
+	if d := webTailscaleDNSName(); d != "" {
+		return scheme + "://" + d + ":7375"
 	}
-	if !strings.HasSuffix(host, ".local") && !strings.Contains(host, ".") {
-		host += ".local"
-	}
-	return "http://" + host + ":7375"
+	return scheme + "://" + localWebHostname() + ":7375"
 }
 
 // renderANSIQR draws the QR bitmap with half-height block characters (two

@@ -62,7 +62,7 @@ import (
 // 2026-11-20: add merge-driver; rename Log to Output and Command Center to
 // Fleet Bridge with the same anchors. The built site emits clean route hrefs.
 const siteReferenceReviewedRowCount = "609"
-const siteReferenceAuthoredIdentitySHA256 = "25ca1ca9397d48676bb2f39ca7d1ac9f4d8236305f518d7e12ba50600ad12abe"
+const siteReferenceAuthoredIdentitySHA256 = "b97ca55c6f54d8e2073f38d565483f791a4c8adcc25933e5d9a9b57682514b38"
 const siteReferenceServedIdentitySHA256 = "2e4b72377e4474cd4cbd32430b180c67d943d09b0aebac35c414a135691e1fcf"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

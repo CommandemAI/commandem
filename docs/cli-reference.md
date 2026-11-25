@@ -2351,13 +2351,14 @@ Pair a phone with the web surface: print a QR + one-time code that mints a per-d
 
 | flag | meaning |
 |---|---|
+| `--http` | Hand out a plain http:// URL on this Mac's Tailscale address instead of https://. Plain HTTP works only over Tailscale or on this Mac. |
 | `--json` | Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR. |
 | `--list` | List paired devices. |
 | `--name` | Suggested device name (e.g. iPhone). |
 | `--revoke` | Revoke the device with this name. |
 | `--scope` | Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read. |
 | `--show-url` | Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code. |
-| `--url` | The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375). |
+| `--url` | The URL the device should dial (default: https:// on the Tailscale MagicDNS name, else <hostname>.local:7375). |
 | `--web` | Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it. |
 
 ### `commandem plugins [search|show|official|install|remove|publish|init|verify] ...`
@@ -2488,8 +2489,10 @@ Serve a mobile-responsive web dashboard for project status and dispatch.
 | `--allow-dispatch` | Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only. |
 | `--interval` | Status refresh interval. |
 | `--listen` | Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only. |
-| `--listen-lan` | Also accept devices on your local network (binds all interfaces over plain HTTP). Default off. |
+| `--listen-lan` | Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off. |
+| `--rotate-cert` | Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again. |
 | `--token-file` | Path to a file whose contents are the required bearer token. |
+| `--yes` | With --rotate-cert: do not ask for confirmation. |
 
 ### `commandem webhook`
 
@@ -2572,7 +2575,7 @@ Foreground check-runner loop (launchd-managed in production).
 | `--web` | Also serve the web dashboard in-process (requires --web-token-file). |
 | `--web-allow-dispatch` | Enable the dashboard's mutating dispatch endpoint (default status-only). |
 | `--web-listen` | Web dashboard explicit listen address (host:port). Default: this Mac and Tailscale only. |
-| `--web-listen-lan` | Web dashboard also accepts devices on your local network (all interfaces, plain HTTP). Default off. |
+| `--web-listen-lan` | Web dashboard also accepts devices on your local network (all interfaces, HTTPS only). Default off. |
 | `--web-token-file` | Path to the bearer-token file for the web dashboard. |
 
 ### `commandem env`

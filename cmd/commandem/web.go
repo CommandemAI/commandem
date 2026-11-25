@@ -8,8 +8,10 @@ package main
 //   - Binds this Mac (127.0.0.1) and the Tailscale interface address(es)
 //     on port 7375 by default; with no Tailscale it is this Mac only, and
 //     the startup line says so. The local network is an explicit opt-in
-//     (--listen-lan, or an explicit --listen address), served over plain
-//     HTTP. The bearer token is the auth gate in every case.
+//     (--listen-lan, or an explicit --listen address). Every bound address
+//     serves HTTPS with the Mac's pinned certificate; plain HTTP is accepted
+//     only on loopback and over Tailscale (web_transport.go). The bearer
+//     token is the auth gate in every case.
 //
 //   - Bearer-token authentication on every request except /healthz.
 //     The browser prompts for the token on first load and stores it
@@ -77,6 +79,10 @@ const (
 )
 
 func cmdWeb(cmd *cobra.Command, _ []string) int {
+	if rotate, _ := cmd.Flags().GetBool("rotate-cert"); rotate {
+		yes, _ := cmd.Flags().GetBool("yes")
+		return webRotateCert(yes)
+	}
 	listen, _ := cmd.Flags().GetString("listen")
 	listenLAN, _ := cmd.Flags().GetBool("listen-lan")
 	tokenFile, _ := cmd.Flags().GetString("token-file")
@@ -138,10 +144,8 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	startBinaryWatch(ctx, cancel, "web", "", "", &swapped)
 
 	// Start the Web Push attention watcher (tied to the shutdown ctx). Inert
-	// until a browser subscribes; recovered from the server's Handler.
-	if ws, ok := httpSrv.Handler.(*webServer); ok && ws.push != nil {
-		go ws.push.Watch(ctx)
-	}
+	// until a browser subscribes; recovered through webRootHandler.
+	startWebPushWatcher(ctx, httpSrv)
 
 	go func() {
 		<-ctx.Done()
@@ -157,11 +161,7 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	fmt.Fprintf(os.Stderr,
 		"commandem: web dashboard %s (bearer-token auth; refresh %s; %s)\n",
 		plan.Summary(), interval, dispatchState)
-	if allowDispatch && plan.LAN {
-		fmt.Fprintln(os.Stderr,
-			"commandem: warning: dispatch is exposed over plaintext HTTP on the LAN. Prefer a Tailscale-serve HTTPS front or a TLS reverse proxy; the bearer token is the only barrier.")
-	}
-	if err := serveWebBinds(httpSrv, lns); err != nil {
+	if err := serveWebTransportBinds(httpSrv, lns); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", err)
 		return 1
 	}
@@ -199,7 +199,7 @@ func buildWebServer(listen, token, binPath string, interval time.Duration, allow
 	})
 	return &http.Server{
 		Addr:              listen,
-		Handler:           gzipAPIResponses(srv),
+		Handler:           webRootHandler{Handler: gzipAPIResponses(srv), server: srv},
 		ReadHeaderTimeout: 5 * time.Second,
 		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
 		// plausible on a days-up server: bound idle/read/write so one
