@@ -13,6 +13,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // ownerStepFixture registers two projects, each with one Mission and one plain
@@ -61,16 +62,19 @@ func addOwnerStep(t *testing.T, project, missionID, title, note string, extra ..
 
 type ownerStepsPayload struct {
 	OwnerSteps []struct {
-		ID          string `json:"id"`
-		Project     string `json:"project"`
-		MissionID   string `json:"mission_id"`
-		TaskID      string `json:"task_id"`
-		Title       string `json:"title"`
-		Note        string `json:"note"`
-		Asked       string `json:"asked"`
-		ChatSession string `json:"chat_session"`
-		Anchor      string `json:"anchor"`
-		Category    string `json:"category"`
+		ID           string `json:"id"`
+		Project      string `json:"project"`
+		MissionID    string `json:"mission_id"`
+		TaskID       string `json:"task_id"`
+		Title        string `json:"title"`
+		Note         string `json:"note"`
+		Asked        string `json:"asked"`
+		ChatSession  string `json:"chat_session"`
+		Anchor       string `json:"anchor"`
+		AskExcerpt   string `json:"ask_excerpt"`
+		AskExcerptAt string `json:"ask_excerpt_at"`
+		AnchorNote   string `json:"anchor_note"`
+		Category     string `json:"category"`
 	} `json:"owner_steps"`
 	Count int `json:"count"`
 }
@@ -221,5 +225,92 @@ func TestOwnerStepWaitingRowCarriesChatAnchor(t *testing.T) {
 	if it.Category != rules.CategoryYourSteps || it.ChatSession != "sess-7" || it.Anchor != "msg-9" ||
 		it.MissionID != "m-0000000a" || it.Note != "ask in chat" || it.Reason != "Approve the EC2 instance" {
 		t.Errorf("owner step wire row: %+v", it)
+	}
+}
+
+// writeAskTranscript writes a Claude transcript for dir with the given
+// (uuid, role, text) records and returns the session id.
+func writeAskTranscript(t *testing.T, dir string, recs [][3]string) string {
+	t.Helper()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	sid := "11111111-2222-3333-4444-555555555555"
+	pdir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claude.EncodePath(dir))
+	if err := os.MkdirAll(pdir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for i, r := range recs {
+		line, _ := json.Marshal(map[string]any{
+			"type": r[1], "uuid": r[0], "timestamp": fmt.Sprintf("2026-11-25T10:00:%02dZ", i),
+			"message": map[string]any{"role": r[1], "content": r[2]},
+		})
+		b.Write(line)
+		b.WriteString("\n")
+	}
+	if err := os.WriteFile(filepath.Join(pdir, sid+".jsonl"), []byte(b.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return sid
+}
+
+func TestOwnerStepResolvesConcreteAnchorAndKeepsRedactedExcerpt(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	secret := "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789ABCD"
+	sid := writeAskTranscript(t, dir, [][3]string{
+		{"u-1", "user", "set up the account"},
+		{"a-early", "assistant", "an earlier answer"},
+		{"u-2", "user", "ok"},
+		{"a-ask", "assistant", "Use " + secret + " then approve the EC2 instance. Do you approve?"},
+		{"u-3", "user", "later chatter"},
+		{"a-late", "assistant", "much later message that must not be the anchor"},
+	})
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	addOwnerStep(t, "stepalpha", alpha, "Approve the EC2 instance", "", "--from-chat", sid)
+	s := listOwnerSteps(t).OwnerSteps[0]
+	if s.Anchor != "uuid:a-late" {
+		t.Fatalf("anchor = %q, want the concrete last assistant uuid (not latest)", s.Anchor)
+	}
+	if strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "much later message") || s.AskExcerptAt == "" {
+		t.Errorf("excerpt = %q at %q", s.AskExcerpt, s.AskExcerptAt)
+	}
+}
+
+func TestOwnerStepExcerptMasksSecretsAndIsCapped(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	secret := "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789ABCD"
+	long := strings.Repeat("filler words ", 400) + secret + " approve?"
+	sid := writeAskTranscript(t, dir, [][3]string{{"a-1", "assistant", long}})
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid)
+	s := listOwnerSteps(t).OwnerSteps[0]
+	if strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "[redacted") {
+		t.Errorf("secret not masked: %q", s.AskExcerpt)
+	}
+	if len(s.AskExcerpt) > 2048+8 || !strings.HasSuffix(s.AskExcerpt, "approve?") {
+		t.Errorf("excerpt cap/tail wrong: len %d", len(s.AskExcerpt))
+	}
+}
+
+func TestOwnerStepKeepsNoExcerptOutsideStandardPrivacy(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	sid := writeAskTranscript(t, dir, [][3]string{{"a-1", "assistant", "approve the thing?"}})
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "incognito")
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid)
+	s := listOwnerSteps(t).OwnerSteps[0]
+	if s.AskExcerpt != "" || s.AnchorNote != "excerpt_withheld_privacy" {
+		t.Errorf("incognito kept an excerpt: %+v", s)
+	}
+}
+
+func TestOwnerStepUnresolvedAnchorKeepsLatestAndSaysWhy(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", "claude@no-such-lane")
+	s := listOwnerSteps(t).OwnerSteps[0]
+	if s.Anchor != "latest" || s.AnchorNote != "session_unknown" || s.AskExcerpt != "" {
+		t.Errorf("fallback: %+v", s)
 	}
 }
