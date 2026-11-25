@@ -22,10 +22,9 @@ func cmdTerminalCommands(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	used, _ := cmd.Flags().GetString("mark-used")
 	last, _ := cmd.Flags().GetBool("last-command")
-	if add != "" || remove != "" || last || used != "" {
-		if why := termshare.ShareRefusal(os.Getenv, os.Getppid()); why != "" {
-			return terminalFail(1, "terminal commands is an owner action: %s", why)
-		}
+	ownerRefusal := termshare.ShareRefusal(os.Getenv, os.Getppid())
+	if ownerRefusal != "" && (add != "" || remove != "" || last || used != "") {
+		return terminalFail(1, "terminal commands is an owner action: %s", ownerRefusal)
 	}
 	if used != "" && (add != "" || remove != "" || last) || add != "" && remove != "" || projectWrite && add == "" || apply && !projectWrite {
 		return terminalFail(2, "use --add NAME or --rm NAME; --apply requires --add and --to-project")
@@ -92,29 +91,35 @@ func cmdTerminalCommands(cmd *cobra.Command, args []string) int {
 		fmt.Print(lines)
 		return 0
 	}
-	root := support.Dir()
-	if root == "" {
-		return terminalFail(1, "support directory unavailable")
-	}
-	path := filepath.Join(root, "terminal-commands.json")
-	if used != "" {
-		if err := termcommands.NoteUsed(path, p.Name, used, time.Now()); err != nil {
+	// Repository commands are already visible in the project. Personal
+	// commands are only loaded when the caller passes the owner check.
+	var personal []termcommands.Item
+	if ownerRefusal == "" {
+		root := support.Dir()
+		if root == "" {
+			return terminalFail(1, "support directory unavailable")
+		}
+		path := filepath.Join(root, "terminal-commands.json")
+		if used != "" {
+			if err := termcommands.NoteUsed(path, p.Name, used, time.Now()); err != nil {
+				return terminalFail(1, "terminal commands: %v", err)
+			}
+			return 0
+		}
+		if add != "" || remove != "" {
+			name := add
+			if remove != "" {
+				name = remove
+			}
+			if err := termcommands.Change(path, p.Name, name, command, remove != "", time.Now()); err != nil {
+				return terminalFail(1, "terminal commands: %v", err)
+			}
+		}
+		var err error
+		personal, err = termcommands.List(path, p.Name)
+		if err != nil {
 			return terminalFail(1, "terminal commands: %v", err)
 		}
-		return 0
-	}
-	if add != "" || remove != "" {
-		name := add
-		if remove != "" {
-			name = remove
-		}
-		if err := termcommands.Change(path, p.Name, name, command, remove != "", time.Now()); err != nil {
-			return terminalFail(1, "terminal commands: %v", err)
-		}
-	}
-	personal, err := termcommands.List(path, p.Name)
-	if err != nil {
-		return terminalFail(1, "terminal commands: %v", err)
 	}
 	config, err := registry.LoadManifest(p.WorkingDir)
 	if err != nil && registry.HasManifest(p.WorkingDir) {

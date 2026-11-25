@@ -66,3 +66,26 @@ func TestRepoScriptsArePasteOnly(t *testing.T) {
 		t.Fatalf("repo verdict: %d %q %q", code, out, stderr)
 	}
 }
+
+func TestTerminalCommandsSeparatePrivateAndRepoListings(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("app")
+	writeF(t, filepath.Join(repo, "commandem.toml"), "name = \"app\"\n[[script]]\nname = \"Repo fixture\"\ncommand = \"git status\"\n")
+	const personal = "Owner fixture"
+	if _, stderr, code := c.runDetached(nil, "terminal", "commands", "app", "--add", personal, "--", "git diff"); code != 0 {
+		t.Fatalf("seed owner command: %d %s", code, stderr)
+	}
+	for _, tc := range []struct {
+		env          []string
+		wantPersonal bool
+	}{
+		{nil, true},
+		{[]string{"COMMANDEM_AGENT_RUN=1"}, false},
+		{[]string{"COMMANDEM_PLUGIN=1"}, false},
+	} {
+		out, stderr, code := c.runDetached(tc.env, "terminal", "commands", "app", "--json")
+		if code != 0 || !strings.Contains(out, "Repo fixture") || strings.Contains(out, personal) != tc.wantPersonal {
+			t.Errorf("listing scope for %v: exit=%d, personal present=%t, stderr=%q", tc.env, code, strings.Contains(out, personal), stderr)
+		}
+	}
+}
