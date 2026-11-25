@@ -89,6 +89,7 @@ Dispatch:
   snooze                 Defer a project from the attention bucket for a duration.
   steer                  Message a project's RUNNING autopilot: the note rides its next turn, marked [operator].
   stop                   Stop a project's running command (by process_pattern).
+  terminal               Smart terminals: list and read shared terminal tabs, stage commands for the owner to run, and keep content-free access receipts.
 
 Agent runtime:
   a2a                    Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.

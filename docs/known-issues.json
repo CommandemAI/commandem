@@ -1,0 +1,660 @@
+{
+  "schema_version": 1,
+  "release": "1.2.0-beta.1",
+  "as_of": "2026-11-25",
+  "entries": [
+    {
+      "id": "KI-001",
+      "title": "A chat can stall after many chats are open",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Chat output stops arriving in one or more tabs while the rest of the app keeps working. It tends to appear after many chats have run in one session.",
+      "workaround": "Close chat tabs you no longer use, then relaunch Commandem. Use the Continue chip to resume the interrupted turn. Send diagnostics if it returns.",
+      "status": "fix in progress",
+      "fix_ref": "fix prepared, not yet landed",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-002",
+      "title": "Blank gap above the first prompt in a new terminal tab",
+      "area": "terminal",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "A new terminal tab shows empty rows above the first prompt.",
+      "workaround": "Cosmetic. No action is needed.",
+      "status": "open",
+      "fix_ref": "planned (terminal slice A)",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-003",
+      "title": "Terminal text needs a relaunch to pick up the UTF-8 fix",
+      "area": "terminal",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Shells started before the UTF-8 fix can still display non-ASCII text (accents, symbols, box drawing) wrongly.",
+      "workaround": "Relaunch Commandem so new terminal tabs start with UTF-8 shells. Existing tabs keep the old setting until then.",
+      "status": "fixed in 1.2.0-beta.1",
+      "fix_ref": "b295d6731",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-004",
+      "title": "Changing agent, Access mode or privacy during a reply can cut it off",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "If you change the agent, the Access mode or the privacy setting while a reply is running, the reply can be cut after about 30 seconds.",
+      "workaround": "Wait for the reply to finish, or stop it, before changing those settings. Loadouts are not affected.",
+      "status": "fix in progress",
+      "fix_ref": "Loadouts fixed in e07181dee; the rest in progress",
+      "since": "2026-11-25",
+      "verification": "reproduced",
+      "mission": "m-92ecc379"
+    },
+    {
+      "id": "KI-005",
+      "title": "Some chats stop showing right-click menus in long sessions",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "In some long sessions the right-click menu stops appearing. One cause is fixed; others may remain.",
+      "workaround": "Relaunch the app. Send diagnostics if it returns.",
+      "status": "open",
+      "fix_ref": "partly fixed; remaining causes not identified",
+      "since": "2026-11-19",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-006",
+      "title": "An interrupted turn does not always continue by itself after a relaunch",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "After a relaunch, a turn that was running when the app closed may sit unfinished.",
+      "workaround": "Use the Continue chip on the tab.",
+      "status": "open",
+      "fix_ref": "planned",
+      "since": "2026-11-19",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-007",
+      "title": "The Gemini model list can show \"unavailable\"",
+      "area": "agents/gemini",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "The model picker for Gemini can list its models as unavailable even when the account works.",
+      "workaround": "No known workaround in this beta.",
+      "status": "open",
+      "fix_ref": "not fixed in this beta",
+      "since": "2026-11-25",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-008",
+      "title": "Gemini can skip your Ask and Deny rules in Ask and Accept edits",
+      "area": "agents/gemini",
+      "kind": "limitation",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Commands Gemini considers safe, commands you saved as allowed inside Gemini, and its helper agents can run without sending Commandem a request. Confirmed on Gemini CLI 0.66.0.",
+      "workaround": "Use Claude, Codex or Antigravity for work that depends on your rules. Remove saved allows inside Gemini that you would not want applied silently.",
+      "status": "open",
+      "fix_ref": "not possible on Gemini CLI 0.66.0 (the CLI skips the request)",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-009",
+      "title": "In Full access, Commandem's approval gate is absent for Gemini",
+      "area": "agents/gemini",
+      "kind": "limitation",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.",
+      "workaround": "Use Gemini in Full access only in a project where you would accept any command. Otherwise use Ask, or another agent.",
+      "status": "open",
+      "fix_ref": "not possible on Gemini CLI 0.66.0",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-010",
+      "title": "Plan is unavailable for Gemini",
+      "area": "agents/gemini",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Gemini's own plan mode edited a file and ran commands in a live test, so Commandem refuses to start it.",
+      "workaround": "Plan with Claude, Codex or Antigravity.",
+      "status": "open",
+      "fix_ref": "by design until Gemini can honor read-only",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-011",
+      "title": "Consumer Google sign-in can be rejected as ineligible",
+      "area": "agents/gemini",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Gemini replies with an ineligible-tier error. Retrying does nothing, because the account itself is not eligible for that sign-in path.",
+      "workaround": "Switch sign-in path: run `commandem model --agent antigravity --sign-in`, or set `GEMINI_API_KEY`. The key route is proven only against a test double, not a funded key.",
+      "status": "open",
+      "fix_ref": "platform limit",
+      "since": "2026-10-13",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-012",
+      "title": "Grok is experimental",
+      "area": "agents/grok",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full access, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
+      "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Full access in a project you trust. Check sign-in by sending a message.",
+      "status": "open",
+      "fix_ref": "experimental",
+      "since": "2026-10-30",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-013",
+      "title": "Copilot, OpenCode and Cursor are previews with narrower modes",
+      "area": "agents/acp",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Plan is refused because Commandem cannot confirm these agents are read-only. Accept edits behaves like Ask. The agent's own settings decide whether a read or search asks. A tab resumes its session only if the agent supports loading one. OpenCode has no named accounts.",
+      "workaround": "Plan with Claude, Codex or Antigravity. Approve edits, or use Full access in a project you trust. Start a new chat if a session will not resume; saved history still shows.",
+      "status": "open",
+      "fix_ref": "preview",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-014",
+      "title": "Codex can ask or skip in two modes",
+      "area": "agents/codex",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full access, Codex runs another agent's command-line tool, or `ssh`, without asking.",
+      "workaround": "Approve the edit, or use Full access. Add a Deny or Ask rule for those commands; Codex honors your rules in Full access.",
+      "status": "open",
+      "fix_ref": "by design",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-015",
+      "title": "Local models and Meta Muse are experimental",
+      "area": "agents/local",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Local Plan is chat only (the model has no tools). Local in Full access runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.",
+      "workaround": "Use Ask to let a local model read and search. Add a Deny or Ask rule for other agents' tools. Point Local at your own model server. Check the rules saved inside Muse.",
+      "status": "open",
+      "fix_ref": "experimental",
+      "since": "2026-11-22",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-016",
+      "title": "Antigravity named accounts: sign-in separation is unverified",
+      "area": "agents/antigravity",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Named accounts keep conversations, settings and logs apart, but it is not known whether a sign-in made under a named account stays apart from the default one, because no second real account was used.",
+      "workaround": "Do not rely on credential separation between Antigravity accounts.",
+      "status": "open",
+      "fix_ref": "unverified",
+      "since": "2026-11-15",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-017",
+      "title": "The deny list is best effort",
+      "area": "privacy",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "A command wrapped inside another can slip past the tool deny list.",
+      "workaround": "For unattended work, use `commandem autopilot --sandbox` or the agent's own sandbox. Those are the real boundary.",
+      "status": "open",
+      "fix_ref": "by design",
+      "since": "2026-10-01",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-018",
+      "title": "Automatic account switching at a usage limit is not checked against every provider",
+      "area": "accounts",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Switching accounts when a limit is hit is tested, but not yet verified against every real provider.",
+      "workaround": "Turn it off in settings, or per account, if you want to switch by hand.",
+      "status": "open",
+      "fix_ref": "verification planned",
+      "since": "2026-11-25",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-019",
+      "title": "The standalone CLI is checked online by macOS on first run",
+      "area": "install/updates",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Apple does not staple a ticket to a raw CLI zip, so the first run needs the network for Gatekeeper to check it.",
+      "workaround": "Connect to the network the first time you run it, or run it once before going offline.",
+      "status": "open",
+      "fix_ref": "platform limit",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-020",
+      "title": "The app needs macOS 14 on Apple silicon; the CLI's Intel half is untested on Intel",
+      "area": "install/updates",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS",
+        "Intel (CLI)"
+      ],
+      "symptom": "There is no Intel build of the app. The standalone CLI is universal, but its Intel half was tested only under Rosetta on Apple silicon, not on Intel hardware.",
+      "workaround": "Use an Apple silicon Mac for the app. Treat the Intel CLI as untested.",
+      "status": "open",
+      "fix_ref": "not planned for this beta",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-021",
+      "title": "Update checks reveal your IP address and versions to GitHub",
+      "area": "install/updates",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Commandem checks for updates through a feed on GitHub Releases, after you agree. GitHub sees your IP address and the app and macOS versions.",
+      "workaround": "Do not agree to automatic checks, and update by hand from the release page.",
+      "status": "open",
+      "fix_ref": "by design",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-022",
+      "title": "Optional Commandem accounts are not live",
+      "area": "accounts",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "There is no hosted account service yet, so the account section stays hidden in the app.",
+      "workaround": "Nothing in the app needs an account. Ignore it.",
+      "status": "open",
+      "fix_ref": "planned",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-023",
+      "title": "Account service follow-ups from the security review",
+      "area": "accounts",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "server"
+      ],
+      "symptom": "Accepted low-severity follow-ups for the future hosted account service: no list of sessions and no sign out everywhere; the sign-up cap can be briefly overshot; the rate limiter refuses new visitors once its table is full; a rotated signing key can cause up to a minute of refused sign-ins; authorize grants without a consent screen; nonce is optional; deleting an account is not atomic across organizations. None is reachable until the service is live.",
+      "workaround": "None needed today: the service is not live. Each item is tracked for before launch.",
+      "status": "open",
+      "fix_ref": "planned before the service goes live",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-024",
+      "title": "Team mode was reviewed by agents, not an external audit",
+      "area": "server",
+      "kind": "limitation",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "server"
+      ],
+      "symptom": "Team mode is off by default. An independent agent review (not an external audit or a live test) raised nine findings. The fixes are merged and tested and were re-reviewed by agents, but not by a person outside the project.",
+      "workaround": "Keep team mode off unless you have read the deploy guide and accept that. Do not expose the server to the public internet.",
+      "status": "open",
+      "fix_ref": "external review not scheduled",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-025",
+      "title": "Team server: backups, audit volume and record growth",
+      "area": "server",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "server"
+      ],
+      "symptom": "A backup archives everything under the data directory, including any secret file you put there, and restore checks only integrity. The audit log never rotates and can be filled by denied requests. Decided records are never deleted, so disk use and lookup cost grow without bound.",
+      "workaround": "Keep secrets outside the data directory. Restore only your own backups. Watch disk use and rotate the audit log yourself.",
+      "status": "open",
+      "fix_ref": "accepted for the preview",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-026",
+      "title": "Server is local-only by default; Docker image and cloud guide are untested",
+      "area": "server",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "server"
+      ],
+      "symptom": "In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. The Docker image and cloud deployment guide have not been built or deployed by us. One organization per deployment.",
+      "workaround": "Reach it from another device through your own private network, never the public internet. Test your own deployment before relying on it.",
+      "status": "open",
+      "fix_ref": "preview",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-027",
+      "title": "Workflow SDK is a preview",
+      "area": "sdk",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "server"
+      ],
+      "symptom": "The Workflow SDK ships as a labeled preview. Its interfaces may change between releases.",
+      "workaround": "Pin the version you build against and read the release notes before updating.",
+      "status": "open",
+      "fix_ref": "preview",
+      "since": "2026-11-25",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-028",
+      "title": "Phone pairing over HTTPS has not been tried on a real phone",
+      "area": "phone",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "iOS",
+        "Android",
+        "web"
+      ],
+      "symptom": "The Mac serves HTTPS with a self-signed certificate that the phone or browser pins from the pairing code. A real phone handshake has not been run.",
+      "workaround": "Pair on your own network and report what you see.",
+      "status": "open",
+      "fix_ref": "verification planned",
+      "since": "2026-11-25",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-029",
+      "title": "Plain HTTP is accepted only over Tailscale",
+      "area": "phone",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "iOS",
+        "Android",
+        "web"
+      ],
+      "symptom": "Devices on your local network must opt in and use HTTPS. Plain HTTP works only over Tailscale and on this Mac.",
+      "workaround": "Use Tailscale for remote access.",
+      "status": "open",
+      "fix_ref": "by design",
+      "since": "2026-11-24",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-030",
+      "title": "iOS and Android clients are not packaged and were not tested on devices",
+      "area": "phone",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "iOS",
+        "Android"
+      ],
+      "symptom": "The clients are not part of this download. They were tested on simulators and unit tests only.",
+      "workaround": "Use the web client.",
+      "status": "open",
+      "fix_ref": "planned",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-031",
+      "title": "The Windows client has not been run on Windows for this release",
+      "area": "windows",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "Windows"
+      ],
+      "symptom": "The Windows client is a remote client for a Mac, not Commandem for Windows. Its pinning and approval changes have never been compiled or run on Windows. Earlier versions ran on an ARM64 virtual machine with synthetic data only.",
+      "workaround": "Treat it as a source preview. It is not part of this download.",
+      "status": "open",
+      "fix_ref": "planned",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-032",
+      "title": "Terminal safety controls are best effort in several places",
+      "area": "terminal",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Several terminal protections rely on you reading what is shown: repo saved commands are paste-only with a \"From this repo\" badge, notification text is redacted best-effort, and the command text written to a Mission is redacted best-effort. A program in a terminal can also write to your clipboard through the terminal's OSC 52 sequence; this is not addressed.",
+      "workaround": "Read a command before you run it. Do not run untrusted programs in a terminal tab. Turn on Strict Privacy to hide command text in notifications.",
+      "status": "open",
+      "fix_ref": "OSC 52 not addressed; other controls best effort",
+      "since": "2026-11-25",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-033",
+      "title": "Design pane close, capture and reopen is not checked in the assembled window",
+      "area": "design",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "The sequence of closing, capturing and reopening the Design pane has not been exercised in the assembled window.",
+      "workaround": "Report it if the pane does not come back after a capture.",
+      "status": "open",
+      "fix_ref": "verification planned",
+      "since": "2026-11-25",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-034",
+      "title": "Cloud sessions can only be created from an interactive terminal",
+      "area": "cli",
+      "kind": "limitation",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "`commandem open --cloud` dispatches through a real Terminal tab. There is no headless call that creates a cloud session and returns its URL.",
+      "workaround": "Run it from Terminal and let the tab open.",
+      "status": "open",
+      "fix_ref": "platform limit",
+      "since": "2026-09-23",
+      "verification": "reproduced"
+    }
+  ]
+}
