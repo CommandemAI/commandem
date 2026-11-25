@@ -107,6 +107,8 @@ struct ActivityPaneView: View {
     var body: some View {
         let matching = Self.filtered(entries, query: findQuery, allProjects: allProjects)
         VStack(spacing: 0) {
+            ChecksTilesHeader(project: project, model: model)
+            Divider()
             if showsFind {
                 PaneFilterBar(placeholder: "Filter loaded activity…", query: $findQuery,
                               request: findRequest) { showsFind = false }
