@@ -21,7 +21,7 @@ struct BridgeDashboardContent: View {
 
     var body: some View {
         DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts)) { tile in
-            DashTileButton(tile: tile, selected: false, action: { selectTile(tile.id) }) {
+            DashTile(tile: tile, role: .filter(selected: false, action: { selectTile(tile.id) })) {
                 if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }
             }
         }
@@ -128,40 +128,31 @@ struct BridgeRowCard: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Space.md) {
-            DashAvatar(project: row.project, avatar: avatar)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                    Text(row.project.isEmpty ? "Fleet" : row.project).font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(appearance.secondary).lineLimit(1)
-                    Spacer(minLength: Space.sm)
-                    Text(age).font(.system(size: 11).monospacedDigit()).foregroundStyle(appearance.secondary)
+        DashActionCard(project: row.project, avatar: avatar, note: age,
+                       headline: BridgeDoc.clip(row.headline, BridgeDoc.taskCap), tone: tone,
+                       identifier: "bridge.card.\(row.kind.rawValue)",
+                       chips: { chips },
+                       detail: { detailLine },
+                       footer: {
+                           if !row.actions.isEmpty {
+                               DashActions(actions: row.actions, subject: row.headline).padding(.top, 2)
+                           }
+                       })
+    }
+
+    @ViewBuilder private var detailLine: some View {
+        if !row.detail.isEmpty {
+            HStack(spacing: 6) {
+                if row.kind == .running {
+                    Image(systemName: "waveform").font(.system(size: 10)).foregroundStyle(appearance.dash(.info))
                 }
-                Text(BridgeDoc.clip(row.headline, BridgeDoc.taskCap))
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                chips
-                if !row.detail.isEmpty {
-                    HStack(spacing: 6) {
-                        if row.kind == .running {
-                            Image(systemName: "waveform").font(.system(size: 10)).foregroundStyle(appearance.dash(.info))
-                        }
-                        Text(BridgeDoc.clip(row.detail, BridgeDoc.detailCap))
-                            .font(.system(size: 11, design: [.running, .queued, .waitingTool].contains(row.kind) ? .monospaced : .default))
-                            .foregroundStyle(appearance.secondary)
-                            .truncationMode(.middle)
-                            .lineLimit(2)
-                    }
-                }
-                if !row.actions.isEmpty {
-                    DashActions(actions: row.actions, subject: row.headline).padding(.top, 2)
-                }
+                Text(BridgeDoc.clip(row.detail, BridgeDoc.detailCap))
+                    .font(.system(size: 11, design: [.running, .queued, .waitingTool].contains(row.kind) ? .monospaced : .default))
+                    .foregroundStyle(appearance.secondary)
+                    .truncationMode(.middle)
+                    .lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overviewCardSurface(tone: tone.home)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bridge.card.\(row.kind.rawValue)")
     }
 
     private var chips: some View {

@@ -34,7 +34,7 @@ func recordApproval(evidence *interactionevents.ApprovalLifecycle, stage, outcom
 	normalizedSource := approvalDecisionSource(source)
 	normalizedScope := approvalScope(scope)
 	if normalizedScope == "" && stage == "resolved" && (outcome == "allow" || outcome == "deny") &&
-		normalizedSource != "policy" && normalizedSource != "provider" && normalizedSource != "timeout" && normalizedSource != "session_end" {
+		normalizedSource != "policy" && normalizedSource != "provider" && normalizedSource != "timeout" && normalizedSource != "session_end" && normalizedSource != "ownerless" {
 		normalizedScope = "once"
 	}
 	_ = evidence.Record(stage, outcome, normalizedSource, normalizedScope, surface)
@@ -71,6 +71,8 @@ func approvalDecisionSource(source string) string {
 		return "notification"
 	case s == "home", s == "inbox", s == "approval_inbox", s == "app_menu", s == "command_palette", s == "macos_app":
 		return s
+	case s == "ownerless":
+		return "ownerless"
 	case s == "cli":
 		return "cli"
 	case strings.Contains(s, "policy") || strings.Contains(s, "grant"):

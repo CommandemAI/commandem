@@ -57,6 +57,11 @@ enum PrivacyModePrefs {
         if let paneKey { defaults.set(mode.rawValue, forKey: self.paneKey(paneKey)) }
         else if let project { defaults.set(mode.rawValue, forKey: projectKey(project)) }
         else { defaults.set(mode.rawValue, forKey: globalKey) }
+        // Pane overrides belong to chat. Terminal tabs use project or app
+        // privacy and retain the private interval until their buffer closes.
+        if paneKey == nil, mode.usesEphemeralRetention {
+            TerminalPersistence.enteredPrivateMode(project: project, defaults: defaults)
+        }
         NotificationCenter.default.post(name: .commandemPrivacyModeChanged, object: mode.rawValue)
     }
 }

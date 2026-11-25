@@ -87,6 +87,10 @@ commandem ack <pat> --clear     # remove existing ack
 commandem snooze <pattern>      # defer project from attention for 24h
 commandem snooze --for 1h <pat> # defer for a duration (Go syntax)
 commandem snooze <pat> --clear  # remove existing snooze
+commandem owner-steps [<pat>]   # things only you can do (Mission tasks in state ask); --json key owner_steps
+commandem owner-steps --done ID # mark one done (the owner's act; refused in an unattended run or plugin)
+commandem owner-steps --snooze ID --for 4h # hide one step; --unsnooze ID clears; --all shows snoozed
+commandem roadmap <p> --set N --expect-id m-x --add-task "TITLE" --task-state ask --task-note "steps or link" [--from-chat S --anchor MSG]  # add an owner step
 commandem log <pattern>         # tail most recent log for a project
 commandem log --lines 200 <pat> # show more trailing lines (default 50)
 commandem log --follow <pat>    # live tail (Ctrl-C to exit)

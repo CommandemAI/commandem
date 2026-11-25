@@ -35,6 +35,11 @@ type State struct {
 	// it); older binaries ignore the key per the contract-resilience
 	// doctrine (state-file evolution is additive-only).
 	CheckAcked map[string]map[string]CheckAckEntry `json:"check_acked,omitempty"`
+	// StepSnoozed is owner-step id (project:mission:task) -> SnoozeEntry:
+	// per-step snoozes for "Your steps" (`commandem owner-steps --snooze`).
+	// Additive and omitempty; a separate map so project-name iterations over
+	// Snoozed never see a step key.
+	StepSnoozed map[string]SnoozeEntry `json:"step_snoozed,omitempty"`
 }
 
 type AckEntry struct {
