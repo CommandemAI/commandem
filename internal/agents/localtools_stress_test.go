@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/localchat"
+	"github.com/CommandemAI/commandem/internal/process"
 )
 
 // An edit_file call without new_text must be refused as invalid, never run as a
@@ -172,7 +173,7 @@ func reapTrackedSleeps(t *testing.T, records string) {
 			if !trackedAlive(pid, started) {
 				break
 			}
-			_ = syscall.Kill(pid, step.sig)
+			_ = process.Signal(pid, step.sig)
 			for deadline := time.Now().Add(step.wait); time.Now().Before(deadline) && trackedAlive(pid, started); {
 				time.Sleep(50 * time.Millisecond)
 			}

@@ -33,7 +33,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/filelock"
@@ -205,6 +204,15 @@ func New(c Config) (*Server, error) {
 	if c.Log == nil {
 		c.Log = os.Stderr
 	}
+	if len(c.AllowedDomains) != 0 && !googleIssuer(c.Issuer) && len(c.AllowedGroups) == 0 && len(required) == 0 {
+		// The hd check above only knows accounts.google.com. A broker that
+		// offers "Sign in with Google" can pass a personal account on a company
+		// address with a verified email, and the domain list alone cannot tell.
+		fmt.Fprintln(c.Log, "commandem-server: warning: --allowed-email-domains is the only restriction on sign-in. "+
+			"If your identity provider (Auth0, Firebase, Cognito, Okta, ...) also offers social logins such as Google, "+
+			"a personal account on a company address can pass the domain check. "+
+			"Restrict by --allowed-groups or --required-claim, or turn off social logins at the provider (docs/server-deploy.md).")
+	}
 	if c.HTTPClient == nil {
 		c.HTTPClient = &http.Client{Timeout: 10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -271,11 +279,11 @@ const lockFile = ".lock"
 // writes all of it back, so a second process could restore a role the first
 // had revoked. The lock is released when the process exits, however it exits.
 func lockDataDir(dir string) (*os.File, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := prepareTeamStorage(dir); err != nil {
 		return nil, fmt.Errorf("data directory: %w", err)
 	}
 	path := filepath.Join(dir, lockFile)
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	file, err := openTeamFile(path, os.O_RDWR|os.O_CREATE)
 	if err != nil {
 		return nil, fmt.Errorf("data directory lock: %w", err)
 	}
@@ -392,9 +400,17 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 		if ok && sess.IssuedAt < s.grants.sessionFloor(sess.Email) {
 			ok = false
 		}
-		if bound := s.grants.subject(sess.Email); ok && bound != "" && bound != sess.Subject {
-			// The role now belongs to another account at the issuer.
-			ok = false
+		if ok {
+			// A role belongs to one issuer account. Sign-in binds it, and so
+			// does first use here, for a session that predates the binding.
+			switch err := s.grants.bindSession(sess.Email, sess.Subject); {
+			case errors.Is(err, errSubject):
+				ok = false
+			case err != nil:
+				fmt.Fprintln(s.c.Log, "commandem-server: role grants:", err)
+				http.Error(w, "role grants are unavailable", http.StatusServiceUnavailable)
+				return
+			}
 		}
 		if !ok {
 			http.Error(w, "sign in at /auth/login", http.StatusUnauthorized)
@@ -604,7 +620,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	c := who(r)
 	// Clearing the cookie only asks the browser to forget it. The floor makes
 	// the server refuse every copy of it.
-	if err := s.grants.endSessions(c.session.Email, s.c.Now().Add(time.Millisecond), s.c.SessionTTL); err != nil {
+	if err := s.grants.endSessions(c.session.Email, s.c.Now().Add(time.Millisecond), maxSessionTTL); err != nil {
 		http.Error(w, "could not sign out", http.StatusServiceUnavailable)
 		return
 	}
@@ -627,6 +643,7 @@ func (s *Server) pending(w http.ResponseWriter, r *http.Request) {
 	}
 	page, err := s.c.Reviews.Pending(limit, cursor)
 	if err != nil {
+		fmt.Fprintln(s.c.Log, "commandem-server: pending reviews:", err)
 		http.Error(w, "could not read pending reviews", http.StatusServiceUnavailable)
 		return
 	}

@@ -1122,6 +1122,13 @@
       "takes_project": false
     },
     {
+      "name": "terminal",
+      "short": "Smart terminals: list and read shared terminal tabs, stage commands for the owner to run, and keep content-free access receipts.",
+      "group": "dispatch",
+      "group_title": "Dispatch",
+      "takes_project": true
+    },
+    {
       "name": "theme",
       "short": "Full-palette theme engine: import a VS Code theme .json; the app applies it.",
       "group": "registry",
