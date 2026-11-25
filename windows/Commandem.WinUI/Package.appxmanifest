@@ -15,7 +15,9 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap rescap com desktop">
 
   <Identity
     Name="Scarcrux.Commandem.Windows"
@@ -45,6 +47,21 @@
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
       </uap:VisualElements>
+      <Extensions>
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="3832000A-43E2-4F1F-B801-0BC393721BC1" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Commandem.WinUI.exe" Arguments="----AppNotificationActivated:" DisplayName="Commandem notifications">
+              <com:Class Id="3832000A-43E2-4F1F-B801-0BC393721BC1" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="Commandem.WinUI.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="CommandemStartup" Enabled="false" DisplayName="Commandem" />
+        </desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
 
