@@ -9,6 +9,183 @@ SCOPE" / "do not overstate" callouts, not a replacement for them -- pulled
 together here because a limitation buried in a 2000-line doc is easy to
 miss.
 
+The structured list below the intro (the generated block) is the source of truth for
+what ships in a release: `docs/known-issues.json`, rendered here and on the site by
+`scripts/known_issues.py`. Edit the JSON, then run `python3 scripts/known_issues.py --write`.
+The dated sections after the block are the longer engineering notes behind some entries.
+
+<!-- known-issues:begin (generated from docs/known-issues.json by scripts/known_issues.py; do not edit by hand) -->
+
+## Known issues and limitations (1.2.0-beta.1)
+
+Generated from `docs/known-issues.json` (34 entries, as of 2026-11-25). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
+
+### Known issues
+
+#### chat
+
+- **KI-001: A chat can stall after many chats are open** (high severity; macOS; status: fix in progress; fix: fix prepared, not yet landed; since 2026-11-25)
+  - Symptom: Chat output stops arriving in one or more tabs while the rest of the app keeps working. It tends to appear after many chats have run in one session.
+  - Workaround: Close chat tabs you no longer use, then relaunch Commandem. Use the Continue chip to resume the interrupted turn. Send diagnostics if it returns.
+- **KI-004: Changing agent, Access mode or privacy during a reply can cut it off** (medium severity; macOS; status: fix in progress; fix: Loadouts fixed in e07181dee; the rest in progress; since 2026-11-25)
+  - Symptom: If you change the agent, the Access mode or the privacy setting while a reply is running, the reply can be cut after about 30 seconds.
+  - Workaround: Wait for the reply to finish, or stop it, before changing those settings. Loadouts are not affected.
+  - Mission: m-92ecc379
+- **KI-005: Some chats stop showing right-click menus in long sessions** (low severity; macOS; status: open; fix: partly fixed; remaining causes not identified; since 2026-11-19; reported, not reproduced)
+  - Symptom: In some long sessions the right-click menu stops appearing. One cause is fixed; others may remain.
+  - Workaround: Relaunch the app. Send diagnostics if it returns.
+- **KI-006: An interrupted turn does not always continue by itself after a relaunch** (low severity; macOS; status: open; fix: planned; since 2026-11-19; reported, not reproduced)
+  - Symptom: After a relaunch, a turn that was running when the app closed may sit unfinished.
+  - Workaround: Use the Continue chip on the tab.
+
+#### terminal
+
+- **KI-002: Blank gap above the first prompt in a new terminal tab** (low severity; macOS; status: open; fix: planned (terminal slice A); since 2026-11-25)
+  - Symptom: A new terminal tab shows empty rows above the first prompt.
+  - Workaround: Cosmetic. No action is needed.
+- **KI-003: Terminal text needs a relaunch to pick up the UTF-8 fix** (low severity; macOS; status: fixed in 1.2.0-beta.1; fix: b295d6731; since 2026-11-25)
+  - Symptom: Shells started before the UTF-8 fix can still display non-ASCII text (accents, symbols, box drawing) wrongly.
+  - Workaround: Relaunch Commandem so new terminal tabs start with UTF-8 shells. Existing tabs keep the old setting until then.
+
+#### agents/gemini
+
+- **KI-007: The Gemini model list can show "unavailable"** (low severity; macOS; status: open; fix: not fixed in this beta; since 2026-11-25; reported, not reproduced)
+  - Symptom: The model picker for Gemini can list its models as unavailable even when the account works.
+  - Workaround: No known workaround in this beta.
+
+### Limitations
+
+#### terminal
+
+- **KI-032: Terminal safety controls are best effort in several places** (medium severity; macOS; status: open; fix: OSC 52 not addressed; other controls best effort; since 2026-11-25)
+  - Symptom: Several terminal protections rely on you reading what is shown: repo saved commands are paste-only with a "From this repo" badge, notification text is redacted best-effort, and the command text written to a Mission is redacted best-effort. A program in a terminal can also write to your clipboard through the terminal's OSC 52 sequence; this is not addressed.
+  - Workaround: Read a command before you run it. Do not run untrusted programs in a terminal tab. Turn on Strict Privacy to hide command text in notifications.
+
+#### design
+
+- **KI-033: Design pane close, capture and reopen is not checked in the assembled window** (low severity; macOS; status: open; fix: verification planned; since 2026-11-25; reported, not reproduced)
+  - Symptom: The sequence of closing, capturing and reopening the Design pane has not been exercised in the assembled window.
+  - Workaround: Report it if the pane does not come back after a capture.
+
+#### agents/acp
+
+- **KI-013: Copilot, OpenCode and Cursor are previews with narrower modes** (medium severity; macOS; status: open; fix: preview; since 2026-11-22)
+  - Symptom: Plan is refused because Commandem cannot confirm these agents are read-only. Accept edits behaves like Ask. The agent's own settings decide whether a read or search asks. A tab resumes its session only if the agent supports loading one. OpenCode has no named accounts.
+  - Workaround: Plan with Claude, Codex or Antigravity. Approve edits, or use Full access in a project you trust. Start a new chat if a session will not resume; saved history still shows.
+
+#### agents/antigravity
+
+- **KI-016: Antigravity named accounts: sign-in separation is unverified** (low severity; macOS; status: open; fix: unverified; since 2026-11-15; reported, not reproduced)
+  - Symptom: Named accounts keep conversations, settings and logs apart, but it is not known whether a sign-in made under a named account stays apart from the default one, because no second real account was used.
+  - Workaround: Do not rely on credential separation between Antigravity accounts.
+
+#### agents/codex
+
+- **KI-014: Codex can ask or skip in two modes** (medium severity; macOS; status: open; fix: by design; since 2026-11-22)
+  - Symptom: In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full access, Codex runs another agent's command-line tool, or `ssh`, without asking.
+  - Workaround: Approve the edit, or use Full access. Add a Deny or Ask rule for those commands; Codex honors your rules in Full access.
+
+#### agents/gemini
+
+- **KI-008: Gemini can skip your Ask and Deny rules in Ask and Accept edits** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0 (the CLI skips the request); since 2026-11-22)
+  - Symptom: Commands Gemini considers safe, commands you saved as allowed inside Gemini, and its helper agents can run without sending Commandem a request. Confirmed on Gemini CLI 0.66.0.
+  - Workaround: Use Claude, Codex or Antigravity for work that depends on your rules. Remove saved allows inside Gemini that you would not want applied silently.
+- **KI-009: In Full access, Commandem's approval gate is absent for Gemini** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0; since 2026-11-22)
+  - Symptom: Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.
+  - Workaround: Use Gemini in Full access only in a project where you would accept any command. Otherwise use Ask, or another agent.
+- **KI-010: Plan is unavailable for Gemini** (medium severity; macOS; status: open; fix: by design until Gemini can honor read-only; since 2026-11-22)
+  - Symptom: Gemini's own plan mode edited a file and ran commands in a live test, so Commandem refuses to start it.
+  - Workaround: Plan with Claude, Codex or Antigravity.
+- **KI-011: Consumer Google sign-in can be rejected as ineligible** (medium severity; macOS; status: open; fix: platform limit; since 2026-10-13)
+  - Symptom: Gemini replies with an ineligible-tier error. Retrying does nothing, because the account itself is not eligible for that sign-in path.
+  - Workaround: Switch sign-in path: run `commandem model --agent antigravity --sign-in`, or set `GEMINI_API_KEY`. The key route is proven only against a test double, not a funded key.
+
+#### agents/grok
+
+- **KI-012: Grok is experimental** (medium severity; macOS; status: open; fix: experimental; since 2026-10-30)
+  - Symptom: No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full access, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.
+  - Workaround: Use Ask, or plan with another agent. Approve each prompt, or use Full access in a project you trust. Check sign-in by sending a message.
+
+#### agents/local
+
+- **KI-015: Local models and Meta Muse are experimental** (medium severity; macOS; status: open; fix: experimental; since 2026-11-22)
+  - Symptom: Local Plan is chat only (the model has no tools). Local in Full access runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.
+  - Workaround: Use Ask to let a local model read and search. Add a Deny or Ask rule for other agents' tools. Point Local at your own model server. Check the rules saved inside Muse.
+
+#### accounts
+
+- **KI-018: Automatic account switching at a usage limit is not checked against every provider** (low severity; macOS; status: open; fix: verification planned; since 2026-11-25; reported, not reproduced)
+  - Symptom: Switching accounts when a limit is hit is tested, but not yet verified against every real provider.
+  - Workaround: Turn it off in settings, or per account, if you want to switch by hand.
+- **KI-022: Optional Commandem accounts are not live** (low severity; macOS; status: open; fix: planned; since 2026-11-25)
+  - Symptom: There is no hosted account service yet, so the account section stays hidden in the app.
+  - Workaround: Nothing in the app needs an account. Ignore it.
+- **KI-023: Account service follow-ups from the security review** (low severity; server; status: open; fix: planned before the service goes live; since 2026-11-25)
+  - Symptom: Accepted low-severity follow-ups for the future hosted account service: no list of sessions and no sign out everywhere; the sign-up cap can be briefly overshot; the rate limiter refuses new visitors once its table is full; a rotated signing key can cause up to a minute of refused sign-ins; authorize grants without a consent screen; nonce is optional; deleting an account is not atomic across organizations. None is reachable until the service is live.
+  - Workaround: None needed today: the service is not live. Each item is tracked for before launch.
+
+#### server
+
+- **KI-024: Team mode was reviewed by agents, not an external audit** (high severity; server; status: open; fix: external review not scheduled; since 2026-11-25)
+  - Symptom: Team mode is off by default. An independent agent review (not an external audit or a live test) raised nine findings. The fixes are merged and tested and were re-reviewed by agents, but not by a person outside the project.
+  - Workaround: Keep team mode off unless you have read the deploy guide and accept that. Do not expose the server to the public internet.
+- **KI-026: Server is local-only by default; Docker image and cloud guide are untested** (medium severity; server; status: open; fix: preview; since 2026-11-25)
+  - Symptom: In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. The Docker image and cloud deployment guide have not been built or deployed by us. One organization per deployment.
+  - Workaround: Reach it from another device through your own private network, never the public internet. Test your own deployment before relying on it.
+- **KI-025: Team server: backups, audit volume and record growth** (low severity; server; status: open; fix: accepted for the preview; since 2026-11-25)
+  - Symptom: A backup archives everything under the data directory, including any secret file you put there, and restore checks only integrity. The audit log never rotates and can be filled by denied requests. Decided records are never deleted, so disk use and lookup cost grow without bound.
+  - Workaround: Keep secrets outside the data directory. Restore only your own backups. Watch disk use and rotate the audit log yourself.
+
+#### sdk
+
+- **KI-027: Workflow SDK is a preview** (low severity; server; status: open; fix: preview; since 2026-11-25; reported, not reproduced)
+  - Symptom: The Workflow SDK ships as a labeled preview. Its interfaces may change between releases.
+  - Workaround: Pin the version you build against and read the release notes before updating.
+
+#### phone
+
+- **KI-028: Phone pairing over HTTPS has not been tried on a real phone** (medium severity; iOS, Android, web; status: open; fix: verification planned; since 2026-11-25; reported, not reproduced)
+  - Symptom: The Mac serves HTTPS with a self-signed certificate that the phone or browser pins from the pairing code. A real phone handshake has not been run.
+  - Workaround: Pair on your own network and report what you see.
+- **KI-030: iOS and Android clients are not packaged and were not tested on devices** (medium severity; iOS, Android; status: open; fix: planned; since 2026-11-25)
+  - Symptom: The clients are not part of this download. They were tested on simulators and unit tests only.
+  - Workaround: Use the web client.
+- **KI-029: Plain HTTP is accepted only over Tailscale** (low severity; iOS, Android, web; status: open; fix: by design; since 2026-11-24)
+  - Symptom: Devices on your local network must opt in and use HTTPS. Plain HTTP works only over Tailscale and on this Mac.
+  - Workaround: Use Tailscale for remote access.
+
+#### windows
+
+- **KI-031: The Windows client has not been run on Windows for this release** (medium severity; Windows; status: open; fix: planned; since 2026-11-25)
+  - Symptom: The Windows client is a remote client for a Mac, not Commandem for Windows. Its pinning and approval changes have never been compiled or run on Windows. Earlier versions ran on an ARM64 virtual machine with synthetic data only.
+  - Workaround: Treat it as a source preview. It is not part of this download.
+
+#### cli
+
+- **KI-034: Cloud sessions can only be created from an interactive terminal** (low severity; macOS; status: open; fix: platform limit; since 2026-09-23)
+  - Symptom: `commandem open --cloud` dispatches through a real Terminal tab. There is no headless call that creates a cloud session and returns its URL.
+  - Workaround: Run it from Terminal and let the tab open.
+
+#### privacy
+
+- **KI-017: The deny list is best effort** (medium severity; macOS; status: open; fix: by design; since 2026-10-01)
+  - Symptom: A command wrapped inside another can slip past the tool deny list.
+  - Workaround: For unattended work, use `commandem autopilot --sandbox` or the agent's own sandbox. Those are the real boundary.
+
+#### install/updates
+
+- **KI-020: The app needs macOS 14 on Apple silicon; the CLI's Intel half is untested on Intel** (medium severity; macOS, Intel (CLI); status: open; fix: not planned for this beta; since 2026-11-25)
+  - Symptom: There is no Intel build of the app. The standalone CLI is universal, but its Intel half was tested only under Rosetta on Apple silicon, not on Intel hardware.
+  - Workaround: Use an Apple silicon Mac for the app. Treat the Intel CLI as untested.
+- **KI-019: The standalone CLI is checked online by macOS on first run** (low severity; macOS; status: open; fix: platform limit; since 2026-11-25)
+  - Symptom: Apple does not staple a ticket to a raw CLI zip, so the first run needs the network for Gatekeeper to check it.
+  - Workaround: Connect to the network the first time you run it, or run it once before going offline.
+- **KI-021: Update checks reveal your IP address and versions to GitHub** (low severity; macOS; status: open; fix: by design; since 2026-11-25)
+  - Symptom: Commandem checks for updates through a feed on GitHub Releases, after you agree. GitHub sees your IP address and the app and macOS versions.
+  - Workaround: Do not agree to automatic checks, and update by hand from the release page.
+
+<!-- known-issues:end -->
+
 ## Cloud sessions
 
 - **`open --cloud` session CREATION is interactive-only.** (2026-09-23,
