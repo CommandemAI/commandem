@@ -12,7 +12,7 @@ LEGACY_PAGES = ("index", "gallery", "storefront", "playground", "privacy", "secu
 CONTENT_PAGES = (
     "guide-first-project", "guide-accounts", "guide-saved-views", "guide-verified-run",
     "guide-conversations", "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
-    "troubleshooting", "support", "contribute", "research", "research-codex-pilot",
+    "troubleshooting", "known-issues", "support", "contribute", "research", "research-codex-pilot",
     "research-scoring-audit", "research-completion-integrity", "journal",
     "reference", "reference-workspaces", "reference-project", "reference-planning",
     "reference-context", "reference-profiles", "reference-collaboration", "reference-navigation",
