@@ -94,6 +94,8 @@ func swarmTemplateE2EEnvelope(t *testing.T, raw, key string) map[string]any {
 func TestSwarmTemplateBinaryManagementAndPreview(t *testing.T) {
 	t.Parallel()
 	c, env, support, marker := swarmTemplateE2EFixture(t)
+	// The file the app exports on every Loadout save.
+	swarmTemplateE2EWrite(t, filepath.Join(support, "loadouts.json"), `{"schema_version":1,"loadouts":[{"id":"lo-1","name":"review-context","agent":"codex","model":"default","effort":"high","permission_mode":"plan"}]}`)
 	raw := "# exact file comment\nname='binary-preview'\n[params]\nx={default='default'}\n[targets]\nprojects=['fixture']\n[task]\ntext='Inspect {{project}} at {{cwd}}: {{x}}'\n[routing]\nagent='codex'\naccount='declared-only'\nloadout='review-context'\n"
 	path := filepath.Join(c.home, "template.toml")
 	swarmTemplateE2EWrite(t, path, raw)
@@ -124,13 +126,19 @@ func TestSwarmTemplateBinaryManagementAndPreview(t *testing.T) {
 		out := ok(args...)
 		if jsonOutput {
 			p := swarmTemplateE2EEnvelope(t, out, "swarm_plan")
-			if p["execution_available"] != false || p["source"].(map[string]any)["revision"] != wantHash {
+			if p["execution_available"] != true || p["source"].(map[string]any)["revision"] != wantHash {
 				t.Fatal(out)
 			}
 			w := p["workers"].([]any)[0].(map[string]any)
 			want := "Inspect Fixture at " + filepath.Join(c.home, "project") + ": tail=with-equals"
 			if w["task"] != want || w["routing_status"] != "unvalidated" {
 				t.Fatal("actual binary task delivery", out)
+			}
+			// The Loadout is shown as applied: effort comes from it, agent and
+			// account stay the template's explicit values, plan mode is read-only.
+			la, _ := w["loadout_applied"].(map[string]any)
+			if la == nil || la["name"] != "review-context" || la["read_only"] != true || w["routing"].(map[string]any)["effort"] != "high" || w["routing"].(map[string]any)["account"] != "declared-only" {
+				t.Fatal("Loadout resolution not shown in preview", out)
 			}
 		} else if !strings.Contains(out, "tail=with-equals") || !strings.Contains(out, "unvalidated") {
 			t.Fatal(out)
@@ -317,7 +325,6 @@ func TestSwarmTemplateBinaryFromRefusals(t *testing.T) {
 	}{
 		{name: "future", reason: "source schema", change: func(s *swarm.Swarm) { s.SchemaVersion = 2 }},
 		{name: "remote", reason: "surface", change: func(s *swarm.Swarm) { s.Workers[0].Surface = "node1" }},
-		{name: "loadout", reason: "loadout", change: func(s *swarm.Swarm) { s.Workers[0].Loadout = "label" }},
 		{name: "malformed", reason: "invalid_record", raw: "{bad"},
 		{name: "unattended", reason: "unattended", extra: []string{"COMMANDEM_AGENT_RUN=1"}},
 	} {

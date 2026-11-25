@@ -19,6 +19,11 @@ func screenFixture(t *testing.T) (Manager, string) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS system screen integration")
 	}
+	// Private support state, so the atomic writers never resolve owner state.
+	isolated := t.TempDir()
+	t.Setenv("HOME", isolated)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(isolated, "s"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(isolated, "s"))
 	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
 	if err != nil {
 		t.Fatal(err)

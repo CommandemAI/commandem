@@ -1,9 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -12,7 +12,6 @@ import (
 
 	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 	"github.com/CommandemAI/commandem/internal/secrets"
-	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/terminals"
 	"github.com/CommandemAI/commandem/internal/termshare"
 	"github.com/spf13/cobra"
@@ -21,57 +20,6 @@ import (
 const blocksDefaultLast, blocksMaxLast = 20, 200
 
 var blocksTabRe = regexp.MustCompile(`^[a-f0-9]{24}$`)
-
-// blocksShareEntry mirrors one tab's entry in terminal-share.json (design
-// 2.1, item 4). It is read here with the same rules as the read verb:
-// an absent entry means owner tabs are not shared and agent-origin tabs are;
-// a taken-over agent tab is an owner tab.
-//
-// Reconcile with slice B when it lands: replace blocksShared and
-// blocksOrigin with termshare.EffectiveShared / EffectiveOrigin over
-// termshare.LoadShare() (same file, same rules), and use terminals.Manager.Meta.
-type blocksShareEntry struct {
-	Shared      bool   `json:"shared"`
-	TakenOverAt string `json:"taken_over_at"`
-}
-
-// blocksShareState loads terminal-share.json. Anything unreadable fails
-// closed: nothing is shared.
-func blocksShareState() map[string]blocksShareEntry {
-	tabs := map[string]blocksShareEntry{}
-	path := support.Path("terminal-share.json")
-	if path == "" {
-		return tabs
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return tabs
-	}
-	var f struct {
-		Tabs map[string]blocksShareEntry `json:"tabs"`
-	}
-	if json.Unmarshal(b, &f) != nil || f.Tabs == nil {
-		return tabs
-	}
-	return f.Tabs
-}
-
-func blocksShared(state map[string]blocksShareEntry, tab, origin string) bool {
-	if e, ok := state[tab]; ok {
-		return e.Shared
-	}
-	return origin == "agent"
-}
-
-func blocksOrigin(state map[string]blocksShareEntry, tab, origin string) string {
-	if e, ok := state[tab]; ok && e.TakenOverAt != "" {
-		return "owner"
-	}
-	if origin == "agent" {
-		return "agent"
-	}
-	return "owner"
-}
 
 var blocksIdentRe = regexp.MustCompile(`[^A-Za-z0-9._:@/ -]`)
 
@@ -161,8 +109,14 @@ func cmdTerminalBlocks(cmd *cobra.Command, args []string) int {
 		return blocksRefuse(cfg.Name, tab, "", "restricted_project", "refused: terminals of a restricted project are never readable by agents", unattended)
 	}
 	m := terminals.Default()
+	if _, err := os.Stat(filepath.Join(m.Root, tab+".json")); termshare.IsSandboxed(err) {
+		return blocksRefuse(cfg.Name, tab, "", "sandboxed", "refused: "+termshare.ErrSandboxed.Error(), unattended)
+	}
 	list, err := m.List(cfg.Name, cfg.WorkingDir)
 	if err != nil {
+		if termshare.IsSandboxed(err) {
+			return blocksRefuse(cfg.Name, tab, "", "sandboxed", "refused: "+termshare.ErrSandboxed.Error(), unattended)
+		}
 		fmt.Fprintln(os.Stderr, "commandem: terminal:", err)
 		return 1
 	}
@@ -175,9 +129,13 @@ func cmdTerminalBlocks(cmd *cobra.Command, args []string) int {
 	if found == nil {
 		return blocksRefuse(cfg.Name, tab, "", "tab_gone", "refused: no such running terminal in this project", unattended)
 	}
-	state := blocksShareState()
-	origin := blocksOrigin(state, tab, found.Origin)
-	if !blocksShared(state, tab, found.Origin) {
+	share, shareErr := termshare.LoadShare()
+	if shareErr != nil && termshare.IsSandboxed(shareErr) {
+		return blocksRefuse(cfg.Name, tab, "", "sandboxed", "refused: "+termshare.ErrSandboxed.Error(), unattended)
+	}
+	tabOrigin := m.Meta(tab).Origin
+	origin := termshare.EffectiveOrigin(share, tab, tabOrigin)
+	if shareErr != nil || !termshare.EffectiveShared(share, tab, tabOrigin) {
 		return blocksRefuse(cfg.Name, tab, origin, "not_shared", "refused: this terminal is not shared with agents; the owner turns that on from its tab menu or `commandem terminal share`", unattended)
 	}
 	if found.Integration != "zsh" && found.Integration != "bash" && found.Integration != "fish" {
