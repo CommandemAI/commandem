@@ -540,6 +540,8 @@ struct CommandemWindowView: View {
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
     @State private var workPaneHost = WorkPaneHost()
+    // Only the Design pane observes the draft; typing does not invalidate the window.
+    @State private var designDraft = DesignPaneDraft()
     @State private var matrixPaneActions = MatrixPaneActions()
     @State private var receiptsInitialFilter = ""
     /// True when Run Reports was opened for ONE run (a finished-run notification),
@@ -2781,6 +2783,7 @@ struct CommandemWindowView: View {
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
         case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))
+        case .design: return AnyView(DesignPaneView(draft: designDraft, model: model, paneHost: workPaneHost))
         case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
@@ -3369,6 +3372,7 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title, systemImage: ProductWorkspace.bridge.systemImage) }
                 Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title, systemImage: ProductWorkspace.review.systemImage) }
+                Button { openWorkPane(.design) } label: { Text(WorkPane.design.title) }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
