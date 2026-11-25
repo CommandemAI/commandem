@@ -86,6 +86,8 @@ struct ProjectOverviewTab: View {
     /// Mission counts from the Roadmap view's own load (no second roadmap read).
     let missionCounts: OverviewSource<OverviewMissionCounts>
     let newsUnread: Int?
+    /// From the Roadmap view's own load (no second roadmap read).
+    var campaigns: OverviewSource<[OverviewCampaignRow]> = .unavailable("The roadmap is still loading")
     let open: (OverviewDestination) -> Void
 
     @State private var extras = OverviewExtras()
@@ -143,6 +145,7 @@ struct ProjectOverviewTab: View {
         .onChange(of: controller.value) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: missionCounts) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: newsUnread) { _, _ in if let snap = displayed { rebuild(snap) } }
+        .onChange(of: campaigns) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: controller.context) { _, _ in
             query = ""; built = nil; extras = OverviewExtras()
         }
@@ -243,7 +246,7 @@ struct ProjectOverviewTab: View {
                                            missionCounts: missionCounts, tokens: extras.tokens,
                                            commitDates: extras.commitDates, checks: extras.checks,
                                            newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote, agentActivity: extras.agentActivity,
-                                           workbenches: extras.workbenches, squadrons: extras.squadrons)
+                                           workbenches: extras.workbenches, squadrons: extras.squadrons, campaigns: campaigns)
         let inputs = ClickWindowCapture.active ? ClickWindowCapture.overviewInputs(raw) : raw
         let made = ProjectOverviewModel.make(inputs, now: Date())
         if built != made { built = made }
