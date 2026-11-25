@@ -269,9 +269,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     }
 
     private static func stamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        ISODateCache.fractionalString(from: date)
     }
 }
 
@@ -469,8 +467,6 @@ enum InteractionEventJournal {
     }
 
     private static func date(_ value: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: value)
+        ISODateCache.parseFractional(value)
     }
 }
