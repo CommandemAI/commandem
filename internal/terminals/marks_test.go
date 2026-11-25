@@ -20,7 +20,7 @@ func TestParseMarksSkipsMalformedAndDecodes(t *testing.T) {
 	if len(marks) != 4 {
 		t.Fatalf("want 4 valid rows, got %+v", marks)
 	}
-	if marks[2].Cmd != "echo\thi\nthere%" || marks[2].Cwd != "/tmp/a b" {
+	if marks[2].Cmd != "echo\thi\nthere%" || marks[2].Cwd != "/tmp/a%20b" {
 		t.Fatalf("decode: %+v", marks[2])
 	}
 	blocks := BuildBlocks(marks)
@@ -167,5 +167,61 @@ func TestNoStuffCommandAnywhere(t *testing.T) {
 				t.Fatalf("%s/%s injects with screen stuff; use the attached PTY path", dir, e.Name())
 			}
 		}
+	}
+}
+
+// L4: only the documented escapes decode, and a decoded control byte never
+// reaches a consumer raw.
+func TestParseMarksNeverYieldsRawControlBytes(t *testing.T) {
+	in := "C\t1\t/tmp\t" + "a%1B]52;c;Zm9v%07b%7Fc%C2%9Bd%20e%2G%\n" + "D\t2\t0\n"
+	marks := ParseMarks(strings.NewReader(in))
+	if len(marks) != 2 {
+		t.Fatalf("rows: %+v", marks)
+	}
+	cmd := marks[0].Cmd
+	for _, r := range cmd {
+		if r < 0x20 && r != '\t' && r != '\n' || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			t.Fatalf("raw control rune %U in %q", r, cmd)
+		}
+	}
+	// %20 and malformed escapes are not documented encodings: kept literally.
+	if !strings.Contains(cmd, "%20e%2G%") {
+		t.Fatalf("undocumented escapes must stay literal: %q", cmd)
+	}
+}
+
+// L13: one over-long row must not hide the rows after it, and compaction
+// drops it.
+func TestParseMarksSkipsOversizedRowAndKeepsLaterRows(t *testing.T) {
+	in := "C\t1\t/x\t" + strings.Repeat("a", 2<<20) + "\nC\t2\t/x\tafter\nD\t3\t0\n"
+	marks := ParseMarks(strings.NewReader(in))
+	if len(marks) != 2 || marks[0].Cmd != "after" {
+		t.Fatalf("rows after an oversized one were lost: %+v", marks)
+	}
+}
+
+func TestCompactionDropsOversizedRows(t *testing.T) {
+	m := Manager{Root: t.TempDir()}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	id := strings.Repeat("c", 24)
+	p, _ := m.MarksPath(id)
+	var sb strings.Builder
+	sb.WriteString(marksHeader + "\n")
+	for i := 0; i < 90000; i++ {
+		sb.WriteString("A\t" + itoa(1000+i) + "\n")
+	}
+	// Within the last 1000 rows a compaction keeps.
+	sb.WriteString("C\t1\t/x\t" + strings.Repeat("a", 40<<10) + "\n")
+	for i := 0; i < 10; i++ {
+		sb.WriteString("A\t" + itoa(2000+i) + "\n")
+	}
+	os.WriteFile(p, []byte(sb.String()), 0600)
+	if _, err := m.ReadMarks(id); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	t.Logf("file size after: %d", len(b))
+	if strings.Contains(string(b), "aaaaaaaaaa") {
+		t.Fatal("compaction kept the oversized row")
 	}
 }

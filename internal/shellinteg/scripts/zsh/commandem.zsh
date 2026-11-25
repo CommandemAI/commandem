@@ -45,11 +45,20 @@ __cm_precmd() {
 	return $rc
 }
 
+# A line the owner's history settings would not keep is timed but its text is
+# never written: the leading space is the conventional way to type a secret.
+__cm_hidden() {
+	[[ -o histignorespace && $1 == ' '* ]] && return 0
+	[[ -n ${HISTORY_IGNORE-} && $1 == ${~HISTORY_IGNORE} ]] && return 0
+	[[ -o histnostore && $1 == (history|fc)( *|) ]] && return 0
+	return 1
+}
+
 __cm_preexec() {
 	[[ -n $__cm_marks ]] || return
 	__cm_now
 	__cm_enc "$PWD"; local cwd=$__cm_encoded
-	__cm_enc "$1"
+	if __cm_hidden "$1"; then __cm_encoded='[not in history]'; else __cm_enc "$1"; fi
 	printf 'C\t%s\t%s\t%s\n' "$__cm_ts" "$cwd" "$__cm_encoded" >>"$__cm_marks"
 	__cm_mark C
 	__cm_running=1
