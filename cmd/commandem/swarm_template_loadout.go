@@ -13,12 +13,15 @@ import (
 // Loadout was applied: which Loadout, where the reference came from, which
 // route fields it supplied, and how its permission mode is honored.
 type swarmTemplateLoadoutView struct {
-	Ref          string   `json:"ref"`
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Source       string   `json:"source"` // worker | routing
-	FromLoadout  []string `json:"from_loadout,omitempty"`
-	Skipped      string   `json:"skipped,omitempty"`
+	Ref         string   `json:"ref"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Source      string   `json:"source"` // worker | routing
+	FromLoadout []string `json:"from_loadout,omitempty"`
+	Skipped     string   `json:"skipped,omitempty"`
+	// NotApplied lists Loadout settings that are not exported or not used for
+	// an unattended worker, so nothing is dropped silently.
+	NotApplied   []string `json:"not_applied,omitempty"`
 	Mode         string   `json:"mode"`
 	ReadOnly     bool     `json:"read_only,omitempty"`
 	ModeNote     string   `json:"mode_note"`
@@ -120,7 +123,12 @@ func swarmTemplateApplyLoadout(l *swarmTemplateLoadouts, routing swarmtemplate.R
 	}
 	view := &swarmTemplateLoadoutView{Ref: ref, ID: lo.ID, Name: lo.Name, Source: source, Privacy: lo.PrivacyMode, Integrations: lo.Integrations}
 	cur, origin := compute(false)
-	if set.Agent != "" && cur.agent != "" && !strings.EqualFold(cur.agent, set.Agent) {
+	if set.Agent == "" && (set.Model != "" || set.Effort != "" || set.Account != "") {
+		// A Loadout that names no agent cannot say which provider its model,
+		// effort and account belong to: apply none of them.
+		view.Skipped = "the Loadout names no agent, so its model, effort and account are not applied"
+		cur, origin = compute(true)
+	} else if set.Agent != "" && cur.agent != "" && !strings.EqualFold(cur.agent, set.Agent) {
 		// A different provider was chosen explicitly: the Loadout's model,
 		// effort and account belong to its own provider, so none apply.
 		view.Skipped = fmt.Sprintf("agent %s chosen explicitly; the Loadout's %s model, effort and account do not apply", cur.agent, set.Agent)
@@ -135,6 +143,10 @@ func swarmTemplateApplyLoadout(l *swarmTemplateLoadouts, routing swarmtemplate.R
 		if origin[n] {
 			view.FromLoadout = append(view.FromLoadout, n)
 		}
+	}
+	view.NotApplied = []string{"persona, autonomy, elevated/override flags, role bindings, per-provider accounts and app presentation settings are not exported and not applied"}
+	if len(lo.Integrations) > 0 {
+		view.NotApplied = append(view.NotApplied, fmt.Sprintf("integrations (%d listed) are not applied to unattended workers", len(lo.Integrations)))
 	}
 	mode, merr := loadout.ResolveMode(lo.PermissionMode)
 	view.Mode, view.ModeNote, view.ReadOnly = mode.Declared, mode.Note, mode.ReadOnly
@@ -153,9 +165,12 @@ func swarmTemplatePrintLoadout(out io.Writer, w swarmTemplatePreviewWorker) {
 	if len(v.FromLoadout) > 0 {
 		from = strings.Join(v.FromLoadout, ", ")
 	}
-	fmt.Fprintf(out, "   Loadout %s (from %s): supplies %s; agent=%s model=%s effort=%s account=%s\n", v.Name, v.Source, from, w.Routing.Agent, w.Routing.Model, w.Routing.Effort, w.Routing.Account)
+	fmt.Fprintf(out, "   Loadout %q (from %s): supplies %s; agent=%s model=%s effort=%s account=%s\n", v.Name, v.Source, from, w.Routing.Agent, w.Routing.Model, w.Routing.Effort, w.Routing.Account)
 	fmt.Fprintf(out, "   Loadout %s\n", v.ModeNote)
 	if v.Skipped != "" {
 		fmt.Fprintf(out, "   Loadout skipped fields: %s\n", v.Skipped)
+	}
+	for _, n := range v.NotApplied {
+		fmt.Fprintf(out, "   Loadout not applied: %s\n", n)
 	}
 }
