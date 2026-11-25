@@ -12,7 +12,10 @@ import ImageIO
 // VoiceOver as a link. The streaming tail keeps its button with the same
 // thumbnail.
 // No inline full-resolution decode or per-image SwiftUI history row remains.
-// Missing images retain a textual fallback. At most four images per result.
+// An image with no preview is one compact line naming the file the agent
+// read. At most four images per result. A bounded thumbnail of each tool image
+// is kept in the support directory when the result arrives
+// (TranscriptPreviewStore), so the preview outlives the transient file.
 //
 // Look (owner-approved 2026-11-13): every thumbnail is framed with the active
 // chat look's corner radius and a hairline border from the transcript palette
@@ -335,16 +338,13 @@ enum TranscriptImage {
     static let captionGap: CGFloat = 2
 
     /// Tool result images in the document: a reserved box per picture, the
-    /// decode off the build (TranscriptMedia.toolPicture).
+    /// decode off the build (TranscriptMedia.toolPicture). `name` is the file
+    /// the agent read; a picture with no preview is one line, not a box.
     static func append(_ references: [ChatImageReference], to text: NSMutableAttributedString,
-                       style: TranscriptDoc.Style? = nil) {
+                       style: TranscriptDoc.Style? = nil, name: String? = nil) {
         let look = Frame(style: style)
         for reference in references.prefix(4) {
-            guard let picture = TranscriptMedia.toolPicture(reference, look: look, mediaRoot: style?.mediaRoot) else {
-                text.append(NSAttributedString(string: "[image] Image unavailable\n"))
-                continue
-            }
-            text.append(picture)
+            text.append(TranscriptMedia.toolPicture(reference, look: look, mediaRoot: style?.mediaRoot, name: name))
         }
     }
 
@@ -713,6 +713,8 @@ class TranscriptTextView: NSTextView {
             return
         }
         guard let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
-        onOpenImage?(url)
+        // A click, not a render: the transient file if it is still there,
+        // else the kept copy of a small tool image.
+        onOpenImage?(TranscriptPreviewStore.openableURL(for: url))
     }
 }

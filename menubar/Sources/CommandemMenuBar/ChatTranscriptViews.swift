@@ -111,6 +111,8 @@ struct ChatRowActions {
 
 private struct ToolResultImagePreview: View {
     let reference: ChatImageReference
+    /// The file the agent read, when the tool row names one.
+    var name: String? = nil
     let open: (URL) -> Void
     @State private var image: NSImage?
     @State private var failed = false
@@ -119,7 +121,7 @@ private struct ToolResultImagePreview: View {
         Group {
             if let image {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Button { open(reference.localURL) } label: {
+                    Button { open(TranscriptPreviewStore.openableURL(for: reference.localURL)) } label: {
                         Image(nsImage: image)
                             .resizable().scaledToFit()
                             .frame(maxWidth: 320, maxHeight: 200, alignment: .leading)
@@ -132,13 +134,14 @@ private struct ToolResultImagePreview: View {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(reference.sizeBytes),
                             countStyle: .file))
                         Spacer()
-                        Button("Open in pane") { open(reference.localURL) }
+                        Button("Open in pane") { open(TranscriptPreviewStore.openableURL(for: reference.localURL)) }
                             .buttonStyle(.borderless)
                     }
                     .font(.caption2).foregroundStyle(.secondary)
                 }
             } else if failed {
-                Label(TranscriptMedia.unavailableToolImageLine(reference) ?? "[image] Image unavailable",
+                Label(TranscriptMedia.unavailableToolImageLine(reference, name: name)
+                        ?? TranscriptMedia.toolImageUnavailableLine(reference, name: name, failure: nil),
                       systemImage: "photo.badge.exclamationmark")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -628,7 +631,8 @@ struct ChatMessageRow: View, Equatable {
                                 .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                         }
                         ForEach(Array(message.toolImages.prefix(4))) { ref in
-                            ToolResultImagePreview(reference: ref) { url in
+                            ToolResultImagePreview(reference: ref,
+                                                   name: TranscriptMedia.toolImageName(readPath: message.filePath)) { url in
                                 actions.openImage?(url)
                             }
                         }

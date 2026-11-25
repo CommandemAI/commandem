@@ -2774,6 +2774,10 @@ enum Snapshot {
             renderUserQuestionCallouts(into: dir)
             return
         }
+        // The media fixture encodes video, which needs a free global dispatch
+        // thread. Build it now: by the media sheet, earlier renders have left
+        // all 80 such threads blocked (sampled 2026-11-24) and the full run hung.
+        prepareTranscriptMediaFixture()
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
         renderDesignPaneSamples(into: dir)
