@@ -121,7 +121,7 @@ func cmdRename(args []string) int {
 	// Sync the IN-REPO manifest's name to match. Without this the manifest keeps
 	// the OLD name, so a later `commandem add <folder>` (the app's Repoint, or a
 	// re-scan) reads the stale name and re-registers the project under it -- the
-	// "two projects, Textem and scarcrux-textem" duplicate. Best-effort: a
+	// "two projects, Textem and legacy-textem" duplicate. Best-effort: a
 	// failure here doesn't undo the rename that already succeeded.
 	if changed, merr := registry.UpdateManifestName(p.WorkingDir, newName); merr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: renamed, but the in-repo manifest name was not updated (%s): %v\n",
