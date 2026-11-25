@@ -15,6 +15,9 @@ struct DesignImage: Sendable {
 
     let name: String
     let thumbnail: CGImage
+    /// The stored file's stem. A new image gets a new id; a saved one keeps it,
+    /// so saving writes only images that are not on disk yet.
+    var fileID: String = UUID().uuidString
 
     enum ImportError: LocalizedError {
         case invalidImage
@@ -65,16 +68,20 @@ enum DesignDiffBase: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// The window's Design draft. Held by the window, so it survives the pane
-/// closing for a capture and reopening.
+/// One project's Design draft. The registry hands the same draft to every view
+/// of that project, so it survives a tab switch (and a capture, which leaves the
+/// tab and returns). When a store is attached it is also saved to disk, off the
+/// main actor, unless the project's privacy mode keeps nothing.
 final class DesignPaneDraft: ObservableObject {
     @Published private(set) var images: [DesignImageSlot: DesignImage] = [:]
     /// The build capture that the current one replaced, kept for comparison.
     @Published private(set) var previousCapture: DesignImage?
-    @Published var note = "" { didSet { if note != oldValue { brief = nil } } }
+    @Published var note = "" { didSet { if note != oldValue { brief = nil; changed() } } }
     @Published private(set) var annotations: [DesignAnnotation] = []
     @Published var selectedAnnotation: UUID?
-    @Published var diffBase: DesignDiffBase = .reference
+    @Published var diffBase: DesignDiffBase = .reference { didSet { if diffBase != oldValue { changed() } } }
+    /// Include the library's design tokens file in the handoff text.
+    @Published var includeTokens = false { didSet { if includeTokens != oldValue { brief = nil; changed() } } }
     @Published var diff: DesignDiffResult?
     /// The reviewed handoff. Any change to what it describes clears it, so
     /// what is staged in a chat is always what the preview showed.
@@ -82,6 +89,70 @@ final class DesignPaneDraft: ObservableObject {
     @Published var project = ""
     @Published var status: String?
     @Published var capturing = false
+
+    /// Where this draft is saved; nil keeps it in memory only (snapshots, tests).
+    private var store: DesignProjectStore?
+    /// Asked at every save and load, so a project switched to incognito stops saving.
+    private var mayPersist: () -> Bool = { true }
+    private var restoring = false
+    private var saveTask: Task<Void, Never>?
+    private var loadTask: Task<Void, Never>?
+    private(set) var loaded = false
+    /// Debounce so typing a note is not a write per keystroke.
+    var saveDelay: UInt64 = 700_000_000
+
+    func attach(store: DesignProjectStore, mayPersist: @escaping () -> Bool) {
+        self.store = store
+        self.mayPersist = mayPersist
+    }
+
+    /// Reads the saved draft off the main actor, once. A draft the owner already
+    /// began in this session wins over the file.
+    func loadSaved() async {
+        guard !loaded, let store else { return }
+        loaded = true
+        guard mayPersist() else { return }
+        let contents = await Task.detached { store.load() }.value
+        guard let snap = contents?.snapshot, images.isEmpty, annotations.isEmpty, note.isEmpty else { return }
+        restoring = true
+        defer { restoring = false }
+        if let image = snap.reference { images[.reference] = image }
+        if let image = snap.evidence { images[.evidence] = image }
+        previousCapture = snap.previous
+        annotations = snap.annotations
+        selectedAnnotation = snap.annotations.last?.id
+        note = snap.note
+        diffBase = snap.diffBase
+        includeTokens = snap.includeTokens
+    }
+
+    var snapshot: DesignDraftSnapshot {
+        DesignDraftSnapshot(note: note, diffBase: diffBase, includeTokens: includeTokens,
+                            annotations: annotations, reference: images[.reference],
+                            evidence: images[.evidence], previous: previousCapture)
+    }
+
+    /// Debounced save of the current state. A no-op when no store is attached,
+    /// while restoring, or when the privacy mode keeps nothing on disk.
+    private func changed() {
+        guard !restoring, store != nil else { return }
+        saveTask?.cancel()
+        let delay = saveDelay
+        saveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled else { return }
+            await self?.saveNow()
+        }
+    }
+
+    /// Writes immediately (off the main actor). Also the test seam.
+    @MainActor
+    func saveNow() async {
+        saveTask?.cancel()
+        guard let store, mayPersist() else { return }
+        let snap = snapshot
+        await Task.detached { _ = store.save(snap) }.value
+    }
 
     func image(_ slot: DesignImageSlot) -> DesignImage? { images[slot] }
 
@@ -96,6 +167,7 @@ final class DesignPaneDraft: ObservableObject {
         }
         diff = nil
         brief = nil
+        changed()
     }
 
     @discardableResult
@@ -105,6 +177,7 @@ final class DesignPaneDraft: ObservableObject {
         annotations.append(annotation)
         selectedAnnotation = annotation.id
         brief = nil
+        changed()
         return true
     }
 
@@ -112,12 +185,14 @@ final class DesignPaneDraft: ObservableObject {
         guard let index = annotations.firstIndex(where: { $0.id == id }), annotations[index].note != note else { return }
         annotations[index].note = String(note.prefix(DesignRegion.noteLimit))
         brief = nil
+        changed()
     }
 
     func removeAnnotation(_ id: UUID) {
         annotations.removeAll { $0.id == id }
         if selectedAnnotation == id { selectedAnnotation = annotations.last?.id }
         brief = nil
+        changed()
     }
 
     func setDiff(_ result: DesignDiffResult?) {
@@ -218,10 +293,27 @@ struct DesignAnnotationCanvas: View {
     }
 }
 
+/// What the Design tab needs from the window to capture the screen behind it:
+/// leave to the tab the owner came from, and come back afterwards.
+struct DesignTabActions {
+    let leave: () -> Void
+    let returnHere: () -> Void
+}
+
 struct DesignPaneView: View {
     @ObservedObject var draft: DesignPaneDraft
     var model: CommandemModel? = nil
-    var paneHost: WorkPaneHost? = nil
+    /// The project this tab belongs to. The handoff goes to its chat.
+    var project: String? = nil
+    var library: DesignLibraryModel? = nil
+    var actions: DesignTabActions? = nil
+    /// Fixture-only: draws the References picker inline instead of in a popover,
+    /// which an off-screen render cannot show.
+    var previewPickerOpen = false
+    @State private var showPicker = false
+    @State private var pickingLibraryImage = false
+    @State private var pickingTokens = false
+    @State private var persists = true
     @State private var slot: DesignImageSlot = .reference
     @State private var pickingImage = false
     @State private var importTask: Task<Void, Never>?
@@ -234,6 +326,7 @@ struct DesignPaneView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     imageCards(sideBySide: geometry.size.width >= 540)
+                    inlinePicker
                     if let importError {
                         Text(importError)
                             .foregroundStyle(.red)
@@ -256,9 +349,12 @@ struct DesignPaneView: View {
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
                     diffSection
                     handoffSection
-                    Text("Closing this window discards the draft.")
+                    Text(persists
+                         ? "This draft is saved on this Mac for this project."
+                         : "This project is in a private mode, so this draft is not saved.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("design.persistence")
                 }
                 .padding(20)
             }
@@ -282,11 +378,28 @@ struct DesignPaneView: View {
                 importError = "Could not open this image."
             }
         }
+        .fileImporter(isPresented: $pickingLibraryImage, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result, let library else { return }
+            Task { await library.addImage(from: url) }
+        }
+        .fileImporter(isPresented: $pickingTokens, allowedContentTypes: [.json, .plainText, .text, .data]) { result in
+            guard case .success(let url) = result, let library else { return }
+            Task { await library.addTokens(from: url) }
+        }
         .onAppear {
             // Read once: the pane must not re-render on every fleet status poll.
-            guard let model, projects.isEmpty else { return }
+            if let project {
+                draft.project = project
+                persists = DesignStorage.mayPersist(project: project)
+            }
+            guard project == nil, let model, projects.isEmpty else { return }
             projects = model.projects.map(\.name)
             if draft.project.isEmpty || !projects.contains(draft.project) { draft.project = projects.first ?? "" }
+        }
+        .task {
+            // Disk reads happen here, off the main actor, never in body.
+            await draft.loadSaved()
+            await library?.reload()
         }
         .onDisappear { importTask?.cancel() }
     }
@@ -349,10 +462,16 @@ struct DesignPaneView: View {
                     }
                 }
                 .accessibilityLabel("Paste \(target.rawValue.lowercased()) image from the clipboard")
-                if target == .evidence, paneHost != nil {
+                if target == .reference, library != nil {
+                    Button("References") { showPicker.toggle() }
+                        .accessibilityLabel("Pick a reference from the library")
+                        .accessibilityIdentifier("design.references")
+                        .popover(isPresented: $showPicker, arrowEdge: .bottom) { referencePicker }
+                }
+                if target == .evidence, actions != nil {
                     Button(draft.capturing ? "Capturing…" : "Capture this window") { captureWindow() }
                         .disabled(draft.capturing)
-                        .help("Closes this pane, captures the Commandem window behind it, then reopens the pane.")
+                        .help("Leaves this tab, captures the Commandem window, then returns here.")
                 }
                 if image != nil {
                     Button("Mark whole image") { draft.addAnnotation(slot: target, rect: CGRect(x: 0, y: 0, width: 1, height: 1)) }
@@ -366,6 +485,29 @@ struct DesignPaneView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder private var referencePicker: some View {
+        if let library {
+            DesignReferencePickerView(
+                library: library, hasReference: draft.image(.reference) != nil,
+                use: { item in
+                    Task {
+                        if let image = await library.load(item) {
+                            draft.setImage(image, for: .reference)
+                            draft.status = nil
+                            showPicker = false
+                        } else {
+                            draft.status = "That library image could not be opened."
+                        }
+                    }
+                },
+                addFile: { pickingLibraryImage = true },
+                addCurrent: {
+                    if let image = draft.image(.reference) { Task { await library.add(image) } }
+                },
+                addTokens: { pickingTokens = true })
+        }
     }
 
     @ViewBuilder private var regionSection: some View {
@@ -390,6 +532,10 @@ struct DesignPaneView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var inlinePicker: some View {
+        if previewPickerOpen { referencePicker.padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)) }
     }
 
     @ViewBuilder private var diffSection: some View {
@@ -427,8 +573,9 @@ struct DesignPaneView: View {
 
     @ViewBuilder private var handoffSection: some View {
         Text("Hand off to a chat").font(.headline)
+        if let library { DesignTokensToggle(library: library, draft: draft) }
         HStack {
-            if !projects.isEmpty {
+            if project == nil, !projects.isEmpty {
                 Picker("Project", selection: $draft.project) {
                     ForEach(projects, id: \.self) { Text($0).tag($0) }
                 }
@@ -486,13 +633,15 @@ struct DesignPaneView: View {
 
     private func preview() {
         let note = draft.note, annotations = draft.annotations, diff = draft.diff
+        let wantsTokens = draft.includeTokens
         var images: [DesignImageSlot: DesignImage] = [:]
         for target in DesignImageSlot.allCases { images[target] = draft.image(target) }
         working = true
         Task {
             // Cropping and PNG encoding stay off the main thread.
+            let tokens: (name: String, text: String)? = wantsTokens ? await library?.tokensText() : nil
             let brief = await Task.detached {
-                DesignHandoff.brief(note: note, annotations: annotations, images: images, diff: diff)
+                DesignHandoff.brief(note: note, annotations: annotations, images: images, diff: diff, tokens: tokens)
             }.value
             draft.brief = brief
             working = false
@@ -509,7 +658,7 @@ struct DesignPaneView: View {
     }
 
     private func captureWindow() {
-        guard let paneHost, !draft.capturing else { return }
+        guard let actions, !draft.capturing else { return }
         let draft = draft
         draft.capturing = true
         draft.status = nil
@@ -517,11 +666,11 @@ struct DesignPaneView: View {
         Task { @MainActor in
             let name = DesignCapture.name()
             let outcome = await DesignCapture.windowBehindPane(
-                close: { paneHost.close() },
+                close: { actions.leave() },
                 settle: { try? await Task.sleep(nanoseconds: 450_000_000) },
                 capture: { try WindowSelfCapture.captureLatest().url },
                 load: { url in DesignImage(name: name, thumbnail: try DesignImage.load(url).thumbnail) },
-                reopen: { paneHost.handoff(.pane(.design)) })
+                reopen: { actions.returnHere() })
             switch outcome {
             case .success(let image): draft.setImage(image, for: .evidence)
             case .failure(let error): draft.status = "Capture failed: \(error.localizedDescription)"
