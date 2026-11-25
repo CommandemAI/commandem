@@ -500,10 +500,17 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Auth gate (everything else: the /api/* data + dispatch surface).
 	// A request authenticates with EITHER the static --token-file token or a
 	// per-device token minted by `commandem pair` (revocable individually).
-	if !bearerAuth(r, s.cfg.Token) && !s.devices.authenticate(bearerToken(r)) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
+	if !bearerAuth(r, s.cfg.Token) {
+		token := bearerToken(r)
+		if strings.HasPrefix(token, loopbackTokenPrefix) && !webRequestFromLoopback(r) {
+			http.Error(w, "this device token is restricted to loopback", http.StatusForbidden)
+			return
+		}
+		if !s.devices.authenticate(token) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
 	}
 
 	// Routes (all authenticated), dispatched through webRoutes -- the single
@@ -1490,6 +1497,12 @@ func webJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// RemoteAddr is the transport peer. Forwarding headers are not identity.
+func webRequestFromLoopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return err == nil && net.ParseIP(host).IsLoopback()
 }
 
 func webRemoteIP(r *http.Request) string {

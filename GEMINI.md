@@ -281,7 +281,7 @@ claimed publicly**, anchor the plan with an independent party BEFORE the run.
 
 **Applies to:** the three research projects with public working papers on
 scarpelli.ai -- `Oralbiome`, `Quantem` (`scarpelli-research`, including
-`quantem-checker`), and Commandem research (`mids-capstone` and the study
+`quantem-checker`), and Commandem research (`research-deliverables` and the study
 docs in `Commandem`). Every other project is out of scope unless the owner
 adds it here; products (Commandem the product, Pathem, AgenticBot/McBotem)
 are not covered.
@@ -396,8 +396,8 @@ line.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-19; mem-319f32c644f3] Merge current main into the ACP approval bridge branch Files changed: commit ff27ba99b67607f95ac6a02d4d6a805ecf28094e Merge: 0d9f819b3 d6c5c40fe Author: Scarcrux ...
-- [2026-11-19; mem-5e58487cb71f] fix(acp): route watched preset approval replies The OpenCode flow emitted a standard-mode card, then discarded its owner reply because the proxy did not bind an ...
-- [2026-11-19; mem-47aea9182714] Merge current main into the Grok admission branch Files changed: commit 10ce095a8a0eea6afd1343f1850896f62c61618b Merge: b36ff1f70 2fb91ca97 Author: Scarcrux ...
+- [2026-11-25; mem-60c57f7afc88] docs(roadmap): defer the EC2 x64 machine until release Mission: m-0d374871 Files changed: commit 5b75da007350fce0b7fac8f0902e4a47e2821d40 Author: Scarcrux ...
+- [2026-11-25; mem-bddd8c6d104d] Merge: whole module builds for Windows; cross-check covers it Trigger: W1 found the whole-module Windows build broken by Unix-only syscall.O_NOFOLLOW in ...
+- [2026-11-25; mem-1da191b5a859] fix(server): restore Windows cross-build and vet Keep Unix no-follow file opens for team storage and refuse unsupported Windows server storage explicitly. Gate Windows ...
 
 <!-- commandem:managed:end -->
