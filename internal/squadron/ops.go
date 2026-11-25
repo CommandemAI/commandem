@@ -44,6 +44,7 @@ type JoinInput struct {
 	Agent       string
 	Model       string
 	Account     string
+	Loadout     string
 	Dir         string
 	Branch      string
 	Task        string
@@ -183,6 +184,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	setStr(&m.Agent, in.Agent)
 	setStr(&m.Model, in.Model)
 	setStr(&m.Account, in.Account)
+	setStr(&m.Loadout, in.Loadout)
 	setStr(&m.WorkbenchDir, in.Dir)
 	setStr(&m.Branch, in.Branch)
 	setStr(&m.TaskRef, in.TaskRef)

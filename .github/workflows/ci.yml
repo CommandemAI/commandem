@@ -14,13 +14,10 @@ name: CI
 # it still runs automatically. Re-add the `push:` trigger when the OSS launch
 # makes a green master badge worth the noise.
 #
-# PLATFORM POSTURE: Commandem is a macOS product (sandbox-exec run capture,
-# Keychain, AppKit shell), and a large share of the Go suite exercises those
-# macOS behaviors, so it fails on Linux by design. The test job therefore
-# runs on macOS (free for public repos), through the same capped entry the
-# local hooks use (private HOME and COMMANDEM_HOME). An ubuntu job only
-# builds and vets, so portability of the core stays checked without
-# pretending the macOS-only tests can pass there.
+# macOS runs the full suite, including AppKit-adjacent, Keychain and
+# sandbox-exec checks. Linux runs native build and vet plus a focused
+# runtime gate for support paths, file locking, process priority, journal
+# writes, and agent account and history fixtures.
 
 on:
   pull_request:
@@ -63,7 +60,7 @@ jobs:
         run: scripts/git-hooks/go-test-capped.sh ./...
 
   portability:
-    name: build / vet (linux)
+    name: build / vet / portable tests (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,7 +77,10 @@ jobs:
         run: go build ./...
 
       - name: Vet
-        run: GOOS=linux go vet ./...
+        run: go vet ./...
+
+      - name: Test Linux portability
+        run: scripts/git-hooks/go-test-capped.sh ./internal/support ./internal/filelock ./internal/lowpri ./internal/interactionevents ./internal/agentaccount ./internal/sources/claude
 
   vuln:
     name: govulncheck

@@ -9,8 +9,8 @@ import (
 	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
-// FromSwarm captures the surviving roster verbatim, without run state or
-// implicit Loadout resolution. The owner can parameterize the saved TOML later.
+// FromSwarm captures the surviving roster verbatim, without run state. A
+// worker's recorded Loadout label is carried, never expanded. The owner can parameterize the saved TOML later.
 func FromSwarm(s *swarm.Swarm, name string) ([]byte, error) {
 	if s == nil {
 		return nil, fmt.Errorf("source swarm is nil")
@@ -29,7 +29,7 @@ func FromSwarm(s *swarm.Swarm, name string) ([]byte, error) {
 		if w.State == swarm.WorkerRemoved {
 			continue
 		}
-		wire.Workers = append(wire.Workers, Worker{Project: w.Project, Task: w.Task, Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account, Verify: w.Verify})
+		wire.Workers = append(wire.Workers, Worker{Project: w.Project, Task: w.Task, Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account, Loadout: w.Loadout, Verify: w.Verify})
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# Saved from swarm %s\n", strings.NewReplacer("\n", " ", "\r", " ").Replace(s.ID))

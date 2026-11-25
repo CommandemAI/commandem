@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using Commandem.Contract;
 using Commandem.Windows.Client;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.AppLifecycle;
+using Microsoft.Windows.AppNotifications;
 
 namespace Commandem.Windows;
 
@@ -17,6 +20,15 @@ public sealed partial class MainWindow : Window
     private readonly TimeProvider clock;
     private ActiveRefreshLoop? overviewRefresh;
     private ActiveRefreshLoop? deviceRefresh;
+    private ActiveRefreshLoop? noticeRefresh;
+    private ApprovalNotifications? notifications;
+    private TrayIcon? tray;
+    private NoticeTarget? inboxNotice;
+    private NoticeTarget? openingNotice;
+    private bool initialConnectionLoaded;
+    private global::Windows.ApplicationModel.StartupTask? startupTask;
+    private bool syncingStartup;
+    private bool quitting;
     private ICommandemApi? api;
     private CancellationTokenSource? refresh;
     private ContentDialog? unpairDialog;
@@ -77,6 +89,8 @@ public sealed partial class MainWindow : Window
         ownedPairingApi = ownsPairing ? pairing as IDisposable : null;
         this.clock = clock ?? TimeProvider.System;
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        AboutVersion.Text = version?.InformationalVersion ?? "Version unavailable";
         if (store is not null)
         {
             connectionOwner = new ConnectionController(store,
@@ -110,6 +124,9 @@ public sealed partial class MainWindow : Window
             unpairDialog?.Hide();
             overviewRefresh?.Dispose();
             deviceRefresh?.Dispose();
+            noticeRefresh?.Dispose();
+            notifications?.Dispose();
+            tray?.Dispose();
             refresh?.Cancel();
             if (connectionOwner is not null)
             {
@@ -121,6 +138,133 @@ public sealed partial class MainWindow : Window
             ClearSecretFields();
         };
         ((FrameworkElement)Content).Loaded += OnLoaded;
+    }
+
+    internal async Task StartShellAsync()
+    {
+        nint handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        tray = new TrayIcon(handle, ShowFromTray, QuitFromTray);
+        if (tray.Available)
+        {
+            AppWindow.Closing += (_, args) =>
+            {
+                if (quitting) return;
+                args.Cancel = true;
+                AppWindow.Hide();
+            };
+        }
+        notifications = new ApprovalNotifications(DispatcherQueue, OpenNotice);
+        // App SDK registration must precede reading the activation arguments.
+        var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
+        if (activation.Data is AppNotificationActivatedEventArgs notification)
+            notifications.HandleActivation(notification);
+        Activate();
+        if (activation.Kind == ExtendedActivationKind.StartupTask && tray.Available) AppWindow.Hide();
+        if (notifications.Available)
+        {
+            noticeRefresh = new(async cancellation =>
+            {
+                var client = api;
+                if (client is null) return;
+                var snapshot = await client.GetInboxAsync(cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                if (ReferenceEquals(api, client))
+                    await notifications.ObserveAsync(snapshot,
+                        TrayIcon.IsWindowVisible(handle) && TrayIcon.GetForegroundWindow() == handle);
+            }, error => System.Diagnostics.Debug.WriteLine(error.GetType().Name), TimeSpan.FromSeconds(10));
+            noticeRefresh.Restart();
+        }
+
+        try
+        {
+            _ = global::Windows.ApplicationModel.Package.Current.Id;
+            startupTask = await global::Windows.ApplicationModel.StartupTask.GetAsync("CommandemStartup");
+            if (!closed) RenderStartup();
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // The unpackaged preview cannot register an MSIX startup task.
+        }
+    }
+
+    private void RenderStartup()
+    {
+        if (startupTask is null) return;
+        syncingStartup = true;
+        StartupToggle.Visibility = Visibility.Visible;
+        StartupToggle.IsOn = startupTask.State is global::Windows.ApplicationModel.StartupTaskState.Enabled
+            or global::Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
+        StartupToggle.IsEnabled = startupTask.State is global::Windows.ApplicationModel.StartupTaskState.Enabled
+            or global::Windows.ApplicationModel.StartupTaskState.Disabled;
+        StartupHelp.Text = StartupToggle.IsEnabled ? "" : "Change startup access in Windows Settings.";
+        syncingStartup = false;
+    }
+
+    private async void StartupToggle_Toggled(object sender, RoutedEventArgs args)
+    {
+        if (syncingStartup || startupTask is null) return;
+        StartupToggle.IsEnabled = false;
+        bool failed = false;
+        try
+        {
+            if (StartupToggle.IsOn) await startupTask.RequestEnableAsync();
+            else startupTask.Disable();
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            failed = true;
+        }
+        if (closed) return;
+        RenderStartup();
+        if (failed) StartupHelp.Text = "Windows could not change the startup setting.";
+    }
+
+    private void ShowFromTray()
+    {
+        if (closed) return;
+        AppWindow.Show();
+        Activate();
+        TrayIcon.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+    }
+
+    private void QuitFromTray()
+    {
+        if (closed) return;
+        quitting = true;
+        Close();
+    }
+
+    private void OpenNotice(NoticeTarget target)
+    {
+        if (closed) return;
+        if (!initialConnectionLoaded)
+        {
+            openingNotice = target;
+            return;
+        }
+        ShowFromTray();
+        if (target.Section == "approval")
+        {
+            RootNavigation.SelectedItem = NavApprovals;
+            WorkspaceView.OpenApproval(target.Id);
+        }
+        else
+        {
+            inboxNotice = target;
+            RootNavigation.SelectedItem = NavNeedsYou;
+            SelectInboxNotice();
+            overviewRefresh?.Restart();
+        }
+    }
+
+    private void SelectInboxNotice()
+    {
+        if (inboxNotice is not { } target || CurrentSection != "NeedsYou") return;
+        var row = InboxItems.Items.OfType<InboxCard>().FirstOrDefault(item => item.Kind + ":" + item.Ref == target.Id);
+        if (row is null) return;
+        InboxItems.SelectedItem = row;
+        InboxItems.ScrollIntoView(row);
+        inboxNotice = null;
     }
 
     private Task DeliverAsync(Action action)
@@ -148,6 +292,7 @@ public sealed partial class MainWindow : Window
             WorkspaceView.SetConnection(suppliedApi);
             ConnectionState.Text = "Connected. Data refreshes while you use a section.";
             ActivateSection();
+            FinishInitialConnection();
             return;
         }
         if (connectionOwner is null) return;
@@ -162,6 +307,15 @@ public sealed partial class MainWindow : Window
         }
         else RootNavigation.SelectedItem = NavConnection;
         ActivateSection();
+        FinishInitialConnection();
+    }
+
+    private void FinishInitialConnection()
+    {
+        initialConnectionLoaded = true;
+        if (openingNotice is not { } target) return;
+        openingNotice = null;
+        OpenNotice(target);
     }
 
     private async void PairConnection_Click(object sender, RoutedEventArgs args)
@@ -281,6 +435,8 @@ public sealed partial class MainWindow : Window
         refresh?.Cancel();
         WorkspaceView.SetConnection(null);
         api = null;
+        inboxNotice = null;
+        if (notifications is not null) _ = notifications.ResetAsync();
         collapseSetupAfterAdoption = false;
         ClearData();
         if (lease is not null)
@@ -538,6 +694,7 @@ public sealed partial class MainWindow : Window
             var now = clock.GetUtcNow();
             var items = Presentation.Inbox(response, now);
             InboxItems.ItemsSource = items;
+            SelectInboxNotice();
             InboxEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             InboxEmpty.Text = "Nothing needs your review.";
             inboxLoaded = true;
