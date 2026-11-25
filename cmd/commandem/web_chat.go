@@ -1919,15 +1919,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"chat is disabled; start the server with --allow-dispatch"}`, http.StatusForbidden)
 		return
 	}
-	var d struct {
-		Key       string `json:"key"`        // the turn's idempotency_key
-		ConfirmID string `json:"confirm_id"` // from the confirm event
-		Decision  string `json:"decision"`   // "allow" | "deny"
-		Reason    string `json:"reason,omitempty"`
-		Scope     string `json:"scope,omitempty"`
-		Pattern   string `json:"pattern,omitempty"` // accepted for old clients, never forwarded
-		Source    string `json:"source,omitempty"`
-	}
+	var d contract.ChatDecisionRequest
 	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
 	if !ok {
 		return
