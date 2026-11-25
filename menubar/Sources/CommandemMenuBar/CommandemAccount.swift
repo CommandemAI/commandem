@@ -103,6 +103,8 @@ final class CommandemAccountModel: ObservableObject {
     @Published private(set) var problem: String?
 
     let service: URL?
+    /// Called when this Mac stops being signed in (sign-out, deletion, a session the service forgot).
+    var onSignedOut: (@MainActor () -> Void)?
     private let web: CommandemAccountWebSession
     private let tokens: CommandemAccountTokenStore
     private let transport: CommandemAccountTransport
@@ -134,6 +136,8 @@ final class CommandemAccountModel: ObservableObject {
     var isAvailable: Bool { service != nil }
 
     /// The origin tokens are bound to: scheme, host and port of the service.
+    var serviceOrigin: String? { origin }
+
     private var origin: String? {
         guard let service, let scheme = service.scheme, let host = service.host else { return nil }
         return "\(scheme)://\(host)" + (service.port.map { ":\($0)" } ?? "")
@@ -191,6 +195,7 @@ final class CommandemAccountModel: ObservableObject {
             if status == 401 {
                 tokens.delete()
                 state = .signedOut
+                onSignedOut?()
             } else if status == 200, let me = try? JSONDecoder().decode(Me.self, from: data) {
                 state = .signedIn(.init(id: me.account.id, email: me.account.email))
             } else {
@@ -261,11 +266,34 @@ final class CommandemAccountModel: ObservableObject {
         let token = savedToken()
         tokens.delete()
         state = .signedOut
+        onSignedOut?()
         if let token, let request = request("/auth/logout", method: "POST", token: token) {
             if ((try? await transport.send(request))?.1 ?? 0) != 204 {
                 problem = "Signed out on this Mac. The account service could not be told; that session ends on its own."
             }
         }
+    }
+
+    /// Registers a device public key for device linking and returns its id.
+    /// The key and its proof of possession come from `commandem link keygen`;
+    /// no private key is ever here.
+    func registerDevice(role: String, name: String, publicKey: String, proof: String) async -> String? {
+        guard case .signedIn = state, let token = savedToken(),
+              let request = request("/v1/devices", method: "POST", token: token,
+                                    json: ["role": role, "name": name, "public_key": publicKey, "proof": proof]),
+              let (data, status) = try? await transport.send(request), status == 201 || status == 200 else { return nil }
+        struct Registered: Decodable {
+            struct Device: Decodable { let id: String }
+            let device: Device
+        }
+        return (try? JSONDecoder().decode(Registered.self, from: data))?.device.id
+    }
+
+    /// Removes a registered device key. Best effort: the local setting is
+    /// already off, so a failure here only leaves an unused key at the service.
+    func removeDevice(id: String) async {
+        guard case .signedIn = state, let token = savedToken(), let request = request("/v1/devices/\(id)", method: "DELETE", token: token) else { return }
+        _ = try? await transport.send(request)
     }
 
     /// Deletes the account at the service. The account stays signed in here
@@ -279,6 +307,7 @@ final class CommandemAccountModel: ObservableObject {
         if status == 204 {
             tokens.delete()
             state = .signedOut
+            onSignedOut?()
         } else {
             state = .signedIn(identity)
             problem = status == 409

@@ -1,0 +1,45 @@
+[Unit]
+Description=Commandem account service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=commandem-account
+Group=commandem-account
+EnvironmentFile=/etc/commandem-account/env
+ExecStartPre=+/usr/local/sbin/commandem-account-secrets
+ExecStart=/usr/local/bin/commandem-server account
+Restart=on-failure
+RestartSec=3
+StateDirectory=commandem-account
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/commandem-account
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+RuntimeDirectory=commandem-account
+RuntimeDirectoryMode=0700
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

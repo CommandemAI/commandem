@@ -63,6 +63,10 @@ type Config struct {
 
 	SessionKey []byte // at least 32 bytes
 
+	// CheckSigningFiles optionally verifies that launch-time signing files still load.
+	CheckSigningFiles          func() error
+	AppleDomainAssociationFile string
+
 	// At least one provider is required.
 	Google *OIDCProvider
 	Apple  *OIDCProvider
@@ -113,6 +117,8 @@ type Server struct {
 	appCodes  onceTable[appCode]
 	confirmed onceTable[struct{}]
 	signups   signupWindow
+	ring      *keyring // signing keys: device assertions and, with teams, ID tokens
+	perMint   *serverteam.Limiter
 	teams     *teams // nil unless EnableTeams
 	mux       *http.ServeMux
 }
@@ -121,24 +127,56 @@ type appCode struct{ account, challenge string }
 
 // signupWindow counts new accounts in the current hour.
 type signupWindow struct {
-	mu    sync.Mutex
-	start time.Time
-	count int
+	mu          sync.Mutex
+	start       time.Time
+	count       int
+	loggedPause string
 }
 
-func (w *signupWindow) open(now time.Time, limit int) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+// reset advances the window while the caller holds its mutex.
+func (w *signupWindow) reset(now time.Time) {
 	if now.Sub(w.start) >= time.Hour {
 		w.start, w.count = now, 0
+		if w.loggedPause == "hourly" {
+			w.loggedPause = ""
+		}
 	}
-	return w.count < limit
 }
 
-func (w *signupWindow) note() {
+func (s *Server) signupPauseReason() string {
+	// The caller holds the signup mutex, in the same order as signIn.
+	s.accounts.mu.Lock()
+	defer s.accounts.mu.Unlock()
+	if len(s.accounts.byID) >= s.accounts.max {
+		return "total"
+	}
+	if s.signups.count >= s.c.SignupsPerHour {
+		return "hourly"
+	}
+	return ""
+}
+
+func (s *Server) signIn(provider, subject, email string, now time.Time) (*Account, bool, error) {
+	w := &s.signups
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.count++
+	w.reset(now)
+	acct, created, err := s.accounts.signIn(provider, subject, email, now, w.count < s.c.SignupsPerHour)
+	if created {
+		w.count++
+		w.loggedPause = ""
+	}
+	if errors.Is(err, errSignupsPaused) {
+		reason := "hourly"
+		if errors.Is(err, errTotalCap) {
+			reason = "total"
+		}
+		if reason != w.loggedPause {
+			s.logf("signups paused: %s cap reached", reason)
+			w.loggedPause = reason
+		}
+	}
+	return acct, created, err
 }
 
 var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
@@ -227,12 +265,17 @@ func New(c Config) (*Server, error) {
 	if s.accounts, err = openAccounts(filepath.Join(c.DataDir, "accounts"), c.MaxAccounts, c.Log); err != nil {
 		return fail(fmt.Errorf("accounts: %w", err))
 	}
+	if s.ring, err = openKeyring(filepath.Join(c.DataDir, "keys"), c.Now()); err != nil {
+		return fail(fmt.Errorf("signing keys: %w", err))
+	}
+	s.perMint = serverteam.NewLimiter(mintsPerMinute, 50_000)
 	if s.audit, err = serverteam.OpenAuditLog(filepath.Join(c.DataDir, "audit")); err != nil {
 		return fail(fmt.Errorf("audit log: %w", err))
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /.well-known/apple-developer-domain-association.txt", s.appleDomainAssociation)
 	mux.HandleFunc("GET /account", s.accountPage)
 	mux.HandleFunc("GET /auth/login/{provider}", s.login)
 	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)
@@ -244,6 +287,7 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("POST /auth/logout", s.signedIn(s.logout))
 	mux.HandleFunc("GET /v1/me", s.signedIn(s.me))
 	mux.HandleFunc("POST /v1/account/delete", s.signedIn(s.deleteAccount))
+	s.deviceRoutes(mux)
 	if c.EnableTeams {
 		if s.teams, err = openTeams(s, mux); err != nil {
 			return fail(err)
@@ -276,25 +320,25 @@ func (s *Server) record(actor, action, object, outcome string) error {
 	return s.audit.Append(serverteam.AuditEntry{Time: stamp(s.c.Now()), Actor: actor, Action: action, Object: object, Outcome: outcome})
 }
 
-// clientAddr is the peer address, or in proxy mode the last value of the one
-// configured header: the entry the adjacent proxy appended, which the client
-// cannot choose.
+// clientAddr trusts proxy metadata only from a loopback peer.
 func (s *Server) clientAddr(r *http.Request) netip.Addr {
-	if s.c.BehindProxy {
-		values := r.Header.Values(s.c.ProxyIPHeader)
-		if len(values) > 0 {
-			parts := strings.Split(values[len(values)-1], ",")
-			if addr, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
-				return addr
-			}
-		}
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	addr, _ := netip.ParseAddr(host)
-	return addr
+	peer, _ := netip.ParseAddr(host)
+	if !s.c.BehindProxy {
+		return peer
+	}
+	values := r.Header.Values(s.c.ProxyIPHeader)
+	if !peer.Unmap().IsLoopback() || len(values) != 1 {
+		return netip.Addr{}
+	}
+	addr, _ := netip.ParseAddr(strings.TrimSpace(values[0]))
+	if addr.Zone() != "" {
+		return netip.Addr{}
+	}
+	return addr.Unmap()
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -309,19 +353,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 
-	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
-		io.WriteString(w, "ok\n")
-		return
-	}
+	addr := s.clientAddr(r)
 	if s.c.BehindProxy {
+		if !addr.IsValid() {
+			http.Error(w, "trusted proxy client address required", http.StatusForbidden)
+			return
+		}
 		proto := r.Header.Values("X-Forwarded-Proto")
 		if len(proto) != 1 || proto[0] != "https" {
 			http.Error(w, "plain HTTP is refused; use https", http.StatusForbidden)
 			return
 		}
 	}
+	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+		s.health(w)
+		return
+	}
 	// The address is used for this limit and nowhere else; it is not stored.
-	if ok, wait := s.perIP.Allow(serverteam.IPKey(s.clientAddr(r)), s.c.Now()); !ok {
+	if ok, wait := s.perIP.Allow(serverteam.IPKey(addr), s.c.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(wait))
 		http.Error(w, "rate limit exceeded for this address", http.StatusTooManyRequests)
 		return
@@ -605,7 +654,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acct, created, err := s.accounts.signIn(name, proved.Subject, email, now, s.signups.open(now, s.c.SignupsPerHour))
+	acct, created, err := s.signIn(name, proved.Subject, email, now)
 	switch {
 	case errors.Is(err, errEmailTaken):
 		fail("A Commandem account already uses this email with a different sign-in. Sign in the way you did before, then link "+providerLabel[name]+" from your account page.", err)
@@ -618,7 +667,6 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if created {
-		s.signups.note()
 		s.record(acct.ID, "account.create", name, "ok")
 	}
 	if pending.AppChallenge != "" {

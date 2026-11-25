@@ -182,6 +182,9 @@ struct DesignBrief: @unchecked Sendable {
 }
 
 enum DesignHandoff {
+    /// Tokens ride in the composer as text, so a long file is cut.
+    static let tokenTextLimit = 12_000
+
     static func percent(_ value: CGFloat) -> String { "\(Int((value * 100).rounded()))%" }
 
     static func regionLine(number: Int, annotation: DesignAnnotation, image: DesignImage) -> String {
@@ -197,7 +200,8 @@ enum DesignHandoff {
 
     /// nil when there is nothing to hand over (no region and no note).
     static func brief(note: String, annotations: [DesignAnnotation],
-                      images: [DesignImageSlot: DesignImage], diff: DesignDiffResult?) -> DesignBrief? {
+                      images: [DesignImageSlot: DesignImage], diff: DesignDiffResult?,
+                      tokens: (name: String, text: String)? = nil) -> DesignBrief? {
         var lines: [String] = [], encoded: [String] = [], crops: [CGImage] = []
         for annotation in annotations.prefix(DesignRegion.limit) {
             guard let image = images[annotation.slot],
@@ -217,6 +221,12 @@ enum DesignHandoff {
         if !overall.isEmpty { text += "\n\nOverall note:\n" + overall }
         if let diff {
             text += "\n\nPixel comparison of \"\(diff.beforeName)\" and \"\(diff.afterName)\": \(diff.summary)"
+        }
+        if let tokens {
+            let body = tokens.text.count > tokenTextLimit
+                ? String(tokens.text.prefix(tokenTextLimit)) + "\n(cut here; the full file is in the Design library)"
+                : tokens.text
+            text += "\n\nDesign tokens from the library (\(tokens.name)):\n" + body
         }
         text += "\n\nWhen you finish, say how the result was checked (a new capture or a test), not only that it changed."
         return DesignBrief(text: text, images: encoded, crops: crops)

@@ -2104,6 +2104,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				allowElevated = true // override implies elevated (superset)
 			}
 			g.allowOverride = allowOverride
+			g.ownerlessMode = ownerlessPosture(opts.Mode, opts.Autonomy)
 			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
 			defer gate.close()
@@ -2141,6 +2142,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
+			g.ownerlessMode = ownerlessPosture(opts.Mode, opts.Autonomy)
 			settingsJSON = g.settingsJSON(exe, false)
 			go gate.serve(ctx)
 			defer gate.close()

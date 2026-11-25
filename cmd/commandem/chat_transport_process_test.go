@@ -655,6 +655,10 @@ func bridgeRoleSDK(ctx context.Context, root string) (returned error) {
 				return err
 			}
 		case err := <-eof:
+			if _, holdErr := os.Stat(filepath.Join(root, "provider.hold-eof")); holdErr == nil && err == nil {
+				eof = nil
+				continue
+			}
 			identity.Reason = "stdin-eof"
 			return err
 		case <-ctx.Done():
@@ -684,13 +688,12 @@ func bridgeRoleSDK(ctx context.Context, root string) (returned error) {
 }
 
 func bridgeRoleDiagnostic(ctx context.Context, root string) error {
-	cmd := &cobra.Command{Use: "diagnostic-fixture"}
-	registerChatTransportFlags(cmd.Flags())
-	if err := cmd.Flags().Set("transport", os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE")); err != nil {
-		return err
+	// Keep one deliberate unprotected control to prove the harness really
+	// dropped its sole reader. Both production transport modes are protected.
+	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE") != "unprotected" {
+		cleanup := protectChatTransportSignals()
+		defer cleanup()
 	}
-	cleanup := protectChatTransportSignals(cmd)
-	defer cleanup()
 	identity, err := bridgeActualIdentity(ctx, "diagnostic")
 	if err != nil {
 		return err
@@ -1553,13 +1556,9 @@ func TestChatTransportActualStdioOwnerEOFReachesOriginalSDK(t *testing.T) {
 	if err := bridgeVerifyOriginalTurnTerminal(provider, completedCheater, f.providerSpawns(), "stdin-eof"); err == nil {
 		t.Fatal("ordinary turn completion substituted for observed provider stdin EOF")
 	}
-	// Losing the sole app reader can make a later stdio diagnostic terminate
-	// the host by SIGPIPE even after the original provider observed stdin EOF.
-	// This contrast requires that exact provider outcome above, plus an actual
-	// joined host with natural exit or SIGPIPE. unix-v1 still requires exit 0.
 	err, joined := f.wait(host, 8*time.Second)
-	if !bridgeStdioEOFHostExitAllowed(err, joined) {
-		t.Fatalf("stdio adapter did not join actual EOF: %v, joined=%t", err, joined)
+	if !joined || err != nil {
+		t.Fatalf("stdio adapter did not exit normally after SDK EOF: %v, joined=%t", err, joined)
 	}
 	if err := bridgeVerifyOriginalTurnTerminal(provider, terminal, f.providerSpawns(), "stdin-eof"); err != nil {
 		t.Fatalf("stdio EOF original turn changed during host join: %v", err)
@@ -1567,70 +1566,8 @@ func TestChatTransportActualStdioOwnerEOFReachesOriginalSDK(t *testing.T) {
 	t.Logf("actual stdio EOF: original_sdk_stdin_eof=true original_request_count=1 original_spawn_count=1 host_joined=%t host_exit=%v", joined, err)
 }
 
-func bridgeStdioEOFHostExitAllowed(err error, joined bool) bool {
-	if !joined {
-		return false
-	}
-	if err == nil {
-		return true
-	}
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) {
-		return false
-	}
-	status, ok := exit.Sys().(syscall.WaitStatus)
-	return ok && status.Signaled() && status.Signal() == syscall.SIGPIPE
-}
-
-func TestChatTransportStdioEOFHostExitRequiresExactOutcome(t *testing.T) {
-	for _, test := range []struct {
-		name, script string
-		allowed      bool
-		signal       syscall.Signal
-	}{
-		{"natural", "exit 0", true, 0},
-		{"sigpipe", "kill -PIPE $$", true, syscall.SIGPIPE},
-		{"nonzero", "exit 7", false, 0},
-		{"other-signal", "kill -TERM $$", false, syscall.SIGTERM},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			err := exec.CommandContext(ctx, "/bin/sh", "-c", test.script).Run()
-			if ctx.Err() != nil {
-				t.Fatal("exit-outcome treatment did not complete")
-			}
-			if test.name == "nonzero" {
-				var exit *exec.ExitError
-				if !errors.As(err, &exit) || exit.ExitCode() != 7 {
-					t.Fatalf("actual exit-7 treatment missing: %v", err)
-				}
-			}
-			if test.signal != 0 {
-				var exit *exec.ExitError
-				if !errors.As(err, &exit) {
-					t.Fatalf("actual signal treatment missing: %v", err)
-				}
-				status, ok := exit.Sys().(syscall.WaitStatus)
-				if !ok || !status.Signaled() || status.Signal() != test.signal {
-					t.Fatalf("wrong actual signal treatment: %v", err)
-				}
-			}
-			if allowed := bridgeStdioEOFHostExitAllowed(err, true); allowed != test.allowed {
-				t.Fatalf("joined actual exit acceptance=%t want=%t: %v", allowed, test.allowed, err)
-			}
-			if bridgeStdioEOFHostExitAllowed(err, false) {
-				t.Fatal("unjoined outcome accepted")
-			}
-		})
-	}
-	if bridgeStdioEOFHostExitAllowed(errors.New("signal: broken pipe"), true) {
-		t.Fatal("a string claiming SIGPIPE substituted for an actual signal status")
-	}
-}
-
 func TestChatTransportDiagnosticSIGPIPEContrastUsesSoleAppReader(t *testing.T) {
-	for _, mode := range []string{"stdio", chatTransportMode} {
+	for _, mode := range []string{"unprotected", "stdio", chatTransportMode} {
 		t.Run(mode, func(t *testing.T) {
 			f := newBridgeProcessFixture(t, mode)
 			a, diagnosticChild := f.startAppPair("pipe-owner", "diagnostic")
@@ -1646,7 +1583,7 @@ func TestChatTransportDiagnosticSIGPIPEContrastUsesSoleAppReader(t *testing.T) {
 			if !joined {
 				t.Fatal("owned diagnostic child join unresolved")
 			}
-			if mode == "stdio" {
+			if mode == "unprotected" {
 				var exit *exec.ExitError
 				if !errors.As(err, &exit) {
 					t.Fatalf("known-negative SIGPIPE not delivered: %v", err)
@@ -1769,4 +1706,31 @@ func TestChatTransportActualCLIStopCancelsAndJoinsOriginalSDK(t *testing.T) {
 		t.Fatal("Stop silently replaced or resumed provider")
 	}
 	t.Logf("actual Stop: owner_ack=true proxy_joined=true original_sdk_birth_absent=true provider_spawns=1 provider_pid=%d", original.PID)
+}
+
+func TestChatTransportStdioOwnerGoneKeepsGate(t *testing.T) {
+	f := newBridgeProcessFixture(t, "stdio")
+	f.agent = ""
+	f.approve = true
+	f.trigger("provider.hold-eof")
+	owner, host := f.startAppPair("stdio-owner", "host")
+	f.awaitReceipt("stdio-owner-ready.json")
+	proxy := f.awaitReceipt("host-ready.json")
+	f.awaitReceipt("provider-active.json")
+	sock := f.awaitPermGateSock()
+	f.forceAndJoin(owner)
+	conn, err := bridgeDialApprovalHook(sock, "owner-gone-fixture", "echo owner-gone-fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	decision, err := bridgeReadHookDecision(conn, 3*time.Second)
+	if err != nil || decision.Decision != "deny" || !strings.Contains(decision.Reason, "Commandem is not running") {
+		t.Fatalf("ownerless pending tool did not receive an immediate refusal: %v, %+v", err, decision)
+	}
+	f.assertSameAlive(proxy)
+	f.trigger("provider.release")
+	if err, joined := f.wait(host, 8*time.Second); err != nil || !joined {
+		t.Fatalf("proxy did not exit with its provider: %v, joined=%t", err, joined)
+	}
 }

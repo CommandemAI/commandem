@@ -1,0 +1,30 @@
+{
+  "$id": "https://commandem.app/contract/account_device_register_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Register a device public key with the account service (bearer session). Generated from internal/contract.AccountDeviceRegisterRequest; do not hand-edit.",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "proof": {
+      "type": "string"
+    },
+    "public_key": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "proof",
+    "public_key",
+    "role"
+  ],
+  "title": "commandem POST /v1/devices request v1",
+  "type": "object"
+}
