@@ -849,7 +849,7 @@ enum OverviewNeeds {
     /// not known yet (the saved dashboard's own rows then stand in).
     static func live(_ summary: NeedsYouSummary, project: String) -> OverviewSource<[OverviewNeed]>? {
         guard summary.isKnown else { return nil }
-        return .ok(summary.items(for: project).map(OverviewNeed.init(live:)))
+        return .ok(summary.items(for: project).filter { $0.kind != .ownerStep }.map(OverviewNeed.init(live:))) // steps: ProjectYourStepsSection
     }
 
     /// Decodes the opaque rows against the real NeedsItem keys. A row without a

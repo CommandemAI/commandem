@@ -68,6 +68,10 @@ enum NotifKind: String, CaseIterable {
     // no feed row; it exists as its own kind so it can be told apart from a
     // generic attention entry and allowed to interrupt.
     case deployFailed = "deploy_failed"
+    // ownerStep mirrors the Go inbox's "owner_step" kind: a Mission task in
+    // state ask that only the owner can do (an account setup, a purchase, a
+    // manual upload). One quiet notification per step (Go's stable Episode).
+    case ownerStep = "owner_step"
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -821,6 +825,8 @@ struct NotificationCenterView: View {
                     Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
                 case .deployFailed:
                     Button("Open project") { openNotificationProject(it) }.buttonStyle(.borderedProminent)
+                case .ownerStep:
+                    Button("Open project") { openNotificationProject(it) }.buttonStyle(.borderedProminent)
                 case .conflict:
                     if it.project.isEmpty {
                         Button("List conflicts") { openConflict(it) }.buttonStyle(.borderedProminent)
@@ -886,6 +892,7 @@ struct NotificationCenterView: View {
         case .reminder: dismissReminder(it)
         case .conflict: openConflict(it)
         case .deployFailed: openNotificationProject(it)
+        case .ownerStep: openNotificationProject(it)
         }
     }
 
@@ -1432,6 +1439,7 @@ struct NotifRow: View, Equatable {
         case .reminder: return "REMINDER"
         case .conflict: return "CONFLICT"
         case .deployFailed: return "DEPLOY FAILED"
+        case .ownerStep: return "YOUR STEP"
         }
     }
 
@@ -1454,6 +1462,7 @@ struct NotifRow: View, Equatable {
         case .reminder: return "bell.fill"
         case .conflict: return "arrow.triangle.branch"
         case .deployFailed: return "shippingbox.fill"
+        case .ownerStep: return "person.fill.checkmark"
         }
     }
 
@@ -1471,7 +1480,7 @@ struct NotifRow: View, Equatable {
         // joins the same tier: urgencyConflict (55, cmd/commandem/inbox.go)
         // sits just below review (60) but it is a pending roadmap<->GitHub
         // sync decision needing resolution, not a passive FYI.
-        case .plan, .killed, .blocked, .reminder, .conflict: return StatusPalette.warn
+        case .plan, .killed, .blocked, .reminder, .conflict, .ownerStep: return StatusPalette.warn
         case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
             ? StatusPalette.warn : StatusPalette.bad
         case .review, .update, .message, .directiveSync: return StatusPalette.info

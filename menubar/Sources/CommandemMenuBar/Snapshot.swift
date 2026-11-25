@@ -2694,6 +2694,10 @@ enum Snapshot {
             renderInferredSectionTitlesSample(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "yoursteps" {
+            renderYourStepsSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
             return
@@ -2811,6 +2815,7 @@ enum Snapshot {
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
+        renderYourStepsSamples(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
