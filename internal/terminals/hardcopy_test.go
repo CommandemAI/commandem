@@ -139,7 +139,9 @@ func TestLoopbackOnlySandboxDoesNotBlockHolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := sandboxedDump(t, m, s, ctx, sandbox.WrapLoopbackOnly)
+	got, err := sandboxedDump(t, m, s, ctx, func(bin string, args []string) (string, []string, bool) {
+		return sandbox.WrapLoopbackOnly(bin, args)
+	})
 	if err != nil || !strings.Contains(got, "reachable-marker") {
 		t.Fatalf("loopback-only profile now blocks the holder (err=%v); the docs may claim it", err)
 	}
