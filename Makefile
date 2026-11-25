@@ -565,7 +565,7 @@ SOAKSECOND ?= diff
 # soak-preflight: refuse to produce numbers nobody can trust.
 #
 # Written 2026-08-19 after a whole session of soak rates was thrown away. The
-# machine had been running a game at ~141% CPU (plus WindowServer ~47%) the
+# machine had an unrelated process at ~141% CPU (plus WindowServer ~47%) the
 # entire time, so ambient load sat at 6-7 on 16 cores with NOTHING running --
 # and this harness measures main-thread wedges, which is exactly what ambient
 # load induces. The tell was a contradiction, not care: a batch reported 8/8

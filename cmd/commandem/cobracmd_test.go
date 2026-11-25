@@ -101,9 +101,9 @@ func TestLeafCobra_MultiPositional(t *testing.T) {
 	register := func(fs *pflag.FlagSet) {
 		fs.String("mode", "plan", "")
 	}
-	cap := runVerb(t, register, "--mode=acceptEdits", "claimer", "fix", "the", "bug")
-	if !reflect.DeepEqual(cap.pos, []string{"claimer", "fix", "the", "bug"}) {
-		t.Errorf("positionals = %v, want [claimer fix the bug]", cap.pos)
+	cap := runVerb(t, register, "--mode=acceptEdits", "climber", "fix", "the", "bug")
+	if !reflect.DeepEqual(cap.pos, []string{"climber", "fix", "the", "bug"}) {
+		t.Errorf("positionals = %v, want [climber fix the bug]", cap.pos)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestLeafCobra_ValueWithEquals(t *testing.T) {
 	register := func(fs *pflag.FlagSet) {
 		fs.String("model", "", "")
 	}
-	cap := runVerb(t, register, "claimer", "--model=claude-opus-4-6")
+	cap := runVerb(t, register, "climber", "--model=claude-opus-4-6")
 	if got, _ := cap.cmd.Flags().GetString("model"); got != "claude-opus-4-6" {
 		t.Errorf("--model = %q, want claude-opus-4-6", got)
 	}

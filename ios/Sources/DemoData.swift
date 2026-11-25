@@ -62,7 +62,7 @@ enum DemoData {
                    phase: "queued", kind: nil, err: nil, outTokens: nil, startedAt: nil, live: nil),
         ],
         receipts: [
-            Receipt(project: "gamesim", task: "Refactor the deck parser for speed", kind: "conduct",
+            Receipt(project: "gamesim", task: "Refactor the config parser for speed", kind: "conduct",
                     model: nil, reason: "completed (sentinel)", turns: 9, costUSD: 0.84, durationS: 412,
                     verifyFails: 0, branch: "conduct-gamesim-a1b2", diffStat: "+214 -96",
                     finishedAt: nil),
