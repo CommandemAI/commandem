@@ -233,13 +233,63 @@ extension Snapshot {
         return messages
     }
 
+    /// Tool result images alone (owner report 2026-11-24): a picture captioned
+    /// with the name the agent read, then the one-line rows shown when there
+    /// is no preview (the transient file is gone; the file cannot be decoded).
+    @MainActor static func transcriptToolImageMessages(_ fixture: TranscriptMediaFixture) -> [CommandemChat.ChatMessage] {
+        let t0 = Date().addingTimeInterval(-2 * 3600)
+        var minute = 0.0
+        func msg(_ role: String, _ text: String) -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            minute += 1.5
+            m.timestamp = t0.addingTimeInterval(minute * 60)
+            return m
+        }
+        func read(_ name: String, transient: String, bytes: Int?) -> CommandemChat.ChatMessage {
+            let file = fixture.base.appendingPathComponent("transient/" + transient)
+            var tool = msg("tool", "")
+            tool.toolID = "tool-" + transient
+            tool.toolName = "Read"
+            tool.toolInput = "/tmp/shots/" + name
+            tool.filePath = "/tmp/shots/" + name
+            tool.toolResult = "[image]"
+            let size = bytes ?? (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            tool.toolImages = [ChatImageReference(id: (transient as NSString).deletingPathExtension, path: file.path,
+                                                  mediaType: "image/png", sizeBytes: size)]
+            return tool
+        }
+        let corrupt = fixture.base.appendingPathComponent("transient/7f8a358cf9d986993e21d377.png")
+        try? Data(repeating: 0x2A, count: 62_837).write(to: corrupt)
+        return [
+            msg("user", "Read the three card screenshots and compare them."),
+            read("screen-l.png", transient: "tool-capture.png", bytes: nil),
+            read("screen-s.png", transient: "e730dc1b1a8ef012fbfa26f2.png", bytes: 67_735),
+            read("screen-m.png", transient: "7f8a358cf9d986993e21d377.png", bytes: nil),
+            msg("assistant", "The large card is above. The small one was a temporary file that is gone, and the medium one could not be decoded."),
+            // The six newest messages are live rows; these keep the tool rows in the document.
+            msg("user", "Which one should ship?"),
+            msg("assistant", "The large card: its title has room at every width."),
+            msg("user", "And the small one?"),
+            msg("assistant", "Keep it for the sidebar only."),
+            msg("user", "Fine."),
+            msg("assistant", "Done."),
+        ]
+    }
+
     static let transcriptMediaSnapshotNames: [String] = {
         var names: [String] = []
         for slug in ["default", "page", "conversation", "console"] {
             for scheme in ["dark", "light"] { names.append("37-media-\(slug)-\(scheme)") }
         }
+        names += ["37-media-toolimage-dark", "37-media-toolimage-light"]
         return names
     }()
+
+    /// Built early in a full run, consumed by `renderTranscriptMedia`.
+    @MainActor static var preparedTranscriptMediaFixture: TranscriptMediaFixture?
+    @MainActor static func prepareTranscriptMediaFixture() {
+        preparedTranscriptMediaFixture = TranscriptMediaFixture.make()
+    }
 
     @MainActor static func renderTranscriptMedia(into dir: String) {
         let suiteName = "snapshot-media-" + UUID().uuidString
@@ -250,7 +300,8 @@ extension Snapshot {
             TestPrefsOverride.active = priorDefaults
             defaults.removePersistentDomain(forName: suiteName)
         }
-        guard let fixture = TranscriptMediaFixture.make() else { return }
+        guard let fixture = preparedTranscriptMediaFixture ?? TranscriptMediaFixture.make() else { return }
+        preparedTranscriptMediaFixture = nil
         defer { fixture.remove() }
         // The harness loads a missing picture inline (TranscriptMedia.picture).
         // One file is left out on purpose, so the sheet shows a reserved box
@@ -279,6 +330,17 @@ extension Snapshot {
                     TranscriptMediaFixtureView(messages: messages, values: values, look: look, dark: dark,
                                                defaults: defaults, actions: noop, root: fixture.root.path)
                 }
+            }
+        }
+        let toolMessages = transcriptToolImageMessages(fixture)
+        ChatStylePreset.bubbles.apply(to: defaults)
+        for (scheme, dark) in [("dark", true), ("light", false)] {
+            let name = "37-media-toolimage-\(scheme)"
+            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+            shot(name, into: dir, size: CGSize(width: 760, height: 900)) {
+                TranscriptMediaFixtureView(messages: toolMessages, values: ChatStylePreset.bubbles.values,
+                                           look: chatLook(for: nil, colour: .off), dark: dark,
+                                           defaults: defaults, actions: noop, root: fixture.root.path)
             }
         }
     }
