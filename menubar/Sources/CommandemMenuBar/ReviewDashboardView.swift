@@ -13,9 +13,22 @@ struct ReviewDashboardContent: View {
     let filter: ReviewFilter?
     var selectTile: (String) -> Void = { _ in }
 
+    static let documentAnchor = "review.document"
+
     var body: some View {
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: Space.sm) {
+                content { withAnimation(Motion.animation(.easeInOut(duration: 0.2))) {
+                    proxy.scrollTo(Self.documentAnchor, anchor: .top)
+                } }
+            }
+        }
+    }
+
+    @ViewBuilder private func content(showAll: @escaping () -> Void) -> some View {
         DashTileGrid(tiles: ReviewDashboard.tiles(derived.counts, now: now)) { tile in
-            DashTileButton(tile: tile, selected: filter?.rawValue == tile.id, action: { selectTile(tile.id) })
+            DashTile(tile: tile, role: .filter(selected: filter?.rawValue == tile.id,
+                                               action: { selectTile(tile.id) }))
         }
         if filter == nil || filter == .toDecide {
             DashSectionHeader(title: "To decide", systemImage: "arrow.triangle.merge", count: derived.counts.toDecide,
@@ -25,12 +38,12 @@ struct ReviewDashboardContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overviewCardSurface()
             }
-            ForEach(derived.cards) { card in
+            ForEach(derived.cards.prefix(ReviewDashboard.cardCap)) { card in
                 ReviewCardView(card: card, now: now, avatar: avatars[card.row.project])
             }
             if derived.hiddenCards > 0 {
-                Text("\(derived.hiddenCards) more continue in the list below.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 2)
+                DashShowAllButton(title: "Show all \(derived.cards.count + derived.hiddenCards)",
+                                  hint: "\(derived.hiddenCards) more in the list below", action: showAll)
             }
         }
         if !derived.document.text.characters.isEmpty {
@@ -38,6 +51,7 @@ struct ReviewDashboardContent: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Space.md)
+                .id(Self.documentAnchor)
         }
     }
 }
@@ -60,45 +74,41 @@ struct ReviewCardView: View {
     var body: some View {
         let row = card.row
         let glyph = TrustGlyph.forState(card.trustState, trust: card.trust)
-        HStack(alignment: .top, spacing: Space.md) {
-            DashAvatar(project: row.project, avatar: avatar)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                    Text(row.project).font(.system(size: 12, weight: .medium)).foregroundStyle(appearance.secondary).lineLimit(1)
-                    Spacer(minLength: Space.sm)
-                    Text(dashAge(row.finishedAt, now: now) ?? "age unknown").font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(appearance.secondary)
-                }
-                Text(BridgeDoc.clip(row.headline, ReviewDoc.taskCap))
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                OverviewFlowLayout(spacing: 6) {
-                    DashChip(text: card.trustLabel, systemImage: TrustGlyph.systemImage(for: glyph.shape), tone: trustTone,
-                             help: card.trustHelp)
-                    DashChip(text: "Ended: " + card.ended, systemImage: "flag.checkered")
-                    if let stat = row.diffStat, !stat.isEmpty {
-                        DashChip(text: BridgeDoc.clip(stat, 60), systemImage: "plus.forwardslash.minus")
-                    }
-                    if !card.kind.isEmpty { DashChip(text: card.kind, systemImage: "gearshape") }
-                    if let agent = card.agent { DashChip(text: agent, systemImage: "cpu") }
-                    if let m = card.missionRef { DashChip(text: "Mission " + BridgeDoc.clip(m, 40), systemImage: "flag") }
-                }
-                Text("How it is known: " + card.knownBy).font(.system(size: 11)).foregroundStyle(appearance.secondary)
-                    .lineLimit(2).help(card.trustHelp)
-                if let says = card.agentSays {
-                    Text("Agent says: " + says).font(.system(size: 11)).foregroundStyle(appearance.dash(.needsYou)).lineLimit(2)
-                }
-                HStack(spacing: 6) {
-                    DashActions(actions: row.actions.filter { [.diff, .merge, .reject].contains($0.verb) }, subject: row.headline)
-                    Spacer(minLength: Space.sm)
-                    DashActions(actions: row.actions.filter { [.debrief, .retry].contains($0.verb) }, subject: row.headline)
-                }
-                .padding(.top, 2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overviewCardSurface(tone: trustTone == .failed ? .failed : .neutral)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review.card")
+        DashActionCard(project: row.project, avatar: avatar, note: dashAge(row.finishedAt, now: now) ?? "age unknown",
+                       headline: BridgeDoc.clip(row.headline, ReviewDoc.taskCap),
+                       tone: trustTone == .failed ? .failed : .neutral, identifier: "review.card",
+                       chips: {
+                           OverviewFlowLayout(spacing: 6) {
+                               DashChip(text: card.trustLabel, systemImage: TrustGlyph.systemImage(for: glyph.shape),
+                                        tone: trustTone, help: card.trustHelp)
+                               DashChip(text: "Ended: " + card.ended, systemImage: "flag.checkered")
+                               if let stat = row.diffStat, !stat.isEmpty {
+                                   DashChip(text: BridgeDoc.clip(stat, 60), systemImage: "plus.forwardslash.minus")
+                               }
+                               if !card.kind.isEmpty { DashChip(text: card.kind, systemImage: "gearshape") }
+                               if let agent = card.agent { DashChip(text: agent, systemImage: "cpu") }
+                               if let m = card.missionRef {
+                                   DashChip(text: "Mission " + BridgeDoc.clip(m, 40), systemImage: "flag")
+                               }
+                           }
+                       },
+                       detail: {
+                           Text("How it is known: " + card.knownBy).font(.system(size: 11))
+                               .foregroundStyle(appearance.secondary).lineLimit(2).help(card.trustHelp)
+                           if let says = card.agentSays {
+                               Text("Agent says: " + says).font(.system(size: 11))
+                                   .foregroundStyle(appearance.dash(.needsYou)).lineLimit(2)
+                           }
+                       },
+                       footer: {
+                           HStack(spacing: 6) {
+                               DashActions(actions: row.actions.filter { [.diff, .merge, .reject].contains($0.verb) },
+                                           subject: row.headline)
+                               Spacer(minLength: Space.sm)
+                               DashActions(actions: row.actions.filter { [.debrief, .retry].contains($0.verb) },
+                                           subject: row.headline)
+                           }
+                           .padding(.top, 2)
+                       })
     }
 }

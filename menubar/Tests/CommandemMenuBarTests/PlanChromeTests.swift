@@ -167,6 +167,10 @@ final class PlanChromeTests: XCTestCase {
         // cannot hide extra chrome. The expanded state must include the tiles.
         let addedHeight = expanded - collapsed
         XCTAssertGreaterThanOrEqual(addedHeight, PlanDashboardStrip.tileHeight)
-        XCTAssertLessThanOrEqual(addedHeight, PlanDashboardStrip.maxHeight - PlanDashboardStrip.headerHeight)
+        // Tiles now wrap, so the strip grows with the tile rows instead of
+        // clipping. Bound it by the fixture's own width: at most 2 compact tile rows,
+        // the stage strip and two rows of decision cards.
+        let bound = 2 * PlanDashboardStrip.tileHeight + PlanDashboardStrip.stageHeight + 2 * 180 + 4 * PlanDashboardStrip.spacing
+        XCTAssertLessThanOrEqual(addedHeight, bound)
     }
 }
