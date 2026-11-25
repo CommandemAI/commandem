@@ -131,8 +131,13 @@ carry over to another. See the
 
 ## Privacy
 
-Local-first. There is no Commandem account, no telemetry, no analytics and no
-hosted relay. Your registry, chat transcripts, memory, receipts and agent state
+Local-first. No Commandem account is required, and there is no telemetry, no
+analytics and no hosted relay by default. The only network calls Commandem
+itself makes are the packaged app's update check (automatic only after you agree
+when the app asks; "Check for Updates" works any time), `commandem version
+--check` (asks GitHub for release tags when you run it), and the marketplace
+registry at `registry.commandem.app` (contacted when you open Discover, search
+or install; set your own registry URL to change it). Your registry, chat transcripts, memory, receipts and agent state
 live on your disk (`~/Library/Application Support/commandem/`) and tool
 execution happens on your hardware.
 
