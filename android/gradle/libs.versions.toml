@@ -1,7 +1,7 @@
 # Version catalog: one place to bump a dependency, same spirit as Go's
 # go.mod being the single dependency source of truth.
 [versions]
-agp = "8.7.3"
+agp = "8.10.1"
 kotlin = "2.0.21"
 composeBom = "2024.10.01"
 coreKtx = "1.13.1"
