@@ -7,6 +7,8 @@ import SwiftUI
 /// Renders nothing when no account service is configured.
 struct CommandemAccountSection: View {
     @ObservedObject var model: CommandemAccountModel
+    /// Device linking, offered once signed in. Nil hides it.
+    var link: DeviceLinkModel?
     @State private var confirmDelete = false
 
     static let title = "Commandem account"
@@ -72,6 +74,7 @@ struct CommandemAccountSection: View {
             } message: {
                 Text("This removes the account, its verified email and its sign-in links at once. It cannot be undone. Nothing on this Mac is deleted.")
             }
+            if let link { DeviceLinkSettingsRow(model: link) }
         }
     }
 }

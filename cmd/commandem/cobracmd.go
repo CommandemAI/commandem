@@ -217,7 +217,7 @@ var verbGroupID = map[string]string{
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
-	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
+	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
@@ -1746,6 +1746,19 @@ func subcommands() []*cobra.Command {
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),
+		leafCobra("link", "Link a phone signed in to your Commandem account with one click on this Mac: status, pending requests, allow or deny, and the local setting.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the machine-readable object.")
+				fs.String("scope", "", "With allow: read (default) or dispatch. The owner chooses; the phone never does.")
+				fs.Bool("enable", false, "With config: turn on linking through the Commandem account (off by default).")
+				fs.Bool("disable", false, "With config: turn linking off.")
+				fs.String("service-url", "", "With config: the account service origin (https).")
+				fs.String("account-id", "", "With config or keygen: the signed-in account id.")
+				fs.String("mac-device-id", "", "With config: this Mac's id at the account service.")
+				fs.Bool("sign-out", false, "With config: forget the account (linking then refuses everything).")
+				fs.String("name", "", "With keygen: the device name to register.")
+				fs.String("role", "", "With keygen: mac (default) or phone.")
+			}, cmdLink),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.")

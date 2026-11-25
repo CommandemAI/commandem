@@ -140,6 +140,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             AppResponsivenessEvidence.didFinishLaunching()
             MouseHitLogger.install()
             closeCommandemTerminalWindows()
+            MainActor.assumeIsolated { DeviceLinkWatcher.start() }
             // Off by default: a holder left by a crash or an earlier build is
             // closed here, before any pane can offer to restore it.
             if !SeededDemoWorkspace.active {
@@ -4006,6 +4007,40 @@ enum Snapshot {
                     .background(Color(nsColor: .windowBackgroundColor))
                     .preferredColorScheme(scheme)
                 }
+            }
+        }
+        // Account device linking: the setting under the signed-in account (off,
+        // and on with a waiting request) and the confirm card alone, light and dark.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            let waiting = [DeviceLinkPending(id: "r1", name: "Ada's iPhone", fingerprint: "3f9a 02bc d41e 77a0")]
+            for (name, linkModel, height) in [
+                ("off", DeviceLinkModel(fixtureEnabled: false), CGFloat(300)),
+                ("on-waiting", DeviceLinkModel(fixtureEnabled: true, pending: waiting), CGFloat(500))] {
+                trace("26o-device-link-\(name)-\(suffix)")
+                shot("26o-device-link-\(name)-\(suffix)", into: dir, size: CGSize(width: 760, height: height)) {
+                    VStack(spacing: 0) {
+                        CommandemAccountSection(model: CommandemAccountModel(fixture: .signedIn(.init(id: "fixture", email: "owner@example.org"))),
+                                                link: linkModel)
+                        Spacer(minLength: 0)
+                    }
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+                }
+            }
+            trace("26o-device-link-card-\(suffix)")
+            shot("26o-device-link-card-\(suffix)", into: dir, size: CGSize(width: 464, height: 190)) {
+                DeviceLinkConfirmCard(request: waiting[0], armDelay: 0, onAllow: { _ in }, onDeny: {})
+                    .padding(12).frame(width: 440)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+            trace("26o-device-link-altered-\(suffix)")
+            shot("26o-device-link-altered-\(suffix)", into: dir, size: CGSize(width: 464, height: 220)) {
+                DeviceLinkConfirmCard(request: DeviceLinkPending(id: "r2", name: "Ada's iPhone", fingerprint: "3f9a 02bc d41e 77a0", thumbprint: "t", nameAltered: true),
+                                      armDelay: 0, onAllow: { _ in }, onDeny: {})
+                    .padding(12).frame(width: 440)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
             }
         }
         let antigravityFixture = AntigravityCatalogState()
