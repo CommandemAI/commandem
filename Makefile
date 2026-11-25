@@ -782,37 +782,18 @@ ci-local: build lint test push-relay-test release-script-test cross-check vulnch
 harness-mutants:
 	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- scripts/git-hooks/go-test-capped.sh ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
-# Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
-# CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build
-# ./...` failed on internal/store's syscall.Flock/Setpgid/signals, but commit
-# e8193643 (2026-10-09) had already ported those syscalls behind
-# internal/filelock + internal/process and fixed the build four days earlier
-# -- undetected because nothing re-checked the claim after the fix landed.
-# This target is the "nothing re-checked it" gap closed: it re-verifies the
-# exact claim (does the module BUILD for Windows/Linux) so a future syscall
-# or build-tag regression surfaces immediately instead of silently
-# re-accumulating docs drift.
-#
-# Deliberately `go build` only, not `go vet` or `go test -c`: four test
-# packages (internal/collabsync, internal/capbroker, internal/agents,
-# cmd/commandem's notes_test.go) still embed genuinely Unix-only test helpers
-# (syscall.Mkfifo, SysProcAttr.Setpgid, syscall.Flock) without a Windows
-# build constraint -- a real, known, separate gap (docs/windows-port-seams.md,
-# docs/known-limitations.md), not a regression. Gating this check on `go vet`
-# would make it red from day one instead of catching a FUTURE regression.
-#
-# Wired into `ci-local` (2026-11-24, Mission m-92ecc379): the Windows build
-# broke again unnoticed (gitbin, antigravitybin, runcapture, workbench) because
-# nothing ran this target. It is not in a pre-commit/pre-push hook: a cold
-# cross-compile of four GOOS/GOARCH combinations measured ~80s (warm, ~7s) and
-# hook latency caused parallel-session races (2026-08 hooks audit).
+# Cross-compile the whole module on Windows and Linux. Windows vet also
+# checks test sources for platform-specific syscalls and build-tag gaps.
+# Native execution is covered separately; ci-local invokes this gate.
 cross-check:
-	@echo "commandem: cross-compiling (not running) for windows/amd64, windows/arm64, linux/amd64, linux/arm64..."
+	@echo "commandem: cross-checking Windows and Linux builds and Windows vet..."
 	GOOS=windows GOARCH=amd64 go build ./...
+	GOOS=windows GOARCH=amd64 go vet ./...
 	GOOS=windows GOARCH=arm64 go build ./...
+	GOOS=windows GOARCH=arm64 go vet ./...
 	GOOS=linux GOARCH=amd64 go build ./...
 	GOOS=linux GOARCH=arm64 go build ./...
-	@echo "commandem: cross-check OK (all four GOOS/GOARCH combinations build)"
+	@echo "commandem: cross-check OK (four builds, Windows vet on both architectures)"
 
 # Install the tracked git hooks into this clone's .git/hooks: the
 # post-commit auto-installer (a committed Go/Swift change rebuilds +
