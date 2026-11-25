@@ -10,18 +10,18 @@ final class ToolbarCodeSectionTests: XCTestCase {
     func testCodeIsADirectSectionButtonNotAPullDown() {
         let code = ProjectTabBar.groups.first { $0.title == "Code" }
         XCTAssertEqual(code?.section, .code)
-        XCTAssertEqual(code?.tabs, [.files, .search, .diff])
-        XCTAssertEqual(code?.entries.map(\.title), ["Files", "Search", "Diff"])
+        XCTAssertEqual(code?.tabs, [.files, .search, .diff, .design])
+        XCTAssertEqual(code?.entries.map(\.title), ["Files", "Search", "Diff", "Design"])
         XCTAssertEqual(ProjectNavStrip.Section.code.key, "Code", "saved order and hidden lists key on the group title")
     }
 
     func testStripListsFilesSearchDiffOnEachCodePane() {
-        for t in [Tab.files, .search, .diff] {
+        for t in [Tab.files, .search, .diff, .design] {
             let e = ProjectNavStrip.entry(for: t)
             XCTAssertEqual(e, .tab(t), "\(t) shows the strip")
             XCTAssertEqual(ProjectNavStrip.section(of: e!), .code)
         }
-        XCTAssertEqual(ProjectNavStrip.Section.code.entries.map(\.title), ["Files", "Search", "Diff"])
+        XCTAssertEqual(ProjectNavStrip.Section.code.entries.map(\.title), ["Files", "Search", "Diff", "Design"])
     }
 
     func testClickOpensLastUsedCodePaneAndDefaultsToFiles() {
@@ -42,7 +42,7 @@ final class ToolbarCodeSectionTests: XCTestCase {
         XCTAssertEqual(ProjectSectionMemory.resolve(section: .code, project: "P", memoryRaw: mem,
                                                     roadmapMapRaw: "", hiddenRaw: "Diff\nFiles"), .tab(.search))
         XCTAssertNil(ProjectSectionMemory.resolve(section: .code, project: "P", memoryRaw: mem,
-                                                  roadmapMapRaw: "", hiddenRaw: "Diff\nFiles\nSearch"))
+                                                  roadmapMapRaw: "", hiddenRaw: "Diff\nFiles\nSearch\nDesign"))
     }
 
     func testSavedHiddenAndOrderPrefsThatMentionCodeStillResolve() {
@@ -54,10 +54,10 @@ final class ToolbarCodeSectionTests: XCTestCase {
         // A hidden Search shrinks the strip's button entries; Code stays.
         let hiddenSearch = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: Tab.search.rawValue, orderRaw: "")
         let code = hiddenSearch.first { $0.title == "Code" }
-        XCTAssertEqual(code?.tabs, [.files, .diff])
-        XCTAssertEqual(code?.entries.map(\.title), ["Files", "Diff"])
+        XCTAssertEqual(code?.tabs, [.files, .diff, .design])
+        XCTAssertEqual(code?.entries.map(\.title), ["Files", "Diff", "Design"])
         // Hiding all three removes the button.
-        let none = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: "Files\nSearch\nDiff", orderRaw: "")
+        let none = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: "Files\nSearch\nDiff\nDesign", orderRaw: "")
         XCTAssertNil(none.first { $0.title == "Code" })
     }
 
