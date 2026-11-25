@@ -432,7 +432,7 @@ sub-second wedges and cannot serve as a continuous measure.
 
 **A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE (2026-08-19).** An
 entire session of rates -- broken-vs-healthy arms, a field-scale arm, ~30
-reps -- was thrown away because the machine had been running a game at ~141%
+reps -- was thrown away because the machine had an unrelated process at ~141%
 CPU (plus WindowServer ~47%) the whole time, so ambient load sat at 6-7 on 16
 cores with NOTHING running. This harness measures main-thread wedges, which is
 exactly what ambient load induces, so the arms were measuring the machine. The

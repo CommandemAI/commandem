@@ -71,7 +71,7 @@ func findRoadmapDoc(workingDir, explicit string) *roadmapDocInfo {
 
 // roadmapDocOverride returns the roadmap_doc configured for the project at
 // workingDir (from its registry entry), or "". This lets a project WITHOUT an
-// in-repo commandem.toml (added via `commandem add`, e.g. HearthSim) still point the
+// in-repo commandem.toml (added via `commandem add`, e.g. GameSim) still point the
 // app roadmap at a markdown doc whose name isn't a convention (ENGINE_ROADMAP.md).
 func roadmapDocOverride(workingDir string) string {
 	configs, err := registry.Load()

@@ -1922,7 +1922,7 @@ known tree-readers first, samples at most 6 for 1s each in parallel, and records
 
 ```
 WEDGE-AXCALLERS Discord(no AX frames), Terminal(no AX frames), agent(no AX
-frames), hstracker(BLOCKED in an AX call), obs-studio(no AX frames),
+frames), tracker-app(BLOCKED in an AX call), obs-studio(no AX frames),
 pathem(no AX frames)
 ```
 

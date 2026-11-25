@@ -194,8 +194,8 @@ func attribute(procs []Process) []Process {
 }
 
 // containsPathSegment reports whether name appears as a full path segment in s
-// (…/name/… or …/name at the end), case-insensitively -- so "hearthsim"
-// matches …/cargo-targets/hearthsim/release/… but not "hearthsimulator".
+// (…/name/… or …/name at the end), case-insensitively -- so "gamesim"
+// matches …/cargo-targets/gamesim/release/… but not "gamesimulator".
 func containsPathSegment(s, name string) bool {
 	ls, ln := strings.ToLower(s), strings.ToLower(name)
 	for _, seg := range strings.Split(ls, "/") {

@@ -520,7 +520,7 @@ final class SplitReflowProbeTests: XCTestCase {
         let m = CommandemModel()
         let splitView = AnyView(HStack(alignment: .top, spacing: 0) {
             ChatFixture(msgs: msgs, actions: actions).frame(width: 560)
-            RoadmapView(project: "HearthSim", model: m, preview: preview)
+            RoadmapView(project: "GameSim", model: m, preview: preview)
                 .frame(width: 300)
         })
         let t1 = Date()
