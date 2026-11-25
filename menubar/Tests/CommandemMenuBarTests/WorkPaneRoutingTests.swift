@@ -28,6 +28,13 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertNil(WorkPane.forCommand(WorkPane.closeCommand))
     }
 
+    func testDesignMenuAndWindowCommandOpenTheSharedDesignDraft() throws {
+        XCTAssertEqual(WorkPane.forCommand("design"), .design)
+        let window = try source("CommandemWindow.swift")
+        XCTAssertTrue(window.contains("Button { openWorkPane(.design) }"))
+        XCTAssertTrue(window.contains("case .design: return AnyView(DesignPaneView(draft: designDraft, model: model, paneHost: workPaneHost))"))
+    }
+
     func testThePlaceholderIsNeverRoutable() {
         XCTAssertNil(WorkPane.forCommand(WorkPane._placeholderNeverPresented.command))
         XCTAssertFalse(WorkPane.presentable.contains(._placeholderNeverPresented))
