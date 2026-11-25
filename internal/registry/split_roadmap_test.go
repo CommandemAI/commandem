@@ -1,8 +1,10 @@
 package registry_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -92,5 +94,44 @@ func TestWriteSplitRoadmapKeepsUntouchedFilesAndUnknownFields(t *testing.T) {
 		} else if string(got) != want {
 			t.Fatalf("unrelated file changed: %s", path)
 		}
+	}
+}
+
+func TestLoadManifestForFleetMatchesSerialSplitRead(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".commandem", "roadmap")
+	missions := filepath.Join(dir, "missions")
+	if err := os.MkdirAll(missions, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "commandem.toml"), "name='fixture'\n")
+	write(filepath.Join(dir, "roadmap.toml"), "schema=1\nlayout='split-v1'\n")
+	for i := range 45 {
+		id := fmt.Sprintf("m-%08x", i+1)
+		body := fmt.Sprintf("schema=1\norder=%d\nid=%q\ntitle=%q\nstatus='now'\n", (i%7)*1024, id, id)
+		if i == 17 || i == 30 {
+			body = "["
+		}
+		write(filepath.Join(missions, id+".toml"), body)
+	}
+	serial, err := registry.LoadManifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fleet, err := registry.LoadManifestForFleet(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(serial.Missions) != 43 || !reflect.DeepEqual(serial.Missions, fleet.Missions) {
+		t.Fatal("parallel decode changed the retained rows or order")
+	}
+	if serial.RoadmapErr == nil || fleet.RoadmapErr == nil || serial.RoadmapErr.Error() != fleet.RoadmapErr.Error() {
+		t.Fatalf("parallel decode changed error ordering: serial=%v fleet=%v", serial.RoadmapErr, fleet.RoadmapErr)
 	}
 }
