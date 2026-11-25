@@ -45,7 +45,7 @@ extension WorkMode {
         }
         let fromModel = ChatProviderModels.label(pane.model, agent: pane.agent)
         let toModel = ChatProviderModels.label(model, agent: agent)
-        if model != pane.model || (agent != pane.agent && fromModel != toModel) {
+        if model != pane.model {
             out.append(.init(field: .model, from: fromModel, to: toModel))
         }
         if effort != pane.effort {
