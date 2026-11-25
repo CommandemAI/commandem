@@ -47,6 +47,16 @@ struct NextItemWire: Decodable, Equatable {
     /// For an approval this holds the command; never rendered.
     var detail: String? = nil
     var privacy_recovery: PrivacyRecoveryEpisode? = nil
+    // Additive owner-step and Go-to-chat fields (all optional; an older binary
+    // omits them). `category` is a NeedsYouCategoryVocab token.
+    var category: String? = nil
+    var mission_id: String? = nil
+    var mission_title: String? = nil
+    var note: String? = nil
+    var chat_session: String? = nil
+    var anchor: String? = nil
+    var question: String? = nil
+    var options: [String]? = nil
 }
 
 /// One input to the list (`sources.approvals`, `runs`, `snapshot`, `stalled`).
@@ -98,6 +108,7 @@ struct NeedsYouItem: Identifiable, Equatable {
     enum Kind: String, Equatable {
         case approval, plan, blocked, failedRun, stalled, review
         case finishedRun, conflict, reminder, check, other
+        case ownerStep = "owner_step"
 
         /// FALLBACK ONLY. Ranking belongs to `internal/nextitem` (Go); on the
         /// `--next` path the shell keeps the binary's order untouched. This
@@ -109,7 +120,7 @@ struct NeedsYouItem: Identifiable, Equatable {
             case .approval, .plan: return 0
             case .blocked, .failedRun: return 1
             case .stalled: return 2
-            case .review, .finishedRun, .conflict, .reminder, .other: return 3
+            case .review, .finishedRun, .conflict, .reminder, .other, .ownerStep: return 3
             case .check: return 4
             }
         }
@@ -125,6 +136,7 @@ struct NeedsYouItem: Identifiable, Equatable {
             case .finishedRun: return "Finished"
             case .conflict: return "Conflict"
             case .reminder: return "Reminder"
+            case .ownerStep: return "Your step"
             case .check: return "Check"
             case .other: return ""
             }
@@ -132,7 +144,7 @@ struct NeedsYouItem: Identifiable, Equatable {
 
         var tone: HomeTone {
             switch self {
-            case .approval, .plan, .blocked, .stalled: return .needsYou
+            case .approval, .plan, .blocked, .stalled, .ownerStep: return .needsYou
             case .failedRun: return .failed
             default: return .neutral
             }
@@ -151,6 +163,7 @@ struct NeedsYouItem: Identifiable, Equatable {
             case .conflict: return "Open roadmap"
             case .check: return "Open project"
             case .reminder: return "Open inbox"
+            case .ownerStep: return "Go to chat"
             case .other: return "Open"
             }
         }
@@ -190,6 +203,14 @@ struct NeedsYouItem: Identifiable, Equatable {
     /// clipped as a preview, the way the Inbox approval card does.
     var preview: String? = nil
     var primaryLabel: String { isPrivacyRecovery ? "Review" : kind.primaryLabel }
+    // Owner-step and waiting-chat data (additive; see YourSteps.swift).
+    var missionID: String? = nil
+    var missionTitle: String? = nil
+    var note: String? = nil
+    var chatSession: String? = nil
+    var anchor: String? = nil
+    var question: String? = nil
+    var options: [String] = []
 }
 
 /// A project that is in the attention bucket, reduced to what a row needs.
@@ -217,6 +238,7 @@ enum NeedsYouBuilder {
         case "review": return .review
         case "conflict": return .conflict
         case "reminder": return .reminder
+        case "owner_step": return .ownerStep
         case "stalled": return .stalled
         case "check", "attention": return .check
         case "run":
@@ -262,6 +284,10 @@ enum NeedsYouBuilder {
                             owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil, inboxAction: w.action)
         item.reasonKind = (w.reason_kind ?? "").isEmpty ? nil : w.reason_kind
         if k == .approval, let d = w.detail, !d.isEmpty { item.preview = d }
+        item.missionID = w.mission_id; item.missionTitle = w.mission_title; item.note = w.note
+        item.chatSession = w.chat_session; item.anchor = w.anchor
+        item.question = (w.question ?? "").isEmpty ? nil : w.question
+        item.options = w.options ?? []
         return item
     }
 
@@ -341,6 +367,9 @@ enum NeedsYouRoute: Equatable {
     case projectTab(String, ProjectDetailView.Tab)
     case adoptSession(project: String, session: String, agent: String)
     case url(String)
+    /// Go to chat: open the project's chat tab and scroll to the message that
+    /// asks, marked until the item is done or snoozed (YourSteps.swift).
+    case chatAnchor(project: String, anchor: String?, itemID: String)
 
     static func route(for item: NeedsYouItem) -> NeedsYouRoute {
         if let id = item.privacyRecoveryID { return .inboxReview(id) }
@@ -362,11 +391,15 @@ enum NeedsYouRoute: Equatable {
             // Resume only a session Commandem owns. An external live session
             // cannot be resumed (the provider refuses), so open the project's
             // Chat, whose session list lets the user choose.
+            if let a = item.anchor, !a.isEmpty { // a waiting chat whose last message asks: Go to chat
+                return .chatAnchor(project: item.project, anchor: a, itemID: item.id)
+            }
             if item.owned == true, let s = item.sessionID, !s.isEmpty {
                 return .adoptSession(project: item.project, session: s, agent: item.agent ?? "claude")
             }
             return .projectTab(item.project, .chat)
         case .check, .other: return .project(item.project)
+        case .ownerStep: return .chatAnchor(project: item.project, anchor: item.anchor, itemID: item.id)
         }
     }
 }
@@ -527,13 +560,16 @@ struct NeedsYouPanel: View {
 
     var body: some View {
         let _ = RenderWatch.tick("NeedsYouPanel")
-        let list = items
+        let all = items
+        let list = all.filter { $0.kind != .ownerStep } // owner steps render in BridgeYourSteps (YourSteps.swift)
+        let hasSteps = list.count != all.count
         let fail = failure
         VStack(alignment: .leading, spacing: Space.sm) {
             if preview == nil, let status = model.effectiveReviewProjection.statusText {
                 Text(status).font(HomeType.secondary).foregroundStyle(HomeTone.failed.color)
             }
-            if list.isEmpty && fail == nil {
+            if hasSteps { BridgeYourSteps(model: model, items: all, onOpenProject: onSelect) } // YourSteps.swift
+            if list.isEmpty && fail == nil && !hasSteps {
                 if case .loading = source {
                     HomeEmptyLine(title: "Checking what needs you", detail: "", systemImage: "ellipsis.circle",
                                   tone: .neutral)
@@ -552,7 +588,7 @@ struct NeedsYouPanel: View {
                 HomeFailureLine(source: "what's waiting on you", detail: fail.message,
                                 onRetry: { Task { await refresh() } })
                     .homeCardSurface(tint: HomeTone.failed.color)
-            } else {
+            } else if !list.isEmpty {
                 HomeCard(BucketLabel.attention.long, systemImage: BucketLabel.attention.icon, count: list.count, tone: .needsYou) {
                     if let fail {
                         HomeFailureLine(source: "the latest list", detail: fail.message,
@@ -624,6 +660,10 @@ struct NeedsYouPanel: View {
                     onSnooze: item.kind.canMute ? { snooze(item) } : nil,
                     onDismiss: item.kind.canMute ? { dismiss(item) } : nil)
             .equatable()
+        if let q = item.question { // waiting chat: the question and option chips (YourSteps.swift)
+            AskedQuestionChips(question: q, options: item.options) { AskedQuestionChips.draft($0, project: item.project) }
+                .padding(.horizontal, Space.sm)
+        }
     }
 
     private func apply(_ route: NeedsYouRoute) {
@@ -642,6 +682,10 @@ struct NeedsYouPanel: View {
             model.navigate(to: p)
         case .url(let u):
             if let url = URL(string: u) { LinkOpen.open(url) }
+        case .chatAnchor(let p, let anchor, _):
+            NeedsYouChatMarkers.shared.goToChat(project: p, anchor: anchor)
+            ChatRegistry.shared.viewState(for: p).tab = .chat
+            onSelect(p)
         }
     }
 
