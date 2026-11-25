@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ func TestTerminalVocabMatchesContract(t *testing.T) {
 		"terminal_access_results":     AccessResults,
 		"terminal_allow_reasons":      AllowReasons,
 		"terminal_refusal_reasons":    RefusalReasons,
+		"terminal_check_reasons":      CheckReasons,
 	}
 	for key, actual := range cases {
 		raw, ok := fixture[key]
@@ -68,7 +70,8 @@ func TestOutcomeGoldenDecodes(t *testing.T) {
 	if err := json.Unmarshal(body, &o); err != nil {
 		t.Fatal(err)
 	}
-	if o.SchemaVersion != 1 || !strings.HasPrefix(o.ID, "tr-") || len(o.ID) != 27 || o.Source != "macos_app" || !contains(RequestOutcomes, o.Outcome) || o.DecidedAt == "" {
+	if o.SchemaVersion != 1 || !strings.HasPrefix(o.ID, "tr-") || len(o.ID) != 27 || o.Source != "macos_app" || !contains(RequestOutcomes, o.Outcome) || o.DecidedAt == "" ||
+		!regexp.MustCompile(`^[a-f0-9]{24}$`).MatchString(o.Tab) || !contains(AllowReasons, o.Reason) {
 		t.Fatalf("golden outcome does not match the contract: %+v", o)
 	}
 }
