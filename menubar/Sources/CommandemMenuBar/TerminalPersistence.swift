@@ -47,10 +47,38 @@ enum TerminalPersistence {
     }
 }
 
-/// The Settings row. Kept a small view so the snapshot renders the real row.
+/// Whether opening a project's Terminal view with no live shell starts one
+/// (owner 2026-11-25: on by default). A kept session is resumed first by the
+/// view's own restore; this only decides what an empty pane does. Unset reads
+/// as ON.
+enum TerminalAutoStart {
+    static let key = "commandem.terminalStartOnOpen"
+
+    static func isOn(_ defaults: UserDefaults = TestPrefsOverride.defaults) -> Bool {
+        defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
+    }
+
+    /// Calls `start` once when the preference is on and nothing is live.
+    /// Returns whether it ran. The starter is injected so tests never spawn
+    /// a shell.
+    @discardableResult @MainActor
+    static func startIfNeeded(defaults: UserDefaults = TestPrefsOverride.defaults,
+                              liveCount: Int, start: () async -> Void) async -> Bool {
+        guard isOn(defaults), liveCount == 0 else { return false }
+        await start()
+        return true
+    }
+}
+
+/// The Settings rows. Kept a small view so the snapshot renders the real rows.
 struct TerminalPersistenceSettingsRow: View {
     @AppStorage(TerminalPersistence.key, store: TestPrefsOverride.active) private var keepRunning = false
+    @AppStorage(TerminalAutoStart.key, store: TestPrefsOverride.active) private var startOnOpen = true
     var body: some View {
+        Toggle("Start a terminal when I open the Terminal view", isOn: $startOnOpen)
+        Text("On (default): opening Terminal resumes a kept shell, or starts a new one when none is running. Off: the pane shows a Start terminal button instead.")
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         Toggle("Keep terminal sessions running after Commandem quits", isOn: $keepRunning)
         Text("Off (default): quitting Commandem closes its terminal shells, and none are restored on the next launch. On: shells keep running in the background with their history until you close them.")
             .font(.caption).foregroundStyle(.secondary)

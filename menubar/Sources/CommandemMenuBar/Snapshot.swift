@@ -3546,6 +3546,25 @@ enum Snapshot {
         shot("19-terminal", into: dir, size: CGSize(width: 720, height: 560)) {
             ShellTab(project: "API Server", workingDir: "/Users/dev/api-server", model: m)
         }
+        // Terminal tabs share the chat tab strip; light and dark, plus the
+        // empty pane shown when "start a terminal on open" is off.
+        for (name, mode) in [("19a-terminal-tabs-light", "light"), ("19b-terminal-tabs-dark", "dark")] {
+            let suite = "snapshot-terminal-\(UUID().uuidString)"
+            let d = UserDefaults(suiteName: suite)!
+            d.set(mode, forKey: ThemePrefs.modeKey)
+            shot(name, into: dir, size: CGSize(width: 720, height: 420)) {
+                TerminalTabView(project: "Terminal Preview \(mode)", workingDir: "/Users/dev/api-server",
+                                commandemPath: nil, onQuickCommand: {}, previewShells: 2)
+                    .defaultAppStorage(d)
+                    .preferredColorScheme(mode == "dark" ? .dark : .light)
+            }
+            TerminalRegistry.shared.stopAll()
+            d.removePersistentDomain(forName: suite)
+        }
+        shot("19c-terminal-start-off", into: dir, size: CGSize(width: 720, height: 300)) {
+            TerminalTabView(project: "Terminal Preview off", workingDir: "/Users/dev/api-server",
+                            commandemPath: "/nonexistent/commandem")
+        }
         // Notes pane (mission 287): the per-project scratchpad. Renders the
         // composer bar + (empty-state under the harness, no CLI data) so a
         // layout regression is eyeballable.

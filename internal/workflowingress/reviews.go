@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -42,6 +43,37 @@ type reviewRow struct {
 // errCorrupt marks a record file that cannot be trusted. It is quarantined,
 // never allowed to fail the whole list.
 var errCorrupt = errors.New("corrupt review record")
+
+// errRecordMode marks a record whose permission bits are wrong. The content
+// may be perfectly good (a backup tool or rsync -p changed the mode), so it
+// is never quarantined for that alone: callers report it as an operator
+// error and the record stays where it is.
+var errRecordMode = errors.New("review record permissions")
+
+// recordModeError names the file and the fix.
+func recordModeError(dir, name string, mode os.FileMode) error {
+	path := filepath.Join(dir, name)
+	return fmt.Errorf("%w: %s has mode %04o and must be 0600; fix it with: chmod 600 %s (the record was left in place and is not shown until then)",
+		errRecordMode, path, mode.Perm(), path)
+}
+
+// checkRecordModes refuses to start over a record file with group or other
+// permission bits, so pending reviews cannot go missing without a word.
+func checkRecordModes(dir string) error {
+	names, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if !eventRecord.MatchString(n.Name()) {
+			continue
+		}
+		if info, err := os.Lstat(filepath.Join(dir, n.Name())); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o077 != 0 {
+			return recordModeError(dir, n.Name(), info.Mode())
+		}
+	}
+	return nil
+}
 
 type reviewPage struct {
 	Version    int         `json:"schema_version"`
@@ -195,8 +227,11 @@ func (c Config) readReview(root *os.Root, name string) (reviewRow, error) {
 	if err != nil {
 		return reviewRow{}, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > maxReviewRecord {
+	if !info.Mode().IsRegular() || info.Size() > maxReviewRecord {
 		return reviewRow{}, errCorrupt
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return reviewRow{}, recordModeError(c.Dir, name, info.Mode())
 	}
 	file, err := root.Open(name)
 	if err != nil {
