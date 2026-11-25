@@ -6,29 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 )
 
-func claudePageFixture(t *testing.T, records ...string) (string, string) {
-	t.Helper()
-	home := t.TempDir()
-	dir := filepath.Join(home, "projects", EncodePath("/fixture/pages"))
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "claude-pages.jsonl")
-	if err := os.WriteFile(path, []byte(strings.Join(records, "\n")+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	return home, path
-}
-func claudePageMessage(text string) string {
-	b, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
-	return string(b)
-}
 func TestClaudeHistoryPageQuietAndMalformedCursorAdvance(t *testing.T) {
 	for _, kind := range []string{"quiet", "malformed"} {
 		t.Run(kind, func(t *testing.T) {
