@@ -143,7 +143,14 @@ func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
 	}
 	defer m.Close(ctx, "P", work, s.ID)
 	_ = attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, nil)
-	got, _ := os.ReadFile(marker)
+	// The wrapper writes the marker asynchronously; under load it can land
+	// after the 2s capture window, so wait for it (bounded) before judging.
+	var got []byte
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if got, _ = os.ReadFile(marker); len(got) > 0 {
+			break
+		}
+	}
 	if strings.TrimSpace(string(got)) != "/bin/sh -c sleep 20" {
 		t.Fatalf("prefix not applied: %q", got)
 	}
