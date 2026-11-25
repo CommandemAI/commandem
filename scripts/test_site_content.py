@@ -440,6 +440,40 @@ class LiveGateTests(unittest.TestCase):
             pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
             self.assertNotIn("1.2.0-beta.1", pre, name)
 
+    def test_release_matrix_lists_every_product_and_never_links_an_unapproved_file(self):
+        data = json.loads(content.RELEASES_DATA.read_text())
+        self.assertEqual(content.matrix_errors(data), [])
+        names = [p["name"] for p in data["products"]]
+        for needle in ("Commandem for Mac", "Commandem CLI", "Commandem Server", "Workflow SDK for Go",
+                       "Commandem for iOS", "Commandem for Android", "Web client", "Windows remote preview"):
+            self.assertIn(needle, names)
+        for live in (False, True):
+            html = content.render_release_matrix(data, live)
+            for name in names:
+                self.assertIn(name, html)
+            self.assertNotIn("<a ", html, "no product has an approved artifact")
+            self.assertNotIn("download=", html)
+        # Without an approved artifact the page shows no link; with one, only live pages and only with a SHA-256.
+        approved = json.loads(json.dumps(data))
+        approved["products"][0]["artifact"] = {"url": "https://example.invalid/a.zip", "sha256": "c" * 64}
+        self.assertIn("https://example.invalid/a.zip", content.render_release_matrix(approved, True))
+        self.assertNotIn("https://example.invalid/a.zip", content.render_release_matrix(approved, False))
+        for bad in ({"url": "https://example.invalid/a.zip"}, {"url": "https://example.invalid/a.zip", "sha256": "zz"},
+                    {"url": "http://example.invalid/a.zip", "sha256": "c" * 64}, {"sha256": "c" * 64}):
+            broken = json.loads(json.dumps(data))
+            broken["products"][1]["artifact"] = bad
+            with self.assertRaises(ValueError):
+                content.render_release_matrix(broken, True)
+
+    def test_release_page_expands_the_matrix_in_both_states(self):
+        raw = (self.ROOT / "gallery/releases.html").read_text()
+        self.assertIn(content.RELEASE_MATRIX_MARKER, raw)
+        for live in (False, True):
+            html = content.apply_launch_state(raw, live=live)
+            self.assertNotIn(content.RELEASE_MATRIX_MARKER, html)
+            self.assertIn('id="product-server"', html)
+            self.assertIn("Preview", html)
+
     def test_live_gate_accepts_a_page_set_with_digests_filled(self):
         import shutil, tempfile
         with tempfile.TemporaryDirectory() as tmp:
