@@ -43,6 +43,8 @@ struct DeferredMenu: NSViewRepresentable {
         var symbolName: String? = nil
         var symbolAccessibilityLabel: String? = nil
         var toolTip: String? = nil
+        // Destructive verbs draw a red title (set after construction; additive).
+        var isDestructive = false
         // Optional second line under the title (agent pickers). Additive.
         var subtitle: String? = nil
         // Preserve the original initializer's closure vocabulary. A custom
@@ -368,6 +370,10 @@ struct DeferredMenu: NSViewRepresentable {
                                         accessibilityDescription: item.symbolAccessibilityLabel)
                 }
                 if let toolTip = item.toolTip { mi.toolTip = toolTip }
+                if item.isDestructive {
+                    mi.attributedTitle = NSAttributedString(string: item.title, attributes: [
+                        .foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)])
+                }
                 if let subtitle = item.subtitle, !subtitle.isEmpty {
                     if #available(macOS 14.4, *) {
                         mi.subtitle = subtitle
