@@ -1872,7 +1872,7 @@ final class CommandemChat {
     @ObservationIgnored private var transportDir: String?
     @ObservationIgnored private var stdin: FileHandle?
     @ObservationIgnored private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
-    @ObservationIgnored private var readTask: Task<Void, Never>?
+    @ObservationIgnored private var readTask: PipeReaderThread?
     // The old-binary "no ready" fallback flush. Tracked so stop()/a
     // restart can cancel it — otherwise (the chat now lives in a
     // registry, so the instance outlives a stop) it could fire ~1.5s
@@ -3358,79 +3358,33 @@ final class CommandemChat {
         // session's state.
         let gen = generation
         let recoveryRegistration = self.recoveryRegistration
-        readTask = Task.detached { [weak self] in
-            var buffer = Data()
-            var sawFirstByte = false
-            while !Task.isCancelled {
-                // FileHandle.availableData raises an Objective-C exception
-                // when stop() closes the descriptor during this blocking read.
-                // FileHandle.read(upToCount:) avoids that exception but waits
-                // for the requested count or EOF on a pipe, which strands live
-                // NDJSON from a long-running proxy. POSIX read has the needed
-                // combination: return as soon as pipe bytes are available and
-                // report a concurrent close as EBADF instead of an exception.
-                var bytes = [UInt8](repeating: 0, count: 64 * 1024)
-                let count = bytes.withUnsafeMutableBytes { raw in
-                    Darwin.read(readFD, raw.baseAddress, raw.count)
-                }
-                if count < 0 && errno == EINTR { continue }
-                if count <= 0 { break }  // EOF, close, or terminal read error
-                let chunk = Data(bytes.prefix(Int(count)))
-                if !sawFirstByte {
-                    sawFirstByte = true
-                    await MainActor.run { [weak self] in
-                        guard let self, self.generation == gen else { return }
-                        self.timingLogger?("first byte from proxy")
-                    }
-                }
-                buffer.append(chunk)
-                // Split lines with a CURSOR and compact ONCE per chunk. The
-                // previous removeSubrange-per-line was an O(remaining) memmove
-                // for every line -- quadratic over the buffer. Invisible on
-                // normal chat, fatal on resume-replay: full-auto resume piped a
-                // 128MB and a 193MB session transcript through here, and the
-                // per-line copies of the multi-MB remainder pinned a core for
-                // as long as the app was open (sampled live: the process leaves
-                // were platform_memmove/replaceSubrange). One compaction per
-                // chunk makes the whole replay linear.
-                // Hand the chunk's lines to main in ONE hop, not one per line.
-                // Each `await MainActor.run` from a detached task is a full
-                // suspension + scheduling round trip, so a per-line hop cost
-                // 83,338 of them when the owner clicked @latest on a 270MB
-                // session -- main spent its time being rescheduled rather than
-                // doing the work, which is a freeze that makes slow progress
-                // (and reports views=none, since none of it is a body eval).
-                // The line SPLIT stays off main; only the handling crosses.
-                var cursor = buffer.startIndex
-                var lines: [Data] = []
-                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
-                    let line = Data(buffer[cursor..<nl])
-                    cursor = buffer.index(after: nl)
-                    if line.isEmpty { continue }
-                    lines.append(line)
-                }
-                if !lines.isEmpty {
-                    let batch = lines
-                    await MainActor.run { [weak self] in
-                        guard let self, self.generation == gen else { return }
-                        for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
-                    }
-                }
-                if cursor > buffer.startIndex {
-                    buffer = Data(buffer[cursor...])
-                }
-            }
-            await MainActor.run { [weak self] in
+        // A dedicated thread, not Task.detached: see PipeReaderThread for the
+        // pool-starvation mechanism (2026-11-25). Line split, cursor compaction
+        // and one main hop per chunk are unchanged.
+        readTask = PipeReaderThread(
+            fd: readFD, kind: "chat", name: "commandem.chat.reader",
+            firstByte: { [weak self] in
                 guard let self, self.generation == gen else { return }
-                if self.busy { self.noteTurnFailed(failureClass: "transport_eof") }
-                self.retireRecoveryStream()
-                self.connected = false
-                self.busy = false
-                self.loading = false
-                self.mentionEvent?("eof")
-                LiveChatRelaunchRecovery.active?.observed(self)
-            }
-        }
+                self.timingLogger?("first byte from proxy")
+            },
+            lines: { [weak self] batch in
+                { @MainActor in
+                    guard let self, self.generation == gen else { return }
+                    for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
+                }
+            },
+            ended: { [weak self] in
+                { @MainActor in
+                    guard let self, self.generation == gen else { return }
+                    if self.busy { self.noteTurnFailed(failureClass: "transport_eof") }
+                    self.retireRecoveryStream()
+                    self.connected = false
+                    self.busy = false
+                    self.loading = false
+                    self.mentionEvent?("eof")
+                    LiveChatRelaunchRecovery.active?.observed(self)
+                }
+            })
         // Resilience against an older `commandem` binary that doesn't
         // emit `ready` (the app shells a separately-installed CLI):
         // if a resumed transcript is still buffered shortly after
@@ -3516,40 +3470,23 @@ final class CommandemChat {
             }
             if cursor < leftover.endIndex { seedBuffer = Data(leftover[cursor...]) }
         }
-        readTask = Task.detached { [weak self] in
-            var buffer = seedBuffer
-            while !Task.isCancelled {
-                var bytes = [UInt8](repeating: 0, count: 64 * 1024)
-                let count = bytes.withUnsafeMutableBytes { raw in
-                    Darwin.read(readFD, raw.baseAddress, raw.count)
+        readTask = PipeReaderThread(
+            fd: readFD, kind: "chat", name: "commandem.chat.reader", seed: seedBuffer,
+            lines: { [weak self] batch in
+                { @MainActor in
+                    guard let self, self.generation == gen else { return }
+                    for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
                 }
-                if count < 0 && errno == EINTR { continue }
-                if count <= 0 { break }
-                buffer.append(Data(bytes.prefix(Int(count))))
-                var cursor = buffer.startIndex
-                var lines: [Data] = []
-                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
-                    let line = Data(buffer[cursor..<nl])
-                    cursor = buffer.index(after: nl)
-                    if !line.isEmpty { lines.append(line) }
+            },
+            ended: { [weak self] in
+                { @MainActor in
+                    guard let self, self.generation == gen else { return }
+                    self.retireRecoveryStream()
+                    self.connected = false
+                    self.busy = false
+                    self.loading = false
                 }
-                if !lines.isEmpty {
-                    let batch = lines
-                    await MainActor.run { [weak self] in
-                        guard let self, self.generation == gen else { return }
-                        for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
-                    }
-                }
-                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
-            }
-            await MainActor.run { [weak self] in
-                guard let self, self.generation == gen else { return }
-                self.retireRecoveryStream()
-                self.connected = false
-                self.busy = false
-                self.loading = false
-            }
-        }
+            })
     }
 
     /// The bridge's sideband discriminator (chat_transport_attach.go's
