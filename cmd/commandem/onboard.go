@@ -23,7 +23,42 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/commitidentity"
 )
+
+// onboardSyncCommitIdentity keeps `onboard --set privacy.*` and the Commit
+// identity setting from disagreeing. Returns a non-zero exit code on refusal.
+func onboardSyncCommitIdentity(param string, cfg *brief.ModuleConfig) int {
+	if param != "privacy.hide_email" && param != "privacy.pseudonym" {
+		return 0
+	}
+	ci, err := commitidentity.Load()
+	if err != nil {
+		return 0
+	}
+	owned, hideEmail, _ := ci.DirectiveOverlay()
+	if !owned {
+		return 0
+	}
+	switch param {
+	case "privacy.hide_email":
+		if hideEmail && !cfg.Privacy.HideEmail {
+			fmt.Fprintln(os.Stderr, "commandem: the commit identity is set to a GitHub noreply address, so hide_email stays on. Change it with `commandem identity --mode leave --apply` (or another mode).")
+			return 2
+		}
+	case "privacy.pseudonym":
+		if ci.Name == cfg.Privacy.Pseudonym {
+			return 0
+		}
+		ci.Name = cfg.Privacy.Pseudonym
+		if err := commitidentity.Save(ci); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: save commit identity: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(os.Stderr, "commandem: note: the commit identity's author name now matches. Run `commandem identity --apply` to write it to your repositories.")
+	}
+	return 0
+}
 
 func cmdOnboard(cmd *cobra.Command, _ []string) int {
 	enable, _ := cmd.Flags().GetString("enable")
@@ -60,6 +95,13 @@ func cmdOnboard(cmd *cobra.Command, _ []string) int {
 		if err := cfg.SetParam(id, key, val); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
+		}
+		// The Commit identity setting owns these two values once a mode is
+		// chosen (brief.LoadModuleConfig derives them from it), so an edit
+		// here either writes through to it or is refused. Never a silent
+		// revert on the next load.
+		if code := onboardSyncCommitIdentity(id+"."+key, &cfg); code != 0 {
+			return code
 		}
 		mutated = true
 	}

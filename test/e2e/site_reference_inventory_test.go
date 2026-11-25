@@ -61,9 +61,10 @@ import (
 // declared but the index lacked.
 // 2026-11-20: add merge-driver; rename Log to Output and Command Center to
 // Fleet Bridge with the same anchors. The built site emits clean route hrefs.
-const siteReferenceReviewedRowCount = "609"
-const siteReferenceAuthoredIdentitySHA256 = "b97ca55c6f54d8e2073f38d565483f791a4c8adcc25933e5d9a9b57682514b38"
-const siteReferenceServedIdentitySHA256 = "2e4b72377e4474cd4cbd32430b180c67d943d09b0aebac35c414a135691e1fcf"
+// 2026-11-24: add identity (Commit identity), one CLI row reviewed against cmd/commandem/identity.go.
+const siteReferenceReviewedRowCount = "610"
+const siteReferenceAuthoredIdentitySHA256 = "5687e63067e7be54d06deb5d8f57a0ce43952a89129f2fd9e035ce0d0eec73d2"
+const siteReferenceServedIdentitySHA256 = "8174dd49ef0e3f247938e006fb9dd71253cc6da774ed634ed971483154e162f7"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
