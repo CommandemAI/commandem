@@ -22,6 +22,11 @@ func newFixture(t *testing.T) fixture {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS shells")
 	}
+	// Private support state, so the atomic writers never resolve owner state.
+	isolated := t.TempDir()
+	t.Setenv("HOME", isolated)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(isolated, "s"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(isolated, "s"))
 	root := t.TempDir()
 	f := fixture{home: filepath.Join(root, "home"), paths: Paths{Dir: filepath.Join(root, "shell-integration", "v1"), Marks: filepath.Join(root, "t.marks")}}
 	if err := os.MkdirAll(f.home, 0700); err != nil {
