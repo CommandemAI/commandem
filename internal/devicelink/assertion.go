@@ -16,15 +16,23 @@ import (
 	"errors"
 	"math/big"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
-	// Schema is the wire schema_version of every JSON shape here.
+	// Schema is the schema_version of the account service's own JSON and of
+	// the assertion claims.
 	Schema = 1
+	// WireSchema is the schema_version of the Mac's /api/link/* shapes.
+	// Version 2 binds the device token to the phone: the proof signs an
+	// ephemeral X25519 key the token is sealed to, and every poll is signed.
+	WireSchema = 2
 	// Use marks a token as a device-link assertion so no other token the
 	// service signs (an OIDC ID token) can be presented in its place.
 	Use = "commandem-device-link"
@@ -57,6 +65,8 @@ var (
 	ErrNotEnabled     = errors.New("linking through the Commandem account is off on this Mac")
 	ErrSignedOut      = errors.New("this Mac is not signed in to the Commandem account")
 	ErrTooManyPending = errors.New("too many link requests are waiting for the owner")
+	// ErrTooManyChallenges is a nonce shortage, not a pile of cards.
+	ErrTooManyChallenges = errors.New("too many link challenges are outstanding from this address; try again in a minute")
 )
 
 // Claims are the signed contents of a device assertion.
@@ -101,8 +111,16 @@ func ParsePublicKey(s string) (ed25519.PublicKey, error) {
 
 // ProofMessage is what a phone signs with its device key to prove it holds
 // the key: the Mac's fresh nonce, bound to the key and to this Mac.
-func ProofMessage(nonce, thumbprint, audience string) []byte {
-	return []byte("commandem-link-proof-v1\n" + nonce + "\n" + thumbprint + "\n" + audience)
+// epk is the phone's base64url ephemeral X25519 key; signing it keeps a relay
+// from swapping in its own.
+func ProofMessage(nonce, thumbprint, audience, epk string) []byte {
+	return []byte("commandem-link-proof-v2\n" + nonce + "\n" + thumbprint + "\n" + audience + "\n" + epk)
+}
+
+// PollMessage is what a phone signs on every poll: the request id and the
+// current Unix time in seconds.
+func PollMessage(requestID string, ts int64) []byte {
+	return []byte("commandem-link-poll-v2\n" + requestID + "\n" + strconv.FormatInt(ts, 10))
 }
 
 // RegisterMessage is what a device signs to register its key with the
@@ -124,7 +142,55 @@ func CleanName(name string) (string, error) {
 			return "", errors.New("device name has characters that cannot be shown safely")
 		}
 	}
+	marks := 0
+	for _, r := range name {
+		if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) {
+			if marks++; marks > maxMarks {
+				return "", errors.New("device name has characters that cannot be shown safely")
+			}
+		} else {
+			marks = 0
+		}
+	}
 	return name, nil
+}
+
+// maxMarks is the most combining marks allowed in a row; more only stack
+// over the neighboring text.
+const maxMarks = 2
+
+// SanitizeName makes a device name safe to show: NFC-normalized, control,
+// format (bidi, zero-width) and separator characters removed, runs of more
+// than two combining marks cut, and the length capped. altered reports that
+// the result differs from what the phone sent, so the card can say so.
+func SanitizeName(name string) (clean string, altered bool) {
+	in := strings.TrimSpace(name)
+	if !utf8.ValidString(in) {
+		in = strings.ToValidUTF8(in, "")
+	}
+	in = norm.NFC.String(in)
+	var b strings.Builder
+	marks, n := 0, 0
+	for _, r := range in {
+		switch {
+		case !unicode.IsPrint(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r):
+			continue
+		case unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r):
+			marks++
+			if marks > maxMarks {
+				continue
+			}
+		default:
+			marks = 0
+		}
+		if n >= MaxNameRunes {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	clean = strings.TrimSpace(b.String())
+	return clean, clean != name
 }
 
 // KeySet maps a key id to its public key.

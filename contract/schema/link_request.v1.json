@@ -6,6 +6,9 @@
     "assertion": {
       "type": "string"
     },
+    "epk": {
+      "type": "string"
+    },
     "nonce": {
       "type": "string"
     },
@@ -21,6 +24,7 @@
   },
   "required": [
     "assertion",
+    "epk",
     "nonce",
     "proof",
     "public_key"

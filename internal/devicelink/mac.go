@@ -30,6 +30,7 @@ const (
 
 	nonceTTL     = 2 * time.Minute
 	maxNonces    = 256
+	maxNoncesPer = 4 // outstanding challenges per source address
 	requestTTL   = 5 * time.Minute
 	maxPending   = 5
 	keysMaxAge   = time.Hour
@@ -68,6 +69,12 @@ type Request struct {
 	Scope       string `json:"scope,omitempty"`
 	DecidedAt   int64  `json:"decided_at,omitempty"`
 	Fingerprint string `json:"fingerprint"`
+	// PublicKey is the phone's device key; every poll must be signed by it.
+	PublicKey string `json:"public_key,omitempty"`
+	// EPK is the phone's ephemeral X25519 key the token is sealed to.
+	EPK string `json:"epk,omitempty"`
+	// NameAltered is true when Commandem changed the name the phone sent.
+	NameAltered bool `json:"name_altered,omitempty"`
 }
 
 type requestFile struct {
@@ -89,7 +96,12 @@ type Linker struct {
 	AllowLoopbackHTTP bool
 
 	mu     sync.Mutex
-	nonces map[string]time.Time
+	nonces map[string]nonceEntry
+}
+
+type nonceEntry struct {
+	exp  time.Time
+	addr string
 }
 
 func (l *Linker) now() time.Time {
@@ -131,17 +143,36 @@ func (l *Linker) SaveConfig(c Config) error {
 	if c.ServiceURL != "" && !ValidServiceURL(c.ServiceURL, l.AllowLoopbackHTTP) {
 		return errors.New("service URL must be an https origin")
 	}
-	return store.WithLock(l.Path(configFile), func() error {
+	revoke := false
+	err := store.WithLock(l.Path(configFile), func() error {
+		var old Config
 		if data, err := os.ReadFile(l.Path(configFile)); err == nil {
-			var old Config
 			if json.Unmarshal(data, &old) == nil && old.Schema > fileSchema {
 				return fmt.Errorf("%s was written by a newer commandem; refusing to rewrite it", configFile)
 			}
 		}
+		// Turning linking off, or changing the account, service or Mac id,
+		// ends every request that is still waiting or approved but not yet
+		// delivered. Turning it back on must not revive an old click.
+		revoke = !c.Enabled || old.AccountID != c.AccountID || old.ServiceURL != c.ServiceURL || old.MacDeviceID != c.MacDeviceID
 		c.Schema = fileSchema
 		data, _ := json.MarshalIndent(c, "", "  ")
 		return store.WriteAtomic(l.Path(configFile), append(data, '\n'), 0o600)
 	})
+	if err == nil && revoke {
+		l.mu.Lock()
+		l.nonces = nil
+		l.mu.Unlock()
+		err = l.update(func(f *requestFile) error {
+			for i := range f.Requests {
+				if r := &f.Requests[i]; r.Status == "pending" || r.Status == "allowed" {
+					r.Status, r.DecidedAt = "denied", l.now().Unix()
+				}
+			}
+			return nil
+		})
+	}
+	return err
 }
 
 func (l *Linker) gate() (Config, error) {
@@ -164,7 +195,11 @@ func randHex(n int) string {
 }
 
 // Challenge issues a single-use nonce for the phone to sign.
-func (l *Linker) Challenge() (nonce string, ttl time.Duration, err error) {
+// addr is the caller's source address (an IPv6 address counts as its /64);
+// each address may hold only a few outstanding nonces so one host cannot
+// use them all up for everyone.
+func (l *Linker) Challenge(addr string) (nonce string, ttl time.Duration, err error) {
+	addr = addrKey(addr)
 	if _, err := l.gate(); err != nil {
 		return "", 0, err
 	}
@@ -172,18 +207,21 @@ func (l *Linker) Challenge() (nonce string, ttl time.Duration, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.nonces == nil {
-		l.nonces = map[string]time.Time{}
+		l.nonces = map[string]nonceEntry{}
 	}
-	for n, exp := range l.nonces {
-		if !now.Before(exp) {
+	mine := 0
+	for n, e := range l.nonces {
+		if !now.Before(e.exp) {
 			delete(l.nonces, n)
+		} else if e.addr == addr {
+			mine++
 		}
 	}
-	if len(l.nonces) >= maxNonces {
-		return "", 0, ErrTooManyPending
+	if mine >= maxNoncesPer || len(l.nonces) >= maxNonces {
+		return "", 0, ErrTooManyChallenges
 	}
 	nonce = randHex(16)
-	l.nonces[nonce] = now.Add(nonceTTL)
+	l.nonces[nonce] = nonceEntry{exp: now.Add(nonceTTL), addr: addr}
 	return nonce, nonceTTL, nil
 }
 
@@ -192,9 +230,9 @@ func (l *Linker) Challenge() (nonce string, ttl time.Duration, err error) {
 func (l *Linker) spend(nonce string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	exp, ok := l.nonces[nonce]
+	e, ok := l.nonces[nonce]
 	delete(l.nonces, nonce)
-	return ok && l.now().Before(exp)
+	return ok && l.now().Before(e.exp)
 }
 
 // RequestInput is what a phone presents.
@@ -203,6 +241,7 @@ type RequestInput struct {
 	PublicKey string `json:"public_key"` // base64url raw Ed25519
 	Nonce     string `json:"nonce"`
 	Proof     string `json:"proof"` // base64url Ed25519 signature over ProofMessage
+	EPK       string `json:"epk"`   // base64url X25519 public key the token is sealed to
 }
 
 // Submit verifies a phone's presentation and, when everything holds, records
@@ -220,6 +259,9 @@ func (l *Linker) Submit(ctx context.Context, in RequestInput) (id, secret string
 	if err != nil {
 		return "", "", ErrWrongKey
 	}
+	if err := CheckEPK(in.EPK); err != nil {
+		return "", "", ErrMalformed
+	}
 	keys, err := l.Keys(ctx, cfg.ServiceURL, KeyID(in.Assertion))
 	if err != nil {
 		return "", "", fmt.Errorf("could not read the account service keys: %w", err)
@@ -233,20 +275,25 @@ func (l *Linker) Submit(ctx context.Context, in RequestInput) (id, secret string
 		return "", "", ErrWrongKey
 	}
 	sig, err := b64.DecodeString(in.Proof)
-	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, ProofMessage(in.Nonce, thumb, cfg.MacDeviceID), sig) {
+	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, ProofMessage(in.Nonce, thumb, cfg.MacDeviceID, in.EPK), sig) {
 		return "", "", ErrBadProof
 	}
-	name, err := CleanName(claims.Name)
-	if err != nil {
+	name, altered := SanitizeName(claims.Name)
+	if name == "" {
 		return "", "", ErrMalformed
 	}
 	id, secret = randHex(8), randHex(32)
 	req := Request{ID: id, SecretHash: hashSecret(secret), Name: name, Thumbprint: thumb, Fingerprint: Fingerprint(thumb),
-		AccountID: cfg.AccountID, CreatedAt: l.now().Unix(), Status: "pending"}
+		AccountID: cfg.AccountID, CreatedAt: l.now().Unix(), Status: "pending", PublicKey: in.PublicKey, EPK: in.EPK, NameAltered: altered}
 	err = l.update(func(f *requestFile) error {
 		kept := f.Requests[:0]
 		pending := 0
+		now := l.now().Unix()
 		for _, r := range f.Requests {
+			// An unanswered card past its life no longer counts.
+			if r.Status == "pending" && now-r.CreatedAt >= int64(requestTTL.Seconds()) {
+				r.Status, r.DecidedAt = "denied", now
+			}
 			// A second request from the same key replaces the first card.
 			if r.Thumbprint == thumb && r.Status == "pending" {
 				continue
@@ -373,27 +420,51 @@ func (l *Linker) Decide(id string, allow bool, scope string) (Request, error) {
 
 // PollResult is what a phone learns about its request.
 type PollResult struct {
-	Status string // pending, allowed, denied, expired
-	Token  string // set exactly once, with allowed
-	Name   string
-	Scope  string
+	Status      string // pending, allowed, denied, expired
+	SealedToken string // set exactly once, with allowed; only the phone's ephemeral key opens it
+	Name        string
+	Scope       string
 }
 
-// Poll answers the phone holding secret. On the first poll after the owner
-// allowed, mint creates the device and its token is returned once. The
+// PollInput is a phone's poll: the secret from the request response, the
+// request id, and a signature by the phone's device key over PollMessage.
+// The secret alone never gets anything.
+type PollInput struct {
+	Secret    string
+	RequestID string
+	Timestamp int64
+	Signature string
+}
+
+// pollSkew is how far a poll's timestamp may be from the Mac's clock.
+const pollSkew = 60 * time.Second
+
+// Poll answers the phone holding the secret and the device key. On the first
+// poll after the owner allowed, mint creates the device and its token is
+// returned once, sealed to the phone's ephemeral key from the request. The
 // setting is re-checked first: turning linking off or signing out in the
-// meantime refuses.
-func (l *Linker) Poll(secret string, mint func(name, scope string) (token, finalName string, err error)) (PollResult, error) {
+// meantime refuses, and an approval nobody collected within requestTTL lapses.
+func (l *Linker) Poll(in PollInput, mint func(name, scope string) (token, finalName string, err error)) (PollResult, error) {
 	var res PollResult
-	hash := hashSecret(secret)
+	hash := hashSecret(in.Secret)
 	err := l.update(func(f *requestFile) error {
 		for i := range f.Requests {
 			r := &f.Requests[i]
 			if subtle.ConstantTimeCompare([]byte(r.SecretHash), []byte(hash)) != 1 {
 				continue
 			}
+			// Prove the device key before anything is revealed or changed.
+			pub, perr := ParsePublicKey(r.PublicKey)
+			sig, serr := b64.DecodeString(in.Signature)
+			skew := l.now().Sub(time.Unix(in.Timestamp, 0))
+			if perr != nil || serr != nil || in.RequestID != r.ID || skew > pollSkew || -skew > pollSkew ||
+				len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, PollMessage(r.ID, in.Timestamp), sig) {
+				res.Status = "denied"
+				return nil
+			}
+			now := l.now().Unix()
 			switch {
-			case r.Status == "pending" && l.now().Unix()-r.CreatedAt >= int64(requestTTL.Seconds()):
+			case r.Status == "pending" && now-r.CreatedAt >= int64(requestTTL.Seconds()):
 				r.Status = "denied"
 				res.Status = "expired"
 			case r.Status == "pending":
@@ -407,12 +478,20 @@ func (l *Linker) Poll(secret string, mint func(name, scope string) (token, final
 					r.Status, res.Status = "denied", "denied"
 					return nil
 				}
+				if now-r.DecidedAt >= int64(requestTTL.Seconds()) {
+					r.Status, res.Status = "denied", "expired"
+					return nil
+				}
 				token, name, err := mint(r.Name, r.Scope)
 				if err != nil {
 					return err
 				}
+				sealed, err := SealToken(r.EPK, r.ID, token)
+				if err != nil {
+					return err
+				}
 				r.Status = "delivered"
-				res = PollResult{Status: "allowed", Token: token, Name: name, Scope: r.Scope}
+				res = PollResult{Status: "allowed", SealedToken: sealed, Name: name, Scope: r.Scope}
 			}
 			return nil
 		}

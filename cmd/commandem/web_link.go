@@ -33,7 +33,7 @@ func (s *webServer) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case linkRoutePrefix + "challenge":
-		s.handleLinkChallenge(w)
+		s.handleLinkChallenge(w, r)
 	case linkRoutePrefix + "request":
 		s.handleLinkRequest(w, r)
 	case linkRoutePrefix + "poll":
@@ -47,6 +47,8 @@ func linkRefused(w http.ResponseWriter, err error) {
 	switch err {
 	case devicelink.ErrNotEnabled, devicelink.ErrSignedOut:
 		http.Error(w, `{"error":"account linking is not available on this Mac"}`, http.StatusForbidden)
+	case devicelink.ErrTooManyChallenges:
+		http.Error(w, `{"error":"too many link challenges from this address; try again in a minute"}`, http.StatusTooManyRequests)
 	case devicelink.ErrTooManyPending:
 		http.Error(w, `{"error":"too many link requests are waiting; ask the owner to answer them"}`, http.StatusTooManyRequests)
 	default:
@@ -54,13 +56,13 @@ func linkRefused(w http.ResponseWriter, err error) {
 	}
 }
 
-func (s *webServer) handleLinkChallenge(w http.ResponseWriter) {
-	nonce, ttl, err := s.link.Challenge()
+func (s *webServer) handleLinkChallenge(w http.ResponseWriter, r *http.Request) {
+	nonce, ttl, err := s.link.Challenge(webRemoteIP(r))
 	if err != nil {
 		linkRefused(w, err)
 		return
 	}
-	writeJSON(w, contract.LinkChallengeResponse{SchemaVersion: devicelink.Schema, Nonce: nonce, ExpiresIn: int(ttl.Seconds()),
+	writeJSON(w, contract.LinkChallengeResponse{SchemaVersion: devicelink.WireSchema, Nonce: nonce, ExpiresIn: int(ttl.Seconds()),
 		Audience: s.link.LoadConfig().MacDeviceID})
 }
 
@@ -76,13 +78,13 @@ func (s *webServer) handleLinkRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	id, secret, err := s.link.Submit(ctx, devicelink.RequestInput{Assertion: req.Assertion, PublicKey: req.PublicKey, Nonce: req.Nonce, Proof: req.Proof})
+	id, secret, err := s.link.Submit(ctx, devicelink.RequestInput{Assertion: req.Assertion, PublicKey: req.PublicKey, Nonce: req.Nonce, Proof: req.Proof, EPK: req.EPK})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: link request refused: %v\n", err)
 		linkRefused(w, err)
 		return
 	}
-	writeJSON(w, contract.LinkRequestResponse{SchemaVersion: devicelink.Schema, RequestID: id, PollSecret: secret, Status: "pending", ExpiresIn: 300})
+	writeJSON(w, contract.LinkRequestResponse{SchemaVersion: devicelink.WireSchema, RequestID: id, PollSecret: secret, Status: "pending", ExpiresIn: 300})
 }
 
 func (s *webServer) handleLinkPoll(w http.ResponseWriter, r *http.Request) {
@@ -95,16 +97,16 @@ func (s *webServer) handleLinkPoll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid link request"}`, http.StatusBadRequest)
 		return
 	}
-	res, err := s.link.Poll(strings.TrimSpace(req.PollSecret), func(name, scope string) (string, string, error) {
+	res, err := s.link.Poll(devicelink.PollInput{Secret: strings.TrimSpace(req.PollSecret), RequestID: req.RequestID, Timestamp: req.Timestamp, Signature: req.Signature}, func(name, scope string) (string, string, error) {
 		return mintDeviceTokenWithScope(name, scope)
 	})
 	if err != nil {
 		http.Error(w, `{"error":"could not complete the link"}`, http.StatusInternalServerError)
 		return
 	}
-	out := contract.LinkPollResponse{SchemaVersion: devicelink.Schema, Status: res.Status}
+	out := contract.LinkPollResponse{SchemaVersion: devicelink.WireSchema, Status: res.Status}
 	if res.Status == "allowed" {
-		out.Token, out.Name, out.Scope, out.AllowDispatch = res.Token, res.Name, res.Scope, s.cfg.AllowDispatch
+		out.SealedToken, out.Name, out.Scope, out.AllowDispatch = res.SealedToken, res.Name, res.Scope, s.cfg.AllowDispatch
 	}
 	writeJSON(w, out)
 }

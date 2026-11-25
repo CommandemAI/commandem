@@ -2,6 +2,7 @@ package devicelink
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -30,6 +31,8 @@ type fixture struct {
 	svcK  *ecdsa.PrivateKey // the service's real signing key
 	evilK *ecdsa.PrivateKey // an attacker's key
 	phone ed25519.PrivateKey
+	eph   *ecdh.PrivateKey // the phone's ephemeral key of the latest presentation
+	addr  string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -68,13 +71,35 @@ func (f *fixture) claims() Claims {
 // present builds a full presentation: fresh nonce, assertion, proof.
 func (f *fixture) present(c Claims, signer *ecdsa.PrivateKey, kid string) RequestInput {
 	f.t.Helper()
-	nonce, _, err := f.l.Challenge()
+	nonce, _, err := f.l.Challenge(f.addr)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	pub := f.phone.Public().(ed25519.PublicKey)
-	proof := ed25519.Sign(f.phone, ProofMessage(nonce, Thumbprint(pub), macID))
-	return RequestInput{Assertion: sign(signer, kid, c), PublicKey: b64.EncodeToString(pub), Nonce: nonce, Proof: b64.EncodeToString(proof)}
+	f.eph, _ = ecdh.X25519().GenerateKey(rand.Reader)
+	epk := b64.EncodeToString(f.eph.PublicKey().Bytes())
+	proof := ed25519.Sign(f.phone, ProofMessage(nonce, Thumbprint(pub), macID, epk))
+	return RequestInput{Assertion: sign(signer, kid, c), PublicKey: b64.EncodeToString(pub), Nonce: nonce, Proof: b64.EncodeToString(proof), EPK: epk}
+}
+
+// pollIn is a correctly signed poll by the fixture's phone.
+func (f *fixture) pollIn(id, secret string) PollInput {
+	ts := f.now.Unix()
+	return PollInput{Secret: secret, RequestID: id, Timestamp: ts, Signature: b64.EncodeToString(ed25519.Sign(f.phone, PollMessage(id, ts)))}
+}
+
+func (f *fixture) poll(id, secret string, mint func(string, string) (string, string, error)) (PollResult, error) {
+	return f.l.Poll(f.pollIn(id, secret), mint)
+}
+
+// open reads a sealed token with the phone's ephemeral key.
+func (f *fixture) open(id, sealed string) string {
+	f.t.Helper()
+	tok, err := OpenToken(f.eph, id, sealed)
+	if err != nil {
+		f.t.Fatalf("open: %v", err)
+	}
+	return tok
 }
 
 func (f *fixture) submit(in RequestInput) error {
@@ -94,7 +119,7 @@ func TestValidPresentationWaitsForTheOwnerAndGrantsNothing(t *testing.T) {
 	}
 	minted := 0
 	mint := func(name, scope string) (string, string, error) { minted++; return "tok", name, nil }
-	if r, _ := f.l.Poll(secret, mint); r.Status != "pending" || r.Token != "" || minted != 0 {
+	if r, _ := f.poll(id, secret, mint); r.Status != "pending" || r.SealedToken != "" || minted != 0 {
 		t.Fatalf("before the click: %+v minted=%d", r, minted)
 	}
 }
@@ -151,12 +176,12 @@ func TestRefusals(t *testing.T) {
 		{"proof made by another key", func(f *fixture) RequestInput {
 			in := f.present(f.claims(), f.svcK, "k1")
 			_, thief, _ := ed25519.GenerateKey(rand.Reader)
-			in.Proof = b64.EncodeToString(ed25519.Sign(thief, ProofMessage(in.Nonce, f.claims().Thumbprint, macID)))
+			in.Proof = b64.EncodeToString(ed25519.Sign(thief, ProofMessage(in.Nonce, f.claims().Thumbprint, macID, in.EPK)))
 			return in
 		}, ErrBadProof},
 		{"proof over a different nonce", func(f *fixture) RequestInput {
 			in := f.present(f.claims(), f.svcK, "k1")
-			in.Proof = b64.EncodeToString(ed25519.Sign(f.phone, ProofMessage("not-the-nonce", f.claims().Thumbprint, macID)))
+			in.Proof = b64.EncodeToString(ed25519.Sign(f.phone, ProofMessage("not-the-nonce", f.claims().Thumbprint, macID, in.EPK)))
 			return in
 		}, ErrBadProof},
 		{"a nonce the Mac never issued", func(f *fixture) RequestInput {
@@ -218,7 +243,7 @@ func TestSettingOffOrSignedOutRefusesEverything(t *testing.T) {
 			if err := f.submit(in); !errors.Is(err, want) {
 				t.Fatalf("submit: %v, want %v", err, want)
 			}
-			if _, _, err := f.l.Challenge(); !errors.Is(err, want) {
+			if _, _, err := f.l.Challenge(""); !errors.Is(err, want) {
 				t.Fatalf("challenge: %v, want %v", err, want)
 			}
 		})
@@ -226,7 +251,7 @@ func TestSettingOffOrSignedOutRefusesEverything(t *testing.T) {
 	t.Run("never configured", func(t *testing.T) {
 		dir := t.TempDir()
 		l := &Linker{Path: func(n string) string { return filepath.Join(dir, n) }}
-		if _, _, err := l.Challenge(); !errors.Is(err, ErrNotEnabled) {
+		if _, _, err := l.Challenge(""); !errors.Is(err, ErrNotEnabled) {
 			t.Fatalf("fresh Mac: %v", err)
 		}
 	})
@@ -240,11 +265,11 @@ func TestOwnerDecisionDecidesTheDeviceAndTheScope(t *testing.T) {
 		if _, err := f.l.Decide(id, true, ""); err != nil {
 			t.Fatal(err)
 		}
-		r, err := f.l.Poll(secret, mint)
-		if err != nil || r.Status != "allowed" || r.Token != "tok-read" || r.Scope != ScopeRead {
+		r, err := f.poll(id, secret, mint)
+		if err != nil || r.Status != "allowed" || f.open(id, r.SealedToken) != "tok-read" || r.Scope != ScopeRead {
 			t.Fatalf("poll = %+v %v", r, err)
 		}
-		if r, _ := f.l.Poll(secret, mint); r.Token != "" || r.Status == "allowed" {
+		if r, _ := f.poll(id, secret, mint); r.SealedToken != "" || r.Status == "allowed" {
 			t.Fatalf("second poll leaked a token: %+v", r)
 		}
 		data, _ := os.ReadFile(f.l.Path(grantsFile))
@@ -256,7 +281,7 @@ func TestOwnerDecisionDecidesTheDeviceAndTheScope(t *testing.T) {
 		f := newFixture(t)
 		id, secret, _ := f.l.Submit(context.Background(), f.present(f.claims(), f.svcK, "k1"))
 		f.l.Decide(id, true, ScopeDispatch)
-		if r, _ := f.l.Poll(secret, mint); r.Scope != ScopeDispatch {
+		if r, _ := f.poll(id, secret, mint); r.Scope != ScopeDispatch {
 			t.Fatalf("%+v", r)
 		}
 	})
@@ -272,7 +297,7 @@ func TestOwnerDecisionDecidesTheDeviceAndTheScope(t *testing.T) {
 		id, secret, _ := f.l.Submit(context.Background(), f.present(f.claims(), f.svcK, "k1"))
 		f.l.Decide(id, false, "")
 		called := false
-		r, _ := f.l.Poll(secret, func(string, string) (string, string, error) { called = true; return "x", "x", nil })
+		r, _ := f.poll(id, secret, func(string, string) (string, string, error) { called = true; return "x", "x", nil })
 		if r.Status != "denied" || called {
 			t.Fatalf("%+v called=%v", r, called)
 		}
@@ -287,7 +312,7 @@ func TestOwnerDecisionDecidesTheDeviceAndTheScope(t *testing.T) {
 		if _, err := f.l.Decide(id, true, ""); err == nil {
 			t.Fatal("allowed after the timeout")
 		}
-		if r, _ := f.l.Poll(secret, mint); r.Status != "expired" {
+		if r, _ := f.poll(id, secret, mint); r.Status != "expired" {
 			t.Fatalf("%+v", r)
 		}
 	})
@@ -297,14 +322,14 @@ func TestOwnerDecisionDecidesTheDeviceAndTheScope(t *testing.T) {
 		f.l.Decide(id, true, "")
 		f.l.SaveConfig(Config{Enabled: false, ServiceURL: svc, AccountID: acct, MacDeviceID: macID})
 		called := false
-		r, _ := f.l.Poll(secret, func(string, string) (string, string, error) { called = true; return "x", "x", nil })
+		r, _ := f.poll(id, secret, func(string, string) (string, string, error) { called = true; return "x", "x", nil })
 		if r.Status != "denied" || called {
 			t.Fatalf("%+v called=%v", r, called)
 		}
 	})
 	t.Run("an unknown poll secret learns nothing", func(t *testing.T) {
 		f := newFixture(t)
-		if r, _ := f.l.Poll(strings.Repeat("a", 64), mint); r.Status != "denied" {
+		if r, _ := f.poll("x", strings.Repeat("a", 64), mint); r.Status != "denied" {
 			t.Fatalf("%+v", r)
 		}
 	})

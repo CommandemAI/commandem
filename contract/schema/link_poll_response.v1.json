@@ -1,7 +1,7 @@
 {
   "$id": "https://commandem.app/contract/link_poll_response.v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The owner's decision; the device token is returned once, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.",
+  "description": "The owner's decision; the device token is returned once, sealed to the phone key, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.",
   "properties": {
     "allow_dispatch": {
       "type": "boolean"
@@ -13,6 +13,9 @@
       "type": "integer"
     },
     "scope": {
+      "type": "string"
+    },
+    "sealed_token": {
       "type": "string"
     },
     "status": {
