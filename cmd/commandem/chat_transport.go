@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -21,6 +22,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -50,22 +52,31 @@ func registerChatTransportFlags(fs *pflag.FlagSet) {
 	fs.String("transport-consumer", "", "With --transport-attach: checkpoint-v1 uses explicit durable-consumer frames and acknowledgments; empty preserves the legacy bridge.")
 }
 
-// A relaunched app can lose its stdout/stderr pipe readers while the proxy
-// owns a live provider. Go otherwise exits on EPIPE for fd1/2. Notify changes
-// only the opted-in proxy's handling; writes still return EPIPE and normal
-// os/exec children reset the Go-installed handler to their default disposition.
-// Keep this subscription through cmdChat diagnostics and its journal flush.
-func protectChatTransportSignals(cmd *cobra.Command) func() {
-	if cmd.Flags().Lookup("transport") == nil {
-		return func() {}
-	}
-	mode, err := cmd.Flags().GetString("transport")
-	if err != nil || mode != chatTransportMode {
-		return func() {}
-	}
+// The owning app may close its reader while a provider is still working.
+// Keep Go alive on fd1/fd2 EPIPE through command exit and journal flush.
+func protectChatTransportSignals() func() {
 	closedPipe := make(chan os.Signal, 1)
 	signal.Notify(closedPipe, syscall.SIGPIPE)
 	return func() { signal.Stop(closedPipe) }
+}
+
+type chatStdioOutput struct {
+	writer    io.Writer
+	ownerGone chan struct{}
+	once      sync.Once
+}
+
+func (out *chatStdioOutput) Write(p []byte) (int, error) {
+	select {
+	case <-out.ownerGone:
+		return 0, syscall.EPIPE
+	default:
+	}
+	n, err := out.writer.Write(p)
+	if errors.Is(err, syscall.EPIPE) {
+		out.once.Do(func() { close(out.ownerGone) })
+	}
+	return n, err
 }
 
 // cmdChat's empty effective provider already dispatches to Claude. Resolve
@@ -146,7 +157,8 @@ func runChatWithTransport(ctx context.Context, cmd *cobra.Command, identity chat
 	}
 	declareChatInputSeam(options.Mode, chatStdinIsTerminal())
 	if options.Mode == "stdio" {
-		return run(ctx, os.Stdin, os.Stdout)
+		output := &chatStdioOutput{writer: os.Stdout, ownerGone: make(chan struct{})}
+		return run(agents.WithStdioOwnerGone(ctx, output.ownerGone), os.Stdin, output)
 	}
 	scope, err := resolveChatTransportScope(identity, options.Tab)
 	if err != nil {

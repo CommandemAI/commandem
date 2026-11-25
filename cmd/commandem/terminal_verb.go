@@ -8,9 +8,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// terminalActions are the `commandem terminal <action>` verbs from the smart
-// terminals design. Slice V ships the router and flags; each later slice
-// replaces its stubs. Until then an action exits 1 with a fixed message.
+// terminalActions is the public action list for the smart terminal router.
 var terminalActions = []string{"ls", "read", "blocks", "check", "run", "type", "share", "log", "evidence", "commands"}
 
 func registerTerminalFlags(fs *pflag.FlagSet) {
@@ -31,6 +29,10 @@ func registerTerminalFlags(fs *pflag.FlagSet) {
 	fs.Bool("save", false, "evidence: save redacted output read from stdin.")
 	fs.String("add", "", "commands: add a personal saved command with this name (command after --).")
 	fs.String("rm", "", "commands: remove the personal saved command with this name.")
+	fs.Bool("to-project", false, "commands --add: preview an additive project script.")
+	fs.Bool("apply", false, "commands --add --to-project: write the previewed project script.")
+	fs.Bool("last-command", false, "commands: read the last completed command from the selected owner tab.")
+	fs.String("mark-used", "", "commands: record an owner's use of a personal command.")
 	registerTerminalReadFlags(fs)
 }
 
@@ -72,10 +74,10 @@ func cmdTerminal(cmd *cobra.Command, args []string) int {
 	case "check", "run", "type":
 		code, _ := terminalRequestAction(cmd, action, args[1:])
 		return code
+	case "commands":
+		return cmdTerminalCommands(cmd, args[1:])
 	}
-	// commands is a stub until their slices land.
-	fmt.Fprintf(os.Stderr, "commandem: terminal %s is not built yet\n", action)
-	return 1
+	return 2
 }
 
 func joinWords(w []string) string {

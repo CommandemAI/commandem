@@ -115,6 +115,14 @@ final class TerminalRegistry {
         store[project]?.first(where: { $0.id == session })?.holderID
     }
 
+    func sendCommand(project: String, session: Int, text: String, run: Bool) -> Bool {
+        guard selectedByProject[project] == session,
+              let tab = store[project]?.first(where: { $0.id == session }),
+              !text.isEmpty, !text.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return false }
+        tab.view.send(txt: text + (run ? "\r" : ""))
+        return true
+    }
+
     // Borrow a session's view (detached from any prior SwiftUI host so it can
     // be re-parented). nil if the id no longer exists.
     func view(project: String, session id: Int) -> LocalProcessTerminalView? {
@@ -156,7 +164,7 @@ final class TerminalRegistry {
                              runner: (([String]) -> Bool)? = nil) {
         guard !swept, !SeededDemoWorkspace.active else { return }
         swept = true
-        TerminalPersistence.sweepUnlessKept(defaults: defaults,
+        TerminalPersistence.sweepUnlessKept(defaults: defaults, projects: Array(store.keys),
             runner: runner ?? TerminalPersistence.processRunner(
                 commandemPath: usedCommandemPath ?? ChatTransportAdoption.resolveCommandemPathForLaunch()))
     }
@@ -293,7 +301,9 @@ struct TerminalTabView: View {
             } else {
                 VStack(spacing: Space.sm) {
                     Image(systemName: "terminal").font(.largeTitle).foregroundStyle(.secondary)
-                    Button("Start terminal") { Task { await addSession() } }.disabled(operationBusy || commandemPath == nil)
+                    Button("Start terminal") {
+                        Task { await addSession(restore: TerminalHistoryPreference.isOn() && PrivacyModePrefs.effective(project: project) == .standard) }
+                    }.disabled(operationBusy || commandemPath == nil)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -322,6 +332,12 @@ struct TerminalTabView: View {
                 .lineLimit(1).truncationMode(.middle)
                 .layoutPriority(-1)
                 .help(workingDir)
+            if project != PersistentTerminal.fleet, let selected, let commandemPath,
+               let holder = TerminalRegistry.shared.holderID(project: project, session: selected) {
+                TerminalCommandsMenu(project: project, tab: holder, commandemPath: commandemPath) { text, run in
+                    TerminalRegistry.shared.sendCommand(project: project, session: selected, text: text, run: run)
+                }.id(holder)
+            }
             DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Terminal actions",
                          contextItems: { terminalMenuItems() }, items: { terminalMenuItems() })
                 .frame(width: 22, height: 22)
@@ -395,13 +411,17 @@ struct TerminalTabView: View {
     /// the last tab afterwards leaves the pane empty on purpose.
     @MainActor private func openIfNeeded() async {
         guard !isSnapshotting, !Task.isCancelled, commandemPath != nil, !operationBusy else { return }
-        await TerminalAutoStart.startIfNeeded(liveCount: sessionIDs.count) { await addSession() }
+        await TerminalAutoStart.startIfNeeded(liveCount: sessionIDs.count) {
+            await addSession(restore: TerminalHistoryPreference.isOn() && PrivacyModePrefs.effective(project: project) == .standard)
+        }
     }
-    @MainActor private func addSession() async {
+    @MainActor private func addSession(restore: Bool = false) async {
         guard !operationBusy, !isSnapshotting else { return }
         operationBusy = true; defer { operationBusy = false }
+        let privateMode = PrivacyModePrefs.effective(project: project) != .standard
+        let historyFlags = privateMode ? ["--exclude-scrollback"] : (restore ? ["--restore"] : [])
         let result = await CommandemExec.capture(commandemPath: commandemPath,
-            PersistentTerminal.arguments("create", project: project), timeout: 15)
+            PersistentTerminal.arguments("create", project: project) + historyFlags, timeout: 15)
         guard !Task.isCancelled else { return }
         if result.ok { await sync() }
         else { holderMessage = "Terminal was not created. " + String(result.combined.prefix(400)) }
