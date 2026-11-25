@@ -418,8 +418,10 @@ struct TerminalTabView: View {
     @MainActor private func addSession(restore: Bool = false) async {
         guard !operationBusy, !isSnapshotting else { return }
         operationBusy = true; defer { operationBusy = false }
+        let privateMode = PrivacyModePrefs.effective(project: project) != .standard
+        let historyFlags = privateMode ? ["--exclude-scrollback"] : (restore ? ["--restore"] : [])
         let result = await CommandemExec.capture(commandemPath: commandemPath,
-            PersistentTerminal.arguments("create", project: project) + (restore ? ["--restore"] : []), timeout: 15)
+            PersistentTerminal.arguments("create", project: project) + historyFlags, timeout: 15)
         guard !Task.isCancelled else { return }
         if result.ok { await sync() }
         else { holderMessage = "Terminal was not created. " + String(result.combined.prefix(400)) }

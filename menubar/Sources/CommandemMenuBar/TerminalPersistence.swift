@@ -17,16 +17,90 @@ enum TerminalPersistence {
         defaults.bool(forKey: key)
     }
 
+    // A terminal holds one continuous buffer. Returning to Standard cannot
+    // make the output from an earlier private interval safe to archive.
+    private final class PrivateIntervals: @unchecked Sendable {
+        private final class Scope: NSObject {
+            var all = false
+            var projects: Set<String> = []
+        }
+        private let lock = NSLock()
+        private let scopes = NSMapTable<UserDefaults, Scope>.weakToStrongObjects()
+
+        func record(project: String?, defaults: UserDefaults) {
+            lock.withLock {
+                let scope = scopes.object(forKey: defaults) ?? Scope()
+                if let project { scope.projects.insert(project) }
+                else { scope.all = true }
+                scopes.setObject(scope, forKey: defaults)
+            }
+        }
+
+        func read(defaults: UserDefaults) -> (all: Bool, projects: Set<String>) {
+            lock.withLock {
+                let scope = scopes.object(forKey: defaults)
+                return (scope?.all ?? false, scope?.projects ?? [])
+            }
+        }
+    }
+
+    private static let privateIntervals = PrivateIntervals()
+
+    static func enteredPrivateMode(project: String?, defaults: UserDefaults) {
+        privateIntervals.record(project: project, defaults: defaults)
+        if defaults === UserDefaults.standard {
+            purgeHistory(project: project, excludeLive: true)
+        }
+    }
+
+    static func purgeHistory(project: String? = nil, excludeLive: Bool = false) {
+        guard !SeededDemoWorkspace.active else { return }
+        Task {
+            let result = await CommandemExec.capture(
+                commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch(),
+                purgeArguments(project: project, excludeLive: excludeLive), timeout: 10)
+            if !result.ok {
+                NSLog("Commandem: terminal scrollback cleanup could not complete")
+            }
+        }
+    }
+
+    static func purgeArguments(project: String? = nil, excludeLive: Bool = false) -> [String] {
+        ["open", "--shell-session", "purge-scrollback", "--json"]
+            + (excludeLive ? ["--exclude-scrollback"] : [])
+            + (project.map { [$0] } ?? [])
+    }
+
+    static func applyHistoryPrivacyAtLaunch(defaults: UserDefaults = TestPrefsOverride.defaults) {
+        guard defaults === UserDefaults.standard else { return }
+        if !TerminalHistoryPreference.isOn(defaults) {
+            purgeHistory()
+        }
+        if PrivacyModePrefs.effective(defaults: defaults) != .standard {
+            enteredPrivateMode(project: nil, defaults: defaults)
+        } else {
+            for project in storedPrivacyProjects(defaults) where
+                PrivacyModePrefs.effective(project: project, defaults: defaults) != .standard {
+                enteredPrivateMode(project: project, defaults: defaults)
+            }
+        }
+    }
+
+    private static func storedPrivacyProjects(_ defaults: UserDefaults) -> [String] {
+        let prefix = PrivacyModePrefs.projectKey("")
+        return defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+    }
+
     static func quitArguments(projects: [String], defaults: UserDefaults) -> [String] {
-        guard TerminalHistoryPreference.isOn(defaults), PrivacyModePrefs.effective(defaults: defaults) == .standard else {
+        let intervals = privateIntervals.read(defaults: defaults)
+        guard TerminalHistoryPreference.isOn(defaults), !intervals.all,
+              PrivacyModePrefs.effective(defaults: defaults) == .standard else {
             return closeAllArguments
         }
-        let projectPrefix = PrivacyModePrefs.projectKey("")
-        let stored = defaults.dictionaryRepresentation().keys
-            .filter { $0.hasPrefix(projectPrefix) }.map { String($0.dropFirst(projectPrefix.count)) }
-        let skipped = Set((projects + stored).filter {
+        let skipped = Set((projects + storedPrivacyProjects(defaults)).filter {
             PrivacyModePrefs.effective(project: $0, defaults: defaults) != .standard
-        })
+        }).union(intervals.projects)
         return closeAllArguments + ["--save-scrollback"] + skipped.sorted().flatMap { ["--skip-project", $0] }
     }
 
