@@ -102,8 +102,8 @@ final class ProjectDashboardDocumentTests: XCTestCase {
         XCTAssertEqual(rendered.ranges.count, 25) // needsYou limit 3 to 5: three items, subtitle, overflow line
         XCTAssertEqual(rendered.omittedBlocks, 10)
         XCTAssertEqual(rendered.routes.count, 1, "Healthy explicit read route must survive disabled opponents")
-        XCTAssertTrue(rendered.text.string.contains("Steer — Unavailable: Exact target not supplied"))
-        XCTAssertTrue(rendered.text.string.contains("Stop — Unavailable: Exact target not supplied"))
+        XCTAssertTrue(rendered.text.string.contains("Steer · Unavailable: Exact target not supplied"))
+        XCTAssertTrue(rendered.text.string.contains("Stop · Unavailable: Exact target not supplied"))
         XCTAssertFalse(rendered.routes.values.contains { $0.action == .init("Steer") || $0.action == .init("Stop") })
         for unknown in ["Model: Unknown", "Account: Unknown", "Account slots: Unknown", "Source: Unknown"] {
             XCTAssertTrue(rendered.text.string.contains(unknown))
