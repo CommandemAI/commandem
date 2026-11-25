@@ -16,6 +16,13 @@ const (
 	ReasonAlreadyDone   = "already_decided"
 )
 
+// autoAllowBound gates AutoAllowEligible. A request file is written by its
+// requester, so its proxy pid and start time are public values any same-user
+// process can copy (security review H1). Until the app can bind a request to
+// a live, descendant requester process (slice F), Go never reports a request
+// as eligible. The field stays so the wire shape does not change.
+var autoAllowBound = false
+
 // CheckResult is the body of {"terminal_check": ...}.
 type CheckResult struct {
 	Action     string   `json:"action"`
@@ -24,11 +31,11 @@ type CheckResult struct {
 	Normalized string   `json:"normalized"`
 	Prompt     string   `json:"prompt,omitempty"`
 	TabOrigin  string   `json:"tab_origin,omitempty"`
-	// AutoAllowEligible is true only when every Go-side condition for the
-	// app's Full-mode auto-allow holds: a `run` action, policy allow, not a
-	// restricted project (and for a type request, the agent's own tab at a
-	// known prompt). It is necessary, not sufficient: the app additionally
-	// requires a requester it verified against its own record.
+	// AutoAllowEligible is always false for now (see autoAllowBound). When
+	// the binding exists it will be true only for a simple command that
+	// policy allows, outside a restricted project (and for a type request,
+	// the agent's own tab at a known prompt), and still only necessary: the
+	// app must also verify the requester itself.
 	AutoAllowEligible bool `json:"auto_allow_eligible"`
 }
 
@@ -93,6 +100,9 @@ func Check(in CheckInput, d Deps) CheckResult {
 	if in.Tab == "" || st.Prompt != PromptAt {
 		res.Reasons = append(res.Reasons, ReasonNotAtPrompt)
 	}
+	if !IsSimple(norm) {
+		res.Reasons = append(res.Reasons, ReasonNotSimple)
+	}
 	if len(res.Reasons) == 0 {
 		res.Action = ActionRun
 	} else {
@@ -144,7 +154,7 @@ func CheckRequest(req *Request, project, root string, restricted bool, d Deps) C
 		if restricted {
 			res.Reasons = append(res.Reasons, ReasonRestrictedProj)
 		}
-		res.AutoAllowEligible = v.Verdict == "allow" && !restricted
+		res.AutoAllowEligible = autoAllowBound && v.Verdict == "allow" && !restricted && IsSimple(req.Text)
 	case kindType:
 		if restricted {
 			return blocked(norm, v, ReasonRestrictedProj)
@@ -165,7 +175,7 @@ func CheckRequest(req *Request, project, root string, restricted bool, d Deps) C
 		if st.Prompt != PromptAt {
 			res.Reasons = append(res.Reasons, ReasonPromptUnknown)
 		}
-		res.AutoAllowEligible = v.Verdict == "allow" && st.Origin == "agent" && st.Prompt == PromptAt
+		res.AutoAllowEligible = autoAllowBound && v.Verdict == "allow" && st.Origin == "agent" && st.Prompt == PromptAt && IsSimple(req.Text)
 	}
 	return res
 }
