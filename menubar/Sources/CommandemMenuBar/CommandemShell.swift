@@ -42,7 +42,7 @@ final class CommandemShell: ObservableObject {
     @Published var history: [String] = []
 
     private var current: Process?
-    private var readTask: Task<Void, Never>?
+    private var readTask: PipeReaderThread?
     private let historyKey: String
     private let interactiveShell: Bool
     private static let historyCapacity = 500
@@ -104,39 +104,29 @@ final class CommandemShell: ObservableObject {
         }
         current = p
 
-        readTask = Task.detached { [weak self] in
-            let handle = pipe.fileHandleForReading
-            var buffer = Data()
-            while !Task.isCancelled {
-                let chunk = handle.availableData
-                if chunk.isEmpty { break }
-                buffer.append(chunk)
-                // Cursor + one compaction per chunk (NOT removeSubrange per line,
-                // which is an O(remaining) memmove per line -- quadratic; it pinned
-                // a core grinding chat-resume replays. See CommandemChat's reader.)
-                var cursor = buffer.startIndex
-                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
-                    let s = String(data: Data(buffer[cursor..<nl]), encoding: .utf8) ?? ""
-                    cursor = buffer.index(after: nl)
-                    await MainActor.run { [weak self] in
-                        self?.lines.append(Line(kind: .stdout, text: s))
-                        self?.boundLines()
+        // Dedicated thread, not the Swift pool: see PipeReaderThread.
+        let readFD = pipe.fileHandleForReading.fileDescriptor
+        readTask = PipeReaderThread(
+            fd: readFD, kind: "shell", name: "commandem.shell.reader", keepAlive: pipe,
+            lines: { [weak self] batch in
+                let strings = batch.map { String(data: $0, encoding: .utf8) ?? "" }
+                return { @MainActor in
+                    for s in strings { self?.lines.append(Line(kind: .stdout, text: s)) }
+                    self?.boundLines()
+                }
+            },
+            ended: { [weak self] in
+                p.waitUntilExit()
+                let code = p.terminationStatus
+                return { @MainActor in
+                    if code != 0 {
+                        self?.lines.append(Line(kind: .status, text: "[exit \(code)]"))
                     }
+                    self?.running = false
+                    self?.current = nil
+                    self?.boundLines()
                 }
-                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
-            }
-            p.waitUntilExit()
-            let code = p.terminationStatus
-            await MainActor.run { [weak self] in
-                if code != 0 {
-                    self?.lines.append(Line(
-                        kind: .status, text: "[exit \(code)]"))
-                }
-                self?.running = false
-                self?.current = nil
-                self?.boundLines()
-            }
-        }
+            })
     }
 
     func cancel() {
