@@ -1,0 +1,34 @@
+{
+  "$id": "https://commandem.app/contract/link_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A phone presents its assertion, key and proof; a confirm card appears on the Mac. Generated from internal/contract.LinkRequest; do not hand-edit.",
+  "properties": {
+    "assertion": {
+      "type": "string"
+    },
+    "epk": {
+      "type": "string"
+    },
+    "nonce": {
+      "type": "string"
+    },
+    "proof": {
+      "type": "string"
+    },
+    "public_key": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "assertion",
+    "epk",
+    "nonce",
+    "proof",
+    "public_key"
+  ],
+  "title": "commandem Mac POST /api/link/request request v1",
+  "type": "object"
+}
