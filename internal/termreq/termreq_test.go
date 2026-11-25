@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -103,6 +104,11 @@ func TestUnattendedAncestorRefuses(t *testing.T) {
 	d.Table = func() (Table, error) { return nil, fmt.Errorf("ps failed") }
 	_, r := Prepare(runInput("npm run dev"), d)
 	wantRefusal(t, r, ReasonUnattended)
+	// A process table that cannot be read because the sandbox denies it is the
+	// sandbox's doing, and is named as such.
+	d.Table = func() (Table, error) { return nil, &os.PathError{Op: "fork/exec", Path: "/bin/ps", Err: syscall.EPERM} }
+	_, r = Prepare(runInput("npm run dev"), d)
+	wantRefusal(t, r, ReasonSandboxed)
 }
 
 func TestPolicyDenyRefusesNamingRule(t *testing.T) {
@@ -823,5 +829,104 @@ func TestExpiryNeverTrustsExpiresAtBeyondTTL(t *testing.T) {
 	// A forged long-lived request is no longer actionable.
 	if got := CheckRequest(forgedRun("ls", now.Add(-48*time.Hour), now.Add(87600*time.Hour)), "App", "/tmp/app", false, testDeps(nil)); got.Action != ActionBlocked || !contains(got.Reasons, ReasonExpired) {
 		t.Errorf("forged request: %+v", got)
+	}
+}
+
+// Caps need the pending count. An inventory that cannot be read must refuse
+// staging, never count as empty.
+func TestStageFailsClosedWhenInventoryUnreadable(t *testing.T) {
+	isolate(t)
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory modes")
+	}
+	d := testDeps(tableOf("/bin/zsh"))
+	d.NewID = newID
+	first, _ := Prepare(runInput("ls"), d)
+	if r := Stage(first, t0, false); r != nil {
+		t.Fatal(r)
+	}
+	// 1. The directory cannot be listed (permission): refused as sandboxed.
+	if err := os.Chmod(Dir(), 0); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := Prepare(runInput("ls"), d)
+	later := t0.Add(time.Minute)
+	wantRefusal(t, Stage(next, later, false), ReasonSandboxed)
+	wantRefusal(t, Stage(next, later, true), ReasonSandboxed) // dry run counts too
+	_ = os.Chmod(Dir(), 0o700)
+	if got := len(requestFiles(t)); got != 1 {
+		t.Fatalf("a refused stage left %d files", got)
+	}
+	// 2. A request file that cannot be read (here a directory in its place).
+	if err := os.Mkdir(requestPath("tr-"+strings.Repeat("e", 24)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := Stage(next, later, false)
+	if r == nil || r.Reason != ReasonRateLimited || !strings.Contains(r.Detail, "could not be counted") {
+		t.Fatalf("unreadable request file: %+v", r)
+	}
+	// 3. An absent directory is simply empty.
+	_ = os.RemoveAll(Dir())
+	if r := Stage(next, later, false); r != nil {
+		t.Fatalf("absent directory: %+v", r)
+	}
+}
+
+func requestFiles(t *testing.T) []string {
+	t.Helper()
+	m, _ := filepath.Glob(filepath.Join(Dir(), "tr-*.json"))
+	return m
+}
+
+func TestSandboxedTabIsNotTabGone(t *testing.T) {
+	isolate(t)
+	tab := strings.Repeat("a", 24)
+	denied := func(_, _, _ string) TabState { return TabState{Sandboxed: true} }
+	d := testDeps(tableOf("/bin/zsh"))
+	d.Tab = denied
+	// type
+	_, r := Prepare(Input{Kind: "type", Project: "App", Root: "/tmp/app", Tab: tab, Text: "yes"}, d)
+	wantRefusal(t, r, ReasonSandboxed)
+	// check --tab
+	got := Check(CheckInput{Project: "App", Root: "/tmp/app", Text: "ls", Tab: tab}, d)
+	if got.Action != ActionBlocked || !contains(got.Reasons, ReasonSandboxed) {
+		t.Fatalf("check --tab: %+v", got)
+	}
+	// check --request for a type request
+	typed := forgedRun("ls", t0, t0.Add(TTL))
+	typed.Kind, typed.Tab, typed.Label = "type", tab, ""
+	got = CheckRequest(typed, "App", "/tmp/app", false, d)
+	if got.Action != ActionBlocked || !contains(got.Reasons, ReasonSandboxed) {
+		t.Fatalf("check --request: %+v", got)
+	}
+	// Inline check without a tab has no protected dependency and keeps working.
+	d.Tab = func(_, _, _ string) TabState { t.Fatal("tab state read for a tabless check"); return TabState{} }
+	if got := Check(CheckInput{Project: "App", Root: "/tmp/app", Text: "go test ./..."}, d); got.Action != ActionPaste || contains(got.Reasons, ReasonSandboxed) {
+		t.Fatalf("tabless check: %+v", got)
+	}
+}
+
+func TestDefaultLookupReportsSandboxedWhenStoreDenied(t *testing.T) {
+	isolate(t)
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory modes")
+	}
+	dir := filepath.Join(os.Getenv("COMMANDEM_SUPPORT_DIR"), "terminal-sessions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tab := strings.Repeat("a", 24)
+	if err := os.WriteFile(filepath.Join(dir, tab+".json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := DefaultLookup("App", "/tmp/app", tab); st.Sandboxed {
+		t.Fatalf("readable store reported sandboxed: %+v", st)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	if st := DefaultLookup("App", "/tmp/app", tab); !st.Sandboxed || st.Found {
+		t.Fatalf("denied store: %+v", st)
 	}
 }

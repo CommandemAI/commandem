@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -186,6 +188,11 @@ func Prepare(in Input, d Deps) (*Request, *Refusal) {
 	}
 	// 2. Ancestry. Fails closed: an unreadable process table refuses.
 	tbl, err := d.Table()
+	if IsPermission(err) {
+		// `ps` cannot run here (a seatbelt profile blocks it), so who is
+		// asking cannot be established. Refuse, and say it is the sandbox.
+		return nil, refuse(ReasonSandboxed, "the process table is not readable from this sandbox")
+	}
 	if err != nil {
 		return nil, refuse(ReasonUnattended, "the process table could not be read to establish who is asking")
 	}
@@ -225,6 +232,8 @@ func Prepare(in Input, d Deps) (*Request, *Refusal) {
 		}
 		st := d.Tab(in.Project, in.Root, in.Tab)
 		switch {
+		case st.Sandboxed:
+			return nil, refuse(ReasonSandboxed, "terminal state is not readable from this sandbox")
 		case !st.Found || !st.Running:
 			return nil, refuse(ReasonTabGone, "that terminal tab is not running")
 		case !st.Shared:
@@ -284,7 +293,11 @@ func Stage(req *Request, now time.Time, dryRun bool) *Refusal {
 	check := func() *Refusal {
 		pendingProject, pendingTotal := 0, 0
 		key := laneKey(req.Requester)
-		for _, e := range List(now) {
+		entries, err := Inventory(now)
+		if err != nil {
+			return inventoryRefusal(err)
+		}
+		for _, e := range entries {
 			if e.Status.Outcome != "pending" {
 				continue
 			}
@@ -309,6 +322,9 @@ func Stage(req *Request, now time.Time, dryRun bool) *Refusal {
 		return check()
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		if IsPermission(err) {
+			return refuse(ReasonSandboxed, "terminal state is not writable from this sandbox")
+		}
 		return refuse(ReasonRateLimited, "cannot create the request directory: %v", err)
 	}
 	var refusal *Refusal
@@ -324,6 +340,9 @@ func Stage(req *Request, now time.Time, dryRun bool) *Refusal {
 		return store.WriteAtomic(requestPath(req.ID), append(raw, '\n'), 0o600)
 	})
 	if err != nil {
+		if IsPermission(err) {
+			return refuse(ReasonSandboxed, "terminal state is not writable from this sandbox")
+		}
 		return refuse(ReasonRateLimited, "cannot stage the request: %v", err)
 	}
 	return refusal
@@ -356,12 +375,35 @@ func Load(id string) (*Request, error) {
 	return &r, nil
 }
 
-// List returns every readable request with its status at now.
+// inventoryRefusal names why the request inventory could not be counted. The
+// caps need that count, so staging fails closed.
+func inventoryRefusal(err error) *Refusal {
+	if IsPermission(err) {
+		return refuse(ReasonSandboxed, "terminal state is not readable from this sandbox")
+	}
+	return refuse(ReasonRateLimited, "the pending requests could not be counted (%v), so the caps cannot be enforced", err)
+}
+
+// List returns every readable request with its status at now. Read errors are
+// swallowed; callers that enforce limits use Inventory.
 func List(now time.Time) []Entry {
+	out, _ := Inventory(now)
+	return out
+}
+
+// Inventory returns every readable request with its status at now. A missing
+// directory is empty. Any other failure to list the directory or to open a
+// request file (permission, I/O) is an error, so a caller never mistakes an
+// unreadable inventory for an empty one. A corrupt file is quarantined and
+// skipped.
+func Inventory(now time.Time) ([]Entry, error) {
 	dir := Dir()
 	ents, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []Entry
 	for _, e := range ents {
@@ -372,11 +414,15 @@ func List(now time.Time) []Entry {
 		id := strings.TrimSuffix(name, ".json")
 		r, err := Load(id)
 		if err != nil {
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) && !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
 			continue
 		}
 		out = append(out, Entry{Request: *r, Status: Status(r, now)})
 	}
-	return out
+	return out, nil
 }
 
 // effectiveExpiry is min(expires_at, created_at + TTL). The file's own

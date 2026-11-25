@@ -28,6 +28,7 @@ const (
 	ReasonExpired        = "expired"
 	ReasonTabGone        = "tab_gone"
 	ReasonNotAtPrompt    = "not_at_prompt"
+	ReasonSandboxed      = "sandboxed"
 	MaxRunBytes          = 2048
 	MaxTypeBytes         = 1024
 	MaxLabelRunes        = 64

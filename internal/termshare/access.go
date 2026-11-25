@@ -35,7 +35,7 @@ var (
 	CheckReasons   = append(append([]string(nil), RefusalReasons...), "policy_ask", "source_repo", "prompt_unknown", "already_decided", "not_simple")
 	RefusalReasons = []string{"not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
 		"restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
-		"tab_gone", "not_at_prompt"}
+		"tab_gone", "not_at_prompt", "sandboxed"}
 )
 
 const (

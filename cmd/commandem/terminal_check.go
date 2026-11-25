@@ -46,6 +46,13 @@ func cmdTerminalCheck(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		req, err := termreq.Load(rid)
+		if termreq.IsPermission(err) {
+			// The staged request is protected state a sandboxed caller cannot
+			// read. Say so, instead of reporting a missing or bad request.
+			res = termreq.CheckResult{Action: termreq.ActionBlocked, Reasons: []string{termreq.ReasonSandboxed},
+				Policy: termreq.Verdict{Verdict: "allow"}}
+			return printTerminalCheck(jsonOut, res)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: terminal check: %v\n", err)
 			return 1
@@ -58,6 +65,10 @@ func cmdTerminalCheck(cmd *cobra.Command, args []string) int {
 	} else {
 		res = termreq.Check(termreq.CheckInput{Project: p.Name, Root: p.WorkingDir, Text: text, Source: source, Tab: tab}, d)
 	}
+	return printTerminalCheck(jsonOut, res)
+}
+
+func printTerminalCheck(jsonOut bool, res termreq.CheckResult) int {
 	if jsonOut {
 		return emitJSON(map[string]any{"terminal_check": res})
 	}
