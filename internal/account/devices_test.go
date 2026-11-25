@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -213,13 +214,15 @@ func TestEndToEndLinkOnTheMac(t *testing.T) {
 		t.Fatal(err)
 	}
 	present := func(assertion string, k devKey) devicelink.RequestInput {
-		nonce, _, err := linker.Challenge()
+		nonce, _, err := linker.Challenge("")
 		if err != nil {
 			t.Fatal(err)
 		}
 		raw, _ := b64.DecodeString(k.pub)
-		proof := ed25519.Sign(k.priv, devicelink.ProofMessage(nonce, devicelink.Thumbprint(raw), mac))
-		return devicelink.RequestInput{Assertion: assertion, PublicKey: k.pub, Nonce: nonce, Proof: b64.EncodeToString(proof)}
+		eph, _ := ecdh.X25519().GenerateKey(rand.Reader)
+		epk := b64.EncodeToString(eph.PublicKey().Bytes())
+		proof := ed25519.Sign(k.priv, devicelink.ProofMessage(nonce, devicelink.Thumbprint(raw), mac, epk))
+		return devicelink.RequestInput{Assertion: assertion, PublicKey: k.pub, Nonce: nonce, Proof: b64.EncodeToString(proof), EPK: epk}
 	}
 	_, tok := e.mint(owner, phone, mac)
 	if _, _, err := linker.Submit(context.Background(), present(tok, pk)); err != nil {

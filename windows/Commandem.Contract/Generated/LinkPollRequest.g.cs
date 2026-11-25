@@ -24,4 +24,13 @@ public sealed record LinkPollRequest
 
     [JsonPropertyName("poll_secret")]
     public string PollSecret { get; init; } = "";
+
+    [JsonPropertyName("request_id")]
+    public string RequestId { get; init; } = "";
+
+    [JsonPropertyName("timestamp")]
+    public long Timestamp { get; init; }
+
+    [JsonPropertyName("signature")]
+    public string Signature { get; init; } = "";
 }
