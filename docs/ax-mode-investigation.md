@@ -525,10 +525,10 @@ no-walker condition wedges 7 times, including five 5.5s HANGs.
 **Reading 2 is now evidenced rather than speculated.** A read-only enumeration
 of `/Library/Application Support/com.apple.TCC/TCC.db` (mode 0644, no root
 needed) shows these accessibility grants **granted AND running** during those
-arms: Pathem, Terminal, Google Drive, Discord. It also corrects a premise this
+arms: several third-party apps. It also corrects a premise this
 document has repeated: the campaign asserted "the owner runs VS Code / Claude
-Code, which hold AX connections permanently" -- in fact Claude Desktop was NOT
-running, Logitech G Hub is DENIED, and VS Code carries three rows (one granted,
+Code, which hold AX connections permanently" -- in fact a second app was NOT
+running, a third-party peripheral app is DENIED, and VS Code carries three rows (one granted,
 two denied). The 53%-vs-29% split fits reading 2 well: the walker roughly
 doubles the rate rather than creating the class.
 
@@ -1814,8 +1814,8 @@ cross-references them against running processes, and surfaces the intersection.
 with different auth values (VS Code has three rows here: one allowed, two
 denied) -- separate TCC scopes / code requirements. Any allowed row counts as
 granted, deduped once. This also corrected a premise the campaign had repeated:
-Logitech G Hub's main bundle is DENIED (its `agent` is granted), and Claude
-Desktop was not even running during the arms it was blamed for.
+a third-party peripheral app's main bundle is DENIED (its `agent` is granted), and a
+second app was not even running during the arms it was blamed for.
 
 **What was deliberately NOT built: a live "is anyone traversing us right now"
 signal.** macOS exposes no public API for it, and inventing a proxy metric
@@ -1876,13 +1876,13 @@ The campaign's inference -- name the culprit from the TCC grant list -- was
 WRONG, and the correction matters: `kTCCServiceAccessibility` gates TWO
 capabilities behind one permission.
 
-- **INPUT-EVENT monitoring** (`CGEventTap`: keystroke/mouse counting) -- what a
-  tool like WhatPulse needs. It never reads our view tree.
+- **INPUT-EVENT monitoring** (`CGEventTap`: keystroke/mouse counting) -- what an
+  input-statistics tool needs. It never reads our view tree.
 - **AXUIElement TREE TRAVERSAL** -- what a window manager, screen reader or
   automation agent needs. THIS is what costs us main-thread time.
 
-A grant cannot distinguish them. **The earlier naming of WhatPulse and G Hub as
-likely culprits was inference, not measurement, and G Hub's main bundle was
+A grant cannot distinguish them. **The earlier naming of two specific third-party apps as
+likely culprits was inference, not measurement, and one app's main bundle was
 DENIED throughout.** Retracted.
 
 **`AXQueryCounter`** replaces the inference with a count. `CountingHostingView`
@@ -1921,9 +1921,9 @@ On a HANG, `sampleAXCallers` reuses `ScanAXClients` (no re-enumeration), ranks
 known tree-readers first, samples at most 6 for 1s each in parallel, and records:
 
 ```
-WEDGE-AXCALLERS Discord(no AX frames), Terminal(no AX frames), agent(no AX
-frames), tracker-app(BLOCKED in an AX call), obs-studio(no AX frames),
-pathem(no AX frames)
+WEDGE-AXCALLERS app-a(no AX frames), app-b(no AX frames), app-c(no AX
+frames), app-d(BLOCKED in an AX call), app-e(no AX frames),
+app-f(no AX frames)
 ```
 
 **A real named suspect, caught by measurement rather than argued from a

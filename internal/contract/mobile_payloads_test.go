@@ -23,6 +23,7 @@ func TestCanonicalMobilePayloadContracts(t *testing.T) {
 	}{
 		{"approval_decision_request", "ApprovalDecisionRequest", "decision,id", `{"id":"fixture","decision":"allow","reason":"fixture","scope":"session","source":"mobile"}`},
 		{"approval_decision_response", "ApprovalDecisionResponse", "decision,id,ok", `{"ok":true,"id":"fixture","decision":"allow"}`},
+		{"chat_decision_request", "ChatDecisionRequest", "confirm_id,decision,key", `{"key":"fixture-turn","confirm_id":"fixture-confirm","decision":"allow","reason":"fixture","scope":"session","pattern":"legacy","source":"mobile"}`},
 		{"chat_options", "ChatOptionsResponse", "providers", `{"providers":[{"id":"local","label":"Local","models":["default"],"efforts":["default"],"default_model":"default","default_effort":"default"}]}`},
 		{"chat_turn_request", "ChatTurnRequest", "agent,effort,idempotency_key,message,mode,model,project,resume", `{"project":"fixture","agent":"local","resume":"","message":"fixture","mode":"default","model":"default","effort":"default","idempotency_key":"fixture-turn","approve":true,"steering":true,"privacy_ack":true,"incognito":true,"privacy_mode":"incognito"}`},
 		{"dispatch_request", "DispatchRequest", "action,project", `{"action":"enqueue","project":"fixture","flags":{"task":"fixture"}}`},

@@ -5,7 +5,7 @@
 #
 # Run with a read-only root filesystem; only the /data volume is writable:
 #   docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
-#     -v commandem-data:/data -p 8080:8080 --env-file team.env commandem-server
+#     -v commandem-data:/data -p 127.0.0.1:8080:8080 --env-file team.env commandem-server
 #
 # The image defaults to team mode behind one TLS-terminating proxy. It still
 # refuses to start until the required settings are given (docs/server-deploy.md).

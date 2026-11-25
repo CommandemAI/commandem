@@ -31,8 +31,8 @@ final class CloudDispatchTests: XCTestCase {
         var s: String = "\u{1B}7\u{1B}[r\u{1B}8\u{1B}[?25h\u{1B}[?25l\u{1B}[?2004h\u{1B}[?2031h\u{1B}[?1004h"
         s += "\u{1B}[>0q\u{1B}[?u\u{1B}[c\u{1B}[>4m\u{1B}[<u\u{1B}[?1004l\u{1B}[?2031l\u{1B}[?2004l"
         s += "Created cloud session: PTY validation probe\r\n"
-        s += "View: https://claude.ai/code/session_015DTRg5Mu6SykzcdmhnGC4R?from=cli&m=0\r\n"
-        s += "Resume with: claude --teleport session_015DTRg5Mu6SykzcdmhnGC4R\r\n"
+        s += "View: https://claude.ai/code/session_01SYNTHETIC_EXAMPLE?from=cli&m=0\r\n"
+        s += "Resume with: claude --teleport session_01SYNTHETIC_EXAMPLE\r\n"
         s += "\u{1B}[?1006l\u{1B}[?1003l\u{1B}[?1002l\u{1B}[?1000l"
         return Array(s.utf8)
     }()
@@ -48,8 +48,8 @@ final class CloudDispatchTests: XCTestCase {
         let screen = resolvedScreenText(Self.realProbeBytes)
         let parsed = CloudDispatchParse.parse(screenText: screen)
         XCTAssertEqual(parsed?.title, "PTY validation probe")
-        XCTAssertEqual(parsed?.url, "https://claude.ai/code/session_015DTRg5Mu6SykzcdmhnGC4R?from=cli&m=0")
-        XCTAssertEqual(parsed?.sessionID, "session_015DTRg5Mu6SykzcdmhnGC4R")
+        XCTAssertEqual(parsed?.url, "https://claude.ai/code/session_01SYNTHETIC_EXAMPLE?from=cli&m=0")
+        XCTAssertEqual(parsed?.sessionID, "session_01SYNTHETIC_EXAMPLE")
     }
 
     func testParseFailsCleanlyOnOrdinaryOutputNoFalsePositive() {

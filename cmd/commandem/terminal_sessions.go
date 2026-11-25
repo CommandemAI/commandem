@@ -20,9 +20,21 @@ func cmdTerminalSession(cmd *cobra.Command, args []string) int {
 	id, _ := cmd.Flags().GetString("session-id")
 	fleet, _ := cmd.Flags().GetBool("fleet")
 	for _, flag := range []string{"claude", "code", "terminal", "pathem", "agent", "print", "list-agents", "cloud", "teleport"} {
+		// --agent names the requesting agent when a tab is created.
+		if flag == "agent" && action == "create" {
+			continue
+		}
 		if cmd.Flags().Changed(flag) {
 			fmt.Fprintln(os.Stderr, "commandem: terminal session actions cannot combine with another open target")
 			return 2
+		}
+	}
+	if action != "create" {
+		for _, flag := range []string{"label", "origin", "lane", "request", "no-integration"} {
+			if cmd.Flags().Changed(flag) {
+				fmt.Fprintf(os.Stderr, "commandem: --%s applies only to shell-session create\n", flag)
+				return 2
+			}
 		}
 	}
 	if action != "list" && action != "create" && action != "attach" && action != "close" && action != "close-all" {
@@ -90,7 +102,14 @@ func cmdTerminalSession(cmd *cobra.Command, args []string) int {
 		if shell == "" {
 			shell = "/bin/zsh"
 		}
-		s, e := manager.Create(ctx, project, root, shell, []string{"-l"})
+		opts := terminals.StartOptions{}
+		opts.Label, _ = cmd.Flags().GetString("label")
+		opts.Origin, _ = cmd.Flags().GetString("origin")
+		opts.Agent, _ = cmd.Flags().GetString("agent")
+		opts.Lane, _ = cmd.Flags().GetString("lane")
+		opts.RequestID, _ = cmd.Flags().GetString("request")
+		opts.NoIntegration, _ = cmd.Flags().GetBool("no-integration")
+		s, e := manager.CreateWith(ctx, project, root, shell, []string{"-l"}, opts)
 		if e != nil {
 			err = e
 		} else {

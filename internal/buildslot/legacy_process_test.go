@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-	"time"
 )
 
 func TestLegacyPollingProcessHelper(t *testing.T) {
@@ -25,7 +24,7 @@ func TestLegacyPollingProcessHelper(t *testing.T) {
 }
 
 func TestLegacyPollingCanRepeatedlyBypassWaiter(t *testing.T) {
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	setSlotHome(t)
 	h, e := Acquire(context.Background(), 1, "initial", "test", nil)
 	if e != nil {
 		t.Fatal(e)
@@ -34,7 +33,7 @@ func TestLegacyPollingCanRepeatedlyBypassWaiter(t *testing.T) {
 	dir := t.TempDir()
 	ready := filepath.Join(dir, "ready")
 	got := filepath.Join(dir, "got")
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*slotWaitCeiling)
 	defer cancel()
 	old := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSlotProcessHelper$")
 	old.Env = append(os.Environ(), "SLOT_TEST_HELPER=1", "SLOT_READY="+ready, "SLOT_ACQUIRED="+got)

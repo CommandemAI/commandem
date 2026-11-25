@@ -265,3 +265,23 @@ func TestCloseAllClosesOnlyOwnHoldersAndLeavesForeignScreenAlone(t *testing.T) {
 		t.Fatalf("foreign screen session was closed:\n%s", out)
 	}
 }
+
+func TestWithUTF8LocaleAddsOnlyWhenNoLocaleIsSet(t *testing.T) {
+	has := func(env []string, want string) bool {
+		for _, v := range env {
+			if v == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(withUTF8Locale([]string{"PATH=/bin"}), "LANG=en_US.UTF-8") {
+		t.Fatal("a launchd-style environment must gain a UTF-8 LANG")
+	}
+	for _, k := range []string{"LANG=de_DE.UTF-8", "LC_ALL=C", "LC_CTYPE=en_US.UTF-8"} {
+		out := withUTF8Locale([]string{k})
+		if len(out) != 1 {
+			t.Fatalf("%s must be kept untouched, got %v", k, out)
+		}
+	}
+}

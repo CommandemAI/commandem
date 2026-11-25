@@ -23,7 +23,7 @@ func TestBrokenHooksPath(t *testing.T) {
 	}
 
 	// Absolute path that does not exist -- the exact rename-leftover shape.
-	if !brokenHooksPath(repo, "/Users/x/Code/scarcrux-commandem/.git/hooks") {
+	if !brokenHooksPath(repo, "/Users/x/Code/<project>/.git/hooks") {
 		t.Fatal("a missing absolute hooksPath means NO hooks run; must be reported")
 	}
 

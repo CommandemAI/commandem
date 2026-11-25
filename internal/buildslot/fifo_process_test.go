@@ -28,9 +28,27 @@ func TestSlotProcessHelper(t *testing.T) {
 	_, _ = os.Stdin.Read(b[:])
 }
 
+// setSlotHome isolates the slot directory for this process and for the helper
+// processes it spawns. Setting both variables matters: the support package
+// prefers COMMANDEM_SUPPORT_DIR, and a harness that exports it (make test,
+// the pre-push hook) is ignored by the parent as a stale inherited override
+// but honored by a freshly started helper, which would then look at a
+// different slot directory than the parent holds and never see the queue.
+func setSlotHome(t *testing.T) {
+	t.Helper()
+	d := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", d)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", d)
+}
+
+const slotWaitCeiling = 30 * time.Second
+
 func waitSlotFile(t *testing.T, path string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// A generous ceiling with early exit: a helper process is a full test
+	// binary start, which can take tens of seconds on a loaded machine.
+	// Success returns at once, so the ceiling only costs time when it fails.
+	deadline := time.Now().Add(slotWaitCeiling)
 	for time.Now().Before(deadline) {
 		if _, e := os.Stat(path); e == nil {
 			return
@@ -44,7 +62,7 @@ func waitSlotFile(t *testing.T, path string) {
 // a later process can repeatedly steal each opening. FIFO must reserve its
 // place even while that live process is temporarily descheduled.
 func TestArrivalOrderWithRealProcesses(t *testing.T) {
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	setSlotHome(t)
 	holder, e := Acquire(context.Background(), 1, "initial", "test", nil)
 	if e != nil {
 		t.Fatal(e)
@@ -75,7 +93,7 @@ func TestArrivalOrderWithRealProcesses(t *testing.T) {
 	holder.Release()
 	late, lateReady, lateGot := start("late")
 	// Old implementation acquires before ever publishing lateReady.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(slotWaitCeiling)
 	for time.Now().Before(deadline) {
 		if _, e := os.Stat(lateGot); e == nil {
 			t.Fatal("later arrival bypassed the live oldest waiter (old scheduler starvation control)")
@@ -91,7 +109,7 @@ func TestArrivalOrderWithRealProcesses(t *testing.T) {
 	// Killing a queued waiter must not strand its ticket.
 	_ = late.Process.Kill()
 	_ = old.Process.Kill()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	h, e := Acquire(ctx, 1, "after-kill", "test", nil)
 	if e != nil {
