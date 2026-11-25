@@ -57,7 +57,7 @@ func (l *swarmLaunch) recordSquadronWorker(w swarm.Worker, runID, phase string, 
 			return squadron.ErrSkipWrite
 		}
 		if _, err := s.Join(squadron.JoinInput{ID: w.ID, Role: w.Role, Agent: w.Agent,
-			Model: w.Model, Account: w.Account, RunID: runID, Task: "Swarm assignment", Branch: w.Branch,
+			Model: w.Model, Account: w.Account, Loadout: w.Loadout, RunID: runID, Task: "Swarm assignment", Branch: w.Branch,
 			InProcess: true}, now); err != nil {
 			return err
 		}
