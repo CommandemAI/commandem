@@ -540,8 +540,6 @@ struct CommandemWindowView: View {
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
     @State private var workPaneHost = WorkPaneHost()
-    // Only the Design pane observes the draft; typing does not invalidate the window.
-    @State private var designDraft = DesignPaneDraft()
     @State private var matrixPaneActions = MatrixPaneActions()
     @State private var receiptsInitialFilter = ""
     /// True when Run Reports was opened for ONE run (a finished-run notification),
@@ -2684,6 +2682,13 @@ struct CommandemWindowView: View {
         openWorkPane(.reviews)
     }
 
+    /// Design is a tab of the current project: select it (and leave any super-pane).
+    private func openDesignTab() {
+        guard let sel = selection else { return }
+        closeWorkPane()
+        chatRegistry.viewState(for: sel).tab = DesignTabRouting.tab
+    }
+
     private func closeWorkPane() {
         guard workPane != nil else { return }
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = nil }
@@ -2783,7 +2788,6 @@ struct CommandemWindowView: View {
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
         case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))
-        case .design: return AnyView(DesignPaneView(draft: designDraft, model: model, paneHost: workPaneHost))
         case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
@@ -3372,7 +3376,8 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title, systemImage: ProductWorkspace.bridge.systemImage) }
                 Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title, systemImage: ProductWorkspace.review.systemImage) }
-                Button { openWorkPane(.design) } label: { Text(WorkPane.design.title) }
+                Button { openDesignTab() } label: { Text("Design") }
+                    .disabled(selection == nil)
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
@@ -4582,6 +4587,7 @@ struct CommandemWindowView: View {
             case "filter:all": filter = .all
             case "filter:attention": filter = .attention
             case "filter:active": filter = .active
+            case DesignTabRouting.command: openDesignTab()
             case "tab:cyclePrev": cycleTab(-1)
             case "tab:cycleNext": cycleTab(1)
             case "quickOpen": if selection != nil { showQuickOpen = true }
@@ -6197,7 +6203,10 @@ struct ProjectDetailView: View {
              // Additive (toolbar restructure): the project home, formerly
              // Roadmap's Overview sub-tab. Appended LAST so no existing case's
              // index (and so no default shortcut) moves; raw values unchanged.
-             overview = "Overview"
+             overview = "Overview",
+             // Additive: the per-project Design tab (reference vs build, regions,
+             // handoff). Appended LAST for the same reason as Overview.
+             design = "Design"
 
         /// Visible product language is separate from the persisted raw value.
         /// `graph = "Graph"` remains a compatibility identifier for existing
@@ -7108,6 +7117,9 @@ struct ProjectDetailView: View {
             case .links:
                 PinnedLinksPaneView(project: project.name, model: model,
                                     findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
+                    .id(project.name)
+            case .design:
+                DesignTabHost(project: project.name, model: model, state: state)
                     .id(project.name)
             }
         }
