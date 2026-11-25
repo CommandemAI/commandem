@@ -27,6 +27,8 @@ type swarmSpec struct {
 	launch *swarmLaunch
 
 	template *swarm.TemplateRef // optional validated source supplied by a template caller
+	// leader is the 1-based roster position of the squad leader; 0 means none.
+	leader int
 }
 
 // swarmLaunch is one live launch's handle on its record. Record updates
@@ -79,7 +81,10 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 	pid := os.Getpid()
 	s.Launcher = &swarm.Proc{PID: pid, ProcStarted: agents.ProcLstart(pid)}
 	l := &swarmLaunch{st: swarm.Open(), id: s.ID, caps: caps}
-	for _, w := range roster {
+	for i, w := range roster {
+		if spec.leader > 0 && i == spec.leader-1 {
+			w.Leader = true
+		}
 		if w.Verify == "" {
 			w.Verify = verify
 		}

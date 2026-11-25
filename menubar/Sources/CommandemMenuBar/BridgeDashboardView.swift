@@ -18,6 +18,8 @@ struct BridgeDashboardContent: View {
     var setDebriefFailedOnly: (Bool) -> Void = { _ in }
     var openReview: () -> Void = {}
     var launchSquadron: () -> Void = {}
+    var openPlan: () -> Void = {}
+    var toggleCommandSection: (BridgeCommandSection) -> Void = { _ in }
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
@@ -72,6 +74,24 @@ struct BridgeDashboardContent: View {
             BridgeDebriefCard(debrief: d, now: now, setFailedOnly: setDebriefFailedOnly, openReview: openReview)
         case .quiet(let lines):
             DashQuietLines(lines: lines)
+        case .commandHeader(let section, let count, let line):
+            let look = BridgeCommandLook.of(section)
+            DashSectionHeader(title: section.title, systemImage: look.icon, count: count,
+                              tone: .neutral, line: line)
+                .padding(.top, Space.sm)
+        case .lane(let row):
+            BridgeLaneCard(row: row, now: now, avatar: avatars[row.project], openPlan: openPlan)
+        case .campaign(let row):
+            BridgeCampaignCard(row: row, avatar: avatars[row.project], openPlan: openPlan)
+        case .mission(let row):
+            BridgeMissionCard(row: row, avatar: avatars[row.project], openPlan: openPlan)
+        case .commandMore(let section, let hidden, let isExpanded):
+            DashShowAllButton(title: isExpanded ? "Show fewer" : "Show all \(hidden + BridgeCommand.cardCap)",
+                              hint: isExpanded ? "" : "\(hidden) more", action: { toggleCommandSection(section) })
+        case .commandDocument(_, let lines):
+            BridgeCommandDocument(lines: lines)
+        case .updates(let rows, let hasMore):
+            BridgeUpdatesDocument(rows: rows, hasMore: hasMore)
         }
     }
 }

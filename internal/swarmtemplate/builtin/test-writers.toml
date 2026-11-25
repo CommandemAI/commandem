@@ -1,0 +1,59 @@
+name = "test-writers"
+description = "Squad leader, two test writers (tests only) and a reviewer who checks each new test can fail."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+verify = { required = true, description = "Test command that must pass with the new tests" }
+area_a = { required = true, description = "First area or package to cover" }
+area_b = { required = true, description = "Second area or package to cover" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving the read-only worker changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+writer_a_loadout = { default = "builder-sonnet", description = "Loadout for test writer A" }
+writer_b_loadout = { default = "builder-codex", description = "Loadout for test writer B" }
+reviewer_loadout = { default = "release-review", description = "Loadout for the mutation reviewer (read-only)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: test writer A, test writer B and mutation reviewer.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{writer_a_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are test writer A. Add tests only, for code in {{project}} that is not yet covered: {{area_a}}. Do not change production code. Each test must be able to fail: before finishing, break the code under test on purpose, see the test fail, then restore it. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{writer_b_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are test writer B. Add tests only, for code in {{project}} that is not yet covered: {{area_b}}. Do not change production code. Each test must be able to fail: before finishing, break the code under test on purpose, see the test fail, then restore it. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reviewer_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the mutation reviewer for {{project}}. For each test the writers added, check it can fail: in a scratch copy or by reverting and restoring, change the code under test (flip a condition, drop a call) and confirm the test goes red. Report tests that stay green as vacuous. Never leave the repository changed.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''

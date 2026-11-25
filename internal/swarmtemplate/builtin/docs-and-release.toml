@@ -1,0 +1,59 @@
+name = "docs-and-release"
+description = "Squad leader, changelog writer, docs and site writer, and a read-only checker for broken links and stale pages."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+verify = { required = true, description = "Command that must pass after the documentation edits, for example a docs build or link check" }
+docs_dir = { default = "docs", description = "Documentation directory the writers may edit" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving the read-only checker changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+changelog_loadout = { default = "builder-sonnet", description = "Loadout for the changelog writer" }
+docs_loadout = { default = "builder-codex", description = "Loadout for the docs and site writer" }
+checker_loadout = { default = "checker-haiku", description = "Loadout for the link and staleness checker (read-only)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: changelog writer, docs and site writer and checker.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{changelog_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are the changelog writer for {{project}}. Goal: {{goal}}. Read the commits since the last release tag and update the changelog and release notes. State only what the commits show. Edit only the changelog and release notes files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{docs_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are the docs and site writer for {{project}}. Goal: {{goal}}. Update the documentation under {{docs_dir}} and any site pages in the repo to match the code and the release. Do not change code. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{checker_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the checker for {{project}}. Find broken links (internal paths and anchors) and stale pages (docs that describe flags, verbs or files that no longer exist) under {{docs_dir}} and the site pages. List each with file and line and what it should say.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''

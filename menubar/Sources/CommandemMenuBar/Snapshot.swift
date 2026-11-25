@@ -2682,6 +2682,11 @@ enum Snapshot {
             renderBridgeSquadronSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "squadron-launch" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderSquadronLaunchSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "dashboards" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderDashboardSamples(into: dir)
