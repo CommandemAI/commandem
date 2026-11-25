@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -109,13 +110,16 @@ final class PlanDashboardTests: XCTestCase {
             card("m-l1", project: "B", index: 3, status: "next", step: "land", state: "claimed", sha: "aaaaaaa1"),
             card("m-l2", project: "A", index: 4, status: "now", step: "land", state: "claimed", sha: "bbbbbbb2"),
             card("m-l3", project: "A", index: 5, status: "later", step: "land", state: "claimed", sha: "ccccccc3"),
+            card("m-i3", project: "C", index: 6, status: "now", step: "shape", state: "unknown"),
+            card("m-i4", project: "C", index: 7, status: "now", step: "shape", state: "unknown"),
+            card("m-i5", project: "C", index: 8, status: "now", step: "shape", state: "unknown"),
         ]
         let lastRun = ["B@m-l1": "2026-11-19T10:00:00Z", "A@m-l3": "2026-11-18T10:00:00Z"]
         let s = PlanDashboard.derive(cards: cards, activeNow: [], missionLastRun: lastRun, scope: .fleet)
         XCTAssertEqual(s.cards.count, PlanDashboard.cardCap)
         // Landed first, most recent run first, then project, then index.
-        XCTAssertEqual(s.cards.map { $0.id.split(separator: "\t").last.map(String.init) }, ["m-l1", "m-l3", "m-l2"])
-        XCTAssertEqual(s.cards.map(\.reason), [.landedOpen, .landedOpen, .landedOpen])
+        XCTAssertEqual(s.cards.map { $0.id.split(separator: "\t").last.map(String.init) }, ["m-l1", "m-l3", "m-l2", "m-i2", "m-i1", "m-i3"])
+        XCTAssertEqual(s.cards.map(\.reason), [.landedOpen, .landedOpen, .landedOpen, .nowNoWork, .nowNoWork, .nowNoWork])
         XCTAssertEqual(s.moreCards, 2)
         XCTAssertEqual(s.cards.first?.landedSHA, "aaaaaaa")
         let long = card("m-long", status: "next", step: "land", state: "claimed")
@@ -165,16 +169,33 @@ final class PlanDashboardTests: XCTestCase {
         XCTAssertNotEqual(tile(s, .inNow)?.value, "1350")
     }
 
-    func testStripHeightStaysBounded() {
-        XCTAssertLessThanOrEqual(PlanDashboardStrip.maxHeight, 270)
-    }
-    func testDeadlineTilesAreVisibleBeforeHorizontalScrolling() {
+    func testDeadlineTilesLeadTheWrappingGrid() {
         let summary = PlanDashboard.derive(cards: [], activeNow: [], scope: .fleet)
         XCTAssertEqual(Array(summary.tiles.prefix(3).map(\.id)), [.inNow, .atRisk, .late],
-                       "Both deadline tiles must lead the initial viewport.")
-        let leadingWidth = 3 * PlanDashboardStrip.tileWidth + 2 * PlanDashboardStrip.spacing
-        XCTAssertLessThan(leadingWidth, 1160 - 318,
-                          "The leading tiles fit after a 318-point sidebar.")
+                       "Both deadline tiles must lead the first row.")
+        let leading = DashTileGrid<EmptyView>.columnCount(width: 1160 - 318, count: summary.tiles.count)
+        XCTAssertGreaterThanOrEqual(leading, 3, "The leading tiles share the first row after a 318-point sidebar.")
+    }
+
+    // Mission m-8ec4342f: one adapter maps a Plan tile to the shared model.
+    func testAdapterMapsToneQuietAndHelp() {
+        func t(_ tone: PlanDashboard.Tone, quiet: Bool = false, support: String = "s") -> PlanDashboard.Tile {
+            PlanDashboard.Tile(id: .atRisk, label: "At risk", value: "3", support: support, help: "why",
+                               systemImage: "flag", tone: tone, quiet: quiet)
+        }
+        XCTAssertEqual(PlanDashboard.overviewTile(t(.warn)).tone, .needsYou)
+        XCTAssertEqual(PlanDashboard.overviewTile(t(.bad)).tone, .failed)
+        XCTAssertEqual(PlanDashboard.overviewTile(t(.good)).tone, .good)
+        XCTAssertEqual(PlanDashboard.overviewTile(t(.neutral)).tone, .neutral)
+        let q = PlanDashboard.overviewTile(t(.bad, quiet: true))
+        XCTAssertTrue(q.unknown, "quiet dims the value through the shared card")
+        XCTAssertEqual(q.tone, .neutral, "a quiet tile never carries a warning tone")
+        let o = PlanDashboard.overviewTile(t(.warn))
+        XCTAssertEqual(o.id, "atRisk")
+        XCTAssertEqual(o.detail, "s")
+        XCTAssertEqual(o.help, "why")
+        XCTAssertEqual(o.systemImage, "flag")
+        XCTAssertNil(PlanDashboard.overviewTile(t(.warn, support: "")).detail)
     }
 
     // Mission m-3dcd3ddc: At risk and Late come from PlanDeadline, count the
