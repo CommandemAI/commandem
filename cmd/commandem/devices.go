@@ -171,6 +171,24 @@ func hashToken(tok string) string {
 
 // --- server-side device auth (mtime-cached) --------------------------------
 
+// Bind loopback token hashes to this feature so an older server that only
+// knows hashToken cannot accept them, even with access to devices.json.
+const loopbackTokenPrefix = "local_"
+
+func deviceTokenHash(token string) string {
+	if strings.HasPrefix(token, loopbackTokenPrefix) {
+		return hashToken("loopback-device:" + token)
+	}
+	return hashToken(token)
+}
+
+func pairingCodeHash(code string, loopbackOnly bool) string {
+	if loopbackOnly {
+		return hashToken("loopback-pairing:" + code)
+	}
+	return hashToken(code)
+}
+
 type deviceAuther struct {
 	mu        sync.Mutex
 	mtime     time.Time
@@ -232,7 +250,7 @@ func (a *deviceAuther) authenticate(token string) bool {
 	}
 	a.mu.Lock()
 	a.reloadLocked()
-	dev, ok := a.devices[hashToken(token)]
+	dev, ok := a.devices[deviceTokenHash(token)]
 	due := false
 	if ok {
 		due = a.lastSeenDueLocked(dev.Name)
@@ -257,7 +275,7 @@ func (a *deviceAuther) scopeFor(token string) (scope string, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.reloadLocked()
-	dev, ok := a.devices[hashToken(token)]
+	dev, ok := a.devices[deviceTokenHash(token)]
 	if !ok {
 		return "", false
 	}
@@ -272,7 +290,7 @@ func (a *deviceAuther) nameFor(token string) (string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.reloadLocked()
-	dev, ok := a.devices[hashToken(token)]
+	dev, ok := a.devices[deviceTokenHash(token)]
 	return dev.Name, ok
 }
 
@@ -430,9 +448,10 @@ type pairingState struct {
 	// to survive the 5-minute TTL across an upgrade, but consumePairing
 	// still normalizes it via deviceEffectiveScope rather than leaving the
 	// minted device's scope blank).
-	Scope    string    `json:"scope,omitempty"`
-	Expires  time.Time `json:"expires"`
-	Failures int       `json:"failures"`
+	Scope        string    `json:"scope,omitempty"`
+	LoopbackOnly bool      `json:"loopback_only,omitempty"`
+	Expires      time.Time `json:"expires"`
+	Failures     int       `json:"failures"`
 }
 
 func pairingPath() string { return support.Path("pairing.json") }
@@ -453,6 +472,10 @@ func armPairing(name string, ttl time.Duration) (code string, err error) {
 // scope must be deviceScopeRead or deviceScopeDispatch (callers validate via
 // validDeviceScope before arming).
 func armPairingWithPreflight(name string, ttl time.Duration, scope string) (code, proof string, err error) {
+	return armPairingForSource(name, ttl, scope, false)
+}
+
+func armPairingForSource(name string, ttl time.Duration, scope string, loopbackOnly bool) (code, proof string, err error) {
 	if err := validateDeviceNameInput(name); err != nil {
 		return "", "", err
 	}
@@ -470,8 +493,8 @@ func armPairingWithPreflight(name string, ttl time.Duration, scope string) (code
 	}
 	proof = hex.EncodeToString(proofBytes[:])
 	ps := pairingState{
-		CodeHash: hashToken(code), PreflightHash: hashToken(proof),
-		Name: name, Scope: scope, Expires: time.Now().Add(ttl),
+		CodeHash: pairingCodeHash(code, loopbackOnly), PreflightHash: hashToken(proof),
+		Name: name, Scope: scope, LoopbackOnly: loopbackOnly, Expires: time.Now().Add(ttl),
 	}
 	data, _ := json.Marshal(ps)
 	if err := store.WriteAtomic(pairingPath(), data, 0o600); err != nil {
@@ -529,13 +552,13 @@ func validateDeviceNameInput(name string) error {
 // power, it only receives whatever the Mac decided at arm time. A mismatch
 // increments the failure count; three failures void the pairing entirely.
 func consumePairing(code string) (suggestedName, scope string, ok bool) {
-	suggestedName, scope, ok, _ = consumePairingNamed(code, "")
+	suggestedName, scope, _, ok, _ = consumePairingNamed(code, "", false)
 	return
 }
 
 // Validate the effective name before consuming a valid code. An explicit new
 // name lets an owner repair an oversized legacy suggestion without re-arming.
-func consumePairingNamed(code, overrideName string) (suggestedName, scope string, ok bool, nameErr error) {
+func consumePairingNamed(code, overrideName string, peerIsLoopback bool) (suggestedName, scope string, loopbackOnly, ok bool, nameErr error) {
 	// The read-modify-write of the failure counter MUST be atomic. Without the
 	// lock, two concurrent /api/pair requests can both read Failures=N and both
 	// write N+1 (a lost update), so a brute-forcer sending parallel guesses
@@ -555,7 +578,10 @@ func consumePairingNamed(code, overrideName string) (suggestedName, scope string
 			_ = os.Remove(pairingPath())
 			return nil
 		}
-		if subtle.ConstantTimeCompare([]byte(hashToken(code)), []byte(ps.CodeHash)) != 1 {
+		if ps.LoopbackOnly && !peerIsLoopback {
+			return nil
+		}
+		if subtle.ConstantTimeCompare([]byte(pairingCodeHash(code, ps.LoopbackOnly)), []byte(ps.CodeHash)) != 1 {
 			ps.Failures++
 			if ps.Failures >= 3 {
 				_ = os.Remove(pairingPath())
@@ -576,6 +602,7 @@ func consumePairingNamed(code, overrideName string) (suggestedName, scope string
 		_ = os.Remove(pairingPath())
 		suggestedName, ok = name, true
 		scope = deviceEffectiveScope(ps.Scope)
+		loopbackOnly = ps.LoopbackOnly
 		return nil
 	})
 	return
@@ -597,6 +624,10 @@ func mintDeviceToken(name string) (token string, finalName string, err error) {
 // --scope`); an empty/unrecognized value is stored as-is and will read back
 // as full dispatch power via deviceEffectiveScope, same as a legacy device.
 func mintDeviceTokenWithScope(name, scope string) (token string, finalName string, err error) {
+	return mintDeviceTokenForSource(name, scope, false)
+}
+
+func mintDeviceTokenForSource(name, scope string, loopbackOnly bool) (token string, finalName string, err error) {
 	if err := validateDeviceNameInput(name); err != nil {
 		return "", "", err
 	}
@@ -605,6 +636,9 @@ func mintDeviceTokenWithScope(name, scope string) (token string, finalName strin
 		return "", "", err
 	}
 	token = hex.EncodeToString(b[:])
+	if loopbackOnly {
+		token = loopbackTokenPrefix + token
+	}
 	err = store.WithLock(devicesPath(), func() error {
 		ds, loadErr := loadDevices()
 		if loadErr != nil {
@@ -629,7 +663,7 @@ func mintDeviceTokenWithScope(name, scope string) (token string, finalName strin
 			finalName = fmt.Sprintf("%s-%d", base, i)
 		}
 		ds.Devices = append(ds.Devices, Device{
-			Name: finalName, TokenHash: hashToken(token), Created: time.Now(), Scope: scope,
+			Name: finalName, TokenHash: deviceTokenHash(token), Created: time.Now(), Scope: scope,
 		})
 		return saveDevices(ds)
 	})
@@ -643,7 +677,7 @@ func mintDeviceTokenWithScope(name, scope string) (token string, finalName strin
 // The plaintext token is never persisted or returned. The read-modify-write is
 // locked so a concurrent pairing cannot be lost while a phone removes itself.
 func revokeDeviceToken(token string) (name string, found bool, err error) {
-	tokenHash := hashToken(token)
+	tokenHash := deviceTokenHash(token)
 	err = store.WithLock(devicesPath(), func() error {
 		ds, loadErr := loadDevices()
 		if loadErr != nil {

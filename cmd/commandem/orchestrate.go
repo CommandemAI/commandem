@@ -1106,8 +1106,13 @@ type fleetRunAdmission struct {
 // inherit shared options; nil keeps every established caller unchanged.
 type initialWorkerRoute struct {
 	role, agent, account, model, effort, verify string
-	maxTurns                                    int
-	maxBudget                                   float64
+	// loadout is the Loadout name recorded on the swarm member row (label
+	// only); readOnly runs the worker as an inspection-only run. A Loadout
+	// can only set readOnly (tighten), never lift the tool floor.
+	loadout   string
+	readOnly  bool
+	maxTurns  int
+	maxBudget float64
 	// frozen binds an editable Operation route; gate is its actual reviewed
 	// Mission outcome gate, never a fabricated executable verifier.
 	frozen *operation.AuthorizedRoute
@@ -1159,6 +1164,11 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 			*field.dst = field.value
 		}
 	}
+	opts.loadout = route.loadout
+	if route.readOnly {
+		opts.readOnly = true // tighten only; never cleared by a route
+		opts.loadoutReadOnly = true
+	}
 	if route.missionRef != "" {
 		// An operation lane's Mission was planned from the roadmap, not typed.
 		opts.missionBasis = "planned"
@@ -1197,15 +1207,20 @@ type acrossRunOpts struct {
 	fallbackAccount      string
 	model, effort        string
 	verifyCmd            string
-	verifyGuard          bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
-	allowWeb             bool
-	allow                []string // per-run --allow escape hatch (lifted denylist entries)
-	kind                 string   // receipt kind + progress label ("orchestrate" | "conduct")
-	branchTag            string   // worktree branch prefix ("orch" | "conduct")
-	readOnly             bool
-	onLimit              string
-	waitQuota            time.Duration
-	waitQuotaSet         bool
+	verifyGuard          bool   // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
+	loadout              string // Loadout name recorded on the swarm member row
+	// loadoutReadOnly marks readOnly that came from a Loadout. It must never
+	// stand in for the verifier at admission (a read-only claim from a
+	// Loadout is not a check), so the admission floor ignores it.
+	loadoutReadOnly bool
+	allowWeb        bool
+	allow           []string // per-run --allow escape hatch (lifted denylist entries)
+	kind            string   // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag       string   // worktree branch prefix ("orch" | "conduct")
+	readOnly        bool
+	onLimit         string
+	waitQuota       time.Duration
+	waitQuotaSet    bool
 	// missionRef is the shared default durable roadmap Mission reference
 	// (roadmap.MissionRef.String() form) for every assignment in this
 	// fan-out; initialWorkerRoute.missionRef overrides it per-assignment
@@ -1300,7 +1315,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			b, rule, fallbacks = runtime.Binding, runtime.Limits, runtime.Fallbacks
 			opts.effort, opts.accountSource = b.Effort, accountSourceStored
-			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly && !o.loadoutReadOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
@@ -1315,7 +1330,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			if err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
-			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly && !o.loadoutReadOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
@@ -1392,7 +1407,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				effort = b.Effort
 			}
 			roster[i] = swarm.Worker{Project: a.proj.Name, Task: a.task, Role: string(b.Role),
-				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account, Verify: initialOpts.verifyCmd}
+				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account, Loadout: initialOpts.loadout, Verify: initialOpts.verifyCmd}
 		}
 		l, err := beginSwarm(o.swarm, roster, swarm.Caps{MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget, Fanout: o.fanout}, o.verifyCmd)
 		if err != nil {
