@@ -114,7 +114,7 @@ enum SidebarRowMenu {
                 Item(title: "Open", action: { act(.openSavedView(v)) }),
                 Item(title: "Set as project default", disabled: v.isLegacy,
                      action: { act(.setSavedDefault(v)) }),
-                Item(title: "Delete", action: { act(.deleteSavedView(v)) }),
+                destructive(Item(title: "Delete", action: { act(.deleteSavedView(v)) })),
             ]))
         }
         if i.savedViews.isEmpty { saved.append(Item(title: "No Saved Views for this project")) }
@@ -147,7 +147,7 @@ enum SidebarRowMenu {
         grp.append(Item(title: "New group…", action: { act(.newGroup) }))
         grp.append(Item(title: "Manage groups…", action: { act(.manageGroups) }))
         if let g = i.currentGroup, !g.isEmpty {
-            grp.append(Item(title: "Remove from \(g)", action: { act(.removeFromGroup(g)) }))
+            grp.append(destructive(Item(title: "Remove from \(g)", action: { act(.removeFromGroup(g)) })))
         }
         out.append(Item(title: "Group", submenu: grp))
 
@@ -169,8 +169,13 @@ enum SidebarRowMenu {
         add("Change icon…", .changeIcon)
         add("Properties…", .properties)
         add("Remove from commandem…", .remove)
+        out[out.count - 1].isDestructive = true
         itemCount += Self.flatCount(out)
         return out
+    }
+
+    private static func destructive(_ i: DeferredMenu.Item) -> DeferredMenu.Item {
+        var i = i; i.isDestructive = true; return i
     }
 
     private static func flatCount(_ items: [DeferredMenu.Item]) -> Int {

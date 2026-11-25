@@ -137,6 +137,25 @@ final class SidebarRowMenuLazinessTests: XCTestCase {
         XCTAssertEqual(SidebarRowMenu.build(i).first?.submenu?.map(\.title), ["Loading…"])
     }
 
+    func testDestructiveVerbsAreMarkedAndRedInTheNativeMenu() {
+        var i = input("proj-01")
+        i.savedViews = [ProjectSavedView(name: "V", primary: SavedProjectPane(project: "proj-01", tab: "chat", chat: nil), secondary: nil,
+                                         secondaryFile: nil, vertical: false, fraction: 0.5, followsSelection: false)]
+        let items = SidebarRowMenu.build(i)
+        XCTAssertEqual(items.last?.title, "Remove from commandem…")
+        XCTAssertEqual(items.last?.isDestructive, true)
+        let del = items.first { $0.title == "Saved Views" }?.submenu?.first { $0.title == "V" }?.submenu?.last
+        XCTAssertEqual(del?.title, "Delete")
+        XCTAssertEqual(del?.isDestructive, true)
+        let rm = items.first { $0.title == "Group" }?.submenu?.last
+        XCTAssertEqual(rm?.isDestructive, true)
+        XCTAssertEqual(items.filter(\.isDestructive).count, 1)
+        let menu = DeferredMenu.Coordinator(items: { items }, contextItems: nil).makePrimaryMenu()
+        let native = menu.items.last
+        XCTAssertEqual(native?.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor,
+                       NSColor.systemRed)
+    }
+
     func testOnlySecondaryClicksHitTheOverlay() {
         let v = RowContextMenuView()
         v.frame = NSRect(x: 0, y: 0, width: 100, height: 20)
