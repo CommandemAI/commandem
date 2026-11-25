@@ -11,6 +11,9 @@ import sys
 import tempfile
 import unittest
 
+# The reserved project is local configuration; tests pin a neutral fixture.
+os.environ["COMMANDEM_MATRIX_RESERVED_PROJECT"] = "Keystone"
+
 SCRIPT = Path(__file__).with_name("matrix_corpus_sample.py")
 spec = importlib.util.spec_from_file_location("matrix_corpus_sample", SCRIPT)
 subject = importlib.util.module_from_spec(spec)
@@ -52,8 +55,8 @@ def control_cases():
     for row in reverse:
         for a, b in (("from", "to"), ("from_project", "to_project"), ("from_provider", "to_provider")):
             row[a], row[b] = row[b], row[a]
-    cardem = copy.deepcopy(healthy)
-    cardem[0]["from_project"] = "Cardem"
+    keystone = copy.deepcopy(healthy)
+    keystone[0]["from_project"] = "Keystone"
     single_class = copy.deepcopy(healthy)
     for row in single_class:
         row["related"] = True
@@ -67,7 +70,7 @@ def control_cases():
     content = copy.deepcopy(healthy)
     content[0]["prompt"] = "PRIVATE_SENTINEL"
     return [("healthy", healthy, True), ("reverse_duplicates", (repeated + reverse) * 20, False),
-            ("cardem", cardem, False), ("single_class", single_class, False),
+            ("keystone", keystone, False), ("single_class", single_class, False),
             ("concentrated", concentrated, False), ("provider_mismatch", mismatch, False),
             ("missing_timestamp", missing, False), ("content_field", content, False)]
 
@@ -102,8 +105,8 @@ def run_controls(root):
             raise AssertionError("sample authorization boundary failed")
         if name == "reverse_duplicates" and report["counts"]["unique_valid_judgments"] != 3:
             raise AssertionError("reverse duplicates inflated human judgments")
-        if name == "cardem" and report["counts"]["cardem_excluded_rows"] != 1:
-            raise AssertionError("Cardem treatment not observed")
+        if name == "keystone" and report["counts"]["reserved_excluded_rows"] != 1:
+            raise AssertionError("Keystone treatment not observed")
         subject.write_exclusive(case, "outer.json", {"exit_code": run.returncode,
                                 "stdout_sha256": hashlib.sha256(run.stdout).hexdigest(),
                                 "stderr_sha256": hashlib.sha256(run.stderr).hexdigest(),

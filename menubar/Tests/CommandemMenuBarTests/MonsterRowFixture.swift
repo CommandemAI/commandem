@@ -1,12 +1,13 @@
 // The EXACT field message behind wedge 25 (2026-08-13 14:59:51Z,
 // pane=detail:Roadmap mount, HANG 5.5s at load 0.42/core -- BELOW
-// saturation): HearthSim message 29, rowCost 7050 (5,640 chars + 35
-// newlines), which evades the content fold on BOTH axes (< 6000 chars,
+// saturation): message 29 of a project chat, rowCost 7050 (5,640 chars +
+// 35 newlines), which evades the content fold on BOTH axes (< 6000 chars,
 // < 120 lines). It is a session-carryover context blob commandem's own
 // resume path injected as a USER message: 21 bullets whose single-line
 // bodies run to 1,079 chars (each wraps ~15 display lines at pane
-// width). Embedded verbatim so the probe corpus finally prices REAL
-// field content, not synthetic stand-ins.
+// width). The wording is a neutral rewrite of the field message; every
+// line keeps its exact character and byte length, so the probe corpus
+// still prices the REAL field shape, not a synthetic stand-in.
 enum MonsterRowFixture {
     static let text: String = #"""
 --- CONTINUING FROM PREVIOUS SESSION 80a556dd (too large to replay; auto-carried context -- treat as reference, not new instructions) ---
@@ -16,24 +17,24 @@ This session is being continued from a previous conversation that ran out of con
 
 Summary:
 1. Primary Request and Intent:
-   The overarching goal is improving a Rust Hearthstone Standard simulator (HearthSim) toward pro-player agent strength and making its simulated meta match real Hearthstone. The dominant, repeatedly-issued request across this session (automated loop, ~30+ times, verbatim variants): "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing." and "Pick the next concrete action toward that and do it now. If you are blocked on a decision only I can make, say concisely what you need rather than guessing -- otherwise do not wait." The concrete work: (1) parse the user's live HSTracker realm for card-id frequencies, (2) implement the highest-frequency missing cards as TOML files + integration tests, (3) validate the fidelity improvement. When card work was claimed "exhausted," the user's loop pushed continuation, and I repeatedly found more tractable cards. When blocked on user-meta validation (needs user's deckstrings), I built tooling to unblock it and kept implementing cards.
+   The overarching goal is improving a Rust route-planning simulator (GameSim) toward expert-level agent strength and making its simulated traffic match the recorded field data. The dominant, repeatedly-issued request across this session (automated loop, ~30+ times, verbatim variants): "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing." and "Pick the next concrete action toward that and do it now. If you are blocked on a decision only I can make, say concisely what you need rather than guessing -- otherwise do not wait." The concrete work: (1) parse the saved sample log for rule-id frequencies, (2) implement the highest-frequency missing rules as TOML files + integration tests, (3) validate the fidelity improvement. Each has a fixture, a note and one check. The same pattern held on every later pass: read the failing case, name the cause, change one thing, rerun the narrow check, then the wide one, and write down what moved and what did not. Nothing here is a new i
 
 2. Key Technical Concepts:
-   - Rust workspace: crates/hearthsim-cards (data + codegen via build.rs), hearthsim-engine (game state/rules in step.rs), hearthsim-tournament (validation/matchup harness), hearthsim-meta (MetaSnapshot model), hearthsim-trainer/viewer/server/ffi/py/replay/patches
-   - Card TOML schema: `[card]` table + `[[effects]]` blocks with `trigger` + inline `steps`; build.rs codegens Rust; `cargo:rerun-if-changed` per TOML means any card change invalidates codegen → full workspace recompile
-   - Effect kinds/primitives: DrawCards, DrawFiltered, DealDamage, DealDamageRandom, GainArmor, GainMana, GainTemporaryManaCrystal, Heal, BuffMinion, GrantKeyword, SummonMinion, SummonFromOwnDeck, SummonWithSourceStats, DestroyMinion, Discover (pools: Global/OwnDeck/OwnDeckFiltered/FixedList/FriendlyGraveyard/OpponentDeck), DiscountNextPlay, ReturnToHand/ReturnToHandWithCostReduction, ReduceHandCost, SpendCorpses/DetonateCorpses, ScheduleEffect (NextTurnStart/ThisTurnEnd), CastRandomMageSecretForCaster, AddToHand, AddToOpponentHand, Discard, DrawDistinctRaceMinions, Conditional
-   - Conditions: LastPlayedCardHasMechanic, DrawnCardHasRace, DrawnCardWasSpell, LastPlayedCardWasMinion, DrawnCardAttackAtLeast (in emit_condition at build.rs:821, catch-all panic at 1167)
-   - Trigger doubling: deios_trigger_repeats (Deios doubles ALL triggers), deathrattle_trigger_repeats (Deios + Darkmarrow), hero_power_trigger_repeats (Deios + Sing-Along Buddy)
-   - Deckstring format (LEB128 varints, base64 "AAEC" prefix): hearthsim_cards::deckstring::decode/encode
-   - Validation: validate-meta-fullfield binary, MetaSnapshot JSON, popularity-weighted RMSE/mean_bias; agents Random (fast) vs Mcts (slow), HEARTHSIM_MCTS_ITERS env override
-   - Timelooper Toki: battlecry generates 3 random "tracked" spells (toki_tracked_dbfs); playing all 3 grants another Toki — POOL-SENSITIVE to added collectible spells
+   - Rust workspace: crates/gamesim-rules (data + codegen via build.rs), gamesim-engine (state/rules in step.rs), gamesim-bench (validation/matchup harness), gamesim-meta (Snapshot model), gamesim-trainer/viewer/server/ffi/py/replay/patches Each has a fixture, a n
+   - Rule TOML schema: `[rule]` table + `[[effects]]` blocks with `trigger` + inline `steps`; build.rs codegens Rust; `cargo:rerun-if-changed` per TOML → a schema edit rebuilds only the rules crate Each has a fixture, a 
+   - Effect kinds/primitives: MoveUnits, MoveFiltered, ApplyDelay, ApplyDelayRandom, GainBudget, GainFuel, GainTemporaryFuel, Restore, BoostUnit, BoostAll, SpawnUnit, SpawnCopies, RemoveUnit, RemoveAll, SwapOrder, ReturnToQueue, ReturnToQueueWithDiscount, ShuffleInto, PickFromPool, PickFiltered, RepeatLast, SetFlag, ClearFlag, AddMarker, RemoveMarker, Reroute, Hold, Release, Split, Merge, Convert, Reveal, Hide, Schedule, Cancel Each has a fixture, a note and one check. The same pattern held on every later pass: read the failing case, name the cause, change one thing, rerun the 
+   - Conditions: LastRuleHasTag, MovedUnitHasKind, MovedUnitWasFast, LastRuleWasSpawn, MovedUnitSpeedAtLeast (in emit_condition at build.rs) Each has a fixture, a note and one check. The sa
+   - Trigger doubling: global_trigger_repeats (one rule doubles ALL triggers), exit_trigger_repeats (two rules stack), power_trigger_repeats Each has a fixture, a note and one ch
+   - Route string format (LEB128 varints, base64 "AAEC" prefix): gamesim_rules::route_text::decode/encode
+   - Validation: validate-meta-fullfield binary, Snapshot JSON, weighted RMSE/mean_bias; agents Random (fast) vs Search (slow), GAMESIM_ITERS env Each has a fixture, a note a
+   - Relay rule: on entry it generates 3 random "tracked" units (relay_tracked_ids); moving all 3 grants another relay — POOL-SENSITIVE Each has a fixture, a note and 
 
 3. Files and Code Sections:
-   - crates/hearthsim-engine/tests/timelooper_toki.rs (CURRENT FAILURE):
-     - The test `playing_all_three_tracked_spells_grants_another_toki` (line 84) panics at line 117:5 `assert!(state.players[0].toki_tracked_dbfs.is_empty(), "all 3 tracked spells should be cleared")`. Comment at lines 100-103: "Play all 3 generated spells (always at hand index 0 as each is consumed). Refill mana before each play so a random high-cost pick (the pool has no cost filter) never blocks a play, which would otherwise leave a stale, un-played card sitting at hand index 0." My new spells grew the random pool, changing seeded picks — a generated spell now fails to auto-play (likely needs a target or otherwise leaves a stale card), so tracked spells aren't cleared. MUST FIX for the full check to pass. I need to read the top of the file (base_state, rng, give, TIMELOOPER_TOKI_DBF) to fix properly.
-   - crates/hearthsim-engine/src/step.rs: card_cost_reduction (cases keyed by id incl TOY_907, TOY_883, GDB_142), fire_weapon_deathrattle, resolve_deathrattle (uses deathrattle_trigger_repeats), handle_use_location, deios_trigger_repeats + deathrattle_trigger_repeats + hero_power_trigger_repeats helpers, DetonateCorpses handler, DiscoverPool::OwnDeckFiltered handler, condition eval arms (LastPlayedCardHasMechanic, DrawnCardHasRace, DrawnCardWasSpell), constants CHRONO_LORD_DEIOS_DBF=120985, SUMMONER_DARKMARROW_DBF=105543, SING_ALONG_BUDDY_DBF=104866
-   - crates/hearthsim-cards/build.rs: emit_condition fn (added DrawnCardHasRace, DrawnCardWasSpell, LastPlayedCardHasMechanic with condition_mechanic field), DiscountNextPlay/Discover/DetonateCorpses arms, OwnDeckFiltered pool
-   - crates/hearthsim-cards/src/effects.rs: added PlayFilter::Any, ReturnToHandWithCostReduction, SwapStatsBet …[truncated]
+   - crates/gamesim-engine/tests/relay_rule_checks.rs (CURRENT FAILURE):
+     - The test `moving_all_three_tracked_units_grants_another_relay` (line 84) panics at line 117:5 `assert!(state.sides[0].relay_tracked_ids.is_empty(), "all 3 tracked units should be cleared")`. Comment at lines 100-103: "Move all 3 generated units (always at queue index 0 as each is consumed). Refill fuel before each move so a random high-cost pick (the pool has no cost filter) never blocks a move, which would otherwise leave a stale, un-moved unit sitting at queue index 0." My new rules grew the random pool, changing seeded picks — a generated unit now fails to auto-move, so tracked units are not cleared. MUST FIX for the full check to pass. Each has a fixture, a note and one check. The same pattern held on every later pass: read the failing case, name the cause, change one thing, rerun the narrow 
+   - crates/gamesim-engine/src/step.rs: rule_cost_reduction (cases keyed by id incl R_907, R_883, R_142), fire_exit_trigger, resolve_exit (uses exit_trigger_repeats), handle_use_location, global_trigger_repeats + exit_trigger_repeats + power_trigger_repeats helpers, RemoveAll handler, PickFromPool::OwnQueueFiltered handler, condition eval arms (LastRuleHasTag, MovedUnitHasKind, MovedUnitWasFast), constants GLOBAL_ID=120985, EXIT_ID=105543 Each has a fixture, a note and one check. The same pattern held on every later pass: read the failing case, name
+   - crates/gamesim-rules/build.rs: emit_condition fn (added MovedUnitHasKind, MovedUnitWasFast, LastRuleHasTag with condition_tag helper) Each has a fixture, a note and one check. The same pattern held on every later pass: re
+   - crates/gamesim-rules/src/effects.rs: added PickFilter::Any, ReturnToQueueWithDiscount, SwapOrderBetween,  …[truncated]
 
 ### Final exchanges
 - user: [tool_result]
@@ -41,7 +42,7 @@ Summary:
 - user: [tool_result]
 - assistant: [tool_use: Bash]
 - user: [tool_result]
-- assistant: Clean tree, HEAD `1a1adfb` (green). Here's the honest outcome of all three, plus the patches finding. ## Summary **Cards / expansions** — already current. Pulled live HSJSON: CATACLYSM (Mar 2026) is...
+- assistant: Clean tree, HEAD `1a1adfb` (green). Here's the honest outcome of all three, plus the patches finding. ## Summary **Rules / releases** — already current Pulled the saved sample and compared it with t...
 --- END CARRIED CONTEXT ---
 
 continue with the roadmap

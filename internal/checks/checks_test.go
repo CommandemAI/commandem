@@ -34,14 +34,14 @@ func TestMatchConfig(t *testing.T) {
 	configs := []registry.ProjectConfig{
 		{Name: "Polaris"},
 		{Name: "polaris-docs"},
-		{Name: "Claimer"},
+		{Name: "Climber"},
 	}
 	tests := []struct {
 		name, pattern, wantName string
 		wantErr                 bool
 	}{
 		{"exact", "Polaris", "Polaris", false},
-		{"unique prefix ci", "clai", "Claimer", false},
+		{"unique prefix ci", "clim", "Climber", false},
 		{"no match", "zzz", "", true},
 		{"ambiguous", "pol", "", true},
 	}

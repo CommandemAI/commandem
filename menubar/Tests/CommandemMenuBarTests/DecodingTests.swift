@@ -66,7 +66,7 @@ final class DecodingTests: XCTestCase {
           "candidates": [{
             "candidate_id": "matrix-pair-fixture",
             "from": "claude-1", "to": "codex-2",
-            "from_project": "Commandem", "to_project": "MIDS-Capstone",
+            "from_project": "Commandem", "to_project": "Atlas-Notes",
             "from_provider": "claude", "to_provider": "codex",
             "from_title": "Matrix retrieval", "to_title": "Evaluation protocol",
             "features": {

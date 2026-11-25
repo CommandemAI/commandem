@@ -23,7 +23,7 @@ Lifecycle and preregistration rules for every study: `docs/experiments.md`.
 
 | What | Why |
 |---|---|
-| The MIDS capstone program: all of `scripts/capstone/**`, capstone-era `docs/data-*` and their write-ups, the joint documents | teammate consent pending |
+| The capstone program: all of `scripts/capstone/**`, capstone-era `docs/data-*` and their write-ups, the joint documents | teammate consent pending |
 | ImpossibleBench write-ups and arm scripts (they mention the capstone) | teammate consent pending |
 | SWE-bench matplotlib study | teammate consent pending |
 | VAKRA data and results | private dataset rows; license not confirmed |

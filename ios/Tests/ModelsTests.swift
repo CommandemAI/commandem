@@ -189,7 +189,7 @@ final class ModelsTests: XCTestCase {
 
     func testReceiptToleratesOmissions() throws {
         let json = """
-        {"project":"hearthsim","task":"refactor","kind":"conduct","reason":"completed",
+        {"project":"gamesim","task":"refactor","kind":"conduct","reason":"completed",
          "turns":9,"cost_usd":0.84,"duration_s":412,"branch":"conduct-h-1",
          "diff_stat":"+214 -96","finished_at":"2026-07-04T09:00:00Z"}
         """

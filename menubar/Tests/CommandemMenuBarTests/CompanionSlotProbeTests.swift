@@ -336,7 +336,7 @@ final class CompanionSlotProbeTests: XCTestCase {
     /// Every prior fixture was ~180 missions with 130+ done -- and `done` missions
     /// render as ONE cheap document, so those fixtures exercised the pane's
     /// cheapest path at scale while the field runs its most expensive path at
-    /// small scale. MIDS Capstone (census 2026-08-21, the roadmap on screen in
+    /// small scale. One real roadmap (census 2026-08-21, the roadmap on screen in
     /// every wedge): 19 missions of which SEVENTEEN are interactive (3 now,
     /// 8 next, 6 later, 2 done), 71 tasks across the now/next checklists,
     /// 7 campaigns, fat notes (max 1127 chars, ~5.9KB total), a 137-char

@@ -116,7 +116,7 @@ func TestTrainingCorpusFeatureEpochExistingGatesRemain(t *testing.T) {
 		{"missing_revision", func(r []LinkFeedback) []LinkFeedback { r[0].FeatureRevision = ""; return r }, missing, false},
 		{"missing_project", func(r []LinkFeedback) []LinkFeedback { r[0].FromProject = ""; return r }, missing, false},
 		{"missing_provider", func(r []LinkFeedback) []LinkFeedback { r[0].FromProvider = ""; return r }, missing, false},
-		{"cardem", func(r []LinkFeedback) []LinkFeedback { r[0].FromProject = "cArDeM"; return r }, "Cardem is reserved for external transfer evaluation and cannot enter training", false},
+		{"keystone", func(r []LinkFeedback) []LinkFeedback { r[0].FromProject = "kEyStOnE"; return r }, "the reserved project is held for external transfer evaluation and cannot enter training", false},
 		{"duplicate_pair", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1] = r[0]; return r }, duplicate, false},
 		{"reverse_duplicate_pair", func(r []LinkFeedback) []LinkFeedback {
 			r[len(r)-1] = r[0]
@@ -190,11 +190,11 @@ func TestTrainingCorpusFeatureEpochExistingGatesRemain(t *testing.T) {
 			want     string
 			contains bool
 		}{
-			"unsupported_then_cardem", func(r []LinkFeedback) []LinkFeedback {
+			"unsupported_then_keystone", func(r []LinkFeedback) []LinkFeedback {
 				r[0].FeatureRevision = "synthetic-old-canary"
-				r[len(r)-1].FromProject = "Cardem"
+				r[len(r)-1].FromProject = "Keystone"
 				return r
-			}, "Cardem is reserved for external transfer evaluation and cannot enter training", false},
+			}, "the reserved project is held for external transfer evaluation and cannot enter training", false},
 		struct {
 			name     string
 			mutate   func([]LinkFeedback) []LinkFeedback

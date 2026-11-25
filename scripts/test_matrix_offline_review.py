@@ -11,6 +11,9 @@ import subprocess
 import unittest
 from unittest import mock
 
+# The reserved project is local configuration; tests pin a neutral fixture.
+os.environ["COMMANDEM_MATRIX_RESERVED_PROJECT"] = "Keystone"
+
 SCRIPT = Path(__file__).with_name("matrix-label.py")
 spec = importlib.util.spec_from_file_location("offline_matrix_helper", SCRIPT)
 helper = importlib.util.module_from_spec(spec)
@@ -128,13 +131,13 @@ class OfflineBoundaryTests(unittest.TestCase):
                 helper_flow(pack, other, "r")
             self.assertFalse((other/"review-journal.jsonl").exists())
 
-    def test_cardem_excluded_before_title_projection(self):
+    def test_reserved_excluded_before_title_projection(self):
         x = fixture()
-        x["projection"]["graph"]["nodes"][0]["project"] = "Cardem-agent"
-        x["projection"]["graph"]["nodes"][0]["title"] = "CARDEM_TITLE_SENTINEL"
+        x["projection"]["graph"]["nodes"][0]["project"] = "Keystone-agent"
+        x["projection"]["graph"]["nodes"][0]["title"] = "RESERVED_TITLE_SENTINEL"
         with tempfile.TemporaryDirectory() as d:
             pack, _, _, _ = prepare_fixture(Path(d), x)
-            self.assertNotIn(b"CARDEM_TITLE_SENTINEL", (pack/"review-pack.json").read_bytes())
+            self.assertNotIn(b"RESERVED_TITLE_SENTINEL", (pack/"review-pack.json").read_bytes())
 
     def test_missing_projection_and_bad_provenance_refuse_no_outputs(self):
         for kind in ("missing", "mismatch", "provenance"):

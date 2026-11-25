@@ -38,7 +38,7 @@ enum DemoData {
                     gitBranch: "master", gitDirty: false, gitAhead: 0, gitBehind: 1),
         ],
         active: [
-            Project(name: "hearthsim", workingDir: "~/Code/hearthsim", bucket: "active",
+            Project(name: "gamesim", workingDir: "~/Code/gamesim", bucket: "active",
                     summary: "simulation run in progress (2h 14m)",
                     tags: "long-run", suggest: nil,
                     gitBranch: "sim-tuning", gitDirty: true, gitAhead: 0, gitBehind: 0),
@@ -62,9 +62,9 @@ enum DemoData {
                    phase: "queued", kind: nil, err: nil, outTokens: nil, startedAt: nil, live: nil),
         ],
         receipts: [
-            Receipt(project: "hearthsim", task: "Refactor the deck parser for speed", kind: "conduct",
+            Receipt(project: "gamesim", task: "Refactor the config parser for speed", kind: "conduct",
                     model: nil, reason: "completed (sentinel)", turns: 9, costUSD: 0.84, durationS: 412,
-                    verifyFails: 0, branch: "conduct-hearthsim-a1b2", diffStat: "+214 -96",
+                    verifyFails: 0, branch: "conduct-gamesim-a1b2", diffStat: "+214 -96",
                     finishedAt: nil),
             Receipt(project: "commandem", task: "Tighten web-surface validation", kind: "autopilot",
                     model: nil, reason: "verified (go test ./...)", turns: 6, costUSD: 0.52, durationS: 287,
@@ -113,7 +113,7 @@ enum DemoData {
         projects: [
             RoadmapProject(project: "commandem", now: "Make pair-once mobile control dependable", missionsDone: 31, missionsTotal: 40),
             RoadmapProject(project: "beacon", now: "Repair flaky nightly alerts", missionsDone: 8, missionsTotal: 11),
-            RoadmapProject(project: "hearthsim", now: nil, missionsDone: 14, missionsTotal: 16),
+            RoadmapProject(project: "gamesim", now: nil, missionsDone: 14, missionsTotal: 16),
         ],
         active: 2, missionsDone: 53, missionsTotal: 67,
         missions: [
@@ -228,7 +228,7 @@ extension DemoData {
                 age: "3m", created: Date().addingTimeInterval(-180), node: nil,
                 risk: nil, riskWhy: nil),
             RemoteInboxItem(
-                kind: "review", urgency: 60, project: "hearthsim",
+                kind: "review", urgency: 60, project: "gamesim",
                 title: "PR #42: Bound replay memory", detail: "Checks passed",
                 ref: "42", action: "review", url: "https://example.com/pull/42",
                 age: "12m", created: Date().addingTimeInterval(-720), node: nil,

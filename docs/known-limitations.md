@@ -982,7 +982,7 @@ written because none could be shown red without the live event.
    `chat_events.log` around the freeze time (a loop would show repeats).
 2. **Cmd+Q waiting on a busy chat (`Snapshot.swift` `applicationShouldTerminate`
    returns `.terminateLater`; `CommandemChat.swift` `pauseForQuit`).**
-   Mechanism: a chat stuck "busy" (the sushopapi chat) holds the quit open.
+   Mechanism: a chat stuck "busy" holds the quit open.
    The default is bounded at 8 s (`ChatPrefs.swift` `pauseOnQuit`), so only
    the owner's `drain` setting (unbounded) or a `terminateLater` reply that
    never fires would look like a dead Cmd+Q. It cannot explain dead mouse.

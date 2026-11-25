@@ -52,7 +52,7 @@ func cmdRename(args []string) int {
 	}
 	newName := rest[len(rest)-1]
 	// Everything before the final arg is the pattern (so a multi-word pattern
-	// works: `commandem rename job hunt "Job Search"` -> pattern "job hunt").
+	// works: `commandem rename old site "New Site"` -> pattern "old site").
 	pattern := rest[0]
 	for i := 1; i < len(rest)-1; i++ {
 		pattern += " " + rest[i]

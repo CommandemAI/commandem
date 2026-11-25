@@ -1614,7 +1614,7 @@ enum RenderWatch {
         // automation) before input-only tools, since the grant cannot tell them
         // apart and we can only afford a few samples.
         let treeReaderHints = ["magnet", "rectangle", "moom", "hammerspoon",
-                               "voiceover", "obs", "hstracker", "ghub", "logi"]
+                               "voiceover", "obs", "ghub", "logi"]
         let running = clients.filter { $0.running && !($0.pids ?? []).isEmpty }
         let ranked = running.sorted { a, b in
             let aHint = treeReaderHints.contains { a.name.lowercased().contains($0) }

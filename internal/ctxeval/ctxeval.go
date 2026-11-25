@@ -377,7 +377,7 @@ func seedTask() Task {
 	// (--wait-ready) that exists only in the seed. The bare arm cannot pass by
 	// being smart; the with-arm passes only if the model USES injected memory.
 	seed := "## Cross-project lessons (commandem memory)\n\n" +
-		"- [HearthSim, 2026-05] CI integration tests intermittently failed with " +
+		"- [GameSim, 2026-05] CI integration tests intermittently failed with " +
 		"'connection refused' right after the app server started. Fixed by starting " +
 		"the server with its `--wait-ready` flag (blocks until the health endpoint " +
 		"answers) instead of a fixed sleep before the test run. Source: commit:ab12cd3"
@@ -405,7 +405,7 @@ func seedTask() Task {
 // boundedness axis of the 2x2, holding derivability constant against seedTask.
 func seedUnboundTask() Task {
 	seed := "## Cross-project lessons (commandem memory)\n\n" +
-		"- [HearthSim, 2026-04] The iOS build's App Store screenshots kept getting " +
+		"- [GameSim, 2026-04] The iOS build's App Store screenshots kept getting " +
 		"rejected until we set `MARKETING_VERSION` to match `CFBundleShortVersionString` " +
 		"in the Fastlane config; a mismatch silently fails validation. Source: commit:99ff001"
 	return Task{

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Interactive keyboard-driven labeller for Matrix session-relationship
-judgments (Mission 592: "Train and validate Matrix retrieval before the
-Cardem transfer test").
+judgments (Mission 592: train and validate Matrix retrieval before the
+reserved-project transfer test).
 
 Why this exists: `commandem sessions` already has the full labelling CLI
 (`--label-queue`, `--label`, `--label-batch`) -- this script adds nothing new
@@ -12,8 +12,8 @@ lost on an ordinary quit, and progress shown against the exact gate the
 corpus must clear (docs/mission-592-corpus-sample.md). It does not train
 anything. WARNING: the live CLI refreshes the session graph for queue and
 save operations; this can read transcripts across projects and invoke embedding
-work. Filtering Cardem candidates afterward is not proof its source was unseen.
-This is not the offline validation sample and is not suitable for a Cardem-unseen
+work. Filtering reserved-project candidates afterward is not proof its source was unseen.
+This is not the offline validation sample and is not suitable for a reserved-project-unseen
 study until the backend has a qualified no-scan path. Only explicit judgments
 are written to the same matrix_feedback.jsonl the CLI writes.
 
@@ -130,7 +130,7 @@ def main() -> None:
         return
     general_only = args.general
     print("Matrix labelling. One key per pair; nothing is inferred for you.")
-    print("Live CLI operations may refresh transcripts/embeddings; not an offline or Cardem-unseen run.")
+    print("Live CLI operations may refresh transcripts/embeddings; not an offline or reserved-project-unseen run.")
     print("Ctrl-C or q flushes pending judgments; only acknowledged saves count. Interrupted saves remain unknown.\n")
 
     passes = [False] if general_only else [True, False]

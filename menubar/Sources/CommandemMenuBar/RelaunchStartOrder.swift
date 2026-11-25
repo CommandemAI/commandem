@@ -68,7 +68,7 @@ enum RelaunchLogFields {
 }
 
 /// Wall-clock bound and slow-stage marker for one relaunch readiness wait (slow reconnect, 2026-11-18:
-/// mids-221 reported ready_ms=423008 although the wait was 150 ticks of 200 ms, so the ticks stalled and
+/// course-a reported ready_ms=423008 although the wait was 150 ticks of 200 ms, so the ticks stalled and
 /// nothing named the stage). Elapsed time, not tick count, now ends the wait, and a stall is logged once.
 struct RelaunchReadinessWatch {
     enum Verdict: Equatable { case waiting, slow, timedOut }

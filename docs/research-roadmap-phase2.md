@@ -188,7 +188,7 @@ Stages, each with a kill criterion:
   here is still a capstone-grade result (feature correlates exist but do not
   mediate).
 Cost: S0 free; S1-S3 local compute + engineering, no cloud quota. HIGH NOVELTY
-for a MIDS capstone: the full stack, behavioral-frontier + mechanistic-open,
+for a capstone: the full stack, behavioral-frontier + mechanistic-open,
 using Anthropic's own published methods on the open end.
 
 ## Sequencing (quota-aware)

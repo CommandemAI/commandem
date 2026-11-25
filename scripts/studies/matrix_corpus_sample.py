@@ -48,9 +48,29 @@ def identity(value):
             and not any(ord(c) < 32 for c in value))
 
 
-def cardem(project):
-    return type(project) is str and (project.strip().casefold() == "cardem"
-                                    or project.strip().casefold().startswith("cardem-"))
+def reserved_name():
+    """The project held out for transfer evaluation: local configuration only.
+
+    Read from COMMANDEM_MATRIX_RESERVED_PROJECT, else the first line of
+    matrix-reserved-project in the support directory. Empty means none.
+    """
+    name = os.environ.get("COMMANDEM_MATRIX_RESERVED_PROJECT", "").strip()
+    if not name:
+        root = (os.environ.get("COMMANDEM_SUPPORT_DIR", "").strip()
+                or os.environ.get("COMMANDEM_HOME", "").strip()
+                or str(Path.home() / "Library/Application Support/commandem"))
+        try:
+            with open(Path(root).expanduser() / "matrix-reserved-project", encoding="utf-8") as handle:
+                name = handle.read(257).split("\n", 1)[0].strip()
+        except (OSError, ValueError):
+            name = ""
+    return name.casefold() if identity(name) and len(name) <= 256 else ""
+
+
+def reserved(project):
+    name = reserved_name()
+    return bool(name) and type(project) is str and (project.strip().casefold() == name
+                                                    or project.strip().casefold().startswith(name + "-"))
 
 
 def number(value):
@@ -115,7 +135,7 @@ def validate(rows, inventory, malformed=0):
     provenance = {}
     conflicting = set()
     for raw in rows:
-        if type(raw) is dict and (cardem(raw.get("from_project")) or cardem(raw.get("to_project"))):
+        if type(raw) is dict and (reserved(raw.get("from_project")) or reserved(raw.get("to_project"))):
             excluded += 1
             continue
         if not valid_label(raw):
@@ -152,8 +172,8 @@ def validate(rows, inventory, malformed=0):
     known = set(inventory.get("projects", []))
     observed = set(inventory.get("providers", []))
     verdicts = {
-        "cardem_input_absent": "PASS" if excluded == 0 else "FAIL",
-        "cardem_not_admitted": "PASS",
+        "reserved_input_absent": "PASS" if excluded == 0 else "FAIL",
+        "reserved_not_admitted": "PASS",
         "unique_judgments_120": "PASS" if n >= 120 else "FAIL",
         "projects_8": "PASS" if len(projects) >= 8 else "FAIL",
         "providers_3": "PASS" if len(providers) >= 3 else ("FAIL" if len(observed) >= 3 else "UNKNOWN"),
@@ -164,7 +184,7 @@ def validate(rows, inventory, malformed=0):
         "canonical_project_provenance": "PASS" if projects.issubset(known) else "UNKNOWN",
     }
     counts = {"raw_rows": len(rows) + malformed, "unique_valid_judgments": n,
-              "invalid_rows": invalid, "cardem_excluded_rows": excluded,
+              "invalid_rows": invalid, "reserved_excluded_rows": excluded,
               "duplicate_or_reverse_rows": duplicates, "amended_rows": amendments,
               "conflicting_provenance_pairs": conflicts, "projects": len(projects),
               "providers": len(providers), "cross_provider_judgments": cross,
@@ -191,7 +211,7 @@ def project_cache(index, excluded_pairs=()):
     for node in graph["nodes"]:
         if type(node) is not dict:
             raise ValueError("malformed saved node")
-        if cardem(node.get("project")):
+        if reserved(node.get("project")):
             excluded += 1
             continue
         if not identity(node.get("id")) or not identity(node.get("project")) or node.get("source") not in PROVIDERS:
@@ -202,7 +222,7 @@ def project_cache(index, excluded_pairs=()):
         nodes[node["id"]]["model"] = node.get("model", "")
     inventory = {"projects": sorted({n["project"] for n in nodes.values()}),
                  "providers": sorted({n["source"] for n in nodes.values()}),
-                 "non_cardem_sessions": len(nodes), "cardem_nodes_excluded": excluded,
+                 "non_reserved_sessions": len(nodes), "reserved_nodes_excluded": excluded,
                  "cache_updated_at": index["updated_at"],
                  "truncated": projection.get("truncated", True),
                  "current_complete_inventory": False}

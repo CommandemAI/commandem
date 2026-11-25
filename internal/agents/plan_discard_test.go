@@ -317,7 +317,7 @@ func TestPlanDiscardRefusesRuntimeBindingAndPreviewHasNoIO(t *testing.T) {
 	}
 }
 
-func TestPlanDiscardEmptyOrUnreadablePlanBodyRemainsDismissible(t *testing.T) {
+func TestPlanDiscardOfEmptyOrUnreadablePlanBodyRemainsDismissible(t *testing.T) {
 	for _, plan := range []string{"", "full plan is written to /unreadable/plans/owned.md", string([]byte{0xff, 0xfe})} {
 		s, path, _ := planDiscardFixture(t)
 		st := s.Get("ExampleApp")
