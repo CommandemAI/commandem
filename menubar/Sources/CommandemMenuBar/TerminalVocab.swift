@@ -16,7 +16,7 @@ enum TerminalVocab {
     static let checkReasons = [
         "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
         "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
-        "tab_gone", "not_at_prompt", "policy_ask", "source_repo", "prompt_unknown", "already_decided",
+        "tab_gone", "not_at_prompt", "policy_ask", "source_repo", "prompt_unknown", "already_decided", "not_simple",
     ]
     static let refusalReasons = [
         "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",

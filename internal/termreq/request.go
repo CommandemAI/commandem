@@ -263,16 +263,14 @@ func Prepare(in Input, d Deps) (*Request, *Refusal) {
 	return req, nil
 }
 
+// laneKey keys the per-lane spacing on the verified proxy identity (pid and
+// start time). Every unverified request shares one bucket: the lane and agent
+// strings come from the environment and an agent can change them per call.
 func laneKey(r Requester) string {
-	switch {
-	case r.Lane != "":
-		return "lane:" + r.Lane
-	case r.ProxyPID != 0:
+	if r.Verified && r.ProxyPID != 0 {
 		return fmt.Sprintf("proxy:%d:%s", r.ProxyPID, r.ProxyLstart)
-	case r.Agent != "":
-		return "agent:" + r.Agent
 	}
-	return "anon"
+	return "unverified"
 }
 
 // Stage applies the pending and rate limits under a lock and, unless dryRun,
@@ -381,12 +379,34 @@ func List(now time.Time) []Entry {
 	return out
 }
 
+// effectiveExpiry is min(expires_at, created_at + TTL). The file's own
+// expires_at is never trusted beyond the TTL, and an unparseable expiry or a
+// created_at that is unparseable or in the future (beyond one minute of clock
+// skew) counts as already expired.
+func effectiveExpiry(req *Request, now time.Time) (time.Time, error) {
+	created, err := time.Parse(time.RFC3339, req.CreatedAt)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if created.After(now.Add(time.Minute)) {
+		return time.Time{}, fmt.Errorf("created in the future")
+	}
+	expires, err := time.Parse(time.RFC3339, req.ExpiresAt)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if limit := created.Add(TTL); expires.After(limit) {
+		expires = limit
+	}
+	return expires, nil
+}
+
 // Status decides the outcome at read time. An app-written outcome file counts
 // only when it is well formed, names this request, uses the vocabulary and was
 // decided before expiry. With no valid outcome, a request past its expiry is
 // "expired" (decided here, never by a stored flag) and otherwise "pending".
 func Status(req *Request, now time.Time) Outcome {
-	expires, expErr := time.Parse(time.RFC3339, req.ExpiresAt)
+	expires, expErr := effectiveExpiry(req, now)
 	if raw, err := os.ReadFile(outcomePath(req.ID)); err == nil {
 		var o termshare.RequestOutcome
 		if json.Unmarshal(raw, &o) != nil {
@@ -452,7 +472,10 @@ func prune(now time.Time) {
 		if e.Status.Outcome == "pending" {
 			continue
 		}
-		when, err := time.Parse(time.RFC3339, e.Request.ExpiresAt)
+		when, err := effectiveExpiry(&e.Request, now)
+		if err != nil {
+			when, err = time.Time{}, nil // unreadable times: resolved long ago
+		}
 		if raw, rerr := os.ReadFile(outcomePath(e.Request.ID)); rerr == nil {
 			var o termshare.RequestOutcome
 			if json.Unmarshal(raw, &o) == nil {
