@@ -1,0 +1,49 @@
+name = "research"
+description = "Squad leader, a read-only investigator and a read-only skeptic who tries to refute the investigator."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving a read-only worker changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+investigator_loadout = { default = "deep-research", description = "Loadout for the investigator (read-only)" }
+skeptic_loadout = { default = "reviewer-codex", description = "Loadout for the skeptic (read-only, a different agent)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: investigator and skeptic.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+5. Record which of the investigator's claims survived the skeptic and which did not.
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{investigator_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the investigator. Question: {{goal}} (project {{project}}). Number each claim and cite the file and line, command output or source that supports it. Say plainly what you could not establish.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{skeptic_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the skeptic. Question: {{goal}} (project {{project}}). Get the investigator's numbered claims from the squad leader and try to refute each one: re-check its evidence, look for a counterexample, and name what would make it false. Mark each claim upheld, refuted or unresolved with your evidence.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
