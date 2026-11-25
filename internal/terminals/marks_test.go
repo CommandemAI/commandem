@@ -3,7 +3,9 @@ package terminals
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -142,7 +144,7 @@ func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close(ctx, "P", work, s.ID)
-	_ = attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, nil)
+	attached := attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, nil)
 	// The wrapper writes the marker asynchronously; under load it can land
 	// after the 2s capture window, so wait for it (bounded) before judging.
 	var got []byte
@@ -152,7 +154,7 @@ func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
 		}
 	}
 	if strings.TrimSpace(string(got)) != "/bin/sh -c sleep 20" {
-		t.Fatalf("prefix not applied: %q", got)
+		t.Fatalf("prefix not applied: %q\n%s", got, argvPrefixDiagnosis(m, s.ID, wrapper, len(attached)))
 	}
 	if _, err := m.CreateWith(ctx, "P", work, "/bin/sh", nil, StartOptions{ArgvPrefix: []string{"arch"}}); err == nil {
 		t.Fatal("relative prefix admitted")
@@ -231,4 +233,31 @@ func TestCompactionDropsOversizedRows(t *testing.T) {
 	if strings.Contains(string(b), "aaaaaaaaaa") {
 		t.Fatal("compaction kept the oversized row")
 	}
+}
+
+// argvPrefixDiagnosis names why the wrapper never ran. The launcher holds the
+// shell until a display shows as (Attached) in screen -ls, and starts it anyway
+// only after a 20s cap, so an empty marker means either the attach never
+// registered in the launcher's polls or the holder never started.
+func argvPrefixDiagnosis(m Manager, id, wrapper string, attachBytes int) string {
+	var b strings.Builder
+	run := func(name string, args ...string) string {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = m.env()
+		cmd.WaitDelay = time.Second
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)) + " (err=" + fmt.Sprint(err) + ")"
+	}
+	fmt.Fprintf(&b, "attach display bytes received: %d\n", attachBytes)
+	fmt.Fprintf(&b, "screen -ls: %s\n", run(m.Screen, "-c", "/dev/null", "-ls"))
+	fi, err := os.Stat(wrapper)
+	fmt.Fprintf(&b, "wrapper executable: %v err=%v\n", fi != nil && fi.Mode()&0100 != 0, err)
+	rec, _ := os.ReadFile(filepath.Join(m.Root, id+".json"))
+	fmt.Fprintf(&b, "session record: %s\n", rec)
+	fmt.Fprintf(&b, "ps for session: %s\n", run("/bin/sh", "-c", "ps -axo pid,etime,command | grep -F "+id+" | grep -v grep"))
+	fmt.Fprintf(&b, "ttys in /dev: %s\n", run("/bin/sh", "-c", "ls /dev/ttys* | wc -l"))
+	fmt.Fprintf(&b, "load: %s", run("/usr/bin/uptime"))
+	return b.String()
 }
