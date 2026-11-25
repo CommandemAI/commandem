@@ -55,6 +55,9 @@ struct NextItemWire: Decodable, Equatable {
     var note: String? = nil
     var chat_session: String? = nil
     var anchor: String? = nil
+    var ask_excerpt: String? = nil
+    var ask_excerpt_at: String? = nil
+    var anchor_note: String? = nil
     var question: String? = nil
     var options: [String]? = nil
 }
@@ -209,6 +212,10 @@ struct NeedsYouItem: Identifiable, Equatable {
     var note: String? = nil
     var chatSession: String? = nil
     var anchor: String? = nil
+    /// The saved, redacted asking message and why an anchor stayed unresolved
+    /// (additive; absent for old steps and for chats kept out of the record).
+    var askExcerpt: String? = nil
+    var anchorNote: String? = nil
     var question: String? = nil
     var options: [String] = []
 }
@@ -286,6 +293,8 @@ enum NeedsYouBuilder {
         if k == .approval, let d = w.detail, !d.isEmpty { item.preview = d }
         item.missionID = w.mission_id; item.missionTitle = w.mission_title; item.note = w.note
         item.chatSession = w.chat_session; item.anchor = w.anchor
+        item.askExcerpt = (w.ask_excerpt ?? "").isEmpty ? nil : w.ask_excerpt
+        item.anchorNote = (w.anchor_note ?? "").isEmpty ? nil : w.anchor_note
         item.question = (w.question ?? "").isEmpty ? nil : w.question
         item.options = w.options ?? []
         return item

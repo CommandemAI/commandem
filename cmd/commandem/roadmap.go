@@ -19,6 +19,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/health"
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/missionstep"
+	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/workspace"
@@ -595,8 +596,17 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				}
 				t.ChatSession = chat
 				t.Anchor, _ = cmd.Flags().GetString("anchor")
-				if t.Anchor == "" && t.ChatSession != "" {
-					t.Anchor = "latest" // the app resolves it to the last assistant message
+				// Resolve the asking message NOW; a click-time "latest" drifts
+				// to whatever the chat said last. Old data keeps "latest".
+				if t.ChatSession != "" && t.Anchor == "" {
+					res := ownerask.Resolve(ownerask.Options{
+						ChatRef: t.ChatSession, WorkingDir: p.WorkingDir, Project: p.Name,
+						PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), Now: time.Now()})
+					t.Anchor = res.Anchor
+					if t.Anchor == "" {
+						t.Anchor = "latest"
+					}
+					t.AskExcerpt, t.AskExcerptAt, t.AnchorNote = res.Excerpt, res.ExcerptAt, res.Note
 				}
 			}
 		} else if ts != "" {

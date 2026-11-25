@@ -772,6 +772,9 @@ type Turn struct {
 	// threshold in internal/rules (a deep model legitimately goes silent
 	// longer than a fast one).
 	Model string `json:"model,omitempty"`
+	// UUID is the transcript record's own id (additive, omitempty). It lets a
+	// caller name one message durably, for example an owner step's anchor.
+	UUID string `json:"uuid,omitempty"`
 }
 
 type msgEnvelope struct {
@@ -801,7 +804,33 @@ func VisibleTranscript(path string, n int) ([]Turn, error) {
 		return nil, err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
+	return visibleTurns(f, n)
+}
+
+// VisibleTranscriptTail is VisibleTranscript restricted to the last maxBytes of
+// the file (see TranscriptTail): full, unclipped text blocks and each record's
+// uuid, with a bounded read. maxBytes <= 0 reads the whole file.
+func VisibleTranscriptTail(path string, n int, maxBytes int64) ([]Turn, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var r io.Reader = f
+	if maxBytes > 0 {
+		if st, serr := f.Stat(); serr == nil && st.Size() > maxBytes {
+			if _, serr := f.Seek(st.Size()-maxBytes, io.SeekStart); serr == nil {
+				br := bufio.NewReaderSize(f, 64*1024)
+				_, _ = br.ReadString('\n')
+				r = br
+			}
+		}
+	}
+	return visibleTurns(r, n)
+}
+
+func visibleTurns(r io.Reader, n int) ([]Turn, error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	var turns []Turn
 	for sc.Scan() {
@@ -825,7 +854,7 @@ func VisibleTranscript(path string, n int) ([]Turn, error) {
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
-		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
+		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model, UUID: tl.UUID})
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
@@ -929,7 +958,7 @@ func visitTurnsScanner(sc sessiongraph.ConversationScanner, visit func(Turn)) er
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
-		visit(Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
+		visit(Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model, UUID: tl.UUID})
 	}
 	return sc.Err()
 }
