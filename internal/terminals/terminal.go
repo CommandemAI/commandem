@@ -57,12 +57,17 @@ type StartOptions struct {
 	// {"/usr/bin/arch", "-x86_64"}. It is the seam for an Intel (Rosetta)
 	// tab; nothing sets it yet. The first element must be absolute.
 	ArgvPrefix []string
+	// RestorePrefix prepares scrollback for this exact holder after the
+	// launcher has been installed. A failed start calls its cleanup.
+	RestorePrefix     func(Session) ([]string, func())
+	ExcludeScrollback bool
 }
 
 const startingGrace = 30 * time.Second
 
 type Manager struct {
 	Root, Sockets, Screen string
+	AfterClose            func(Session)
 	// noLauncher starts the shell at once instead of at the first attach. It
 	// exists so a test can show the blank-gap mechanism the launcher removes.
 	noLauncher bool
@@ -399,7 +404,20 @@ func (m Manager) CreateWith(ctx context.Context, project, root, shell string, ar
 		m.removeSidecars(s.ID)
 		return s, err
 	}
-	created, err := m.start(ctx, s, root, launch, launcher, o.ArgvPrefix)
+	if o.ExcludeScrollback {
+		if err = m.markScrollbackExcluded(s.ID); err != nil {
+			p, _ := m.record(s.ID)
+			_ = os.Remove(p)
+			m.removeSidecars(s.ID)
+			return s, err
+		}
+	}
+	prefix := o.ArgvPrefix
+	cleanup := func() {}
+	if launcher != "" && o.RestorePrefix != nil {
+		prefix, cleanup = o.RestorePrefix(s)
+	}
+	created, err := m.start(ctx, s, root, launch, launcher, prefix)
 	if err != nil {
 		// A failed start must not leave a reference that reads unknown
 		// forever and counts toward the scope limits.
@@ -408,6 +426,7 @@ func (m Manager) CreateWith(ctx context.Context, project, root, shell string, ar
 		}
 		m.removeSidecars(s.ID)
 		m.quitByName(s.ID)
+		cleanup()
 		return s, err
 	}
 	return created, nil
@@ -418,6 +437,7 @@ func (m Manager) noncePath(id string) string { return filepath.Join(m.Root, id+"
 func (m Manager) removeSidecars(id string) {
 	_ = os.Remove(m.marksPath(id))
 	_ = os.Remove(m.noncePath(id))
+	_ = os.Remove(m.scrollbackExclusionPath(id))
 }
 
 func writePrivate(path string, data []byte) error {
@@ -556,6 +576,9 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 		return err
 	}
 	m.removeSidecars(s.ID)
+	if m.AfterClose != nil {
+		m.AfterClose(s)
+	}
 	p, _ := m.record(s.ID)
 	return os.Remove(p)
 }
@@ -609,6 +632,9 @@ func (m Manager) CloseAllBeforeQuit(ctx context.Context, before func(Session)) (
 			}
 		}
 		m.removeSidecars(s.ID)
+		if m.AfterClose != nil {
+			m.AfterClose(s)
+		}
 		if p, perr := m.record(s.ID); perr == nil && os.Remove(p) == nil {
 			closed++
 		}

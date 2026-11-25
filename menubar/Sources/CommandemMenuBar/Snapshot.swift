@@ -143,6 +143,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // Off by default: a holder left by a crash or an earlier build is
             // closed here, before any pane can offer to restore it.
             if !SeededDemoWorkspace.active {
+                TerminalPersistence.applyHistoryPrivacyAtLaunch()
                 TerminalPersistence.sweepUnlessKept(
                     runner: TerminalPersistence.processRunner(commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch()))
             }

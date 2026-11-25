@@ -75,7 +75,7 @@ func cmdTerminalCommands(cmd *cobra.Command, args []string) int {
 		return terminalFail(1, "no completed command is available in this tab")
 	}
 	if projectWrite {
-		if err := termcommands.Validate(add, command); err != nil {
+		if err := termcommands.ValidateForProject(add, command); err != nil {
 			return terminalFail(1, "%v", err)
 		}
 		if code = guardWriteTarget(p.WorkingDir, p.Name, false); code != 0 {

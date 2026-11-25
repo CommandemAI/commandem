@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/termhistory"
 	"strings"
 	"testing"
 )
@@ -87,5 +91,113 @@ func TestTerminalCommandsSeparatePrivateAndRepoListings(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "Repo fixture") || strings.Contains(out, personal) != tc.wantPersonal {
 			t.Errorf("listing scope for %v: exit=%d, personal present=%t, stderr=%q", tc.env, code, strings.Contains(out, personal), stderr)
 		}
+	}
+}
+
+func TestSaveToProjectRefusesCredentialShapes(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("app")
+	path := filepath.Join(repo, "commandem.toml")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ reason, command string }{
+		{"URL password", "git clone https://fixture:placeholder@example.invalid/demo"},
+		{"curl credentials", "curl -u fixture:placeholder https://example.invalid"},
+		{"mysql password", "mysql -pplaceholder"},
+		{"possible AWS secret", "echo 'aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789ABCD'"},
+		{"encoded credential", "echo 'Zml4dHVyZT1wbGFjZWhvbGRlcgodaGVsbG89d29ybGQK'"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			for _, flags := range [][]string{nil, {"--apply"}} {
+				args := append([]string{"terminal", "commands", "app", "--add", tc.reason, "--to-project"}, flags...)
+				out, stderr, code := c.runDetached(nil, append(args, "--", tc.command)...)
+				if code != 1 || out != "" || !strings.Contains(stderr, tc.reason) || strings.Contains(stderr, tc.command) {
+					t.Errorf("expected named refusal for %v: exit %d", flags, code)
+				}
+			}
+		})
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatal("refused command changed the manifest")
+	}
+}
+
+func TestSaveSkipsIncognitoStrictAndConfidential(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS screen holders")
+	}
+	for _, kind := range []string{"incognito", "strict", "confidential", "restricted", "off", "expiry", "stale claim", "unattached"} {
+		t.Run(kind, func(t *testing.T) {
+			c := newCLI(t)
+			repo := c.gitRepo("app")
+			t.Cleanup(func() { c.runDetached(nil, "open", "--shell-session", "close-all") })
+			history := termhistory.Store{Root: supportPath(c.home, "terminal-scrollback")}
+			now := time.Now()
+			if kind == "expiry" {
+				now = now.Add(-15 * 24 * time.Hour)
+			}
+			if err := history.Save("app", repo, "synthetic scrollback", now); err != nil {
+				t.Fatal(err)
+			}
+			snapshots, err := filepath.Glob(filepath.Join(history.Root, "*", "tab-*.txt"))
+			if err != nil || len(snapshots) != 1 {
+				t.Fatalf("seeded snapshot missing: %v", err)
+			}
+			path := snapshots[0]
+			var unaffected string
+			args := []string{"open", "--shell-session", "close-all"}
+			switch kind {
+			case "off":
+				args = []string{"open", "--shell-session", "purge-scrollback"}
+			case "incognito", "strict":
+				unaffected = c.gitRepo("other")
+				if err := history.Save("other", unaffected, "standard project fixture", now); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--save-scrollback", "--skip-project", "app")
+			case "confidential", "restricted":
+				writeF(t, filepath.Join(repo, "commandem.toml"), "name = \"app\"\n\n[privacy]\nclassification = \""+kind+"\"\n")
+				args = []string{"open", "--shell-session", "create", "app"}
+			case "stale claim":
+				path = filepath.Join(filepath.Dir(path), "restore-legacy.claim")
+				if err := os.Rename(snapshots[0], path); err != nil {
+					t.Fatal(err)
+				}
+				stale := now.Add(-time.Hour)
+				if err := os.Chtimes(path, stale, stale); err != nil {
+					t.Fatal(err)
+				}
+			case "unattached":
+				out, stderr, code := c.runDetached(nil, "open", "--shell-session", "create", "app", "--restore", "--json")
+				var holder struct{ ID string }
+				if code != 0 || json.Unmarshal([]byte(out), &holder) != nil || holder.ID == "" {
+					t.Fatalf("create: %d %s", code, stderr)
+				}
+				staged, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "restore-*"))
+				if len(staged) != 1 {
+					t.Fatalf("expected one staged copy: %d", len(staged))
+				}
+				path = staged[0]
+				args = []string{"open", "--shell-session", "close", "app", "--session-id", holder.ID}
+			}
+			if _, stderr, code := c.runDetached(nil, args...); code != 0 {
+				t.Errorf("history lifecycle: %d %s", code, stderr)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Errorf("private artifact remains: %v", err)
+			}
+			if kind == "unattached" {
+				if _, err := os.Stat(snapshots[0]); err != nil {
+					t.Errorf("closed unattached holder consumed the snapshot: %v", err)
+				}
+			}
+			if unaffected != "" {
+				if _, content, _, err := history.Peek("other", unaffected, time.Now()); err != nil || content != "standard project fixture" {
+					t.Fatalf("quit purged the unrelated standard project: %v", err)
+				}
+			}
+		})
 	}
 }
