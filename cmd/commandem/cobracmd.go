@@ -207,7 +207,7 @@ var verbGroupID = map[string]string{
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"tell":   "agent",
-	"design": "agent",
+	"design": "agent", "profile": "agent",
 	// Registry & hygiene
 	"provider": "registry", "acp": "registry",
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
@@ -1195,6 +1195,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
+		leafCobra("profile [ls|show|rename|set-picture|names]", "Agent profiles: the name, picture, identifying tags and record of each agent (the stable id like claude-4 stays underneath). `profile ls [query] --json` lists every agent with its tag line, status ring and record, naming new agents on first sight from an editable list; query words match the id, name or any tag, and key:value (agent:claude, role:builder, squadron:x) matches one tag. `show <id|name>`, `rename <id|name> <new name>`, `set-picture <id|name> robot|robot:<seed>|<image path>`, and `names [--set-file F|--reset]` edit the name list (agent_profiles.json, agent_names.txt).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a JSON object with a named key (profiles, profile or name_list).")
+				fs.String("set-file", "", "names: replace the auto-name list with this file (one name per line, # comments).")
+				fs.Bool("reset", false, "names: remove your list so the built-in names apply again.")
+			}, cmdProfile),
 		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")

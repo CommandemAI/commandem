@@ -5,11 +5,12 @@ import SwiftUI
 enum BotsSnapshotCatalog {
     static let names: [String] = ["bots-section", "bots-builder"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
-    }
+    } + AgentProfileSnapshotCatalog.names
 }
 
 extension Snapshot {
     static func renderBotsSamples(into dir: String) {
+        renderAgentProfileSamples(into: dir)
         let prior = ThemeStore.verificationOverride
         defer { ThemeStore.verificationOverride = prior }
         let personas = [
