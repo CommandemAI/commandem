@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -367,5 +368,44 @@ func TestReadRedactsSecretWrappedAcrossRows(t *testing.T) {
 		if !strings.Contains(res.Text, "file") || !strings.Contains(res.Text, "next line") {
 			t.Fatalf("width %d: ordinary rows lost:\n%s", width, res.Text)
 		}
+	}
+}
+
+type deniedSource struct{ *fakeSource }
+
+func (deniedSource) Lookup(string) (TabInfo, error) {
+	return TabInfo{}, &os.PathError{Op: "open", Path: "terminal-sessions/x.json", Err: syscall.EPERM}
+}
+
+// Protected state that cannot be read because of a sandbox is not "no such
+// terminal": the agent must be told why, so it stops looking for the tab.
+func TestReadReportsSandboxedNotTabGone(t *testing.T) {
+	isolate(t)
+	_, err := Read(context.Background(), deniedSource{newSource("x")}, req(tabA))
+	if got := reason(t, err); got != "sandboxed" {
+		t.Fatalf("lookup denied: reason %q", got)
+	}
+	if !strings.Contains(err.Error(), "not readable from this sandbox") {
+		t.Fatalf("message: %v", err)
+	}
+	// The share file unreadable (mode 000) is the same condition.
+	if err := SetShared(tabA, true, "cli"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(SharePath(), 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(SharePath(), 0o600)
+	if os.Getuid() != 0 {
+		_, err = Read(context.Background(), newSource("x"), req(tabA))
+		if got := reason(t, err); got != "sandboxed" {
+			t.Fatalf("share file denied: reason %q", got)
+		}
+	}
+	// A tab that really is gone still says so.
+	_ = os.Chmod(SharePath(), 0o600)
+	_, err = Read(context.Background(), newSource("x"), req("cccccccccccccccccccccccc"))
+	if got := reason(t, err); got != "tab_gone" {
+		t.Fatalf("gone tab: reason %q", got)
 	}
 }
