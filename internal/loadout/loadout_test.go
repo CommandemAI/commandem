@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -23,17 +24,41 @@ func TestLoadMissingIsEmpty(t *testing.T) {
 	}
 }
 
-func TestLoadCorruptQuarantines(t *testing.T) {
+func TestLoadCorruptIsRefusedAndLeftUntouched(t *testing.T) {
 	p := write(t, "{not json")
-	f, err := LoadFrom(p)
-	if err != nil || len(f.Loadouts) != 0 {
-		t.Fatalf("corrupt: %v %v", f, err)
+	if _, err := LoadFrom(p); err == nil || !strings.Contains(err.Error(), "unreadable") {
+		t.Fatalf("corrupt must be reported unreadable: %v", err)
 	}
-	if _, err := os.Stat(p + ".corrupt"); err != nil {
-		t.Fatalf("expected quarantine: %v", err)
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal("a read must never move the app's file")
 	}
-	if _, err := os.Stat(p); err == nil {
-		t.Fatal("corrupt file left in place")
+	if _, err := os.Stat(p + ".corrupt"); err == nil {
+		t.Fatal("a read must never quarantine")
+	}
+}
+
+func TestLoadRefusesSymlinkAndOversize(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.json")
+	os.WriteFile(target, []byte(`{"schema_version":1,"loadouts":[]}`), 0o600)
+	link := filepath.Join(dir, FileName)
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFrom(link); err == nil {
+		t.Fatal("symlink must be refused")
+	}
+	big := filepath.Join(t.TempDir(), FileName)
+	os.WriteFile(big, []byte(`{"schema_version":1,"loadouts":[],"pad":"`+strings.Repeat("x", MaxFileBytes)+`"}`), 0o600)
+	if _, err := LoadFrom(big); err == nil {
+		t.Fatal("oversize must be refused")
+	}
+}
+
+func TestResolveDuplicateIDRefused(t *testing.T) {
+	f := File{Loadouts: []Loadout{{ID: "same", Name: "A"}, {ID: "same", Name: "B"}}}
+	if _, err := f.Resolve("same"); err == nil || !strings.Contains(err.Error(), "duplicated") {
+		t.Fatal(err)
 	}
 }
 

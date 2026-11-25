@@ -17,7 +17,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -53,26 +52,37 @@ var ErrNewerSchema = errors.New("loadouts file has a newer schema than this bina
 // Path is the exported file location.
 func Path() string { return support.Path(FileName) }
 
-// Load reads the exported file. A missing file reads as empty. A corrupt file
-// is quarantined to loadouts.json.corrupt and read as empty (never overwritten
-// in place). A newer schema is an error: the caller must not guess.
+// MaxFileBytes caps the exported file; a larger one is refused unread.
+const MaxFileBytes = 1 << 20
+
+// Load reads the exported file. It never writes: a missing file reads as
+// empty; a corrupt, oversized, non-regular or symlinked file is an error
+// ("unreadable") so a read-only preview cannot quarantine the app's file; a
+// newer schema is an error. The app owns the file and re-exports it.
 func Load() (File, error) { return LoadFrom(Path()) }
 
 // LoadFrom is Load for an explicit path.
 func LoadFrom(path string) (File, error) {
-	raw, err := os.ReadFile(path)
+	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return File{SchemaVersion: CurrentSchemaVersion}, nil
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("read loadouts: %w", err)
 	}
+	if !fi.Mode().IsRegular() {
+		return File{}, fmt.Errorf("loadouts file is unreadable: not a regular file (symlinks are refused)")
+	}
+	if fi.Size() > MaxFileBytes {
+		return File{}, fmt.Errorf("loadouts file is unreadable: larger than %d bytes", MaxFileBytes)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return File{}, fmt.Errorf("read loadouts: %w", err)
+	}
 	var f File
 	if err := json.Unmarshal(raw, &f); err != nil {
-		if _, qerr := store.QuarantineCorrupt(path); qerr != nil {
-			return File{}, fmt.Errorf("loadouts file is corrupt and could not be quarantined: %w", qerr)
-		}
-		return File{SchemaVersion: CurrentSchemaVersion}, nil
+		return File{}, fmt.Errorf("loadouts file is unreadable (corrupt JSON, left untouched; open the app to re-export): %w", err)
 	}
 	if f.SchemaVersion > CurrentSchemaVersion {
 		return File{}, fmt.Errorf("%w (file %d, known %d)", ErrNewerSchema, f.SchemaVersion, CurrentSchemaVersion)
@@ -87,10 +97,17 @@ func (f File) Resolve(ref string) (Loadout, error) {
 	if ref == "" {
 		return Loadout{}, errors.New("empty Loadout reference")
 	}
+	var byID []Loadout
 	for _, l := range f.Loadouts {
 		if l.ID == ref {
-			return l, nil
+			byID = append(byID, l)
 		}
+	}
+	if len(byID) > 1 {
+		return Loadout{}, fmt.Errorf("Loadout id %q is duplicated (%d entries); fix it in the app", ref, len(byID))
+	}
+	if len(byID) == 1 {
+		return byID[0], nil
 	}
 	var hits []Loadout
 	for _, l := range f.Loadouts {
@@ -131,8 +148,9 @@ func (l Loadout) Settings() Settings {
 type Mode struct {
 	// Declared is the Loadout's mode as saved.
 	Declared string
-	// ReadOnly is true when the mode is plan or default: the worker runs as an
-	// inspection-only run. This only ever tightens.
+	// ReadOnly is true when the mode is plan or default: the worker gets an
+	// inspection-only instruction and a post-run repository check. This does
+	// not restrict tools and never substitutes for a required verifier.
 	ReadOnly bool
 	// Note is the disclosure line shown at preview and spawn.
 	Note string
@@ -153,7 +171,7 @@ func ResolveMode(declared string) (Mode, error) {
 		m.Note = "mode " + m.Declared + ": standard unattended run; the tool floor stays and the Loadout lifts nothing"
 		return m, nil
 	case "plan", "default":
-		return Mode{Declared: d, ReadOnly: true, Note: "mode " + d + ": honored as a read-only inspection run"}, nil
+		return Mode{Declared: d, ReadOnly: true, Note: "mode " + d + ": NOT engine-enforced read-only. The worker has the standard unattended access (the Claude tool floor, or the engine's own mode), is told not to edit, and the run fails if the repository changed. A non-Claude worker still needs a verify command"}, nil
 	}
 	return Mode{}, fmt.Errorf("Loadout permission mode %q is not supported for unattended workers", d)
 }

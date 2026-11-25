@@ -58,7 +58,8 @@ final class LoadoutExportTests: XCTestCase {
         let bypass = SquadronLoadoutChoice.unattendedEffect(of: WorkMode(name: "B", permissionMode: "bypassPermissions"))
         XCTAssertTrue(bypass.contains("tool floor stays"))
         let plan = SquadronLoadoutChoice.unattendedEffect(of: WorkMode(name: "P", permissionMode: "plan"))
-        XCTAssertTrue(plan.contains("read-only"))
+        XCTAssertTrue(plan.contains("not engine-enforced"))
+        XCTAssertFalse(plan.contains("runs read-only"))
         let strict = SquadronLoadoutChoice.unattendedEffect(of: WorkMode(name: "S", privacyMode: .strict))
         XCTAssertTrue(strict.contains("refused"))
     }

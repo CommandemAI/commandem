@@ -539,6 +539,10 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			}
 		}
 	}
+	if len(result.LoadoutBlockers) > 0 {
+		result.ExecutionAvailable = false
+		result.ExecutionBoundary = "a Loadout setting cannot be honored by unattended workers; execution is refused"
+	}
 	swarmTemplateFinishDefinitions(&result)
 	return compiled, nil
 }
@@ -621,7 +625,14 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	// lifts the floor; the line says what it did change.
 	for i, w := range p.Workers {
 		if w.LoadoutApplied != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q: %s\n", i+1, w.Project, w.LoadoutApplied.Name, w.LoadoutApplied.ModeNote)
+			v := w.LoadoutApplied
+			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q: %s\n", i+1, w.Project, v.Name, v.ModeNote)
+			if v.Skipped != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q skipped: %s\n", i+1, w.Project, v.Name, v.Skipped)
+			}
+			for _, n := range v.NotApplied {
+				fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q not applied: %s\n", i+1, w.Project, v.Name, n)
+			}
 		}
 	}
 	var message strings.Builder

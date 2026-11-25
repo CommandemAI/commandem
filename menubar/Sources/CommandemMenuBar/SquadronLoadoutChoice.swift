@@ -29,7 +29,7 @@ struct SquadronLoadoutChoice: Equatable {
         case "bypassPermissions", "acceptEdits", "":
             parts.append("runs as any unattended worker: the tool floor stays")
         case "plan", "default":
-            parts.append("runs read-only")
+            parts.append("not engine-enforced read-only: standard unattended access, told not to edit, fails if the repo changed; non-Claude workers still need a verify command")
         default:
             parts.append("refused for unattended workers (mode not supported)")
         }
