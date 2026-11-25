@@ -91,7 +91,8 @@ def render_release_matrix(data, live):
             download = "No approved public download is listed yet."
         rows = [("Version", p["version"] if live else p["version_pre"]), ("Platforms", p["platforms"]),
                 ("Install", p["install"] if live else p.get("install_pre", p["install"])), ("Updates", p["updates"]), ("Key limit", p["limit"])]
-        body = "".join("<dt>%s</dt><dd>%s</dd>" % (k, _inline(v)) for k, v in rows)
+        ref = str(p.get("limit_ref", "")).strip()
+        body = "".join("<dt>%s</dt><dd>%s</dd>" % (k, _inline(v) + (' <a href="./known-issues.html#%s">Known issues</a>' % ref if k == "Key limit" and ref else "")) for k, v in rows)
         cards.append('<article class="product" id="product-%s"><header><h3>%s</h3><span class="label status-%s">%s</span></header>'
                      '<p class="kind">%s</p><dl>%s<dt>Download</dt><dd>%s</dd></dl></article>'
                      % (p["id"], _inline(p["name"]), css, _inline(status), _inline(p["kind"]), body, download))
