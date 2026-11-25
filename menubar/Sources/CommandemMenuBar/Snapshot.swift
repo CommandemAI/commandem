@@ -2725,6 +2725,10 @@ enum Snapshot {
             renderWordmarkSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "design-pane" {
+            renderDesignPaneSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "approvals-expired" {
             renderApprovalsExpiredSamples(into: dir)
             return
@@ -2771,6 +2775,7 @@ enum Snapshot {
         }
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
+        renderDesignPaneSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
         renderPlanDashboardSamples(into: dir)
         renderLimitSettingsSamples(into: dir)

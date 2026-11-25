@@ -305,6 +305,7 @@ final class SnapshotTests: XCTestCase {
 #if DEBUG
         expected += QuestionCalloutFixture.names
         expected += WordmarkSnapshotCatalog.names
+        expected += DesignPaneSnapshotCatalog.names
         expected += MissionsPaneSnapshotCatalog.names
         expected += PlanDashboardSnapshotCatalog.names
         expected += LimitSettingsSnapshotCatalog.names
