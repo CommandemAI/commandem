@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "tr-0123456789abcdef01234567",
   "outcome": "allowed",
-  "tab": "ts-1",
+  "tab": "0123456789abcdef01234567",
   "decided_at": "2026-11-25T12:00:00Z",
   "source": "macos_app",
-  "reason": "owner_tapped_run"
+  "reason": "owner_click"
 }

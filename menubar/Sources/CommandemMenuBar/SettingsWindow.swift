@@ -1027,6 +1027,10 @@ struct SettingsWindowView: View {
                 BackupExportSection(model: model)
             }
             }
+            if showsTab("system") { Section("Storage") {
+                StorageSettingsSection()
+            }
+            }
             if showsTab("mobile") { Section("Connect your iPhone") {
                 PairingSection(model: model)
             }
