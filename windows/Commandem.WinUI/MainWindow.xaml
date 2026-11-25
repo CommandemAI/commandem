@@ -169,6 +169,8 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>
+                        <TextBlock Text="About Commandem" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="AboutVersion" AutomationProperties.AutomationId="AboutVersion" />
                         <TextBlock Text="This device's permissions" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <TextBlock x:Name="DevicePermissionMessage" Text="Connect to check this device's permissions." TextWrapping="Wrap"
                                    AutomationProperties.AutomationId="DevicePermission" />

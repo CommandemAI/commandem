@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using Commandem.Contract;
 using Commandem.Windows.Client;
 using Microsoft.UI.Xaml;
@@ -77,6 +78,8 @@ public sealed partial class MainWindow : Window
         ownedPairingApi = ownsPairing ? pairing as IDisposable : null;
         this.clock = clock ?? TimeProvider.System;
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        AboutVersion.Text = version?.InformationalVersion ?? "Version unavailable";
         if (store is not null)
         {
             connectionOwner = new ConnectionController(store,
