@@ -318,7 +318,7 @@ struct CommitIdentitySection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Space.sm)
         }
-        .frame(maxHeight: 150)
+        .frame(height: 150)
         .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.primary.opacity(0.05)))
     }
 
