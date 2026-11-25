@@ -97,6 +97,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
+    /// The message a Needs you item points at, marked until the item is done or
+    /// snoozed (YourSteps.swift). Resolved by the pane; painted by the layout
+    /// manager; never part of the document key.
+    var needsYouMessage: UUID? = nil
     /// The bubble-color pref, so the document matches the old renderer's look.
     var bubbleColorName: String = "Blue"
     /// Jump-to-latest (regression fix after the 229x document conversion: the
@@ -1135,6 +1139,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         guard navigationChanged || c.key != key else {
             // Find is explicit navigation; unchanged text must not swallow it.
             applyFindTarget(scroll, tv: tv, c: c)
+            applyNeedsYouMarker(tv: tv, c: c)
             return
         }
         c.key = key
@@ -1189,6 +1194,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
         c.ownMove -= 1
         applyFindTarget(scroll, tv: tv, c: c)
+        applyNeedsYouMarker(tv: tv, c: c)
         c.reportScrolledUp(scroll)
 
         // A pending (ticked, unsent) multi-select option blocks the
@@ -1279,6 +1285,18 @@ struct AppKitTranscriptView: NSViewRepresentable {
         if previous.count != messages.count { return "append" }
         if previous != messages { return "stream-growth" }
         return "rebuild"
+    }
+
+    /// Paint the Needs you marker on the anchored message, or clear it. Only
+    /// compares an in-memory range and invalidates display; no layout, no IO.
+    private func applyNeedsYouMarker(tv: NSTextView, c: Coordinator) {
+        guard let blm = tv.layoutManager as? BubbleLayoutManager else { return }
+        let range = needsYouMessage.flatMap { c.ranges[$0] }
+        guard blm.needsYouRange != range else { return }
+        let old = blm.needsYouRange
+        blm.needsYouRange = range
+        if let old { blm.invalidateDisplay(forCharacterRange: old) }
+        if let range { blm.invalidateDisplay(forCharacterRange: range) }
     }
 
     /// Scroll a found message into view, once per target. Cheap and exact:
