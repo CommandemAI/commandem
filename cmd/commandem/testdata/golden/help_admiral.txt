@@ -1,0 +1,8 @@
+The master orchestrator, read-only: escalations firing now (T1 to T11), watch state and which sources were read. No watch loop yet, so state reads offline.
+
+Usage:
+  commandem admiral [status] [flags]
+
+Flags:
+  -h, --help   help for admiral
+      --json   Emit {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}.

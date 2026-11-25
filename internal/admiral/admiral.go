@@ -1,0 +1,254 @@
+// Package admiral gathers a read-only snapshot for the master orchestrator
+// and evaluates the deterministic triggers in internal/rules. It makes no
+// model calls and writes nothing. Slice S1: the watch loop is a later slice.
+package admiral
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/squadron"
+)
+
+// Label is the one user-facing name of the orchestrator.
+const Label = "Admiral"
+
+// StateDirName is the folder under the support directory the watch will own.
+const StateDirName = "admiral"
+
+// State values of the status object.
+const (
+	StateWatching = "watching"
+	StatePaused   = "paused"
+	StateOffline  = "offline"
+	StateNoQuota  = "no_quota"
+)
+
+// Escalation is the wire shape of one firing trigger.
+type Escalation = rules.AdmiralEscalation
+
+// SourceRow says honestly whether one source was read.
+type SourceRow struct {
+	Name  string `json:"name"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+// Status is the object under the top-level "admiral" key. Fields are
+// additive only; another lane renders them.
+type Status struct {
+	State       string       `json:"state"`
+	GeneratedAt time.Time    `json:"generated_at"`
+	LastTick    *time.Time   `json:"last_tick"`
+	NextWake    *time.Time   `json:"next_wake"`
+	LandedToday int          `json:"landed_today"`
+	Escalations []Escalation `json:"escalations"`
+	Sources     []SourceRow  `json:"sources"`
+}
+
+// Sources injects every read so the gather is testable without a machine.
+// A nil func is reported as an unavailable source, never as an empty one.
+type Sources struct {
+	Now        func() time.Time
+	SupportDir string
+	Squadrons  func() ([]rules.AdmSquadron, error)
+	Usage      func() ([]rules.AdmAccount, error)
+	Load       func() (loadPerCore float64, heavyBusy int, err error)
+	Verifier   func() ([]rules.AdmVerifierRecord, error)
+	// Unavailable names why a source cannot be read yet (Name -> reason),
+	// used for sources whose backing store does not exist in this slice.
+	Unavailable map[string]string
+}
+
+// Gather reads every source, evaluates the triggers and returns the status.
+// A failing source is listed with its error and the rest still evaluate.
+func Gather(src Sources) Status {
+	now := time.Now()
+	if src.Now != nil {
+		now = src.Now()
+	}
+	snap := rules.AdmiralSnapshot{Now: now}
+	var rows []SourceRow
+	note := func(name string, err error) {
+		r := SourceRow{Name: name, OK: err == nil}
+		if err != nil {
+			r.Error = err.Error()
+		}
+		rows = append(rows, r)
+	}
+	missing := func(name string) {
+		reason := src.Unavailable[name]
+		if reason == "" {
+			reason = "no reader wired"
+		}
+		note(name, fmt.Errorf("%s", reason))
+	}
+	if src.Squadrons != nil {
+		v, err := src.Squadrons()
+		snap.Squadrons = v
+		note("squadrons", err)
+	} else {
+		missing("squadrons")
+	}
+	if src.Usage != nil {
+		v, err := src.Usage()
+		snap.LimitedAccounts = v
+		note("usage", err)
+	} else {
+		missing("usage")
+	}
+	if src.Load != nil {
+		l, h, err := src.Load()
+		snap.LoadPerCore, snap.HeavyBusy = l, h
+		note("load", err)
+	} else {
+		missing("load")
+	}
+	if src.Verifier != nil {
+		v, err := src.Verifier()
+		snap.Verifier = v
+		note("verifier", err)
+	} else {
+		missing("verifier")
+	}
+	// No reader exists for these yet; the triggers stay quiet and say why.
+	missing("landing_policy")
+	missing("owner_step_delivery")
+
+	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
+	if st.Escalations == nil {
+		st.Escalations = []Escalation{}
+	}
+	st.State = StateOffline
+	if src.SupportDir != "" {
+		readState(filepath.Join(src.SupportDir, StateDirName, "state.json"), &st, note)
+	}
+	st.Sources = rows
+	return st
+}
+
+type stateFile struct {
+	State       string     `json:"state"`
+	LastTick    *time.Time `json:"last_tick"`
+	NextWake    *time.Time `json:"next_wake"`
+	LandedToday int        `json:"landed_today"`
+}
+
+// readState reads the watch's state file if one exists. It never writes or
+// quarantines: status is read-only.
+func readState(path string, st *Status, note func(string, error)) {
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		note("state", err)
+		return
+	}
+	var f stateFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		note("state", fmt.Errorf("unreadable, treated as no watch: %v", err))
+		return
+	}
+	note("state", nil)
+	switch f.State {
+	case StateWatching, StatePaused, StateNoQuota:
+		st.State = f.State
+	default:
+		st.State = StateWatching
+	}
+	st.LastTick, st.NextWake, st.LandedToday = f.LastTick, f.NextWake, f.LandedToday
+}
+
+// FromView converts a derived squadron view into the trigger input.
+func FromView(v squadron.View) rules.AdmSquadron {
+	q := rules.AdmSquadron{
+		ID: v.ID, Title: v.Title, Project: v.Project, Open: v.Open, StaleMinutes: v.StaleMinutes,
+		Coordinator: v.Coordinator, CoordinatorSilentSeconds: v.CoordinatorSilentSeconds,
+	}
+	if v.Queue != nil {
+		q.ConsecutiveFailures = v.Queue.ConsecutiveFailures
+		if v.Queue.PausedAt != nil {
+			q.QueuePaused, q.PausedAt = true, *v.Queue.PausedAt
+		}
+		q.PauseReason = v.Queue.PauseReason
+	}
+	claims := map[string][]string{}
+	for _, t := range v.PlannedTasks {
+		q.Tasks = append(q.Tasks, rules.AdmTask{Ref: t.Ref, Title: t.Title, State: string(t.State), Attempts: t.Attempts, Result: t.Result})
+		if t.State == squadron.TaskClaimed && t.ClaimedBy != "" {
+			claims[t.ClaimedBy] = append(claims[t.ClaimedBy], t.Ref)
+		}
+	}
+	for _, m := range v.Members {
+		am := rules.AdmMember{
+			ID: m.ID, Agent: m.Agent, Account: m.Account, Live: m.Live() && !m.Dismissed,
+			Status: string(m.Status), Staleness: string(m.Staleness), SilentSeconds: m.SilentSeconds,
+			WaitingBuildSlot: m.Status == squadron.StatusWaitingBuildSlot, Claims: claims[m.ID],
+		}
+		if m.Status == squadron.StatusBlocked {
+			am.BlockedSince = blockedSince(v.Events, m.ID)
+		}
+		q.Members = append(q.Members, am)
+	}
+	return q
+}
+
+// blockedSince is the time of the member's latest status change when that
+// change was to blocked; zero when unknown (the trigger then stays quiet).
+func blockedSince(events []squadron.Event, member string) time.Time {
+	var at time.Time
+	var detail string
+	for _, e := range events {
+		if e.Kind == squadron.EventStatusChange && e.Member == member && !e.At.Before(at) {
+			at, detail = e.At, e.Detail
+		}
+	}
+	if detail != string(squadron.StatusBlocked) {
+		return time.Time{}
+	}
+	return at
+}
+
+// Text renders the short human summary.
+func Text(st Status) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: %s\n", Label, st.State)
+	if st.LastTick == nil {
+		b.WriteString("  no watch has run yet (status reads the triggers once, now)\n")
+	} else {
+		fmt.Fprintf(&b, "  last tick %s, landed today %d\n", st.LastTick.Local().Format(time.RFC3339), st.LandedToday)
+	}
+	if len(st.Escalations) == 0 {
+		b.WriteString("  no escalations firing\n")
+	}
+	for _, e := range st.Escalations {
+		fmt.Fprintf(&b, "  %s L%d %s %s: %s\n", e.Trigger, e.Level, orDash(e.Project), e.Subject, e.Evidence)
+	}
+	var bad []string
+	for _, s := range st.Sources {
+		if !s.OK {
+			bad = append(bad, s.Name+" ("+s.Error+")")
+		}
+	}
+	sort.Strings(bad)
+	if len(bad) > 0 {
+		fmt.Fprintf(&b, "  partial: %d of %d sources not read: %s\n", len(bad), len(st.Sources), strings.Join(bad, "; "))
+	} else {
+		fmt.Fprintf(&b, "  all %d sources read\n", len(st.Sources))
+	}
+	return b.String()
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}

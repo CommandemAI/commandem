@@ -44,6 +44,13 @@
       "takes_project": false
     },
     {
+      "name": "admiral",
+      "short": "The master orchestrator, read-only: escalations firing now (T1 to T11), watch state and which sources were read. No watch loop yet, so state reads offline.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "adopt",
       "short": "Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.",
       "group": "registry",

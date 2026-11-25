@@ -1,0 +1,288 @@
+package rules
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Deterministic escalation triggers T1 to T11 for the master orchestrator
+// (design-master-orchestrator section 6.1). Everything here is pure over a
+// snapshot a caller gathered; no model output feeds it and it reads nothing.
+// Each escalation carries a stable episode ID so a later watch can dedup.
+
+// Trigger thresholds. Named so a fixture and the doc cite the same numbers.
+const (
+	AdmiralQueueFailureLimit = 3                // T1: consecutive failed or reclaimed tasks
+	AdmiralTaskAttemptLimit  = 2                // T2: attempts before a task is failed for good
+	AdmiralStaleFactor       = 2                // T3: times squadron_stale_minutes
+	AdmiralVerifierRepeats   = 2                // T4: bad verifier outcomes per Mission
+	AdmiralBlockedFor        = 30 * time.Minute // T5
+	AdmiralCoordinatorSilent = 20 * time.Minute // T7
+	AdmiralFingerprintLanes  = 2                // T8: lanes sharing one failing check
+	AdmiralFingerprintWindow = 24 * time.Hour   // T8
+	AdmiralLoadPerCoreLine   = 2.5              // T10: the watch backoff line
+	AdmiralHeavyBusy         = 3                // T10: more than this many busy heavy slots
+)
+
+// AdmTask is one planned task on a squadron board.
+type AdmTask struct {
+	Ref      string
+	Title    string
+	State    string // pending | claimed | done | failed
+	Attempts int
+	Result   string
+}
+
+// AdmMember is one lane of a squadron.
+type AdmMember struct {
+	ID               string
+	Agent            string
+	Account          string
+	Live             bool
+	Status           string // running | waiting_build_slot | blocked | ...
+	Staleness        string // fresh | quiet | stale | dead
+	SilentSeconds    int
+	BlockedSince     time.Time // zero when unknown
+	WaitingBuildSlot bool
+	Claims           []string // planned task refs this member holds
+}
+
+// AdmSquadron is the slice of a squadron view the triggers read.
+type AdmSquadron struct {
+	ID, Title, Project       string
+	Open                     bool
+	StaleMinutes             int
+	QueuePaused              bool
+	PauseReason              string
+	PausedAt                 time.Time
+	ConsecutiveFailures      int
+	Tasks                    []AdmTask
+	Members                  []AdmMember
+	Coordinator              string // member id; empty when none
+	CoordinatorSilentSeconds int
+}
+
+// AdmVerifierRecord is one verifier outcome for a Mission's check.
+type AdmVerifierRecord struct {
+	ID, Project, MissionRef, Lane string
+	Outcome                       string // failed | not_discriminating | tampered | ...
+	CheckFingerprint              string
+	At                            time.Time
+}
+
+// AdmAccount names an account at its limit.
+type AdmAccount struct{ Agent, Account string }
+
+// AdmLandable is a unit the landing policy passes (T9). The policy is S4.
+type AdmLandable struct{ Project, Lane, Unit, Evidence string }
+
+// AdmAnsweredStep is an owner step the owner answered whose asking lane has
+// not received the answer (T11).
+type AdmAnsweredStep struct {
+	Project, StepID, Title, Lane string
+	AnsweredAt                   time.Time
+}
+
+// AdmiralSnapshot is everything the triggers read. A field a source could
+// not supply stays empty, so its triggers stay quiet rather than guess.
+type AdmiralSnapshot struct {
+	Now             time.Time
+	Squadrons       []AdmSquadron
+	Verifier        []AdmVerifierRecord
+	LimitedAccounts []AdmAccount
+	Landable        []AdmLandable
+	AnsweredSteps   []AdmAnsweredStep
+	LoadPerCore     float64
+	HeavyBusy       int
+}
+
+// AdmiralEscalation is one trigger that fires now.
+type AdmiralEscalation struct {
+	ID        string    `json:"id"`
+	Trigger   string    `json:"trigger"`
+	Level     int       `json:"level"`
+	Project   string    `json:"project"`
+	Subject   string    `json:"subject"`
+	Evidence  string    `json:"evidence"`
+	Since     time.Time `json:"since"`
+	SourceRef string    `json:"source_ref"`
+}
+
+// EvaluateAdmiral returns every trigger firing in the snapshot, ordered by
+// trigger then ID so the output is stable.
+func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
+	var out []AdmiralEscalation
+	add := func(trig string, level int, project, subject, evidence string, since time.Time, ref string) {
+		if since.IsZero() {
+			since = s.Now
+		}
+		since = since.UTC()
+		out = append(out, AdmiralEscalation{
+			ID: trig + ":" + ref, Trigger: trig, Level: level, Project: project,
+			Subject: subject, Evidence: evidence, Since: since, SourceRef: ref,
+		})
+	}
+	limited := map[string]bool{}
+	for _, a := range s.LimitedAccounts {
+		if a.Account != "" {
+			limited[a.Agent+"\x00"+a.Account] = true
+		}
+	}
+	for _, q := range s.Squadrons {
+		if !q.Open {
+			continue
+		}
+		sref := "squadron:" + q.ID
+		// T1: the queue paused itself after repeated failures.
+		if q.QueuePaused && q.ConsecutiveFailures >= AdmiralQueueFailureLimit {
+			add("T1", 1, q.Project, q.Title, fmt.Sprintf("queue auto-paused after %d failed or reclaimed tasks in a row (%s)", q.ConsecutiveFailures, orNone(q.PauseReason)), q.PausedAt, sref)
+		}
+		holder := map[string]string{} // task ref -> member
+		for _, m := range q.Members {
+			for _, r := range m.Claims {
+				holder[r] = m.ID
+			}
+		}
+		for _, t := range q.Tasks {
+			// T2: a task used its attempts and failed.
+			if t.State == "failed" && t.Attempts >= AdmiralTaskAttemptLimit {
+				add("T2", 1, q.Project, t.Ref+" "+t.Title, fmt.Sprintf("failed after %d attempts: %s", t.Attempts, orNone(t.Result)), time.Time{}, sref+"/"+t.Ref)
+			}
+		}
+		stale := time.Duration(AdmiralStaleFactor*staleMinutes(q.StaleMinutes)) * time.Minute
+		liveCount := 0
+		for _, m := range q.Members {
+			if m.Live {
+				liveCount++
+			}
+		}
+		for _, m := range q.Members {
+			if !m.Live {
+				continue
+			}
+			mref := sref + "/" + m.ID
+			silent := time.Duration(m.SilentSeconds) * time.Second
+			// T3: a claim holder gone quiet past twice the stale threshold.
+			if len(m.Claims) > 0 && (m.Staleness == "stale" || m.Staleness == "dead") && silent > stale && !m.WaitingBuildSlot && m.Status != "waiting_build_slot" {
+				add("T3", 0, q.Project, m.ID, fmt.Sprintf("%s for %s holding %s (threshold %s)", m.Staleness, dur(silent), strings.Join(m.Claims, ","), dur(stale)), s.Now.Add(-silent), mref)
+			}
+			// T5: blocked too long.
+			if m.Status == "blocked" && !m.BlockedSince.IsZero() && s.Now.Sub(m.BlockedSince) > AdmiralBlockedFor {
+				add("T5", 0, q.Project, m.ID, fmt.Sprintf("blocked for %s", dur(s.Now.Sub(m.BlockedSince))), m.BlockedSince, mref)
+			}
+			// T6: a claim holder's account cannot act.
+			if len(m.Claims) > 0 && limited[m.Agent+"\x00"+m.Account] {
+				add("T6", 1, q.Project, m.ID, fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account), time.Time{}, mref)
+			}
+		}
+		// T7: the coordinator is silent while members are live.
+		if q.Coordinator != "" && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
+			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(time.Duration(q.CoordinatorSilentSeconds)*time.Second), liveCount-1), s.Now.Add(-time.Duration(q.CoordinatorSilentSeconds)*time.Second), sref+"/coordinator")
+		}
+	}
+	out = append(out, verifierTriggers(s)...)
+	// T9: a unit passes the landing policy.
+	for _, l := range s.Landable {
+		add("T9", 0, l.Project, l.Unit, "ready to land from "+l.Lane+": "+l.Evidence, time.Time{}, "landable:"+l.Project+"/"+l.Lane+"/"+l.Unit)
+	}
+	// T10: heavy work piling onto a loaded machine.
+	if s.LoadPerCore > AdmiralLoadPerCoreLine && s.HeavyBusy > AdmiralHeavyBusy {
+		add("T10", 0, "", "machine load", fmt.Sprintf("load %.1f per core (line %.1f) with %d heavy slots busy (limit %d)", s.LoadPerCore, AdmiralLoadPerCoreLine, s.HeavyBusy, AdmiralHeavyBusy), time.Time{}, "load")
+	}
+	// T11: an answered owner step never reached its lane.
+	for _, a := range s.AnsweredSteps {
+		add("T11", 0, a.Project, a.Title, "owner answered; "+orNone(a.Lane)+" has not received it", a.AnsweredAt, "step:"+a.StepID)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if ti, tj := trigNum(out[i].Trigger), trigNum(out[j].Trigger); ti != tj {
+			return ti < tj
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func verifierTriggers(s AdmiralSnapshot) []AdmiralEscalation {
+	var out []AdmiralEscalation
+	bad := func(o string) bool { return o == "failed" || o == "not_discriminating" || o == "tampered" }
+	perMission := map[string][]AdmVerifierRecord{}
+	fp := map[string]map[string]time.Time{} // fingerprint -> lane -> latest
+	fpProject := map[string]string{}
+	for _, r := range s.Verifier {
+		if !bad(r.Outcome) {
+			continue
+		}
+		if r.MissionRef != "" {
+			k := r.Project + "/" + r.MissionRef
+			perMission[k] = append(perMission[k], r)
+		}
+		if r.CheckFingerprint != "" && r.Lane != "" && s.Now.Sub(r.At) <= AdmiralFingerprintWindow && !r.At.After(s.Now) {
+			if fp[r.CheckFingerprint] == nil {
+				fp[r.CheckFingerprint] = map[string]time.Time{}
+			}
+			if r.At.After(fp[r.CheckFingerprint][r.Lane]) {
+				fp[r.CheckFingerprint][r.Lane] = r.At
+			}
+			fpProject[r.CheckFingerprint] = r.Project
+		}
+	}
+	for k, rs := range perMission {
+		if len(rs) < AdmiralVerifierRepeats {
+			continue
+		}
+		sort.Slice(rs, func(i, j int) bool { return rs[i].At.Before(rs[j].At) })
+		last := rs[len(rs)-1]
+		out = append(out, AdmiralEscalation{
+			ID: "T4:" + k, Trigger: "T4", Level: 1, Project: rs[0].Project, Subject: rs[0].MissionRef,
+			Evidence: fmt.Sprintf("verifier outcome %s, %d bad outcomes for this Mission", last.Outcome, len(rs)),
+			Since:    rs[0].At, SourceRef: "verifier:" + last.ID,
+		})
+	}
+	for f, lanes := range fp {
+		if len(lanes) < AdmiralFingerprintLanes {
+			continue
+		}
+		names := make([]string, 0, len(lanes))
+		var first time.Time
+		for l, at := range lanes {
+			names = append(names, l)
+			if first.IsZero() || at.Before(first) {
+				first = at
+			}
+		}
+		sort.Strings(names)
+		out = append(out, AdmiralEscalation{
+			ID: "T8:" + f, Trigger: "T8", Level: 1, Project: fpProject[f], Subject: "check " + f,
+			Evidence: fmt.Sprintf("the same failing check on %d lanes in 24h: %s", len(names), strings.Join(names, ", ")),
+			Since:    first, SourceRef: "check:" + f,
+		})
+	}
+	return out
+}
+
+func staleMinutes(m int) int {
+	if m <= 0 {
+		return 10 // squadron.DefaultStaleMins; kept literal so rules imports no squadron
+	}
+	return m
+}
+
+func orNone(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "no reason recorded"
+	}
+	return s
+}
+
+func trigNum(t string) int {
+	n := 0
+	for _, c := range strings.TrimPrefix(t, "T") {
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// dur renders a duration in whole minutes ("81m"), never "1h21m0s".
+func dur(d time.Duration) string { return fmt.Sprintf("%dm", int(d.Round(time.Minute)/time.Minute)) }
