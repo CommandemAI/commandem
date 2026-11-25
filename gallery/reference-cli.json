@@ -464,6 +464,13 @@
       "takes_project": true
     },
     {
+      "name": "identity",
+      "short": "Commit identity: the author name and email for every registered repository; --apply writes repo-local git config and the pre-commit check, --scan counts other author emails.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": true
+    },
+    {
       "name": "import",
       "short": "Bootstrap commandem from your claude history: register every project you've used claude in.",
       "group": "registry",
