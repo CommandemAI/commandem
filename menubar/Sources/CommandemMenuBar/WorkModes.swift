@@ -989,3 +989,63 @@ struct WorkModesSettingsView: View {
         }
     }
 }
+
+
+/// Staging for a Loadout picked while a turn is running. Applying a Loadout
+/// can change the agent, permission mode, account and privacy mode, all of
+/// which move the chat's identity and restart it; doing that mid-turn would
+/// abandon the running reply. So a busy pick is only recorded here, and the
+/// pane applies it the moment the turn ends (before the next message).
+struct LoadoutStaging: Equatable {
+    enum Outcome: Equatable {
+        case applyNow
+        case staged
+        case unchanged
+        case refused
+    }
+
+    private(set) var pendingID: String?
+    private(set) var pendingKey: String?
+
+    mutating func pick(_ workMode: WorkMode, currentID: String, busy: Bool, key: String) -> Outcome {
+        guard workMode.supportsPaneApplication else { return .refused }
+        guard busy else {
+            clear()
+            return .applyNow
+        }
+        if workMode.id == currentID && pendingID == nil { return .unchanged }
+        if workMode.id == currentID {
+            // Picking the active Loadout again cancels the staged one.
+            clear()
+            return .unchanged
+        }
+        pendingID = workMode.id
+        pendingKey = key
+        return .staged
+    }
+
+    /// The staged Loadout id to apply now, or nil while the turn is still
+    /// running or when the pane has moved to another conversation.
+    mutating func settle(busy: Bool, key: String) -> String? {
+        guard !busy, let id = pendingID else { return nil }
+        let owner = pendingKey
+        clear()
+        return owner == key ? id : nil
+    }
+
+    mutating func clear() {
+        pendingID = nil
+        pendingKey = nil
+    }
+}
+
+extension WorkMode {
+    /// One-line description for the Loadout menu: what it actually sets.
+    func menuDetail() -> String {
+        let agentLabel = ChatAgentPrefs.label(agent)
+        let modelLabel = ChatProviderModels.label(model, agent: agent)
+        let modeLabel = ChatModePrefs.providerLabel(
+            ChatModePrefs.effective(permissionMode, agent: agent), agent: agent)
+        return "\(agentLabel) · \(modelLabel) · \(modeLabel)"
+    }
+}
