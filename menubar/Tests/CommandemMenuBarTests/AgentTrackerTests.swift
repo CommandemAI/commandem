@@ -91,6 +91,13 @@ final class AgentTrackerTests: XCTestCase {
         XCTAssertEqual(row.agent, "Codex")
     }
 
+    func testStatusLineDoesNotRepeatTheLabel() {
+        let rows = tracker(slots(["claude-1", "claude-2"]),
+                           squadrons(member("claude-1", status: "waiting_owner") + "," + member("claude-2", staleness: "stale", silent: 600))).rows
+        XCTAssertTrue(rows.map(\.statusLine).contains("Waiting on you"))
+        XCTAssertTrue(rows.map(\.statusLine).contains("Stale: No update for 10m"))
+    }
+
     func testStaleMemberIsStaleWithSilentMinutes() {
         let row = tracker(slots(["claude-1"]), squadrons(member("claude-1", staleness: "stale", silent: 1500))).rows[0]
         XCTAssertEqual(row.status, .stale)
