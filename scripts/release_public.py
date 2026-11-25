@@ -534,7 +534,7 @@ def main():
             raise Refusal("unsupported_submodule_export")
         if git(ROOT, "status", "--porcelain", "--untracked-files=no").strip():
             raise Refusal("tracked_source_dirty")
-        if git(ROOT, "tag", "-l", "pre-scarcrux-rewrite").strip():
+        if git(ROOT, "tag", "-l", "pre-public-rewrite").strip():
             raise Refusal("archival_tag_present")
         with tempfile.TemporaryDirectory(prefix="commandem-release-") as scratch:
             archive_path = Path(scratch) / "export.tar"

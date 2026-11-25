@@ -153,10 +153,10 @@ class ReleaseExportTests(ReleaseFixture):
         self.assertEqual((code, report["reason"]), (1, "identity_rules_unreadable"))
 
     def test_git_failure_and_archival_tag_fail_closed(self):
-        self.git("tag", "pre-scarcrux-rewrite")
+        self.git("tag", "pre-public-rewrite")
         code, report = self.run_gate()
         self.assertEqual((code, report["reason"]), (1, "archival_tag_present"))
-        self.git("tag", "-d", "pre-scarcrux-rewrite")
+        self.git("tag", "-d", "pre-public-rewrite")
         env = dict(os.environ, GIT_EXEC_PATH="/nonexistent/fixture-git-core")
         # Empty PATH still supplies Python through an absolute local shim;
         # Git is genuinely missing, not a mocked successful empty scan.

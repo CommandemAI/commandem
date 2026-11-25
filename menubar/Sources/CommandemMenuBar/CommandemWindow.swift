@@ -2117,7 +2117,7 @@ struct CommandemWindowView: View {
             // 10:18Z). The owner froze again with the full pane mounted. The
             // honest reading is NOT that the pane is convicted -- the machine
             // was at load 118 on 16 cores, 7.4x saturation, with Spotlight,
-            // Mail and a game piling on, and at that load everything freezes.
+            // Mail and an unrelated process piling on, and at that load everything freezes.
             // What IS convicted is the decision: the A/B ran at ~0.2 load/core
             // and its own write-up called that "the favourable case, not the
             // worst one", and then the default was flipped anyway. A test that
