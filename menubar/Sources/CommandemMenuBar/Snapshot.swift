@@ -4749,7 +4749,7 @@ enum Snapshot {
                 ProjectActivity(project: "Commandem", hours: 12.4, commits: 41),
                 ProjectActivity(project: "Acme Research", hours: 8.7, commits: 26),
                 ProjectActivity(project: "GameSim", hours: 5.1, commits: 14),
-                ProjectActivity(project: "Claimer", hours: 2.3, commits: 7),
+                ProjectActivity(project: "Climber", hours: 2.3, commits: 7),
                 ProjectActivity(project: "Beacon", hours: 1.2, commits: 3),
             ], metric: "commits")
             .padding()
@@ -4931,7 +4931,7 @@ enum Snapshot {
                             candidateID: "matrix-pair-snapshot-\(index)",
                             from: "source-\(index)", to: "destination-\(index)",
                             fromProject: index.isMultiple(of: 2) ? "Commandem" : "Audit Lab",
-                            toProject: index.isMultiple(of: 2) ? "Study-repo" : "Commandem",
+                            toProject: index.isMultiple(of: 2) ? "Atlas-Notes" : "Commandem",
                             fromProvider: index.isMultiple(of: 2) ? "claude" : "gemini",
                             toProvider: "codex",
                             fromTitle: "Investigate audit objective \(index + 1)",
@@ -5527,7 +5527,7 @@ enum Snapshot {
                 .init(id: "check:beacon:4", kind: "check", project: "beacon",
                       ts: "2026-08-19T13:10:00Z", title: "still passing",
                       detail: nil, ok: true, url: nil, comments: nil),
-                .init(id: "deploy:claimer:5", kind: "deploy", project: "claimer",
+                .init(id: "deploy:climber:5", kind: "deploy", project: "climber",
                       ts: "2026-08-19T12:00:00Z", title: "deployed v0.3.1",
                       detail: nil, ok: true, url: nil, comments: nil),
             ])
@@ -8982,8 +8982,8 @@ enum Snapshot {
         let captionItems: [ChatTabStrip.Item] = [
             .init(id: 0, title: "Review notification delivery across multiple accounts", agent: "claude", busy: false),
             .init(id: 3, title: "Improve the release readiness checklist and documentation", agent: "codex", busy: true),
-            .init(id: 4, title: "COURSE Fall 2026 Learning Groups.docx", agent: "", busy: false,
-                  filePath: "documents/COURSE Fall 2026 Learning Groups.docx"),
+            .init(id: 4, title: "Course A Fall Study Groups.docx", agent: "", busy: false,
+                  filePath: "documents/Course A Fall Study Groups.docx"),
             .init(id: 5, title: "Chat 3", agent: "claude", busy: false),
         ]
         trace("59a-chat-tab-strip")
@@ -9131,7 +9131,7 @@ enum Snapshot {
         // 59e6: the detail header arrangement (name, bar, a trailing control) with a
         // short and a very long project name. The name keeps its reserved minimum
         // and the bar goes to fewer labels before the name truncates hard.
-        for (label, name) in [("short", "Commandem"), ("long", "course-ps4-study-group-with-a-very-long-name")] {
+        for (label, name) in [("short", "Commandem"), ("long", "example-lab-ps4-study-group-with-a-very-long-name")] {
             for width in [900.0, 700.0, 520.0] {
                 trace("59e6-header-\(label)-\(Int(width))")
                 shot("59e6-header-\(label)-\(Int(width))", into: dir, size: CGSize(width: width, height: 44)) {
@@ -10050,7 +10050,7 @@ enum Snapshot {
                   detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
             .init(id: "check:beacon:y", kind: "check", project: "beacon",
                   ts: "2026-07-08T14:10:00Z", title: "check failed", detail: nil, ok: false, url: nil, comments: nil),
-            .init(id: "deploy:claimer:z", kind: "deploy", project: "claimer",
+            .init(id: "deploy:climber:z", kind: "deploy", project: "climber",
                   ts: "2026-07-08T12:00:00Z", title: "deployed v0.3.1", detail: nil, ok: true, url: nil, comments: nil),
         ]
         // Fixture avatars: a color + monogram per project so the snapshot shows
@@ -10059,7 +10059,7 @@ enum Snapshot {
             "Commandem": .init(emoji: nil, colorHex: "3B6EF5", monogram: "C"),
             "projectu": .init(emoji: nil, colorHex: "6E56CF", monogram: "LC"),
             "beacon": .init(emoji: "🔦", colorHex: nil, monogram: "B"),
-            "claimer": .init(emoji: nil, colorHex: "21BA45", monogram: "CL"),
+            "climber": .init(emoji: nil, colorHex: "21BA45", monogram: "CL"),
         ]
         return ScrollView {
             VStack(alignment: .leading, spacing: 6) {
@@ -10667,7 +10667,7 @@ extension Snapshot {
 
     static let homeScaleNames: [String] = {
         let prefixes = ["Atlas", "Beacon", "Exampleapp", "Sampleform", "Dataflow", "Ember", "Harbor",
-                        "Project6", "Ledger", "Program", "Pathem", "Quill", "Relay", "Signal"]
+                        "Harvest", "Ledger", "Mesa", "Pathem", "Quill", "Relay", "Signal"]
         let suffixes = ["", "-api", "-web", "-docs"]
         return prefixes.flatMap { p in suffixes.map { p + $0 } }
     }()
@@ -10718,10 +10718,10 @@ extension Snapshot {
                          age: "40m", ref: "run-7"),
             NextItemWire(id: "run:Relay-api:run-3", source: "inbox", kind: "run", project: "Relay-api",
                          urgency: 50, reason: "run failed: bump the HTTP client (2h)", age: "2h", ref: "run-3"),
-            NextItemWire(id: "stalled:Project6:codex:s-9", source: "stalled", kind: "stalled", project: "Project6",
+            NextItemWire(id: "stalled:Harvest:codex:s-9", source: "stalled", kind: "stalled", project: "Harvest",
                          urgency: 90, reason: "quiet mid-task: you spoke last and the agent went silent (idle 5h)",
                          reason_kind: "agent_silent", age: "5h", ref: "s-9"),
-            NextItemWire(id: "stalled:Program-api:claude:s-4", source: "stalled", kind: "stalled", project: "Program-api",
+            NextItemWire(id: "stalled:Mesa-api:claude:s-4", source: "stalled", kind: "stalled", project: "Mesa-api",
                          urgency: 85, reason: "stopped mid-job: the agent finished a step and nothing moved (idle 1h 22m)",
                          reason_kind: "stopped_mid_job", age: "1h 22m", ref: "s-4"),
             NextItemWire(id: "review:Quill-web:41", source: "inbox", kind: "review", project: "Quill-web",
@@ -10822,8 +10822,8 @@ extension Snapshot {
         """#.utf8))
         let fbStalled = try! JSONDecoder().decode(StalledWidgetEnvelope.self, from: Data(#"""
         {"stalled":[
-         {"project":"Project6","owned":false,"idle":"5h","suggestion":"adopt this session from the command line","session_id":"s-9"},
-         {"project":"Program-api","owned":true,"idle":"1h 22m","suggestion":"nudge this session from the command line","session_id":"s-4"}]}
+         {"project":"Harvest","owned":false,"idle":"5h","suggestion":"adopt this session from the command line","session_id":"s-9"},
+         {"project":"Mesa-api","owned":true,"idle":"1h 22m","suggestion":"nudge this session from the command line","session_id":"s-4"}]}
         """#.utf8))
         let fallbackSource = NeedsYouSource.fallback(
             NeedsYouBuilder.fallbackWire(inbox: fbInbox.items ?? [], stalled: fbStalled.stalled ?? []))

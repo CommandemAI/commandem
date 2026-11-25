@@ -83,7 +83,7 @@ func TestMatchProject(t *testing.T) {
 	projects := []project.Project{
 		{Name: "Polaris"},
 		{Name: "polaris-docs"},
-		{Name: "Claimer"},
+		{Name: "Climber"},
 		{Name: "Demo Bot"},
 	}
 	tests := []struct {
@@ -91,7 +91,7 @@ func TestMatchProject(t *testing.T) {
 		wantName      string // "" means expect nil
 	}{
 		{"exact case-sensitive", "Polaris", "Polaris"},
-		{"unique prefix ci", "clai", "Claimer"},
+		{"unique prefix ci", "clim", "Climber"},
 		{"unique substring ci", "emo b", "Demo Bot"},
 		{"no match", "zzz", ""},
 		{"ambiguous prefix returns nil", "pol", ""}, // Commandem + commandem-docs

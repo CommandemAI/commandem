@@ -184,12 +184,12 @@ func TestRenameRefusals(t *testing.T) {
 
 func TestRenameProjectCarriesMembership(t *testing.T) {
 	iso(t)
-	_ = Create(Workspace{Name: "demo", Projects: []string{"Projectmb", "zeta"}})
-	_ = Create(Workspace{Name: "other", Projects: []string{"projectmb", "Projectq"}})
+	_ = Create(Workspace{Name: "demo", Projects: []string{"Harborbot", "zeta"}})
+	_ = Create(Workspace{Name: "other", Projects: []string{"harborbot", "TideBot"}})
 	_ = Create(Workspace{Name: "untouched", Projects: []string{"zeta"}})
 	_ = SetActive("demo")
 
-	changed, err := RenameProject("Projectmb", "Projectq")
+	changed, err := RenameProject("Harborbot", "TideBot")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,16 +197,16 @@ func TestRenameProjectCarriesMembership(t *testing.T) {
 		t.Fatalf("changed = %v, want demo and other", changed)
 	}
 	w, _ := Get("demo")
-	if len(w.Projects) != 2 || w.Projects[0] != "Projectq" || w.Projects[1] != "zeta" {
+	if len(w.Projects) != 2 || w.Projects[0] != "TideBot" || w.Projects[1] != "zeta" {
 		t.Errorf("demo members = %v", w.Projects)
 	}
 	o, _ := Get("other")
-	if len(o.Projects) != 1 || o.Projects[0] != "Projectq" {
+	if len(o.Projects) != 1 || o.Projects[0] != "TideBot" {
 		t.Errorf("rename onto an existing member must not duplicate: %v", o.Projects)
 	}
 	// The active workspace still shows the renamed project.
-	got := FilterProjects(projs("Projectq", "zeta", "beta"), nil)
-	if len(got) != 2 || got[0].Name != "Projectq" {
+	got := FilterProjects(projs("TideBot", "zeta", "beta"), nil)
+	if len(got) != 2 || got[0].Name != "TideBot" {
 		t.Errorf("active workspace lost the renamed project: %v", names(got))
 	}
 	if c, err := RenameProject("nope", "x"); err != nil || len(c) != 0 {
@@ -216,9 +216,9 @@ func TestRenameProjectCarriesMembership(t *testing.T) {
 
 func TestStaleMembersReportsOrphanWithCandidate(t *testing.T) {
 	iso(t)
-	_ = Create(Workspace{Name: "demo", Projects: []string{"Projectmb", "alpha", "gone"}})
+	_ = Create(Workspace{Name: "demo", Projects: []string{"Harborbot", "alpha", "gone"}})
 	ps := []project.Project{
-		{Name: "Projectq", WorkingDir: "/x/Code/Projectmb"},
+		{Name: "TideBot", WorkingDir: "/x/Code/Harborbot"},
 		{Name: "alpha", WorkingDir: "/x/alpha"},
 	}
 	got := StaleMembers(ps)
@@ -229,8 +229,8 @@ func TestStaleMembersReportsOrphanWithCandidate(t *testing.T) {
 	for _, s := range got {
 		by[s.Member] = s
 	}
-	if by["Projectmb"].Candidate != "Projectq" {
-		t.Errorf("candidate = %+v", by["Projectmb"])
+	if by["Harborbot"].Candidate != "TideBot" {
+		t.Errorf("candidate = %+v", by["Harborbot"])
 	}
 	if by["gone"].Candidate != "" {
 		t.Errorf("no candidate expected: %+v", by["gone"])

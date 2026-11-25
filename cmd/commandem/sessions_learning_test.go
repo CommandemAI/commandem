@@ -12,23 +12,23 @@ import (
 func TestCanonicalMatrixProjectsCollapsesWorkbenchesToLongestBase(t *testing.T) {
 	configs := []registry.ProjectConfig{
 		{Name: "Commandem"},
-		{Name: "program"},
-		{Name: "Study-repo"},
+		{Name: "Atlas"},
+		{Name: "Atlas-Notes"},
 		{Name: "Commandem-sonnet", Tags: []string{workbench.Tag}},
-		{Name: "Study-repo-codex", Tags: []string{"swift", workbench.Tag}},
-		{Name: "program-claude", Tags: []string{workbench.Tag}},
-		{Name: "Project3-demo"},
+		{Name: "Atlas-Notes-codex", Tags: []string{"swift", workbench.Tag}},
+		{Name: "Atlas-claude", Tags: []string{workbench.Tag}},
+		{Name: "Keystone-demo"},
 		{Name: "orphan-agent", Tags: []string{workbench.Tag}},
 	}
 	got := canonicalMatrixProjects(configs)
 	for name, want := range map[string]string{
-		"Commandem":        "Commandem",
-		"Commandem-sonnet": "Commandem",
-		"program":          "program",
-		"program-claude":   "program",
-		"Study-repo":       "Study-repo",
-		"Study-repo-codex": "Study-repo",
-		"Project3-demo":    "Project3-demo",
+		"Commandem":         "Commandem",
+		"Commandem-sonnet":  "Commandem",
+		"Atlas":             "Atlas",
+		"Atlas-claude":      "Atlas",
+		"Atlas-Notes":       "Atlas-Notes",
+		"Atlas-Notes-codex": "Atlas-Notes",
+		"Keystone-demo":     "Keystone-demo",
 	} {
 		if got[name] != want {
 			t.Errorf("canonical project for %q = %q, want %q", name, got[name], want)

@@ -63,7 +63,7 @@ func TestRefusalRecordSeparatesSeedFromTurn(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	rec := newRefusalRecorder(ChatOpts{
-		Project: "study-repo", WorkingDir: "/tmp/study",
+		Project: "research-deliverables", WorkingDir: "/tmp/study",
 		ResumeID: "sess-123", Model: "opus",
 	})
 	rec.noteSession("live-456")

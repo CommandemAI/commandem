@@ -29,7 +29,7 @@ func TestParseAgentRun_Success(t *testing.T) {
 		}{project, session, ev})
 	}
 	resultText, sessionID, errMsg, _, _, _ := parseAgentRun(
-		strings.NewReader(parseAgentRunTranscript), "claimer", rec)
+		strings.NewReader(parseAgentRunTranscript), "climber", rec)
 
 	if resultText != "OK" {
 		t.Errorf("resultText = %q, want OK", resultText)
@@ -45,8 +45,8 @@ func TestParseAgentRun_Success(t *testing.T) {
 		t.Fatalf("rate-limit recorder called %d times, want 1", len(recorded))
 	}
 	got := recorded[0]
-	if got.project != "claimer" {
-		t.Errorf("recorded project = %q, want claimer", got.project)
+	if got.project != "climber" {
+		t.Errorf("recorded project = %q, want climber", got.project)
 	}
 	// session id must have been captured from the prior `system`
 	// init event BEFORE the rate_limit_event fires. This is the

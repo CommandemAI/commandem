@@ -12,7 +12,7 @@ func TestParseRef(t *testing.T) {
 		ok   bool
 	}{
 		{"commandem#175", MissionRef{Project: "commandem", N: 175}, true},
-		{"claimer#1", MissionRef{Project: "claimer", N: 1}, true},
+		{"climber#1", MissionRef{Project: "climber", N: 1}, true},
 		{"my-proj#42", MissionRef{Project: "my-proj", N: 42}, true},
 		{"a#b#3", MissionRef{Project: "a#b", N: 3}, true}, // split on the LAST '#'
 		{"commandem", MissionRef{}, false},                // no '#'
