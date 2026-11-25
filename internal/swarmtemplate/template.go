@@ -70,6 +70,8 @@ type Worker struct {
 	// account this worker takes; explicit fields above override it.
 	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
 	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
+	// Leader marks the squad leader (at most one per template). Additive.
+	Leader bool `toml:"leader,omitempty" json:"leader,omitempty"`
 	// Definition references an agent definition ("project:<slug>" or
 	// "library:<slug>[@N]"). Raw string; resolution belongs to other packages.
 	Definition string `toml:"definition,omitempty" json:"definition,omitempty"`
@@ -171,6 +173,15 @@ func validate(t *Template) error {
 		if !paramRE.MatchString(name) {
 			return fmt.Errorf("invalid parameter name %q", name)
 		}
+	}
+	leaders := 0
+	for _, w := range t.Workers {
+		if w.Leader {
+			leaders++
+		}
+	}
+	if leaders > 1 {
+		return fmt.Errorf("template has %d squad leaders; at most one", leaders)
 	}
 	if len(t.Workers) > swarm.MaxWorkers {
 		return fmt.Errorf("template exceeds %d workers", swarm.MaxWorkers)

@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/harnesstest/permissionhook"
 )
 
 const (
@@ -223,10 +225,6 @@ func permissionHook(args []string) ([]string, error) {
 	return nil, errors.New("expected a Commandem Bash PreToolUse hook in --settings")
 }
 
-// The proxy supplies two shell-quoted paths and fixed literal flags. Accept
-// only that command shape and use exec directly so the fixture needs no shell.
-var hookCommandPattern = regexp.MustCompile(`^'((?:[^']|'\\'')*)' __chat-permission-hook --sock '((?:[^']|'\\'')*)'$`)
-
 func bashHookCommand(settings string) ([]string, error) {
 	var conf struct {
 		Hooks struct {
@@ -247,16 +245,9 @@ func bashHookCommand(settings string) ([]string, error) {
 			if hook.Type != "command" {
 				continue
 			}
-			parts := hookCommandPattern.FindStringSubmatch(hook.Command)
-			if parts == nil {
-				continue
+			if args := permissionhook.Args(hook.Command); args != nil {
+				return args, nil
 			}
-			exe := strings.ReplaceAll(parts[1], `'\''`, "'")
-			socket := strings.ReplaceAll(parts[2], `'\''`, "'")
-			if !filepath.IsAbs(exe) || socket == "" {
-				return nil, errors.New("permission hook paths are invalid")
-			}
-			return []string{exe, "__chat-permission-hook", "--sock", socket}, nil
 		}
 	}
 	return nil, nil

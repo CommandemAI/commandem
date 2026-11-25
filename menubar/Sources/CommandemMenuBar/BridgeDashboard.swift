@@ -84,6 +84,16 @@ enum BridgeDashItem: Equatable, Identifiable {
     case fleet(BridgeFleetSelection)
     case debrief(BridgeDebrief)
     case quiet([String])
+    // Command view (Mission m-e1371166): lanes, Campaigns, Missions, updates.
+    case commandHeader(BridgeCommandSection, count: Int?, line: String?)
+    case lane(BridgeLaneRow)
+    case campaign(BridgeCampaignRow)
+    case mission(BridgeMissionRow)
+    /// "Show all N" (expanded false) or "Show fewer" (expanded true).
+    case commandMore(BridgeCommandSection, hidden: Int, expanded: Bool)
+    /// The expanded list as one document, never a stack of cards.
+    case commandDocument(BridgeCommandSection, lines: [String])
+    case updates([BridgeUpdateRow], hasMore: Bool)
 
     var id: String {
         switch self {
@@ -95,6 +105,13 @@ enum BridgeDashItem: Equatable, Identifiable {
         case .fleet: return "fleet"
         case .debrief: return "debrief"
         case .quiet: return "quiet"
+        case .commandHeader(let s, _, _): return "cmd.header:" + s.rawValue
+        case .lane(let r): return "lane:" + r.id
+        case .campaign(let r): return "campaign:" + r.id
+        case .mission(let r): return "mission:" + r.id
+        case .commandMore(let s, _, _): return "cmd.more:" + s.rawValue
+        case .commandDocument(let s, _): return "cmd.doc:" + s.rawValue
+        case .updates: return "cmd.updates"
         }
     }
 
@@ -123,12 +140,14 @@ enum BridgeDashboard {
     static let squadronCap = 4
     static let debriefShown = 6
 
-    static func derive(input: BridgeInput, scope: BridgeScope, debriefFailedOnly: Bool, now: Date = Date()) -> BridgeDerived {
+    static func derive(input: BridgeInput, scope: BridgeScope, debriefFailedOnly: Bool, now: Date = Date(),
+                       expandedCommand: Set<BridgeCommandSection> = []) -> BridgeDerived {
         let plan = BridgePlan.plan(input: input, scope: scope)
         let counts = counts(plan: plan, input: input, scope: scope)
         return BridgeDerived(plan: plan, counts: counts,
                              items: items(plan: plan, input: input, scope: scope, counts: counts,
-                                          debriefFailedOnly: debriefFailedOnly, now: now))
+                                          debriefFailedOnly: debriefFailedOnly, now: now,
+                                          expandedCommand: expandedCommand))
     }
 
     // MARK: counts
@@ -272,10 +291,65 @@ enum BridgeDashboard {
         return BridgeDebrief(failedOnly: false, runs: Array(runs.prefix(debriefShown)), total: nil)
     }
 
+    // MARK: command view
+
+    static func commandItems(input: BridgeInput, scope: BridgeScope, now: Date, expanded: Set<BridgeCommandSection>,
+                             squadrons: [BridgeDashItem]) -> [BridgeDashItem] {
+        let cap = BridgeCommand.cardCap
+        let docCap = BridgeCommand.documentCap
+        switch input.command {
+        case nil:
+            return [.note("Loading lanes, Campaigns, Missions and updates\u{2026}")] + squadrons
+        case .unavailable(let why)?:
+            return [.note("Lanes, Campaigns and Missions could not be read: " + BridgeDoc.clip(why, 160))] + squadrons
+        case .ok(let view)?:
+            let c = BridgeCommand.build(view, scope: scope, now: now)
+            var out: [BridgeDashItem] = []
+            /// A capped card list, or the whole list as one document when expanded.
+            func list<T>(_ section: BridgeCommandSection, _ rows: [T], item: (T) -> BridgeDashItem, line: (T) -> String) {
+                if expanded.contains(section), rows.count > cap {
+                    var lines = rows.prefix(docCap).map(line)
+                    if rows.count > docCap { lines.append("\(rows.count - docCap) more are not shown here.") }
+                    out.append(.commandDocument(section, lines: lines))
+                    out.append(.commandMore(section, hidden: 0, expanded: true))
+                } else {
+                    out += rows.prefix(cap).map(item)
+                    if rows.count > cap { out.append(.commandMore(section, hidden: rows.count - cap, expanded: false)) }
+                }
+            }
+            out.append(.commandHeader(.lanes, count: c.lanes.count, line: c.laneHeader))
+            if let note = c.laneNote { out.append(.note(note)) }
+            if c.lanes.isEmpty { out.append(.note("No lane is reporting a live state.")) }
+            list(.lanes, c.lanes, item: { .lane($0) }, line: { $0.documentLine })
+            if c.notReporting > 0 {
+                out.append(.note(c.notReporting == 1 ? "1 registered lane has not reported a state."
+                                 : "\(c.notReporting) registered lanes have not reported a state."))
+            }
+            out += squadrons
+            var campaignLine: String?
+            let risk = [c.atRisk > 0 ? "\(c.atRisk) at risk" : nil, c.late > 0 ? "\(c.late) late" : nil].compactMap { $0 }
+            if !risk.isEmpty { campaignLine = risk.joined(separator: ", ") }
+            out.append(.commandHeader(.campaigns, count: c.campaigns.count, line: campaignLine))
+            if c.campaigns.isEmpty { out.append(.note("No Campaign has unfinished Missions.")) }
+            list(.campaigns, c.campaigns, item: { .campaign($0) }, line: { $0.documentLine })
+            out.append(.commandHeader(.missions, count: c.missions.count, line: nil))
+            if c.missions.isEmpty { out.append(.note("No Mission is in Now.")) }
+            list(.missions, c.missions, item: { .mission($0) }, line: { $0.documentLine })
+            out.append(.commandHeader(.updates, count: nil, line: c.updatesNote))
+            if c.updates.isEmpty {
+                out.append(.note("No recent updates were reported."))
+            } else {
+                out.append(.updates(Array(c.updates.prefix(BridgeCommand.updatesShown)),
+                                    hasMore: c.updatesHasMore || c.updates.count > BridgeCommand.updatesShown))
+            }
+            return out
+        }
+    }
+
     // MARK: items
 
     static func items(plan: BridgePlan, input: BridgeInput, scope: BridgeScope, counts: BridgeTileCounts,
-                      debriefFailedOnly: Bool, now: Date) -> [BridgeDashItem] {
+                      debriefFailedOnly: Bool, now: Date, expandedCommand: Set<BridgeCommandSection> = []) -> [BridgeDashItem] {
         var out: [BridgeDashItem] = []
         if let note = plan.healthNote { out.append(.note(note)) }
         if case .failed(let why) = input.runsState {
@@ -286,15 +360,29 @@ enum BridgeDashboard {
         }
         if let idle = plan.idleLine { out.append(.note(idle)) }
         var quiet: [String] = []
-        var squadronHeader = false
+        // The command view sits after Waiting and Trouble: Lanes, the existing
+        // Squadrons cards, Campaigns, Missions, then updates.
+        var squadItems: [BridgeDashItem] = []
+        if let section = BridgePlan.section(.squadrons, in: plan), !section.squadrons.isEmpty {
+            squadItems.append(.header(.squadrons, count: section.total, line: nil))
+            squadItems += section.squadrons.prefix(squadronCap).map { .squadron($0) }
+            let hidden = section.total - min(squadronCap, section.squadrons.count)
+            if hidden > 0 { squadItems.append(.more(.squadrons, hidden: hidden)) }
+        } else {
+            // Always show the Squadrons header so "Launch squadron..." is reachable with none.
+            squadItems.append(.header(.squadrons, count: 0, line: "No squadrons under way."))
+        }
+        var commandDone = false
+        func flushCommand() {
+            guard !commandDone else { return }
+            commandDone = true
+            out += commandItems(input: input, scope: scope, now: now, expanded: expandedCommand, squadrons: squadItems)
+        }
         for section in plan.sections {
             let id = section.section
+            if id != .waiting && id != .trouble { flushCommand() }
             if id == .squadrons, !section.squadrons.isEmpty {
-                squadronHeader = true
-                out.append(.header(id, count: section.total, line: nil))
-                out += section.squadrons.prefix(squadronCap).map { .squadron($0) }
-                let hidden = section.total - min(squadronCap, section.squadrons.count)
-                if hidden > 0 { out.append(.more(id, hidden: hidden)) }
+                continue    // drawn inside the command view
             } else if id.isList, !section.rows.isEmpty || section.total > 0 {
                 let line = id == .waiting ? plan.windowNote : section.line
                 out.append(.header(id, count: section.total, line: line))
@@ -310,8 +398,7 @@ enum BridgeDashboard {
                 quiet.append(line)
             }
         }
-        // Always show the Squadrons header so "Launch squadron..." is reachable with none.
-        if !squadronHeader { out.append(.header(.squadrons, count: 0, line: "No squadrons under way.")) }
+        flushCommand()
         if let fleet = input.fleet {
             out.append(.fleet(BridgeFleet.select(fleet, input: input, scope: scope, now: now)))
         }
@@ -334,6 +421,7 @@ final class BridgeDashboardCache {
         let scope: String
         let debriefFailedOnly: Bool
         var minute: Int = 0
+        var expandedCommand: Set<BridgeCommandSection> = []
     }
     private var key: Key?
     private var value: BridgeDerived?

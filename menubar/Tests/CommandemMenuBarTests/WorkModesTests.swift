@@ -61,6 +61,11 @@ final class WorkModesTests: XCTestCase {
         XCTAssertTrue(modes.contains { $0.id == "deep-research" && $0.taskRoles["research"] == "research" })
         XCTAssertTrue(modes.contains { $0.id == "fast-coding" && $0.roleBindings["worker"]?.hasPrefix("codex@") == true })
         XCTAssertTrue(modes.contains { $0.id == "private-local" && $0.persona == "regulated" })
+        // Loadouts the built-in squadron templates reference by id.
+        for id in ["squad-leader", "builder-sonnet", "builder-codex", "reviewer-codex", "reviewer-gemini",
+                   "checker-haiku", "business-analyst", "business-writer"] {
+            XCTAssertTrue(modes.contains { $0.id == id && $0.integrations.isEmpty }, id)
+        }
     }
 
     func testOlderLoadoutJSONGetsSafeDefaults() throws {

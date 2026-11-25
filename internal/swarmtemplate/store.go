@@ -42,6 +42,10 @@ type Summary struct {
 	Description string           `json:"description,omitempty"`
 	Latest      Version          `json:"latest"`
 	Problems    []VersionProblem `json:"problems,omitempty"`
+	// Builtin marks a template shipped with the binary; ShadowsBuiltin marks a
+	// user template whose name hides a built-in. Both additive.
+	Builtin        bool `json:"builtin,omitempty"`
+	ShadowsBuiltin bool `json:"shadows_builtin,omitempty"`
 }
 
 type Store struct{ dir string }
