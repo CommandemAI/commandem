@@ -191,6 +191,14 @@ func (g *grantStore) set(email string, role Role, by string, at time.Time) error
 		return errConfigAdmin
 	}
 	next := g.copyLocked()
+	if _, had := next.Grants[email]; !had {
+		// A session that predates the grant never proved which account holds
+		// the address, so it is refused and its owner signs in again, which
+		// binds the role to that account.
+		if at.UnixMilli() > next.SessionFloor[email] {
+			next.SessionFloor[email] = at.UnixMilli()
+		}
+	}
 	next.Grants[email] = Grant{Role: role, GrantedBy: by, GrantedAt: stamp(at)}
 	return g.save(next)
 }
@@ -238,6 +246,24 @@ func (g *grantStore) bindSubject(email, subject string) error {
 	next := g.copyLocked()
 	next.Subjects[email] = subject
 	return g.save(next)
+}
+
+// bindSession is the use-time half of bindSubject: it checks and, for an
+// email that holds a role and is not yet bound, records the session's subject.
+func (g *grantStore) bindSession(email, subject string) error {
+	g.mu.RLock()
+	bound, granted := g.data.Subjects[email], g.admins[email]
+	if _, ok := g.data.Grants[email]; ok {
+		granted = true
+	}
+	g.mu.RUnlock()
+	switch {
+	case bound != "" && bound != subject:
+		return errSubject
+	case bound != "" || !granted:
+		return nil
+	}
+	return g.bindSubject(email, subject)
 }
 
 // endSessions refuses every session for email issued before now. Floors

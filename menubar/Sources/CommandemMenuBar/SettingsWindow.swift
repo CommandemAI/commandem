@@ -1228,7 +1228,7 @@ struct SettingsWindowView: View {
         ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
-        "commandem.quitOnWindowClose", TerminalPersistence.key,
+        "commandem.quitOnWindowClose", TerminalPersistence.key, TerminalAutoStart.key,
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,
         "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",

@@ -158,6 +158,9 @@ func build(c Config) (http.Handler, Config, error) {
 	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
 		return nil, c, errors.New("workflow ingress state directory must be private")
 	}
+	if err := checkRecordModes(c.Dir); err != nil {
+		return nil, c, err
+	}
 	c.Secret = bytes.Clone(c.Secret)
 	if c.RateLimit <= 0 {
 		c.RateLimit = defaultRateLimit

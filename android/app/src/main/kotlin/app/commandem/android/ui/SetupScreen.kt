@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -15,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +59,7 @@ fun SetupScreen(
         error("pair not wired")
     },
     onConnected: (Connection) -> Unit,
+    onTryDemo: (() -> Unit)? = null,
 ) {
     var pairUrl by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
@@ -74,11 +78,18 @@ fun SetupScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
                 .testTag("setup.screen"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(text = "Commandem", style = MaterialTheme.typography.headlineSmall)
+            if (onTryDemo != null) {
+                TextButton(onClick = onTryDemo, enabled = !pairing && !testing) {
+                    Text("Try demo")
+                }
+                Text("Browse sample projects without pairing.", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 text = "Pair this device with a `commandem web` server using a one-time code.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -227,6 +238,7 @@ fun SetupScreen(
                     Text("Connect")
                 }
             }
+            PrivacyPolicyLink()
         }
     }
 }

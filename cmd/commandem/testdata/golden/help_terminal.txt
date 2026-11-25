@@ -1,0 +1,27 @@
+Smart terminals: list and read shared terminal tabs, stage commands for the owner to run, and keep content-free access receipts.
+
+Usage:
+  commandem terminal <ls|read|blocks|check|run|type|share|log|evidence|commands> <pattern> [flags] [-- TEXT]
+
+Flags:
+      --add string        commands: add a personal saved command with this name (command after --).
+      --cwd string        evidence --save: where the command ran.
+      --dry-run           run, type: print what would be staged and stage nothing.
+      --duration string   evidence --save: how long the command ran (e.g. 12.4s).
+      --enter             type: press Enter after the text.
+      --exit int          evidence --save: the command's exit code.
+  -h, --help              help for terminal
+      --json              Emit machine-readable JSON (one top-level named key).
+      --label string      run: the label for the new tab.
+      --last int          blocks: how many recent command blocks to return.
+      --lines int         read: how many trailing lines to return.
+      --no-wait           run, type: stage the request and return at once.
+      --off               share: stop sharing the tab.
+      --on                share: share the tab with agents.
+      --request string    check: judge a staged request by id instead of --tab.
+      --rm string         commands: remove the personal saved command with this name.
+      --save              evidence: save redacted output read from stdin.
+      --since string      log: only accesses newer than this (e.g. 24h).
+      --source string     check: where the text came from: chat, repo or saved.
+      --tab string        read, blocks, type, share, check: the terminal tab (session id).
+      --wait string       run, type: how long to wait for the owner's decision. (default "120s")

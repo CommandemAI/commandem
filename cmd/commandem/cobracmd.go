@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "terminal": "dispatch", "instructions": "registry",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -262,12 +262,17 @@ func subcommands() []*cobra.Command {
 				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach, close, or close-all (every holder Commandem started); never silently recreate a missing holder.")
 				fs.String("session-id", "", "Exact terminal epoch for shell-session attach/close.")
 				fs.Bool("fleet", false, "With shell-session, use the app-level terminal rooted in the home directory.")
+				fs.String("label", "", "With shell-session create: a label for the tab (at most 64 characters).")
+				fs.String("origin", "", "With shell-session create: who opened the tab, owner or agent.")
+				fs.String("lane", "", "With shell-session create: the agent lane that asked for the tab.")
+				fs.String("request", "", "With shell-session create: the terminal request id the tab answers.")
+				fs.Bool("no-integration", false, "With shell-session create: start a plain shell with no command marks.")
 				fs.Bool("json", false, "Emit terminal-session references as JSON; attach is a PTY operation.")
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
 				fs.Bool("pathem", false, "Open the project in the Pathem file manager (if installed).")
-				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml `agent`.")
+				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml `agent`. With shell-session create it names the agent that asked for the tab.")
 				fs.Bool("print", false, "Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
 				fs.String("cloud", "", "Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.")
@@ -524,6 +529,7 @@ func subcommands() []*cobra.Command {
 				fs.String("release", "", "With take: clear the reservation on this slot (e.g. claude-2) instead of taking one.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		terminalCobra(),
 		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
@@ -1731,6 +1737,7 @@ func subcommands() []*cobra.Command {
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
 				fs.Bool("show-url", false, "Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code.")
+				fs.Bool("loopback-only", false, "Restrict the pairing code and resulting token to loopback connections. Requires a literal loopback --url.")
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),

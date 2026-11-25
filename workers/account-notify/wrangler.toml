@@ -1,0 +1,30 @@
+name = "commandem-account-notify"
+main = "worker.mjs"
+compatibility_date = "2026-11-25"
+workers_dev = false
+preview_urls = false
+
+[vars]
+ENABLED = "0"
+SIGNUPS_OPEN = "0"
+PUBLIC_ORIGIN = "https://commandem.ai"
+MAIL_FROM = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "commandem-account-notify"
+database_id = "REPLACE_WITH_APPROVED_D1_ID"
+
+[[ratelimits]]
+name = "SIGNUP_LIMIT"
+namespace_id = "1008"
+simple = { limit = 5, period = 60 }
+
+[triggers]
+crons = ["0 * * * *"]
+
+[observability]
+enabled = false
+
+# No routes. Enable and add one production route only with owner approval.
+# Runtime secrets: LINK_KEY (32 random bytes, base64), MAIL_API_KEY.

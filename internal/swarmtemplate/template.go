@@ -66,6 +66,9 @@ type Worker struct {
 	Model   string `toml:"model,omitempty" json:"model,omitempty"`
 	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
 	Account string `toml:"account,omitempty" json:"account,omitempty"`
+	// Loadout names a saved Loadout (id or name) whose agent/model/effort/
+	// account this worker takes; explicit fields above override it.
+	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
 	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
 	// Definition references an agent definition ("project:<slug>" or
 	// "library:<slug>[@N]"). Raw string; resolution belongs to other packages.
@@ -252,8 +255,12 @@ func validateDefinitions(t *Template, deferPlaceholders bool) error {
 	if !any {
 		return nil
 	}
-	if t.Routing.Loadout != "" {
-		return fmt.Errorf("definition cannot be combined with routing.loadout (loadout execution is unsupported)")
+	loadout := t.Routing.Loadout != ""
+	for _, w := range t.Workers {
+		loadout = loadout || w.Loadout != ""
+	}
+	if loadout {
+		return fmt.Errorf("definition cannot be combined with a Loadout (routing.loadout or worker loadout)")
 	}
 	if t.Task.Decompose {
 		return fmt.Errorf("definition cannot be combined with task.decompose")

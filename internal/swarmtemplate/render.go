@@ -87,7 +87,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	}
 	for i := range p.Workers {
 		w := &p.Workers[i]
-		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Verify, &w.Definition} {
+		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Loadout, &w.Verify, &w.Definition} {
 			*s = sub(*s)
 		}
 	}

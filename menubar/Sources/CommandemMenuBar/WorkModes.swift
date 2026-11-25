@@ -325,6 +325,7 @@ enum WorkModeStore {
     static func saveCustom(_ modes: [WorkMode], defaults: UserDefaults = TestPrefsOverride.defaults) {
         let clean = modes.map { mode -> WorkMode in var m = mode; m.builtIn = false; return m }
         if let data = try? JSONEncoder().encode(clean) { defaults.set(data, forKey: customKey) }
+        LoadoutExport.syncToSupportDir(defaults: defaults)  // Go-side resolver reads this file
     }
 
     static func projectActiveKey(_ project: String) -> String { "commandem.workModes.active.project." + project }
@@ -866,6 +867,13 @@ struct WorkModesSettingsView: View {
                         ForEach(projects.sorted(), id: \.self) { Text($0).tag($0) }
                     }
                 }
+                if scope == .project, !project.isEmpty, draft.supportsPaneApplication {
+                    Toggle("Default Loadout for new chats in \(project)", isOn: Binding(
+                        get: { WorkModeStore.newChatDefault(project: project) == draft.id },
+                        set: { WorkModeStore.setNewChatDefault($0 ? draft.id : nil, project: project) }))
+                    Text("New chat tabs in this project start with this Loadout. Existing tabs are not changed.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if draft.applicationPolicy == .routingOnly {
                     Text("Routing-only Loadouts apply only to Global defaults; project and pane application are not supported.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -987,5 +995,84 @@ struct WorkModesSettingsView: View {
             status = warning ?? "Applied to \(targetScope == .app ? "global defaults" : targetProject)."
             applying = false
         }
+    }
+}
+
+
+/// Staging for a Loadout picked while a turn is running. Applying a Loadout
+/// can change the agent, permission mode, account and privacy mode, all of
+/// which move the chat's identity and restart it; doing that mid-turn would
+/// abandon the running reply. So a busy pick is only recorded here, and the
+/// pane applies it the moment the turn ends (before the next message).
+struct LoadoutStaging: Equatable {
+    enum Outcome: Equatable {
+        case applyNow
+        case staged
+        case unchanged
+        case refused
+    }
+
+    private(set) var pendingID: String?
+    private(set) var pendingKey: String?
+
+    mutating func pick(_ workMode: WorkMode, currentID: String, busy: Bool, key: String) -> Outcome {
+        guard workMode.supportsPaneApplication else { return .refused }
+        guard busy else {
+            clear()
+            return .applyNow
+        }
+        if workMode.id == currentID && pendingID == nil { return .unchanged }
+        if workMode.id == currentID {
+            // Picking the active Loadout again cancels the staged one.
+            clear()
+            return .unchanged
+        }
+        pendingID = workMode.id
+        pendingKey = key
+        return .staged
+    }
+
+    /// The staged Loadout id to apply now, or nil while the turn is still
+    /// running or when the pane has moved to another conversation.
+    mutating func settle(busy: Bool, key: String) -> String? {
+        guard !busy, let id = pendingID else { return nil }
+        let owner = pendingKey
+        clear()
+        return owner == key ? id : nil
+    }
+
+    mutating func clear() {
+        pendingID = nil
+        pendingKey = nil
+    }
+
+    /// Records a Loadout to apply after the turn even when it is the active
+    /// one (Revert to the Loadout the pane drifted from).
+    mutating func stage(_ workMode: WorkMode, key: String) {
+        pendingID = workMode.id
+        pendingKey = key
+    }
+}
+
+/// Window side of the Loadout shortcuts: names the selected chat tab of the
+/// primary pane and posts; only the pane hosting that tab reacts.
+enum LoadoutShortcut {
+    @MainActor static func post(command: String, project: String?) {
+        guard let project else { return }
+        let pane = ChatRegistry.storageKey(for: project, secondary: false)
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: ChatTabStore.state(for: pane).selected, inPane: pane)
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: command,
+                                        userInfo: ["command": command, "namespace": ns])
+    }
+}
+
+extension WorkMode {
+    /// One-line description for the Loadout menu: what it actually sets.
+    func menuDetail() -> String {
+        let agentLabel = ChatAgentPrefs.label(agent)
+        let modelLabel = ChatProviderModels.label(model, agent: agent)
+        let modeLabel = ChatModePrefs.providerLabel(
+            ChatModePrefs.effective(permissionMode, agent: agent), agent: agent)
+        return "\(agentLabel) · \(modelLabel) · \(modeLabel)"
     }
 }

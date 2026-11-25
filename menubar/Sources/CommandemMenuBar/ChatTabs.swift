@@ -335,6 +335,10 @@ enum ChatTabStore {
         let next = (map[paneKey] ?? ChatTabState()).adding().state
         map[paneKey] = next
         save(map)
+        // A project's default Loadout for new chats rides the new tab only.
+        WorkModeStore.seedNewChatTab(
+            namespace: ChatRegistry.chatTabKey(paneKey: paneKey, tab: next.selected),
+            project: ChatRegistry.projectName(forPaneKey: paneKey))
         return next
     }
 

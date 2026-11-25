@@ -110,6 +110,10 @@ var mcpProjectClampAwareTools = map[string]bool{
 	"commandem_recall":   true,
 	"commandem_queue":    true,
 	"commandem_inbox":    true,
+	// Smart terminals: both resolve the project through
+	// mcpAllowlistResolveProject, so a project outside --projects never matches.
+	"commandem_terminal_list": true,
+	"commandem_terminal_read": true,
 }
 
 // mcpProjectUnclampedTools are tools DELIBERATELY left fleet-wide even under

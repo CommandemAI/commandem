@@ -51,7 +51,8 @@ func TestAccountServesTheLaunchSliceOverTLS(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ready, done := make(chan net.Addr, 1), make(chan error, 1)
-	args := accountArgs(t)
+	association := writeFile(t, t.TempDir(), "association.txt", "fixture association", 0o644)
+	args := append(accountArgs(t), "--apple-domain-association-file", association)
 	go func() { done <- runAccount(ctx, args, io.Discard, func(a net.Addr) { ready <- a }) }()
 	var addr net.Addr
 	select {
@@ -74,6 +75,9 @@ func TestAccountServesTheLaunchSliceOverTLS(t *testing.T) {
 	}
 	if code, body := get("/healthz"); code != http.StatusOK || body != "ok\n" {
 		t.Fatalf("healthz: %d %q", code, body)
+	}
+	if code, body := get("/.well-known/apple-developer-domain-association.txt"); code != http.StatusOK || body != "fixture association" {
+		t.Fatalf("Apple association: %d %q", code, body)
 	}
 	code, body := get("/")
 	for _, want := range []string{"Sign in with Apple", "Sign in with Google", "Sign in with GitHub", "We do not receive or store your prompts"} {

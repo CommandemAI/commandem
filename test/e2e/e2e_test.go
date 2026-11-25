@@ -3645,3 +3645,21 @@ func TestHealthPolicyReadable(t *testing.T) {
 		t.Fatalf("malformed project manifest: %v", ch)
 	}
 }
+
+func (c *cli) runEnvStdin(stdin string, env []string, args ...string) (string, string, int) {
+	c.t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Env = append(baseEnv(c.home), env...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	code := 0
+	if err := cmd.Run(); err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			c.t.Fatalf("run %v: %v", args, err)
+		}
+		code = ee.ExitCode()
+	}
+	return out.String(), errb.String(), code
+}

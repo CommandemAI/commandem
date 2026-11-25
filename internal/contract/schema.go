@@ -178,6 +178,12 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(ApprovalDecisionResponse{}),
 		},
 		{
+			ID:          "chat_decision_request",
+			Title:       "commandem POST /api/chat/decision request v1",
+			Description: "Answers a confirmation emitted by a running chat turn. Generated from internal/contract.ChatDecisionRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatDecisionRequest{}),
+		},
+		{
 			ID:          "chat_options",
 			Title:       "commandem GET /api/chat/options v1",
 			Description: "Discovered provider/model/effort catalog for the chat composer. Generated from internal/contract.ChatOptionsResponse; do not hand-edit.",

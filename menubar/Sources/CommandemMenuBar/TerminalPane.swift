@@ -80,6 +80,7 @@ final class TerminalRegistry {
         let id = nextID[project] ?? 0
         nextID[project] = id + 1
         let tv = CommandemTerminalMenuView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+        tv.traceLabel = "\(project)#\(id)"
         tv.contextMenuIsCurrent = { [weak self, weak tv] in
             self?.selectedByProject[project] == id
                 && self?.store[project]?.contains(where: { $0.id == id && $0.view === tv }) == true
@@ -89,8 +90,7 @@ final class TerminalRegistry {
             tv.feed(text: "Demo workspace: terminal execution is disabled.\r\nUse the local planning, Files and Git views.\r\n")
         } else if !isSnapshotting {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-            var env = ProcessInfo.processInfo.environment
-            env["TERM"] = "xterm-256color"
+            let env = TerminalEnvironment.build(base: ProcessInfo.processInfo.environment)
             // -l (login) so the user's full PATH/env loads, like Terminal.app.
             tv.startProcess(executable: executable ?? shell, args: arguments ?? ["-l"],
                             environment: env.map { "\($0.key)=\($0.value)" },
@@ -222,6 +222,11 @@ struct TerminalTabView: View {
     let project: String
     let workingDir: String
     var commandemPath: String? = nil
+    /// Switches the Shell tab to the one-shot runner. nil hides the menu row.
+    var onQuickCommand: (() -> Void)? = nil
+    /// Snapshot harness only: seeds this many processless sessions that show
+    /// a sample prompt, so the tab strip and text inset can be rendered.
+    var previewShells = 0
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
@@ -255,76 +260,98 @@ struct TerminalTabView: View {
         ChatAppearancePrefs.size(chatFontSize)
     }
 
+    /// Same fill the terminal view paints, so the inset around it is not a seam.
+    private var terminalBackground: SwiftUI.Color {
+        if let t = ThemeStore.current, let c = NSColor(hex: t.terminalBackground) { return SwiftUI.Color(nsColor: c) }
+        return SwiftUI.Color(nsColor: isDark ? NSColor(white: 0.11, alpha: 1) : NSColor(white: 0.99, alpha: 1))
+    }
+
+    /// Chat-tab items for the live sessions: shell name plus its number.
+    private var tabItems: [ChatTabStrip.Item] {
+        let shell = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh").lastPathComponent
+        return sessionIDs.enumerated().map { idx, sid in
+            ChatTabStrip.Item(id: sid, title: "\(shell) \(idx + 1)", agent: "terminal", busy: false,
+                              filePath: workingDir.isEmpty ? "(no working dir)" : workingDir)
+        }
+    }
+
     var body: some View {
         let _ = themeGen  // re-render (recreating CommandemTerminal) on a theme change
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 0) {
             sessionBar
-            Text(keepRunning ? "Shells keep running when the app closes. History: Ctrl-A, then [."
-                             : "Shells close when the app quits (Settings: keep terminal sessions running). History: Ctrl-A, then [.")
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
-            if !holderMessage.isEmpty { Text(holderMessage).font(.callout).textSelection(.enabled).padding(.horizontal) }
-            if references.contains(where: { $0.state == "gone" || $0.state == "closed" }) {
-                Button("Forget ended sessions") { Task { await forgetEnded() } }.disabled(operationBusy)
-                    .padding(.horizontal)
+            if !holderMessage.isEmpty {
+                Text(holderMessage).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             }
             if let sel = selected {
                 CommandemTerminal(project: project, sessionID: sel, isDark: isDark,
                                 accent: accentNS, cbSafe: colorBlindSafe, fontSize: fontSize)
                     .id(sel)
+                    .padding(.leading, Space.md).padding(.top, Space.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(terminalBackground)
             } else {
                 VStack(spacing: Space.sm) {
                     Image(systemName: "terminal").font(.largeTitle).foregroundStyle(.secondary)
-                    Button("New Terminal") { Task { await addSession() } }.disabled(operationBusy || commandemPath == nil)
+                    Button("Start terminal") { Task { await addSession() } }.disabled(operationBusy || commandemPath == nil)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: project + "|" + workingDir) { await sync() }
-    }
-
-    private var sessionBar: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(sessionIDs.enumerated()), id: \.element) { idx, sid in
-                HStack(spacing: Space.xs) {
-                    Image(systemName: "terminal").font(.caption2)
-                    Text("\(idx + 1)").font(.caption.monospacedDigit())
-                    Button { Task { await close(sid) } } label: {
-                        Image(systemName: "xmark").font(.caption2)
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .help("Close terminal \(idx + 1)")
-                }
-                .padding(.horizontal, Space.sm).padding(.vertical, 3)
-                .background(sid == selected ? Color.accentColor.opacity(0.20)
-                                            : Color.secondary.opacity(0.10),
-                            in: Capsule())
-                .contentShape(Capsule())
-                .onTapGesture { selected = sid; TerminalRegistry.shared.select(sid, for: project) }
-            }
-            Button { Task { await addSession() } } label: { Image(systemName: "plus") }
-                .buttonStyle(.borderless)
-                .help("New terminal").disabled(operationBusy || commandemPath == nil)
-                .accessibilityLabel("New terminal")
-            if selected != nil {
-                DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Terminal actions",
-                             contextItems: { terminalMenuItems() }, items: { terminalMenuItems() })
-                    .frame(width: 22, height: 22)
-            }
-            Button("Refresh") { Task { await sync() } }.disabled(operationBusy)
-            Spacer()
-            Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
+        .task(id: project + "|" + workingDir) {
+            seedPreview()
+            await sync()
+            await openIfNeeded()
         }
-        .padding(.horizontal).padding(.top, Space.sm)
     }
 
+    /// The chat tab strip itself (one shared look), with the working
+    /// directory and the actions menu trailing it, quietly.
+    private var sessionBar: some View {
+        HStack(spacing: Space.sm) {
+            if !sessionIDs.isEmpty {
+                ChatTabStrip(items: tabItems, selected: selected ?? -1,
+                             onSelect: { sid in selected = sid; TerminalRegistry.shared.select(sid, for: project) },
+                             onClose: { sid in Task { await close(sid) } },
+                             onAdd: { Task { await addSession() } })
+            }
+            Spacer(minLength: 0)
+            Text(workingDir.isEmpty ? "(no working dir)" : (workingDir as NSString).abbreviatingWithTildeInPath)
+                .font(.caption2).foregroundStyle(.tertiary)
+                .lineLimit(1).truncationMode(.middle)
+                .layoutPriority(-1)
+                .help(workingDir)
+            DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Terminal actions",
+                         contextItems: { terminalMenuItems() }, items: { terminalMenuItems() })
+                .frame(width: 22, height: 22)
+        }
+        .padding(.trailing, Space.md)
+    }
+
+    /// Everything that used to be loose chrome: the shell actions, the facts
+    /// the gray hint line carried, Refresh and Quick command.
     private func terminalMenuItems() -> [DeferredMenu.Item] {
-        guard let selected else { return [] }
-        return ContextMenuPresentation.deferredItems(
-            TerminalRegistry.shared.menuEntries(project: project, session: selected))
+        var items: [DeferredMenu.Item] = []
+        if let selected {
+            items += ContextMenuPresentation.deferredItems(
+                TerminalRegistry.shared.menuEntries(project: project, session: selected))
+            items.append(.separator)
+        }
+        if let onQuickCommand {
+            items.append(DeferredMenu.Item(title: "Quick command", action: onQuickCommand))
+        }
+        items.append(DeferredMenu.Item(title: "Refresh", disabled: operationBusy, action: { Task { await sync() } }))
+        if references.contains(where: { $0.state == "gone" || $0.state == "closed" }) {
+            items.append(DeferredMenu.Item(title: "Forget ended sessions", disabled: operationBusy,
+                                           action: { Task { await forgetEnded() } }))
+        }
+        items.append(.separator)
+        items.append(DeferredMenu.Item(title: keepRunning
+            ? "Shells keep running when Commandem quits"
+            : "Shells close when Commandem quits (see Settings)", isHeader: true))
+        items.append(DeferredMenu.Item(title: "History: Ctrl-A, then [", isHeader: true))
+        return items
     }
 
     // One explicit restore/read per mount or Refresh, never in the body.
@@ -348,7 +375,27 @@ struct TerminalTabView: View {
         else { selected = ids.first }
         if let selected { TerminalRegistry.shared.select(selected, for: project) }
         let ended = refs.filter { $0.state != "running" }.count
-        holderMessage = ended > 0 ? "\(ended) saved shell(s) ended or are unavailable. They were not replaced; create a new terminal explicitly." : ""
+        holderMessage = ended > 0 ? "\(ended) saved shell(s) ended or are unavailable. They were not replaced." : ""
+    }
+    @MainActor private func seedPreview() {
+        guard isSnapshotting, previewShells > 0, sessionIDs.isEmpty else { return }
+        var ids: [Int] = []
+        for _ in 0..<previewShells {
+            let id = TerminalRegistry.shared.newSession(for: project, workingDir: workingDir)
+            TerminalRegistry.shared.view(project: project, session: id)?.feed(text:
+                "\u{1B}[1;32m\u{279C}\u{1B}[0m  \u{1B}[1;36mapi-server\u{1B}[0m \u{1B}[1;34mgit:(\u{1B}[31mmain\u{1B}[34m)\u{1B}[0m ls\r\nMakefile  README.md  cmd  internal\r\n\u{1B}[1;32m\u{279C}\u{1B}[0m  \u{1B}[1;36mapi-server\u{1B}[0m \u{1B}[1;34mgit:(\u{1B}[31mmain\u{1B}[34m)\u{1B}[0m ")
+            ids.append(id)
+        }
+        sessionIDs = ids; selected = ids.first
+        if let selected { TerminalRegistry.shared.select(selected, for: project) }
+    }
+
+    /// Opening the view with no live shell resumes (sync already attached any
+    /// kept holder) or starts one, per the preference. Once per mount: closing
+    /// the last tab afterwards leaves the pane empty on purpose.
+    @MainActor private func openIfNeeded() async {
+        guard !isSnapshotting, !Task.isCancelled, commandemPath != nil, !operationBusy else { return }
+        await TerminalAutoStart.startIfNeeded(liveCount: sessionIDs.count) { await addSession() }
     }
     @MainActor private func addSession() async {
         guard !operationBusy, !isSnapshotting else { return }
@@ -394,17 +441,16 @@ struct ShellTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $mode) {
-                Text("Terminal").tag("terminal")
-                Text("Quick command").tag("quick")
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .fixedSize()
-            .padding(.horizontal).padding(.top, Space.sm)
-
             if mode == "terminal" {
-                TerminalTabView(project: project, workingDir: workingDir, commandemPath: model.commandemPath)
+                TerminalTabView(project: project, workingDir: workingDir, commandemPath: model.commandemPath,
+                                onQuickCommand: { mode = "quick" })
             } else {
+                HStack {
+                    Button { mode = "terminal" } label: { Label("Terminal", systemImage: "chevron.left") }
+                        .buttonStyle(.borderless)
+                    Spacer()
+                }
+                .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
                 ShellPaneView(project: project, workingDir: workingDir, model: model)
             }
         }

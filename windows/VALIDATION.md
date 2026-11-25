@@ -861,3 +861,70 @@ The next separate unit is `t-00c24cae`. Its declared controls, current gate stat
 and limits are recorded in [Windows project discovery](../docs/windows-project-discovery.md).
 Historical counts above do not qualify the new picker; source-bound receipts are
 under support `orchestration/evidence/codex-windows-projects-20261016/`.
+
+## 2026-11-25 Windows Remote stage A0
+
+Stage A0 of the Windows release plan validates the November 24 in-turn approval,
+SPKI pinning, and HTTP host-policy increment. The tested main commit was
+`7ba017e6d09d2840b09694d4ad7cc94d46a68c53`. An incremental Git bundle was
+sent by SCP, verified by SHA-256 in the guest, and checked out in an isolated
+directory under `C:\cm\codex`. The existing checkout was preserved. No GitHub
+credentials were transferred and no tools were installed.
+
+The Windows 11 ARM64 VM used .NET SDK 10.0.301 with the existing .NET 9
+runtimes. PowerShell's effective policy was `Restricted`. The documented
+inline equivalents of `validate.ps1` ran with the same architecture, two
+MSBuild workers, test-before-build order, and separate native exit statuses.
+The measured wall times below include restore and compilation.
+
+| Architecture | Tests passed / failed / skipped | Test wall time | WinUI Debug build | Build wall time | Executable PE machine |
+| --- | --- | ---: | --- | ---: | --- |
+| Native ARM64 | 694 / 0 / 0 | 26.91 s | 0 errors, 0 warnings | 49.94 s | `0xAA64` |
+| x64 under Prism | 694 / 0 / 0 | 28.89 s | 0 errors, 0 warnings | 42.15 s | `0x8664` |
+
+Both test sets include 31 `ChatConfirmationTests` and 61
+`TransportSecurityTests`. VSTest diagnostics for the x64 pass show that the
+ARM64 SDK selected and verified the installed x64 `dotnet.exe` for testhost.
+
+The mutation control removed the `api/chat/decision` POST and its dependent
+receipt check in the guest checkout only. The mutated code compiled. The
+focused ARM64 run exited 1 after 12.56 s with 24 passed, seven failed, and
+zero skipped. Both Allow and Deny wire cases saw GET alone where they
+expected GET and POST. Five receipt/refusal cases also failed. After
+restoring the original file byte for byte and checking its SHA-256, all
+31 confirmation tests passed in 5.82 s. The guest source checkout was clean
+afterward.
+
+A0 required no product compile fixes and exposed no required server change.
+Live server interaction, interactive WinUI validation, and physical x64
+acceptance remain separate gates. Raw output, TRX files, the x64 test-host
+trace, and the mutation receipts are under
+`orchestration/evidence/windows-a0-20261125-7ba017e6/` in Commandem support.
+
+## A8 native ARM64 MSIX lifecycle
+
+The Windows 11 ARM64 VM ran the matrix from the signed-in desktop session
+with its existing self-signed development certificate. Test package names
+were unique, and the test used the production settings and Credential Locker
+implementations with a synthetic token and URL.
+
+| Step | Observed result |
+| --- | --- |
+| Fresh beta.1 install | No fixture settings or credential before seeding. Settings and Locker round-tripped after seeding. The JSON held no token. |
+| Alternate beta.2 family | The full-trust app could still read both the fixture settings and the Locker entry. Changing the package family alone did not isolate these stores. |
+| Red control in beta.2 | Keeping the settings and changing only the Locker lookup resource caused the retention check to fail. The original Locker entry remained accessible. |
+| Same-family beta.1 to beta.2 | Upgrade from `1.2.1.0` to `1.2.2.0` kept the settings and token. |
+| Uninstall and same-family reinstall | The package registration disappeared. After reinstall, the settings and Locker entry were both present. |
+| Cleanup | The fixture explicitly cleared settings and the Locker entry, removed its packages and confirmed unchanged preexisting package registrations. |
+
+Credential and settings retention are observations for this Windows
+full-trust development package. Native x64 remains untested.
+
+### A5 visible toast follow-up
+
+An interactive scheduled task launched the unpackaged notification fixture,
+hid its window, waited for the Windows notification-history entry, and
+captured the lower-right desktop region. The image shows **Approval requested**
+and **Open Commandem to review this item.** This verifies visible delivery
+from the native shell with a synthetic inbox response. Installed-package
+click-through remains unverified.
