@@ -30,7 +30,17 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := []string{"SHELL=/bin/zsh", "TERM=xterm-256color", "ZDOTDIR=" + zdot}
-	defer c.runEnv(env, "open", "--shell-session", "close-all")
+	var tabID string
+	defer func() {
+		_, _, _ = c.runEnv(env, "open", "--shell-session", "close-all")
+		// Observed 2026-11-25: close-all reports the tab closed, yet its SCREEN
+		// server (and a login child) outlives the test, ~25 leaked per suite
+		// history. The mechanism is not convicted; until it is, reap by name so
+		// the test does not leave holders (and ptys) behind.
+		if tabID != "" {
+			_ = exec.Command("/usr/bin/pkill", "-f", "cmterm-"+tabID).Run()
+		}
+	}()
 	out, stderr, code := c.runEnv(env, "open", "--shell-session", "create", "alpha", "--label", "build", "--json")
 	if code != 0 {
 		t.Fatalf("create: %d %s", code, stderr)
@@ -44,6 +54,7 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 		t.Fatalf("create output: %v %s", err, out)
 	}
 	_ = repo
+	tabID = s.ID
 
 	attach := exec.Command("/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c",
 		"stty rows 30 cols 100; exec "+binPath+" open --shell-session attach alpha --session-id "+s.ID)
