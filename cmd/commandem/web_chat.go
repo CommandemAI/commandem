@@ -1698,7 +1698,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
 		return
 	}
-	name, scope, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name)
+	name, scope, loopbackOnly, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name, webRequestFromLoopback(r))
 	if nameErr != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, nameErr.Error()), http.StatusBadRequest)
 		return
@@ -1711,7 +1711,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 	// scope travels from the owner's `commandem pair --scope` choice through
 	// consumePairing, already normalized -- the phone never chooses its own
 	// power (Mission 803).
-	token, finalName, err := mintDeviceTokenWithScope(name, scope)
+	token, finalName, err := mintDeviceTokenForSource(name, scope, loopbackOnly)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
@@ -1919,15 +1919,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"chat is disabled; start the server with --allow-dispatch"}`, http.StatusForbidden)
 		return
 	}
-	var d struct {
-		Key       string `json:"key"`        // the turn's idempotency_key
-		ConfirmID string `json:"confirm_id"` // from the confirm event
-		Decision  string `json:"decision"`   // "allow" | "deny"
-		Reason    string `json:"reason,omitempty"`
-		Scope     string `json:"scope,omitempty"`
-		Pattern   string `json:"pattern,omitempty"` // accepted for old clients, never forwarded
-		Source    string `json:"source,omitempty"`
-	}
+	var d contract.ChatDecisionRequest
 	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
 	if !ok {
 		return
