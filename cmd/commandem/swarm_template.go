@@ -24,7 +24,7 @@ import (
 )
 
 func init() {
-	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F|--from FULL_ID)|rm NAME --yes] [--json]"}
+	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F|--from FULL_ID)|rm NAME --yes|default PROJECT [NAME|--clear]] [--json]"}
 	swarmActions["run"] = swarmAction{run: swarmTemplateRun, usage: "swarm run NAME [--version N] [--param k=v ...] [--execute --yes] [--json]"}
 }
 
@@ -71,8 +71,10 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		allowed = []string{"file", "from"}
 	case "rm":
 		allowed = []string{"yes"}
+	case "default":
+		allowed = []string{"clear", "primary"}
 	default:
-		return swarmError(cmd, fmt.Errorf("unknown swarm template action %q; use ls, show, history, save or rm", action))
+		return swarmError(cmd, fmt.Errorf("unknown swarm template action %q; use ls, show, history, save, rm or default", action))
 	}
 	if err := swarmTemplateFlags(cmd, allowed...); err != nil {
 		return swarmError(cmd, err)
@@ -81,10 +83,13 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 	if action == "ls" {
 		want = 0
 	}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if action == "default" {
+		return swarmTemplateDefault(cmd, args, asJSON)
+	}
 	if len(args) != want {
 		return swarmUsage(cmd, "template")
 	}
-	asJSON, _ := cmd.Flags().GetBool("json")
 	store := swarmtemplate.Open()
 	switch action {
 	case "ls":
@@ -112,15 +117,18 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		return 0
 	case "show":
 		version, _ := cmd.Flags().GetInt("version")
-		_, v, raw, err := store.LoadReadOnlyOrBuiltin(args[0], version)
+		t, v, raw, err := store.LoadReadOnlyOrBuiltin(args[0], version)
 		if err != nil {
 			return swarmError(cmd, err)
 		}
 		if asJSON {
+			// definition is the parsed template (additive), so an editor never
+			// parses TOML itself.
 			return swarmJSON(cmd, "template", struct {
 				swarmtemplate.Version
-				Content string `json:"content"`
-			}{v, string(raw)})
+				Content    string                  `json:"content"`
+				Definition *swarmtemplate.Template `json:"definition"`
+			}{v, string(raw), t})
 		}
 		if _, err = fmt.Fprint(cmd.OutOrStdout(), string(raw)); err != nil {
 			return swarmError(cmd, err)
@@ -208,6 +216,60 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	return swarmUsage(cmd, "template")
+}
+
+// swarmTemplateDefault reads or writes a project's default squadron template
+// (the additive `squadron_template` key in its commandem.toml). The name must
+// resolve to a built-in or saved template before it is recorded; the write
+// reuses the manifest transaction and the cross-worktree refusal.
+func swarmTemplateDefault(cmd *cobra.Command, args []string, asJSON bool) int {
+	clear, _ := cmd.Flags().GetBool("clear")
+	if len(args) < 1 || len(args) > 2 || (clear && len(args) != 1) {
+		return swarmUsage(cmd, "template")
+	}
+	p, code := resolveProject(args[0])
+	if p == nil {
+		return code
+	}
+	write := clear || len(args) == 2
+	if write {
+		if err := swarmTemplateMutationAllowed(); err != nil {
+			return swarmError(cmd, err)
+		}
+		name := ""
+		if !clear {
+			name = strings.TrimSpace(args[1])
+			if _, _, _, err := swarmtemplate.Open().LoadReadOnlyOrBuiltin(name, 0); err != nil {
+				return swarmError(cmd, fmt.Errorf("cannot make %q the default for %s: %w", name, p.Name, err))
+			}
+		}
+		primary, _ := cmd.Flags().GetBool("primary")
+		if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
+			return code
+		}
+		if err := registry.UpdateManifestFields(p.WorkingDir, func(f *registry.ManifestFields) error {
+			f.SquadronTemplate = name
+			return nil
+		}); err != nil {
+			return swarmError(cmd, err)
+		}
+	}
+	f, err := registry.ReadManifestFields(p.WorkingDir)
+	if err != nil {
+		return swarmError(cmd, err)
+	}
+	if asJSON {
+		return swarmJSON(cmd, "template_default", struct {
+			Project  string `json:"project"`
+			Template string `json:"template"`
+		}{p.Name, f.SquadronTemplate})
+	}
+	if f.SquadronTemplate == "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s has no default squadron template\n", p.Name)
+	} else {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s default squadron template: %s\n", p.Name, f.SquadronTemplate)
+	}
+	return 0
 }
 
 func swarmTemplateSource(path string) ([]byte, error) {
