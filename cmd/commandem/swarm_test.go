@@ -21,7 +21,7 @@ func TestSwarmVerbRegistersAllFlags(t *testing.T) {
 	if cmd.GroupID != "agent" {
 		t.Fatalf("swarm category: %q", cmd.GroupID)
 	}
-	for name, kind := range map[string]string{"json": "bool", "n": "int", "all": "bool", "md": "bool", "worker": "string", "max-budget-usd": "float64", "max-turns": "int", "verify": "string", "execute": "bool", "assist": "bool", "param": "stringArray", "detach": "bool", "yes": "bool", "from": "string", "file": "string", "version": "int"} {
+	for name, kind := range map[string]string{"json": "bool", "n": "int", "all": "bool", "md": "bool", "worker": "string", "max-budget-usd": "float64", "max-turns": "int", "verify": "string", "execute": "bool", "assist": "bool", "param": "stringArray", "detach": "bool", "yes": "bool", "from": "string", "file": "string", "version": "int", "clear": "bool", "primary": "bool"} {
 		f := cmd.Flags().Lookup(name)
 		if f == nil || f.Value.Type() != kind {
 			t.Errorf("flag %s: %v", name, f)

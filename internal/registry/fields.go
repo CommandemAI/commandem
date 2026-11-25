@@ -36,26 +36,29 @@ type ManifestFields struct {
 	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
 	Roles             map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
 
-	Name                 string                    `json:"name"`        // read-only (rename is separate)
-	WorkingDir           string                    `json:"working_dir"` // read-only
-	IconEmoji            string                    `json:"icon_emoji"`
-	CheckCommand         string                    `json:"check_command"`
-	CheckIntervalMinutes int                       `json:"check_interval_minutes"`
-	ProcessPattern       string                    `json:"process_pattern"`
-	LogGlob              string                    `json:"log_glob"`
-	CompletionMarker     string                    `json:"completion_marker"`
-	RunCommand           string                    `json:"run_command"`
-	DeployCommand        string                    `json:"deploy_command"`
-	LinksCheckCommand    string                    `json:"links_check_command"`
-	HealthURL            string                    `json:"health_url"`
-	Agent                string                    `json:"agent"`
-	Tags                 []string                  `json:"tags"`
-	PinnedLinks          []string                  `json:"pinned_links"`
-	MemLimitMB           int                       `json:"mem_limit_mb"`
-	BudgetTokensWeek     int64                     `json:"budget_tokens_week"`
-	Privacy              privacydata.ProjectPolicy `json:"privacy"`
-	Memory               MemoryConfig              `json:"memory"`
-	Limits               support.LimitsConfig      `json:"limits"`
+	Name                 string `json:"name"`        // read-only (rename is separate)
+	WorkingDir           string `json:"working_dir"` // read-only
+	IconEmoji            string `json:"icon_emoji"`
+	CheckCommand         string `json:"check_command"`
+	CheckIntervalMinutes int    `json:"check_interval_minutes"`
+	ProcessPattern       string `json:"process_pattern"`
+	LogGlob              string `json:"log_glob"`
+	CompletionMarker     string `json:"completion_marker"`
+	RunCommand           string `json:"run_command"`
+	DeployCommand        string `json:"deploy_command"`
+	LinksCheckCommand    string `json:"links_check_command"`
+	HealthURL            string `json:"health_url"`
+	Agent                string `json:"agent"`
+	// SquadronTemplate is the project's default squadron template name
+	// (additive; the launch sheet opens prefilled with it).
+	SquadronTemplate string                    `json:"squadron_template,omitempty"`
+	Tags             []string                  `json:"tags"`
+	PinnedLinks      []string                  `json:"pinned_links"`
+	MemLimitMB       int                       `json:"mem_limit_mb"`
+	BudgetTokensWeek int64                     `json:"budget_tokens_week"`
+	Privacy          privacydata.ProjectPolicy `json:"privacy"`
+	Memory           MemoryConfig              `json:"memory"`
+	Limits           support.LimitsConfig      `json:"limits"`
 }
 
 // ReadManifestFields decodes the editable fields from a project's in-repo
@@ -86,6 +89,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		LinksCheckCommand:    tp.LinksCheckCommand,
 		HealthURL:            tp.HealthURL,
 		Agent:                tp.Agent,
+		SquadronTemplate:     tp.SquadronTemplate,
 		Tags:                 tp.Tags,
 		PinnedLinks:          tp.PinnedLinks,
 		MemLimitMB:           tp.MemLimitMB,
@@ -189,6 +193,7 @@ func writeManifestFields(repoPath string, f ManifestFields) error {
 	str("links_check_command", f.LinksCheckCommand, cur.LinksCheckCommand)
 	str("health_url", f.HealthURL, cur.HealthURL)
 	str("agent", f.Agent, cur.Agent)
+	str("squadron_template", f.SquadronTemplate, cur.SquadronTemplate)
 	intf("mem_limit_mb", f.MemLimitMB, cur.MemLimitMB)
 	int64f("budget_tokens_week", f.BudgetTokensWeek, cur.BudgetTokensWeek)
 	if !equalStrings(f.Tags, cur.Tags) {
