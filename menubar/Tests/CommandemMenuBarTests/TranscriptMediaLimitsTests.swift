@@ -70,9 +70,12 @@ final class TranscriptMediaLimitsTests: XCTestCase {
         let frame = TranscriptImage.Frame(style: nil)
         _ = TranscriptMedia.toolPicture(reference, look: frame)
         wait(for: [loaded], timeout: 3)
-        let compact = try XCTUnwrap(TranscriptMedia.toolPicture(reference, look: frame))
-        XCTAssertEqual(compact.string, "Image no longer available (temporary file was removed) · temporary-preview.png · "
-            + TranscriptMedia.humanSize(bytes) + "\n")
+        // No name was read for this one (a bare reference): the line carries
+        // the size, and never the transient file's own name.
+        let compact = TranscriptMedia.toolPicture(reference, look: frame)
+        XCTAssertEqual(compact.string, "Image no longer available (" + TranscriptMedia.humanSize(bytes) + ")\n")
+        let named = TranscriptMedia.toolPicture(reference, look: frame, name: "screen-s.png")
+        XCTAssertEqual(named.string, "Image no longer available: screen-s.png (" + TranscriptMedia.humanSize(bytes) + ")\n")
         XCTAssertNil(compact.attribute(.attachment, at: 0, effectiveRange: nil))
     }
 
