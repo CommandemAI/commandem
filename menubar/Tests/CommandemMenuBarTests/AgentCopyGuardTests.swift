@@ -128,6 +128,12 @@ final class AgentCopyGuardTests: XCTestCase {
         ("MissionLaunchFixtures.swift", "\"agent\": \"codex\", \"model\": \"gpt\""), // Same fixture family: wire JSON `who` for a codex-bound launch, exercising enforcement and failover rows.
         ("MissionLaunchFixtures.swift", "If codex hits its limit"), // Same fixture family: a wire `notes[]` entry naming a failover, as the real binary emits.
         ("MissionLaunchFixtures.swift", "claude has no write boundary here"), // Verbatim copies of unit 9's launch-sample JSON files (wire data, including the binary's own limit notes), not app copy.
+        ("BridgeCommandFixtures.swift", "claude@a"), // Bridge command fixture: recorded chat-lane addresses (agent@lane wire form) decoded by the Bridge, not display copy.
+        ("BridgeCommandFixtures.swift", "Pathem-claude-"), // Same fixture: workbench slot names as the wire record carries them.
+        ("CommitIdentitySnapshots.swift", "Atlas-claude-1"), // Commit-identity fixture: a workbench slot name from the wire record, not display copy.
+        ("ProjectOverviewSnapshotData.swift", "claude-<interpolation>"), // Overview fixture: workbench slot ids, branches, dirs and tracker JSON built from the slot index, decoded as wire data.
+        ("SquadronLaunchSnapshots.swift", "\"routing\":{\"agent\":\"claude\",\"model\":\"sonnet\"}"), // Squadron launch fixture: wire JSON of a swarm plan worker, decoded by the launch model.
+        ("YourStepsSnapshots.swift", "claude@lane-3"), // Your Steps fixture: a recorded chat-session address (agent@lane wire form), not display copy.
         ("CloudDispatch.swift", "claude --teleport "), // Parses claude's own literal CLI output ("Resume with: claude --teleport <id>"), not app copy.
         ("CloudDispatch.swift", "__resolve-claude-bin"), // Literal hidden commandem verb name (cmd/commandem/cloudresolve.go), not display copy.
         ("CloudDispatch.swift", "empty claude path from __resolve-claude-bin"), // Internal error string naming that same verb; cloud sessions are Claude Code only.
