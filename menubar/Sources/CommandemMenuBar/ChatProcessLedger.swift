@@ -567,7 +567,7 @@ enum ChatProcessLedger {
         }
     }
 
-    /// Starts an exit-wait deadline before launching the ps child. Foundation's
+    /// Starts the exit-wait deadline once the ps child has launched. Foundation's
     /// synchronous Process.run startup itself is not bounded by that deadline.
     /// Timeout cleanup kills only that child and allows another 0.1s for
     /// its exit receipt. Output is read with a
@@ -594,8 +594,12 @@ enum ChatProcessLedger {
         }
         let sema = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in sema.signal() }
-        let deadline = DispatchTime.now() + timeout
         do { try p.run() } catch { return .failed }
+        // The deadline starts AFTER the spawn returns. Under host saturation
+        // the fork/exec itself can take most of a second (2026-11-25: ~15
+        // lookups spent their whole budget before the child ran), and a
+        // deadline set before p.run() charged that wait to the child.
+        let deadline = DispatchTime.now() + timeout
         processStarted(p)
         if sema.wait(timeout: deadline) == .timedOut {
             if p.isRunning, p.processIdentifier > 0 { kill(p.processIdentifier, SIGKILL) }
@@ -705,6 +709,39 @@ enum ChatProcessLedger {
         return entries.filter { current in !confirmed.contains { $0.hasSameProcessReceipt(as: current) } }
     }
 
+    /// One `ps -o pid=,lstart=` line per live pid, parsed. Pure.
+    static func parseBatchLstart(_ output: String) -> [Int32: String] {
+        var map: [Int32: String] = [:]
+        for raw in output.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard let space = line.firstIndex(of: " "), let pid = Int32(line[..<space]), pid > 0 else { continue }
+            let birth = line[space...].trimmingCharacters(in: .whitespaces)
+            if !birth.isEmpty { map[pid] = birth }
+        }
+        return map
+    }
+
+    /// ONE ps spawn for many pids (pid -> lstart for each pid that exists), or
+    /// nil when ps itself could not be read. A pid missing from the map is
+    /// absent OR unreadable; the caller separates those with `processExistence`.
+    /// The 2026-11-25 reap cost about 23 s because it spawned one ps per
+    /// process (self plus 14 entries), each running into its own timeout.
+    static func runBatchLstart(_ pids: [Int32], timeout: TimeInterval) -> [Int32: String]? {
+        // ps refuses the WHOLE call for one out-of-range pid ("process id too
+        // large"; macOS pids stop at 99999), so such a pid is left out of the
+        // query and reads as absent; the caller then proves absence with kill(0).
+        let unique = Array(Set(pids.filter { $0 > 0 && $0 <= 99_999 })).sorted()
+        guard let first = unique.first else { return [:] }
+        let result = runPsLookup(first, timeout: timeout, arguments: [
+            "-o", "pid=,lstart=", "-p", unique.map(String.init).joined(separator: ",")])
+        guard case .exited(let status, let signaled, let output) = result, !signaled else { return nil }
+        let map = parseBatchLstart(output)
+        // ps exits 1 when some pids are missing; empty output with any other
+        // status is a failure, not "all dead".
+        if map.isEmpty && status != 1 { return nil }
+        return map
+    }
+
     /// Reaps exactly THIS app instance's own live chat proxies -- the
     /// `recoverFromFreeze` cleanup that runs immediately before an
     /// auto-restart. An orphaned proxy keeps its claude session LIVE-HELD,
@@ -728,26 +765,93 @@ enum ChatProcessLedger {
     /// True continuity (adoption, not replay) needs a reconnect transport
     /// this code does not have; see docs/design-chat-proxy-adoption.md.
     /// Mission m-60289f3a tracks that remaining work as unfinished.
+    ///
+    /// 2026-11-25 incident (hang restart that took ~23 s and logged nothing):
+    /// it now (1) ALWAYS writes a `RECOVERY-REAP-SUMMARY` line, on every
+    /// return path including the early ones; (2) names every owned entry it
+    /// could not resolve (`RECOVERY-REAP-UNRESOLVED`) instead of dropping it
+    /// from selection silently; (3) by default reads process identity with one
+    /// batched `ps` for selection and one for the pre-signal revalidation,
+    /// and polls the exit with `kill(pid, 0)`; (4) stops starting new targets
+    /// once `totalBudgetSeconds` is spent, leaving the rest in the ledger for
+    /// the next launch's reconciler. An injected `statusLookup` keeps the
+    /// original one-lookup-per-process behavior for the pure tests.
     @discardableResult
     static func reapOwnChatProxies(boundedWaitSeconds: TimeInterval = 0.3,
                                   lookupTimeout: TimeInterval = 1.0,
-                                  statusLookup: (Int32, TimeInterval) -> ProcessLookupResult = {
-                                      ChatProcessLedger.lookupStatus($0, timeout: $1)
+                                  totalBudgetSeconds: TimeInterval = 5.0,
+                                  statusLookup injectedStatus: ((Int32, TimeInterval) -> ProcessLookupResult)? = nil,
+                                  signal: (Int32) -> Bool = { $0 > 0 && kill($0, SIGTERM) == 0 },
+                                  batchLookup: ([Int32], TimeInterval) -> [Int32: String]? = {
+                                      ChatProcessLedger.runBatchLstart($0, timeout: $1)
                                   },
-                                  signal: (Int32) -> Bool = { $0 > 0 && kill($0, SIGTERM) == 0 }) -> [Int32] {
+                                  monotonic: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                                  log: (String) -> Void = { ChatTrace.note($0) }) -> [Int32] {
+        let t0 = monotonic()
+        var lookups = 0
+        func summary(_ fields: String) {
+            log("RECOVERY-REAP-SUMMARY \(fields) lookups=\(lookups) "
+                + "elapsedMs=\(Int(max(0, monotonic() - t0) * 1000))")
+        }
+        func unresolved(_ e: Entry, _ status: String, _ why: String) {
+            log("RECOVERY-REAP-UNRESOLVED pid=\(e.pid) project=\(e.project) agent=\(e.agent) "
+                + "signal=not-sent status=\(status) (\(why))")
+        }
         guard boundedWaitSeconds.isFinite, boundedWaitSeconds >= 0,
-              lookupTimeout.isFinite, lookupTimeout > 0 else { return [] }
+              lookupTimeout.isFinite, lookupTimeout > 0,
+              totalBudgetSeconds.isFinite, totalBudgetSeconds > 0 else {
+            summary("outcome=invalid-arguments entries=0")
+            return []
+        }
         lock.lock()
         let entries = load()
         lock.unlock()
-        guard !entries.isEmpty else { return [] }
+        guard !entries.isEmpty else {
+            summary("outcome=empty-ledger entries=0")
+            return []
+        }
         let me = getpid()
-        guard case .alive(let meStart) = statusLookup(me, lookupTimeout) else { return [] }
+        let ownedByMe = entries.filter { $0.ownerPid == me }
+
+        // Selection-phase identity reads.
+        var snapshot: [Int32: String]?
+        if injectedStatus == nil {
+            lookups += 1
+            snapshot = batchLookup([me] + ownedByMe.map { $0.pid }, lookupTimeout)
+        }
+        func fromSnapshot(_ pid: Int32, _ map: [Int32: String]?) -> ProcessLookupResult {
+            guard let map else {
+                lookups += 1
+                return lookupStatus(pid, timeout: lookupTimeout)
+            }
+            if let birth = map[pid], !birth.isEmpty { return .alive(birth) }
+            return processExistence(pid) == .absent ? .dead : .lookupFailed
+        }
+        func select(_ pid: Int32) -> ProcessLookupResult {
+            if let injectedStatus { lookups += 1; return injectedStatus(pid, lookupTimeout) }
+            return fromSnapshot(pid, snapshot)
+        }
+        var seen: [Int32: ProcessLookupResult] = [:]
+        let meStatus = select(me)
+        guard case .alive(let meStart) = meStatus else {
+            for e in ownedByMe { unresolved(e, "selfLookup-\(meStatus)", "this app's own identity could not be read, so ownership cannot be proven; left for the next launch's reconciler") }
+            summary("outcome=self-lookup-failed entries=\(entries.count) ownedByMe=\(ownedByMe.count)")
+            return []
+        }
         let owned = ownedLiveEntries(entries: entries, selfPid: me, selfLstart: meStart,
                                     lstartLookup: { pid in
-            guard case .alive(let birth) = statusLookup(pid, lookupTimeout) else { return "" }
+            let status = select(pid)
+            seen[pid] = status
+            guard case .alive(let birth) = status else { return "" }
             return birth
         })
+        // An owner-matched entry whose identity read FAILED used to vanish from
+        // selection without a trace. Name each one.
+        for e in entries where e.ownerPid == me && e.ownerLstart == meStart {
+            if case .lookupFailed? = seen[e.pid] {
+                unresolved(e, "lookupFailed", "identity could not be read; left in the ledger for the next launch's reconciler")
+            }
+        }
         // Mission m-60289f3a: a transport-capable proxy (one this instance
         // spawned with a recorded transportDir) must be DETACHED, not
         // reaped -- the whole point of the opt-in unix-v1 bridge is that
@@ -759,29 +863,58 @@ enum ChatProcessLedger {
         // and exit on its own -- see chat_transport_attach.go's doc comment
         // on that exact path.
         let mine = owned.filter { $0.transportDir == nil }
-        for skipped in owned where skipped.transportDir != nil {
-            ChatTrace.note("RECOVERY-DETACH-NOT-REAPED pid=\(skipped.pid) project=\(skipped.project) "
+        let detached = owned.filter { $0.transportDir != nil }
+        for skipped in detached {
+            log("RECOVERY-DETACH-NOT-REAPED pid=\(skipped.pid) project=\(skipped.project) "
                 + "agent=\(skipped.agent) (transport-capable; left for its own stdin EOF + the next "
                 + "launch's reservation step, not reaped)")
         }
-        guard !mine.isEmpty else { return [] }
+        guard !mine.isEmpty else {
+            summary("outcome=nothing-to-reap entries=\(entries.count) ownedByMe=\(ownedByMe.count) detached=\(detached.count)")
+            return []
+        }
 
-        // The polling window is shared across targets. Each lookup has its
-        // own finite timeout (including selection and revalidation), so this
-        // is not a claim that the entire multi-target helper takes 0.3s.
+        // Pre-signal revalidation: one more batched read, taken immediately
+        // before the signal loop (the default path), or the injected lookup.
+        var preKillSnapshot: [Int32: String]?
+        if injectedStatus == nil {
+            lookups += 1
+            preKillSnapshot = batchLookup(mine.map { $0.pid }, lookupTimeout)
+        }
+        func preKill(_ pid: Int32) -> ProcessLookupResult {
+            if let injectedStatus { lookups += 1; return injectedStatus(pid, lookupTimeout) }
+            return fromSnapshot(pid, preKillSnapshot)
+        }
+        // The polling window is shared across targets.
         let deadline = DispatchTime.now() + boundedWaitSeconds
-        let outcomes: [ReapOutcome] = mine.map { entry in
-            reapOneTarget(entry,
-                          preKillLookup: { statusLookup($0, lookupTimeout) },
+        let budgetEnd = t0 + totalBudgetSeconds
+        var outcomes: [ReapOutcome] = []
+        var overBudget = 0
+        for entry in mine {
+            if monotonic() > budgetEnd {
+                overBudget += 1
+                unresolved(entry, "budget-exhausted", "the \(totalBudgetSeconds)s reap budget was spent before this target; left for the next launch's reconciler")
+                continue
+            }
+            outcomes.append(reapOneTarget(entry,
+                          preKillLookup: preKill,
                           signal: signal,
                           lookupAfterSignal: { pid in
-                var status = statusLookup(pid, lookupTimeout)
+                func current() -> ProcessLookupResult {
+                    if let injectedStatus { lookups += 1; return injectedStatus(pid, lookupTimeout) }
+                    switch processExistence(pid) {
+                    case .absent: return .dead
+                    case .present: return .alive(entry.lstart)
+                    case .unknown: return .lookupFailed
+                    }
+                }
+                var status = current()
                 while status != .dead, DispatchTime.now() < deadline {
                     Thread.sleep(forTimeInterval: 0.05)
-                    status = statusLookup(pid, lookupTimeout)
+                    status = current()
                 }
                 return status
-            })
+            }))
         }
 
         // Log the ACTUAL outcome, not the attempt: "RECOVERY-REAPED" is
@@ -794,13 +927,13 @@ enum ChatProcessLedger {
             if o.shouldPrune {
                 let how = o.signalSent ? "signalled and confirmed exited"
                                         : "exit confirmed; termination signal not sent successfully"
-                ChatTrace.note("RECOVERY-REAPED pid=\(o.entry.pid) project=\(o.entry.project) "
-                               + "agent=\(o.entry.agent) (\(how); this instance's own proxy)")
+                log("RECOVERY-REAPED pid=\(o.entry.pid) project=\(o.entry.project) "
+                    + "agent=\(o.entry.agent) (\(how); this instance's own proxy)")
             } else {
-                ChatTrace.note("RECOVERY-REAP-UNRESOLVED pid=\(o.entry.pid) project=\(o.entry.project) "
-                               + "agent=\(o.entry.agent) signal=\(o.signalSent ? "sent" : "not-sent") "
-                               + "status=\(o.finalStatus) (left in the ledger for the next launch's "
-                               + "reconciler to retry; this restart cannot confirm it exited)")
+                log("RECOVERY-REAP-UNRESOLVED pid=\(o.entry.pid) project=\(o.entry.project) "
+                    + "agent=\(o.entry.agent) signal=\(o.signalSent ? "sent" : "not-sent") "
+                    + "status=\(o.finalStatus) (left in the ledger for the next launch's "
+                    + "reconciler to retry; this restart cannot confirm it exited)")
             }
             if o.possiblyInterrupted, let pref = o.entry.preferenceKey, !pref.isEmpty {
                 ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: o.entry.agent))
@@ -812,6 +945,10 @@ enum ChatProcessLedger {
             save(pruningConfirmedEntries(load(), outcomes: outcomes))
             lock.unlock()
         }
+        let reaped = outcomes.filter { $0.shouldPrune }.count
+        summary("outcome=done entries=\(entries.count) ownedByMe=\(ownedByMe.count) targeted=\(mine.count) "
+                + "reaped=\(reaped) unresolved=\(outcomes.count - reaped + overBudget) "
+                + "detached=\(detached.count) overBudget=\(overBudget)")
         return mine.map { $0.pid }
     }
 
