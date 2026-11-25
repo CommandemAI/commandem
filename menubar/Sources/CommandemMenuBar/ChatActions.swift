@@ -478,6 +478,45 @@ extension ChatPaneView {
         }
     }
 
+    // branchFromAskingMessage is "Branch from here" on an owner step: fork the
+    // conversation at the message that asked, reusing the existing rewind and
+    // fork transports. Gated by canEditWithRewind (privacy, agent support).
+    func branchFromAskingMessage(_ askID: UUID?) {
+        guard let askID else {
+            chat.notice = "That message is not in the loaded chat, so there is nothing to branch from."
+            return
+        }
+        switch StepBranch.plan(messages: chat.messages, askID: askID, canRewind: canEditWithRewind) {
+        case .unavailable(let why):
+            chat.notice = why
+        case .fork:
+            forkConversation()
+        case .rewind(let fromEnd, let expect):
+            guard let sid = chat.sessionID, !sid.isEmpty else {
+                chat.notice = "This chat has no saved session to branch from."; return
+            }
+            let commandemPath = model.commandemPath
+            Task { @MainActor in
+                guard let newID = await CommandemRewind.rewind(
+                    commandemPath: commandemPath, project: project,
+                    session: sid, fromEnd: fromEnd, expect: expect) else {
+                    model.flash("Couldn't branch from that message; the chat is unchanged")
+                    return
+                }
+                chat.stop()
+                let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                chat.start(commandemPath: commandemPath, project: project,
+                           mode: mode, resume: newID,
+                           model: chatModel, effort: chatEffort, agent: chatAgent,
+                           account: agentAccount,
+                           workbench: chatWorkbench,
+                           privacyMode: privacyMode, expectedGeneration: restartGen)
+                model.flash("Branched from the asking message; original kept")
+            }
+        }
+    }
+
     // rewindTarget converts the pane's 1-based user-message index into the
     // form the session file can be addressed by: a position counted from the
     // END among messages the transcript actually holds (queued bubbles have

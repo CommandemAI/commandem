@@ -66,9 +66,10 @@ import (
 // the same anchor on the clean /reference-cli route.
 // The per-project Design tab adds one identity on the workspace reference.
 // 2026-11-25: add the owner-steps CLI row on both routes.
-const siteReferenceReviewedRowCount = "613"
-const siteReferenceAuthoredIdentitySHA256 = "a828e0b68b7359cfb8879697029d82d99602b299d19fb0637a1045989f165c38"
-const siteReferenceServedIdentitySHA256 = "f90fbb1704c648aceade309a16c628219d41ebf9f88f1aa091b3ac85de0d2f23"
+// Device linking adds the link CLI row on both routes.
+const siteReferenceReviewedRowCount = "614"
+const siteReferenceAuthoredIdentitySHA256 = "35f56472a29688d49946c732e44f6c1dae159b3948db5dd461416db9e25e77c8"
+const siteReferenceServedIdentitySHA256 = "c6de3ec15348b661ea31079a0b47de5f62273c148095f403e9027256aa2371d1"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

@@ -30,6 +30,10 @@ type OwnerStep struct {
 	Asked       string `json:"asked,omitempty"`
 	ChatSession string `json:"chat_session,omitempty"`
 	Anchor      string `json:"anchor,omitempty"`
+	// Additive: the saved asking message and why an anchor stayed unresolved.
+	AskExcerpt   string `json:"ask_excerpt,omitempty"`
+	AskExcerptAt string `json:"ask_excerpt_at,omitempty"`
+	AnchorNote   string `json:"anchor_note,omitempty"`
 }
 
 // ID is the stable identity used by acks, snoozes and notification dedup.
@@ -80,6 +84,7 @@ func OwnerSteps(project string, missions []registry.Mission) []OwnerStep {
 				Project: project, MissionID: m.Id, MissionIndex: mi + 1, MissionTitle: m.Title,
 				TaskID: t.Id, TaskIndex: ti + 1, Title: t.Title, Note: t.Note,
 				Asked: t.Asked, ChatSession: t.ChatSession, Anchor: t.Anchor,
+				AskExcerpt: t.AskExcerpt, AskExcerptAt: t.AskExcerptAt, AnchorNote: t.AnchorNote,
 			})
 		}
 	}

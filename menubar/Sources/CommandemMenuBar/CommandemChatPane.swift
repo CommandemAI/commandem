@@ -2036,7 +2036,7 @@ struct ChatPaneView: View {
                     onBrowseSavedHistory: savedHistoryPresentation?.isAvailable == true ? browseSavedHistoryFromOptionalRenderer : nil,
                     onOpenSavedActivity: openAppKitSavedActivity,
                     findScrollTarget: findScrollTarget,
-                    needsYouMessage: NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: chat.messages), // YourSteps.swift
+                    needsYouMessage: NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: chat.messages, excerpt: NeedsYouChatMarkers.shared.marker(for: project)?.excerpt), // YourSteps.swift
                     bubbleColorName: bubbleColorName,
                     // Jump-to-latest: the callback flips only at the bottom
                     // boundary (not per scroll tick), and the token bump scrolls
@@ -2070,7 +2070,7 @@ struct ChatPaneView: View {
                     scrollToLatestToken: chatJumpToken,
                     agentName: ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(NeedsYouJumpModifier(project: project, messages: chat.messages, target: $findScrollTarget)) // YourSteps.swift
+                    .modifier(NeedsYouJumpModifier(project: project, messages: chat.messages, target: $findScrollTarget, onBranch: { branchFromAskingMessage($0) })) // YourSteps.swift
                     // The optional background shows through. Native text
                     // composes appearance into its own AppKit edit menu.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))

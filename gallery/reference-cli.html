@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 179 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
+<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 181 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
 <link rel="canonical" href="https://commandem.ai/reference-cli"><link rel="icon" href="./favicon.svg">
-<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 179 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.ai/reference-cli"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 181 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.ai/reference-cli"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="commandem-content-reviewed" content="2026-11-25"><meta name="commandem-content-source" content="ed780226aa55852fced26d7195835fa282eacc66"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <link rel="stylesheet" href="./site.css">
@@ -12,7 +12,7 @@
 <main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / <a href="./docs.html">Docs</a> / <a href="./reference.html">Reference</a> / CLI command reference</p>
 
 <header><!--LAUNCH:PRE--><p class="kicker">Feature reference · pre-release</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="kicker">Feature reference</p><!--/LAUNCH:LIVE-->
-<h1>CLI command reference</h1><p class="lede">All 179 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
+<h1>CLI command reference</h1><p class="lede">All 181 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
 <!--LAUNCH:PRE--><p class="review">Reviewed November 21, 2026. This reflects the current source code, not a certified running build or a public release announcement.</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="review">Reviewed November 21, 2026. This reflects the current source code, not a certified running build.</p><!--/LAUNCH:LIVE-->
 </header>
 <div class="layout"><article class="prose"><h2 id="contract">Installed CLI contract</h2><p>The complete visible command list comes from the existing <code>commandem man --json</code> contract used by the app. Descriptions below are the CLI’s own summaries, not a second command implementation or proof every capability is available. Use <code>commandem &lt;verb&gt; --help</code> for flags and subcommands supported by your installed version.</p>
@@ -477,6 +477,8 @@ commandem doctor --attribution --agent claude --scope project --apply "Example P
 <p><span class="label">No positional project contract</span> Inspect <code>commandem automations --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-control"><code>commandem control</code></h3><p>HTTP control surface (loopback-only, bearer-token, read-only verbs).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem control --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-link"><code>commandem link</code></h3><p>Link a phone signed in to your Commandem account with one click on this Mac: status, pending requests, allow or deny, and the local setting.</p>
+<p><span class="label">No positional project contract</span> Use <code>commandem link status</code> to check whether account linking is enabled on this Mac. It is off by default. Use <code>commandem link pending</code> to list requests from phones signed in to the same account. On the Mac, <code>commandem link allow ID</code> grants read access by default. Add <code>--scope dispatch</code> to approve dispatch access, subject to the server’s dispatch setting. Use <code>commandem link deny ID</code> to decline. <a href="#command-pair">Pairing by code</a> is still available.</p>
 <h3 id="command-mcp"><code>commandem mcp</code></h3><p>Attach ANY MCP server to a project (`mcp add|ls|rm &lt;project&gt;`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search &lt;query&gt;`), or run commandem&#x27;s own MCP server over stdio (bare; --install-desktop wires Claude Desktop).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem mcp --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-node"><code>commandem node</code></h3><p>Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.</p>

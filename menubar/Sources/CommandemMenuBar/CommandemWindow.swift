@@ -508,6 +508,7 @@ struct CommandemWindowView: View {
     // of synthesizing clicks through two nested sheets.
     @State private var profileManagerAutoOpenBuilder = false
     @State private var showLoadoutManager = false
+    @State private var showSquadronLaunch = false
     @State private var showChangelog = false
     @State private var showQuickOpen = false
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
@@ -1092,6 +1093,13 @@ struct CommandemWindowView: View {
             // conventional quick-open shortcut for jump-to-project.
             Button("") { showPalette = true }
                 .keyboardShortcut(paletteB.keyEquivalent, modifiers: paletteB.modifiers)
+            // Launch squadron sheet: hosted here, not on body's chain (type-check ceiling).
+            Color.clear.frame(width: 0, height: 0)
+                .sheet(isPresented: $showSquadronLaunch) {
+                    SquadronLaunchSheetHost(commandemPath: model.commandemPath,
+                                            projects: model.projects.map(\.name),
+                                            openBridge: { openWorkPane(.bridge) })
+                }
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
             Button("") { moveSelection(-1) }.keyboardShortcut(prevB.keyEquivalent, modifiers: prevB.modifiers)
             Button("") { moveSelection(1) }.keyboardShortcut(nextB.keyEquivalent, modifiers: nextB.modifiers)
@@ -1190,6 +1198,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Provider usage") { openMonitor(.providers) },
             PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
             PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
+            PaletteCommand(title: "Launch squadron…") { showSquadronLaunch = true },
             PaletteCommand(title: "Configure Security") {
                 TestPrefsOverride.defaults.set(SettingsSection.security.rawValue,
                                           forKey: "commandem.settingsTab")
@@ -4400,6 +4409,7 @@ struct CommandemWindowView: View {
             case "projectCreatedOpenWaiting": receiveCreatedProjectOpen(waiting: true)
             case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
+            case "launchSquadron": showSquadronLaunch = true
             case "importFolder": showingImportFolder = true
             case WorkPane.closeCommand: closeWorkPane()
             // Plain "reviews" clears any earlier PR focus; reviewsFocus: sets one.
