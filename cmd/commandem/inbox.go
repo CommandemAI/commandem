@@ -120,7 +120,7 @@ const kindReminder = "reminder"
 // cmd/commandem/contract_test.go). inboxKinds (the filter/validation map
 // below) is derived from it so the two can never drift from each other.
 func AllInboxKinds() []string {
-	return []string{"approval", "plan", "blocked", kindReminder, "killed", "review", "run", "conflict"}
+	return []string{"approval", "plan", "blocked", kindReminder, "killed", "review", "run", "conflict", kindOwnerStep}
 }
 
 var inboxKinds = func() map[string]bool {
@@ -499,6 +499,9 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	started = time.Now()
 	items = append(items, inboxOwnedReminders(time.Now())...)
 	recordInboxElapsed(ctx, "owned_reminders", started)
+	started = time.Now()
+	items = append(items, inboxOwnerSteps(time.Now())...)
+	recordInboxElapsed(ctx, "owner_steps", started)
 	if !noPRs {
 		started = time.Now()
 		items = append(items, inboxReviews(ctx)...)
@@ -1082,7 +1085,7 @@ func clipLine(s string, n int) string {
 func inboxSummary(byKind map[string]int) string {
 	// Stable order for the footer, matching the urgency tier chain (killed
 	// moved to last: see urgencyKilled's doc comment).
-	order := []string{"approval", "plan", "blocked", "reminder", "review", "conflict", "run", "killed"}
+	order := []string{"approval", "plan", "blocked", "reminder", "owner_step", "review", "conflict", "run", "killed"}
 	var parts []string
 	for _, k := range order {
 		if c := byKind[k]; c > 0 {
