@@ -645,7 +645,7 @@ final class ChatTabBarView: NSStackView {
             let palette = TranscriptPalette(.init(dark: dark, accent: .controlAccentColor,
                 status: .standard, theme: nil, providerSeeds: providerSeeds))
             for item in items {
-                if item.filePath != nil { result[item.id] = ChatTabChipView.fileIdentityImage; continue }
+                if item.filePath != nil { result[item.id] = ChatTabChipView.symbolIdentityImage(for: item); continue }
                 let kind = AgentIconKind.resolve(item.agent)
                 let identity = ProviderIdentityPalette.identity(named: kind.rawValue)
                 if !iconColourLevel.atLeast(.balanced) || identity == .other {
@@ -966,6 +966,12 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private var iconColours: AgentIconColours?
     private var statusColours: NativeIconStatusColours?
     fileprivate static let fileIdentityImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+    fileprivate static let terminalIdentityImage = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+    /// Symbol-identified tabs (files, and terminal sessions reusing this strip
+    /// with agent "terminal" and the working directory as their path).
+    fileprivate static func symbolIdentityImage(for item: ChatTabStrip.Item) -> NSImage? {
+        item.agent == "terminal" ? terminalIdentityImage : fileIdentityImage
+    }
     private let titleField = NSTextField(labelWithString: "")
     private var selectedForAppearance = false
     private var pointerInside = false
@@ -1158,7 +1164,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             ? item.roleID.map { OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: item.agent, roleID: $0), px: 20,
                     level: badgeColourLevel, providerSeeds: iconColours?.providerSeeds ?? .production) }
                 ?? AgentIconImages.image(for: item)
-            : Self.fileIdentityImage
+            : Self.symbolIdentityImage(for: item)
         identityImageView.setAccessibilityElement(false)
         workingIndicatorView.setAccessibilityElement(false)
         identityImageView.imageScaling = .scaleProportionallyUpOrDown
