@@ -100,7 +100,7 @@ enum NotificationPreferences {
         case .plan, .deployFailed: return .alert
         case .killed, .system: return .off
         case .fleet, .attention, .review, .blocked, .directiveSync, .reminder,
-             .conflict, .update, .run, .message: return .silent
+             .conflict, .update, .run, .message, .ownerStep: return .silent
         }
     }
 
@@ -109,7 +109,7 @@ enum NotificationPreferences {
         switch kind {
         case .approval: return .critical
         case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder, .conflict, .deployFailed: return .alert
-        case .update, .run, .message: return .silent
+        case .update, .run, .message, .ownerStep: return .silent
         case .killed, .system: return .off
         }
     }
@@ -188,7 +188,7 @@ enum NotificationPreferences {
         case .approval: return NotificationDelivery.critical.rank
         case .plan, .fleet, .attention, .review, .blocked, .directiveSync,
              .reminder, .conflict, .deployFailed: return NotificationDelivery.alert.rank
-        case .update, .run, .message: return NotificationDelivery.silent.rank
+        case .update, .run, .message, .ownerStep: return NotificationDelivery.silent.rank
         case .killed, .system: return NotificationDelivery.off.rank
         }
     }
@@ -233,6 +233,7 @@ extension NotifKind {
         case .reminder: "Reminders"
         case .conflict: "Sync conflicts"
         case .deployFailed: "Failed deploys"
+        case .ownerStep: "Your steps"
         }
     }
 
@@ -253,6 +254,7 @@ extension NotifKind {
         case .reminder: "A due reminder an agent set for you is ready."
         case .conflict: "A roadmap entry and its linked GitHub issue disagree and need a decision."
         case .deployFailed: "A deploy command exited with an error."
+        case .ownerStep: "A new step only you can do appeared in Needs you."
         }
     }
 
@@ -273,6 +275,7 @@ extension NotifKind {
         case .reminder: "bell"
         case .conflict: "arrow.triangle.branch"
         case .deployFailed: "shippingbox"
+        case .ownerStep: "person.fill.checkmark"
         }
     }
 }

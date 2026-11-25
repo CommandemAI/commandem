@@ -3750,6 +3750,10 @@ final class BubbleLayoutManager: NSLayoutManager {
     var bubbleVerticalPad: CGFloat = 5
     /// Character range to flash after a find/jump lands.
     var flashRange: NSRange?
+    /// The message a Needs you item points at (YourSteps.swift). Paint-only: an
+    /// accent bar and a small "Needs you" label, drawn here during drawBackground
+    /// so the transcript stays one document and the text storage is never touched.
+    var needsYouRange: NSRange?
     /// Draw origin captured in drawBackground, so fillBackgroundRectArray can
     /// compare the rects AppKit hands it against layout-space geometry.
     private var lastDrawOrigin: NSPoint = .zero
@@ -4043,6 +4047,23 @@ final class BubbleLayoutManager: NSLayoutManager {
                let rect = rect(for: f, in: tc, origin: origin, dx: -9, dy: -bubbleVerticalPad) {
                 NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
+            }
+
+            // Pass 4: the Needs you marker. Stays until the item is done or snoozed.
+            if let n = needsYouRange, NSIntersectionRange(n, chars).length > 0,
+               let rect = rect(for: n, in: tc, origin: origin, dx: -9, dy: -bubbleVerticalPad) {
+                let accent = NSColor.systemOrange
+                accent.setFill()
+                NSBezierPath(roundedRect: NSRect(x: max(rect.minX + 1, 22), y: rect.minY, width: 3, height: rect.height),
+                             xRadius: 1.5, yRadius: 1.5).fill()
+                let label = "Needs you" as NSString
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.white]
+                let size = label.size(withAttributes: attrs)
+                let pill = NSRect(x: max(rect.minX + 1, 22), y: rect.minY - size.height - 4,
+                                  width: size.width + 12, height: size.height + 2)
+                NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
+                label.draw(at: NSPoint(x: pill.minX + 6, y: pill.minY + 1), withAttributes: attrs)
             }
         }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)

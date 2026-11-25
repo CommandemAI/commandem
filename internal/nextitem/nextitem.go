@@ -93,6 +93,27 @@ type Item struct {
 	Action string `json:"action,omitempty"`
 	URL    string `json:"url,omitempty"`
 	Node   string `json:"node,omitempty"`
+	// Category groups rows the app lays out in their own section; today only
+	// "your_steps" (owner steps). Additive; absent for every other row.
+	Category string `json:"category,omitempty"`
+	// The remaining fields are additive owner-step and Go-to-chat data: the
+	// Mission the step belongs to, its note (steps, link or command), and the
+	// chat session plus transcript message that asks. For a waiting chat row
+	// ChatSession and Anchor name the session and the last asking message.
+	MissionID    string   `json:"mission_id,omitempty"`
+	MissionTitle string   `json:"mission_title,omitempty"`
+	Note         string   `json:"note,omitempty"`
+	ChatSession  string   `json:"chat_session,omitempty"`
+	Anchor       string   `json:"anchor,omitempty"`
+	Question     string   `json:"question,omitempty"`
+	Options      []string `json:"options,omitempty"`
+}
+
+// WithAsked returns the row carrying what the waiting chat asks: the question's
+// first line and any options (chips in the app, which only draft them).
+func (it Item) WithAsked(question string, options []string) Item {
+	it.Question, it.Options = question, options
+	return it
 }
 
 // Merge orders rows by tier (the Home order), then by urgency, highest first.
@@ -268,6 +289,8 @@ func InboxReason(kind, title, detail, age string) (reason, reasonKind string) {
 		lead = "roadmap sync conflict needs a decision"
 	case "reminder":
 		lead = "reminder is due"
+	case "owner_step":
+		lead = "only you can do this"
 	default:
 		return joinAge(title, age), ReasonUnknown
 	}

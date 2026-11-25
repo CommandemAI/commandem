@@ -46,6 +46,7 @@ Status & observation:
   metrics                Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.
   monitor                HTTP health checks against projects with health_url configured.
   observe                Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.
+  owner-steps            List the things only you can do (Mission tasks in state ask); --done ID or --snooze ID acts on one.
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
   privacy                Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.

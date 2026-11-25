@@ -1,0 +1,458 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+// Owner steps in Needs you ("Your steps").
+//
+// Trigger (owner 2026-11-25): Needs you held stalls and approvals but not the
+// things only the owner can do (account setups, purchases, decisions, manual
+// uploads), and an item that came from a chat gave no way to land on the
+// message that asks.
+//
+// Mechanism: Go (`owner-steps`, rules.OwnerSteps) decides which Mission tasks
+// are steps, their order, snooze and age. This file is the shell only: it
+// renders one card per step, runs the two owner actions through the verb off
+// the main actor, and carries the Go-to-chat anchor. No policy lives here.
+//
+// Self-contained on purpose: Bridge (NeedsYouPanel) and the project Overview
+// each take ONE insertion point that renders `YourStepsGroup` /
+// `ProjectYourStepsSection`; everything else is in this file.
+
+// MARK: - Note parsing (copyable links and commands)
+
+/// One piece of a step's note. A command or link is shown in a copyable box.
+enum StepNoteSegment: Equatable {
+    case text(String)
+    case link(URL)
+    case command(String)
+}
+
+enum StepNoteParser {
+    /// Splits a note into text, links and commands. A command is a line that
+    /// starts with "$ " or is wrapped in backticks; a link is an http(s) URL.
+    /// Pure and bounded: only the first 2000 characters are read.
+    static func segments(_ note: String) -> [StepNoteSegment] {
+        let clipped = String(note.prefix(2000))
+        var out: [StepNoteSegment] = []
+        for rawLine in clipped.split(separator: "\n", omittingEmptySubsequences: true) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("$ ") {
+                out.append(.command(String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)))
+                continue
+            }
+            var rest = Substring(line)
+            var text = ""
+            func flush() {
+                let t = text.trimmingCharacters(in: .whitespaces)
+                if !t.isEmpty { out.append(.text(t)) }
+                text = ""
+            }
+            while !rest.isEmpty {
+                if rest.first == "`", let close = rest.dropFirst().firstIndex(of: "`") {
+                    let cmd = String(rest[rest.index(after: rest.startIndex)..<close])
+                    flush()
+                    if !cmd.isEmpty { out.append(.command(cmd)) }
+                    rest = rest[rest.index(after: close)...]
+                } else if rest.hasPrefix("http://") || rest.hasPrefix("https://") {
+                    let end = rest.firstIndex(where: { $0 == " " || $0 == "\t" }) ?? rest.endIndex
+                    var token = String(rest[..<end])
+                    while let last = token.last, ".,;)".contains(last) { token.removeLast() }
+                    flush()
+                    if let url = URL(string: token) { out.append(.link(url)) } else { text += token }
+                    rest = rest[rest.index(rest.startIndex, offsetBy: min(token.count, rest.count))...]
+                } else {
+                    text.append(rest.removeFirst())
+                }
+            }
+            flush()
+        }
+        return out
+    }
+}
+
+// MARK: - The step value
+
+struct YourStep: Identifiable, Equatable {
+    let id: String
+    let project: String
+    let taskID: String
+    let title: String
+    let missionID: String
+    let missionTitle: String
+    let note: String
+    let age: String
+    let anchor: String?
+    let chatSession: String?
+
+    var hasChat: Bool { (anchor ?? "").isEmpty == false }
+
+    init?(item: NeedsYouItem) {
+        guard item.kind == .ownerStep, let ref = item.ref, !ref.isEmpty else { return nil }
+        id = item.id
+        project = item.project
+        taskID = ref
+        title = item.reason
+        missionID = item.missionID ?? ""
+        missionTitle = item.missionTitle ?? ""
+        note = item.note ?? ""
+        age = item.age ?? ""
+        anchor = item.anchor
+        chatSession = item.chatSession
+    }
+
+    init(id: String, project: String, taskID: String, title: String, missionID: String = "",
+         missionTitle: String = "", note: String = "", age: String = "", anchor: String? = nil,
+         chatSession: String? = nil) {
+        self.id = id; self.project = project; self.taskID = taskID; self.title = title
+        self.missionID = missionID; self.missionTitle = missionTitle; self.note = note
+        self.age = age; self.anchor = anchor; self.chatSession = chatSession
+    }
+}
+
+// MARK: - Runner (the verb, off the main actor)
+
+/// The two owner actions. Production runs `commandem owner-steps`; tests
+/// substitute a fake and assert the call happened off the main thread.
+protocol YourStepRunner: Sendable {
+    func done(project: String, taskID: String) async -> Bool
+    func snooze(project: String, taskID: String, hours: Int) async -> Bool
+}
+
+struct CommandemYourStepRunner: YourStepRunner {
+    let commandemPath: String?
+
+    static func doneArgs(project: String, taskID: String) -> [String] {
+        ["owner-steps", project, "--done", taskID]
+    }
+    static func snoozeArgs(project: String, taskID: String, hours: Int) -> [String] {
+        ["owner-steps", project, "--snooze", taskID, "--for", "\(hours)h"]
+    }
+
+    func done(project: String, taskID: String) async -> Bool {
+        await run(Self.doneArgs(project: project, taskID: taskID))
+    }
+    func snooze(project: String, taskID: String, hours: Int) async -> Bool {
+        await run(Self.snoozeArgs(project: project, taskID: taskID, hours: hours))
+    }
+
+    private func run(_ args: [String]) async -> Bool {
+        guard let path = commandemPath else { return false }
+        return await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: path)
+                p.arguments = args
+                p.standardOutput = FileHandle.nullDevice
+                p.standardError = FileHandle.nullDevice
+                do {
+                    try p.run()
+                    p.waitUntilExit()
+                    cont.resume(returning: p.terminationStatus == 0)
+                } catch {
+                    cont.resume(returning: false)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Controller
+
+@MainActor
+@Observable
+final class YourStepsController {
+    /// Ids hidden the moment the owner acts, before the next list read lands.
+    private(set) var hidden: Set<String> = []
+    private(set) var failure: String?
+    @ObservationIgnored private let runner: any YourStepRunner
+    @ObservationIgnored var onChanged: () -> Void
+
+    init(runner: any YourStepRunner, onChanged: @escaping () -> Void = {}) {
+        self.runner = runner
+        self.onChanged = onChanged
+    }
+
+    func visible(_ steps: [YourStep]) -> [YourStep] { steps.filter { !hidden.contains($0.id) } }
+
+    func markDone(_ step: YourStep) async {
+        await act(step) { await self.runner.done(project: step.project, taskID: step.taskID) }
+    }
+
+    func snooze(_ step: YourStep, hours: Int = 24) async {
+        await act(step) { await self.runner.snooze(project: step.project, taskID: step.taskID, hours: hours) }
+    }
+
+    private func act(_ step: YourStep, _ call: @escaping () async -> Bool) async {
+        hidden.insert(step.id)
+        failure = nil
+        // Done or snoozed: the marker in the chat clears with the card.
+        NeedsYouChatMarkers.shared.clear(itemID: step.id)
+        if await call() {
+            onChanged()
+        } else {
+            hidden.remove(step.id)
+            failure = "Could not update \"\(step.title)\". Nothing was changed."
+        }
+    }
+}
+
+// MARK: - Go to chat anchors and the transcript marker
+
+/// Resolves an anchor string to a message of the open transcript.
+/// "latest" and "last-ask" mean the last assistant message (the one that ended
+/// with the question); "src:<sourceID>" matches a source-bound history message;
+/// a UUID string matches a message id. Anything else falls back to the last
+/// assistant message, so a stale anchor still lands near the question.
+enum NeedsYouAnchor {
+    static func resolve(_ anchor: String?, in messages: [CommandemChat.ChatMessage]) -> UUID? {
+        guard let anchor, !anchor.isEmpty else { return nil }
+        if anchor.hasPrefix("src:") {
+            let src = String(anchor.dropFirst(4))
+            if let m = messages.first(where: { $0.sourceID == src }) { return m.id }
+        } else if let u = UUID(uuidString: anchor), messages.contains(where: { $0.id == u }) {
+            return u
+        }
+        return messages.last(where: { $0.role == "assistant" })?.id
+    }
+}
+
+struct NeedsYouChatMarker: Equatable {
+    let itemID: String
+    let anchor: String
+}
+
+/// Which chat message each project's open Needs you item points at. Derived
+/// from the one shared list (`reconcile`), so a done or snoozed item loses its
+/// marker with the next read. In-memory only; the transcript reads it without
+/// any file IO.
+@MainActor
+@Observable
+final class NeedsYouChatMarkers {
+    static let shared = NeedsYouChatMarkers()
+
+    private(set) var byProject: [String: NeedsYouChatMarker] = [:]
+    /// Bumped by Go to chat; the pane scrolls to the anchor when it changes.
+    private(set) var jumpToken: [String: Int] = [:]
+
+    func marker(for project: String) -> NeedsYouChatMarker? { byProject[project] }
+    func token(for project: String) -> Int { jumpToken[project] ?? 0 }
+
+    /// Rebuild from the current list: one marker per project, the first item
+    /// that carries an anchor.
+    func reconcile(items: [NeedsYouItem]) {
+        var next: [String: NeedsYouChatMarker] = [:]
+        for it in items {
+            guard (it.kind == .ownerStep || it.kind == .stalled), let a = it.anchor, !a.isEmpty,
+                  next[it.project] == nil else { continue }
+            next[it.project] = NeedsYouChatMarker(itemID: it.id, anchor: a)
+        }
+        if next != byProject { byProject = next }
+    }
+
+    func clear(itemID: String) {
+        byProject = byProject.filter { $0.value.itemID != itemID }
+    }
+
+    /// Go to chat: make sure the marker exists for `anchor` and ask the pane to
+    /// scroll to it.
+    func goToChat(project: String, anchor: String?) {
+        if let anchor, !anchor.isEmpty, byProject[project] == nil {
+            byProject[project] = NeedsYouChatMarker(itemID: "goto:\(project)", anchor: anchor)
+        }
+        jumpToken[project, default: 0] += 1
+    }
+}
+
+// MARK: - Cards
+
+/// A copyable box: a command or link with a copy button.
+private struct StepCopyBox: View {
+    let text: String
+    let isLink: Bool
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Text(text)
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
+                .lineLimit(2).truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                if isLink, let url = URL(string: text) { LinkOpen.open(url) }
+            } label: { Image(systemName: "arrow.up.right.square") }
+                .buttonStyle(.borderless).opacity(isLink ? 1 : 0).disabled(!isLink)
+                .accessibilityLabel("Open link")
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            } label: { Image(systemName: "doc.on.doc") }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Copy \(isLink ? "link" : "command")")
+        }
+        .padding(.horizontal, Space.xs).padding(.vertical, 4)
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+}
+
+struct YourStepCard: View {
+    let step: YourStep
+    var onDone: () -> Void
+    var onSnooze: () -> Void
+    var onGoToChat: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Image(systemName: "person.fill.checkmark").foregroundStyle(HomeTone.needsYou.color)
+                Text(step.title).font(.headline).lineLimit(3)
+                Spacer(minLength: Space.sm)
+                if !step.age.isEmpty { Text(step.age).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor) }
+            }
+            Text([step.project, step.missionTitle].filter { !$0.isEmpty }.joined(separator: " / "))
+                .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor).lineLimit(1)
+            ForEach(Array(StepNoteParser.segments(step.note).enumerated()), id: \.offset) { _, seg in
+                switch seg {
+                case .text(let t): Text(t).font(.callout).fixedSize(horizontal: false, vertical: true)
+                case .link(let u): StepCopyBox(text: u.absoluteString, isLink: true)
+                case .command(let c): StepCopyBox(text: c, isLink: false)
+                }
+            }
+            HStack(spacing: Space.xs) {
+                Button("Done", action: onDone).buttonStyle(.borderedProminent).controlSize(.small)
+                    .accessibilityIdentifier("yoursteps.done.\(step.taskID)")
+                Button("Snooze", action: onSnooze).controlSize(.small)
+                    .accessibilityIdentifier("yoursteps.snooze.\(step.taskID)")
+                if let onGoToChat, step.hasChat {
+                    Button("Go to chat", action: onGoToChat).controlSize(.small)
+                        .accessibilityIdentifier("yoursteps.chat.\(step.taskID)")
+                }
+            }
+        }
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HomeTone.needsYou.color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Your step: \(step.title)")
+    }
+}
+
+/// The "Your steps" group: one card per step. Renders nothing when empty.
+struct YourStepsGroup: View {
+    let steps: [YourStep]
+    let controller: YourStepsController
+    var onGoToChat: (YourStep) -> Void = { _ in }
+
+    var body: some View {
+        let shown = controller.visible(steps)
+        if !shown.isEmpty || controller.failure != nil {
+            HomeCard("Your steps", systemImage: "person.fill.checkmark", count: shown.count, tone: .needsYou) {
+                if let f = controller.failure {
+                    Text(f).font(HomeType.secondary).foregroundStyle(HomeTone.failed.color)
+                }
+                ForEach(shown) { step in
+                    YourStepCard(step: step,
+                                 onDone: { Task { await controller.markDone(step) } },
+                                 onSnooze: { Task { await controller.snooze(step) } },
+                                 onGoToChat: { onGoToChat(step) })
+                }
+            }
+        }
+    }
+}
+
+/// Bridge insertion: reads the shared list, owns a controller wired to the verb.
+struct BridgeYourSteps: View {
+    let model: CommandemModel
+    let items: [NeedsYouItem]
+    var onOpenProject: (String) -> Void
+    @State private var controller: YourStepsController?
+
+    var body: some View {
+        let steps = items.compactMap(YourStep.init(item:))
+        YourStepsGroup(steps: steps, controller: controller ?? placeholder,
+                       onGoToChat: { step in
+            NeedsYouChatMarkers.shared.goToChat(project: step.project, anchor: step.anchor)
+            ChatRegistry.shared.viewState(for: step.project).tab = .chat
+            onOpenProject(step.project)
+        })
+        .task {
+            if controller == nil {
+                controller = YourStepsController(runner: CommandemYourStepRunner(commandemPath: model.commandemPath),
+                                                 onChanged: { Task { await model.needsYouStore.refresh(model: model) } })
+            }
+        }
+    }
+
+    private var placeholder: YourStepsController {
+        YourStepsController(runner: CommandemYourStepRunner(commandemPath: nil))
+    }
+}
+
+/// Project Overview insertion: this project's steps, same cards.
+struct ProjectYourStepsSection: View {
+    let model: CommandemModel
+    let project: String
+    var onOpenChat: (String) -> Void = { _ in }
+
+    var body: some View {
+        BridgeYourSteps(model: model, items: model.needsYou.items(for: project), onOpenProject: onOpenChat)
+    }
+}
+
+// MARK: - Waiting-chat question and option chips
+
+/// The first line of what a waiting chat asks, with its options as chips.
+/// Tapping a chip drafts it in that project's composer; it never sends.
+struct AskedQuestionChips: View {
+    let question: String
+    let options: [String]
+    let onDraft: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(question).font(.callout).lineLimit(2)
+            if !options.isEmpty {
+                HStack(spacing: Space.xs) {
+                    ForEach(Array(options.prefix(4).enumerated()), id: \.offset) { _, o in
+                        Button(o) { onDraft(o) }.controlSize(.small).lineLimit(1)
+                            .accessibilityHint("Drafts this answer in the composer without sending")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The production draft action: the composer's existing hand-off.
+    @MainActor
+    static func draft(_ text: String, project: String) {
+        ChatRegistry.shared.chat(for: project).pendingDraft = text
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+    }
+}
+
+// MARK: - Pane hookup
+
+/// Scrolls the chat to the anchored message when Go to chat is tapped, whether
+/// the pane was already open (token change) or mounts afterward (onAppear sees
+/// a newer token than it last honored). One line in CommandemChatPane applies it.
+struct NeedsYouJumpModifier: ViewModifier {
+    let project: String
+    let messages: [CommandemChat.ChatMessage]
+    @Binding var target: UUID?
+    @State private var honored = 0
+
+    func body(content: Content) -> some View {
+        let token = NeedsYouChatMarkers.shared.token(for: project)
+        content
+            .onChange(of: token) { _, _ in jump() }
+            .onAppear { if token != honored { jump() } }
+    }
+
+    private func jump() {
+        let token = NeedsYouChatMarkers.shared.token(for: project)
+        honored = token
+        guard let id = NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: messages) else { return }
+        target = id
+        // Clear shortly after so a second Go to chat to the same message scrolls again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if target == id { target = nil } }
+    }
+}

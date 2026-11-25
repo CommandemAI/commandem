@@ -432,6 +432,14 @@ type MissionTask struct {
 	// an agent. Roadmap writes rebuild every task from this struct, so a key it
 	// does not declare is silently deleted (the 2026-11-11 task-note loss).
 	Note string `toml:"note,omitempty" json:"note,omitempty"`
+	// Asked, ChatSession and Anchor are additive fields for an OWNER STEP (a
+	// task in state "ask" that only the owner can do). Asked is the RFC3339 time
+	// the step was created (its age); ChatSession and Anchor record the chat
+	// that raised it and the transcript message that asks, so the app can open
+	// that chat and mark the message. All optional; older readers ignore them.
+	Asked       string `toml:"asked,omitempty" json:"asked,omitempty"`
+	ChatSession string `toml:"chat_session,omitempty" json:"chat_session,omitempty"`
+	Anchor      string `toml:"anchor,omitempty" json:"anchor,omitempty"`
 }
 
 // Task state tokens (State field values; "done" is Done=true, "pending" is the

@@ -688,6 +688,13 @@
       "takes_project": true
     },
     {
+      "name": "owner-steps",
+      "short": "List the things only you can do (Mission tasks in state ask); --done ID or --snooze ID acts on one.",
+      "group": "status",
+      "group_title": "Status \u0026 observation",
+      "takes_project": true
+    },
+    {
       "name": "pair",
       "short": "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
       "group": "channels",

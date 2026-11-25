@@ -5,6 +5,26 @@ import XCTest
 /// inheritance, and the rule that only trust_state "verified" counts as
 /// checked. All dates run in UTC so the boundaries are exact.
 final class PlanDeadlineTests: XCTestCase {
+    func testBridgeUsesSharedDeadlineCases() throws {
+        struct Case: Decodable {
+            let due, now, completion, state: String
+            let finished: Bool
+        }
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let fixture = root.appendingPathComponent("contract/plan-deadline-cases.json")
+        let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: fixture))
+        XCTAssertFalse(cases.isEmpty)
+        for c in cases {
+            let facts = PlanDeadline.Facts(deadline: c.due, landed: c.finished,
+                                          landedAt: PlanDeadline.timestamp(c.completion),
+                                          checked: c.finished, checkedAt: nil)
+            XCTAssertEqual(PlanDeadline.state(facts, now: at(c.now), calendar: utc).rawValue,
+                           c.state, "Due \(c.due), observed \(c.now)")
+        }
+    }
+
     private var utc: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(secondsFromGMT: 0)!

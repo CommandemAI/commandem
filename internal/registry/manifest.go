@@ -114,6 +114,16 @@ func (e *missingManifestError) Unwrap() error { return os.ErrNotExist }
 // the manifest lives at the working dir). Returns a ProjectConfig
 // with ConfigPath pointing at the manifest.
 func LoadManifest(repoPath string) (ProjectConfig, error) {
+	return loadManifest(repoPath, 1)
+}
+
+// LoadManifestForFleet uses the same decoder with a small fan-out for split
+// roadmap records. Callers should bound their outer per-project concurrency.
+func LoadManifestForFleet(repoPath string) (ProjectConfig, error) {
+	return loadManifest(repoPath, 4)
+}
+
+func loadManifest(repoPath string, roadmapWorkers int) (ProjectConfig, error) {
 	mp := ManifestPath(repoPath)
 	var tp tomlProject
 	if _, err := toml.DecodeFile(mp, &tp); err != nil {
@@ -239,7 +249,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	if err := Validate(cfg); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
 	}
-	if split, selected, roadmapErr := loadSplitRoadmap(repoPath); selected {
+	if split, selected, roadmapErr := loadSplitRoadmapWithWorkers(repoPath, roadmapWorkers); selected {
 		if len(cfg.Missions) != 0 || len(cfg.Campaigns) != 0 {
 			roadmapErr = errors.Join(roadmapErr, errors.New("inline roadmap tables are present alongside the split roadmap"))
 		}

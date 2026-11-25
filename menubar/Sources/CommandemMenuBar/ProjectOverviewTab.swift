@@ -214,6 +214,7 @@ struct ProjectOverviewTab: View {
                         .padding(.horizontal, Space.lg).padding(.top, Space.sm)
                 }
                 ScrollView {
+                    ProjectYourStepsSection(model: model, project: project).padding(.horizontal, Space.lg).padding(.top, Space.lg) // YourSteps.swift
                     ProjectOverviewContent(model: liveNeeds(built).filtered(by: query), width: width, open: open,
                                            retry: { refreshNonce += 1; controller.refresh() })
                         .equatable()

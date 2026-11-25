@@ -33,6 +33,9 @@ type nextSources struct {
 	snapshot func(ctx context.Context) (*snapshot.Snapshot, error)
 	state    func() *State
 	agents   func(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession
+	// ownerSteps enriches owner-step rows with their Mission, note and chat
+	// anchor. nil reads the real roadmaps.
+	ownerSteps func(now time.Time) []rules.OwnerStep
 }
 
 func realNextSources() nextSources {
@@ -82,6 +85,7 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 	raw, errs := src.inbox(ctx, cutoff, noPRs)
 	res.OutOfWorkspace = *hiddenN
 	approvalRows, runRows, recoveryRows := 0, 0, 0
+	now := time.Now()
 	inbox := []nextitem.Item{}
 	for _, it := range raw {
 		if it.PrivacyRecovery != nil {
@@ -121,11 +125,21 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 		if it.GroupID != "" {
 			id = it.Kind + ":group:" + it.GroupID
 		}
+		var stepFields func(*nextitem.Item)
+		if it.Kind == kindOwnerStep {
+			// The reason is the step's own title; its note, Mission and chat
+			// anchor ride along as additive fields (redacted and bounded).
+			reason, rk, detail = clipLine(secrets.Apply(it.Title), 120), nextitem.ReasonWaitingOnYou, ""
+			stepFields = ownerStepFields(src, it, now)
+		}
 		inbox = append(inbox, nextitem.Item{
 			ID: id, Source: "inbox", Kind: it.Kind, Tier: tier,
 			Project: it.Project, Urgency: it.Urgency, Reason: reason, ReasonKind: rk,
 			Failure: it.Failure, Count: it.Count, RunIDs: it.RunIDs, Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
 		})
+		if stepFields != nil {
+			stepFields(&inbox[len(inbox)-1])
+		}
 	}
 	for _, name := range []string{"approvals", "runs", "privacy_recovery"} {
 		n := approvalRows
@@ -190,7 +204,10 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 						Urgency: nextitem.UrgencyStalledIdleReply,
 						Reason:  nextitem.AskedReason(idle), ReasonKind: nextitem.ReasonWaitingOnYou,
 						Age: idle, Action: rules.Suggest(p),
-					})
+						// Go to chat: the last assistant message asks; show its
+						// question (and options as chips) on the row.
+						Anchor: rules.AnchorLastAsk,
+					}.WithAsked(askedForRow(p.Claude.LastAssistantTail)))
 				}
 			}
 			if muted, _ := isMuted(p, st, now); muted {
@@ -391,4 +408,43 @@ func attentionSentence(r rules.Reason) string {
 	default:
 		return "needs your attention"
 	}
+}
+
+// ownerStepFields returns the enrichment for one owner-step inbox row.
+func ownerStepFields(src nextSources, it inboxItem, now time.Time) func(*nextitem.Item) {
+	lookup := src.ownerSteps
+	if lookup == nil {
+		lookup = func(now time.Time) []rules.OwnerStep {
+			steps, _, _ := collectOwnerSteps("", false, now)
+			return steps
+		}
+	}
+	return func(out *nextitem.Item) {
+		out.Category = rules.CategoryYourSteps
+		out.Note = clipLine(secrets.Apply(it.Detail), 400)
+		for _, s := range lookup(now) {
+			ref := s.TaskID
+			if ref == "" {
+				ref = fmt.Sprintf("%s#%d", s.MissionID, s.TaskIndex)
+			}
+			if s.Project == it.Project && ref == it.Ref {
+				out.MissionID, out.MissionTitle = s.MissionID, s.MissionTitle
+				out.ChatSession, out.Anchor = s.ChatSession, s.Anchor
+				return
+			}
+		}
+	}
+}
+
+// askedForRow is rules.AskedQuestion with every string redacted and bounded
+// for the wire (the tail can quote a command or a key).
+func askedForRow(tail string) (string, []string) {
+	q, opts := rules.AskedQuestion(tail)
+	for i := range opts {
+		opts[i] = clipLine(secrets.Apply(opts[i]), 120)
+	}
+	if len(opts) > 8 {
+		opts = opts[:8]
+	}
+	return clipLine(secrets.Apply(q), 160), opts
 }
