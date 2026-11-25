@@ -4060,7 +4060,7 @@ final class BubbleLayoutManager: NSLayoutManager {
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.white]
                 let size = label.size(withAttributes: attrs)
-                let pill = NSRect(x: rect.minX + 1, y: rect.minY - size.height - 4,
+                let pill = NSRect(x: max(rect.minX + 1, 22), y: rect.minY - size.height - 4,
                                   width: size.width + 12, height: size.height + 2)
                 NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
                 label.draw(at: NSPoint(x: pill.minX + 6, y: pill.minY + 1), withAttributes: attrs)
