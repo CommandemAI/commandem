@@ -217,15 +217,17 @@ type Outcome struct {
 // Worker is one roster entry. Project/Surface/Account/Role are REFERENCES to
 // fleet entities; RunID links the live AgentRun.
 type Worker struct {
-	ID      string      `json:"id"`
-	Project string      `json:"project"`
-	Surface string      `json:"surface"`
-	Role    string      `json:"role,omitempty"`
-	Agent   string      `json:"agent,omitempty"`
-	Model   string      `json:"model,omitempty"`
-	Effort  string      `json:"effort,omitempty"`
-	Account string      `json:"account,omitempty"`
-	Loadout string      `json:"loadout,omitempty"` // provenance label only; the app expands Loadouts
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Surface string `json:"surface"`
+	Role    string `json:"role,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	Account string `json:"account,omitempty"`
+	Loadout string `json:"loadout,omitempty"` // provenance label only; the app expands Loadouts
+	// Leader marks the squad leader of a template launch (additive; at most one).
+	Leader  bool        `json:"leader,omitempty"`
 	Task    string      `json:"task"`
 	Verify  string      `json:"verify,omitempty"`
 	State   WorkerState `json:"state"`
