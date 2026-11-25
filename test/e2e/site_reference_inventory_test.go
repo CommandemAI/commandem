@@ -62,9 +62,11 @@ import (
 // 2026-11-20: add merge-driver; rename Log to Output and Command Center to
 // Fleet Bridge with the same anchors. The built site emits clean route hrefs.
 // 2026-11-24: add identity (Commit identity), one CLI row reviewed against cmd/commandem/identity.go.
+// 2026-11-25: terminal adds one row in 650dc97f2. The served link uses
+// the same anchor on the clean /reference-cli route.
 const siteReferenceReviewedRowCount = "611"
 const siteReferenceAuthoredIdentitySHA256 = "ed964d2c62f4b3abae72d83cde540f92576f9dfa7e38c6467e844d1b0d5ae2f0"
-const siteReferenceServedIdentitySHA256 = "8174dd49ef0e3f247938e006fb9dd71253cc6da774ed634ed971483154e162f7"
+const siteReferenceServedIdentitySHA256 = "f572299b32c0bd61cbb6edbdd845c885a3ce9568d93baafb327674eeeaa7dfdc"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
