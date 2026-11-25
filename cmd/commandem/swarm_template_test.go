@@ -470,7 +470,7 @@ func TestSwarmTemplateReadOnlyActions(t *testing.T) {
 				t.Setenv(marker, "1")
 			}
 			before := templateCLITree(t, f.root)
-			if out := templateCLIOK(t, "template", "ls", "--json"); !strings.Contains(out, `"templates":[]`) {
+			if out := templateCLIOK(t, "template", "ls", "--json"); strings.Contains(out, `"templates":[]`) || strings.Contains(out, "problems") || strings.Count(out, `"builtin":true`) != 7 { // an empty user store lists only the seven built-ins
 				t.Fatal(out)
 			}
 			templateCLIUnchanged(t, f, before)

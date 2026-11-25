@@ -1,0 +1,59 @@
+name = "review-panel"
+description = "Squad leader and three read-only reviewers on different agents; the leader compares their results."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving a read-only reviewer changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+reviewer_a_loadout = { default = "release-review", description = "Loadout for reviewer A (Claude)" }
+reviewer_b_loadout = { default = "reviewer-codex", description = "Loadout for reviewer B (Codex)" }
+reviewer_c_loadout = { default = "reviewer-gemini", description = "Loadout for reviewer C (Gemini)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: reviewer A, reviewer B and reviewer C.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+5. Compare the three reviews: list findings all agree on, findings only one reviewer made, and direct disagreements. Do not average them.
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reviewer_a_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are independent reviewer A of {{project}}. Review target: {{goal}}. Work alone; do not assume the other reviewers' findings. List findings by severity with file and line, and mark each as confirmed (you reproduced or read the code) or suspected.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reviewer_b_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are independent reviewer B of {{project}}. Review target: {{goal}}. Work alone; do not assume the other reviewers' findings. List findings by severity with file and line, and mark each as confirmed (you reproduced or read the code) or suspected.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reviewer_c_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are independent reviewer C of {{project}}. Review target: {{goal}}. Work alone; do not assume the other reviewers' findings. List findings by severity with file and line, and mark each as confirmed (you reproduced or read the code) or suspected.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
