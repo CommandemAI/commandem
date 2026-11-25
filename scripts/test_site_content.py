@@ -451,7 +451,11 @@ class LiveGateTests(unittest.TestCase):
             html = content.render_release_matrix(data, live)
             for name in names:
                 self.assertIn(name, html)
-            self.assertNotIn("<a ", html, "no product has an approved artifact")
+            # The only link a card may carry is the Known issues cross-reference.
+            import re
+            bare = re.sub(r'<a href="\./known-issues\.html#ki-\d+">Known issues</a>', "", html)
+            self.assertEqual(html.count("known-issues.html#ki-"), len(data["products"]))
+            self.assertNotIn("<a ", bare, "no product has an approved artifact")
             self.assertNotIn("download=", html)
         # Without an approved artifact the page shows no link; with one, only live pages and only with a SHA-256.
         approved = json.loads(json.dumps(data))

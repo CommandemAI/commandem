@@ -8,6 +8,7 @@ current product vocabulary from regressing to the retired IA.
 
 from html.parser import HTMLParser
 import json
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
@@ -259,6 +260,8 @@ def main():
             errors.append("releases: pre-release page links an artifact for " + product["id"])
         if not art:
             card = releases_page.split('id="product-%s"' % product["id"], 1)[-1].split("</article>", 1)[0]
+            # The only link a card may carry is the Known issues cross-reference.
+            card = re.sub(r'<a href="(?:\./known-issues\.html|/known-issues)#ki-\d+">Known issues</a>', "", card)
             if "<a " in card or "download=" in card:
                 errors.append("releases: %s has no approved artifact but renders a link" % product["id"])
 
