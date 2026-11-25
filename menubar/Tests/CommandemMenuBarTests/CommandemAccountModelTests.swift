@@ -9,11 +9,16 @@ import XCTest
 final class CommandemAccountModelTests: XCTestCase {
     final class FakeStore: CommandemAccountTokenStore {
         var token: String?
+        /// The origin the saved token was issued by.
+        var origin: String? = "https://account.example.test"
         var refuses = false
-        func load() -> String? { token }
-        func save(_ token: String) -> Bool {
+        func load() -> CommandemAccountStoredSession? {
+            token.map { CommandemAccountStoredSession(token: $0, origin: origin ?? "") }
+        }
+        func save(_ token: String, origin: String) -> Bool {
             if refuses { return false }
             self.token = token
+            self.origin = origin
             return true
         }
         func delete() { token = nil }
@@ -270,7 +275,7 @@ final class CommandemAccountModelTests: XCTestCase {
     }
 
     func testServiceURLMustBeAnHTTPSOrigin() {
-        let url = CommandemAccountConfig.serviceURL
+        let url: ([String: String], String?) -> URL? = { CommandemAccountConfig.serviceURL(environment: $0, stored: $1) }
         XCTAssertNil(url([:], nil), "no hosted service exists yet, so nothing is configured by default")
         XCTAssertEqual(url(["COMMANDEM_ACCOUNT_URL": "https://account.example.test"], nil)?.host, "account.example.test")
         XCTAssertEqual(url([:], "https://account.example.test/")?.host, "account.example.test")
@@ -279,6 +284,45 @@ final class CommandemAccountModelTests: XCTestCase {
                     "https://account.example.test?x=1", "account.example.test", "commandem://account"] {
             XCTAssertNil(url(["COMMANDEM_ACCOUNT_URL": bad], "https://fallback.example.test"), bad)
         }
+    }
+
+    /// M2 of the 2026-11-24 review: a saved token is sent only to the origin
+    /// that issued it, so a changed preference cannot collect it.
+    func testTokenIsOnlySentToTheOriginThatIssuedIt() async {
+        store.token = "saved"
+        store.origin = "https://account.example.test"
+        grants()
+        let elsewhere = CommandemAccountModel(service: URL(string: "https://evil.example")!, web: web, tokens: store, transport: remote)
+        await elsewhere.restore()
+        XCTAssertTrue(remote.requests.isEmpty, "the token went to another origin")
+        XCTAssertEqual(elsewhere.state, .signedOut)
+        XCTAssertEqual(store.token, "saved", "the right origin must still find its token")
+
+        // Signing out, deleting and a fresh sign-in against the wrong origin send nothing either.
+        await elsewhere.signOut()
+        await elsewhere.deleteAccount()
+        XCTAssertTrue(remote.requests.isEmpty)
+
+        // A session saved with no origin (an older build) is never trusted.
+        store.origin = nil
+        await model().restore()
+        XCTAssertTrue(remote.requests.isEmpty)
+
+        // The origin of a new sign-in is recorded with its token.
+        store.token = nil
+        returnsCode()
+        await model().signIn(with: .google)
+        XCTAssertEqual(store.origin, "https://account.example.test")
+    }
+
+    func testReleaseBuildsIgnorePreferenceAndEnvironmentOverrides() {
+        let env = ["COMMANDEM_ACCOUNT_URL": "https://evil.example"]
+        func url(_ stored: String?, overrides: Bool, production: String?) -> URL? {
+            CommandemAccountConfig.serviceURL(environment: env, stored: stored, allowOverrides: overrides, production: production)
+        }
+        XCTAssertNil(url("https://evil.example", overrides: false, production: nil), "an override was honored in a release build")
+        XCTAssertEqual(url("https://evil.example", overrides: false, production: "https://account.example.test")?.host, "account.example.test")
+        XCTAssertEqual(url(nil, overrides: true, production: "https://account.example.test")?.host, "evil.example", "debug builds keep the override")
     }
 
     func testCopyIsPlainAndSaysOptional() {

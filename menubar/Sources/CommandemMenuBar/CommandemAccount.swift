@@ -35,10 +35,16 @@ protocol CommandemAccountWebSession {
 }
 
 /// Holds the session token. The real one is the Keychain.
+/// A saved session token and the service origin that issued it.
+struct CommandemAccountStoredSession: Equatable {
+    let token: String
+    let origin: String
+}
+
 @MainActor
 protocol CommandemAccountTokenStore {
-    func load() -> String?
-    func save(_ token: String) -> Bool
+    func load() -> CommandemAccountStoredSession?
+    func save(_ token: String, origin: String) -> Bool
     func delete()
 }
 
@@ -59,8 +65,21 @@ enum CommandemAccountConfig {
 
     /// The account service origin, or nil when none is configured. Only an
     /// https origin with no path is accepted.
-    static func serviceURL(environment: [String: String], stored: String?) -> URL? {
-        for candidate in [environment[environmentKey], stored, productionURL] {
+    /// Whether the environment and preference may name the service. Release
+    /// builds ignore both: any process running as the user could set them and
+    /// collect the token (2026-11-24 review, M2).
+    static var overridesAllowed: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    static func serviceURL(environment: [String: String], stored: String?,
+                           allowOverrides: Bool = overridesAllowed, production: String? = productionURL) -> URL? {
+        let candidates = allowOverrides ? [environment[environmentKey], stored, production] : [production]
+        for candidate in candidates {
             guard let raw = candidate, !raw.isEmpty else { continue }
             guard let url = URL(string: raw), url.scheme == "https", let host = url.host, !host.isEmpty,
                   url.path.isEmpty || url.path == "/", url.query == nil, url.fragment == nil,
@@ -114,6 +133,18 @@ final class CommandemAccountModel: ObservableObject {
 
     var isAvailable: Bool { service != nil }
 
+    /// The origin tokens are bound to: scheme, host and port of the service.
+    private var origin: String? {
+        guard let service, let scheme = service.scheme, let host = service.host else { return nil }
+        return "\(scheme)://\(host)" + (service.port.map { ":\($0)" } ?? "")
+    }
+
+    /// The saved token, only if this service issued it.
+    private func savedToken() -> String? {
+        guard let origin, let saved = tokens.load(), saved.origin == origin else { return nil }
+        return saved.token
+    }
+
     nonisolated static func randomToken() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
@@ -153,7 +184,7 @@ final class CommandemAccountModel: ObservableObject {
     /// Reads the saved session, if any, and asks the service who it is. A
     /// session the service no longer knows is forgotten here too.
     func restore() async {
-        guard isAvailable, let token = tokens.load(), let request = request("/v1/me", token: token) else { return }
+        guard isAvailable, let token = savedToken(), let request = request("/v1/me", token: token) else { return }
         struct Me: Decodable { let account: AccountPayload }
         do {
             let (data, status) = try await transport.send(request)
@@ -212,7 +243,7 @@ final class CommandemAccountModel: ObservableObject {
                 problem = "Sign-in did not finish. Try again."
                 return
             }
-            guard tokens.save(granted.token) else {
+            guard let origin, tokens.save(granted.token, origin: origin) else {
                 problem = "The Keychain did not accept the sign-in, so you are not signed in."
                 return
             }
@@ -227,7 +258,7 @@ final class CommandemAccountModel: ObservableObject {
     func signOut() async {
         guard case .signedIn = state else { return }
         problem = nil
-        let token = tokens.load()
+        let token = savedToken()
         tokens.delete()
         state = .signedOut
         if let token, let request = request("/auth/logout", method: "POST", token: token) {
@@ -240,7 +271,7 @@ final class CommandemAccountModel: ObservableObject {
     /// Deletes the account at the service. The account stays signed in here
     /// unless the service confirms it is gone.
     func deleteAccount() async {
-        guard case .signedIn(let identity) = state, let token = tokens.load(),
+        guard case .signedIn(let identity) = state, let token = savedToken(),
               let request = request("/v1/account/delete", method: "POST", token: token, json: ["confirm": "delete"]) else { return }
         problem = nil
         state = .working("Deleting your account…")
@@ -260,43 +291,65 @@ final class CommandemAccountModel: ObservableObject {
 /// Fixture stand-in: every operation is unavailable.
 private struct UnavailableAccountPieces: CommandemAccountWebSession, CommandemAccountTokenStore, CommandemAccountTransport {
     func authenticate(url: URL, callbackScheme: String) async throws -> URL { throw URLError(.unsupportedURL) }
-    func load() -> String? { nil }
-    func save(_ token: String) -> Bool { false }
+    func load() -> CommandemAccountStoredSession? { nil }
+    func save(_ token: String, origin: String) -> Bool { false }
     func delete() {}
     func send(_ request: URLRequest) async throws -> (Data, Int) { throw URLError(.unsupportedURL) }
 }
 
-/// The session token in the login Keychain: this device only, never synced.
+/// The session token in the Keychain, with the origin that issued it. This
+/// device only: the data protection keychain, ThisDeviceOnly, never synced.
+/// Builds without the keychain entitlement (unsigned development builds) fall
+/// back to the login keychain. Either way a save deletes whatever item is
+/// already there first, so an item another app planted under the same name is
+/// never reused or written into (2026-11-24 review, L1).
 struct KeychainAccountTokenStore: CommandemAccountTokenStore {
-    private var identity: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "ai.commandem.account",
-         kSecAttrAccount as String: "session"]
+    private struct Saved: Codable {
+        let origin: String
+        let token: String
     }
 
-    func load() -> String? {
-        var query = identity
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+    private func identity(dataProtection: Bool) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "ai.commandem.account",
+                                    kSecAttrAccount as String: "session"]
+        if dataProtection { query[kSecUseDataProtectionKeychain as String] = true }
+        return query
     }
 
-    func save(_ token: String) -> Bool {
-        let data = Data(token.utf8)
-        var status = SecItemUpdate(identity as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = identity
+    func load() -> CommandemAccountStoredSession? {
+        for dataProtection in [true, false] {
+            var query = identity(dataProtection: dataProtection)
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            var out: CFTypeRef?
+            if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+               let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+                return CommandemAccountStoredSession(token: saved.token, origin: saved.origin)
+            }
+        }
+        return nil
+    }
+
+    func save(_ token: String, origin: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(Saved(origin: origin, token: token)) else { return false }
+        delete()
+        for dataProtection in [true, false] {
+            var add = identity(dataProtection: dataProtection)
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            add[kSecAttrSynchronizable as String] = false
-            status = SecItemAdd(add as CFDictionary, nil)
+            if !dataProtection { add[kSecAttrSynchronizable as String] = false }
+            let status = SecItemAdd(add as CFDictionary, nil)
+            if status == errSecSuccess { return true }
+            // Only a missing entitlement sends us to the login keychain.
+            if dataProtection && status != errSecMissingEntitlement { return false }
         }
-        return status == errSecSuccess
+        return false
     }
 
-    func delete() { SecItemDelete(identity as CFDictionary) }
+    func delete() {
+        for dataProtection in [true, false] { SecItemDelete(identity(dataProtection: dataProtection) as CFDictionary) }
+    }
 }
 
 /// An ephemeral session: no cookies, no cache, nothing written to disk.
