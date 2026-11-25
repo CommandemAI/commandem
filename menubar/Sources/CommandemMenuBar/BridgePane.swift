@@ -169,6 +169,8 @@ struct BridgePaneView: View {
     /// "Show all" for a section: the one-document view of the full plan.
     @State private var documentSection: BridgeSectionID?
     @State private var debriefFailedOnly = false
+    /// Command-view lists whose Show all document is open.
+    @State private var expandedCommand: Set<BridgeCommandSection> = []
     @State private var cache = BridgeDashboardCache()
     @State private var docCache = BridgeDocCache()
     @State private var busy = false
@@ -209,8 +211,10 @@ struct BridgePaneView: View {
         let now = previewNow ?? Date()
         let minute = Int(now.timeIntervalSince1970 / 60)
         let derived = cache.derived(.init(input: input, scope: scope.project ?? "",
-                                          debriefFailedOnly: failedOnly, minute: minute)) {
-            BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly, now: now)
+                                          debriefFailedOnly: failedOnly, minute: minute,
+                                          expandedCommand: expandedCommand)) {
+            BridgeDashboard.derive(input: input, scope: scope, debriefFailedOnly: failedOnly, now: now,
+                                   expandedCommand: expandedCommand)
         }
         BridgeHeader(runnerLine: derived.plan.runnerLine, showStopAll: derived.plan.showStopAll,
                      showAllowAgain: derived.plan.showAllowAgain, busy: busy,
@@ -242,6 +246,10 @@ struct BridgePaneView: View {
                                 },
                                 setDebriefFailedOnly: { debriefFailedOnly = $0 },
                                 openReview: { paneHost?.handoff(.pane(.review)) },
+                                openPlan: { paneHost?.handoff(.pane(.plan)) },
+                                toggleCommandSection: { section in
+                                    if expandedCommand.contains(section) { expandedCommand.remove(section) } else { expandedCommand.insert(section) }
+                                },
                                 quietProjectsExpanded: $quietProjectsExpanded)
                         }
                     }
@@ -337,7 +345,13 @@ struct BridgePaneView: View {
         }
         polls += 1
         captureAvatars()
+        // The fleet view reads concurrently with the rest, off the main actor,
+        // on the same cadence. A failed read keeps the last good value, labeled
+        // by the next successful read, never shown as an empty fleet.
+        async let command = BridgeCommandLoader.load(commandemPath: commandemPath)
         var fresh = await BridgeLive.load(commandemPath: commandemPath, snapshotOverride: model.monitorSnapshot)
+        fresh.input.command = BridgeCommandSource.merged(fresh: await command,
+                                                         previous: loaded?.input.command ?? held?.input.command)
         if Task.isCancelled { return }
         let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
             $0.chat.isRunning && $0.chat.busy
