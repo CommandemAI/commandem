@@ -21,12 +21,29 @@ extension Snapshot {
             YourStep(id: "owner_step:Pathem:t-2", project: "Pathem", taskID: "t-2",
                      title: "Back up the Android upload keystore", missionTitle: "Play internal testing",
                      note: "Copy `~/keys/upload.jks` to the encrypted backup.", age: "5h"),
+            YourStep(id: "owner_step:Commandem:t-3", project: "Commandem", taskID: "t-3",
+                     title: "Approve the production signing identity",
+                     missionID: "m-2", missionTitle: "Notarize the release", age: "1d",
+                     anchor: "uuid:6f1c0c4e-9d1e-4c57-8a54-0a2f6b0d9c11", chatSession: "claude@lane-3",
+                     askExcerpt: "...the notarization profile is ready. Please approve the Developer ID identity in Keychain, then tell me when it is done so I can resume the release build."),
+            YourStep(id: "owner_step:Commandem:t-4", project: "Commandem", taskID: "t-4",
+                     title: "Pick the release channel", missionID: "m-2", missionTitle: "Notarize the release",
+                     age: "3h", anchor: "uuid:7a2d1d5f-0e2f-4d68-9b65-1b3a7c1e0d22", chatSession: "claude@lane-3",
+                     askExcerpt: "Which channel should this go to, beta or stable?"),
         ]
+        func jump(_ step: YourStep) -> NeedsYouAnchor.Jump {
+            switch step.taskID {
+            case "t-3": return .excerptOnly(reason: NeedsYouAnchor.notLoadedReason)
+            case "t-4": return .message(UUID())
+            default: return .none
+            }
+        }
         for (suffix, dark) in [("light", false), ("dark", true)] {
-            shot("yoursteps-group-\(suffix)", into: dir, size: CGSize(width: 560, height: 470)) {
+            shot("yoursteps-group-\(suffix)", into: dir, size: CGSize(width: 560, height: 900)) {
                 MainActorView {
                     YourStepsGroup(steps: steps, controller: YourStepsController(runner: FakeYourStepRunner()),
-                                   onGoToChat: { _ in })
+                                   onGoToChat: { _ in }, onGetHelp: { _ in }, onBranch: { _ in },
+                                   jumpFor: jump)
                         .padding(12)
                         .preferredColorScheme(dark ? .dark : .light)
                 }
