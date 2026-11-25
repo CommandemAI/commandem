@@ -164,6 +164,11 @@ enum ControlTiles {
                     pending("lastdeploy", "Last deploy", "shippingbox")]
         }
         let process: OverviewTile
+        if s.failed.contains(.manifest) && runningPID == nil {
+            // Same truth as the row below the tiles: unknown, not "no run command".
+            process = OverviewTile(id: "process", label: "Process", value: "Unknown",
+                                   detail: "The manifest could not be read", systemImage: "play.circle", unknown: true)
+        } else {
         switch ControlLogic.processLine(runCommand: s.manifest.runCommand, runningPID: runningPID) {
         case .running:
             process = OverviewTile(id: "process", label: "Process", value: "Running", detail: runningPID.map { "pid \($0)" },
@@ -173,6 +178,7 @@ enum ControlTiles {
                                    systemImage: "stop.circle")
         case .noRunCommand:
             process = OverviewTile(id: "process", label: "Process", value: "None", detail: "No run command", systemImage: "play.circle", unknown: true)
+        }
         }
         let check: OverviewTile
         if s.failed.contains(.check) && s.check == nil {

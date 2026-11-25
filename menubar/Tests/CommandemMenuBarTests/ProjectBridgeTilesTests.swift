@@ -133,6 +133,15 @@ final class ProjectBridgeTilesTests: XCTestCase {
         XCTAssertEqual(ControlTiles.control(state(), runningPID: nil, now: now).map(\.value), ["None", "None", "None"])
     }
 
+    func testProcessTileIsUnknownWhenTheManifestReadFailed() {
+        // The row beneath the tiles says "Couldn't load"; the tile must not say "None".
+        let t = ControlTiles.control(state(failed: [.manifest]), runningPID: nil, now: now)
+        XCTAssertEqual(t[0].value, "Unknown")
+        XCTAssertTrue(t[0].unknown)
+        // A running process is known even when the manifest read failed.
+        XCTAssertEqual(ControlTiles.control(state(failed: [.manifest]), runningPID: 7, now: now)[0].value, "Running")
+    }
+
     func testControlTilesNotReadYetAndFailedReads() {
         XCTAssertEqual(ControlTiles.control(nil, runningPID: nil, now: now).map(\.value), ["...", "...", "..."])
         let failed = ControlTiles.control(state(failed: [.check, .deploy]), runningPID: nil, now: now)

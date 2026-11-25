@@ -36,6 +36,7 @@ struct ProjectOverviewContent: View, Equatable {
                 vitals.overviewSection("vitals")
                 needsYou.overviewSection("needs")
                 agents.accessibilityIdentifier("combined.overview.agents").overviewSection("agents")
+                OverviewCampaignStripCard(source: model.campaigns, open: open).overviewSection("campaigns")
                 missions.overviewSection("missions")
                 VStack(alignment: .leading, spacing: Space.md) { activity }.overviewSection("activity")
                 if let note = model.receiptAttributionNote {

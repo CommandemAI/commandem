@@ -168,12 +168,20 @@ enum ProjectOverviewSnapshotData {
             from: Data(#"{"squadrons":[{"id":"sq-1","project":"Sample","open":true,"members":[\#(trackerMembers)]}]}"#.utf8)).squadrons
         var busySeeded = busy
         busySeeded.workbenches = .ok(trackerSlots); busySeeded.squadrons = .ok(trackerSquadrons)
+        let seededCampaigns: [OverviewCampaignRow] = [
+            OverviewCampaignRow(id: "c1", title: "Ship v1.0 (public open-source release)", status: "now", done: 66, total: 72, due: "2026-12-01"),
+            OverviewCampaignRow(id: "c2", title: "Project dashboards and first run", status: "now", done: 3, total: 11, due: nil),
+            OverviewCampaignRow(id: "c3", title: "Design as a project tab", status: "next", done: 0, total: 6, due: "2027-01-15"),
+            OverviewCampaignRow(id: "c4", title: "Fourth active Campaign (hidden by the cap)", status: "now", done: 1, total: 5, due: nil),
+            OverviewCampaignRow(id: "c5", title: "Finished Campaign (never shown)", status: "done", done: 9, total: 9, due: nil)]
+        busySeeded.campaigns = .ok(seededCampaigns)
         let busyFinal = busySeeded
-        let calm = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: busyTracker, needs: "[]",
+        var calm = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: busyTracker, needs: "[]",
                               missions: missionRows, news: newsRows(now: now)),
                           receipts: .ok(receipts(now: now, titled: false, verdicts: true)),
                           commits: .ok(commitDates(now: now)), checks: .ok([OverviewCheck(name: "go_test", ok: true)]),
                           counts: .ok(missions))
+        calm.campaigns = .ok([OverviewCampaignRow(id: "d1", title: "Finished Campaign", status: "done", done: 4, total: 4, due: nil)])
         // Older receipts: no title, no verdict (an older binary).
         let oldReceipts = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[" + row(kind: "lane", id: "l1", agent: "claude", state: "idle") + "]",
                                      needs: "[]", missions: missionRows, news: newsRows(now: now)),
@@ -189,6 +197,7 @@ enum ProjectOverviewSnapshotData {
         var empty = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: "[]", missions: "[]", news: "[]", workbenches: 0),
                            receipts: .ok([]), commits: .ok([]), checks: .ok([]),
                            counts: .ok(OverviewMissionCounts(done: 0, now: 0, next: 0, later: 0)), unread: 0)
+        empty.campaigns = .ok([])
         let emptyUsage = UsageFixtures.empty()
         empty.tokens = OverviewTokensParse.fromReport(emptyUsage)
         empty.agentActivity = OverviewActivity.make(emptyUsage, now: now)
