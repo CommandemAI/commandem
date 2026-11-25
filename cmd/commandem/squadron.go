@@ -889,6 +889,9 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 			commit = m.LastCommit.SHA
 		}
 		fmt.Printf("  %-9s %-12s %-18s %-22s %-40s %s\n", m.Role, m.ID, strings.Trim(m.Agent+"/"+m.Model, "/"), status, m.Task, commit)
+		if m.Loadout != "" {
+			fmt.Printf("            Loadout: %q\n", m.Loadout)
+		}
 		if m.Why != "" {
 			fmt.Printf("            %s\n", m.Why)
 		}

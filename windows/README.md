@@ -13,7 +13,7 @@ connection form and nothing else.
 | Status | Preview. Not a supported build; the public download page still says so. |
 | Package | One self-signed ARM64 MSIX, for the owner's own PCs. Installing it needs an administrator to import the certificate. It cannot be handed to anyone else. |
 | x64 | Not accepted. Task `t-727a80d4` is open: the only x64 evidence is a cross-build and an emulated smoke on the ARM64 VM. See [the x64 gate](../docs/windows-x64-release-gate.md). |
-| Signing, updates | No publicly trusted signature, no update channel, package version 1.0.0.0. |
+| Signing, updates | No publicly trusted signature, no update channel, package version follows `release/version.env`. |
 | Evidence | Every recorded screenshot and UI check used synthetic fixtures. No recorded run drives a real chat turn against a real Mac. |
 
 Mission `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`, uses WinUI 3 and
@@ -246,6 +246,13 @@ only to support this packaging; they are never loaded by the default
 `dotnet build`/`dotnet test` path (confirmed: the Debug ARM64 build stays zero
 warnings/errors with both files present).
 
+Before transferring source to the Windows build machine, run
+`python3 scripts/windows_version.py --write` to stamp the package manifest
+from `release/version.env`. The release script tests check for a stale
+manifest. The About section under **Connection and devices** shows the
+marketing version (for example, `1.2.0-beta.1`), while MSIX uses its
+numeric equivalent (for example, `1.2.1.0`).
+
 This produces an **unsigned sideload build for the owner's own PCs, never a
 distributed or published package.** There is no Store submission, no
 timestamp server call, and no publishing of any kind.
@@ -268,7 +275,8 @@ dotnet publish windows/Commandem.WinUI/Commandem.WinUI.csproj -c Release -r win-
 # Sign in place using the certificate's thumbprint directly from the store
 # (no PFX export needed for signing):
 $signtool = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\arm64\signtool.exe'
-$msix = 'windows\Commandem.WinUI\bin\Release\net9.0-windows10.0.19041.0\win-arm64\AppPackages\Commandem.WinUI_1.0.0.0_arm64_Test\Commandem.WinUI_1.0.0.0_arm64.msix'
+$packageVersion = ([xml](Get-Content windows/Commandem.WinUI/Package.appxmanifest -Raw)).Package.Identity.Version
+$msix = "windows\Commandem.WinUI\bin\Release\net9.0-windows10.0.19041.0\win-arm64\AppPackages\Commandem.WinUI_${packageVersion}_arm64_Test\Commandem.WinUI_${packageVersion}_arm64.msix"
 & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $msix
 ```
 

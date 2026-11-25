@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/loadout"
 	"github.com/CommandemAI/commandem/internal/recipe"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/swarm"
@@ -56,6 +57,10 @@ func templateCLISetup(t *testing.T) templateCLIFixture {
 	for _, name := range []string{"Alpha", "Beta"} {
 		templateCLIProject(t, &f, name, strings.ToLower(name))
 	}
+	// Loadouts the app would have exported; templates below reference them.
+	writeTestLoadouts(t, support,
+		loadout.Loadout{ID: "lo-review", Name: "review-loadout", Agent: "codex", Model: "default", Effort: "high", PermissionMode: "bypassPermissions"},
+		loadout.Loadout{ID: "lo-authored", Name: "authored-loadout", Agent: "claude", PermissionMode: "bypassPermissions"})
 	return f
 }
 func templateCLIProject(t *testing.T, f *templateCLIFixture, name, key string) {
@@ -275,8 +280,8 @@ func TestSwarmTemplatePreviewDelivery(t *testing.T) {
 		before := templateCLITree(t, f.root)
 		out := templateCLIOK(t, "run", "shared", "--json")
 		p := templateCLIJSON(t, out, "swarm_plan")
-		if p["execution_available"] != false {
-			t.Fatalf("claims execution: %s", out)
+		if p["execution_available"] != true {
+			t.Fatalf("Loadout execution is available: %s", out)
 		}
 		workers := p["workers"].([]any)
 		if len(workers) != 2 {
@@ -849,7 +854,6 @@ func TestSwarmTemplateFromShape(t *testing.T) {
 		change       func(*swarm.Swarm)
 	}{
 		{"remote-surface", "surface", func(s *swarm.Swarm) { s.Workers[0].Surface = "node1" }},
-		{"loadout", "loadout", func(s *swarm.Swarm) { s.Workers[0].Loadout = "source-loadout" }},
 		{"unknown-state", "state", func(s *swarm.Swarm) { s.Workers[0].State = "future-state" }},
 		{"missing-state", "state", func(s *swarm.Swarm) { s.Workers[0].State = "" }},
 		{"removed-counts-bound", "workers", func(s *swarm.Swarm) {

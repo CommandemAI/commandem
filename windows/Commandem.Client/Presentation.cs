@@ -10,7 +10,10 @@ public sealed record ProjectCard(string Name, string Summary, string Reason)
 {
     public string OpenChatLabel => "Open chat for " + Name;
 }
-public sealed record InboxCard(string Title, string Project, string Detail, string Kind, string When, string? WhenAbsolute = null);
+public sealed record InboxCard(string Title, string Project, string Detail, string Kind, string When, string? WhenAbsolute = null)
+{
+    public string Ref { get; init; } = "";
+}
 public sealed record ChatMessageCard(string Speaker, string Text, bool IsUser)
 {
     public bool IsAssistant { get; init; }
@@ -34,7 +37,7 @@ public static class Presentation
         return (response.Items ?? []).Select(i =>
         {
             var when = Timestamp(i.Created, observedAt, zone);
-            return new InboxCard(i.Title ?? "Untitled item", i.Project ?? "", i.Detail ?? "", i.Kind ?? "", when.Text, when.Absolute);
+            return new InboxCard(i.Title ?? "Untitled item", i.Project ?? "", i.Detail ?? "", i.Kind ?? "", when.Text, when.Absolute) { Ref = i.Ref };
         }).ToArray();
     }
     public static string Count(long count, string singular, string? plural = null) =>
