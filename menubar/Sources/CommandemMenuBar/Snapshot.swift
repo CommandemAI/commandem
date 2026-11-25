@@ -2738,6 +2738,10 @@ enum Snapshot {
             renderDesignPaneSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "storage-settings" {
+            renderStorageSettingsSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "approvals-expired" {
             renderApprovalsExpiredSamples(into: dir)
             return
