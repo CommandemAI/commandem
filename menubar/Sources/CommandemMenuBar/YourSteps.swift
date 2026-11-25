@@ -83,6 +83,10 @@ struct YourStep: Identifiable, Equatable {
     let age: String
     let anchor: String?
     let chatSession: String?
+    /// The saved, redacted asking message (nil when none was kept) and why an
+    /// anchor could not be resolved at ask time.
+    let askExcerpt: String?
+    let anchorNote: String?
 
     var hasChat: Bool { (anchor ?? "").isEmpty == false }
 
@@ -98,11 +102,14 @@ struct YourStep: Identifiable, Equatable {
         age = item.age ?? ""
         anchor = item.anchor
         chatSession = item.chatSession
+        askExcerpt = item.askExcerpt
+        anchorNote = item.anchorNote
     }
 
     init(id: String, project: String, taskID: String, title: String, missionID: String = "",
          missionTitle: String = "", note: String = "", age: String = "", anchor: String? = nil,
-         chatSession: String? = nil) {
+         chatSession: String? = nil, askExcerpt: String? = nil, anchorNote: String? = nil) {
+        self.askExcerpt = askExcerpt; self.anchorNote = anchorNote
         self.id = id; self.project = project; self.taskID = taskID; self.title = title
         self.missionID = missionID; self.missionTitle = missionTitle; self.note = note
         self.age = age; self.anchor = anchor; self.chatSession = chatSession
@@ -204,8 +211,18 @@ final class YourStepsController {
 /// a UUID string matches a message id. Anything else falls back to the last
 /// assistant message, so a stale anchor still lands near the question.
 enum NeedsYouAnchor {
-    static func resolve(_ anchor: String?, in messages: [CommandemChat.ChatMessage]) -> UUID? {
+    /// Go stores a concrete transcript message as "uuid:<id>". The app's live
+    /// messages carry their own ids, so such an anchor is matched through the
+    /// saved excerpt (the tail of the asking message). A concrete anchor never
+    /// falls back to "the last message": that drift is the defect it replaces.
+    static let concretePrefix = "uuid:"
+
+    static func resolve(_ anchor: String?, in messages: [CommandemChat.ChatMessage],
+                        excerpt: String? = nil) -> UUID? {
         guard let anchor, !anchor.isEmpty else { return nil }
+        if anchor.hasPrefix(concretePrefix) {
+            return matchExcerpt(excerpt, in: messages)
+        }
         if anchor.hasPrefix("src:") {
             let src = String(anchor.dropFirst(4))
             if let m = messages.first(where: { $0.sourceID == src }) { return m.id }
@@ -214,11 +231,72 @@ enum NeedsYouAnchor {
         }
         return messages.last(where: { $0.role == "assistant" })?.id
     }
+
+    /// Why a concrete anchor could not be jumped to, in plain words.
+    static let notLoadedReason = "That message is no longer in the loaded chat (it was compacted, or the chat was closed or restarted), so Go to chat cannot jump to it. The saved copy is below."
+
+    /// The outcome of a Go to chat for a step: a message to scroll to, an
+    /// excerpt-only fallback with its reason, or nothing to jump to.
+    enum Jump: Equatable {
+        case none
+        case message(UUID)
+        case excerptOnly(reason: String)
+    }
+
+    static func jump(anchor: String?, excerpt: String?, anchorNote: String?,
+                     in messages: [CommandemChat.ChatMessage]) -> Jump {
+        guard let anchor, !anchor.isEmpty else { return .none }
+        if let id = resolve(anchor, in: messages, excerpt: excerpt) { return .message(id) }
+        if anchor.hasPrefix(concretePrefix) { return .excerptOnly(reason: notLoadedReason) }
+        return .none
+    }
+
+    /// Whitespace-collapsed tail of an excerpt, cut after any redaction mask so
+    /// a masked secret can never break a match.
+    static func matchTail(_ excerpt: String?) -> String? {
+        guard var t = excerpt, !t.isEmpty else { return nil }
+        if t.hasPrefix("...") { t.removeFirst(3) } // the cap marker is not message text
+        if let r = t.range(of: "[redacted", options: .backwards), let close = t[r.upperBound...].firstIndex(of: "]") {
+            t = String(t[t.index(after: close)...])
+        }
+        let norm = collapse(t)
+        guard norm.count >= 12 else { return nil }
+        return String(norm.suffix(100))
+    }
+
+    static func collapse(_ s: String) -> String {
+        s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    private struct MemoKey: Equatable { let tail: String; let count: Int; let lastID: UUID?; let lastLen: Int }
+    private static let memoLock = NSLock()
+    nonisolated(unsafe) private static var memo: (key: MemoKey, value: UUID?)?
+
+    /// Render-path safe: bounded to the newest 300 assistant rows and the last
+    /// 1500 characters of each, and memoized on (tail, count, last row) so a
+    /// body re-evaluation with an unchanged transcript costs one comparison.
+    private static func matchExcerpt(_ excerpt: String?, in messages: [CommandemChat.ChatMessage]) -> UUID? {
+        guard let tail = matchTail(excerpt) else { return nil }
+        let key = MemoKey(tail: tail, count: messages.count, lastID: messages.last?.id, lastLen: messages.last?.text.utf8.count ?? 0)
+        memoLock.lock()
+        if let m = memo, m.key == key { memoLock.unlock(); return m.value }
+        memoLock.unlock()
+        var found: UUID?
+        var seen = 0
+        for m in messages.reversed() where m.role == "assistant" {
+            seen += 1
+            if seen > 300 { break }
+            if collapse(String(m.text.suffix(1500))).contains(tail) { found = m.id; break }
+        }
+        memoLock.lock(); memo = (key, found); memoLock.unlock()
+        return found
+    }
 }
 
 struct NeedsYouChatMarker: Equatable {
     let itemID: String
     let anchor: String
+    var excerpt: String = ""
 }
 
 /// Which chat message each project's open Needs you item points at. Derived
@@ -233,9 +311,23 @@ final class NeedsYouChatMarkers {
     private(set) var byProject: [String: NeedsYouChatMarker] = [:]
     /// Bumped by Go to chat; the pane scrolls to the anchor when it changes.
     private(set) var jumpToken: [String: Int] = [:]
+    /// Bumped by "Branch from here"; the pane forks at the anchored message.
+    private(set) var branchToken: [String: Int] = [:]
+    /// Why the last Go to chat could not land on a message, per project.
+    private(set) var unresolvedReason: [String: String] = [:]
 
     func marker(for project: String) -> NeedsYouChatMarker? { byProject[project] }
     func token(for project: String) -> Int { jumpToken[project] ?? 0 }
+    func branchToken(for project: String) -> Int { branchToken[project] ?? 0 }
+    func reportUnresolved(project: String, reason: String?) {
+        if unresolvedReason[project] != reason { unresolvedReason[project] = reason }
+    }
+    func requestBranch(project: String, anchor: String?, excerpt: String?) {
+        if let anchor, !anchor.isEmpty {
+            byProject[project] = NeedsYouChatMarker(itemID: "branch:\(project)", anchor: anchor, excerpt: excerpt ?? "")
+        }
+        branchToken[project, default: 0] += 1
+    }
 
     /// Rebuild from the current list: one marker per project, the first item
     /// that carries an anchor.
@@ -244,7 +336,7 @@ final class NeedsYouChatMarkers {
         for it in items {
             guard (it.kind == .ownerStep || it.kind == .stalled), let a = it.anchor, !a.isEmpty,
                   next[it.project] == nil else { continue }
-            next[it.project] = NeedsYouChatMarker(itemID: it.id, anchor: a)
+            next[it.project] = NeedsYouChatMarker(itemID: it.id, anchor: a, excerpt: it.askExcerpt ?? "")
         }
         if next != byProject { byProject = next }
     }
@@ -255,10 +347,15 @@ final class NeedsYouChatMarkers {
 
     /// Go to chat: make sure the marker exists for `anchor` and ask the pane to
     /// scroll to it.
-    func goToChat(project: String, anchor: String?) {
-        if let anchor, !anchor.isEmpty, byProject[project] == nil {
-            byProject[project] = NeedsYouChatMarker(itemID: "goto:\(project)", anchor: anchor)
+    func goToChat(project: String, anchor: String?, excerpt: String? = nil, itemID: String? = nil) {
+        // The clicked step's own anchor wins over the first-item marker that
+        // `reconcile` derived, so a second step lands on its own message.
+        if let anchor, !anchor.isEmpty {
+            let kept = byProject[project]?.anchor == anchor ? byProject[project]?.excerpt : nil
+            byProject[project] = NeedsYouChatMarker(itemID: itemID ?? "goto:\(project)", anchor: anchor,
+                                                    excerpt: excerpt ?? kept ?? "")
         }
+        unresolvedReason[project] = nil
         jumpToken[project, default: 0] += 1
     }
 }
@@ -298,6 +395,12 @@ struct YourStepCard: View {
     var onDone: () -> Void
     var onSnooze: () -> Void
     var onGoToChat: (() -> Void)? = nil
+    /// Get help drafts the step into this project's composer; every step has it.
+    var onGetHelp: (() -> Void)? = nil
+    /// Branch from here: offered when the asking message is in the loaded chat.
+    var onBranch: (() -> Void)? = nil
+    /// What Go to chat can do for this step right now.
+    var jump: NeedsYouAnchor.Jump = .none
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -316,6 +419,22 @@ struct YourStepCard: View {
                 case .command(let c): StepCopyBox(text: c, isLink: false)
                 }
             }
+            if case .excerptOnly(let reason) = jump {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reason).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let ex = step.askExcerpt, !ex.isEmpty {
+                        Text(ex).font(.callout).lineLimit(8).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Space.xs)
+                            .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.sm))
+                            .accessibilityIdentifier("yoursteps.excerpt.\(step.taskID)")
+                    } else {
+                        Text("No copy of the message was saved for this step.")
+                            .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                    }
+                }
+            }
             HStack(spacing: Space.xs) {
                 Button("Done", action: onDone).buttonStyle(.borderedProminent).controlSize(.small)
                     .accessibilityIdentifier("yoursteps.done.\(step.taskID)")
@@ -324,6 +443,16 @@ struct YourStepCard: View {
                 if let onGoToChat, step.hasChat {
                     Button("Go to chat", action: onGoToChat).controlSize(.small)
                         .accessibilityIdentifier("yoursteps.chat.\(step.taskID)")
+                }
+                if let onBranch, case .message = jump {
+                    Button("Branch from here", action: onBranch).controlSize(.small)
+                        .help("Fork the conversation at the message that asked, keeping the original")
+                        .accessibilityIdentifier("yoursteps.branch.\(step.taskID)")
+                }
+                if let onGetHelp {
+                    Button("Get help", action: onGetHelp).controlSize(.small)
+                        .help("Draft a request in this project's chat to walk you through this step")
+                        .accessibilityIdentifier("yoursteps.help.\(step.taskID)")
                 }
             }
         }
@@ -340,6 +469,9 @@ struct YourStepsGroup: View {
     let steps: [YourStep]
     let controller: YourStepsController
     var onGoToChat: (YourStep) -> Void = { _ in }
+    var onGetHelp: (YourStep) -> Void = { _ in }
+    var onBranch: (YourStep) -> Void = { _ in }
+    var jumpFor: (YourStep) -> NeedsYouAnchor.Jump = { _ in .none }
 
     var body: some View {
         let shown = controller.visible(steps)
@@ -352,7 +484,10 @@ struct YourStepsGroup: View {
                     YourStepCard(step: step,
                                  onDone: { Task { await controller.markDone(step) } },
                                  onSnooze: { Task { await controller.snooze(step) } },
-                                 onGoToChat: { onGoToChat(step) })
+                                 onGoToChat: { onGoToChat(step) },
+                                 onGetHelp: { onGetHelp(step) },
+                                 onBranch: { onBranch(step) },
+                                 jump: jumpFor(step))
                 }
             }
         }
@@ -370,16 +505,39 @@ struct BridgeYourSteps: View {
         let steps = items.compactMap(YourStep.init(item:))
         YourStepsGroup(steps: steps, controller: controller ?? placeholder,
                        onGoToChat: { step in
-            NeedsYouChatMarkers.shared.goToChat(project: step.project, anchor: step.anchor)
+            NeedsYouChatMarkers.shared.goToChat(project: step.project, anchor: step.anchor,
+                                                excerpt: step.askExcerpt, itemID: step.id)
             ChatRegistry.shared.viewState(for: step.project).tab = .chat
             onOpenProject(step.project)
-        })
+        }, onGetHelp: { step in
+            StepHelp.open(step)
+            onOpenProject(step.project)
+        }, onBranch: { step in
+            NeedsYouChatMarkers.shared.requestBranch(project: step.project, anchor: step.anchor, excerpt: step.askExcerpt)
+            ChatRegistry.shared.viewState(for: step.project).tab = .chat
+            onOpenProject(step.project)
+        }, jumpFor: { step in Self.jump(for: step) })
         .task {
             if controller == nil {
                 controller = YourStepsController(runner: CommandemYourStepRunner(commandemPath: model.commandemPath),
                                                  onChanged: { Task { await model.needsYouStore.refresh(model: model) } })
             }
         }
+    }
+
+    /// Resolved against the chat only when one already exists (never creates
+    /// one from a render path); a not-yet-open chat reports its reason on the
+    /// first Go to chat instead.
+    @MainActor
+    static func jump(for step: YourStep) -> NeedsYouAnchor.Jump {
+        if let reason = NeedsYouChatMarkers.shared.unresolvedReason[step.project],
+           (step.anchor ?? "").hasPrefix(NeedsYouAnchor.concretePrefix) {
+            return .excerptOnly(reason: reason)
+        }
+        guard let chat = ChatRegistry.shared.existingChat(for: step.project) else { return .none }
+        let j = NeedsYouAnchor.jump(anchor: step.anchor, excerpt: step.askExcerpt, anchorNote: step.anchorNote, in: chat.messages)
+        if case .message = j { return j }
+        return .none
     }
 
     private var placeholder: YourStepsController {
@@ -438,21 +596,106 @@ struct NeedsYouJumpModifier: ViewModifier {
     let project: String
     let messages: [CommandemChat.ChatMessage]
     @Binding var target: UUID?
+    /// Branch from here: called with the asking message (nil when it is not
+    /// in the loaded transcript) once the owner asks to branch.
+    var onBranch: (UUID?) -> Void = { _ in }
     @State private var honored = 0
+    @State private var honoredBranch = 0
 
     func body(content: Content) -> some View {
         let token = NeedsYouChatMarkers.shared.token(for: project)
+        let branch = NeedsYouChatMarkers.shared.branchToken(for: project)
         content
             .onChange(of: token) { _, _ in jump() }
-            .onAppear { if token != honored { jump() } }
+            .onChange(of: branch) { _, _ in doBranch() }
+            .onAppear {
+                if token != honored { jump() }
+                if branch != honoredBranch { doBranch() }
+            }
+    }
+
+    private func markerResolution() -> UUID? {
+        let marker = NeedsYouChatMarkers.shared.marker(for: project)
+        return NeedsYouAnchor.resolve(marker?.anchor, in: messages, excerpt: marker?.excerpt)
+    }
+
+    private func doBranch() {
+        honoredBranch = NeedsYouChatMarkers.shared.branchToken(for: project)
+        onBranch(markerResolution())
     }
 
     private func jump() {
         let token = NeedsYouChatMarkers.shared.token(for: project)
         honored = token
-        guard let id = NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: messages) else { return }
+        let marker = NeedsYouChatMarkers.shared.marker(for: project)
+        guard let id = markerResolution() else {
+            // A concrete anchor that is not in the loaded transcript: say so on
+            // the step instead of landing somewhere else.
+            let concrete = marker?.anchor.hasPrefix(NeedsYouAnchor.concretePrefix) == true
+            NeedsYouChatMarkers.shared.reportUnresolved(project: project, reason: concrete ? NeedsYouAnchor.notLoadedReason : nil)
+            return
+        }
+        NeedsYouChatMarkers.shared.reportUnresolved(project: project, reason: nil)
         target = id
         // Clear shortly after so a second Go to chat to the same message scrolls again.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if target == id { target = nil } }
+    }
+}
+
+// MARK: - Get help and Branch from here (pure parts)
+
+/// The draft "Get help" drops into the project's composer. It tees text for
+/// review and never sends. No model output; plain assembly of the step.
+enum StepHelp {
+    static func draft(for step: YourStep) -> String {
+        var lines = ["Please walk me through resolving this step, one action at a time, and tell me how we will know it is done.", ""]
+        lines.append("Step: \(step.title)")
+        if !step.note.isEmpty { lines.append("Note: \(step.note)") }
+        if !step.missionID.isEmpty || !step.missionTitle.isEmpty {
+            lines.append("Mission: \([step.missionID, step.missionTitle].filter { !$0.isEmpty }.joined(separator: " "))")
+        }
+        lines.append("Project: \(step.project)")
+        if let ex = step.askExcerpt, !ex.isEmpty {
+            lines.append("")
+            lines.append("The message that raised it (saved, redacted):")
+            lines.append(String(ex.prefix(2048)).split(separator: "\n", omittingEmptySubsequences: false).map { "> " + $0 }.joined(separator: "\n"))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The production hand-off: the composer's existing pendingDraft, then the chat tab.
+    @MainActor
+    static func open(_ step: YourStep) {
+        ChatRegistry.shared.chat(for: step.project).pendingDraft = draft(for: step)
+        ChatRegistry.shared.viewState(for: step.project).tab = .chat
+    }
+}
+
+enum StepBranchPlan: Equatable {
+    case fork
+    case rewind(fromEnd: Int, expect: String)
+    case unavailable(String)
+}
+
+enum StepBranch {
+    /// Branch at the asking message: rewind to just before the next owner
+    /// message (so the ask is kept), or fork when the ask is the last turn.
+    /// Gated by the same canRewind as edit-and-rewind.
+    static func plan(messages: [CommandemChat.ChatMessage], askID: UUID, canRewind: Bool) -> StepBranchPlan {
+        guard canRewind else {
+            return .unavailable("Branching is unavailable for this provider or privacy mode. Earlier history is unchanged.")
+        }
+        guard let idx = messages.firstIndex(where: { $0.id == askID }) else {
+            return .unavailable("That message is not in the loaded chat, so there is nothing to branch from.")
+        }
+        var userNumber = 0
+        for (i, m) in messages.enumerated() where m.role == "user" {
+            userNumber += 1
+            if i > idx, !m.queued {
+                guard let t = ChatPaneView.rewindTarget(messages, beforeUserIndex: userNumber) else { break }
+                return .rewind(fromEnd: t.fromEnd, expect: t.expect)
+            }
+        }
+        return .fork
     }
 }

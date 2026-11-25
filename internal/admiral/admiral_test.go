@@ -1,0 +1,131 @@
+package admiral
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/squadron"
+)
+
+var now = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+
+func okSources(dir string) Sources {
+	return Sources{
+		Now: func() time.Time { return now }, SupportDir: dir,
+		Squadrons: func() ([]rules.AdmSquadron, error) { return nil, nil },
+		Usage:     func() ([]rules.AdmAccount, error) { return nil, nil },
+		Load:      func() (float64, int, error) { return 0.5, 0, nil },
+		Verifier:  func() ([]rules.AdmVerifierRecord, error) { return nil, nil },
+	}
+}
+
+func TestOfflineWithoutState(t *testing.T) {
+	st := Gather(okSources(t.TempDir()))
+	if st.State != StateOffline || st.LastTick != nil || st.NextWake != nil || st.LandedToday != 0 {
+		t.Fatalf("%+v", st)
+	}
+	if st.Escalations == nil || len(st.Escalations) != 0 {
+		t.Fatalf("escalations must be an empty list, got %#v", st.Escalations)
+	}
+}
+
+func TestStateFileAndCorruptState(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, StateDirName), 0o755)
+	p := filepath.Join(dir, StateDirName, "state.json")
+	_ = os.WriteFile(p, []byte(`{"state":"paused","last_tick":"2026-11-25T11:59:00Z","landed_today":2}`), 0o600)
+	st := Gather(okSources(dir))
+	if st.State != StatePaused || st.LastTick == nil || st.LandedToday != 2 {
+		t.Fatalf("%+v", st)
+	}
+	_ = os.WriteFile(p, []byte(`{not json`), 0o600)
+	st = Gather(okSources(dir))
+	if st.State != StateOffline {
+		t.Fatalf("corrupt state must read as offline: %+v", st)
+	}
+	if b, _ := os.ReadFile(p); string(b) != `{not json` {
+		t.Fatal("status must not rewrite or quarantine the file")
+	}
+	found := false
+	for _, s := range st.Sources {
+		if s.Name == "state" && !s.OK {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("corrupt state not listed as failed source: %+v", st.Sources)
+	}
+}
+
+func TestFailedSourceIsPartialNotFatal(t *testing.T) {
+	src := okSources(t.TempDir())
+	src.Squadrons = func() ([]rules.AdmSquadron, error) { return nil, errors.New("boom") }
+	src.Load = func() (float64, int, error) { return 3, 5, nil }
+	st := Gather(src)
+	var sq, ld *SourceRow
+	for i := range st.Sources {
+		switch st.Sources[i].Name {
+		case "squadrons":
+			sq = &st.Sources[i]
+		case "load":
+			ld = &st.Sources[i]
+		}
+	}
+	if sq == nil || sq.OK || sq.Error != "boom" || ld == nil || !ld.OK {
+		t.Fatalf("%+v", st.Sources)
+	}
+	if len(st.Escalations) != 1 || st.Escalations[0].Trigger != "T10" {
+		t.Fatalf("other sources must still evaluate: %+v", st.Escalations)
+	}
+	if !strings.Contains(Text(st), "partial") {
+		t.Fatalf("text must say partial:\n%s", Text(st))
+	}
+}
+
+func TestNotBuiltSourcesAreListed(t *testing.T) {
+	st := Gather(okSources(t.TempDir()))
+	n := 0
+	for _, s := range st.Sources {
+		if (s.Name == "landing_policy" || s.Name == "owner_step_delivery") && !s.OK {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%+v", st.Sources)
+	}
+}
+
+func TestFromViewMapsQueueClaimsAndBlocked(t *testing.T) {
+	paused := now.Add(-time.Hour)
+	v := squadron.View{
+		ID: "sq-1", Title: "t", Project: "P", Open: true, StaleMinutes: 10,
+		Queue: &squadron.TaskQueue{PausedAt: &paused, PauseReason: "3 failed", ConsecutiveFailures: 3},
+		PlannedTasks: []squadron.PlannedTask{
+			{Ref: "1", State: squadron.TaskClaimed, ClaimedBy: "a", Attempts: 1},
+			{Ref: "2", State: squadron.TaskFailed, Attempts: 2, Result: "red"},
+		},
+		Members: []squadron.MemberView{{Member: squadron.Member{ID: "a", Status: squadron.StatusBlocked}, Status: squadron.StatusBlocked}},
+		Events: []squadron.Event{
+			{At: now.Add(-50 * time.Minute), Kind: squadron.EventStatusChange, Member: "a", Detail: "running"},
+			{At: now.Add(-40 * time.Minute), Kind: squadron.EventStatusChange, Member: "a", Detail: "blocked"},
+		},
+	}
+	q := FromView(v)
+	if !q.QueuePaused || q.ConsecutiveFailures != 3 || len(q.Tasks) != 2 {
+		t.Fatalf("%+v", q)
+	}
+	m := q.Members[0]
+	if len(m.Claims) != 1 || m.Claims[0] != "1" || !m.BlockedSince.Equal(now.Add(-40*time.Minute)) {
+		t.Fatalf("%+v", m)
+	}
+	// Blocked but the latest change was something else: unknown, stays zero.
+	v.Events = append(v.Events, squadron.Event{At: now, Kind: squadron.EventStatusChange, Member: "a", Detail: "running"})
+	if !FromView(v).Members[0].BlockedSince.IsZero() {
+		t.Fatal("blocked since must be unknown when the latest change was not to blocked")
+	}
+}

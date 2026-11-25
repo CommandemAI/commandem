@@ -440,6 +440,14 @@ type MissionTask struct {
 	Asked       string `toml:"asked,omitempty" json:"asked,omitempty"`
 	ChatSession string `toml:"chat_session,omitempty" json:"chat_session,omitempty"`
 	Anchor      string `toml:"anchor,omitempty" json:"anchor,omitempty"`
+	// AskExcerpt, AskExcerptAt and AnchorNote are additive owner-step fields.
+	// AskExcerpt is the redacted, capped tail of the message that asked, kept
+	// so the context survives a compacted or closed chat; AskExcerptAt is when
+	// it was saved; AnchorNote says why Anchor stayed "latest" (or why no
+	// excerpt was kept) so the surface can explain itself.
+	AskExcerpt   string `toml:"ask_excerpt,omitempty" json:"ask_excerpt,omitempty"`
+	AskExcerptAt string `toml:"ask_excerpt_at,omitempty" json:"ask_excerpt_at,omitempty"`
+	AnchorNote   string `toml:"anchor_note,omitempty" json:"anchor_note,omitempty"`
 }
 
 // Task state tokens (State field values; "done" is Done=true, "pending" is the

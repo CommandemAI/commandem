@@ -430,6 +430,7 @@ func ownerStepFields(src nextSources, it inboxItem, now time.Time) func(*nextite
 			if s.Project == it.Project && ref == it.Ref {
 				out.MissionID, out.MissionTitle = s.MissionID, s.MissionTitle
 				out.ChatSession, out.Anchor = s.ChatSession, s.Anchor
+				out.AskExcerpt, out.AskExcerptAt, out.AnchorNote = s.AskExcerpt, s.AskExcerptAt, s.AnchorNote
 				return
 			}
 		}
