@@ -146,11 +146,17 @@ final class StreamAttemptTransport: @unchecked Sendable {
     func drainStderr(_ chunk: (Data) -> Void) async { await drain(stderr, stderr: true) { chunk($0) } }
     private func drain(_ owned: Descriptor, stderr: Bool, chunk: (Data) async -> Void) async {
         guard let fd = owned.take() else { return }
-        defer { Darwin.close(fd); readerFinished(stderr: stderr) }
+        PipeReaderCensus.enter("stream")
+        defer { PipeReaderCensus.leave("stream"); Darwin.close(fd); readerFinished(stderr: stderr) }
         var bytes = [UInt8](repeating: 0, count: 16_384)
+        // Idle waits are `Task.sleep`, never a blocking poll: a poll(100ms)
+        // loop holds one Swift pool thread for the whole life of the stream,
+        // and a full pool strands every chat reader's resumption (2026-11-25).
+        var blockingWait = false
         while !readsAbandoned {
             var descriptor = pollfd(fd: fd, events: Int16(POLLIN | POLLHUP | POLLERR), revents: 0)
-            let ready = Darwin.poll(&descriptor, 1, 100)
+            let ready = Darwin.poll(&descriptor, 1, blockingWait ? 100 : 0)
+            blockingWait = false
             if ready < 0 {
                 if errno == EINTR { continue }
                 diagnostics.record(.readerFailed, reason: .readFailed, code: errno); requestStop(); return
@@ -159,6 +165,9 @@ final class StreamAttemptTransport: @unchecked Sendable {
                 // A leader may have exited while a descendant retains stdout.
                 // Closing our own read descriptor is not an observed pipe EOF.
                 if hasExited { return }
+                // A cancelled task's sleep throws at once; fall back to one
+                // bounded blocking poll rather than spin.
+                do { try await Task.sleep(nanoseconds: 50_000_000) } catch { blockingWait = true }
                 continue
             }
             let count = bytes.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }

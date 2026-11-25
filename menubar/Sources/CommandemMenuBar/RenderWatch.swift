@@ -820,7 +820,22 @@ enum RenderWatch {
                           formatHostConstraints(), loadNote(), tag)
         // Do not pause the watchdog for the one-second probe deadline.
         Thread.detachNewThread {
-            persist(line + " " + InputDiagnosticsIO.liveness(), occurredAt: now)
+            let liveness = InputDiagnosticsIO.liveness()
+            persist(line + " " + liveness, occurredAt: now)
+            // Name the cause when the Swift pool is dead, at most every 10 min.
+            if liveness.contains("task:timed-out"), shouldNotePoolStarved(now) {
+                persist(PipeReaderCensus.poolStarvedLine(), occurredAt: now)
+            }
+        }
+    }
+
+    nonisolated(unsafe) private static var lastPoolStarvedNote = Date.distantPast
+    private static let poolNoteLock = NSLock()
+    private static func shouldNotePoolStarved(_ now: Date) -> Bool {
+        poolNoteLock.withLock {
+            guard now.timeIntervalSince(lastPoolStarvedNote) >= 600 else { return false }
+            lastPoolStarvedNote = now
+            return true
         }
     }
 

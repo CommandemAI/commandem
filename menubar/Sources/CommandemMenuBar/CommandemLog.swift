@@ -13,7 +13,7 @@ final class CommandemLog: ObservableObject {
     @Published var lastError: String?
 
     private var process: Process?
-    private var readTask: Task<Void, Never>?
+    private var readTask: PipeReaderThread?
     private let diagnosticsEnabled: Bool
     private var diagnosticGeneration: UInt64 = 0
     private var diagnostics: LogReaderDiagnostics?
@@ -68,34 +68,28 @@ final class CommandemLog: ObservableObject {
         // any chatty log. Read pipe-buffer-sized chunks, split on
         // '\n' off-main, hop to main per LINE.
         let readerDiagnostics = diagnostics
-        readTask = Task.detached { [weak self] in
-            let h = outPipe.fileHandleForReading
-            var buffer = Data()
-            while !Task.isCancelled {
-                readerDiagnostics?.stage(.reading)
-                let chunk = h.availableData
-                if chunk.isEmpty { break }  // EOF
-                readerDiagnostics?.chunk(bytes: chunk.count)
-                buffer.append(chunk)
-                // Cursor + one compaction per chunk (NOT removeSubrange per line,
-                // which is an O(remaining) memmove per line -- quadratic; it pinned
-                // a core grinding chat-resume replays. See CommandemChat's reader.)
-                var cursor = buffer.startIndex
-                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
-                    let s = String(data: Data(buffer[cursor..<nl]), encoding: .utf8) ?? ""
-                    cursor = buffer.index(after: nl)
+        // Dedicated thread, not the Swift pool: see PipeReaderThread.
+        let readFD = outPipe.fileHandleForReading.fileDescriptor
+        readTask = PipeReaderThread(
+            fd: readFD, kind: "log", name: "commandem.log.reader", keepAlive: outPipe,
+            willRead: { readerDiagnostics?.stage(.reading) },
+            didRead: { readerDiagnostics?.chunk(bytes: $0) },
+            lines: { [weak self] batch in
+                let strings = batch.map { data -> String in
                     readerDiagnostics?.parsed()
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        self.append(s)
+                    return String(data: data, encoding: .utf8) ?? ""
+                }
+                return { @MainActor in
+                    for s in strings {
+                        self?.append(s)
                         readerDiagnostics?.delivered()
                     }
                 }
-                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
-            }
-            readerDiagnostics?.stage(.ended)
-            await MainActor.run { [weak self] in self?.running = false }
-        }
+            },
+            ended: { [weak self] in
+                readerDiagnostics?.stage(.ended)
+                return { @MainActor in self?.running = false }
+            })
     }
 
     private func append(_ s: String) {
