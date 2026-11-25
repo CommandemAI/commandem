@@ -1,73 +1,59 @@
-# Play Console Data safety form (draft answers)
+# Play Console Data safety draft
 
-Status: draft for the owner to enter in Play Console (App content, Data
-safety). The answers describe the app at version 0.1.0. Recheck them before
-any release that adds notifications, a camera (QR scan), crash reporting or
-any third-party SDK.
+Review these answers against the actual 1.2.0 build and the current Play
+questionnaire before enrolling it beyond internal testing. They are a draft
+for the submitting organization.
 
-## Why the answer is "no data collected"
+## Data flows
 
-Google's definition of "collected" is data transmitted off the device by the
-app to the developer or a third party. This app transmits only to the server
-the user pairs it with, which is the user's own Mac. The developer (Scarcrux)
-operates no server that receives anything from the app. Google's guidance
-treats data sent only to a destination the user controls, at the user's
-direction, as outside "collection" by the developer. If the owner prefers the
-most conservative reading, the alternative answers are in the last section.
+The offline demo uses bundled sample data and constructs no live API client.
+Paired use sends requests to the server the user configures. Commandem does
+not operate an Android telemetry or data relay service. The app has no ads,
+analytics, crash reporting, Google Play Services SDK, push registration, or
+Commandem account sign-in. Android's on-device owner check supplies a result
+and does not disclose biometric data to the app.
 
-## Evidence in the code
+Google defines collection to include off-device transmission, including to
+a third-party destination. Use the conservative draft below for the paired
+features. Data stored or processed by the paired server is under its
+operator's control. If the user sends a prompt to a cloud provider through
+that server, that provider's own terms also apply.
 
-| Claim | Where to check |
-|---|---|
-| One declared permission, `INTERNET`; the `androidx.biometric` library adds `USE_BIOMETRIC` and its older twin `USE_FINGERPRINT` for the optional on-device owner check (the app receives only success, failure or cancel) | `android/app/src/main/AndroidManifest.xml`, `android/README.md` |
-| No analytics, ads, crash or Play Services SDK | `android/app/build.gradle.kts` dependencies |
-| Every connection goes to the paired server through one gate | `android/app/src/main/kotlin/app/commandem/android/data/Transport.kt`, `TransportGateTest` |
-| Credentials encrypted at rest, excluded from backup | `data/SecureCredentialStore.kt`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml` |
+| Data type | Collected | Shared | Purpose |
+|---|---|---|---|
+| Messages, other in-app messages | Yes, when the user sends a chat prompt | No for the direct paired-device path | App functionality |
+| Other user-generated content | Yes, when the user submits tasks or decisions | No for the direct paired-device path | App functionality |
+| App interactions | Yes, when paired requests identify selected projects, sessions, or actions | No for the direct paired-device path | App functionality |
+| Device or other identifiers | Yes, when pairing sends the device display name and subsequent requests use the per-device token | No for the direct paired-device path | App functionality and authentication |
 
-## Form answers
+The paired flows are optional for a user who only explores the demo. For
+live paired features, the connection and its request data are required.
+Do not mark paired data as ephemeral. The server can retain device and
+activity state. For sharing, evaluate the Google exception for a specific
+transfer the user initiates and reasonably expects, including a prompt
+explicitly sent to a configured cloud provider.
 
-### Data collection and security
+HTTPS uses normal TLS validation or the paired key pin. The client also
+allows plain HTTP to loopback or Tailscale address ranges, relying on the
+configured tunnel. Do not claim every allowed connection has application-level
+encryption. For a conservative all-data-encrypted answer, choose No unless
+the submitting owner verifies that every eligible transmission meets Play's
+definition.
 
-| Question | Answer |
-|---|---|
-| Does your app collect or share any of the required user data types? | No |
-| Is all of the user data collected by your app encrypted in transit? | Not asked when the answer above is No. For reference: HTTPS with a pinned certificate by default; plain HTTP only inside a Tailscale tunnel or to the device itself |
-| Do you provide a way for users to request that their data is deleted? | Not asked when the answer above is No. For reference: nothing is held by the developer; uninstalling removes the stored address and token, and the Mac can revoke the token |
+There is no Android app account to delete. Uninstalling removes local
+pairing credentials and the paired server can revoke the token. Chat and
+activity records on the server follow its own retention and deletion
+controls. Do not claim a developer-run data deletion request workflow.
 
-### Data types
+## App content
 
-Every category is "not collected, not shared": location, personal info,
-financial info, health and fitness, messages, photos and videos, audio,
-files and docs, calendar, contacts, app activity, web browsing, app info and
-performance, device or other IDs.
+- Privacy policy URL: `https://commandem.ai/privacy`. Confirm the live page
+  covers this build and provides a privacy contact before submitting.
+- Ads: No.
+- App access: some functionality is restricted. No sign-in or internet is
+  required for the read-only demo. From first launch, choose **Try demo**.
+  Full paired features need the user's own compatible server and access.
+- Target audience draft: adults. Answer IARC from the actual app, including
+  access to the paired provider's generated text if the form asks.
 
-Notes on the two categories a reviewer might question:
-
-- Messages: chat text the user types goes to the user's own Mac and is not
-  sent to the developer.
-- Device or other IDs: the pairing sends a device display name (manufacturer
-  and model) to the user's own Mac so the Mac can list paired devices. It is
-  not sent to the developer. No advertising ID or hardware ID is read.
-
-### Other declarations in App content
-
-| Declaration | Answer |
-|---|---|
-| Privacy policy | URL where the owner hosts `privacy-policy.md` |
-| Ads | No ads |
-| App access | All functions need a paired Commandem server on the reviewer's own Mac. Provide instructions, or a demo server, in the "App access" section |
-| Target audience | 18 and over; not directed at children |
-| Government app, financial features, health | No |
-
-## Conservative alternative
-
-If the owner would rather declare the data sent to the user's own Mac:
-
-| Data type | Collected | Shared | Processed ephemerally | Required | Purpose |
-|---|---|---|---|---|---|
-| Messages, other in-app messages | Yes | No | No | Required | App functionality |
-| Device or other IDs (device name) | Yes | No | No | Required | App functionality |
-
-With this alternative, "encrypted in transit" is Yes and the deletion answer
-is that the user deletes the data on their own Mac. The recommended answer
-remains "No data collected", because none of it reaches the developer.
+See [Google Play Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469).

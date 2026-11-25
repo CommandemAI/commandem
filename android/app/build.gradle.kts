@@ -30,7 +30,7 @@ val hasUploadKey = listOf(uploadStoreFile, uploadStorePassword, uploadKeyAlias, 
 
 android {
     namespace = "app.commandem.android"
-    compileSdk = 35
+    compileSdk = 36
 
     // Phase 2 (Mission m-de50a0d6): compile the generated API-contract
     // Kotlin types (`make generate-contract-kotlin`, docs/design-api-
@@ -67,9 +67,9 @@ android {
         // natively from API 26, so the client needs no core-library
         // desugaring to parse the Go core's RFC3339 timestamps.
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
