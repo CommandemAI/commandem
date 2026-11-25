@@ -17,6 +17,7 @@ struct BridgeDashboardContent: View {
     var toggleSquadron: (String) -> Void = { _ in }
     var setDebriefFailedOnly: (Bool) -> Void = { _ in }
     var openReview: () -> Void = {}
+    var launchSquadron: () -> Void = {}
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
@@ -50,6 +51,12 @@ struct BridgeDashboardContent: View {
             let look = Self.sectionLook(id)
             DashSectionHeader(title: look.title, systemImage: look.icon, count: count,
                               tone: count > 0 ? look.tone : .neutral, line: line)
+                .overlay(alignment: .topTrailing) {
+                    if id == .squadrons {
+                        Button("Launch squadron…", action: launchSquadron).controlSize(.small)
+                            .accessibilityIdentifier("bridge.launchSquadron")
+                    }
+                }
         case .row(let row):
             BridgeRowCard(row: row, now: now, avatar: avatars[row.project])
         case .squadron(let sq):
