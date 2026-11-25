@@ -85,7 +85,9 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 		return code
 	}
 	// The holder prints asynchronously: retry until the first line is there.
-	for i := 0; i < 100; i++ {
+	// Bound by time, not tries: under the pre-push suite's load a 10 s budget
+	// expired before the holder's first line (push 15).
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); {
 		if readOnce() == 0 && strings.Contains(read.R.Text, "hello-e2e") {
 			break
 		}
