@@ -1,0 +1,129 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+var admNow = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+
+func admFires(s AdmiralSnapshot, trig string) []AdmiralEscalation {
+	var out []AdmiralEscalation
+	for _, e := range EvaluateAdmiral(s) {
+		if e.Trigger == trig {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func admSq(mut func(*AdmSquadron)) AdmiralSnapshot {
+	q := AdmSquadron{ID: "sq-1", Title: "job", Project: "P", Open: true, StaleMinutes: 10,
+		Members: []AdmMember{{ID: "a", Live: true, Status: "running", Staleness: "fresh"}}}
+	if mut != nil {
+		mut(&q)
+	}
+	return AdmiralSnapshot{Now: admNow, Squadrons: []AdmSquadron{q}}
+}
+
+func holder(m *AdmMember, stale string, silent int) {
+	m.Claims, m.Staleness, m.SilentSeconds = []string{"1"}, stale, silent
+}
+
+func limited(account string) AdmiralSnapshot {
+	s := admSq(func(q *AdmSquadron) {
+		q.Members[0].Claims, q.Members[0].Agent, q.Members[0].Account = []string{"1"}, "claude", "work"
+	})
+	s.LimitedAccounts = []AdmAccount{{"claude", account}}
+	return s
+}
+
+func vr(id, lane, outcome, fp string, at time.Time) AdmVerifierRecord {
+	return AdmVerifierRecord{ID: id, Project: "P", MissionRef: "m-1", Lane: lane, Outcome: outcome, CheckFingerprint: fp, At: at}
+}
+
+func TestAdmiralTriggers(t *testing.T) {
+	cases := []struct {
+		name, trig string
+		fire, near AdmiralSnapshot
+	}{
+		{"T1 auto-paused", "T1",
+			admSq(func(q *AdmSquadron) { q.QueuePaused, q.ConsecutiveFailures, q.PauseReason = true, 3, "3 failed" }),
+			admSq(func(q *AdmSquadron) { q.QueuePaused, q.ConsecutiveFailures = true, 2 })},
+		{"T2 failed task", "T2",
+			admSq(func(q *AdmSquadron) { q.Tasks = []AdmTask{{Ref: "1", State: "failed", Attempts: 2}} }),
+			admSq(func(q *AdmSquadron) { q.Tasks = []AdmTask{{Ref: "1", State: "pending", Attempts: 1}} })},
+		{"T3 stale holder", "T3",
+			admSq(func(q *AdmSquadron) { holder(&q.Members[0], "stale", 21*60) }),
+			admSq(func(q *AdmSquadron) { holder(&q.Members[0], "stale", 19*60) })},
+		{"T5 blocked", "T5",
+			admSq(func(q *AdmSquadron) {
+				q.Members[0].Status, q.Members[0].BlockedSince = "blocked", admNow.Add(-31*time.Minute)
+			}),
+			admSq(func(q *AdmSquadron) {
+				q.Members[0].Status, q.Members[0].BlockedSince = "blocked", admNow.Add(-29*time.Minute)
+			})},
+		{"T6 account at limit", "T6", limited("work"), limited("other")},
+		{"T7 coordinator silent", "T7",
+			admSq(func(q *AdmSquadron) {
+				q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true})
+			}),
+			admSq(func(q *AdmSquadron) { q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60 })},
+		{"T4 verifier twice", "T4",
+			AdmiralSnapshot{Now: admNow, Verifier: []AdmVerifierRecord{vr("r1", "a", "failed", "", admNow.Add(-time.Hour)), vr("r2", "a", "tampered", "", admNow)}},
+			AdmiralSnapshot{Now: admNow, Verifier: []AdmVerifierRecord{vr("r1", "a", "failed", "", admNow), vr("r2", "a", "verified", "", admNow)}}},
+		{"T8 same check two lanes", "T8",
+			AdmiralSnapshot{Now: admNow, Verifier: []AdmVerifierRecord{vr("r1", "a", "failed", "f", admNow.Add(-2*time.Hour)), vr("r2", "b", "failed", "f", admNow.Add(-time.Hour))}},
+			AdmiralSnapshot{Now: admNow, Verifier: []AdmVerifierRecord{vr("r1", "a", "failed", "f", admNow.Add(-25*time.Hour)), vr("r2", "b", "failed", "f", admNow.Add(-time.Hour))}}},
+		{"T9 landable", "T9",
+			AdmiralSnapshot{Now: admNow, Landable: []AdmLandable{{Project: "P", Lane: "a", Unit: "u", Evidence: "verified"}}},
+			AdmiralSnapshot{Now: admNow}},
+		{"T10 load", "T10",
+			AdmiralSnapshot{Now: admNow, LoadPerCore: 2.6, HeavyBusy: 4},
+			AdmiralSnapshot{Now: admNow, LoadPerCore: 2.6, HeavyBusy: 3}},
+		{"T11 undelivered answer", "T11",
+			AdmiralSnapshot{Now: admNow, AnsweredSteps: []AdmAnsweredStep{{Project: "P", StepID: "s", Title: "t", Lane: "a"}}},
+			AdmiralSnapshot{Now: admNow}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := admFires(c.fire, c.trig); len(got) != 1 {
+				t.Fatalf("%s should fire once, got %+v", c.trig, got)
+			}
+			if got := admFires(c.near, c.trig); len(got) != 0 {
+				t.Fatalf("%s near-miss fired: %+v", c.trig, got)
+			}
+		})
+	}
+}
+
+func TestAdmiralQuietCases(t *testing.T) {
+	s := admSq(func(q *AdmSquadron) {
+		q.Members[0].Claims, q.Members[0].Staleness, q.Members[0].SilentSeconds, q.Members[0].WaitingBuildSlot = []string{"1"}, "dead", 3600, true
+		q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "blocked"})
+	})
+	if got := EvaluateAdmiral(s); len(got) != 0 {
+		t.Fatalf("expected nothing, got %+v", got)
+	}
+	s = admSq(func(q *AdmSquadron) { q.Open, q.QueuePaused, q.ConsecutiveFailures = false, true, 9 })
+	if got := EvaluateAdmiral(s); len(got) != 0 {
+		t.Fatalf("closed squadron fired: %+v", got)
+	}
+}
+
+func TestAdmiralOrderAndEvidence(t *testing.T) {
+	s := admSq(func(q *AdmSquadron) {
+		q.QueuePaused, q.ConsecutiveFailures = true, 3
+		q.Tasks = []AdmTask{{Ref: "1", State: "failed", Attempts: 2}}
+	})
+	s.LoadPerCore, s.HeavyBusy = 3, 5
+	got := EvaluateAdmiral(s)
+	if len(got) != 3 || got[0].Trigger != "T1" || got[1].Trigger != "T2" || got[2].Trigger != "T10" {
+		t.Fatalf("order: %+v", got)
+	}
+	if !strings.Contains(got[0].Evidence, "no reason recorded") || got[0].SourceRef != "squadron:sq-1" {
+		t.Fatalf("evidence: %+v", got[0])
+	}
+}
