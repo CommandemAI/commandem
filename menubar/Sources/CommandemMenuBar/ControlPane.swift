@@ -27,6 +27,9 @@ struct ControlCheck: Equatable {
     var ok: Bool
     var failing: [String]
     var startedAt: Date?
+    /// Number of checks that passed in the last run; nil when the source did not
+    /// say (an older cached state). Additive: existing initializers still work.
+    var passing: Int? = nil
 }
 
 struct ControlDeploy: Equatable {
@@ -315,7 +318,8 @@ enum ControlLogic {
         guard !items.isEmpty else { return nil }
         return ControlCheck(ok: items.allSatisfy(\.ok),
                             failing: items.filter { !$0.ok }.map(\.name),
-                            startedAt: e.report.started_at.flatMap(HomeWidgetTimestamp.date))
+                            startedAt: e.report.started_at.flatMap(HomeWidgetTimestamp.date),
+                            passing: items.filter(\.ok).count)
     }
 
     static func parseDeploy(_ data: Data) -> ControlDeploy? {
@@ -425,6 +429,8 @@ struct ActionsPaneView: View {
                 // TOP SLOT: the toolbar lane's shared navigation strip
                 // (Control | Config | Stats | ...) mounts above this VStack,
                 // outside the pane. Keep nothing pinned to the top edge here.
+                // Tiles first (spec: Process, Last check, Last deploy); the rows below are unchanged.
+                ProjectTileGrid(tiles: ControlTiles.control(state, runningPID: runningPID))
                 if loaded && !s.hasManifest { noManifestRow }
                 if !loaded {
                     HStack(spacing: Space.sm) {
