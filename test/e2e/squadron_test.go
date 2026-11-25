@@ -8,12 +8,12 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -386,7 +386,7 @@ func spawnSleeper(t *testing.T) *exec.Cmd {
 	return cmd
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+func alive(pid int) bool { return agents.PIDAlive(pid) }
 
 // reaped waits for the child so a killed sleeper is not a zombie that still
 // answers kill(0).
