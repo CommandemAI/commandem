@@ -70,6 +70,9 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 	io.WriteString(in, "(exit 3)\n")
 	time.Sleep(1500 * time.Millisecond)
 
+	// An owner tab is private until the owner shares it.
+	writeF(t, supportPath(c.home, "terminal-share.json"),
+		`{"schema_version":1,"tabs":{"`+s.ID+`":{"shared":true,"changed_at":"2026-11-25T00:00:00Z","changed_by":"macos_app"}}}`)
 	out, stderr, code = c.run("terminal", "blocks", "alpha", "--tab", s.ID, "--json")
 	if code != 0 {
 		t.Fatalf("blocks: %d %s", code, stderr)
@@ -98,12 +101,156 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 		t.Logf("marks file:\n%s\nattach output: %q", mk, attached.String())
 		t.Fatalf("blocks lack the expected commands:\n%s", out)
 	}
-	for _, env := range [][]string{{"COMMANDEM_AGENT_RUN=1"}, {"COMMANDEM_PLUGIN=1"}} {
-		if o, e, code := c.runEnv(env, "terminal", "blocks", "alpha", "--tab", s.ID, "--json"); code != 1 || o != "" || !strings.HasPrefix(e, "commandem: ") {
-			t.Fatalf("%v: code=%d out=%q err=%q", env, code, o, e)
-		}
-	}
 	if _, e, code := c.run("terminal", "blocks", "alpha", "--json"); code != 2 || !strings.Contains(e, "--tab") {
 		t.Fatalf("missing --tab: %d %q", code, e)
+	}
+}
+
+const blocksFakeToken = "ghp" + "_1234567890abcdefghijklmnopqrstuvwxyz"
+
+func blocksCreateTab(t *testing.T, c *cli, project string, extra ...string) string {
+	t.Helper()
+	env := []string{"SHELL=/bin/zsh", "TERM=xterm-256color", "ZDOTDIR=" + filepath.Join(c.home, "zdot")}
+	args := append([]string{"open", "--shell-session", "create", project, "--json"}, extra...)
+	out, stderr, code := c.runEnv(env, args...)
+	if code != 0 {
+		t.Fatalf("create: %d %s", code, stderr)
+	}
+	var s struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &s); err != nil || s.ID == "" {
+		t.Fatalf("create output: %v %s", err, out)
+	}
+	t.Cleanup(func() { c.runEnv(env, "open", "--shell-session", "close", project, "--session-id", s.ID) })
+	// The shell has not started (it waits for an attach); write the rows a
+	// shell would append: a secret in the command, an ESC in another, an exit.
+	f, err := os.OpenFile(filepath.Join(supportPath(c.home, "terminal-sessions"), s.ID+".marks"), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	io.WriteString(f, "C\t1000\t/work\texport TOKEN="+blocksFakeToken+"\nD\t1500\t2\n"+
+		"C\t2000\t/work\techo %1B]52;c;Zm9v%07 done\nD\t2100\t0\n")
+	return s.ID
+}
+
+type blocksJSON struct {
+	Blocks []struct {
+		Command string `json:"command"`
+		Exit    *int   `json:"exit"`
+	} `json:"blocks"`
+	Redactions int `json:"redactions"`
+}
+
+func blocksAccessRows(t *testing.T, c *cli) []map[string]any {
+	t.Helper()
+	b, _ := os.ReadFile(supportPath(c.home, "terminal-access.jsonl"))
+	var rows []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l == "" {
+			continue
+		}
+		var r map[string]any
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+
+// M3: terminal blocks is gated exactly like terminal read.
+func TestTerminalBlocksGate(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS screen holders")
+	}
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	if err := os.MkdirAll(filepath.Join(c.home, "zdot"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	defer c.runEnv([]string{"SHELL=/bin/zsh"}, "open", "--shell-session", "close-all")
+	owner := blocksCreateTab(t, c, "alpha")
+
+	// 1. An owner tab is private: refused, nothing on stdout, a refusal row.
+	out, errOut, code := c.run("terminal", "blocks", "alpha", "--tab", owner, "--json")
+	if code != 1 || out != "" || !strings.Contains(errOut, "not shared") {
+		t.Fatalf("unshared: code=%d out=%q err=%q", code, out, errOut)
+	}
+	rows := blocksAccessRows(t, c)
+	if len(rows) != 1 || rows[0]["kind"] != "blocks" || rows[0]["result"] != "refused" || rows[0]["reason"] != "not_shared" {
+		t.Fatalf("refusal row: %v", rows)
+	}
+
+	// 2. Shared: masked, no raw ESC, even with the display switch off.
+	writeF(t, supportPath(c.home, "terminal-share.json"),
+		`{"schema_version":1,"tabs":{"`+owner+`":{"shared":true,"changed_at":"2026-11-25T00:00:00Z","changed_by":"macos_app"}}}`)
+	for _, env := range [][]string{nil, {"COMMANDEM_NO_REDACT=1"}} {
+		out, errOut, code = c.runEnv(env, "terminal", "blocks", "alpha", "--tab", owner, "--json")
+		var got blocksJSON
+		if code != 0 || json.Unmarshal([]byte(out), &got) != nil || len(got.Blocks) != 2 {
+			t.Fatalf("shared %v: code=%d out=%q err=%q", env, code, out, errOut)
+		}
+		if strings.Contains(out, blocksFakeToken) || got.Redactions < 1 || strings.Contains(got.Blocks[1].Command, "\x1b") {
+			t.Fatalf("shared %v leaked or kept a raw escape: %s", env, out)
+		}
+	}
+	txt, _, code := c.run("terminal", "blocks", "alpha", "--tab", owner)
+	if code != 0 || strings.ContainsAny(txt, "\x1b\x07") || strings.Contains(txt, blocksFakeToken) {
+		t.Fatalf("text output: %q", txt)
+	}
+
+	// 3. Unattended runs may read a shared tab and the row says so.
+	if _, e, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "terminal", "blocks", "alpha", "--tab", owner, "--json"); code != 0 {
+		t.Fatalf("unattended read refused: %s", e)
+	}
+	// 4. Plugins are refused.
+	if o, _, code := c.runEnv([]string{"COMMANDEM_PLUGIN=1"}, "terminal", "blocks", "alpha", "--tab", owner, "--json"); code != 1 || o != "" {
+		t.Fatalf("plugin: %d %q", code, o)
+	}
+	// 5. An agent-origin tab is shared by default.
+	agentTab := blocksCreateTab(t, c, "alpha", "--origin", "agent", "--agent", "claude")
+	if _, e, code := c.run("terminal", "blocks", "alpha", "--tab", agentTab, "--json"); code != 0 {
+		t.Fatalf("agent-origin tab: %s", e)
+	}
+	// 6. Taking an agent tab over makes it the owner's and private.
+	writeF(t, supportPath(c.home, "terminal-share.json"),
+		`{"schema_version":1,"tabs":{"`+agentTab+`":{"shared":false,"changed_at":"2026-11-25T00:00:00Z","changed_by":"macos_app","taken_over_at":"2026-11-25T00:00:00Z"}}}`)
+	if o, _, code := c.run("terminal", "blocks", "alpha", "--tab", agentTab, "--json"); code != 1 || o != "" {
+		t.Fatalf("taken-over tab served: %d %q", code, o)
+	}
+	// 7. A restricted project is never readable, shared or not.
+	f, _ := os.OpenFile(filepath.Join(repo, "commandem.toml"), os.O_APPEND|os.O_WRONLY, 0600)
+	io.WriteString(f, "\n[privacy]\nclassification = \"restricted\"\n")
+	f.Close()
+	if _, e, code := c.run("add", repo); code != 0 {
+		t.Fatalf("re-add: %s", e)
+	}
+	writeF(t, supportPath(c.home, "terminal-share.json"),
+		`{"schema_version":1,"tabs":{"`+owner+`":{"shared":true,"changed_at":"2026-11-25T00:00:00Z","changed_by":"macos_app"}}}`)
+	if o, e, code := c.run("terminal", "blocks", "alpha", "--tab", owner, "--json"); code != 1 || o != "" || !strings.Contains(e, "restricted") {
+		t.Fatalf("restricted: %d %q %q", code, o, e)
+	}
+
+	// The log has the refusals and the unattended serve, and no terminal text.
+	var unattended, plugin, restricted int
+	for _, r := range blocksAccessRows(t, c) {
+		if r["unattended"] == true && r["result"] == "served" {
+			unattended++
+		}
+		if r["reason"] == "plugin" {
+			plugin++
+		}
+		if r["reason"] == "restricted_project" {
+			restricted++
+		}
+	}
+	if unattended != 1 || plugin != 1 || restricted != 1 {
+		t.Fatalf("log rows: unattended=%d plugin=%d restricted=%d", unattended, plugin, restricted)
+	}
+	raw, _ := os.ReadFile(supportPath(c.home, "terminal-access.jsonl"))
+	if strings.Contains(string(raw), "ghp_") || strings.Contains(string(raw), "TOKEN") || strings.Contains(string(raw), "echo") {
+		t.Fatal("access log contains terminal text")
 	}
 }

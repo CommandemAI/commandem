@@ -30,6 +30,9 @@ fi
 
 __cm_running=0
 __cm_ready=0
+__cm_histn=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)
+__cm_histn=${__cm_histn#"${__cm_histn%%[![:space:]]*}"}
+__cm_histn=${__cm_histn%%[[:space:]]*}
 
 # Sets __cm_ts to unix milliseconds.
 if [ -n "${EPOCHREALTIME-}" ]; then
@@ -99,12 +102,21 @@ __cm_debug() {
 	[ "$__cm_ready" = 1 ] || return 0
 	[ "${__cm_in_prompt-0}" = 1 ] && return 0
 	__cm_ready=0
-	local line
-	line=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)
-	line=${line#"${line%%[![:space:]]*}"}
-	line=${line#[0-9]*[[:space:]]}
-	line=${line#"${line%%[![:space:]]*}"}
-	[ -n "$line" ] || line=$BASH_COMMAND
+	local line="[not in history]" h n
+	# The newest history entry's number changes only when this line went into
+	# history. When it did not (leading space with ignorespace or ignoreboth,
+	# HISTIGNORE, set +o history), `history 1` would return the PREVIOUS
+	# command: record no text. (A duplicate dropped by ignoredups also lands
+	# here, which is safe.) HISTCMD is not used: bash 3.2 does not advance it.
+	h=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)
+	h=${h#"${h%%[![:space:]]*}"}
+	n=${h%%[[:space:]]*}
+	if [ -n "$n" ] && [ "$n" != "$__cm_histn" ]; then
+		line=${h#"$n"}
+		line=${line#"${line%%[![:space:]]*}"}
+		[ -n "$line" ] || line="[not in history]"
+	fi
+	__cm_histn=$n
 	__cm_now
 	__cm_enc "$PWD"; local cwd=$__cm_encoded
 	__cm_enc "$line"
