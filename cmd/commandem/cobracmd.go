@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "instructions": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry", "terminal": "dispatch", "instructions": "registry",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -524,6 +524,7 @@ func subcommands() []*cobra.Command {
 				fs.String("release", "", "With take: clear the reservation on this slot (e.g. claude-2) instead of taking one.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		terminalCobra(),
 		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
