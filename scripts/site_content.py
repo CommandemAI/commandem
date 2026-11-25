@@ -2,6 +2,7 @@
 from datetime import date, datetime, timezone
 from email.utils import format_datetime
 import json
+import os
 from pathlib import Path
 import re
 import urllib.error
@@ -12,7 +13,7 @@ LEGACY_PAGES = ("index", "gallery", "storefront", "playground", "privacy", "secu
 CONTENT_PAGES = (
     "guide-first-project", "guide-accounts", "guide-saved-views", "guide-verified-run",
     "guide-conversations", "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
-    "troubleshooting", "support", "contribute", "research", "research-codex-pilot",
+    "troubleshooting", "known-issues", "support", "contribute", "research", "research-codex-pilot",
     "research-scoring-audit", "research-completion-integrity", "journal",
     "reference", "reference-workspaces", "reference-project", "reference-planning",
     "reference-context", "reference-profiles", "reference-collaboration", "reference-navigation",
@@ -34,9 +35,85 @@ PUBLIC_SITE_TOKENS = {
 }
 
 
+RELEASES_DATA = Path(__file__).resolve().parent.parent / "gallery" / "releases.json"
+RELEASE_MATRIX_MARKER = "<!--RELEASE-MATRIX-->"
+RELEASE_STATUSES = ("Beta", "Preview", "Coming", "Not released")
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+def matrix_errors(data):
+    """Problems in the releases data file; an empty list means it is usable."""
+    errors = []
+    if data.get("schema") != 1:
+        errors.append("releases.json: unknown schema")
+    ids = set()
+    for p in data.get("products", []):
+        pid = p.get("id", "?")
+        if pid in ids:
+            errors.append("releases.json: duplicate product " + pid)
+        ids.add(pid)
+        for key in ("name", "kind", "status", "status_pre", "version", "version_pre", "platforms", "install", "updates", "limit"):
+            if not str(p.get(key, "")).strip():
+                errors.append("releases.json: %s is missing %s" % (pid, key))
+        if p.get("status") not in RELEASE_STATUSES:
+            errors.append("releases.json: %s has an unknown status" % pid)
+        art = p.get("artifact")
+        if art is not None and not (str(art.get("url", "")).startswith("https://") and SHA256_HEX.fullmatch(str(art.get("sha256", "")))):
+            errors.append("releases.json: %s has an artifact without an https URL and a SHA-256" % pid)
+    if not data.get("products"):
+        errors.append("releases.json: no products")
+    return errors
+
+
+def _inline(text):
+    import html as h
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", h.escape(text))
+
+
+def render_release_matrix(data, live):
+    """The product matrix as HTML. A product renders a download link only when
+    the page is LIVE and its artifact carries an https URL and a SHA-256; the
+    state before approval has no link at all."""
+    errors = matrix_errors(data)
+    if errors:
+        raise ValueError("; ".join(errors))
+    cards = []
+    for p in data["products"]:
+        art = p.get("artifact")
+        status = p["status"] if live else p["status_pre"]
+        css = status.split(":")[-1].strip().lower().replace(" ", "-")
+        if live and art:
+            download = '<a href="%s">Download</a> (SHA-256 <code>%s</code>)' % (art["url"], art["sha256"])
+        elif live and p["status"] in ("Beta",):
+            download = "In the Downloads table above."
+        elif live:
+            download = "No download is listed for this product."
+        else:
+            download = "No approved public download is listed yet."
+        rows = [("Version", p["version"] if live else p["version_pre"]), ("Platforms", p["platforms"]),
+                ("Install", p["install"] if live else p.get("install_pre", p["install"])), ("Updates", p["updates"]), ("Key limit", p["limit"])]
+        ref = str(p.get("limit_ref", "")).strip()
+        body = "".join("<dt>%s</dt><dd>%s</dd>" % (k, _inline(v) + (' <a href="./known-issues.html#%s">Known issues</a>' % ref if k == "Key limit" and ref else "")) for k, v in rows)
+        cards.append('<article class="product" id="product-%s"><header><h3>%s</h3><span class="label status-%s">%s</span></header>'
+                     '<p class="kind">%s</p><dl>%s<dt>Download</dt><dd>%s</dd></dl></article>'
+                     % (p["id"], _inline(p["name"]), css, _inline(status), _inline(p["kind"]), body, download))
+    return '<div class="product-matrix">%s</div>' % "".join(cards)
+
+
+def expand_release_matrix(html, live):
+    if RELEASE_MATRIX_MARKER not in html:
+        return html
+    data = json.loads(RELEASES_DATA.read_text())
+    return html.replace(RELEASE_MATRIX_MARKER, render_release_matrix(data, live))
+
+
 def apply_launch_state(html, live=None):
-    """Keep the LIVE or the PRE block of the launch markers, drop the other."""
+    """Render the selected launch variant and remove disabled feature markup."""
     live = PUBLIC_RELEASE_LIVE if live is None else live
+    notify = os.environ.get("COMMANDEM_SITE_ACCOUNT_NOTIFY") == "1"
+    html = re.sub(r"<!--ACCOUNT-NOTIFY-->(.*?)<!--/ACCOUNT-NOTIFY-->",
+                  lambda match: match[1] if notify else "", html, flags=re.S)
+    html = expand_release_matrix(html, live)
     keep, drop = ("LIVE", "PRE") if live else ("PRE", "LIVE")
     html = re.sub(r"<!--LAUNCH:%s-->.*?<!--/LAUNCH:%s-->" % (drop, drop), "", html, flags=re.S)
     return html.replace("<!--LAUNCH:%s-->" % keep, "").replace("<!--/LAUNCH:%s-->" % keep, "")

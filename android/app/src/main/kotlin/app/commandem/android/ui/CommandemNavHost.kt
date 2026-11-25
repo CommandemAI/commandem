@@ -1,5 +1,11 @@
 package app.commandem.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
@@ -7,6 +13,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -14,9 +22,12 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -34,6 +45,7 @@ import app.commandem.android.data.CommandemApi
 import app.commandem.android.data.Connection
 import app.commandem.android.data.CredentialStore
 import app.commandem.android.data.HttpCommandemApi
+import app.commandem.android.data.commandemApiFor
 import app.commandem.android.data.pairDevice
 import app.commandem.android.ui.adaptive.FoldPosture
 import app.commandem.android.ui.adaptive.NavChrome
@@ -75,11 +87,49 @@ fun CommandemNavHost(
     foldPosture: FoldPosture = FoldPosture.FLAT,
     accessModeStore: AccessModeStore = remember { InMemoryAccessModeStore() },
     ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
+    demoApiFactory: (() -> CommandemApi)? = null,
+) {
+    var inDemo by rememberSaveable { mutableStateOf(false) }
+    val demoApi = remember(inDemo) { if (inDemo) demoApiFactory?.invoke() else null }
+    Column(if (demoApi == null) modifier else modifier.statusBarsPadding()) {
+        if (demoApi != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Demo · Sample data", style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { inDemo = false }) { Text("Exit demo") }
+            }
+        }
+        key(demoApi != null) {
+            CommandemNavigation(
+                credentialStore, Modifier.weight(1f), apiFactory, windowSizeClass, foldPosture,
+                if (demoApi == null) accessModeStore else remember { InMemoryAccessModeStore() },
+                if (demoApi == null) ownerGate else rememberUnavailableOwnerGate(),
+                demoApi, onTryDemo = if (demoApiFactory == null) null else { { inDemo = true } },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+@Composable
+private fun CommandemNavigation(
+    credentialStore: CredentialStore,
+    modifier: Modifier,
+    apiFactory: (Connection) -> CommandemApi,
+    windowSizeClass: WindowSizeClass,
+    foldPosture: FoldPosture,
+    accessModeStore: AccessModeStore,
+    ownerGate: OwnerGate,
+    demoApi: CommandemApi?,
+    onTryDemo: (() -> Unit)?,
 ) {
     val navController = rememberNavController()
-    var connection by remember { mutableStateOf(credentialStore.load()) }
-    val api = remember(connection) { connection?.let(apiFactory) }
-    val startDestination = remember { if (connection == null) Routes.SETUP else Routes.HOME }
+    var connection by remember { mutableStateOf(if (demoApi == null) credentialStore.load() else null) }
+    val api = remember(connection, demoApi) { commandemApiFor(demoApi, connection, apiFactory) }
+    val startDestination = remember { if (api == null) Routes.SETUP else Routes.HOME }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -92,6 +142,7 @@ fun CommandemNavHost(
     val paneArrangement = paneArrangementFor(windowSizeClass.widthSizeClass, foldPosture)
 
     NavigationSuiteScaffold(
+        modifier = modifier,
         navigationSuiteItems = {
             if (isTopLevelRoute) {
                 topLevelDestinations.forEach { destination ->
@@ -106,11 +157,12 @@ fun CommandemNavHost(
         },
         layoutType = navSuiteType,
     ) {
-    NavHost(navController = navController, startDestination = startDestination, modifier = modifier) {
-        composable(Routes.SETUP) {
+    NavHost(navController = navController, startDestination = startDestination) {
+        if (demoApi == null) composable(Routes.SETUP) {
             SetupScreen(
                 testConnection = { candidate -> apiFactory(candidate).status() },
                 pair = { baseUrl, code, name, pin -> pairDevice(baseUrl, code, name, pin) },
+                onTryDemo = onTryDemo,
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate
@@ -160,7 +212,11 @@ fun CommandemNavHost(
             }
         }
         composable(Routes.SETTINGS) {
-            SettingsScreenHost(ownerGate = ownerGate, onBack = { navController.popBackStack() })
+            SettingsScreenHost(
+                ownerGate = ownerGate,
+                onBack = { navController.popBackStack() },
+                showPrivacyPolicy = demoApi == null,
+            )
         }
         composable(Routes.ROADMAP) {
             val currentApi = api

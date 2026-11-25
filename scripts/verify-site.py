@@ -8,11 +8,13 @@ current product vocabulary from regressing to the retired IA.
 
 from html.parser import HTMLParser
 import json
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
 from site_content import (pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes,
-                          clean_links, apply_launch_state, PUBLIC_SITE_TOKENS)
+                          clean_links, apply_launch_state, PUBLIC_SITE_TOKENS,
+                          RELEASES_DATA, matrix_errors, PUBLIC_RELEASE_LIVE)
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
 from site_screenshots import version_screenshots, screenshot_errors
 from verify_reference import reference_errors as feature_reference_errors
@@ -244,6 +246,24 @@ def main():
                 errors.append(f"{slug}: missing content/navigation contract {required}")
         if '<h2 id="' not in text or len(text) < 3000:
             errors.append(slug + ": content is a placeholder rather than a structured page")
+
+    # Releases hub: every product renders, and a product without an approved
+    # artifact (https URL plus SHA-256) can never carry a download link.
+    releases = json.loads(RELEASES_DATA.read_text())
+    errors.extend(matrix_errors(releases))
+    releases_page = (DIST / "releases.html").read_text() if (DIST / "releases.html").is_file() else ""
+    for product in releases.get("products", []):
+        if 'id="product-%s"' % product["id"] not in releases_page:
+            errors.append("releases: product missing from the matrix: " + product["id"])
+        art = product.get("artifact")
+        if art and not PUBLIC_RELEASE_LIVE and art["url"] in releases_page:
+            errors.append("releases: pre-release page links an artifact for " + product["id"])
+        if not art:
+            card = releases_page.split('id="product-%s"' % product["id"], 1)[-1].split("</article>", 1)[0]
+            # The only link a card may carry is the Known issues cross-reference.
+            card = re.sub(r'<a href="(?:\./known-issues\.html|/known-issues)#ki-\d+">Known issues</a>', "", card)
+            if "<a " in card or "download=" in card:
+                errors.append("releases: %s has no approved artifact but renders a link" % product["id"])
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [

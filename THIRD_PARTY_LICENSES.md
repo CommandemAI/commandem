@@ -133,7 +133,7 @@ artifacts, navigation-compose, window) are **Apache-2.0**, as are
 Kotlin compiler plugins. Test-only: `junit` (**EPL-1.0**), AndroidX test
 junit and espresso-core (**Apache-2.0**). `android/gradle/wrapper/gradle-wrapper.jar`
 is the Gradle wrapper (**Apache-2.0**, Gradle Inc.), used to download and run
-Gradle 8.9; it is a build tool and is not part of the shipped app.
+Gradle 8.11.1; it is a build tool and is not part of the shipped app.
 
 ## Windows client (`windows/`)
 

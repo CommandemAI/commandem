@@ -715,22 +715,11 @@ extension ChatPaneView {
     private var accessSwitchConfirmBar: some View {
         if let pending = chat.pendingAccessSwitch {
             HStack(spacing: Space.sm) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(StatusPalette.warn)
+                Image(systemName: "clock")
+                    .foregroundStyle(.secondary)
                 Text(pending.promptText)
                     .lineLimit(2)
                 Spacer(minLength: 4)
-                Button("Restart") {
-                    _ = chat.confirmPendingAccessSwitch()
-                    chat.controlKey = CommandemChat.paneControlKey(
-                        project: project, resume: effectiveResume, mode: mode, agent: chatAgent,
-                        autonomy: ChatAutonomyPrefs.effective(agent: chatAgent, defaults: TestPrefsOverride.defaults),
-                        allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
-                        workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
-                        namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
                 Button("Cancel") {
                     chat.cancelPendingAccessSwitch()
                 }

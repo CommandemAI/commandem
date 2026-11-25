@@ -5,8 +5,8 @@ import SwiftUI
 //
 // The reframing this instrument serves, and it is the best one the campaign has
 // had: every refuted lever attacked "we have too much stuff". This attacks "we
-// are pathologically expensive to ANSWER". A client like a deck tracker is
-// almost certainly just enumerating apps to find its game -- a question a lean
+// are pathologically expensive to ANSWER". A client like a stats tracker is
+// almost certainly just enumerating apps to find its target -- a question a lean
 // app answers in microseconds and ours answers in 280-450ms.
 //
 // So the counter is per-METHOD and TIMED. That distinguishes:

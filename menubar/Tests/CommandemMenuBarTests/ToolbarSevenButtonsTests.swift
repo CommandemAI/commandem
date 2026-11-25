@@ -71,7 +71,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         XCTAssertEqual(lit(.links), ["Plan"])
         for t in [Tab.actions, .board, .activity, .log, .config] { XCTAssertEqual(lit(t), ["Monitor"], "\(t)") }
         for t in [Tab.history, .stats, .graph] { XCTAssertEqual(lit(t), ["Review"], "\(t)") }
-        for t in [Tab.files, .search, .diff] { XCTAssertEqual(lit(t), ["Code"], "\(t)") }
+        for t in [Tab.files, .search, .diff, .design] { XCTAssertEqual(lit(t), ["Code"], "\(t)") }
         XCTAssertEqual(lit(.shell), ["Terminal"])
     }
 

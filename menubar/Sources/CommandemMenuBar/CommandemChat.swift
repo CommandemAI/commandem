@@ -1625,7 +1625,7 @@ final class CommandemChat {
         let preferenceKey: String?
         var label: String { ChatModePrefs.providerLabel(mode, agent: agent) }
         var promptText: String {
-            "Restart this chat with \(label)? The current turn stops."
+            "Access will change to \(label) after this turn."
         }
     }
     var pendingAccessSwitch: PendingAccessSwitch? = nil
@@ -1676,6 +1676,7 @@ final class CommandemChat {
                 preferenceKey: resolvedPrefKey
             )
             pendingAccessSwitchApply = onApply
+            notice = "Access set to \(ChatModePrefs.providerLabel(targetMode, agent: resolvedAgent)). Applies on your next message."
             return false
         }
         pendingAccessSwitch = nil
@@ -1696,11 +1697,12 @@ final class CommandemChat {
             notice = "Unattended agent runs cannot change their own access mode."
             return false
         }
-        guard let pending = pendingAccessSwitch else { return false }
+        // Never stops a running reply: a staged Access pick applies only once
+        // the turn has ended (the Stop button is the one way to cut a reply).
+        guard !busy, let pending = pendingAccessSwitch else { return false }
         let applyCallback = pendingAccessSwitchApply
         pendingAccessSwitch = nil
         pendingAccessSwitchApply = nil
-        busy = false
         applyAccessModeSwitch(
             mode: pending.mode,
             agent: pending.agent,
@@ -1709,6 +1711,13 @@ final class CommandemChat {
             onApply: applyCallback
         )
         return true
+    }
+
+    /// Applies a staged Access pick when the turn is over; false otherwise.
+    @discardableResult
+    func settlePendingAccessSwitchIfIdle() -> Bool {
+        guard !busy, pendingAccessSwitch != nil else { return false }
+        return confirmPendingAccessSwitch()
     }
 
     func cancelPendingAccessSwitch() {
@@ -3745,7 +3754,7 @@ final class CommandemChat {
     }
 
     // autoContinueQuotaHalt pauses unattended full-auto on a hard rate limit or
-    // an overage draw. The user is on a QUOTA plan (Max 20x), not per-dollar, so
+    // an overage draw. The user is on a QUOTA plan (a higher-tier plan), not per-dollar, so
     // a dollar budget is the wrong backstop: firing more turns while REJECTED is
     // futile, and while in OVERAGE it burns the quota allowance with no human
     // watching. Both are wrong for an auto-loop; a manual send overrides. This is

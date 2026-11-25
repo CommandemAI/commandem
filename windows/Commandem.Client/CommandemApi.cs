@@ -41,15 +41,6 @@ public interface ICommandemP2Api : ICommandemApi
         throw new NotSupportedException("This connection cannot answer an approval inside a chat turn.");
 }
 
-// The body of POST api/chat/decision. The server has no generated record for
-// it, so the three fields this client is allowed to send are fixed here. The
-// server also accepts scope and pattern (a remembered decision); they are
-// absent by construction.
-internal sealed record ChatDecisionRequest(
-    [property: System.Text.Json.Serialization.JsonPropertyName("key")] string Key,
-    [property: System.Text.Json.Serialization.JsonPropertyName("confirm_id")] string ConfirmId,
-    [property: System.Text.Json.Serialization.JsonPropertyName("decision")] string Decision);
-
 internal sealed record ChatDecisionReceipt(
     [property: System.Text.Json.Serialization.JsonPropertyName("ok")] bool Ok);
 
@@ -141,7 +132,7 @@ public sealed class CommandemApi(HttpClient http, Connection connection, TimeSpa
         if (decision is not ("allow" or "deny")) throw new ArgumentException("Choose allow or deny.");
         await RequireMutationAccess(cancellation);
         var result = await transport.PostAsync<ChatDecisionRequest, ChatDecisionReceipt>("api/chat/decision",
-            new(turnKey, confirmId, decision), cancellation);
+            new() { Key = turnKey, ConfirmId = confirmId, Decision = decision }, cancellation);
         if (!result.Ok) throw new InvalidDataException("The server did not confirm this decision.");
     }
     private async Task RequireMutationAccess(CancellationToken cancellation)

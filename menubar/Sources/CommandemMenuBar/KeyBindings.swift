@@ -272,7 +272,16 @@ struct KBCommandAction: Identifiable, Equatable {
                                KeyBinding(key: String(n), cmd: true))
     }
 
-    static let all = palette + navigation + tabs + sections + toolbarButtons
+    /// Loadout switching for the focused chat. Next/Previous carry the only
+    /// defaults (checked free against every default and fixed shortcut);
+    /// the numbered ones are unassigned so they never steal a chord.
+    static let loadouts: [KBCommandAction] = [
+        .init("loadoutNext", "Next Loadout", "loadout:next", KeyBinding(key: "l", cmd: true, shift: true)),
+        .init("loadoutPrevious", "Previous Loadout", "loadout:prev",
+              KeyBinding(key: "l", cmd: true, opt: true, shift: true)),
+    ] + (1...9).map { KBCommandAction("loadout\($0)", "Loadout \($0)", "loadout:\($0)") }
+
+    static let all = palette + navigation + tabs + sections + toolbarButtons + loadouts
 }
 
 /// Toolbar-derived tab navigation: default digit shortcuts, the Tab menu

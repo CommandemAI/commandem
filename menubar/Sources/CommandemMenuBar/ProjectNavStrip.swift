@@ -70,7 +70,7 @@ struct ProjectNavStrip: View, Equatable {
             case .plan: return [.roadmap(.missions), .roadmap(.campaigns), .tab(.notes), .tab(.links)]
             case .monitor: return [.tab(.overview), .tab(.actions), .tab(.board), .tab(.activity), .tab(.log), .tab(.config)]
             case .review: return [.roadmap(.news), .tab(.history), .tab(.stats), .tab(.graph)]
-            case .code: return [.tab(.files), .tab(.search), .tab(.diff)]
+            case .code: return [.tab(.files), .tab(.search), .tab(.diff), .tab(.design)]
             }
         }
     }
