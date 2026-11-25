@@ -803,12 +803,18 @@ struct ChatPaneView: View {
             workModes: WorkModeStore.all(), currentID: resolvedActiveWorkModeID,
             pendingID: loadoutStaging.pendingID, pane: loadoutPaneSettings) { requestWorkMode($0) }
         if let drifted = driftedWorkMode {
-            items.append(.separator)
-            if !drifted.builtIn {
-                items.append(.init(title: "Update \(drifted.name)…") { updateLoadoutFromPane(drifted) })
-            }
-            items.append(.init(title: "Revert to \(drifted.name)") { revertToLoadout(drifted) })
+            items += Self.loadoutDriftItems(drifted, update: { updateLoadoutFromPane(drifted) },
+                                            revert: { revertToLoadout(drifted) })
         }
+        return items
+    }
+
+    /// Update and Revert rows offered once the pane drifted from its Loadout.
+    static func loadoutDriftItems(_ workMode: WorkMode, update: @escaping () -> Void,
+                                  revert: @escaping () -> Void) -> [DeferredMenu.Item] {
+        var items: [DeferredMenu.Item] = [.separator]
+        if !workMode.builtIn { items.append(.init(title: "Update \(workMode.name)…", action: update)) }
+        items.append(.init(title: "Revert to \(workMode.name)", action: revert))
         return items
     }
 
