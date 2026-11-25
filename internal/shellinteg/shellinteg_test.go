@@ -372,3 +372,74 @@ func TestTamperedScriptIsRewritten(t *testing.T) {
 		t.Fatalf("mode not restored: %v", st.Mode())
 	}
 }
+
+func marksText(t *testing.T, f fixture) string {
+	b, err := os.ReadFile(f.paths.Marks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// M4: a command the owner kept out of history (leading space with
+// HIST_IGNORE_SPACE, HISTORY_IGNORE, the history command with HIST_NO_STORE)
+// is still timed, but its text is never written to the marks file.
+func TestZshHistoryExclusionsAreNotRecorded(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, ".zshrc", "setopt HIST_IGNORE_SPACE HIST_NO_STORE\nHISTORY_IGNORE='*token_pattern*'\n")
+	input := " echo ZSH_SPACE_SECRET\necho visible_cmd\necho a_token_pattern_b\nhistory 1\nexit\n"
+	f.run(t, "/bin/zsh", []string{"-l", "-i"}, input, f.baseEnv(), false)
+	m := marksText(t, f)
+	for _, secret := range []string{"ZSH_SPACE_SECRET", "token_pattern", "history%201", "history 1"} {
+		if strings.Contains(m, secret) {
+			t.Fatalf("excluded command text %q reached the marks file:\n%s", secret, m)
+		}
+	}
+	if !strings.Contains(m, "visible_cmd") {
+		t.Fatalf("a normal command must still be recorded:\n%s", m)
+	}
+	if got := strings.Count(m, "[not in history]"); got != 3 {
+		t.Fatalf("want 3 placeholder rows, got %d:\n%s", got, m)
+	}
+	if got := strings.Count(m, "\nD\t"); got < 4 {
+		t.Fatalf("excluded commands must still end with a D row:\n%s", m)
+	}
+}
+
+// Control: without the option the leading-space command is recorded, so the
+// exclusion above is the option's doing.
+func TestZshLeadingSpaceRecordedWhenHistoryKeepsIt(t *testing.T) {
+	f := newFixture(t)
+	f.run(t, "/bin/zsh", []string{"-l", "-i"}, " echo SPACE_KEPT\nexit\n", f.baseEnv(), false)
+	if !strings.Contains(marksText(t, f), "SPACE_KEPT") {
+		t.Fatal("control failed: command not recorded")
+	}
+}
+
+// M4 and L5: bash must not record a line history skipped, and must not pair
+// the previous command's text with the hidden command's exit code.
+func TestBashHistoryExclusionsAreNotRecordedOrMisattributed(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, ".bash_profile", "HISTCONTROL=ignoreboth\nHISTIGNORE='*token_pattern*'\n")
+	input := "echo first_visible\n echo BASH_SPACE_SECRET\necho a_token_pattern_b\nexit\n"
+	f.run(t, "/bin/bash", []string{"-l"}, input, f.baseEnv(), false)
+	m := marksText(t, f)
+	if strings.Contains(m, "BASH_SPACE_SECRET") || strings.Contains(m, "token_pattern") {
+		t.Fatalf("excluded command text reached the marks file:\n%s", m)
+	}
+	if got := strings.Count(m, "first_visible"); got != 1 {
+		t.Fatalf("the previous command must not be repeated for a hidden one (%d rows):\n%s", got, m)
+	}
+	if got := strings.Count(m, "[not in history]"); got != 2 {
+		t.Fatalf("want 2 placeholder rows, got %d:\n%s", got, m)
+	}
+}
+
+func TestBashSetPlusHistoryIsNotRecorded(t *testing.T) {
+	f := newFixture(t)
+	f.run(t, "/bin/bash", []string{"-l"}, "echo before\nset +o history\necho HIDDEN_BY_SET\nexit\n", f.baseEnv(), false)
+	m := marksText(t, f)
+	if strings.Contains(m, "HIDDEN_BY_SET") || strings.Count(m, "echo before") != 1 {
+		t.Fatalf("history-off command mishandled:\n%s", m)
+	}
+}

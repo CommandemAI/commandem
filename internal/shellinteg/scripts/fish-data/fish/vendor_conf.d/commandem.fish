@@ -30,6 +30,15 @@ if set -q COMMANDEM_TERM_MARKS; and test -n "$COMMANDEM_TERM_MARKS"
         set s (string replace -a \t '%09' -- $s)
         set s (string replace -a \r '%0D' -- $s)
         set s (string replace -a \n '%0A' -- $s)
+        # Every other byte below 0x20 (ESC included), as the design says.
+        for i in (seq 1 31)
+            switch $i
+                case 9 10 13
+                    continue
+            end
+            set -l ch (printf (printf '\\x%02x' $i))
+            set s (string replace -a -- $ch (printf '%%%02X' $i) $s)
+        end
         set -g __cm_encoded (string join '' -- $s)
     end
 
@@ -46,7 +55,12 @@ if set -q COMMANDEM_TERM_MARKS; and test -n "$COMMANDEM_TERM_MARKS"
         __cm_now
         __cm_enc $PWD
         set -l cwd $__cm_encoded
-        __cm_enc "$argv[1]"
+        # fish keeps no history line that starts with a space: log no text.
+        if string match -q -r '^ ' -- "$argv[1]"
+            set -g __cm_encoded '[not in history]'
+        else
+            __cm_enc "$argv[1]"
+        end
         printf 'C\t%s\t%s\t%s\n' $__cm_ts $cwd $__cm_encoded >>$__cm_marks
         __cm_mark C
         set -g __cm_running 1

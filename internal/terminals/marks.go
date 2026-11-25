@@ -28,6 +28,7 @@ const (
 	marksKeepRows   = 1000
 	marksReadWindow = 4 << 20 // never read more than the last 4 MiB
 	marksMaxCmd     = 2048
+	marksMaxRow     = 16 << 10 // a valid row is far shorter; longer ones are skipped
 )
 
 // Mark is one parsed row.
@@ -76,8 +77,11 @@ func (m Manager) MarksPath(id string) (string, error) {
 	return m.marksPath(id), nil
 }
 
-// decodeField reverses the shell's percent-encoding. Malformed escapes are
-// kept literally.
+// decodeField reverses the shell's percent-encoding. Only the documented
+// escapes decode: %25 and the bytes below 0x20 the shells encode. Anything
+// else (including %20 or a malformed escape) stays literal, so a row cannot
+// smuggle in bytes the encoder never produces. A decoded control byte other
+// than TAB and LF becomes U+FFFD: marks text is data, never terminal input.
 func decodeField(s string) string {
 	if !strings.Contains(s, "%") {
 		return s
@@ -85,61 +89,111 @@ func decodeField(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		if s[i] == '%' && i+2 < len(s)+0 {
-			if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
-				b.WriteByte(byte(v))
+			if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil && (v == 0x25 || v < 0x20) {
+				switch {
+				case v == 0x25 || v == '\t' || v == '\n':
+					b.WriteByte(byte(v))
+				default:
+					b.WriteRune('\uFFFD')
+				}
 				i += 2
 				continue
 			}
 		}
 		b.WriteByte(s[i])
 	}
-	return b.String()
+	return cleanText(b.String())
 }
 
-// ParseMarks parses marks text. Rows that are malformed are skipped: the file
-// is appended to by a shell and by programs running in the tab's directory
-// only through that shell, but a reader must never trust it.
+// cleanText replaces raw control bytes (C0 except TAB and LF, DEL, and C1
+// code points) with U+FFFD.
+func cleanText(s string) string {
+	clean := true
+	for _, r := range s {
+		if isControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if isControl(r) {
+			return '\uFFFD'
+		}
+		return r
+	}, s)
+}
+
+func isControl(r rune) bool {
+	return (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f)
+}
+
+// ParseMarks parses marks text. Rows that are malformed or longer than
+// marksMaxRow are skipped without stopping the parse: the file can be
+// appended to by any same-user process, so a reader never trusts it.
 func ParseMarks(r io.Reader) []Mark {
 	var out []Mark
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		if len(f) < 2 || len(f[0]) != 1 || !strings.Contains("ABCD", f[0]) {
-			continue
-		}
-		ts, err := strconv.ParseInt(f[1], 10, 64)
-		if err != nil || ts < 0 {
-			continue
-		}
-		mk := Mark{Kind: f[0], TimeMs: ts}
-		switch mk.Kind {
-		case "C":
-			if len(f) < 4 {
-				continue
+	br := bufio.NewReaderSize(r, 64<<10)
+	for {
+		line, err := br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			// Longer than the buffer: discard the rest of this row.
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = br.ReadSlice('\n')
 			}
-			mk.Cwd = decodeField(f[2])
-			mk.Cmd = decodeField(f[3])
-			if len(mk.Cmd) > marksMaxCmd*3 {
-				mk.Cmd = mk.Cmd[:marksMaxCmd*3]
-			}
-		case "D":
-			if len(f) < 3 {
-				continue
-			}
-			code, err := strconv.Atoi(f[2])
 			if err != nil {
-				continue
+				break
 			}
-			mk.Exit = code
+			continue
 		}
-		out = append(out, mk)
+		if len(line) > 0 && len(line) <= marksMaxRow+1 {
+			if mk, ok := parseMarkRow(strings.TrimRight(string(line), "\r\n")); ok {
+				out = append(out, mk)
+			}
+		}
+		if err != nil {
+			break
+		}
 	}
 	return out
+}
+
+func parseMarkRow(line string) (Mark, bool) {
+	if line == "" || line[0] == '#' {
+		return Mark{}, false
+	}
+	f := strings.Split(line, "\t")
+	if len(f) < 2 || len(f[0]) != 1 || !strings.Contains("ABCD", f[0]) {
+		return Mark{}, false
+	}
+	ts, err := strconv.ParseInt(f[1], 10, 64)
+	if err != nil || ts < 0 {
+		return Mark{}, false
+	}
+	mk := Mark{Kind: f[0], TimeMs: ts}
+	switch mk.Kind {
+	case "C":
+		if len(f) < 4 {
+			return Mark{}, false
+		}
+		mk.Cwd = decodeField(f[2])
+		mk.Cmd = decodeField(f[3])
+		if len(mk.Cmd) > marksMaxCmd*3 {
+			mk.Cmd = strings.ToValidUTF8(mk.Cmd[:marksMaxCmd*3], "\uFFFD")
+		}
+	case "D":
+		if len(f) < 3 {
+			return Mark{}, false
+		}
+		code, err := strconv.Atoi(f[2])
+		if err != nil {
+			return Mark{}, false
+		}
+		mk.Exit = code
+	}
+	return mk, true
 }
 
 // ReadMarks reads a session's marks (at most the last 4 MiB) and compacts the
@@ -189,7 +243,7 @@ func (m Manager) compactMarks(path string, data []byte) {
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	var rows []string
 	for _, l := range lines {
-		if l != "" && l[0] != '#' {
+		if l != "" && l[0] != '#' && len(l) <= marksMaxRow {
 			rows = append(rows, l)
 		}
 	}
