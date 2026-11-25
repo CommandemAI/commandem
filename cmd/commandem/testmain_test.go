@@ -19,6 +19,11 @@ import (
 // class of "fails only under pre-commit" flakes. Scrubbing once here keeps
 // every fixture and every in-process git child hermetic.
 func TestMain(m *testing.M) {
+	// The in-turn web fixture runs the real hook path from Claude's settings.
+	// The proxy uses os.Executable, which is this test binary under go test.
+	if len(os.Args) > 1 && os.Args[1] == "__chat-permission-hook" {
+		os.Exit(cmdChatPermissionHook(os.Args[2:]))
+	}
 	// A test binary is never the `local-turn` engine. agents.localAgent execs
 	// os.Executable() with `local-turn <prompt>`; inside a test that is THIS
 	// binary, which would run the whole suite again, and any test that reaches
