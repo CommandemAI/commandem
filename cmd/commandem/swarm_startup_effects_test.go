@@ -672,8 +672,8 @@ func TestSwarmInspectionNestedMainAndExecute(t *testing.T) {
 }
 
 func TestSwarmInspectionTrueExecuteRetainsNormalStartup(t *testing.T) {
-	// Foreground execution exists, but Loadout execution remains unsupported.
-	// This TRUE request must retain normal preferences startup before refusal.
+	// An unknown Loadout is refused; this TRUE request must still retain
+	// normal preferences startup before the refusal.
 	for _, mode := range []string{"main", "execute"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newStartupEffectFixture(t, "explicit", true)
@@ -690,7 +690,7 @@ func TestSwarmInspectionTrueExecuteRetainsNormalStartup(t *testing.T) {
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSwarmStartupEffectsChild$")
 			cmd.Env, cmd.Dir = f.childEnv(mode, []string{"swarm", "run", "startup-fixture", "--execute", "--yes", "--json"}), filepath.Join(f.measured, "project")
 			out, err := cmd.CombinedOutput()
-			if ctx.Err() != nil || err == nil || !strings.Contains(string(out), "template Loadout execution is unsupported") {
+			if ctx.Err() != nil || err == nil || !strings.Contains(string(out), "unknown Loadout") {
 				t.Fatalf("normal Loadout refusal delivery invalid: %v %s", err, out)
 			}
 			data, err := os.ReadFile(filepath.Join(f.support, "settings.toml"))
