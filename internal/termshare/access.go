@@ -30,7 +30,10 @@ var (
 	AccessKinds       = []string{AccessList, AccessRead, AccessBlocks, AccessRunRequest, AccessTypeRequest}
 	AccessResults     = []string{ResultServed, ResultRefused}
 	AllowReasons      = []string{"owner_click", "full_mode_auto"}
-	RefusalReasons    = []string{"not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
+	// CheckReasons are every reason string `terminal check` may return: the
+	// refusal reasons plus the explanatory codes that are not refusals.
+	CheckReasons   = append(append([]string(nil), RefusalReasons...), "policy_ask", "source_repo", "prompt_unknown", "already_decided")
+	RefusalReasons = []string{"not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
 		"restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
 		"tab_gone", "not_at_prompt"}
 )
