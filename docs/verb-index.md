@@ -36,6 +36,19 @@ server trusts with `--oidc-issuer`, `--required-claim org=<id>` and
 `--allowed-groups owner,admin,member`. Nothing is deployed; Commandem works
 without it.
 
+Device linking (stage 2): a signed-in device can register an Ed25519 key
+(`POST /v1/devices`, bound to its session, ten per account), and a phone can
+ask for a five-minute signed assertion addressed to one of the account's Macs
+(`POST /v1/devices/{id}/assertion`; keys at `GET /v1/device-assertion/jwks`).
+The service never sits on the channel. The Mac verifies and asks its owner:
+`commandem link [status|pending|allow <id> [--scope read|dispatch]|deny <id>|config|keygen]`
+(`--json` shapes `link`, `requests`, `request`, `key`). Linking is a local
+setting, off by default (`link config --enable`), and `allow` and `config`
+are refused inside `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN`. The phone side
+is `POST /api/link/challenge`, `/api/link/request` and `/api/link/poll` on
+the Mac's web surface (shapes in `contract/schema/link_*.v1.json` and
+`account_*.v1.json`); code pairing is unchanged.
+
 ```bash
 # CLI smoke check
 commandem --version
