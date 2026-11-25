@@ -1689,11 +1689,12 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 		}
 		writable = append(writable, scratch...)
 	}
+	privateReads := terminalSandboxReadDenials()
 	// A turn-scoped write wall does not imply an egress policy. Runner planning
 	// uses this branch so model traffic keeps its normal provider transport while
 	// shell/Edit/Write descendants are mechanically unable to touch the checkout.
 	if turnConfined && !egressSandboxEnabled() && len(sandboxWritablePaths()) == 0 {
-		wName, wArgs, _ := sandbox.WrapWriteConfinedWithProtectedFiles(name, args, writable, protected)
+		wName, wArgs, _ := sandbox.WrapWriteConfinedWithProtectedFiles(name, args, writable, protected, privateReads...)
 		fmt.Fprintf(os.Stderr, "commandem: planning write sandbox ACTIVE (writes confined to provider state; project is read-only).\n")
 		return wName, wArgs, nil, func() {}, nil
 	}
@@ -1710,9 +1711,9 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 		// egress only through the proxy. Do not rely on the historical
 		// detached-writer observation: native resume needs persisted state.
 		// IPC to already-running helpers remains outside this boundary.
-		wName, wArgs, _ = sandbox.WrapConfinedWithProtectedFiles(name, args, writable, protected)
+		wName, wArgs, _ = sandbox.WrapConfinedWithProtectedFiles(name, args, writable, protected, privateReads...)
 	} else {
-		wName, wArgs, _ = sandbox.WrapLoopbackOnly(name, args)
+		wName, wArgs, _ = sandbox.WrapLoopbackOnly(name, args, privateReads...)
 	}
 	px := "http://" + proxy.Addr()
 	env := []string{

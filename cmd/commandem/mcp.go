@@ -179,7 +179,7 @@ func mcpToolDefinitions() []mcpToolDef {
 }
 
 func mcpBuiltinToolDefinitions() []mcpToolDef {
-	return []mcpToolDef{
+	return append([]mcpToolDef{
 		{
 			Name:        "commandem_status",
 			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `commandem status --json`.",
@@ -529,7 +529,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 			},
 		},
 		mcpSwarmsToolDefinition(),
-	}
+	}, mcpTerminalToolDefinitions()...)
 }
 
 // ----- tool dispatch ---------------------------------------------------
@@ -590,6 +590,10 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolBoardPost(rawArgs)
 	case "commandem_swarms":
 		return mcpToolSwarms(rawArgs)
+	case "commandem_terminal_list":
+		return mcpToolTerminalList(rawArgs)
+	case "commandem_terminal_read":
+		return mcpToolTerminalRead(ctx, rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},

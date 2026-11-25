@@ -1868,8 +1868,16 @@ struct RoadmapView: View {
         ProjectOverviewTab(project: project, controller: dashboardController, model: model,
                            findPaneKey: findPaneKey, missionCounts: overviewMissionCounts,
                            newsUnread: loading ? nil : newsUnreadCount,
+                           campaigns: overviewCampaigns,
                            open: openOverviewDestination)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Campaigns from this view's own Roadmap load. The last loaded value stays
+    /// painted while a reload runs; only a first load reads as "still loading".
+    private var overviewCampaigns: OverviewSource<[OverviewCampaignRow]> {
+        if loading && campaigns.isEmpty { return .unavailable("The roadmap is still loading") }
+        return .ok(campaigns.map(OverviewCampaignRow.init))
     }
 
     /// Counts from this view's own Roadmap load: no second roadmap read.
@@ -1884,6 +1892,7 @@ struct RoadmapView: View {
     private func openOverviewDestination(_ d: OverviewDestination) {
         switch d {
         case .missions: openRoadmapTab(.missions)
+        case .campaigns: openRoadmapTab(.campaigns)
         case .news: openRoadmapTab(.news)
         case .diff: openProjectTab?(.diff)
         case .chat: openProjectTab?(.chat)

@@ -1698,7 +1698,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
 		return
 	}
-	name, scope, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name)
+	name, scope, loopbackOnly, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name, webRequestFromLoopback(r))
 	if nameErr != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, nameErr.Error()), http.StatusBadRequest)
 		return
@@ -1711,7 +1711,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 	// scope travels from the owner's `commandem pair --scope` choice through
 	// consumePairing, already normalized -- the phone never chooses its own
 	// power (Mission 803).
-	token, finalName, err := mintDeviceTokenWithScope(name, scope)
+	token, finalName, err := mintDeviceTokenForSource(name, scope, loopbackOnly)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return

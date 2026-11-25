@@ -13,7 +13,7 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(g[1].tabs, [.overview, .actions, .board, .activity, .log, .config])
         XCTAssertEqual(g[2].tabs, [.roadmap, .notes, .links])
         XCTAssertEqual(g[3].tabs, [.roadmap, .history, .stats, .graph])
-        XCTAssertEqual(g[4].tabs, [.files, .search, .diff])
+        XCTAssertEqual(g[4].tabs, [.files, .search, .diff, .design])
         XCTAssertEqual(g[5].tabs, [.shell])
         XCTAssertNotEqual(g[1].icon, CoreStageDestination.bridge.systemImage)
         XCTAssertNotEqual(g[2].icon, CoreStageDestination.plan.systemImage)
@@ -26,7 +26,7 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(g[1].entries.map(\.title), ["Overview", "Control", "Messages", "Checks", "Output", "Config"])
         XCTAssertEqual(g[2].entries.map(\.title), ["Missions", "Campaigns", "Notes", "Links"])
         XCTAssertEqual(g[3].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
-        XCTAssertEqual(g[4].entries.map(\.title), ["Files", "Search", "Diff"], "Code is a direct section button")
+        XCTAssertEqual(g[4].entries.map(\.title), ["Files", "Search", "Diff", "Design"], "Code is a direct section button")
         XCTAssertEqual(g[1].axHelp, "Bridge: this project. Overview, Control, Messages, Checks, Output, Config")
         XCTAssertEqual(g[2].axHelp, "Plan: this project. Missions, Campaigns, Notes, Links")
         XCTAssertEqual(Tab.controlTitle, "Control")
@@ -43,7 +43,7 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectNavStrip.Section.plan.entries.count, 4)
         XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.count, 6)
         XCTAssertEqual(ProjectNavStrip.Section.review.entries.count, 4)
-        XCTAssertEqual(ProjectNavStrip.Section.code.entries.count, 3)
+        XCTAssertEqual(ProjectNavStrip.Section.code.entries.count, 4)
     }
 
     func testEachSectionPaneHasExactlyOneStrip() {
@@ -55,7 +55,7 @@ final class ToolbarRestructureTests: XCTestCase {
             XCTAssertNotNil(e, "\(t) shows a strip")
             XCTAssertEqual(ProjectNavStrip.Section.allCases.filter { $0.entries.contains(e!) }.count, 1)
         }
-        for t in [Tab.files, .search, .diff] {
+        for t in [Tab.files, .search, .diff, .design] {
             XCTAssertEqual(ProjectNavStrip.entry(for: t), .tab(t), "\(t) shows the Code strip")
         }
         for t in [Tab.chat, .shell] {
@@ -108,7 +108,7 @@ final class ToolbarRestructureTests: XCTestCase {
             "Chat": .chat, "Files": .files, "Search": .search, "Log": .log, "Activity": .activity,
             "History": .history, "Graph": .graph, "Diff": .diff, "Shell": .shell, "Config": .config,
             "Stats": .stats, "Actions": .actions, "Roadmap": .roadmap, "Board": .board,
-            "Notes": .notes, "Links": .links, "Overview": .overview]
+            "Notes": .notes, "Links": .links, "Overview": .overview, "Design": .design]
         for (raw, tab) in expected { XCTAssertEqual(Tab(rawValue: raw), tab, raw) }
         XCTAssertEqual(Tab.allCases.count, expected.count)
         XCTAssertNil(Tab(rawValue: "More"), "no group title may leak in as a tab raw value")

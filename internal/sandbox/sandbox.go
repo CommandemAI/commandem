@@ -50,11 +50,11 @@ func Available() bool {
 // sandbox, and whether the wrap was applied. When Available() is false it
 // returns the original (name, args) and ok=false, leaving the fail-closed policy
 // to the caller (refuse the run, or run unconfined with a logged override).
-func WrapLoopbackOnly(name string, args []string) (string, []string, bool) {
+func WrapLoopbackOnly(name string, args []string, privateReads ...string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
-	return sandboxExecPath, append([]string{"-p", LoopbackOnlyProfile, name}, args...), true
+	return sandboxExecPath, append([]string{"-p", denyAgentReads(LoopbackOnlyProfile, privateReads), name}, args...), true
 }
 
 // WriteConfinedProfile denies all filesystem writes EXCEPT under the given
@@ -108,12 +108,12 @@ func WrapWriteConfined(name string, args, writable []string) (string, []string, 
 // WrapWriteConfinedWithProtectedFiles adds exact, already-resolved deny paths
 // inside the otherwise-writable roots. Callers resolve and validate patterns
 // before launch so a missing protection fails before reaching this seam.
-func WrapWriteConfinedWithProtectedFiles(name string, args, writable, protected []string) (string, []string, bool) {
+func WrapWriteConfinedWithProtectedFiles(name string, args, writable, protected []string, privateReads ...string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
 	prof := augmentProfileWithProtectedPaths(WriteConfinedProfile(writable), protected)
-	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
+	return sandboxExecPath, append([]string{"-p", denyAgentReads(prof, privateReads), name}, args...), true
 }
 
 // ConfinedProfile is BOTH walls in one seatbelt profile (phase 347
@@ -131,19 +131,19 @@ func ConfinedProfile(writable []string) string {
 // WrapConfined returns the argv running name+args under ConfinedProfile.
 // ok=false (original argv) when the sandbox is unavailable; the caller owns
 // fail-closed, exactly like the sibling wrappers.
-func WrapConfined(name string, args, writable []string) (string, []string, bool) {
-	return WrapConfinedWithProtectedFiles(name, args, writable, nil)
+func WrapConfined(name string, args, writable []string, privateReads ...string) (string, []string, bool) {
+	return WrapConfinedWithProtectedFiles(name, args, writable, nil, privateReads...)
 }
 
 // WrapConfinedWithProtectedFiles composes the full file/network sandbox with
 // exact protected paths. Denies are part of the same OS profile, so a shell or
 // nested subprocess cannot bypass them by choosing another write mechanism.
-func WrapConfinedWithProtectedFiles(name string, args, writable, protected []string) (string, []string, bool) {
+func WrapConfinedWithProtectedFiles(name string, args, writable, protected []string, privateReads ...string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
 	prof := augmentProfileWithProtectedPaths(ConfinedProfile(writable), protected)
-	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
+	return sandboxExecPath, append([]string{"-p", denyAgentReads(prof, privateReads), name}, args...), true
 }
 
 // CaptureProfile is the DENY-DEFAULT seatbelt profile for the run-capture
