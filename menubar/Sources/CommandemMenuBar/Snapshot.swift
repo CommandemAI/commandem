@@ -3950,6 +3950,22 @@ enum Snapshot {
                     .preferredColorScheme(scheme)
             }
         }
+        // The optional Commandem account band: signed out (the three sign-in
+        // choices) and signed in, each light and dark.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            for (name, state) in [("signed-out", CommandemAccountModel.State.signedOut),
+                                  ("signed-in", .signedIn(.init(id: "fixture", email: "owner@example.org")))] {
+                trace("26n-commandem-account-\(name)-\(suffix)")
+                shot("26n-commandem-account-\(name)-\(suffix)", into: dir, size: CGSize(width: 760, height: 190)) {
+                    VStack(spacing: 0) {
+                        CommandemAccountSection(model: CommandemAccountModel(fixture: state))
+                        Spacer(minLength: 0)
+                    }
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+                }
+            }
+        }
         let antigravityFixture = AntigravityCatalogState()
         _ = antigravityFixture.accept(Data(#"{"agent":"antigravity","models":["fixture-flash-high","fixture-pro","fixture-fast"],"model_labels":{"fixture-flash-high":"Fixture Flash (High)","fixture-pro":"Fixture Pro","fixture-fast":"Fixture Fast"},"catalog_status":"available","catalog_text":"Synthetic model catalog"}"#.utf8))
         trace("26i-antigravity-setup-models")
