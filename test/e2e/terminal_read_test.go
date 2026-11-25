@@ -3,10 +3,13 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const e2eFakeToken = "ghp" + "_1234567890abcdefghijklmnopqrstuvwxyz"
@@ -36,6 +39,23 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 	}
 	t.Cleanup(func() { c.run("open", "app", "--shell-session", "close", "--session-id", created.ID) })
 	id := created.ID
+	// The shell starts at the first attach (so it opens at the window's real
+	// size); attach once through a pty, as the app's tab does.
+	attach := exec.Command("/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c",
+		"stty rows 30 cols 100; exec "+binPath+" open --shell-session attach app --session-id "+id)
+	attach.Env = append(baseEnv(c.home), "SHELL="+shell)
+	attachIn, _ := attach.StdinPipe()
+	_ = attachIn
+	if err := attach.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = attach.Process.Signal(syscall.SIGTERM); _ = attach.Wait() })
+	for i := 0; i < 100; i++ {
+		if o, _, _ := c.run("terminal", "ls", "app", "--json"); strings.Contains(o, id) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 
 	// 1. Unshared: refused, nothing on stdout.
 	out, errOut, code = c.run("terminal", "read", "app", "--tab", id)
@@ -65,10 +85,11 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 		return code
 	}
 	// The holder prints asynchronously: retry until the first line is there.
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 100; i++ {
 		if readOnce() == 0 && strings.Contains(read.R.Text, "hello-e2e") {
 			break
 		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	if !strings.Contains(read.R.Text, "hello-e2e") || strings.Contains(read.R.Text, e2eFakeToken) || read.R.Redactions < 1 {
 		t.Fatalf("shared read: %+v (%s)", read, errOut)
