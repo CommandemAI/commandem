@@ -24,6 +24,8 @@ struct ProjectOverviewContent: View, Equatable {
     var appearanceOverride: OverviewAppearance? = nil
     /// Every click goes through here, to a route that already exists.
     var open: (OverviewDestination) -> Void = { _ in }
+    /// Re-reads the saved project data (the failed-read card's "Try again").
+    var retry: () -> Void = {}
 
     private var wide: Bool { width >= 900 }
     var body: some View {
@@ -31,9 +33,9 @@ struct ProjectOverviewContent: View, Equatable {
         OverviewAppearanceBoundary(appearanceOverride: appearanceOverride) {
             VStack(alignment: .leading, spacing: Space.md) {
                 header.overviewSection("header")
+                vitals.overviewSection("vitals")
                 needsYou.overviewSection("needs")
                 agents.accessibilityIdentifier("combined.overview.agents").overviewSection("agents")
-                vitals.overviewSection("vitals")
                 missions.overviewSection("missions")
                 VStack(alignment: .leading, spacing: Space.md) { activity }.overviewSection("activity")
                 if let note = model.receiptAttributionNote {
@@ -67,20 +69,28 @@ struct ProjectOverviewContent: View, Equatable {
     // MARK: 1. Vitals
 
     @ViewBuilder private var vitals: some View {
-        if SeededDemoWorkspace.active {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
-                    ForEach(model.tiles.filter { !["runs", "tokens"].contains($0.id) }) {
-                        OverviewTileView(tile: $0, open: open)
-                    }
-                }
+        let work = SeededDemoWorkspace.active ? [] : model.workTiles
+        if work.isEmpty && model.repoTiles.isEmpty {
+            tileGrid(SeededDemoWorkspace.active ? model.tiles.filter { !["runs", "tokens"].contains($0.id) } : model.tiles)
+            if SeededDemoWorkspace.active {
                 Text("Agent jobs and tokens: Not available in the demo.")
                     .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             }
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
-                ForEach(model.tiles) { OverviewTileView(tile: $0, open: open) }
+            VStack(alignment: .leading, spacing: Space.sm) {
+                if !work.isEmpty { tileGrid(work).accessibilityIdentifier("combined.overview.row.work") }
+                tileGrid(model.repoTiles).accessibilityIdentifier("combined.overview.row.repo")
+                if SeededDemoWorkspace.active {
+                    Text("Work counts, agent jobs and tokens: Not available in the demo.")
+                        .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                }
             }
+        }
+    }
+
+    private func tileGrid(_ tiles: [OverviewTile]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
+            ForEach(tiles) { OverviewTileView(tile: $0, open: open) }
         }
     }
 
@@ -89,62 +99,19 @@ struct ProjectOverviewContent: View, Equatable {
     @ViewBuilder private var needsYou: some View {
         switch model.needsYou {
         case .unavailable(let why):
-            OverviewQuietLine(systemImage: "questionmark.circle", title: "Needs you",
-                              detail: "Not available. " + why, tone: .neutral)
+            OverviewReadFailedCard(title: "Needs you", systemImage: "hand.raised.fill", what: why,
+                                   command: "commandem projects dashboard \(model.title) --json", retry: retry)
         case .ok(let rows) where rows.isEmpty:
             OverviewEmptyNeedsYouLine()
         case .ok(let rows):
-            OverviewSectionCard("Needs you", systemImage: "hand.raised.fill", count: rows.count, tone: .needsYou, prominentCount: true) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    ForEach(rows) { r in
-                        HomeRow(title: r.title, detail: r.detail, leading: {
-                            OverviewStateIcon(systemImage: "exclamationmark.circle.fill", tone: .needsYou, size: 13)
-                        }, trailing: {
-                            if let d = r.destination, let label = r.actionLabel {
-                                Button(label) { open(d) }.controlSize(.small)
-                                    .accessibilityLabel("\(label): \(r.title)")
-                            }
-                        })
-                    }
-                }
-            }
+            OverviewNeedsCards(rows: rows, open: open)
         }
     }
 
     // MARK: 3. Agents
 
     @ViewBuilder private var agents: some View {
-        switch model.agents {
-        case .unavailable(let why):
-            OverviewUnavailableCard(title: "Agents", systemImage: "person.2", reason: why)
-        case .ok(let list) where list.rows.isEmpty:
-            OverviewQuietLine(systemImage: "person.2", title: "Agents",
-                              detail: list.older.map { "None live or recent. \($0.count) older finished runs (\($0.breakdown))." }
-                                  ?? "No lanes or runs recorded.", tone: .neutral)
-        case .ok(let list):
-            OverviewSectionCard("Agents", systemImage: "person.2", count: list.totalCount,
-                     accessory: {
-                Text(list.rows.contains { $0.stateLabel == "Unknown" }
-                     ? "Unknown: owner or process state could not be confirmed"
-                     : "Last observed app and worker state").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
-            }, content: {
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    ForEach(list.rows) { OverviewAgentRowView(row: $0, open: open) }
-                    if list.hiddenCount > 0 {
-                        Text("+ \(list.hiddenCount) more").font(HomeType.secondary)
-                            .foregroundStyle(HomeType.secondaryColor)
-                    }
-                    if let o = list.older {
-                        Button { open(.agents) } label: {
-                            Text("\(o.count) older finished \(o.count == 1 ? "run" : "runs") (\(o.breakdown)), not counted above")
-                                .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens Bridge")
-                    }
-                }
-            })
-        }
+        AgentTrackerCard(source: model.agentTracker, project: model.title, open: open, retry: retry)
     }
 
     // MARK: 4. Missions
@@ -177,7 +144,7 @@ struct ProjectOverviewContent: View, Equatable {
     @ViewBuilder private var activity: some View {
         if !SeededDemoWorkspace.active { OverviewActivityCard(source: model.agentActivity) }
         let commitsCard = OverviewCommitsCard(source: model.commits, previewHoverDay: previewHoverDay)
-        let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
+        let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay, tokens: SeededDemoWorkspace.active ? nil : model.tokensHeader)
         if SeededDemoWorkspace.active {
             commitsCard
             OverviewQuietLine(systemImage: "info.circle", title: "Provider activity",
@@ -214,9 +181,13 @@ struct ProjectOverviewContent: View, Equatable {
             OverviewSectionCard("What changed", systemImage: "clock.arrow.circlepath", accessory: {
                 HStack(spacing: Space.sm) {
                     if let n = model.newsUnread {
-                        Text(n == 0 ? "No unread updates" : "\(n) unread \(n == 1 ? "update" : "updates")")
-                            .font(HomeType.secondary.weight(n == 0 ? .regular : .semibold))
-                            .foregroundStyle(n == 0 ? HomeType.secondaryColor : .primary)
+                        HStack(spacing: 4) {
+                            NewsCountBadge(count: n)
+                            Text(n == 0 ? "No unread updates" : "unread")
+                                .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(n == 0 ? "No unread updates" : "\(n) unread \(n == 1 ? "update" : "updates")")
                     }
                     Button("Open News") { open(.news) }.buttonStyle(.link).font(HomeType.secondary)
                         .accessibilityIdentifier("combined.overview.news")
@@ -344,7 +315,7 @@ struct OverviewEmptyNeedsYouLine: View {
     }
 }
 
-private struct OverviewQuietLine: View {
+struct OverviewQuietLine: View {
     @Environment(\.overviewAppearance) private var appearance
     let systemImage: String
     let title: String
@@ -366,7 +337,7 @@ private struct OverviewQuietLine: View {
 
 /// A source that is not available collapses to a header and its reason. It never
 /// draws an empty list or an all-clear.
-private struct OverviewUnavailableCard: View {
+struct OverviewUnavailableCard: View {
     @Environment(\.overviewAppearance) private var appearance
     let title: String
     let systemImage: String
@@ -768,6 +739,8 @@ struct OverviewRunsCard: View {
     @Environment(\.overviewAppearance) private var appearance
     let source: OverviewSource<OverviewRunSeries>
     var previewHoverDay: Date?
+    /// The project's 30-day tokens, in this card's header (spec: not a tile).
+    var tokens: OverviewTokensHeader? = nil
     @State private var hover: Date?
 
     var body: some View {
@@ -791,6 +764,17 @@ struct OverviewRunsCard: View {
                 }
             }, content: {
                 Text(OverviewJobCopy.subtitle).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                if let tokens {
+                    HStack(spacing: 6) {
+                        Text("Tokens, 30 days").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        Text(tokens.value).font(HomeType.secondary.weight(.semibold))
+                        if let sub = tokens.subtitle {
+                            Text(sub).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("combined.overview.runs.tokens")
+                }
                 if !series.showsChart {
                     Text(series.summaryLine).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                 } else {
