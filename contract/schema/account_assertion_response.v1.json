@@ -1,0 +1,27 @@
+{
+  "$id": "https://commandem.app/contract/account_assertion_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A signed device assertion (compact ES256 token) and its expiry. Generated from internal/contract.AccountAssertionResponse; do not hand-edit.",
+  "properties": {
+    "assertion": {
+      "type": "string"
+    },
+    "audience": {
+      "type": "string"
+    },
+    "expires_at": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "assertion",
+    "audience",
+    "expires_at",
+    "schema_version"
+  ],
+  "title": "commandem POST /v1/devices/{id}/assertion response v1",
+  "type": "object"
+}

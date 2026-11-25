@@ -90,6 +90,8 @@ type Account struct {
 	Identities []Identity `json:"identities"`
 	Emails     []Email    `json:"emails"`
 	Sessions   []Session  `json:"sessions,omitempty"`
+	// Devices are the device public keys registered for device linking.
+	Devices []DeviceKey `json:"devices,omitempty"`
 }
 
 func (a *Account) clone() *Account {
@@ -97,6 +99,7 @@ func (a *Account) clone() *Account {
 	c.Identities = append([]Identity(nil), a.Identities...)
 	c.Emails = append([]Email(nil), a.Emails...)
 	c.Sessions = append([]Session(nil), a.Sessions...)
+	c.Devices = append([]DeviceKey(nil), a.Devices...)
 	return &c
 }
 
@@ -513,3 +516,21 @@ func (s *accounts) remove(accountID string) error {
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// mutate runs fn on a copy of the account and commits it when fn returns nil.
+func (s *accounts) mutate(accountID string, fn func(next *Account) error) (*Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing := s.byID[accountID]
+	if existing == nil {
+		return nil, errNoAccount
+	}
+	next := existing.clone()
+	if err := fn(next); err != nil {
+		return nil, err
+	}
+	if err := s.commit(existing, next); err != nil {
+		return nil, err
+	}
+	return next.clone(), nil
+}

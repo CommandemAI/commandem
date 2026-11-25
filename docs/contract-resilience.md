@@ -266,3 +266,49 @@ unresolved. The native check and signal are not an atomic kernel capability.
 Stderr is drained with a 4 KiB in-memory tail; persistent `STREAM-ATTEMPT` records
 contain attempt identity, categorical reasons and counts, not raw stderr.
 For stale rows and source interruption semantics, see the preceding section.
+
+## Account device linking wire contract
+
+Owner decision 2026-11-25: one click on the Mac confirms each new device, no
+code. Code pairing is unchanged and still works with linking on or off. The
+shapes are generated from `internal/contract/devicelink.go` into
+`contract/schema/account_*.v1.json` and `link_*.v1.json`; every body carries
+`schema_version` (requests may omit it).
+
+Account service (bearer session from the app or a cookie session with CSRF):
+
+- `POST /v1/devices` registers a device key: `role` (`phone` or `mac`), `name`
+  (1 to 40 printable characters), `public_key` (base64url raw Ed25519), and
+  `proof`, the signature by that key over
+  `commandem-device-register-v1\n<account id>\n<role>\n<name>`. The key is bound
+  to the registering session, ten devices per account. The same key again is the
+  same device.
+- `GET /v1/devices` lists, `DELETE /v1/devices/{id}` removes.
+- `POST /v1/devices/{phone id}/assertion` with `{"audience": "<Mac device id>"}`
+  returns a five-minute ES256 `assertion` (claims `schema_version`, `use` =
+  `commandem-device-link`, `iss`, `sub` account id, `aud` Mac id, `dev`, `thp`
+  key thumbprint, `name`, `iat`, `exp`, `jti`). Only the session that registered
+  the phone key can ask, and only for a Mac of the same account.
+- `GET /v1/device-assertion/jwks` publishes the verification keys.
+
+Mac web surface (unauthenticated by design, inert unless the owner turned
+linking on, 403 with one generic message otherwise):
+
+1. `POST /api/link/challenge` returns `nonce` (single use, about two minutes)
+   and `audience` (the Mac's device id).
+2. The phone asks the service for an assertion with that `audience`.
+3. `POST /api/link/request` with `assertion`, `public_key`, `nonce` and `proof`,
+   the signature by the device key over
+   `commandem-link-proof-v1\n<nonce>\n<thumbprint>\n<audience>`. The Mac checks
+   the signature against the service keys, issuer, account, audience, expiry,
+   key thumbprint and proof, then shows ONE confirm card. It returns
+   `request_id` and a `poll_secret`.
+4. `POST /api/link/poll` with the `poll_secret` returns `pending`, `allowed`,
+   `denied` or `expired`. On `allowed` the response carries the same `token`,
+   `name`, `scope` and `allow_dispatch` as `/api/pair`, once. Scope is `read`
+   unless the owner chose dispatch on the card.
+
+The thumbprint is the lowercase hex SHA-256 of the raw public key. The Mac's
+own setting, account id and Mac device id are in `account-link.json`, requests
+in `link-requests.json`, and each allowed link adds a line with
+`"kind":"account-link"` to `device-grants.jsonl`.
