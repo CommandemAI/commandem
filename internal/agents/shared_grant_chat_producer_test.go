@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/harnesstest/permissionhook"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -85,16 +86,11 @@ func bR4ProducerSocket(settings string) (sock, matcher string, err error) {
 			}
 			count++
 			matcher = entry.Matcher
-			_, tail, found := strings.Cut(hook.Command, " __chat-permission-hook --sock ")
-			if !found || len(tail) < 2 || tail[0] != '\'' || tail[len(tail)-1] != '\'' {
+			args := permissionhook.Args(hook.Command)
+			if args == nil {
 				return "", "", fmt.Errorf("unexpected owned hook command shape")
 			}
-			sock = tail[1 : len(tail)-1]
-			// makePermGateDir's generated socket never contains a quote. Reject
-			// anything more complex; this fixture is not a shell parser.
-			if strings.ContainsAny(sock, "'\n\r") || !filepath.IsAbs(sock) {
-				return "", "", fmt.Errorf("unexpected owned socket spelling")
-			}
+			sock = args[3]
 		}
 	}
 	if count != 1 {
