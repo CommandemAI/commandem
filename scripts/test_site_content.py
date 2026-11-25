@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import re
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 import site_content as content
 
@@ -166,7 +167,9 @@ class LaunchSectionTests(unittest.TestCase):
                       "Join the discussion", "hello@commandem.ai"):
             self.assertIn(label, html)
         self.assertTrue(content.PUBLIC_SITE_TOKENS["__RELEASES_ATOM_URL__"].endswith("/releases.atom"))
-        self.assertNotIn("<form", html)
+        with patch.dict("os.environ", {"COMMANDEM_SITE_ACCOUNT_NOTIFY": "0"}):
+            for live in (False, True):
+                self.assertNotIn("<form", content.apply_launch_state(html, live=live))
 
     def test_launch_switch_both_states(self):
         html = (self.ROOT / "gallery/index.html").read_text()
@@ -496,6 +499,23 @@ class LiveGateTests(unittest.TestCase):
         for name in content.pages(self.ROOT):
             html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
             self.assertNotIn(content.SHA256_PLACEHOLDER, html, name)
+
+
+class AccountNotifySiteTest(unittest.TestCase):
+    def test_both_templates_require_the_flag(self):
+        gallery = Path(__file__).resolve().parent.parent / "gallery"
+        for name, marker in [
+            ("index.html", 'action="/account-notify/subscribe"'),
+            ("privacy.html", 'id="account-notify"'),
+        ]:
+            with self.subTest(name=name):
+                template = (gallery / name).read_text()
+                with patch.dict("os.environ", {"COMMANDEM_SITE_ACCOUNT_NOTIFY": "0"}):
+                    self.assertNotIn(marker, content.apply_launch_state(template))
+                with patch.dict("os.environ", {"COMMANDEM_SITE_ACCOUNT_NOTIFY": "1"}):
+                    enabled = content.apply_launch_state(template)
+                    self.assertIn(marker, enabled)
+                    self.assertNotIn("<!--ACCOUNT-NOTIFY", enabled)
 
 
 if __name__ == "__main__":
