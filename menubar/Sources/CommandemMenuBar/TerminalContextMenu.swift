@@ -8,6 +8,17 @@ class CommandemTerminalMenuView: LocalProcessTerminalView {
     // closed session must not receive an action from a retained opened menu.
     var contextMenuIsCurrent: () -> Bool = { false }
 
+    /// Set by the registry. Instrument for the "huge gap above the prompt"
+    /// report: one line per frame change with the grid SwiftTerm believes it
+    /// has against the pane, so a rows/height mismatch is visible in the log.
+    var traceLabel = ""
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        guard !traceLabel.isEmpty else { return }
+        let t = getTerminal()
+        ChatTrace.note("TERM-RESIZE \(traceLabel) frame=\(Int(newSize.width))x\(Int(newSize.height)) grid=\(t.cols)x\(t.rows)")
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         augmentContextMenu(super.menu(for: event) ?? NSMenu())
     }
