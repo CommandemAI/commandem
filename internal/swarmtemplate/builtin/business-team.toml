@@ -1,0 +1,62 @@
+name = "business-team"
+description = "Repo-scoped documents for a product: market research, positioning and messaging, and a launch plan. Read-mostly; no network, no external actions."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+docs_dir = { default = "docs/business", description = "Directory where the documents are written" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+researcher_loadout = { default = "business-analyst", description = "Loadout for the market researcher" }
+messaging_loadout = { default = "business-writer", description = "Loadout for the positioning and messaging writer" }
+launch_loadout = { default = "business-writer", description = "Loadout for the launch planner" }
+
+[caps]
+max_turns = 25
+max_budget_usd = 3
+fanout = 4
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: market researcher, positioning and messaging writer and launch planner.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+5. Check that the documents agree with each other and that every claim is sourced to the repository or marked as an assumption.
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{researcher_loadout}}"
+verify = '''test -z "$(git status --porcelain | grep -v ' {{docs_dir}}/')"'''
+task = '''You are the market researcher for {{project}}. Goal: {{goal}}. Write {{docs_dir}}/market-research.md: who the product is for, the problems it solves, alternatives users have, and open questions.
+
+Use only what is in this repository (README, docs, roadmap, site pages). Do not browse the web, post anywhere, send messages or contact anyone. Write only inside {{docs_dir}}. Mark every statement that is an assumption rather than something found in the repository.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{messaging_loadout}}"
+verify = '''test -z "$(git status --porcelain | grep -v ' {{docs_dir}}/')"'''
+task = '''You are the positioning and messaging writer for {{project}}. Goal: {{goal}}. Write {{docs_dir}}/positioning.md: one-line positioning, three key messages with proof points from the repository, and words to avoid.
+
+Use only what is in this repository (README, docs, roadmap, site pages). Do not browse the web, post anywhere, send messages or contact anyone. Write only inside {{docs_dir}}. Mark every statement that is an assumption rather than something found in the repository.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{launch_loadout}}"
+verify = '''test -z "$(git status --porcelain | grep -v ' {{docs_dir}}/')"'''
+task = '''You are the launch planner for {{project}}. Goal: {{goal}}. Write {{docs_dir}}/launch-plan.md: milestones, owner decisions needed, checklist and risks. List actions for the owner to take by hand; take none yourself.
+
+Use only what is in this repository (README, docs, roadmap, site pages). Do not browse the web, post anywhere, send messages or contact anyone. Write only inside {{docs_dir}}. Mark every statement that is an assumption rather than something found in the repository.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
