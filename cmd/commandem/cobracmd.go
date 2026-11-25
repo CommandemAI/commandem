@@ -1732,6 +1732,7 @@ func subcommands() []*cobra.Command {
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
 				fs.Bool("show-url", false, "Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code.")
+				fs.Bool("loopback-only", false, "Restrict the pairing code and resulting token to loopback connections. Requires a literal loopback --url.")
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),
