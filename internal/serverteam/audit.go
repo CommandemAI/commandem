@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -93,11 +92,11 @@ type auditLog struct {
 }
 
 func openAudit(dir string) (*auditLog, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := prepareTeamStorage(dir); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(dir, "audit.jsonl")
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	file, err := openTeamFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return nil, err
 	}

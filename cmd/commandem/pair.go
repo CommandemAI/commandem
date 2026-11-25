@@ -47,6 +47,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -71,12 +72,13 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	list, _ := cmd.Flags().GetBool("list")
 	revoke, _ := cmd.Flags().GetString("revoke")
 	name, _ := cmd.Flags().GetString("name")
-	url, _ := cmd.Flags().GetString("url")
+	serverURL, _ := cmd.Flags().GetString("url")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	showURL, _ := cmd.Flags().GetBool("show-url")
 	scope, _ := cmd.Flags().GetString("scope")
 	web, _ := cmd.Flags().GetBool("web")
 	plainHTTP, _ := cmd.Flags().GetBool("http")
+	loopbackOnly, _ := cmd.Flags().GetBool("loopback-only")
 
 	if list {
 		return pairList(jsonOut)
@@ -99,12 +101,20 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 2
 	}
 
-	if url == "" {
+	if serverURL == "" {
 		scheme := "https"
 		if plainHTTP {
 			scheme = "http"
 		}
-		url = detectWebURLScheme(scheme)
+		serverURL = detectWebURLScheme(scheme)
+	}
+
+	if loopbackOnly {
+		base, err := url.Parse(serverURL)
+		if err != nil || !net.ParseIP(base.Hostname()).IsLoopback() {
+			fmt.Fprintln(os.Stderr, "commandem: --loopback-only requires --url with a literal loopback IP")
+			return 2
+		}
 	}
 
 	// --show-url just reports the URL a phone should dial (Tailscale MagicDNS
@@ -112,21 +122,21 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	// is the reuse seam for a GUI supervisor that advertises the bound address
 	// before pairing -- one derivation (detectWebURL), no Swift-side reinvention.
 	if showURL {
-		fmt.Println(url)
+		fmt.Println(serverURL)
 		return 0
 	}
-	code, proof, err := armPairingWithPreflight(name, pairingCodeTTL, scope)
+	code, proof, err := armPairingForSource(name, pairingCodeTTL, scope, loopbackOnly)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
 		return 1
 	}
-	pin, err := verifyPairingServerPin(url, proof)
+	pin, err := verifyPairingServerPin(serverURL, proof)
 	if err != nil {
 		clearPairingPreflight(proof)
 		fmt.Fprintf(os.Stderr, "commandem: cannot issue pairing code: %v\n", err)
 		return 1
 	}
-	payload := pairingPayload(url, code, pin, web)
+	payload := pairingPayload(serverURL, code, pin, web)
 
 	// --json: a GUI renders its OWN crisp QR from the payload (the Mac pairing
 	// panel), so emit the fields instead of the ANSI QR. The code is already
@@ -134,7 +144,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	if jsonOut {
 		out := map[string]any{
 			"schema_version": 1,
-			"url":            url,
+			"url":            serverURL,
 			"code":           code,
 			"payload":        payload,
 			"expires_at":     time.Now().Add(pairingCodeTTL).UTC().Format(time.RFC3339),
@@ -162,11 +172,11 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	} else {
 		fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
 	}
-	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n  Scope: %s\n", url, code, scope)
+	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n  Scope: %s\n", serverURL, code, scope)
 	if pin != "" {
 		fmt.Printf("  Pin:  %s\n", pin)
 	}
-	if strings.HasPrefix(url, "http://") {
+	if strings.HasPrefix(serverURL, "http://") {
 		fmt.Printf("\nThis is a plain HTTP address. It works only over Tailscale, by Tailscale address (100.x.y.z), or on this Mac.\n")
 	}
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
