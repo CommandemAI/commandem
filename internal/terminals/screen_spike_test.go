@@ -116,3 +116,28 @@ func TestScreenHardcopyIncludesHistory(t *testing.T) {
 		t.Fatalf("hardcopy -h lacks history (len %d)", len(b))
 	}
 }
+
+func TestCloseAllCapturesOnlyWhileDisplayAttached(t *testing.T) {
+	m, _ := screenFixture(t)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := m.Create(ctx, "P", work, "/bin/sh", []string{"-c", "printf 'fixture scrollback\\n'; sleep 20"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(ctx, "P", work, s.ID)
+	var saved string
+	var captureErr error
+	_ = attachCapture(t, m, "P", work, s.ID, 24, 80, 3*time.Second, func() {
+		_, _, err := m.CloseAllBeforeQuit(ctx, func(session Session) {
+			saved, captureErr = m.Hardcopy(ctx, session.Project, session.Root, session.ID)
+		})
+		if err != nil {
+			captureErr = err
+		}
+	})
+	if captureErr != nil || !strings.Contains(saved, "fixture scrollback") {
+		t.Fatalf("attached hardcopy did not contain fixture scrollback: %v", captureErr)
+	}
+}
