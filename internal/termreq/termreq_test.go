@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/termshare"
 )
 
 var t0 = time.Date(2026, 11, 25, 11, 59, 0, 0, time.UTC)
@@ -308,7 +310,8 @@ func TestWaitReturnsAppOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	var g struct {
-		ID, Tab string
+		ID  string `json:"id"`
+		Tab string `json:"tab"`
 	}
 	_ = json.Unmarshal(golden, &g)
 	d := testDeps(tableOf("/bin/zsh"))
@@ -326,12 +329,14 @@ func TestWaitReturnsAppOutcome(t *testing.T) {
 		_ = os.WriteFile(outcomePath(req.ID), golden, 0o600)
 	}()
 	got := Wait(req, d, 5*time.Second)
-	if got.Outcome != "allowed" || got.Tab != "ts-1" && got.Tab != "" {
+	if g.Tab == "" || got.Outcome != "allowed" || got.Tab != g.Tab || AllowReason(req) != "owner_click" {
 		t.Fatalf("wait = %+v", got)
 	}
-	// The golden's tab "ts-1" is not a session id, so it is dropped, not echoed.
-	if got.Tab != "" {
-		t.Fatalf("a non-session tab leaked: %q", got.Tab)
+	// A tab that is not a session id is dropped, never echoed to the agent.
+	bad := strings.Replace(string(golden), `"tab": "`+g.Tab+`"`, `"tab": "ts-1"`, 1)
+	_ = os.WriteFile(outcomePath(req.ID), []byte(bad), 0o600)
+	if got := Status(req, t0); got.Outcome != "allowed" || got.Tab != "" {
+		t.Fatalf("a non-session tab leaked: %+v", got)
 	}
 }
 
@@ -414,6 +419,11 @@ func TestCheckActions(t *testing.T) {
 		}
 		if c.want == ActionRun && len(got.Reasons) != 0 {
 			t.Errorf("%s: run with reasons %v", c.name, got.Reasons)
+		}
+		for _, r := range got.Reasons {
+			if !contains(termshare.CheckReasons, r) {
+				t.Errorf("%s: reason %q is not in terminal_check_reasons", c.name, r)
+			}
 		}
 		if got.Reasons == nil {
 			t.Errorf("%s: reasons must encode as [] not null", c.name)

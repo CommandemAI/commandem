@@ -13,6 +13,11 @@ enum TerminalVocab {
     static let accessKinds = ["list", "read", "blocks", "run_request", "type_request"]
     static let accessResults = ["served", "refused"]
     static let allowReasons = ["owner_click", "full_mode_auto"]
+    static let checkReasons = [
+        "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
+        "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
+        "tab_gone", "not_at_prompt", "policy_ask", "source_repo", "prompt_unknown", "already_decided",
+    ]
     static let refusalReasons = [
         "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
         "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
