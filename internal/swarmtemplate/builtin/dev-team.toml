@@ -1,0 +1,70 @@
+name = "dev-team"
+description = "Squad leader, planner, two builders and a reviewer. Builders must pass a verify command."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+verify = { required = true, description = "Command each builder must pass before finishing, for example your test command" }
+slice_a = { required = true, description = "First builder's part of the goal" }
+slice_b = { required = true, description = "Second builder's part of the goal" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving a read-only worker changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+planner_loadout = { default = "deep-research", description = "Loadout for the planner (strongest model, Plan)" }
+builder_a_loadout = { default = "builder-sonnet", description = "Loadout for builder A" }
+builder_b_loadout = { default = "builder-codex", description = "Loadout for builder B" }
+reviewer_loadout = { default = "release-review", description = "Loadout for the reviewer (strongest model, Plan)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: planner, builder A, builder B and reviewer.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{planner_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the planner. Goal: {{goal}}. Produce a short implementation plan for {{project}}: files to touch, risks, and a test plan for each part. Builder A takes: {{slice_a}}. Builder B takes: {{slice_b}}.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{builder_a_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are builder A. Implement only this part of the goal in {{project}}: {{slice_a}}. Keep the change small and add or update tests. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{builder_b_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are builder B. Implement only this part of the goal in {{project}}: {{slice_b}}. Keep the change small and add or update tests. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reviewer_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the reviewer. Review the builders' branches for {{project}} against the goal: {{goal}}. Look for bugs, missing tests, scope creep and unverified claims. List findings by severity with file and line.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
