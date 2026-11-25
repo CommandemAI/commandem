@@ -2701,6 +2701,10 @@ enum Snapshot {
             renderStoredPlanReviewCurrent(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
+            renderLoadoutChipSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {
             renderPlanReviewCards(into: dir)
             return
