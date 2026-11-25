@@ -202,7 +202,7 @@ extension OverviewSectionCard where Accessory == EmptyView {
 /// Pure view projection. Complete original fine print remains in help and AX.
 enum OverviewTilePresentation {
     static func isQuiet(_ tile: OverviewTile) -> Bool {
-        tile.unknown || (["uncommitted", "sync", "missions", "runs", "tokens"].contains(tile.id) && ["0", "None", "0 / 0"].contains(tile.value))
+        tile.unknown || (["uncommitted", "sync", "missions", "runs", "tokens", "waiting", "running", "queued", "failed24", "failing", "unknown"].contains(tile.id) && ["0", "None", "0 / 0"].contains(tile.value))
     }
     static func support(_ tile: OverviewTile) -> String {
         // One support field; the token tile may wrap to two lines. Full qualifications stay in help/AX.

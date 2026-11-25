@@ -29,6 +29,7 @@ final class TerminalVocabTests: XCTestCase {
             "terminal_access_results": TerminalVocab.accessResults,
             "terminal_allow_reasons": TerminalVocab.allowReasons,
             "terminal_refusal_reasons": TerminalVocab.refusalReasons,
+            "terminal_check_reasons": TerminalVocab.checkReasons,
         ]
         for (key, actual) in cases {
             let want = try XCTUnwrap(f[key] as? [String], "\(key) missing from contract/vocab.json")
@@ -44,6 +45,8 @@ final class TerminalVocabTests: XCTestCase {
         XCTAssertTrue(o.id.hasPrefix("tr-"))
         XCTAssertEqual(o.source, "macos_app")
         XCTAssertTrue(TerminalVocab.requestOutcomes.contains(o.outcome))
+        XCTAssertNotNil(o.tab?.range(of: "^[a-f0-9]{24}$", options: .regularExpression))
+        XCTAssertTrue(TerminalVocab.allowReasons.contains(o.reason ?? ""))
     }
 
     func testBlockStoreStartsEmptyAndTracksLastBlocks() {

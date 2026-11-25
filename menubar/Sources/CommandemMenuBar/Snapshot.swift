@@ -2703,6 +2703,10 @@ enum Snapshot {
             renderStoredPlanReviewCurrent(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
+            renderLoadoutChipSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {
             renderPlanReviewCards(into: dir)
             return
@@ -2729,6 +2733,10 @@ enum Snapshot {
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "design-pane" {
             renderDesignPaneSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "storage-settings" {
+            renderStorageSettingsSamples(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "approvals-expired" {

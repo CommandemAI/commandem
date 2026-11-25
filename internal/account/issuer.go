@@ -61,46 +61,55 @@ func openKeyring(dir string, now time.Time) (*keyring, error) {
 		return nil, err
 	}
 	k := &keyring{path: filepath.Join(dir, "signing.json")}
-	info, err := os.Lstat(k.path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+	var err error
+	k.keys, err = readSigningKeys(k.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
-	default:
-		if err := checkPrivate(k.path, info); err != nil {
-			return nil, err
-		}
-		data, err := os.ReadFile(k.path)
-		if err != nil {
-			return nil, err
-		}
-		var file keyFile
-		// An unreadable key file stops the start. Quarantining it would
-		// silently change the keys every team server trusts.
-		if json.Unmarshal(data, &file) != nil || file.Schema < 1 {
-			return nil, fmt.Errorf("%s is not a signing key file; restore it from a backup, or move it away to start with new keys (every team server then fetches the new keys)", k.path)
-		}
-		if file.Schema > stateSchema {
-			return nil, fmt.Errorf("%s has schema %d, newer than this server understands (%d)", k.path, file.Schema, stateSchema)
-		}
-		for _, key := range file.Keys {
-			der, err := base64.StdEncoding.DecodeString(key.PKCS8)
-			if err != nil {
-				return nil, fmt.Errorf("%s: key %s is damaged", k.path, key.Kid)
-			}
-			parsed, err := x509.ParsePKCS8PrivateKey(der)
-			private, ok := parsed.(*ecdsa.PrivateKey)
-			if err != nil || !ok || private.Curve != elliptic.P256() {
-				return nil, fmt.Errorf("%s: key %s is not a P-256 key", k.path, key.Kid)
-			}
-			key.private = private
-			k.keys = append(k.keys, key)
-		}
 	}
 	if _, err := k.active(now); err != nil {
 		return nil, err
 	}
 	return k, nil
+}
+
+// readSigningKeys validates stored keys without creating or rotating one.
+func readSigningKeys(path string) ([]*signingKey, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPrivate(path, info); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var file keyFile
+	// An unreadable key file stops the start. Quarantining it would
+	// silently change the keys every team server trusts.
+	if json.Unmarshal(data, &file) != nil || file.Schema < 1 {
+		return nil, fmt.Errorf("%s is not a signing key file; restore it from a backup, or move it away to start with new keys (every team server then fetches the new keys)", path)
+	}
+	if file.Schema > stateSchema {
+		return nil, fmt.Errorf("%s has schema %d, newer than this server understands (%d)", path, file.Schema, stateSchema)
+	}
+	for _, key := range file.Keys {
+		if key == nil {
+			return nil, fmt.Errorf("%s contains an empty signing key entry", path)
+		}
+		der, err := base64.StdEncoding.DecodeString(key.PKCS8)
+		if err != nil {
+			return nil, fmt.Errorf("%s: key %s is damaged", path, key.Kid)
+		}
+		parsed, err := x509.ParsePKCS8PrivateKey(der)
+		private, ok := parsed.(*ecdsa.PrivateKey)
+		if err != nil || !ok || private.Curve != elliptic.P256() {
+			return nil, fmt.Errorf("%s: key %s is not a P-256 key", path, key.Kid)
+		}
+		key.private = private
+	}
+	return file.Keys, nil
 }
 
 func (k *keyring) saveLocked(keys []*signingKey) error {

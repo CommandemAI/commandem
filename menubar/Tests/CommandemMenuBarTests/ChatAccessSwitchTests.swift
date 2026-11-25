@@ -142,7 +142,7 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertEqual(ChatModePrefs.explicitMode(for: project, agent: "antigravity"), "bypassPermissions")
     }
 
-    func testTurnInProgressConfirmsBeforeStoppingAndRestartingWithNewAccessMode() async throws {
+    func testTurnInProgressStagesAccessModeAndAppliesAfterTheTurn() async throws {
         let argsLog = tempDir.appendingPathComponent("busy-args.log")
         let bin = try makeFakeCommandemBinary(argsLog: argsLog)
         let project = "busy-access-project-\(UUID().uuidString)"
@@ -163,11 +163,20 @@ final class ChatAccessSwitchTests: XCTestCase {
 
         let appliedImmediate = chat.requestAccessModeSwitch(to: "bypassPermissions", agent: "claude", project: project)
         XCTAssertFalse(appliedImmediate)
-        XCTAssertEqual(chat.pendingAccessSwitch?.promptText, "Restart this chat with Full access? The current turn stops.")
+        XCTAssertEqual(chat.pendingAccessSwitch?.promptText, "Access will change to Full access after this turn.")
+        XCTAssertEqual(chat.notice, "Access set to Full access. Applies on your next message.")
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "default", agent: "claude"), "default")
         XCTAssertFalse(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Full access" })
 
-        XCTAssertTrue(chat.confirmPendingAccessSwitch())
+        // Never stops a running reply: no confirm path applies while busy.
+        XCTAssertFalse(chat.confirmPendingAccessSwitch())
+        XCTAssertFalse(chat.settlePendingAccessSwitchIfIdle())
+        XCTAssertTrue(chat.isRunning, "the running chat is not stopped by an Access pick")
+        XCTAssertNotNil(chat.pendingAccessSwitch, "still staged")
+        XCTAssertEqual(chat.effectiveAccessMode(fallback: "default", agent: "claude"), "default")
+
+        chat.busy = false
+        XCTAssertTrue(chat.settlePendingAccessSwitchIfIdle())
         XCTAssertNil(chat.pendingAccessSwitch)
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "default", agent: "claude"), "bypassPermissions")
         XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Full access" })
