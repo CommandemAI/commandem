@@ -47,6 +47,23 @@ enum PlanDashboard {
         var quiet: Bool = false
     }
 
+    /// The one adapter from a Plan tile to the shared dashboard tile model.
+    /// Tone maps warn to needs-you and bad to failed; `quiet` becomes
+    /// `unknown` (the shared card dims it) with a neutral surface; `support`
+    /// is the detail line and `help` the tooltip.
+    static func overviewTile(_ t: Tile) -> OverviewTile {
+        let tone: HomeTone
+        switch t.tone {
+        case .neutral: tone = .neutral
+        case .warn: tone = .needsYou
+        case .bad: tone = .failed
+        case .good: tone = .good
+        }
+        return OverviewTile(id: t.id.rawValue, label: t.label, value: t.value,
+                            detail: t.support.isEmpty ? nil : t.support, systemImage: t.systemImage,
+                            tone: t.quiet ? .neutral : tone, unknown: t.quiet, help: t.help)
+    }
+
     struct Stage: Equatable, Identifiable {
         let step: MissionStepVocab
         let count: Int
@@ -87,7 +104,7 @@ enum PlanDashboard {
 
     static let titleCap = 160
     static let knownByCap = 200
-    static let cardCap = 3
+    static let cardCap = 6
 
     // MARK: Bucket predicates (shared by the counts and the document filter)
 

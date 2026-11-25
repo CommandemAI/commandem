@@ -36,7 +36,7 @@ import (
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `commandem stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
-	restorePipeSignals := protectChatTransportSignals(cmd)
+	restorePipeSignals := protectChatTransportSignals()
 	defer restorePipeSignals()
 	if err := validateChatPrivacyOverrideEntry(cmd); err != nil {
 		return chatPrivacyCaptureFailure(err)

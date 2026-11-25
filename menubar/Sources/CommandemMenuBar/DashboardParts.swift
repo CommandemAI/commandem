@@ -29,55 +29,322 @@ extension OverviewAppearance {
     func dashInk(_ tone: DashTone) -> Color { tone == .info ? state(.info) : capsuleInk(tone.home) }
 }
 
-/// A summary tile that filters its dashboard: the Overview tile in a button.
-struct DashTileButton<Extra: View>: View {
+/// What a tile does when clicked. One tile view, three roles: a dashboard
+/// filter (selected ring, clears on a second click), a route to an existing
+/// destination, or a plain display with no click.
+enum DashTileRole {
+    case filter(selected: Bool, action: () -> Void)
+    case route(OverviewDestination, open: (OverviewDestination) -> Void)
+    case display
+
+    var isSelected: Bool {
+        if case .filter(let selected, _) = self { return selected }
+        return false
+    }
+}
+
+/// THE summary tile (Mission m-8ec4342f). It replaces DashTileButton,
+/// PlanDashTileView and OverviewTileView's button: one surface
+/// (`OverviewTileCard`), one model (`OverviewTile`), one set of accessibility
+/// identifiers. `identifierPrefix` defaults to `dashboard.tile.` for filters
+/// and displays and `combined.overview.tile.` for routes; Plan passes its own
+/// so its existing identifiers keep working.
+struct DashTile<Extra: View>: View {
     let tile: OverviewTile
-    let selected: Bool
-    let action: () -> Void
+    let role: DashTileRole
+    var identifierPrefix: String? = nil
+    /// The compact face (about 64 pt: title and value on one line, subtitle
+    /// only if it fits) for dashboard strips that must stay short.
+    var compact: Bool = false
     let extra: Extra
 
-    init(tile: OverviewTile, selected: Bool, action: @escaping () -> Void, @ViewBuilder extra: () -> Extra) {
-        self.tile = tile; self.selected = selected; self.action = action; self.extra = extra()
+    init(tile: OverviewTile, role: DashTileRole, identifierPrefix: String? = nil, compact: Bool = false,
+         @ViewBuilder extra: () -> Extra) {
+        self.tile = tile; self.role = role; self.identifierPrefix = identifierPrefix
+        self.compact = compact; self.extra = extra()
+    }
+
+    @ViewBuilder private var face: some View {
+        if compact {
+            DashCompactTileCard(tile: tile, selected: role.isSelected)
+        } else {
+            OverviewTileCard(tile: tile, selected: role.isSelected, affordance: affordance) { extra }
+        }
+    }
+
+    static func identifier(for tile: OverviewTile, role: DashTileRole, prefix: String? = nil) -> String {
+        if let prefix { return prefix + tile.id }
+        if case .route = role { return "combined.overview.tile." + tile.id }
+        return "dashboard.tile." + tile.id
+    }
+
+    private var affordance: Bool {
+        switch role {
+        case .filter: return tile.destinationLabel != nil
+        case .route: return true
+        case .display: return false
+        }
     }
 
     var body: some View {
         let help = OverviewTilePresentation.fullHelp(tile)
+        let label = "\(tile.label): \(tile.value). \(help.replacingOccurrences(of: "\n", with: ". "))"
+        let id = Self.identifier(for: tile, role: role, prefix: identifierPrefix)
+        let card = face
+        switch role {
+        case .filter(let selected, let action):
+            Button(action: action) { card }
+                .buttonStyle(.plain)
+                .help(help.isEmpty ? (tile.destinationLabel ?? tile.label) : help)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityHint(selected ? "Clears the filter" : "Filters the list")
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier(id)
+        case .route(let destination, let open):
+            Button { open(destination) } label: { card }
+                .buttonStyle(.plain)
+                .help(help.isEmpty ? (tile.destinationLabel ?? "Open details") : help)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityHint("Opens \(tile.destinationLabel ?? "details")")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier(id)
+        case .display:
+            card
+                .help(help)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(id)
+        }
+    }
+}
+
+extension DashTile where Extra == EmptyView {
+    init(tile: OverviewTile, role: DashTileRole, identifierPrefix: String? = nil, compact: Bool = false) {
+        self.init(tile: tile, role: role, identifierPrefix: identifierPrefix, compact: compact,
+                  extra: { EmptyView() })
+    }
+}
+
+/// The compact tile face: icon, title and value on one line; the subtitle
+/// below it only when it fits (never wraps, never grows the tile).
+struct DashCompactTileCard: View {
+    static let height: CGFloat = 64
+    let tile: OverviewTile
+    var selected: Bool = false
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        let quiet = OverviewTilePresentation.isQuiet(tile)
+        let support = OverviewTilePresentation.support(tile)
+        let valueColor = quiet ? appearance.secondary
+            : (tile.tone == .neutral ? appearance.primary : appearance.tone(tile.tone))
+        let icon = Image(systemName: tile.systemImage).font(.system(size: 12))
+            .foregroundStyle(tile.tone == .neutral ? appearance.secondary : appearance.tone(tile.tone))
+        // Title and value on one line when both fit; otherwise the value drops
+        // under the title (a long value such as "Not graded" never clips the title).
+        ViewThatFits(in: .horizontal) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    icon.accessibilityHidden(true)
+                    Text(tile.label).font(HomeType.secondary).foregroundStyle(appearance.heading)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 4)
+                    Text(tile.value).font(.system(size: 17, weight: .semibold)).foregroundStyle(valueColor)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                }
+                ViewThatFits(in: .horizontal) {
+                    Text(support.isEmpty ? " " : support).font(HomeType.secondary)
+                        .foregroundStyle(appearance.secondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    Text(" ").font(HomeType.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    icon.accessibilityHidden(true)
+                    Text(tile.label).font(HomeType.secondary).foregroundStyle(appearance.heading)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                }
+                Text(tile.value).font(.system(size: 15, weight: .semibold)).foregroundStyle(valueColor)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overviewCardSurface(tone: tile.tone)
+        .frame(height: Self.height)
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(Color.accentColor.opacity(selected ? 0.85 : 0), lineWidth: 1.5))
+        .contentShape(Rectangle())
+    }
+}
+
+/// What a compact strip draws: tiles, then at most one "More (N)" slot when
+/// the collapsed strip would pass two rows, or "Fewer" when expanded.
+enum DashStripItem: Equatable {
+    case tile(Int), more(Int), fewer
+
+    static func items(count: Int, columns: Int, expanded: Bool) -> [DashStripItem] {
+        let c = max(1, columns)
+        let all = (0..<max(0, count)).map { DashStripItem.tile($0) }
+        if count <= 2 * c { return all }
+        if expanded { return all + [.fewer] }
+        let visible = 2 * c - 1
+        return Array(all.prefix(visible)) + [.more(count - visible)]
+    }
+
+    static func rows(_ itemCount: Int, columns: Int) -> Int {
+        let c = max(1, columns)
+        return itemCount == 0 ? 0 : (itemCount + c - 1) / c
+    }
+}
+
+/// A short tile strip: compact tiles, never more than two rows while
+/// collapsed. The column count comes from `ViewThatFits` over one candidate
+/// layout per column count, so nothing reads a geometry or keeps state.
+/// `expanded` is the caller's (a SceneStorage, so it persists per window).
+struct DashCompactStrip<Tile: View>: View {
+    static var minimumTileWidth: CGFloat { 140 }
+    let tiles: [OverviewTile]
+    @Binding var expanded: Bool
+    let tile: (OverviewTile) -> Tile
+
+    init(tiles: [OverviewTile], expanded: Binding<Bool>, @ViewBuilder tile: @escaping (OverviewTile) -> Tile) {
+        self.tiles = tiles; self._expanded = expanded; self.tile = tile
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach((1...max(1, min(tiles.count + 1, 8))).reversed(), id: \.self) { c in layout(columns: c) }
+        }
+    }
+
+    private func layout(columns c: Int) -> some View {
+        let items = DashStripItem.items(count: tiles.count, columns: c, expanded: expanded)
+        let rows = stride(from: 0, to: items.count, by: c).map { Array(items[$0..<min($0 + c, items.count)]) }
+        return VStack(alignment: .leading, spacing: Space.sm) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: Space.sm) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, item in
+                        cell(item).frame(minWidth: Self.minimumTileWidth, idealWidth: Self.minimumTileWidth,
+                                         maxWidth: .infinity)
+                    }
+                    ForEach(0..<(c - row.count), id: \.self) { _ in
+                        Color.clear.frame(minWidth: Self.minimumTileWidth, idealWidth: Self.minimumTileWidth,
+                                          maxWidth: .infinity, maxHeight: 0)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func cell(_ item: DashStripItem) -> some View {
+        switch item {
+        case .tile(let i): tile(tiles[i])
+        case .more(let n): DashStripToggle(title: "More (\(n))", systemImage: "chevron.down") { expanded = true }
+        case .fewer: DashStripToggle(title: "Fewer", systemImage: "chevron.up") { expanded = false }
+        }
+    }
+}
+
+/// The "More (N)" / "Fewer" slot: same height and surface as a compact tile.
+struct DashStripToggle: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+    @Environment(\.overviewAppearance) private var appearance
+    var body: some View {
         Button(action: action) {
-            OverviewTileCard(tile: tile, selected: selected, affordance: tile.destinationLabel != nil) { extra }
+            HStack(spacing: 6) {
+                Text(title).font(HomeType.secondary)
+                Image(systemName: systemImage).font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(appearance.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overviewCardSurface()
+            .frame(height: DashCompactTileCard.height)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help.isEmpty ? (tile.destinationLabel ?? tile.label) : help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(tile.label): \(tile.value). \(help.replacingOccurrences(of: "\n", with: ". "))")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("dashboard.tile." + tile.id)
+        .help(systemImage == "chevron.down" ? "Show the remaining tiles" : "Show fewer tiles")
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("dashboard.strip.toggle")
     }
 }
 
-extension DashTileButton where Extra == EmptyView {
-    init(tile: OverviewTile, selected: Bool, action: @escaping () -> Void) {
-        self.init(tile: tile, selected: selected, action: action, extra: { EmptyView() })
-    }
-}
-
-/// The tile row: one even row when the pane is wide enough for every tile
-/// (no empty trailing column), otherwise the Overview's adaptive grid.
+/// The tile row: one adaptive grid, minimum 160, that ALWAYS wraps. Nothing
+/// scrolls sideways and no tile is clipped at any width.
 struct DashTileGrid<Tile: View>: View {
+    static var minimumTileWidth: CGFloat { 160 }
+    /// Columns the adaptive grid fits in `width` for `count` tiles (pure, so
+    /// the wrapping rule is testable without a render).
+    static func columnCount(width: CGFloat, count: Int, spacing: CGFloat = Space.sm) -> Int {
+        guard count > 0 else { return 0 }
+        let fit = Int(((width + spacing) / (minimumTileWidth + spacing)).rounded(.down))
+        return max(1, min(count, fit))
+    }
+
     let tiles: [OverviewTile]
     let tile: (OverviewTile) -> Tile
     init(tiles: [OverviewTile], @ViewBuilder tile: @escaping (OverviewTile) -> Tile) {
         self.tiles = tiles; self.tile = tile
     }
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Space.sm) {
-                ForEach(tiles) { t in tile(t).frame(minWidth: 128, maxWidth: .infinity, maxHeight: .infinity) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.sm)], spacing: Space.sm) {
-                ForEach(tiles) { t in tile(t) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimumTileWidth), spacing: Space.sm)],
+                  alignment: .leading, spacing: Space.sm) {
+            ForEach(tiles) { t in tile(t) }
+        }
+    }
+}
+
+/// The one action card: avatar, project and age, headline, chips, detail
+/// lines, then a footer of actions. Bridge rows, Review cards and Plan
+/// decision cards all draw through it, so every "needs you" card in the app
+/// has one surface. Actions in the footer open `commandem-bridge://` links
+/// (DashActions) and run only through BridgeActionMap.
+struct DashActionCard<Chips: View, Detail: View, Footer: View>: View {
+    let project: String
+    let avatar: ProjectAvatar?
+    let note: String
+    let headline: String
+    var headlineLines: Int = 2
+    var tone: DashTone = .neutral
+    let identifier: String
+    let chips: Chips
+    let detail: Detail
+    let footer: Footer
+    @Environment(\.overviewAppearance) private var appearance
+
+    init(project: String, avatar: ProjectAvatar?, note: String, headline: String, headlineLines: Int = 2,
+         tone: DashTone = .neutral, identifier: String,
+         @ViewBuilder chips: () -> Chips, @ViewBuilder detail: () -> Detail, @ViewBuilder footer: () -> Footer) {
+        self.project = project; self.avatar = avatar; self.note = note; self.headline = headline
+        self.headlineLines = headlineLines; self.tone = tone; self.identifier = identifier
+        self.chips = chips(); self.detail = detail(); self.footer = footer()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.md) {
+            DashAvatar(project: project, avatar: avatar)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Text(project.isEmpty ? "Fleet" : project).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(appearance.secondary).lineLimit(1)
+                    Spacer(minLength: Space.sm)
+                    Text(note).font(.system(size: 11).monospacedDigit()).foregroundStyle(appearance.secondary)
+                }
+                Text(headline)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
+                    .lineLimit(headlineLines).fixedSize(horizontal: false, vertical: true)
+                chips
+                detail
+                footer
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overviewCardSurface(tone: tone.home)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
     }
 }
 

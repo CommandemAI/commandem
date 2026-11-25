@@ -74,7 +74,7 @@ func (m Manager) Hardcopy(ctx context.Context, project, root, id string) (string
 	if s.State != "running" {
 		return "", errors.New("terminal holder is gone or closed")
 	}
-	dir, err := os.MkdirTemp("", "cmterm-hc-")
+	dir, err := os.MkdirTemp(m.Root, "cmterm-hc-")
 	if err != nil {
 		return "", err
 	}

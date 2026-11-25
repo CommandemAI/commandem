@@ -144,6 +144,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // Off by default: a holder left by a crash or an earlier build is
             // closed here, before any pane can offer to restore it.
             if !SeededDemoWorkspace.active {
+                TerminalPersistence.applyHistoryPrivacyAtLaunch()
                 TerminalPersistence.sweepUnlessKept(
                     runner: TerminalPersistence.processRunner(commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch()))
             }
@@ -201,8 +202,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 // .terminateLater reply asynchronously, after the delegate
                 // method has actually returned .terminateLater below.
                 DispatchQueue.main.async {
-                    TerminalRegistry.shared.stopAll()
                     TerminalRegistry.shared.sweepHoldersForQuit()
+                    TerminalRegistry.shared.stopAll()
                     WebServerSupervisor.shared.stopAll()
                     CommandemStream.active?.stop()
                     CommandemStream.active = nil
@@ -234,8 +235,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         // Coalesced read bookmarks reach disk here (see ChatLastRead).
         ChatLastRead.flushAll()
         ChatRegistry.shared.stopAll(preserveForRelaunch: true)
-        TerminalRegistry.shared.stopAll()
         TerminalRegistry.shared.sweepHoldersForQuit()
+        TerminalRegistry.shared.stopAll()
         WebServerSupervisor.shared.stopAll()
         CommandemStream.active?.stop()
         CommandemStream.active = nil
@@ -2695,6 +2696,10 @@ enum Snapshot {
             renderInferredSectionTitlesSample(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "yoursteps" {
+            renderYourStepsSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
             return
@@ -2705,6 +2710,11 @@ enum Snapshot {
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
             renderLoadoutChipSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "terminal-extras" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderTerminalExtrasSamples(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "plan-review-card" {
@@ -2820,6 +2830,7 @@ enum Snapshot {
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
+        renderYourStepsSamples(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)

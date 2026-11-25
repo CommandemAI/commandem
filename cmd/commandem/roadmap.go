@@ -542,13 +542,24 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		// Task sub-items on this mission.
+		newTaskIdx := -1 // index of the task --add-task just appended
 		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
-			missions[i].Tasks = append(missions[i].Tasks, registry.MissionTask{Title: addTask})
+			nt := registry.MissionTask{Title: addTask}
+			nt.Note, _ = cmd.Flags().GetString("task-note")
+			missions[i].Tasks = append(missions[i].Tasks, nt)
+			newTaskIdx = len(missions[i].Tasks) - 1
+		}
+		if ownerStepFlagsGiven(cmd) && newTaskIdx < 0 {
+			fmt.Fprintln(os.Stderr, "commandem: --task-note, --from-chat and --anchor describe a new task; pass them with --add-task.")
+			return 2
 		}
 		if tIdx, _ := cmd.Flags().GetInt("toggle-task"); tIdx > 0 {
 			if tIdx > len(missions[i].Tasks) {
 				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, tIdx, len(missions[i].Tasks))
 				return 1
+			}
+			if code := refuseUnattendedStepCompletion(&missions[i].Tasks[tIdx-1], registry.TaskStateDone); code != 0 {
+				return code
 			}
 			missions[i].Tasks[tIdx-1].Done = !missions[i].Tasks[tIdx-1].Done
 		}
@@ -560,15 +571,47 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return 1
 			}
 			t := &missions[i].Tasks[cIdx-1]
-			registry.SetTaskState(t, registry.NextTaskState(t.TaskState()))
+			next := registry.NextTaskState(t.TaskState())
+			if code := refuseUnattendedStepCompletion(t, next); code != 0 {
+				return code
+			}
+			registry.SetTaskState(t, next)
 		}
-		if ts, _ := cmd.Flags().GetString("task-state"); ts != "" {
+		if ts, _ := cmd.Flags().GetString("task-state"); ts != "" && newTaskIdx >= 0 && !strings.Contains(ts, "=") {
+			// With --add-task a bare state applies to the new task:
+			// `--add-task "Create the record" --task-state ask`.
+			state := strings.ToLower(strings.TrimSpace(ts))
+			if _, _, ok := parseTaskState("1=" + state); !ok {
+				fmt.Fprintln(os.Stderr, "commandem: --task-state wants a state (pending|done|ask|skip) or \"M=state\".")
+				return 2
+			}
+			t := &missions[i].Tasks[newTaskIdx]
+			registry.SetTaskState(t, state)
+			if state == registry.TaskStateAsk {
+				t.Asked = time.Now().UTC().Format(time.RFC3339)
+				chat, _ := cmd.Flags().GetString("from-chat")
+				if chat == "" {
+					chat = ownerStepFromChatEnv()
+				}
+				t.ChatSession = chat
+				t.Anchor, _ = cmd.Flags().GetString("anchor")
+				if t.Anchor == "" && t.ChatSession != "" {
+					t.Anchor = "latest" // the app resolves it to the last assistant message
+				}
+			}
+		} else if ts != "" {
 			mIdx, state, ok := parseTaskState(ts)
 			if !ok || mIdx < 1 || mIdx > len(missions[i].Tasks) {
 				fmt.Fprintf(os.Stderr, "commandem: --task-state wants \"M=state\" (state: pending|done|ask|skip), M in 1..%d.\n", len(missions[i].Tasks))
 				return 2
 			}
+			if code := refuseUnattendedStepCompletion(&missions[i].Tasks[mIdx-1], state); code != 0 {
+				return code
+			}
 			registry.SetTaskState(&missions[i].Tasks[mIdx-1], state)
+			if state == registry.TaskStateAsk && missions[i].Tasks[mIdx-1].Asked == "" {
+				missions[i].Tasks[mIdx-1].Asked = time.Now().UTC().Format(time.RFC3339)
+			}
 		}
 		// Comment thread on this mission (works on done missions too -- the point
 		// of the feature: comment on finished work).
@@ -857,6 +900,7 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 	for _, name := range []string{
 		"add", "set", "rm", "move", "to", "status", "note", "title",
 		"add-task", "toggle-task", "cycle-task", "task-state", "rm-task",
+		"task-note", "from-chat", "anchor",
 		"add-comment", "rm-comment", "supports", "due", "design", "approve-design",
 		"priority", "estimate", "planned-start", "planned-end", "depends-on",
 		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why",
@@ -869,6 +913,28 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+// ownerStepFlagsGiven reports whether any owner-step-only task flag was passed.
+func ownerStepFlagsGiven(cmd *cobra.Command) bool {
+	for _, n := range []string{"task-note", "from-chat", "anchor"} {
+		if cmd.Flags().Changed(n) {
+			return true
+		}
+	}
+	return false
+}
+
+// refuseUnattendedStepCompletion keeps completion of an owner step (a task in
+// state "ask") with the owner: an unattended agent run or plugin may create a
+// step but may not move it out of "ask". Best-effort like the other
+// unattended-run gates (the env is strippable); it raises the floor.
+func refuseUnattendedStepCompletion(t *registry.MissionTask, to string) int {
+	if t.TaskState() == registry.TaskStateAsk && to != registry.TaskStateAsk && ownerStepsUnattended() {
+		fmt.Fprintf(os.Stderr, "commandem: task %q is an owner step; completing or changing it is refused inside an unattended agent run or a plugin. Ask the owner.\n", t.Title)
+		return 1
+	}
+	return 0
 }
 
 func taskMutationRequested(cmd *cobra.Command) bool {
