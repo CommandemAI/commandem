@@ -7,7 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 )
+
+// The reserved project is local configuration; tests pin a neutral fixture.
+func init() { os.Setenv(matrixreserve.EnvVar, "Keystone") }
 
 func TestTrainLinkModelRequiresLabelsAndBeatsBaseline(t *testing.T) {
 	if _, err := TrainLinkModel(trainingFeedback(MinimumTrainingLabels - 1)); err == nil {
@@ -154,11 +159,11 @@ func TestRecordLinkFeedbackBatchIsAllOrNothing(t *testing.T) {
 	}
 }
 
-func TestTrainingCorpusRejectsCardemAndMissingProvenance(t *testing.T) {
+func TestTrainingCorpusRejectsReservedAndMissingProvenance(t *testing.T) {
 	items := trainingFeedback(MinimumTrainingLabels)
-	items[0].FromProject = "Cardem"
+	items[0].FromProject = "Keystone"
 	if err := ValidateTrainingCorpus(items); err == nil {
-		t.Fatal("Cardem contamination should be rejected")
+		t.Fatal("reserved-project contamination should be rejected")
 	}
 	items = trainingFeedback(MinimumTrainingLabels)
 	items[0].FromProvider = ""
@@ -167,12 +172,12 @@ func TestTrainingCorpusRejectsCardemAndMissingProvenance(t *testing.T) {
 	}
 }
 
-func TestBuildLabelQueueIsDeterministicDiverseAndExcludesCardem(t *testing.T) {
+func TestBuildLabelQueueIsDeterministicDiverseAndExcludesReserved(t *testing.T) {
 	g := Graph{Nodes: []Node{
 		{ID: "a1", Project: "Alpha", Source: "claude", Title: "alpha one"},
 		{ID: "a2", Project: "Alpha", Source: "codex", Title: "alpha two"},
 		{ID: "b1", Project: "Beta", Source: "gemini", Title: "beta"},
-		{ID: "c1", Project: "Cardem", Source: "claude", Title: "reserved"},
+		{ID: "c1", Project: "Keystone", Source: "claude", Title: "reserved"},
 	}, Edges: []Edge{
 		{Parent: "a1", Child: "a2", Kind: "similar", Weight: .51},
 		{Parent: "a1", Child: "b1", Kind: "similar", Weight: .9},
@@ -186,7 +191,7 @@ func TestBuildLabelQueueIsDeterministicDiverseAndExcludesCardem(t *testing.T) {
 		t.Fatalf("queue not stable or filtered: first=%+v second=%+v", first, second)
 	}
 	for _, item := range first {
-		if item.FromProject == "Cardem" || item.ToProject == "Cardem" || (item.From == "a2" && item.To == "b1") {
+		if item.FromProject == "Keystone" || item.ToProject == "Keystone" || (item.From == "a2" && item.To == "b1") {
 			t.Fatalf("excluded pair returned: %+v", item)
 		}
 		if len(item.Reasons) == 0 {
@@ -202,11 +207,11 @@ func TestLabelReviewPackIdentityBindsDisplayedEvidence(t *testing.T) {
 	g := Graph{Nodes: []Node{
 		{ID: "a", Project: "Alpha", Source: "claude", Title: "Audit objective"},
 		{ID: "b", Project: "Beta", Source: "codex", Title: "Audit evidence"},
-		{ID: "cardem", Project: "Cardem", Source: "gemini", Title: "Reserved transfer"},
+		{ID: "keystone", Project: "Keystone", Source: "gemini", Title: "Reserved transfer"},
 	}, Edges: []Edge{
 		{Parent: "b", Child: "a", Kind: "similar", Weight: .51},
 		{Parent: "a", Child: "b", Kind: "similar", Weight: .51}, // reverse duplicate
-		{Parent: "a", Child: "cardem", Kind: "similar", Weight: .49},
+		{Parent: "a", Child: "keystone", Kind: "similar", Weight: .49},
 	}}
 	candidates := BuildLabelQueue(g, nil, DefaultLabelReviewPackSize)
 	if len(candidates) != 1 {
