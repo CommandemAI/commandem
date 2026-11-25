@@ -292,7 +292,13 @@ final class SquadronLaunchModel: ObservableObject {
 
     init(run: @escaping SquadronCLIRunner) { self.run = run }
 
-    func loadTemplates() async {
+    /// Why the sheet opened on this template (the project's default), or nil.
+    @Published private(set) var prefillNote: String?
+
+    /// `contextProject`: the project the owner is looking at. When it records a
+    /// default squadron template (`swarm template default`), the sheet opens on
+    /// that template with the project already chosen.
+    func loadTemplates(contextProject: String? = nil) async {
         let r = await run(["swarm", "template", "ls", "--json"])
         struct Envelope: Decodable { var templates: [SquadronTemplateRow] }
         guard r.ok, let e = try? JSONDecoder().decode(Envelope.self, from: Data(r.output.utf8)) else {
@@ -301,10 +307,30 @@ final class SquadronLaunchModel: ObservableObject {
         }
         templates = e.templates
         loadError = nil
-        if selection.template.isEmpty, let first = e.templates.first { await chooseTemplate(first) }
+        guard selection.template.isEmpty else { return }
+        var staleNote: String?
+        if let project = contextProject, let name = await defaultTemplate(for: project) {
+            if let row = e.templates.first(where: { $0.name == name }) {
+                await chooseTemplate(row)
+                if shape.projectParam != nil { selection.project = project }
+                prefillNote = "Opened with \(name), the default template for \(project)."
+                return
+            }
+            staleNote = "\(project) names \(name) as its default, but no such template exists."
+        }
+        if let first = e.templates.first { await chooseTemplate(first) }
+        prefillNote = staleNote
+    }
+
+    private func defaultTemplate(for project: String) async -> String? {
+        let r = await run(["swarm", "template", "default", project, "--json"])
+        struct Envelope: Decodable { struct D: Decodable { var template: String }; var template_default: D }
+        guard r.ok, let e = try? JSONDecoder().decode(Envelope.self, from: Data(r.output.utf8)) else { return nil }
+        return e.template_default.template.isEmpty ? nil : e.template_default.template
     }
 
     func chooseTemplate(_ row: SquadronTemplateRow) async {
+        prefillNote = nil
         var s = SquadronLaunchSelection()
         s.template = row.name
         s.version = row.latest.version
