@@ -270,3 +270,25 @@ func TestPinnedLinksRoundTrip(t *testing.T) {
 		t.Fatalf("clearing pinned_links should remove the key:\n%s", raw2)
 	}
 }
+
+func TestSquadronTemplateFieldRoundTripPreservesComments(t *testing.T) {
+	dir := writeManifest(t, "# keep me\nname = \"p\"\nagent = \"claude\"\n")
+	if err := UpdateManifestFields(dir, func(f *ManifestFields) error { f.SquadronTemplate = "dev-team"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadManifestFields(dir)
+	if err != nil || got.SquadronTemplate != "dev-team" || got.Agent != "claude" {
+		t.Fatalf("read back: %+v %v", got, err)
+	}
+	raw, _ := os.ReadFile(ManifestPath(dir))
+	if !strings.Contains(string(raw), "# keep me") {
+		t.Fatalf("comment lost:\n%s", raw)
+	}
+	if err := UpdateManifestFields(dir, func(f *ManifestFields) error { f.SquadronTemplate = ""; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(ManifestPath(dir))
+	if strings.Contains(string(raw), "squadron_template") {
+		t.Fatalf("key not removed:\n%s", raw)
+	}
+}

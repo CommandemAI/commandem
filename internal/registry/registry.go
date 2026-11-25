@@ -646,7 +646,8 @@ type tomlProject struct {
 	Tags                 []string                  `toml:"tags"`
 	PinnedLinks          []string                  `toml:"pinned_links"`
 	Attention            AttentionConfig           `toml:"attention"`
-	Agent                string                    `toml:"agent"`     // preferred agent CLI for `open` (P1)
+	Agent                string                    `toml:"agent"` // preferred agent CLI for `open` (P1)
+	SquadronTemplate     string                    `toml:"squadron_template"`
 	Campaign             []Campaign                `toml:"campaign"`  // [[campaign]] outcome array
 	Missions             []Mission                 `toml:"mission"`   // [[mission]] roadmap array
 	LegacyCampaign       []Campaign                `toml:"milestone"` // deprecated read alias
