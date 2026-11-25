@@ -134,7 +134,10 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 	}
 	refused, unattended, plugin := 0, 0, 0
 	for _, r := range log.Rows {
-		if r.Result == "refused" {
+		// A read polled before the holder is up is refused as tab_gone; under
+		// load that can happen during the readiness poll above. Count only the
+		// refusals this test causes on purpose (not shared, plugin).
+		if r.Result == "refused" && r.Reason != "tab_gone" {
 			refused++
 		}
 		if r.Reason == "plugin" {
