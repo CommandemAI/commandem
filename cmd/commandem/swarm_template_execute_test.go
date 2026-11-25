@@ -1006,7 +1006,7 @@ func TestSwarmTemplateExecutePTYErrorCleanup(t *testing.T) {
 	t.Log("forced error actual controller receipt:", string(out))
 }
 
-func TestSwarmTemplateExecuteUnsupportedLoadout(t *testing.T) {
+func TestSwarmTemplateExecuteUnknownLoadoutRefused(t *testing.T) {
 	f := newTemplateExecutionFixture(t)
 	_, _, raw, err := swarmtemplate.Open().LoadReadOnly("foreground", 0)
 	if err != nil {
@@ -1017,18 +1017,12 @@ func TestSwarmTemplateExecuteUnsupportedLoadout(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, se := templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json")
-	if code == 0 || out != "" || !strings.Contains(se, "Loadout execution is unsupported") || len(f.witnesses(t)) != 0 {
+	if code == 0 || out != "" || !strings.Contains(se, "unknown Loadout") || len(f.witnesses(t)) != 0 {
 		t.Fatal(code, out, se)
 	}
 	code, out, se = templateCLICommand(t, "run", "foreground", "--json")
-	if code != 0 {
-		t.Fatal(code, out, se)
-	}
-	var env struct {
-		Plan swarmTemplatePreview `json:"swarm_plan"`
-	}
-	if err = json.Unmarshal([]byte(out), &env); err != nil || env.Plan.ExecutionAvailable || env.Plan.Routing.Loadout != "declared-only" {
-		t.Fatal(err, out)
+	if code == 0 || out != "" || !strings.Contains(se, "unknown Loadout") {
+		t.Fatal("preview must refuse an unknown Loadout too", code, out, se)
 	}
 }
 func TestSwarmTemplateExecuteInheritedDefaultsAtDispatch(t *testing.T) {
