@@ -78,6 +78,11 @@ struct AgentTrackerRow: Equatable, Identifiable {
     /// A lane with no squadron route opens the project's chat tab.
     var opensProjectChat = false
 
+    /// "Stale: No update for 30m"; a note that already starts with the label stands alone.
+    var statusLine: String {
+        guard let n = statusNote else { return status.label }
+        return n.hasPrefix(status.label) ? n : status.label + ": " + n
+    }
     var agentLine: String { agent + ", " + (model ?? "model not reported") }
 }
 
@@ -328,7 +333,7 @@ struct AgentTrackerCard: View {
             OverviewStateIcon(systemImage: r.status.systemImage, tone: r.status.tone, size: 13)
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.name + "  \u{00B7}  " + r.agentLine).font(Typography.projectName).lineLimit(1).truncationMode(.tail)
-                Text(r.status.label + (r.statusNote.map { ": " + $0 } ?? ""))
+                Text(r.statusLine)
                     .font(HomeType.secondary.weight(.semibold))
                     .foregroundStyle(r.status.tone == .neutral ? appearance.secondary : appearance.tone(r.status.tone))
                 Text("Now: " + r.currentLine).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor).lineLimit(2)

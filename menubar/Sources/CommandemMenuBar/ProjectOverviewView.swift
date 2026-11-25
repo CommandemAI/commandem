@@ -89,7 +89,8 @@ struct ProjectOverviewContent: View, Equatable {
     }
 
     private func tileGrid(_ tiles: [OverviewTile]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
+        // Four across when wide, two when narrow, so a row of four never wraps 3 + 1.
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.sm), count: wide ? 4 : 2), spacing: Space.sm) {
             ForEach(tiles) { OverviewTileView(tile: $0, open: open) }
         }
     }
