@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
+import app.commandem.android.data.DemoCommandemApi
+import app.commandem.android.data.FixtureStatusRepository
 import app.commandem.android.data.KeystoreCredentialStore
 import app.commandem.android.data.OwnerCheck
 import app.commandem.android.data.OwnerGate
@@ -26,11 +28,8 @@ import app.commandem.android.ui.theme.CommandemTheme
  * token, AES-256-GCM-encrypted under an Android Keystore key -- see that
  * class) means Home; none means Setup.
  *
- * P0's fixture-only `StatusHost`/`FixtureStatusRepository` path is
- * retired from this entry point (the real network client replaces it);
- * `FixtureStatusRepository` itself is left in place as the seam a future
- * demo mode (mirroring the iOS app's `demo` toggle) would reuse, not yet
- * wired to anything.
+ * The setup screen can also open an offline, read-only sample using
+ * [FixtureStatusRepository]. It leaves the saved server unchanged.
  *
  * Foldable/adaptive layout (owner, 2026-10-21): [rememberAppWindowSizeClass]
  * and [rememberFoldPosture] (ui/adaptive/WindowState.kt) are computed
@@ -64,6 +63,7 @@ class MainActivity : FragmentActivity() {
                         foldPosture = rememberFoldPosture(this),
                         accessModeStore = accessStore,
                         ownerGate = ownerGate,
+                        demoApiFactory = { DemoCommandemApi(FixtureStatusRepository(applicationContext)::load) },
                     )
                 }
             }
