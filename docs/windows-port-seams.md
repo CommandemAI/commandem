@@ -182,15 +182,12 @@ a RED-before/GREEN-after test, commit history in `agent/claude-windows`):
    `TestAddAndProjects`, `TestStatusRuns`, `TestStatusSince`,
    `TestHelpAndUnknownVerb`) now pass natively.
 
-**Known, NOT newly introduced** (pre-existing portability debt, same class
-CLAUDE.md's CI section already documents for `ubuntu-latest`): four
-`internal/support` tests (`TestDirAndPathHonorHome`, `TestDirIsUnderExpectedBase`,
-`TestLogDirIsUnderExpectedBase`, `TestPathNestedParts`) hardcode the macOS
-`"Library/Application Support"` path shape with no `runtime.GOOS` guard.
-They fail on Windows for the identical reason they already fail on Linux --
-not something this Mission introduced, and out of this pass's bounded
-scope to retrofit (that is the larger, already-named "make the macOS-only
-tests skip cleanly on Linux" cleanup).
+**Support path fixtures.** The four historical macOS-path failures
+(`TestDirAndPathHonorHome`, `TestDirIsUnderExpectedBase`,
+`TestLogDirIsUnderExpectedBase`, and `TestPathNestedParts`) were fixed in
+`186294228`. They now assert native paths. The Ubuntu portability job runs
+the `internal/support` package with the isolated test runner, along with
+the locking, priority, journal, account, and Claude history packages.
 
 **~20 other `test/e2e/*.go` files** construct a subprocess env inline the
 same ad-hoc way `e2e_test.go` did before fix #7 (`[]string{"HOME=" + ...,
