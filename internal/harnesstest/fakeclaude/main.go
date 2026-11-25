@@ -46,10 +46,26 @@ func run() error {
 	if err := out.Encode(map[string]any{"type": "system", "subtype": "init", "session_id": sessionID, "model": "claude-fake"}); err != nil {
 		return err
 	}
+	mode := os.Getenv("COMMANDEM_FAKE_CLAUDE_MODE")
+	if path := os.Getenv("COMMANDEM_FAKE_CLAUDE_MODE_FILE"); path != "" {
+		value, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		mode = strings.TrimSpace(string(value))
+	}
+	if err := recordProof(mode, "start", ""); err != nil {
+		return err
+	}
 	var text string
-	switch os.Getenv("COMMANDEM_FAKE_CLAUDE_MODE") {
+	switch mode {
 	case "", "hello":
 		text = "Hello from the fake Claude."
+		if os.Getenv("COMMANDEM_FAKE_CLAUDE_PROOF") != "" {
+			if err := writeHelloHistory(text); err != nil {
+				return err
+			}
+		}
 	case "approve":
 		if err := approvalTurn(out, os.Args[1:]); err != nil {
 			return err
@@ -67,6 +83,57 @@ func run() error {
 		"type": "result", "subtype": "success", "session_id": sessionID,
 		"result": text, "stop_reason": "end_turn", "total_cost_usd": 0,
 	})
+}
+
+func recordProof(mode, event, decision string) error {
+	path := os.Getenv("COMMANDEM_FAKE_CLAUDE_PROOF")
+	if path == "" {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+	if err != nil {
+		return err
+	}
+	err = json.NewEncoder(file).Encode(map[string]any{
+		"pid": os.Getpid(), "mode": mode, "event": event, "decision": decision,
+	})
+	return errors.Join(err, file.Close())
+}
+
+var historyPathEncoding = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+func writeHelloHistory(text string) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, ".claude", "projects", historyPathEncoding.ReplaceAllString(cwd, "-"))
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(filepath.Join(dir, sessionID+".jsonl"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	out := json.NewEncoder(file)
+	for _, row := range []struct{ role, text string }{
+		{"user", "Run the synthetic Windows smoke turn."}, {"assistant", text},
+	} {
+		if err := out.Encode(map[string]any{
+			"type": row.role, "sessionId": sessionID, "cwd": cwd, "uuid": "fake-" + row.role,
+			"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
+			"message": map[string]any{"role": row.role, "content": []map[string]string{
+				{"type": "text", "text": row.text},
+			}},
+		}); err != nil {
+			return errors.Join(err, file.Close())
+		}
+	}
+	return file.Close()
 }
 
 func message(out *json.Encoder, role string, block map[string]any) error {
@@ -126,6 +193,9 @@ func approvalTurn(out *json.Encoder, args []string) error {
 	decision := envelope.Hook.Decision
 	if decision != "allow" && decision != "deny" {
 		return errors.New("permission hook returned no explicit decision")
+	}
+	if err := recordProof("approve", "hook-decision", decision); err != nil {
+		return err
 	}
 	if err := message(out, "assistant", map[string]any{
 		"type": "tool_use", "id": toolUseID, "name": "Bash", "input": input,
