@@ -286,9 +286,11 @@ enum BridgeDashboard {
         }
         if let idle = plan.idleLine { out.append(.note(idle)) }
         var quiet: [String] = []
+        var squadronHeader = false
         for section in plan.sections {
             let id = section.section
             if id == .squadrons, !section.squadrons.isEmpty {
+                squadronHeader = true
                 out.append(.header(id, count: section.total, line: nil))
                 out += section.squadrons.prefix(squadronCap).map { .squadron($0) }
                 let hidden = section.total - min(squadronCap, section.squadrons.count)
@@ -308,6 +310,8 @@ enum BridgeDashboard {
                 quiet.append(line)
             }
         }
+        // Always show the Squadrons header so "Launch squadron..." is reachable with none.
+        if !squadronHeader { out.append(.header(.squadrons, count: 0, line: "No squadrons under way.")) }
         if let fleet = input.fleet {
             out.append(.fleet(BridgeFleet.select(fleet, input: input, scope: scope, now: now)))
         }
