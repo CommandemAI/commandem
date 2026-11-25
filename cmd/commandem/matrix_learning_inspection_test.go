@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/matrixlearning"
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -194,18 +195,19 @@ func TestMatrixCaptureStatusPrivateHumanJSONInspectionParity(t *testing.T) {
 	}
 }
 
-func TestMatrixCaptureStatusPrivateCardemAndInvalidInventory(t *testing.T) {
+func TestMatrixCaptureStatusPrivateReservedAndInvalidInventory(t *testing.T) {
+	t.Setenv(matrixreserve.EnvVar, "Keystone")
 	state, configs := matrixLearningParticipationFixture(t)
-	configs[0].Name = "Cardem"
+	configs[0].Name = "Keystone"
 	matrixCaptureInspectionRegistrations(t, state, configs)
-	report, err := buildMatrixCaptureStatus([]string{"Cardem"})
+	report, err := buildMatrixCaptureStatus([]string{"Keystone"})
 	if err != nil || report.Capture.Participation.State != "not_admitted" || report.Capture.Participation.Reason != "project_excluded" {
 		t.Fatalf("held-out current gate = %+v %v", report, err)
 	}
 	if err := os.WriteFile(filepath.Join(state, "projects", "invalid.toml"), []byte("CANARY-invalid='unterminated"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	report, err = buildMatrixCaptureStatus([]string{"Cardem"})
+	report, err = buildMatrixCaptureStatus([]string{"Keystone"})
 	if err != nil || report.Capture.Participation.State != "unavailable" || report.Capture.Participation.Reason != "invalid_inventory" {
 		t.Fatalf("partial inventory was treated as complete: %+v %v", report, err)
 	}

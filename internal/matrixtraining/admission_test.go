@@ -3,10 +3,16 @@ package matrixtraining
 import (
 	"encoding/json"
 	"math"
+	"os"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 )
+
+// The reserved project is local configuration; tests pin a neutral fixture.
+func init() { os.Setenv(matrixreserve.EnvVar, "Keystone") }
 
 func fixture(t *testing.T) (RunSpec, []Session, WeakRow) {
 	t.Helper()
@@ -17,7 +23,7 @@ func fixture(t *testing.T) (RunSpec, []Session, WeakRow) {
 		{Provider: "gemini", NativeID: "c", MatrixID: "matrix:c", Project: "Confidential", StartedAt: clock.Add(-time.Hour)},
 		{Provider: "claude", Account: "work", NativeID: "a", MatrixID: "matrix:d", Project: "Restricted", StartedAt: clock.Add(-time.Hour)},
 		{Provider: "local", NativeID: "e", MatrixID: "matrix:e", Project: "Holdout", StartedAt: clock.Add(-time.Hour)},
-		{Provider: "claude", NativeID: "f", MatrixID: "matrix:f", Project: "Cardem", StartedAt: clock.Add(-time.Hour)},
+		{Provider: "claude", NativeID: "f", MatrixID: "matrix:f", Project: "Keystone", StartedAt: clock.Add(-time.Hour)},
 	}
 	features := FeatureSnapshot{Revision: CurrentFeatureRevision, Values: map[string]float64{"similarity": .2, "shared_file": 0, "shared_mission": 0, "same_model": 0, "cross_provider": 1, "time_proximity": .5}}
 	features.Hash, _ = FeatureDigest(features)
@@ -181,21 +187,21 @@ func TestAdmissionRefusesMissingOrNonfiniteEvidenceAndKeepsBoundaryJudgments(t *
 	}
 }
 
-func TestAdmissionFreezesParticipationAndAlwaysExcludesCardemAndHeldout(t *testing.T) {
+func TestAdmissionFreezesParticipationAndAlwaysExcludesReservedAndHeldout(t *testing.T) {
 	spec, inventory, row := fixture(t)
 	row.Left, row.Right = ref(inventory[2]), ref(inventory[3])
 	if result := mustAdmit(t, spec, inventory, []WeakRow{row}, nil); len(result.Weak) != 1 {
 		t.Fatal("privacy-sensitive projects were not default included")
 	}
-	for _, denied := range []string{"explicit", "Cardem", "heldout"} {
+	for _, denied := range []string{"explicit", "Keystone", "heldout"} {
 		t.Run(denied, func(t *testing.T) {
 			spec, inventory, row := fixture(t)
 			switch denied {
 			case "explicit":
 				spec.Participation[inventory[0].Project] = false
-			case "Cardem":
+			case "Keystone":
 				row.Left = ref(inventory[5])
-				spec.Participation["Cardem"] = true
+				spec.Participation["Keystone"] = true
 			case "heldout":
 				spec.HeldOutProjects = []string{inventory[0].Project}
 			}
@@ -205,6 +211,30 @@ func TestAdmissionFreezesParticipationAndAlwaysExcludesCardemAndHeldout(t *testi
 			}
 			t.Logf("case=%s accepted=%d participation=%+v refusals=%+v", denied, len(result.Weak), result.Participation, result.Rejected)
 		})
+	}
+}
+
+// With no reserved project configured the floor is inert: the same row that
+// the pinned fixture refuses is admitted. This is the control that shows the
+// exclusion above comes from configuration, not from a name in the source.
+func TestAdmissionReservedFloorIsInertWhenUnconfigured(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", home)
+	spec, inventory, row := fixture(t)
+	row.Left = ref(inventory[5])
+	if result := mustAdmit(t, spec, inventory, []WeakRow{row}, nil); len(result.Weak) != 0 {
+		t.Fatal("configured reserved project crossed admission")
+	}
+	t.Setenv(matrixreserve.EnvVar, "")
+	result := mustAdmit(t, spec, inventory, []WeakRow{row}, nil)
+	if len(result.Weak) != 1 {
+		t.Fatalf("unconfigured floor still excluded the fixture project: %+v", result.Participation)
+	}
+	for _, decision := range result.Participation {
+		if decision.Reason == matrixreserve.Reason {
+			t.Fatalf("unconfigured floor recorded a reserved decision: %+v", decision)
+		}
 	}
 }
 

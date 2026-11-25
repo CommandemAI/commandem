@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 )
 
 const CurrentFeatureRevision = "matrix-link-features-v1"
@@ -124,14 +126,6 @@ func validateFeatures(features FeatureSnapshot, revision string) error {
 	return nil
 }
 
-func isCardem(project string) bool {
-	project = strings.TrimRight(strings.ReplaceAll(project, "\\", "/"), "/")
-	if at := strings.LastIndex(project, "/"); at >= 0 {
-		project = project[at+1:]
-	}
-	return strings.EqualFold(project, "Cardem")
-}
-
 func participation(spec RunSpec, inventory []Session) ([]ProjectDecision, map[string]bool, error) {
 	projects := map[string]bool{}
 	for _, s := range inventory {
@@ -149,6 +143,8 @@ func participation(spec RunSpec, inventory []Session) ([]ProjectDecision, map[st
 		}
 		held[project] = true
 	}
+	// The reserved project is local configuration; the tree names none.
+	reserved := matrixreserve.Name()
 	var result []ProjectDecision
 	included := map[string]bool{}
 	for project := range projects {
@@ -164,9 +160,9 @@ func participation(spec RunSpec, inventory []Session) ([]ProjectDecision, map[st
 			decision.Included = false
 			decision.Reason = "held_out"
 		}
-		if isCardem(project) {
+		if matrixreserve.Match(reserved, project) {
 			decision.Included = false
-			decision.Reason = "Cardem_hard_exclusion"
+			decision.Reason = matrixreserve.Reason
 		}
 		included[project] = decision.Included
 		result = append(result, decision)
@@ -337,6 +333,7 @@ func Admit(spec RunSpec, inventory []Session, weak []WeakRow, gold []GoldRow) (A
 	sort.Strings(copySpec.HeldOutProjects)
 	copySpec.EffectiveAt, copySpec.Cutoff = spec.EffectiveAt.UTC(), spec.Cutoff.UTC()
 	result := Admission{Spec: copySpec, Participation: decisions, Gold: []AdmittedGold{}, SampledGold: []AdmittedGold{}, Weak: []AdmittedWeak{}, WithoutW3: []AdmittedWeak{}, Rejected: []Rejection{}}
+	reserved := matrixreserve.Name()
 	protected := map[string]bool{}
 	var goldRows, sampledRows []AdmittedGold
 	for _, row := range gold {
@@ -347,7 +344,7 @@ func Admit(spec RunSpec, inventory []Session, weak []WeakRow, gold []GoldRow) (A
 		protected[sessionKey(pair.A)], protected[sessionKey(pair.B)] = true, true
 		goldAllowed := func(project string) bool {
 			explicit, set := spec.Participation[project]
-			return !isCardem(project) && (!set || explicit)
+			return !matrixreserve.Match(reserved, project) && (!set || explicit)
 		}
 		if !identityText(row.ID) || row.Provenance != GoldSampled && row.Provenance != GoldExplicit && row.Provenance != GoldInline || row.JudgmentAt.IsZero() || row.JudgmentAt.After(spec.Cutoff) || !goldAllowed(pair.A.Project) || !goldAllowed(pair.B.Project) {
 			result.Rejected = append(result.Rejected, Rejection{row.ID, "gold", "gold_metadata_or_participation_refused"})
