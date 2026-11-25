@@ -366,7 +366,12 @@ fun ApprovalsScreenHost(
 
 /** Owns the Security setting: turning it off runs one owner check first. */
 @Composable
-fun SettingsScreenHost(ownerGate: OwnerGate, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun SettingsScreenHost(
+    ownerGate: OwnerGate,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    showPrivacyPolicy: Boolean = true,
+) {
     val required by ownerGate.required.collectAsState()
     val unlocked by ownerGate.session.unlocked.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -385,6 +390,7 @@ fun SettingsScreenHost(ownerGate: OwnerGate, modifier: Modifier = Modifier, onBa
         sessionUnlocked = required && unlocked,
         onLockNow = { ownerGate.session.lockNow() },
         onBack = onBack,
+        showPrivacyPolicy = showPrivacyPolicy,
     )
 }
 

@@ -352,6 +352,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
 
     public void SetConnection(ICommandemP2Api? client)
     {
+        requestedApproval = null;
         if (disposed) return;
         refreshLoop.Stop();
         connectionGeneration++;
@@ -552,6 +553,14 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         messageRows.AddRange(next);
     }
 
+    private string? requestedApproval;
+
+    public void OpenApproval(string id)
+    {
+        requestedApproval = id;
+        RenderApprovals();
+    }
+
     private void RenderApprovals()
     {
         if (disposed) return;
@@ -567,6 +576,17 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
                 var row = Item(item, item.Tool + " · " + item.Project, item.Preview);
                 approvalList.Items.Add(row);
                 if (item.Id == selectedId) approvalList.SelectedItem = row;
+            }
+        }
+        if (requestedApproval is { } requested)
+        {
+            var requestedRow = approvalList.Items.OfType<ListViewItem>()
+                .FirstOrDefault(row => row.Tag is Approval item && item.Id == requested);
+            if (requestedRow is not null)
+            {
+                requestedApproval = null;
+                approvalList.SelectedItem = requestedRow;
+                approvalList.ScrollIntoView(requestedRow);
             }
         }
         var selected = (approvalList.SelectedItem as ListViewItem)?.Tag as Approval;

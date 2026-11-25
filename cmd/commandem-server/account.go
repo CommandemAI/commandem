@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"time"
@@ -31,6 +33,7 @@ type accountOptions struct {
 	behindProxy                 bool
 	proxyIPHeader               string
 	sessionKeyFile              string
+	appleAssociationFile        string
 	googleClientID, googleFile  string
 	githubClientID, githubFile  string
 	appleClientID, appleTeamID  string
@@ -63,6 +66,7 @@ func accountFlags(fs *flag.FlagSet) *accountOptions {
 	fs.StringVar(&o.appleTeamID, "apple-team-id", "", "Apple developer Team ID")
 	fs.StringVar(&o.appleKeyID, "apple-key-id", "", "Key ID of the Sign in with Apple key")
 	fs.StringVar(&o.appleKeyFile, "apple-key-file", "", "private file with the Sign in with Apple key (.p8)")
+	fs.StringVar(&o.appleAssociationFile, "apple-domain-association-file", "", "public Apple domain association file (optional)")
 	fs.DurationVar(&o.sessionTTL, "session-ttl", 0, "how long a browser sign-in lasts (default 720h)")
 	fs.DurationVar(&o.appSessionTTL, "app-session-ttl", 0, "how long the Commandem app's sign-in lasts (default 2160h)")
 	fs.IntVar(&o.ipRate, "ip-rate-limit", 0, "requests per minute per client address (0 = 120)")
@@ -71,7 +75,12 @@ func accountFlags(fs *flag.FlagSet) *accountOptions {
 	fs.IntVar(&o.maxAccounts, "max-accounts", 0, "accounts in total before sign-ups pause (0 = 100000)")
 	fs.BoolVar(&o.enableTeams, "enable-teams", false, "turn on organizations, invites and the OIDC issuer for team servers (off: those routes do not exist)")
 	fs.StringVar(&o.contact, "privacy-contact", "", "contact shown in the privacy notice (default privacy@commandem.ai)")
+	fs.VisitAll(func(f *flag.Flag) { f.Usage += " (env: " + accountEnvName(f.Name) + ")" })
 	return o
+}
+
+func accountEnvName(flagName string) string {
+	return accountEnvPrefix + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
 }
 
 func accountStartupLine(addr net.Addr) string {
@@ -96,7 +105,7 @@ func runAccount(ctx context.Context, args []string, stderr io.Writer, ready func
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	var failed error
 	fs.VisitAll(func(f *flag.Flag) {
-		name := accountEnvPrefix + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+		name := accountEnvName(f.Name)
 		if value := os.Getenv(name); value != "" && !set[f.Name] {
 			if err := fs.Set(f.Name, value); err != nil && failed == nil {
 				failed = fmt.Errorf("%s: %w", name, err)
@@ -117,8 +126,15 @@ func runAccount(ctx context.Context, args []string, stderr io.Writer, ready func
 // buildAccount validates everything the account service requires. Like team
 // mode it refuses to serve plain HTTP without a declared proxy.
 func buildAccount(o accountOptions) (*account.Server, *tls.Config, error) {
-	if _, _, err := net.SplitHostPort(o.listen); err != nil {
+	host, _, err := net.SplitHostPort(o.listen)
+	if err != nil {
 		return nil, nil, errors.New("the account service requires --listen as host:port (for example 0.0.0.0:8443)")
+	}
+	if o.behindProxy {
+		addr, err := netip.ParseAddr(host)
+		if err != nil || !addr.Unmap().IsLoopback() {
+			return nil, nil, errors.New("--behind-proxy requires --listen on a numeric loopback address (127.0.0.1 or [::1])")
+		}
 	}
 	var tlsConfig *tls.Config
 	switch hasTLS := o.tlsCert != "" || o.tlsKey != ""; {
@@ -174,6 +190,21 @@ func buildAccount(o accountOptions) (*account.Server, *tls.Config, error) {
 		}
 		c.Apple = &account.OIDCProvider{Issuer: o.appleIssuer, ClientID: o.appleClientID, AppleTeamID: o.appleTeamID, AppleKeyID: o.appleKeyID, AppleKeyPEM: key}
 	}
+	c.AppleDomainAssociationFile = o.appleAssociationFile
+	c.CheckSigningFiles = func() error {
+		if !sameSigningFile(o.sessionKeyFile, sessionKey) {
+			return errors.New("session key unavailable or changed")
+		}
+		if c.Apple != nil && !sameSigningFile(o.appleKeyFile, c.Apple.AppleKeyPEM) {
+			return errors.New("Apple key unavailable or changed")
+		}
+		return nil
+	}
 	handler, err := account.New(c)
 	return handler, tlsConfig, err
+}
+
+func sameSigningFile(path string, active []byte) bool {
+	data, err := readSecretFile(path)
+	return err == nil && bytes.Equal(data, active)
 }

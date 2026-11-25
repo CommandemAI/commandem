@@ -1,0 +1,118 @@
+package terminals
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// screenFixture starts a real /usr/bin/screen holder in a private namespace.
+func screenFixture(t *testing.T) (Manager, string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS system screen integration")
+	}
+	// Private support state, so the atomic writers never resolve owner state.
+	isolated := t.TempDir()
+	t.Setenv("HOME", isolated)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(isolated, "s"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(isolated, "s"))
+	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
+	return m, root
+}
+
+// attachCapture attaches to a holder through a pty (script) at the given size
+// for the given time and returns every byte the attached display received.
+func attachCapture(t *testing.T, m Manager, project, work, id string, rows, cols int, dur time.Duration, during func()) []byte {
+	t.Helper()
+	argv, env, err := m.Attach(project, work, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "attach.out")
+	var buf bytes.Buffer
+	line := "stty rows " + itoa(rows) + " cols " + itoa(cols) + "; exec " + shq(argv)
+	ctx, cancel := context.WithTimeout(context.Background(), dur)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/script", "-q", out, "/bin/sh", "-c", line)
+	cmd.Env = append(env, "TERM=xterm-256color")
+	cmd.Stdout = &buf
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = time.Second
+	if during != nil {
+		go func() { time.Sleep(dur / 2); during() }()
+	}
+	_ = cmd.Run()
+	return buf.Bytes()
+}
+
+func itoa(n int) string { return strings.TrimSpace(strings.Repeat(" ", 0) + string(appendInt(nil, n))) }
+func appendInt(b []byte, n int) []byte {
+	if n >= 10 {
+		b = appendInt(b, n/10)
+	}
+	return append(b, byte('0'+n%10))
+}
+func shq(argv []string) string {
+	var parts []string
+	for _, a := range argv {
+		parts = append(parts, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
+	}
+	return strings.Join(parts, " ")
+}
+
+// TestScreenForwardsDCSWrappedMark proves system screen passes a DCS-wrapped
+// OSC 133 mark through to the attached display, which marks depend on.
+func TestScreenForwardsDCSWrappedMark(t *testing.T) {
+	m, _ := screenFixture(t)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := m.Create(ctx, "P", work, "/bin/sh", []string{"-c", `i=0; while [ $i -lt 40 ]; do printf '\033P\033]133;A;n=abc\007\033\\'; sleep 0.2; i=$((i+1)); done; sleep 20`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(ctx, "P", work, s.ID)
+	got := attachCapture(t, m, "P", work, s.ID, 24, 80, 4*time.Second, nil)
+	if !bytes.Contains(got, []byte("\x1b]133;A;n=abc")) {
+		t.Fatalf("DCS-wrapped mark not forwarded; got %q", got)
+	}
+}
+
+// TestScreenHardcopyIncludesHistory proves hardcopy -h dumps scrollback.
+func TestScreenHardcopyIncludesHistory(t *testing.T) {
+	m, _ := screenFixture(t)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := m.Create(ctx, "P", work, "/bin/sh", []string{"-c", `i=0; while [ $i -lt 100 ]; do echo histline-$i; i=$((i+1)); done; sleep 20`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(ctx, "P", work, s.ID)
+	dump := filepath.Join(t.TempDir(), "hc")
+	// The shell starts at the first attach, and screen dumps a window only
+	// while a display is attached: dump from inside an attach.
+	_ = attachCapture(t, m, "P", work, s.ID, 24, 80, 3*time.Second, func() {
+		cmd := exec.Command(m.Screen, "-c", "/dev/null", "-S", s.Socket, "-p", "0", "-X", "hardcopy", "-h", dump)
+		cmd.Env = m.env()
+		_ = cmd.Run()
+		time.Sleep(500 * time.Millisecond)
+	})
+	b, _ := os.ReadFile(dump)
+	if !bytes.Contains(b, []byte("histline-0\n")) || !bytes.Contains(b, []byte("histline-99")) {
+		t.Fatalf("hardcopy -h lacks history (len %d)", len(b))
+	}
+}

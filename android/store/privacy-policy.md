@@ -9,9 +9,9 @@ Effective date: [date of publication]
 ## Summary
 
 Commandem for Android is a remote control for the Commandem app running on
-your own Mac. The Android app talks only to the Mac you pair it with. It does
-not send any data to Scarcrux, the developer, or to any third party. There is
-no account, no analytics, no advertising and no crash reporting.
+your own Mac. The offline demo uses bundled samples and does not connect
+to a server. In paired mode the app sends requests to the server you choose.
+There is no Android app account, analytics, advertising, or crash reporting.
 
 ## What the app stores on your phone
 
@@ -29,18 +29,19 @@ removes them.
 ## What the app sends, and to whom
 
 The app sends requests only to the server address you paired with: your own
-Mac. Those requests carry your device token and the actions you take, such as
+Mac. The pairing request sends the code and a device display name. Paired
+requests carry your device token and the actions you take, such as
 reading project status, answering an approval, or sending a chat message. The
 content shown in the app (project names, agent activity, chat text) comes from
 your Mac and is held in memory while you view it.
 
-Nothing is sent to Scarcrux. The developer operates no server that receives
-data from this app and cannot see your projects, your messages or your usage.
+The Android app has no developer-operated telemetry or relay. Opening the
+Privacy policy link takes you to the public website in your browser.
 
 ## How the connection is protected
 
-- By default the app connects over HTTPS and checks your Mac's certificate
-  against the fingerprint received during pairing.
+- The app supports HTTPS with standard certificate validation or a
+  server key pin supplied during pairing.
 - Plain HTTP is accepted only to a Tailscale address (where Tailscale already
   encrypts the traffic) or to the phone itself. Any other plain HTTP address
   is refused.
@@ -51,7 +52,7 @@ Commandem on your Mac may pass a chat message or a task to the AI provider
 you configured there (for example Anthropic, OpenAI or Google), using your
 own credentials and under that provider's terms. That happens on your Mac,
 under your configuration, not from the Android app. See the Commandem privacy
-page for details: [public URL of docs/privacy.md].
+page for details: [Commandem privacy](https://commandem.ai/privacy).
 
 ## Permissions
 
