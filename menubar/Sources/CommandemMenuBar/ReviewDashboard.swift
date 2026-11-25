@@ -173,7 +173,7 @@ enum ReviewDashboard {
                                 systemImage: c.verified > 0 ? "checkmark.seal.fill" : "circle",
                                 tone: d > 0 && c.verified == d ? .good : .neutral, unknown: d == 0,
                                 help: verifiedHelp))
-        out.append(OverviewTile(id: "failed", label: "Check failed or stopped", value: "\(c.failed)",
+        out.append(OverviewTile(id: "failed", label: "Failed or stopped", value: "\(c.failed)",
                                 detail: "Last 48 hours", systemImage: "xmark.octagon",
                                 tone: c.failed > 0 ? .failed : .neutral, destinationLabel: "Show",
                                 help: ReviewPlan.windowNote))

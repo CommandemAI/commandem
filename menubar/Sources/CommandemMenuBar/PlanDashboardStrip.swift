@@ -19,7 +19,9 @@ struct PlanDashboardStrip: View {
 
     /// One tile row is at least the shared tile's minimum height; a narrow
     /// pane wraps to more rows instead of scrolling or clipping.
-    static let tileHeight: CGFloat = 112
+    static let tileHeight: CGFloat = DashCompactTileCard.height
+    /// Decision cards drawn in the strip; the rest are one "Show all" away.
+    static let visibleCards = 2
     static let headerHeight: CGFloat = 20
     static let stageHeight: CGFloat = 26
     static let cardMinWidth: CGFloat = 260
@@ -86,14 +88,17 @@ struct PlanDashboardStrip: View {
 
     // MARK: Tiles
 
+    /// Persisted per window (SceneStorage), written only by the More toggle.
+    @SceneStorage("commandem.plan.dashboard.tilesExpanded") var tilesExpanded = false
+
     private var tiles: some View {
-        DashTileGrid(tiles: summary.tiles.map(PlanDashboard.overviewTile)) { tile in
+        DashCompactStrip(tiles: summary.tiles.map(PlanDashboard.overviewTile), expanded: $tilesExpanded) { tile in
             let bucket = PlanDashboard.Bucket(rawValue: tile.id)
             let selected = bucket.map { filter == .tile($0) } ?? false
             DashTile(tile: tile, role: .filter(selected: selected, action: {
                 guard let bucket else { return }
                 onFilter(selected ? nil : .tile(bucket))
-            }), identifierPrefix: "plan.dashboard.tile.")
+            }), identifierPrefix: "plan.dashboard.tile.", compact: true)
         }
     }
 
@@ -140,14 +145,15 @@ struct PlanDashboardStrip: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardMinWidth), spacing: Self.spacing,
                                              alignment: .top)],
                           alignment: .leading, spacing: Self.spacing) {
-                    ForEach(summary.cards.prefix(PlanDashboard.cardCap)) { card in
+                    ForEach(summary.cards.prefix(Self.visibleCards)) { card in
                         PlanDashDecisionCard(card: card, working: working,
                                              onOpen: { onOpen(card.id) }, onChat: { onChat(card.id) },
                                              onMarkDone: { onMarkDone(card.id) })
                     }
                 }
-                if summary.moreCards > 0 {
-                    DashShowAllButton(title: "Show all", hint: "\(summary.moreCards) more in the list below") {
+                let more = summary.moreCards + max(0, summary.cards.count - Self.visibleCards)
+                if more > 0 {
+                    DashShowAllButton(title: "Show all", hint: "\(more) more in the list below") {
                         onFilter(.tile(summary.cards.contains { $0.reason == .landedOpen } ? .landedOpen : .nowNoWork))
                     }
                 }
