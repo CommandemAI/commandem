@@ -16,6 +16,22 @@ struct DeviceLinkPending: Equatable, Identifiable {
     let id: String
     let name: String
     let fingerprint: String
+    /// The device key's full thumbprint. Dismissals are keyed by it, so a new
+    /// request from the same key does not bring a closed panel back.
+    var thumbprint: String = ""
+    /// Commandem changed the name the phone sent (stacked marks, hidden
+    /// characters, length); the card says so.
+    var nameAltered: Bool = false
+
+    var dismissKey: String { thumbprint.isEmpty ? fingerprint : thumbprint }
+}
+
+/// Which requests the floating panel still offers. Closing the panel is not a
+/// decision; it hides that DEVICE KEY, not one request id.
+struct DeviceLinkDismissals {
+    private var keys: Set<String> = []
+    mutating func dismiss(_ request: DeviceLinkPending) { keys.insert(request.dismissKey) }
+    func open(_ pending: [DeviceLinkPending]) -> [DeviceLinkPending] { pending.filter { !keys.contains($0.dismissKey) } }
 }
 
 @MainActor
@@ -36,6 +52,8 @@ final class DeviceLinkModel: ObservableObject {
     @Published private(set) var pending: [DeviceLinkPending] = []
     @Published private(set) var problem: String?
     @Published private(set) var working = false
+    /// How long a card ignores clicks after it appears. Snapshots use 0.
+    private(set) var cardArmDelay: TimeInterval = 1.0
 
     private let cli: DeviceLinkCLI
     private let account: CommandemAccountModel
@@ -59,6 +77,7 @@ final class DeviceLinkModel: ObservableObject {
     convenience init(fixtureEnabled: Bool, pending: [DeviceLinkPending] = []) {
         self.init(account: CommandemAccountModel(fixture: .signedOut), cli: UnavailableLinkCLI())
         enabled = fixtureEnabled
+        cardArmDelay = 0
         self.pending = pending
     }
 
@@ -72,7 +91,11 @@ final class DeviceLinkModel: ObservableObject {
     }
 
     private struct Pending: Decodable {
-        struct Request: Decodable { let id: String; let name: String; let fingerprint: String }
+        struct Request: Decodable {
+            let id: String; let name: String; let fingerprint: String
+            let thumbprint: String?; let nameAltered: Bool?
+            enum CodingKeys: String, CodingKey { case id, name, fingerprint, thumbprint; case nameAltered = "name_altered" }
+        }
         let requests: [Request]
     }
 
@@ -97,7 +120,7 @@ final class DeviceLinkModel: ObservableObject {
         }
         let waiting = await cli.run(["pending", "--json"])
         if waiting.ok, let parsed = try? JSONDecoder().decode(Pending.self, from: Data(waiting.output.utf8)) {
-            let next = parsed.requests.map { DeviceLinkPending(id: $0.id, name: $0.name, fingerprint: $0.fingerprint) }
+            let next = parsed.requests.map { DeviceLinkPending(id: $0.id, name: $0.name, fingerprint: $0.fingerprint, thumbprint: $0.thumbprint ?? "", nameAltered: $0.nameAltered ?? false) }
             if next != pending { pending = next }
         }
     }
@@ -173,6 +196,20 @@ struct DeviceLinkConfirmCard: View {
     let request: DeviceLinkPending
     let onAllow: (Bool) -> Void
     let onDeny: () -> Void
+    /// Buttons ignore clicks for this long after the card appears or its
+    /// content changes, so a click aimed at one request cannot land on another.
+    let armDelay: TimeInterval
+    @State private var armed: Bool
+
+    init(request: DeviceLinkPending, armDelay: TimeInterval = 1.0, onAllow: @escaping (Bool) -> Void, onDeny: @escaping () -> Void) {
+        self.request = request
+        self.armDelay = armDelay
+        self.onAllow = onAllow
+        self.onDeny = onDeny
+        _armed = State(initialValue: armDelay <= 0)
+    }
+
+    static let alteredHint = "Name changed by Commandem: the phone sent characters that cannot be shown safely."
 
     static func title(_ name: String) -> String { "Link this phone (\(name))?" }
     static let explain = "It is signed in to your Commandem account and asked to link with this Mac. Check that the key matches the one your phone shows."
@@ -183,6 +220,10 @@ struct DeviceLinkConfirmCard: View {
             Label(Self.title(request.name), systemImage: "iphone.badge.checkmark").font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
             Text(Self.explain).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if request.nameAltered {
+                Label(Self.alteredHint, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 6) {
                 Text("Key").font(.caption).foregroundStyle(.secondary)
                 Text(request.fingerprint).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
@@ -192,7 +233,14 @@ struct DeviceLinkConfirmCard: View {
                 Button("Allow and let it dispatch") { onAllow(true) }
                 Button("Deny", role: .destructive) { onDeny() }.keyboardShortcut(.cancelAction)
             }
+            .disabled(!armed)
             Text(Self.scopes).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .task(id: request) {
+            guard armDelay > 0 else { return }
+            armed = false
+            try? await Task.sleep(nanoseconds: UInt64(armDelay * 1_000_000_000))
+            if !Task.isCancelled { armed = true }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,7 +267,7 @@ struct DeviceLinkSettingsRow: View {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
             ForEach(model.pending) { request in
-                DeviceLinkConfirmCard(request: request,
+                DeviceLinkConfirmCard(request: request, armDelay: model.cardArmDelay,
                                       onAllow: { dispatch in Task { await model.allow(request, dispatch: dispatch) } },
                                       onDeny: { Task { await model.deny(request) } })
             }
@@ -236,7 +284,8 @@ final class DeviceLinkWatcher {
     static let shared = DeviceLinkWatcher(model: .shared)
     private let model: DeviceLinkModel
     private var panel: NSPanel?
-    private var dismissed: Set<String> = []
+    private var dismissals = DeviceLinkDismissals()
+    private var shown: DeviceLinkPending?
     private var watching: Task<Void, Never>?
     private var subscription: AnyCancellable?
 
@@ -262,12 +311,16 @@ final class DeviceLinkWatcher {
     }
 
     private func sync() {
-        let open = model.pending.filter { !dismissed.contains($0.id) }
+        let open = dismissals.open(model.pending)
         guard let first = open.first else {
             panel?.orderOut(nil)
             panel = nil
+            shown = nil
             return
         }
+        // Same card already on screen: leave it (and its click delay) alone.
+        if panel != nil, shown == first { return }
+        shown = first
         let card = DeviceLinkConfirmCard(request: first,
             onAllow: { [model] dispatch in Task { await model.allow(first, dispatch: dispatch) } },
             onDeny: { [model] in Task { await model.deny(first) } })
@@ -286,8 +339,9 @@ final class DeviceLinkWatcher {
         PanelCloseTracker.shared.onClose = { [weak self] in
             // Closing the panel is not a decision: the request keeps waiting
             // in settings until it times out, but the panel does not return.
-            self?.dismissed.insert(first.id)
+            self?.dismissals.dismiss(first)
             self?.panel = nil
+            self?.shown = nil
         }
         if panel == nil {
             panel = target

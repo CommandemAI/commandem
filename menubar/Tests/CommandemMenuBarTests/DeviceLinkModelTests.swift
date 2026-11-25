@@ -11,13 +11,14 @@ final class DeviceLinkModelTests: XCTestCase {
         var macID = ""
         var failKeygen = false
         var waiting: [(String, String, String)] = []
+        var extra = ""
         func run(_ args: [String]) async -> (ok: Bool, output: String) {
             calls.append(args)
             switch args.first ?? "" {
             case "status":
                 return (true, #"{"link":{"schema_version":1,"enabled":\#(enabled),"signed_in":true,"service_url":"","account_id":"","mac_device_id":"\#(macID)"}}"#)
             case "pending":
-                let rows = waiting.map { #"{"id":"\#($0.0)","name":"\#($0.1)","fingerprint":"\#($0.2)"}"# }.joined(separator: ",")
+                let rows = waiting.map { #"{"id":"\#($0.0)","name":"\#($0.1)","fingerprint":"\#($0.2)"\#(extra)}"# }.joined(separator: ",")
                 return (true, #"{"requests":[\#(rows)]}"#)
             case "keygen":
                 return failKeygen ? (false, "no") : (true, #"{"key":{"name":"Test Mac","public_key":"PUB","proof":"SIG","role":"mac"}}"#)
@@ -136,5 +137,31 @@ final class DeviceLinkModelTests: XCTestCase {
         XCTAssertEqual(DeviceLinkConfirmCard.title("Ada's iPhone"), "Link this phone (Ada's iPhone)?")
         XCTAssertFalse(DeviceLinkConfirmCard.explain.contains("\u{2014}"))
         XCTAssertFalse(DeviceLinkSettingsRow.detail.contains("\u{2014}"))
+    }
+
+    func testNameAlteredAndThumbprintComeThroughFromTheVerb() async {
+        let (model, cli, _, _) = await rig()
+        cli.enabled = true
+        cli.waiting = [("r1", "iPhone", "aaaa bbbb cccc dddd")]
+        cli.extra = #","thumbprint":"abc123","name_altered":true"#
+        await model.refresh()
+        XCTAssertEqual(model.pending.first?.thumbprint, "abc123")
+        XCTAssertEqual(model.pending.first?.nameAltered, true)
+    }
+
+    func testClosingThePanelHidesTheDeviceKeyNotOneRequestId() {
+        var dismissals = DeviceLinkDismissals()
+        let first = DeviceLinkPending(id: "r1", name: "Ada", fingerprint: "f", thumbprint: "key-A")
+        dismissals.dismiss(first)
+        let resubmitted = DeviceLinkPending(id: "r2", name: "Ada", fingerprint: "f", thumbprint: "key-A")
+        let other = DeviceLinkPending(id: "r3", name: "Bo", fingerprint: "g", thumbprint: "key-B")
+        XCTAssertEqual(dismissals.open([resubmitted, other]).map(\.id), ["r3"],
+                       "the same key under a new request id stays closed; another key still shows")
+    }
+
+    func testCardClicksAreHeldBrieflyAndSnapshotsAreArmed() async {
+        XCTAssertEqual(DeviceLinkModel(fixtureEnabled: true).cardArmDelay, 0)
+        let (model, _, _, _) = await rig()
+        XCTAssertGreaterThanOrEqual(model.cardArmDelay, 1.0, "a live card ignores clicks for a moment after it changes")
     }
 }
