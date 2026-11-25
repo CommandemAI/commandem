@@ -172,7 +172,7 @@ func TestTerminalRunStagesCheckAndWaitsForOutcome(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &chk); err != nil {
 		t.Fatalf("check json: %v\n%s", err, out)
 	}
-	if chk.Check.Action != "run" || chk.Check.Policy.Verdict != "allow" || chk.Check.Normalized != "npm run dev" || !chk.Check.Eligible || chk.Check.Reasons == nil {
+	if chk.Check.Action != "run" || chk.Check.Policy.Verdict != "allow" || chk.Check.Normalized != "npm run dev" || chk.Check.Eligible || chk.Check.Reasons == nil {
 		t.Fatalf("check = %+v", chk.Check)
 	}
 	// The owner's app answers with an outcome file.
@@ -247,6 +247,7 @@ func TestTerminalCheckTextActionsAndAgentRunAllowed(t *testing.T) {
 	c.gitRepo("app")
 	cases := []struct{ text, action string }{
 		{"go test ./...", "paste"}, // no tab: cannot be at a prompt
+		{"env ls", "paste"},        // a wrapper is not a simple command
 		{"git push", "blocked"},
 		{"ls\npwd", "blocked"}, // no tab to bracket-paste into
 		{"$ ls", "paste"},
