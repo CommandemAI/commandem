@@ -15,6 +15,10 @@ import (
 
 func holderFixture(t *testing.T, script string) (Manager, Session, string, context.Context) {
 	t.Helper()
+	isolated := t.TempDir()
+	t.Setenv("HOME", isolated)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(isolated, "s"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(isolated, "s"))
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS system screen integration")
 	}
