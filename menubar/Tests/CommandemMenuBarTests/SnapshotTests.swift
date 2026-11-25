@@ -234,6 +234,7 @@ final class SnapshotTests: XCTestCase {
             "37-media-page-dark.png", "37-media-page-light.png",
             "37-media-conversation-dark.png", "37-media-conversation-light.png",
             "37-media-console-dark.png", "37-media-console-light.png",
+            "37-media-toolimage-dark.png", "37-media-toolimage-light.png",
             "24-peer-review.png",
             "26b-settings-audio.png",
             "26b-settings-audio-loading.png",

@@ -51,6 +51,11 @@ enum TranscriptMedia {
         /// An image's pixel size from its header, read with the path checks
         /// (no decode), so its box has the right shape before it loads.
         var pixels: NSSize? = nil
+        /// A tool result image: a transient file outside the project.
+        var isToolImage = false
+        /// The id a tool result image's kept preview is stored under
+        /// (TranscriptPreviewStore). nil when there is none to look for.
+        var previewID: String? = nil
         var key: TranscriptImage.Key { .init(path: url.path, size: size, mtime: mtime) }
     }
 
@@ -629,13 +634,28 @@ enum TranscriptMedia {
     }
     nonisolated(unsafe) static var loader = Loader.live
 
-    /// Synchronous work on a dispatch thread, not the Swift concurrency pool:
-    /// a read that hangs on a stalled volume must not take a pool thread.
+    /// Synchronous work on a thread of its own: not the Swift concurrency
+    /// pool (a read that hangs on a stalled volume must not take a pool
+    /// thread) and not a global dispatch queue either.
+    ///
+    /// Why not `DispatchQueue.global`: measured 2026-11-24 on a 16-core Mac.
+    /// With 16 Swift tasks parked in a blocking read(2) (the app holds one per
+    /// live chat, CommandemChat.start's readTask), a block submitted to the
+    /// global utility or default queue was not run in 12 s, while a private
+    /// serial queue and a detached thread ran it in 5 to 10 ms. Every load
+    /// then lost to its own time limit, and each picture said "Preview timed
+    /// out" for a file that was present and decoded in 8 ms.
     static func offPool<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .utility).async { done.resume(returning: work()) }
+            let thread = Thread { done.resume(returning: work()) }
+            thread.name = "commandem.transcript-media.load"
+            thread.qualityOfService = .utility
+            thread.start()
         }
     }
+
+    /// The time limit fires here: a private serial queue, for the same reason.
+    private static let timerQueue = DispatchQueue(label: "commandem.transcript-media.timer", qos: .utility)
 
     // Read-only nil-by-default instrumentation for timeout publication tests.
     // The callback is synchronous at the exact transition, never a sleep-based
@@ -684,10 +704,16 @@ enum TranscriptMedia {
         lock.unlock()
         if stuck >= maximumAbandonedLoads { return .failed(.timedOut) }
         let work = Task.detached(priority: .utility) { () -> Outcome in
+            // A kept preview answers first: it does not need the transient file.
+            if kind == .image, let id = file.previewID,
+               let kept = await offPool({ TranscriptPreviewStore.thumbnail(id: id) }) {
+                return .loaded(Loaded(picture: kept))
+            }
             // Treat the reference's byte count as display/cache identity only.
             // Re-stat the real file inside the timed worker before header/decode:
             // tool references can have a stale or untrusted sizeBytes value.
             let stat = await offPool { () -> Result<Int, Failure> in
+                fileSystemProbe?(url.path)
                 do {
                     let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
                     guard values.isRegularFile == true, let size = values.fileSize else {
@@ -715,7 +741,15 @@ enum TranscriptMedia {
                 guard let pixels = await offPool({ loader.imagePixels(url) }) else { return .failed(.undecodable) }
                 if pixels.width * pixels.height > CGFloat(maximumPixels) { return .failed(.tooLarge) }
                 if Task.isCancelled { return .failed(.timedOut) }
-                return await loader.image(url)
+                let outcome = await loader.image(url)
+                // Keep what was just decoded, so the next launch, or a later
+                // build after the transient file is cleaned, has it.
+                if case .loaded(let loaded) = outcome, let id = file.previewID {
+                    TranscriptPreviewStore.queue.async {
+                        TranscriptPreviewStore.keep(loaded.picture, source: url, id: id)
+                    }
+                }
+                return outcome
             case .video:
                 return await loader.video(url)
             }
@@ -729,8 +763,7 @@ enum TranscriptMedia {
                     observe?(url, .workerAccounted)
                 }
             }
-            Task.detached(priority: .utility) {
-                try? await Task.sleep(nanoseconds: UInt64(max(0.01, limit) * 1_000_000_000))
+            timerQueue.asyncAfter(deadline: .now() + max(0.01, limit)) {
                 if race.finish(.failed(.timedOut), beforePublish: {
                     lock.lock(); abandoned[kind, default: 0] += 1; lock.unlock()
                 }) {
@@ -782,7 +815,10 @@ enum TranscriptMedia {
                 lock.lock()
                 let waiters = waiting.removeValue(forKey: file.key) ?? []
                 lock.unlock()
-                if result.facts.failure == .missing {
+                // A picture that will not come gives its box back: the rows
+                // that reserved one are rebuilt, and a tool image then shows
+                // its one-line row instead of an empty card.
+                if result.facts.failure == .missing || (file.isToolImage && result.facts.failed) {
                     for root in Set(waiters.compactMap(\.mediaRoot)) { bumpEpoch(root: root) }
                 }
                 for waiter in waiters {
@@ -902,11 +938,47 @@ enum TranscriptMedia {
     /// Explicit tool references may live outside the project. Preserve their
     /// legacy cache key, but share the bounded image lane with Markdown images.
     static func toolRowPicture(_ reference: ChatImageReference) async -> NSImage? {
-        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
+        let file = toolFile(reference)
         if let hit = TranscriptImage.cached(file.key) { return hit }
         if knownFacts(file.key)?.failed == true { return nil }
         return await withCheckedContinuation { waiting in
             request(file, waiter: Waiter(done: { waiting.resume(returning: $0) }))
+        }
+    }
+
+    /// A tool result image as a file to load. Its kept preview is looked up
+    /// by the reference id, and only when that id is also the transient
+    /// file's own name (as the Go proxy writes it: a content hash), so an id
+    /// can never select another picture's preview.
+    static func toolFile(_ reference: ChatImageReference) -> LocalFile {
+        var file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
+        file.isToolImage = true
+        if TranscriptPreviewStore.validID(reference.id),
+           reference.localURL.deletingPathExtension().lastPathComponent == reference.id {
+            file.previewID = reference.id
+        }
+        return file
+    }
+
+    /// Called when a tool result arrives, never from a render: keep a bounded
+    /// thumbnail of each image, and the image itself when it is small, while
+    /// the transient file is certainly there. Returns at once; the work runs
+    /// on the preview store's own queue. The decoded thumbnail also goes into
+    /// the memory cache, so the first build that shows it needs no load.
+    static func captureToolImages(_ references: [ChatImageReference]) {
+        guard !references.isEmpty, TranscriptPreviewStore.directory != nil else { return }
+        TranscriptPreviewStore.queue.async {
+            for reference in references.prefix(imagesPerMessage) {
+                let file = toolFile(reference)
+                guard let id = file.previewID, !TranscriptPreviewStore.hasThumbnail(id: id) else { continue }
+                fileSystemProbe?(file.url.path)
+                guard let st = regularFileStat(file.url.path), Int(st.st_size) <= maximumImageBytes,
+                      let pixels = TranscriptImage.declaredPixelSize(of: file.url),
+                      pixels.width * pixels.height <= CGFloat(maximumPixels),
+                      let picture = TranscriptImage.decode(file.url) else { continue }
+                TranscriptPreviewStore.keep(picture, source: file.url, id: id)
+                if TranscriptImage.cached(file.key) == nil { TranscriptImage.store(picture, for: file.key) }
+            }
         }
     }
 
@@ -1055,34 +1127,72 @@ enum TranscriptMedia {
         return TranscriptImage.block(attachment, caption: caption, frame: look)
     }
 
-    /// One tool result image for the document, or nil when the file cannot be
-    /// read (the caller prints "Image unavailable"). The build does not decode
+    /// One tool result image for the document. The build does not decode
     /// it: the box comes from the header's pixel size, read once and then
     /// remembered, and the picture arrives on the image lane like any other.
+    ///
+    /// `name` is the file the agent read. A picture with no preview (gone,
+    /// did not answer, refused) is one caption-sized line, never a box.
     static func toolPicture(_ reference: ChatImageReference, look: TranscriptImage.Frame,
-                            mediaRoot: String? = nil) -> NSAttributedString? {
-        if let description = unavailableToolImageLine(reference) {
-            return NSAttributedString(string: description + "\n", attributes: [
-                .font: look.captionFont, .foregroundColor: look.captionColor,
-            ])
+                            mediaRoot: String? = nil, name: String? = nil) -> NSAttributedString {
+        let file = toolFile(reference)
+        var known = knownFacts(file.key)
+        // The one-frame snapshot harness has no second build: decide now.
+        if known == nil, isSnapshotting, TranscriptImage.cached(file.key) == nil,
+           !harnessLeavesPending.contains(file.url.path) {
+            loadNowForHarness(file)
+            known = knownFacts(file.key)
         }
-        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
-        let known = knownFacts(file.key)
-        if known?.failed == true { return nil }
+        if let failure = known?.failure {
+            let gap = NSMutableParagraphStyle()
+            gap.paragraphSpacingBefore = TranscriptImage.paragraphGap
+            gap.paragraphSpacing = TranscriptImage.paragraphGap
+            gap.lineBreakMode = .byTruncatingMiddle
+            return NSAttributedString(string: toolImageUnavailableLine(reference, name: name, failure: failure) + "\n",
+                                      attributes: [.font: look.captionFont, .foregroundColor: look.captionColor,
+                                                   .paragraphStyle: gap])
+        }
         // No header read here: an unknown size keeps the reserved box, and the
-        // bounded background load decides (a refused file shows the tile).
+        // bounded background load decides.
         let size = known?.size ?? TranscriptImage.cached(file.key)?.size
-        return picture(file, caption: TranscriptImage.caption(name: reference.localURL.lastPathComponent,
+        return picture(file, caption: TranscriptImage.caption(name: toolImageCaptionName(reference, name: name),
                                                               bytes: reference.sizeBytes, frame: look),
                        look: look, size: size, mediaRoot: mediaRoot)
     }
 
-    static func unavailableToolImageLine(_ reference: ChatImageReference) -> String? {
-        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
-        guard knownFacts(file.key)?.failure == .missing else { return nil }
-        let name = String(file.url.lastPathComponent.prefix(80))
-            .components(separatedBy: .newlines).joined(separator: " ")
-        return Failure.missing.label + " · " + name + " · " + humanSize(file.size)
+    /// The name shown for a tool result image: the file the agent read (the
+    /// tool row's `filePath`) when that is a picture. Never the hashed name of
+    /// the transient copy, which means nothing to the owner.
+    static func toolImageName(readPath: String) -> String? {
+        let name = (readPath as NSString).lastPathComponent
+        guard !name.isEmpty, imageExtensions.contains((name as NSString).pathExtension.lowercased()) else { return nil }
+        return String(name.components(separatedBy: .newlines).joined(separator: " ").prefix(80))
+    }
+
+    /// A picture no file was read for (a screenshot tool) is named by its kind.
+    static func toolImageCaptionName(_ reference: ChatImageReference, name: String?) -> String {
+        if let name { return name }
+        let kind = reference.mediaType.replacingOccurrences(of: "image/", with: "").uppercased()
+        return kind.isEmpty ? "Image" : kind + " image"
+    }
+
+    /// The one line shown in place of a picture that has no preview.
+    static func toolImageUnavailableLine(_ reference: ChatImageReference, name: String?, failure: Failure?) -> String {
+        let lead: String
+        switch failure {
+        case .missing: lead = "Image no longer available"
+        case .tooLarge: lead = "Image too large to preview"
+        default: lead = "Image preview unavailable"
+        }
+        let size = humanSize(reference.sizeBytes)
+        return name.map { "\(lead): \($0) (\(size))" } ?? "\(lead) (\(size))"
+    }
+
+    /// That line for a picture a load already gave up on, else nil. Reads
+    /// what is remembered; touches no file.
+    static func unavailableToolImageLine(_ reference: ChatImageReference, name: String? = nil) -> String? {
+        guard let failure = knownFacts(toolFile(reference).key)?.failure else { return nil }
+        return toolImageUnavailableLine(reference, name: name, failure: failure)
     }
 
     private static let headerSizes = BoundedLRU<TranscriptImage.Key, NSSize>(limit: 2048)

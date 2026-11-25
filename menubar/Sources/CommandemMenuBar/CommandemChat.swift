@@ -8716,6 +8716,9 @@ final class CommandemChat {
                                   isError: Bool, failureKind: String,
                                   images: [ChatImageReference],
                                   historical: Bool) {
+        // Keep a bounded preview while the transient files are certainly
+        // there. Returns at once: the work is queued off the main actor.
+        TranscriptMedia.captureToolImages(images)
         let put = { (list: inout [ChatMessage]) -> Bool in
             if !id.isEmpty, let i = list.lastIndex(where: {
                 $0.role == "tool" && $0.toolID == id

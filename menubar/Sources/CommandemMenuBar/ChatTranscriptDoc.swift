@@ -618,7 +618,8 @@ enum TranscriptDoc {
             } else {
                 out.append(toolRun("  \(mark)\n"))
             }
-            TranscriptImage.append(m.toolImages, to: out, style: style)
+            TranscriptImage.append(m.toolImages, to: out, style: style,
+                                   name: TranscriptMedia.toolImageName(readPath: m.filePath))
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
             // gives it back, and the output is capped like every other text
