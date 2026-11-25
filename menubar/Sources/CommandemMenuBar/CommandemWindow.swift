@@ -917,6 +917,9 @@ struct CommandemWindowView: View {
     // alongside cachedGroups (same trigger points), not per row -- which
     // would make the sidebar's render cost quadratic in project count.
     @State private var cachedWorkbenchCounts: [String: Int] = [:]
+    // Sorted project names for the row menu's "Hand off to" submenu: ONE sort
+    // per projects change, not one per row.
+    @State private var cachedHandoffNames: [String] = []
     private func recomputeGroups() {
         var seen = Set<String>()
         for p in model.projects {
@@ -924,6 +927,9 @@ struct CommandemWindowView: View {
         }
         let sorted = seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         if sorted != cachedGroups { cachedGroups = sorted }
+
+        let handoff = model.projects.map { $0.name }.sorted()
+        if handoff != cachedHandoffNames { cachedHandoffNames = handoff }
 
         let counts = model.sidebarTreeProjection.counts
         if counts != cachedWorkbenchCounts { cachedWorkbenchCounts = counts }
@@ -4659,12 +4665,11 @@ struct CommandemWindowView: View {
             // them in @State: break that cycle now that the window is closing.
             workPaneHost.detachOwner()
             matrixPaneActions.detach()
-            DispatchQueue.main.async {
-                let reg = MainWindowRegistry.shared
-                if !reg.trayMinimized && reg.liveWindows().isEmpty {
-                    chatRegistry.stopAllForWindowClose()
-                    TerminalRegistry.shared.stopAll()
-                }
+            // A view disappearing is not a window closing (m-1c612ea2): the
+            // check waits a grace period and needs no registered window left.
+            MainWindowTeardown.windowViewDisappeared {
+                chatRegistry.stopAllForWindowClose()
+                TerminalRegistry.shared.stopAll()
             }
         }
         .overlay(alignment: .bottom) {
@@ -4776,7 +4781,7 @@ struct CommandemWindowView: View {
                                         + (SidebarHoverCardModel.accessibilityExtra(for: p).isEmpty ? ""
                                            : ", " + SidebarHoverCardModel.accessibilityExtra(for: p)))
                     .accessibilityAddTraits(selection == p.name ? .isSelected : [])
-                    .contextMenu { rowMenu(p) }
+                    .deferredContextMenu { rowMenuItems(p) }
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
                         selectProjectFromUser(p.name)
                         applySidebarClick(sidebarDoubleClick, to: p.name)
@@ -4922,7 +4927,7 @@ struct CommandemWindowView: View {
                 // (demo-capstone/deliverables/demos/) already knows -- the
                 // project name it registered. Commandem roadmap 695.
                 .accessibilityIdentifier("commandcenter.sidebar.project.\(String(p.name.map { $0.isLetter || $0.isNumber ? $0 : "-" }))")
-                .contextMenu { rowMenu(p) }
+                .deferredContextMenu { rowMenuItems(p) }
                 // Configurable click actions (Settings -> Layout). BOTH are
                 // .simultaneousGesture so List-native selection, the hover
                 // quick-action Buttons (deeper in the hierarchy, they win
@@ -5325,59 +5330,52 @@ struct CommandemWindowView: View {
         return false
     }
 
-    // rowMenu is the per-project right-click menu - the same verbs the
+    // rowMenuItems is the per-project right-click menu - the same verbs the
     // detail tabs expose, one click away. Pure dispatch + local view
-    // state, no logic in Swift.
-    @ViewBuilder
-    private func rowMenu(_ p: CommandemProject) -> some View {
-        // Hidden workbenches stay one right-click away: selecting one opens
-        // its full detail pane (chat/files/diff in the worktree), exactly
-        // what its sidebar row used to be for. Lane rows no longer ride
-        // model.projects (CommandemStream.streamArguments), so this reads
-        // the same on-demand workbenchLaneCache the "N workbenches" chip
-        // uses rather than SidebarTree.children -- gated on the Go-
-        // authoritative count so a project with none never fires the
-        // fetch. The fetch is kicked off as a plain statement (not inside
-        // a Button/.task) so it fires every time the menu is BUILT, which
-        // is every right-click -- same as the previous SidebarTree.children
-        // call's own cost -- but mutates the cache from inside a Task, off
-        // the synchronous view-build pass.
-        let laneCount = cachedWorkbenchCounts[p.name] ?? 0
-        if laneCount > 0 {
-            // `let _ =` (not a bare statement): a @ViewBuilder body treats
-            // every expression STATEMENT as view content via buildExpression,
-            // and Task<Void, Never> doesn't conform to View. A `let`
-            // binding -- even to `_` -- is a declaration the builder passes
-            // through unchanged (the same escape hatch RenderWatch.tick
-            // uses throughout this file), which is also why this defers the
-            // actual mutation into the Task body rather than calling
-            // fetchIfNeeded synchronously here: mutating @Observable state
-            // mid-render is the thing to avoid, not the declaration syntax.
-            let _ = Task { @MainActor in
+    // state, no logic in Swift. Built ONLY when a row's menu opens
+    // (SidebarRowMenu / RowContextMenuHost): a SwiftUI `.contextMenu` builder
+    // ran per row per sidebar update (incident 2026-11-25, fix 6).
+    //
+    // Hidden workbenches stay one right-click away. The lane fetch is kicked
+    // off at open (gated on the Go-authoritative count so a project with
+    // none never fires it) and mutates the cache from inside a Task.
+    private func rowMenuItems(_ p: CommandemProject) -> [DeferredMenu.Item] {
+        var lanes: [(title: String, select: String)]?
+        if (cachedWorkbenchCounts[p.name] ?? 0) > 0 {
+            Task { @MainActor in
                 workbenchLaneCache.fetchIfNeeded(project: p.name, commandemPath: model.commandemPath)
             }
-            let kids = workbenchLaneCache.lanes[p.name] ?? []
-            Menu("Workbenches") {
-                if kids.isEmpty {
-                    Text("Loading…")
-                } else {
-                    ForEach(kids) { k in
-                        let name = k.projectName(base: p.name)
-                        Button(name + (k.dirty ? " (uncommitted)" : "")) {
-                            selectProjectFromUser(name)
-                        }
-                    }
-                }
+            lanes = (workbenchLaneCache.lanes[p.name] ?? []).map { k in
+                (k.projectName(base: p.name) + (k.dirty ? " (uncommitted)" : ""), k.projectName(base: p.name))
             }
-            Divider()
         }
-        // Cloud session: dispatches off-screen (CloudDispatch.swift), no
-        // external Terminal.app window -- see its header for why. A plain
-        // NSAlert prompt rather than new @State/@Published on this view:
-        // CommandemWindow.body has a documented type-check ceiling, and a
-        // context-menu action closure can call arbitrary AppKit code with
-        // zero risk to it.
-        Button("Dispatch cloud session…") {
+        let input = SidebarRowMenu.Input(
+            name: p.name,
+            lanes: lanes,
+            agentLabel: ChatAgentPrefs.label(ChatAgentPrefs.agent(for: p.name)),
+            pathemInstalled: PathemAvailability.isInstalled,
+            secondPaneShowsThisProject: secondaryContent == .project(p.name),
+            handoffNames: cachedHandoffNames,
+            isSelected: selection == p.name,
+            savedViews: savedViews.views(for: p.name),
+            defaultSavedView: savedViews.defaultView(for: p.name),
+            defaultTab: ProjectDefaultViewPrefs.tab(for: p.name),
+            groups: availableGroups,
+            currentGroup: model.effectiveGroup(p),
+            workspaces: WorkspaceDirectory.shared.items,
+            isPinned: pinned.contains(p.name),
+            isHidden: hidden.contains(p.name),
+            perform: { act in performRowMenu(act, p) })
+        return SidebarRowMenu.build(input)
+    }
+
+    private func performRowMenu(_ act: SidebarRowMenu.Act, _ p: CommandemProject) {
+        switch act {
+        case .selectLane(let name): selectProjectFromUser(name)
+        case .dispatchCloud:
+            // Cloud session: dispatches off-screen (CloudDispatch.swift), no
+            // external Terminal.app window. A plain NSAlert prompt rather
+            // than new @State on this view (CommandemWindow.body type-check ceiling).
             guard let task = CloudDispatchPrompt.ask(projectName: p.name) else { return }
             NotificationManager.shared.post(kind: .run, title: "Dispatching cloud session",
                 body: "\(p.name): \(task.prefix(80))\(task.count > 80 ? "…" : "")",
@@ -5386,192 +5384,81 @@ struct CommandemWindowView: View {
                                      commandemPath: model.commandemPath) { outcome in
                 CloudDispatchPrompt.notify(outcome)
             }
-        }
-        Divider()
-        // Open in second pane leads the menu (owner ask 2026-08-29): it's the
-        // primary "look at this alongside what I'm on" gesture, and the split
-        // is what the window is built around. Opening the SAME project as the
-        // primary is allowed + useful (the Chat | Diff review split); a
-        // DIFFERENT project is an explicit cross-project pin that must not
-        // follow the selection (secondPaneShouldFollow).
-        if secondaryContent == .project(p.name) {
-            Button("Close second pane") {
-                hideSecondPane()
-            }
-        } else {
-            Button("Open in second pane") {
-                secondPaneFollowsSelection = false // explicit pin, do not follow
-                secondaryContent = .project(p.name)
-            }
-        }
-        Divider()
-        Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: p.name)))") {
-            CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
-        }
-        Button("Open in VS Code") {
-            CommandemDispatch.openCode(commandemPath: model.commandemPath, project: p.name)
-        }
-        Button("Open Terminal") {
-            CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: p.name)
-        }
-        if PathemAvailability.isInstalled {
-            Button("Open with Pathem") {
-                CommandemDispatch.openPathem(commandemPath: model.commandemPath, project: p.name)
-            }
-        }
-        Divider()
-        Button("Edit files side-by-side") {
-            editFilesSideBySide(with: p)
-        }
-        .help("Put this project's Files tab in the second pane (and the current project's in the first), so you can edit a file from each")
-        // Hand a task from this project to another (agent-to-agent interop): a
-        // submenu of the OTHER projects; picking one opens a task-entry sheet.
-        Menu("Hand off to") {
-            ForEach(model.projects.map { $0.name }.filter { $0 != p.name }.sorted(), id: \.self) { target in
-                Button(target) {
-                    handoffFrom = p.name; handoffTo = target; handoffTask = ""; showHandoff = true
-                }
-            }
-        }
-        Divider()
-        Button("Dismiss") {
+        case .closeSecondPane: hideSecondPane()
+        case .openSecondPane:
+            secondPaneFollowsSelection = false // explicit pin, do not follow
+            secondaryContent = .project(p.name)
+        case .openAgent: CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
+        case .openCode: CommandemDispatch.openCode(commandemPath: model.commandemPath, project: p.name)
+        case .openTerminal: CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: p.name)
+        case .openPathem: CommandemDispatch.openPathem(commandemPath: model.commandemPath, project: p.name)
+        case .editFilesSideBySide: editFilesSideBySide(with: p)
+        case .handoff(let target):
+            handoffFrom = p.name; handoffTo = target; handoffTask = ""; showHandoff = true
+        case .dismiss:
             CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
             model.flash("Dismissed \(p.name)")
-        }
-        Menu("Snooze") {
-            ForEach(["1h", "4h", "24h", "3d"], id: \.self) { d in
-                Button(d) {
-                    let dur = d == "3d" ? "72h" : d
-                    CommandemDispatch.snooze(commandemPath: model.commandemPath,
-                                           project: p.name, duration: dur)
-                    model.flash("Snoozed \(p.name) \(d)")
-                }
+        case .snooze(let d):
+            CommandemDispatch.snooze(commandemPath: model.commandemPath,
+                                     project: p.name, duration: d == "3d" ? "72h" : d)
+            model.flash("Snoozed \(p.name) \(d)")
+        case .saveCurrentView: workspaceName = ""; workspaceNamePrompt = true
+        case .manageSavedViews: showSavedViews = true
+        case .openSavedView(let v): applySavedView(v)
+        case .setSavedDefault(let v): setSavedViewDefault(v, for: p.name)
+        case .deleteSavedView(let v):
+            do { try savedViews.delete(v.id) }
+            catch { model.flash(error.localizedDescription) }
+        case .defaultLastUsed:
+            do { try savedViews.setDefault(nil, for: p.name) }
+            catch { model.flash(error.localizedDescription); return }
+            ProjectDefaultViewPrefs.set(nil, for: p.name)
+            model.flash("\(p.name) reopens on its last-used view")
+        case .defaultTab(let t):
+            do { try savedViews.setDefault(nil, for: p.name) }
+            catch { model.flash(error.localizedDescription); return }
+            ProjectDefaultViewPrefs.set(t, for: p.name)
+            // Apply live too -- setting a default then switching to the
+            // project and NOT seeing it would read as broken.
+            chatRegistry.viewState(for: p.name).tab = t
+            model.flash("\(p.name) opens on \(t.displayName)")
+        case .group(let g):
+            if model.effectiveGroup(p) == g {
+                model.flash("\(p.name) already in \(g)")
+            } else {
+                model.setGroupOverride(p.name, to: g) // instant regroup
+                CommandemDispatch.groupAdd(commandemPath: model.commandemPath, group: g, project: p.name)
+                model.flash("Added \(p.name) to \(g)")
             }
-        }
-        Divider()
-        // Per-project landing view: "beacon always opens on Roadmap" as a
-        // setting instead of a habit. "Last used" (the default) keeps the
-        // long-standing reopen-where-you-were behavior.
-        Menu("Saved Views") {
-            if selection == p.name {
-                Button("Save current view…") { workspaceName = ""; workspaceNamePrompt = true }
-                Button("Manage Saved Views…") { showSavedViews = true }
-                Divider()
-            }
-            ForEach(savedViews.views(for: p.name)) { view in
-                Menu(view.name) {
-                    Button("Open") { applySavedView(view) }
-                    Button("Set as project default") { setSavedViewDefault(view, for: p.name) }
-                        .disabled(view.isLegacy)
-                    Button("Delete", role: .destructive) {
-                        do { try savedViews.delete(view.id) }
-                        catch { model.flash(error.localizedDescription) }
-                    }
-                }
-            }
-            if savedViews.views(for: p.name).isEmpty { Text("No Saved Views for this project") }
-            if savedViews.defaultView(for: p.name) != nil {
-                Button("Use ordinary default view") { setSavedViewDefault(nil, for: p.name) }
-            }
-        }
-        Menu("Default view") {
-            let current = ProjectDefaultViewPrefs.tab(for: p.name)
-            if let saved = savedViews.defaultView(for: p.name) {
-                Text("Saved View: \(saved.name)")
-                Divider()
-            }
-            Button {
-                do { try savedViews.setDefault(nil, for: p.name) }
-                catch { model.flash(error.localizedDescription); return }
-                ProjectDefaultViewPrefs.set(nil, for: p.name)
-                model.flash("\(p.name) reopens on its last-used view")
-            } label: {
-                if current == nil && savedViews.defaultView(for: p.name) == nil { menuCheck("Last used", selected: true) }
-                else { Text("Last used") }
-            }
-            Divider()
-            ForEach(ProjectDetailView.Tab.allCases, id: \.self) { t in
-                Button {
-                    do { try savedViews.setDefault(nil, for: p.name) }
-                    catch { model.flash(error.localizedDescription); return }
-                    ProjectDefaultViewPrefs.set(t, for: p.name)
-                    // Apply live too -- setting a default then switching to
-                    // the project and NOT seeing it would read as broken.
-                    chatRegistry.viewState(for: p.name).tab = t
-                    model.flash("\(p.name) opens on \(t.displayName)")
-                } label: {
-                    if current == t { menuCheck(t.displayName, selected: true) }
-                    else { Text(t.displayName) }
-                }
-            }
-        }
-        Menu("Group") {
-            if availableGroups.isEmpty {
-                Text("No groups yet")
-            }
-            ForEach(availableGroups, id: \.self) { g in
-                Button {
-                    if model.effectiveGroup(p) == g {
-                        model.flash("\(p.name) already in \(g)")
-                    } else {
-                        model.setGroupOverride(p.name, to: g) // instant regroup
-                        CommandemDispatch.groupAdd(commandemPath: model.commandemPath, group: g, project: p.name)
-                        model.flash("Added \(p.name) to \(g)")
-                    }
-                } label: {
-                    // A checkmark marks the project's current group
-                    // (single-parent, so at most one).
-                    if model.effectiveGroup(p) == g {
-                        menuCheck(g, selected: true)
-                    } else {
-                        Text(g)
-                    }
-                }
-            }
-            Divider()
-            Button("New group…") {
-                newGroupName = ""
-                newGroupProject = p.name
-            }
-            Button("Manage groups…") { showManageGroups = true }
-            if let g = model.effectiveGroup(p), !g.isEmpty {
-                Button("Remove from \(g)", role: .destructive) {
-                    model.setGroupOverride(p.name, to: nil) // instant -> Ungrouped
-                    CommandemDispatch.groupRemove(commandemPath: model.commandemPath, group: g, project: p.name)
-                    model.flash("Removed \(p.name) from \(g)")
-                }
-            }
-        }
-        ProjectWorkspacesMenu(model: model, project: p.name)
-        Button("Tags…") {
+        case .newGroup:
+            newGroupName = ""
+            newGroupProject = p.name
+        case .manageGroups: showManageGroups = true
+        case .removeFromGroup(let g):
+            model.setGroupOverride(p.name, to: nil) // instant -> Ungrouped
+            CommandemDispatch.groupRemove(commandemPath: model.commandemPath, group: g, project: p.name)
+            model.flash("Removed \(p.name) from \(g)")
+        case .toggleWorkspace(let w, let member):
+            ProjectWorkspacesMenu.toggle(model: model, project: p.name, workspace: w, isMember: member)
+        case .tags:
             tagEditText = (p.tags ?? []).joined(separator: ", ")
             tagEditProject = p.name
-        }
-        Divider()
-        let isPinned = pinned.contains(p.name)
-        Button(isPinned ? "Unpin" : "Pin to top") {
+        case .togglePin:
+            let isPinned = pinned.contains(p.name)
             setPinned(p.name, !isPinned)
             model.flash(isPinned ? "Unpinned \(p.name)" : "Pinned \(p.name)")
-        }
-        let isHidden = hidden.contains(p.name)
-        Button(isHidden ? "Unhide from list" : "Hide from list") {
+        case .toggleHide:
+            let isHidden = hidden.contains(p.name)
             setHidden(p.name, !isHidden)
             model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
-        }
-        Divider()
-        Button("Rename…") {
+        case .rename:
             renameText = p.name
             renameTarget = p.name
-        }
-        Button("Change icon…") {
+        case .changeIcon:
             iconText = p.iconEmoji ?? ""
             iconTarget = p.name
-        }
-        Button("Properties…") {
-            propertiesTarget = p.name
-        }
-        Button("Remove from commandem…", role: .destructive) {
-            removeTarget = p.name
+        case .properties: propertiesTarget = p.name
+        case .remove: removeTarget = p.name
         }
     }
 }

@@ -77,13 +77,18 @@ struct ProjectWorkspacesMenu: View {
     }
 
     private func toggle(_ w: WorkspaceInfo, isMember: Bool) {
+        Self.toggle(model: model, project: project, workspace: w, isMember: isMember)
+    }
+
+    /// Shared with the deferred sidebar row menu (SidebarRowMenu).
+    static func toggle(model: CommandemModel, project: String, workspace w: WorkspaceInfo, isMember: Bool) {
         let path = model.commandemPath
         let args = WorkspaceEdit.toggleArguments(workspace: w.name, project: project, isMember: isMember)
         Task { @MainActor in
             let r = await CommandemExec.capture(commandemPath: path, args)
             model.flash(r.ok ? (isMember ? "Removed \(project) from \(w.name)" : "Added \(project) to \(w.name)")
                              : "Couldn't update \(w.name). Try again.")
-            await directory.refresh(commandemPath: path)
+            await WorkspaceDirectory.shared.refresh(commandemPath: path)
         }
     }
 }

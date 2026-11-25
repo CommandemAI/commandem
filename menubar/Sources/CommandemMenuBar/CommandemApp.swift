@@ -224,6 +224,9 @@ final class MainWindowRegistry {
         table.allObjects.filter { $0.isVisible || $0.isMiniaturized }
     }
     func first() -> NSWindow? { liveWindows().first }
+    /// Any main window still registered, visible or not. willClose removes a
+    /// really closed window, so this is the "not closed" census.
+    var hasRegisteredWindows: Bool { !table.allObjects.isEmpty }
 
     // Minimize-to-tray explicitly orders windows out, so visibility cannot
     // decide whether summon needs to create one. Keep the visibility census
