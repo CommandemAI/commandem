@@ -867,6 +867,13 @@ struct WorkModesSettingsView: View {
                         ForEach(projects.sorted(), id: \.self) { Text($0).tag($0) }
                     }
                 }
+                if scope == .project, !project.isEmpty, draft.supportsPaneApplication {
+                    Toggle("Default Loadout for new chats in \(project)", isOn: Binding(
+                        get: { WorkModeStore.newChatDefault(project: project) == draft.id },
+                        set: { WorkModeStore.setNewChatDefault($0 ? draft.id : nil, project: project) }))
+                    Text("New chat tabs in this project start with this Loadout. Existing tabs are not changed.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if draft.applicationPolicy == .routingOnly {
                     Text("Routing-only Loadouts apply only to Global defaults; project and pane application are not supported.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1037,6 +1044,25 @@ struct LoadoutStaging: Equatable {
     mutating func clear() {
         pendingID = nil
         pendingKey = nil
+    }
+
+    /// Records a Loadout to apply after the turn even when it is the active
+    /// one (Revert to the Loadout the pane drifted from).
+    mutating func stage(_ workMode: WorkMode, key: String) {
+        pendingID = workMode.id
+        pendingKey = key
+    }
+}
+
+/// Window side of the Loadout shortcuts: names the selected chat tab of the
+/// primary pane and posts; only the pane hosting that tab reacts.
+enum LoadoutShortcut {
+    @MainActor static func post(command: String, project: String?) {
+        guard let project else { return }
+        let pane = ChatRegistry.storageKey(for: project, secondary: false)
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: ChatTabStore.state(for: pane).selected, inPane: pane)
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: command,
+                                        userInfo: ["command": command, "namespace": ns])
     }
 }
 
