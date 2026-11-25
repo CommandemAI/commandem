@@ -9,11 +9,13 @@ struct BotsSectionView<Personas: View>: View {
     let project: String
     let projects: [String]
     var modes: [WorkMode] = WorkModeStore.all()
+    var profiles: AgentProfilesModel? = nil
     @ViewBuilder var personas: () -> Personas
 
     var body: some View {
         ScrollView {
-            BotsSectionContent(model: model, project: project, projects: projects, modes: modes, personas: personas)
+            BotsSectionContent(model: model, project: project, projects: projects, modes: modes,
+                               profiles: profiles, personas: personas)
                 .padding(Space.lg)
         }
         .task {
@@ -29,6 +31,7 @@ struct BotsSectionContent<Personas: View>: View {
     let project: String
     let projects: [String]
     var modes: [WorkMode] = WorkModeStore.all()
+    var profiles: AgentProfilesModel? = nil
     @ViewBuilder var personas: () -> Personas
     @State private var applyTarget: String = ""
 
@@ -38,6 +41,7 @@ struct BotsSectionContent<Personas: View>: View {
                 Text("Bots").font(.title3.weight(.semibold))
                 Text("Set up the agents and squadrons you launch. Personas shape one agent. Templates describe a whole squadron.")
                     .font(.caption).foregroundStyle(.secondary)
+                if let profiles { AgentProfilesCard(model: profiles) }
                 personasCard
                 templatesCard
                 if model.draft != nil { builderCard }
@@ -276,6 +280,7 @@ struct BotsSectionHost: View {
     let commandemPath: String?
     let projects: [String]
     @StateObject private var model: BotsModel
+    @StateObject private var profiles: AgentProfilesModel
 
     init(project: String, commandemPath: String?, projects: [String]) {
         self.project = project
@@ -284,10 +289,13 @@ struct BotsSectionHost: View {
         _model = StateObject(wrappedValue: BotsModel { args in
             await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 60)
         })
+        _profiles = StateObject(wrappedValue: AgentProfilesModel { args in
+            await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 60)
+        })
     }
 
     var body: some View {
-        BotsSectionView(model: model, project: project, projects: projects) {
+        BotsSectionView(model: model, project: project, projects: projects, profiles: profiles) {
             AgentPersonaSettingsPane(project: project, commandemPath: commandemPath)
         }
     }

@@ -1,0 +1,180 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/CommandemAI/commandem/internal/agentprofile"
+	"github.com/CommandemAI/commandem/internal/squadron"
+)
+
+// cmdProfile is `commandem profile ls|show|rename|set-picture|names`: the
+// owner-facing identity (name, picture, tags, record) of an agent. The stable
+// id stays underneath for the CLI and logs. The apps read `ls --json` and only
+// render it.
+func cmdProfile(cmd *cobra.Command, args []string) int {
+	fail := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: profile: %v\n", err); return 1 }
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	emit := func(key string, v any) int {
+		if jsonOut {
+			if err := json.NewEncoder(os.Stdout).Encode(map[string]any{key: v}); err != nil {
+				return fail(err)
+			}
+		}
+		return 0
+	}
+	if len(args) == 0 {
+		args = []string{"ls"}
+	}
+	ps := agentprofile.Open()
+	warnNewer := func(err error) error {
+		if errors.Is(err, agentprofile.ErrNewerSchema) {
+			fmt.Fprintln(os.Stderr, "commandem: profile: "+err.Error()+" (showing it read-only)")
+			return nil
+		}
+		return err
+	}
+	// views reads the squadrons without writing them, names every member on
+	// first sight and returns the full views.
+	views := func() ([]agentprofile.View, error) {
+		sq, _, err := squadron.Open().ListReadOnly()
+		if err != nil {
+			return nil, err
+		}
+		profiles, err := ps.Ensure(agentprofile.MemberIDs(sq)...)
+		if err = warnNewer(err); err != nil {
+			return nil, err
+		}
+		return agentprofile.Collect(sq, profiles), nil
+	}
+	switch args[0] {
+	case "ls":
+		vs, err := views()
+		if err != nil {
+			return fail(err)
+		}
+		if q := strings.Join(args[1:], " "); q != "" {
+			var keep []agentprofile.View
+			for _, v := range vs {
+				if v.Matches(q) {
+					keep = append(keep, v)
+				}
+			}
+			vs = keep
+		}
+		if vs == nil {
+			vs = []agentprofile.View{}
+		}
+		if jsonOut {
+			return emit("profiles", vs)
+		}
+		if len(vs) == 0 {
+			fmt.Println("No agents yet.")
+		}
+		for _, v := range vs {
+			fmt.Printf("%-14s %-16s %-8s %s\n", v.Name, v.ID, v.Ring, v.TagLine)
+		}
+		return 0
+	case "show":
+		if len(args) != 2 {
+			return fail(errors.New("show needs one <id|name>"))
+		}
+		vs, err := views()
+		if err != nil {
+			return fail(err)
+		}
+		v, err := agentprofile.Resolve(vs, args[1])
+		if err != nil {
+			return fail(err)
+		}
+		if jsonOut {
+			return emit("profile", v)
+		}
+		fmt.Printf("%s (%s)\nstatus: %s\n%s\n", v.Name, v.ID, v.Ring, v.Tags.Full())
+		fmt.Printf("record: %d squadron(s), %d task(s) done, %d failed, %d check(s) reported (reports, not verified)\n",
+			v.Record.Squadrons, v.Record.TasksDone, v.Record.TasksFailed, v.Record.ChecksReported)
+		if len(v.Record.Missions) > 0 {
+			fmt.Println("missions: " + strings.Join(v.Record.Missions, ", "))
+		}
+		fmt.Printf("picture: %s\n", pictureWords(v.Picture))
+		return 0
+	case "rename", "set-picture":
+		if len(args) != 3 {
+			return fail(fmt.Errorf("%s needs <id|name> and a value", args[0]))
+		}
+		vs, err := views()
+		if err != nil {
+			return fail(err)
+		}
+		v, err := agentprofile.Resolve(vs, args[1])
+		if err != nil {
+			return fail(err)
+		}
+		var p agentprofile.Profile
+		if args[0] == "rename" {
+			p, err = ps.Rename(v.ID, args[2])
+		} else {
+			var pic agentprofile.Picture
+			if pic, err = agentprofile.ParsePicture(args[2]); err == nil {
+				p, err = ps.SetPicture(v.ID, pic)
+			}
+		}
+		if err != nil {
+			return fail(err)
+		}
+		if jsonOut {
+			return emit("profile", p)
+		}
+		fmt.Printf("%s (%s): name %s, picture %s\n", p.Name, p.ID, p.Name, pictureWords(p.Picture))
+		return 0
+	case "names":
+		file, _ := cmd.Flags().GetString("set-file")
+		reset, _ := cmd.Flags().GetBool("reset")
+		if file != "" && reset {
+			return fail(errors.New("--set-file and --reset cannot be combined"))
+		}
+		if file != "" {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				return fail(err)
+			}
+			if _, err := ps.SetNames(string(b)); err != nil {
+				return fail(err)
+			}
+		}
+		if reset {
+			if err := ps.ResetNames(); err != nil {
+				return fail(err)
+			}
+		}
+		names, custom := ps.Names()
+		out := map[string]any{"names": names, "custom": custom, "path": ps.NamesPath()}
+		if jsonOut {
+			return emit("name_list", out)
+		}
+		src := "built-in list"
+		if custom {
+			src = ps.NamesPath()
+		}
+		fmt.Printf("%d names (%s):\n%s\n", len(names), src, strings.Join(names, ", "))
+		return 0
+	}
+	return fail(fmt.Errorf("unknown action %q (ls, show, rename, set-picture, names)", args[0]))
+}
+
+func pictureWords(p agentprofile.Picture) string {
+	switch p.Kind {
+	case agentprofile.PictureImage:
+		return "image " + p.Path
+	default:
+		if p.Seed != "" {
+			return "robot seeded " + p.Seed
+		}
+		return "robot from the agent id"
+	}
+}
