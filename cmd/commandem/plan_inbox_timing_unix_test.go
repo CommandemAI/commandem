@@ -385,7 +385,7 @@ func TestPlanPRPolicyOmitsReviewsAndReportsPartialCoverage(t *testing.T) {
 	if got.SchemaVersion != 1 || len(got.SourceMS) < 11 {
 		t.Fatal("private Plan healthy schema/other-source controls changed")
 	}
-	for _, key := range []string{"roadmaps", "committed", "inbox", "usage", "resources", "inbox.approvals", "inbox.runs", "inbox.remote_runs", "inbox.roadmap_conflicts", "inbox.owned_reminders", "inbox.finish"} {
+	for _, key := range []string{"roadmaps", "committed", "inbox", "usage", "resources", "inbox.approvals", "inbox.runs", "inbox.remote_runs", "inbox.roadmap_conflicts", "inbox.owned_reminders", "inbox.owner_steps", "inbox.finish"} {
 		if n, ok := got.SourceMS[key]; !ok || n < 0 {
 			t.Fatalf("private Plan healthy timing key missing: %s", key)
 		}
@@ -424,7 +424,7 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			got, hold, afterRelease := planInboxTimingFixture(t, held)
-			keys := []string{"approvals", "runs", "privacy_recovery", "remote_runs", "roadmap_conflicts", "owned_reminders", "prs", "finish"}
+			keys := []string{"approvals", "runs", "privacy_recovery", "remote_runs", "roadmap_conflicts", "owned_reminders", "owner_steps", "prs", "finish"}
 			var missing []string
 			var total int64
 			for _, key := range keys {
@@ -440,7 +440,7 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 			if len(missing) > 0 {
 				t.Fatalf("missing inbox leg timings after healthy control: %s", strings.Join(missing, ","))
 			}
-			if len(got.SourceMS) != 13 || total > got.SourceMS["inbox"] {
+			if len(got.SourceMS) != 14 || total > got.SourceMS["inbox"] {
 				t.Fatal("leg key set or additive elapsed accounting changed")
 			}
 			if held {

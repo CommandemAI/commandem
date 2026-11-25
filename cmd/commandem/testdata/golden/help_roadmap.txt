@@ -8,6 +8,7 @@ Flags:
       --add-campaign string       Add a Campaign with this title.
       --add-comment string        Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.
       --add-task string           With --set N: add a checklist task to Mission N.
+      --anchor string             With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).
       --apply                     With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).
       --approve-design            Approve the current design body (owner only, with --set N).
       --board                     With no project: emit Missions as kanban cards (workbenches hidden by default).
@@ -20,6 +21,7 @@ Flags:
       --estimate string           With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it.
       --expect-id string          With --set N: refuse unless Mission N has this durable id (m-xxxxxxxx), so a list that moved since the index was read is never edited by position.
       --force                     Allow moving to now with an unapproved design; records a comment.
+      --from-chat string          With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).
   -h, --help                      help for roadmap
       --include-workbenches       With no project: include agent-workbench lanes in the board or rollup; hidden by default.
       --json                      Emit the roadmap (Campaigns + Missions) as JSON.
@@ -57,7 +59,8 @@ Flags:
       --suggest                   LLM next-steps from the thesis, Campaigns, Missions + engineering health.
       --supports string           With --add/--set N: the Campaign TITLE this Mission supports ("" clears the link).
       --sync                      Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.
-      --task-state string         With --set N: set task M's state as "M=state" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.
+      --task-note string          With --add-task: steps, a link or a command for the task (shown copyable on an owner step).
+      --task-state string         With --set N: set task M's state as "M=state" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.
       --title string              New Mission title (with --set).
       --to int                    ...to position M (1-indexed). Used with --move.
       --toggle-task int           With --set N: toggle task M of Mission N done/undone.
