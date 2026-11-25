@@ -160,3 +160,44 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 		t.Fatalf("evidence show: %d %s", code, out)
 	}
 }
+
+// L3: a listing must not push read receipts out of the capped log. L-log: the
+// text form of `terminal log` prints file fields, so control bytes in them
+// (clipboard writes, cursor moves) must never reach the owner's terminal.
+func TestTerminalLsLeavesReceiptsAndLogSanitizes(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS screen holders")
+	}
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("app")
+	path := supportPath(c.home, "terminal-access.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	row := `{"schema_version":1,"at":"2026-11-25T12:00:00Z","kind":"read\u001b]52;c;ZXZpbA==\u0007","project":"app","tab":"","tab_origin":"","requester":{"agent":"","lane":"","via":"cli\u009b2J","verified":false},"result":"served","reason":"x\u001b[2Jy","unattended":false,"lines":1,"bytes":1,"redactions":0,"sha256":""}` + "\n"
+	if err := os.WriteFile(path, []byte(row), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, errOut, code := c.run("terminal", "ls", "app", "--json"); code != 0 {
+			t.Fatalf("ls: %d %s", code, errOut)
+		}
+	}
+	raw, _ := os.ReadFile(path)
+	if n := strings.Count(string(raw), "\n"); n != 1 {
+		t.Fatalf("ls appended %d receipt row(s) to the access log; want 0 new rows (have %d lines)", n-1, n)
+	}
+	out, errOut, code := c.run("terminal", "log", "app")
+	if code != 0 {
+		t.Fatalf("log: %d %s", code, errOut)
+	}
+	for _, bad := range []string{"\x1b", "\x07", "\u009b"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("log text output carries control byte %q: %q", bad, out)
+		}
+	}
+	if !strings.Contains(out, "read") {
+		t.Fatalf("log lost the row: %q", out)
+	}
+}

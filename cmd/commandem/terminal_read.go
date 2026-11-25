@@ -125,10 +125,8 @@ func terminalLs(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		return terminalFail(1, "terminal: %v", err)
 	}
-	agent, lane := terminalRequesterEnv()
-	if err := termshare.LogList(cfg.Name, "cli", agent, lane, os.Getenv("COMMANDEM_AGENT_RUN") == "1"); err != nil {
-		return terminalFail(1, "terminal: the access log is unavailable: %v", err)
-	}
+	// A listing is not logged: it returns no terminal text, and a row per call
+	// would let cheap listings push read receipts out of the capped log.
 	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
 		return emitJSON(map[string]any{"terminals": rows})
 	}
@@ -255,7 +253,7 @@ func terminalLog(cmd *cobra.Command, args []string) int {
 		if r.Unattended {
 			un = " unattended"
 		}
-		fmt.Printf("%s  %-5s %-7s %-18s %s %d lines %d bytes%s\n", r.At, r.Kind, r.Result, r.Reason, r.Requester.Via, r.Lines, r.Bytes, un)
+		fmt.Printf("%s  %-5s %-7s %-18s %s %d lines %d bytes%s\n", logSafe(r.At), logSafe(r.Kind), logSafe(r.Result), logSafe(r.Reason), logSafe(r.Requester.Via), r.Lines, r.Bytes, un)
 	}
 	return 0
 }
@@ -329,4 +327,16 @@ func terminalEvidence(cmd *cobra.Command, args []string) int {
 func terminalReadJSON(res termshare.ReadResult) string {
 	b, _ := json.MarshalIndent(map[string]any{"terminal_read": res}, "", "  ")
 	return string(b)
+}
+
+// logSafe makes a log field printable: C0, DEL and C1 control bytes become
+// U+FFFD, so a row written by another process cannot move the cursor or write
+// the clipboard through the owner's terminal.
+func logSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			return 0xFFFD
+		}
+		return r
+	}, s)
 }

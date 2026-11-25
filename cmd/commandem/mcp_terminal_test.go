@@ -81,7 +81,8 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 	for _, r := range rows {
 		vias += r.Requester.Via + ":" + r.Kind + ":" + r.Result + " "
 	}
-	if len(rows) != 3 || !strings.Contains(vias, "mcp:read:refused") || !strings.Contains(vias, "mcp:read:served") || !strings.Contains(vias, "mcp:list:served") {
+	// Listings are not logged: they would evict read receipts from the capped log.
+	if len(rows) != 2 || !strings.Contains(vias, "mcp:read:refused") || !strings.Contains(vias, "mcp:read:served") || strings.Contains(vias, ":list:") {
 		t.Fatalf("access rows: %s", vias)
 	}
 
