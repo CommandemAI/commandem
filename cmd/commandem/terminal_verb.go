@@ -69,8 +69,11 @@ func cmdTerminal(cmd *cobra.Command, args []string) int {
 		return terminalLog(cmd, args)
 	case "evidence":
 		return terminalEvidence(cmd, args)
+	case "check", "run", "type":
+		code, _ := terminalRequestAction(cmd, action, args[1:])
+		return code
 	}
-	// check, run, type and commands are stubs until their slices land.
+	// commands is a stub until their slices land.
 	fmt.Fprintf(os.Stderr, "commandem: terminal %s is not built yet\n", action)
 	return 1
 }

@@ -25,8 +25,8 @@ func TestTerminalHelpMatchesGolden(t *testing.T) {
 func TestTerminalActionsAreStubs(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	// ls, read, blocks, share, log and evidence are built.
-	for _, action := range []string{"check", "run", "type", "commands"} {
+	// Only commands is still a stub: every other action is built.
+	for _, action := range []string{"commands"} {
 		out, errOut, code := c.run("terminal", action, "demo")
 		if code != 1 || out != "" || !strings.Contains(errOut, "commandem: terminal "+action+" is not built yet") {
 			t.Fatalf("%s: code=%d out=%q err=%q", action, code, out, errOut)
