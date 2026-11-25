@@ -141,6 +141,8 @@ struct ProjectOverviewInputs: Equatable {
     /// Agent tracker sources (`workbench ls`, `squadron ls`); see AgentTracker.swift.
     var workbenches: OverviewSource<[WorkbenchSlotJSON]> = .unavailable("Not read yet")
     var squadrons: OverviewSource<[SquadronJSON]> = .unavailable("Not read yet")
+    /// Campaigns from the Roadmap view's own load; nil-safe default until it reports.
+    var campaigns: OverviewSource<[OverviewCampaignRow]> = .unavailable("The roadmap is still loading")
 }
 
 // MARK: Outcome (labels only; the classification lives in Go)
@@ -316,6 +318,7 @@ enum OverviewDestination: Equatable, Sendable {
     case approvals                   // Inbox approvals
     case agents                      // Agent runs pane
     case chat                        // the project's chat tab
+    case campaigns                   // Plan, Campaigns tab
 
     /// The window's one-shot command string for destinations that open a pane
     /// through `model.pendingWindowCommand`; nil for those that switch a project or
@@ -328,7 +331,7 @@ enum OverviewDestination: Equatable, Sendable {
         case .approvals: return "approvals"
         case .inboxReview: return "inbox"
         case .receipts, .receiptRun: return "receipts" // WorkPane.receipts.command
-        case .diff, .chat, .missions, .news: return nil
+        case .diff, .chat, .missions, .news, .campaigns: return nil
         }
     }
 }
@@ -963,6 +966,7 @@ struct ProjectOverviewModel: Equatable {
     var repoTiles: [OverviewTile] = []
     var agentTracker: OverviewSource<AgentTracker> = .unavailable("Not read yet")
     var tokensHeader = OverviewTokensHeader(value: "Unknown", subtitle: nil)
+    var campaigns: OverviewSource<OverviewCampaignStrip> = .unavailable("The roadmap is still loading")
 
     static func make(_ i: ProjectOverviewInputs, now: Date, calendar: Calendar = .current) -> Self {
         let snap = i.dashboard.value
@@ -1079,7 +1083,8 @@ struct ProjectOverviewModel: Equatable {
             agentTracker: AgentTrackerBuilder.build(
                 workbenches: i.workbenches, squadrons: i.squadrons,
                 lanes: snap?.tracker.status.isAvailable == true ? snap?.tracker.rows : nil, now: now),
-            tokensHeader: OverviewTokensHeader.make(i.tokens))
+            tokensHeader: OverviewTokensHeader.make(i.tokens),
+            campaigns: OverviewCampaigns.build(i.campaigns))
     }
 
     /// Health shows only what the tiles do not: monitor and workbenches. (Checks
