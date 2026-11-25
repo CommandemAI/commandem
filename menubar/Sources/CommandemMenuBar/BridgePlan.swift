@@ -133,6 +133,8 @@ struct BridgeInput: Equatable {
     var stopInForce: Bool? = nil
     var runnerUp: Bool? = nil
     var checks: BridgeChecksState = .noCommand
+    /// `projects dashboard --fleet --json` (the command view). nil = not read yet.
+    var command: BridgeCommandSource? = nil
 }
 
 struct BridgePlan: Equatable {
