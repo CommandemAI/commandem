@@ -113,6 +113,8 @@ type Server struct {
 	appCodes  onceTable[appCode]
 	confirmed onceTable[struct{}]
 	signups   signupWindow
+	ring      *keyring // signing keys: device assertions and, with teams, ID tokens
+	perMint   *serverteam.Limiter
 	teams     *teams // nil unless EnableTeams
 	mux       *http.ServeMux
 }
@@ -227,6 +229,10 @@ func New(c Config) (*Server, error) {
 	if s.accounts, err = openAccounts(filepath.Join(c.DataDir, "accounts"), c.MaxAccounts, c.Log); err != nil {
 		return fail(fmt.Errorf("accounts: %w", err))
 	}
+	if s.ring, err = openKeyring(filepath.Join(c.DataDir, "keys"), c.Now()); err != nil {
+		return fail(fmt.Errorf("signing keys: %w", err))
+	}
+	s.perMint = serverteam.NewLimiter(mintsPerMinute, 50_000)
 	if s.audit, err = serverteam.OpenAuditLog(filepath.Join(c.DataDir, "audit")); err != nil {
 		return fail(fmt.Errorf("audit log: %w", err))
 	}
@@ -244,6 +250,7 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("POST /auth/logout", s.signedIn(s.logout))
 	mux.HandleFunc("GET /v1/me", s.signedIn(s.me))
 	mux.HandleFunc("POST /v1/account/delete", s.signedIn(s.deleteAccount))
+	s.deviceRoutes(mux)
 	if c.EnableTeams {
 		if s.teams, err = openTeams(s, mux); err != nil {
 			return fail(err)

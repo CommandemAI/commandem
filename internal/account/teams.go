@@ -33,9 +33,7 @@ func openTeams(s *Server, mux *http.ServeMux) (*teams, error) {
 	if t.orgs, err = openOrgs(filepath.Join(s.c.DataDir, "orgs"), s.c.Log); err != nil {
 		return nil, err
 	}
-	if t.keys, err = openKeyring(filepath.Join(s.c.DataDir, "keys"), s.c.Now()); err != nil {
-		return nil, err
-	}
+	t.keys = s.ring
 	mux.HandleFunc("GET /.well-known/openid-configuration", t.discovery)
 	mux.HandleFunc("GET /oauth/jwks", t.jwks)
 	mux.HandleFunc("GET /oauth/authorize", t.authorize)
