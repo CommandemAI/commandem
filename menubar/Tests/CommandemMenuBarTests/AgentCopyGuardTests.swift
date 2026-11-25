@@ -130,6 +130,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("MissionLaunchFixtures.swift", "claude has no write boundary here"), // Verbatim copies of unit 9's launch-sample JSON files (wire data, including the binary's own limit notes), not app copy.
         ("BridgeCommandFixtures.swift", "claude@a"), // Bridge command fixture: recorded chat-lane addresses (agent@lane wire form) decoded by the Bridge, not display copy.
         ("BridgeCommandFixtures.swift", "Pathem-claude-"), // Same fixture: workbench slot names as the wire record carries them.
+        ("AgentProfileSnapshots.swift", "{\"id\":\"claude-4\",\"name\":\"Skipper\""), // Agent profile fixture: wire JSON of commandem profile ls --json (agent ids and agent tags as the record carries them), not display copy.
         ("CommitIdentitySnapshots.swift", "Atlas-claude-1"), // Commit-identity fixture: a workbench slot name from the wire record, not display copy.
         ("ProjectOverviewSnapshotData.swift", "claude-<interpolation>"), // Overview fixture: workbench slot ids, branches, dirs and tracker JSON built from the slot index, decoded as wire data.
         ("SquadronLaunchSnapshots.swift", "\"routing\":{\"agent\":\"claude\",\"model\":\"sonnet\"}"), // Squadron launch fixture: wire JSON of a swarm plan worker, decoded by the launch model.

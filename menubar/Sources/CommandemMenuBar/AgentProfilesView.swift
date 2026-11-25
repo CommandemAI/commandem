@@ -29,7 +29,7 @@ struct AgentProfilesCard: View {
             }
             Text("Each agent has a name, a face and tags so it is never ambiguous. Click a name to rename it.")
                 .font(.caption).foregroundStyle(.secondary)
-            TextField("Search by name or tag (role:builder, agent:claude)", text: $model.query)
+            TextField("Search by name or tag (role:builder, squadron:dev-team)", text: $model.query)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await model.load() } }
                 .accessibilityIdentifier("profiles.search")
