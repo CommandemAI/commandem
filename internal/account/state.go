@@ -147,6 +147,8 @@ var (
 	errIdentityTaken = errors.New("this sign-in is linked to another account")
 	errTooMany       = errors.New("this account has reached its limit")
 	errSignupsPaused = errors.New("sign-ups are paused")
+	errHourlyCap     = fmt.Errorf("%w: hourly cap reached", errSignupsPaused)
+	errTotalCap      = fmt.Errorf("%w: total cap reached", errSignupsPaused)
 	errNoAccount     = errors.New("no such account")
 )
 
@@ -376,8 +378,11 @@ func (s *accounts) signIn(provider, subject, address string, now time.Time, allo
 	if _, taken := s.email[address]; taken {
 		return nil, false, errEmailTaken
 	}
-	if !allowCreate || len(s.byID) >= s.max {
-		return nil, false, errSignupsPaused
+	if len(s.byID) >= s.max {
+		return nil, false, errTotalCap
+	}
+	if !allowCreate {
+		return nil, false, errHourlyCap
 	}
 	next := &Account{ID: newID(), Created: stamp(now), Identities: []Identity{id},
 		Emails: []Email{{Address: address, Provider: provider, Subject: subject, AssertedAt: now.UnixMilli()}}}
