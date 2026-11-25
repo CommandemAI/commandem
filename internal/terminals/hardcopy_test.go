@@ -63,7 +63,7 @@ func TestHardcopyReturnsScrollbackAndLeavesNoTempDir(t *testing.T) {
 	if _, err := m.Hardcopy(ctx, "Other", work, s.ID); err == nil {
 		t.Fatal("hardcopy crossed projects")
 	}
-	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "cmterm-hc-*"))
+	left, _ := filepath.Glob(filepath.Join(m.Root, "cmterm-hc-*"))
 	if len(left) != 0 {
 		t.Fatalf("temp dirs left behind: %v", left)
 	}
