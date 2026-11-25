@@ -108,7 +108,7 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	if authOverrideDir != "" {
 		launch = append(launch, persona.ResolveArgs(authOverrideDir)...)
 	}
-	name, args, ok := sandbox.WrapConfined(bin, launch, writable)
+	name, args, ok := sandbox.WrapConfined(bin, launch, writable, terminalSandboxReadDenials()...)
 	if !ok {
 		_ = proxy.Close()
 		_ = os.RemoveAll(authOverrideDir)

@@ -2,6 +2,7 @@
 from datetime import date, datetime, timezone
 from email.utils import format_datetime
 import json
+import os
 from pathlib import Path
 import re
 import urllib.error
@@ -107,8 +108,11 @@ def expand_release_matrix(html, live):
 
 
 def apply_launch_state(html, live=None):
-    """Keep the LIVE or the PRE block of the launch markers, drop the other."""
+    """Render the selected launch variant and remove disabled feature markup."""
     live = PUBLIC_RELEASE_LIVE if live is None else live
+    notify = os.environ.get("COMMANDEM_SITE_ACCOUNT_NOTIFY") == "1"
+    html = re.sub(r"<!--ACCOUNT-NOTIFY-->(.*?)<!--/ACCOUNT-NOTIFY-->",
+                  lambda match: match[1] if notify else "", html, flags=re.S)
     html = expand_release_matrix(html, live)
     keep, drop = ("LIVE", "PRE") if live else ("PRE", "LIVE")
     html = re.sub(r"<!--LAUNCH:%s-->.*?<!--/LAUNCH:%s-->" % (drop, drop), "", html, flags=re.S)

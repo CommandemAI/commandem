@@ -658,11 +658,11 @@ Generated from `docs/known-issues.json` (34 entries, as of 2026-11-25). A **know
   `internal/interactionevents` uses `syscall.Stat_t`, `internal/agentaccount`
   has an undefined helper); the gate covers `go build` only. Nothing here has
   run natively on Windows beyond the 2026-10-15 test run noted below.
-  **Later W1 qualification.** The Windows test-file compilation failures
-  were fixed. Whole-module Windows vet and build still stop in
-  `internal/serverteam`, where the audit and lock open paths require Unix
-  `O_NOFOLLOW`. The Ubuntu CI job runs selected native Go tests in addition
-  to build and vet. Scope is limited to the listed Linux runtime packages.
+  **Later W1 qualification.** Whole-module Windows build and vet are gated on
+  amd64 and arm64. Team and account server storage refuses to open on Windows
+  because the Unix audit and lock paths require no-follow file opens. The
+  Ubuntu CI job runs selected native Go tests in addition to build and vet.
+  Scope is limited to the listed Linux runtime packages.
   The older claim that `internal/store` fails on `syscall.Flock`/`SysProcAttr.Setpgid`/
   Unix signals was true before that commit and is now stale; `internal/store`
   no longer calls those syscalls directly (it goes through

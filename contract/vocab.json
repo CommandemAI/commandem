@@ -429,10 +429,15 @@
   "terminal_access_kinds": ["list", "read", "blocks", "run_request", "type_request"],
   "terminal_access_results": ["served", "refused"],
   "terminal_allow_reasons": ["owner_click", "full_mode_auto"],
+  "terminal_check_reasons": [
+    "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
+    "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
+    "tab_gone", "not_at_prompt", "sandboxed", "policy_ask", "source_repo", "prompt_unknown", "already_decided", "not_simple"
+  ],
   "terminal_refusal_reasons": [
     "not_shared", "plan_mode", "unattended", "plugin", "policy_deny",
     "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
-    "tab_gone", "not_at_prompt"
+    "tab_gone", "not_at_prompt", "sandboxed"
   ],
   "announce_rename_notices": {
     "self": "This tab is now @{new}. @{old} still reaches it.",
