@@ -32,6 +32,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/devicelink"
 	"io"
 	"net"
 	"net/http"
@@ -334,6 +335,10 @@ type webServer struct {
 	// request limit (60/min) is too generous a quota-drain ceiling for a
 	// leaked token. 6/min matches human usage (preview, tweak, re-preview).
 	planLimiter *rateLimiter
+	// link is the Mac's account device-linking state (web_link.go) and
+	// linkLimiter its tighter per-IP bucket: the routes are unauthenticated.
+	link        *devicelink.Linker
+	linkLimiter *rateLimiter
 	// fleetCache memoizes the remote fleet-node /api/queue pull (see
 	// remoteQueueCached) so a dead or slow node costs at most one timeout
 	// per fleetPullInterval across every /api/queue request this server
@@ -440,6 +445,8 @@ func newWebServer(cfg webConfig) *webServer {
 		rateLimiter: newRateLimiter(cfg.Rate),
 		push:        newPushManager(),
 		planLimiter: newRateLimiter(6),
+		link:        newLinker(),
+		linkLimiter: newRateLimiter(20),
 	}
 }
 
@@ -488,6 +495,18 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handlePair(w, r)
+		return
+	}
+
+	// Account device linking: unauthenticated BY DESIGN like pairing (the
+	// signed assertion, the key proof and the owner's click are the auth),
+	// inert unless the owner turned linking on. See web_link.go.
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, linkRoutePrefix) {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.handleLink(w, r)
 		return
 	}
 

@@ -14,6 +14,24 @@ using System.Text.Json.Serialization;
 
 namespace Commandem.Contract;
 
+public sealed record AccountDevice
+{
+    [JsonPropertyName("id")]
+    public string Id { get; init; } = "";
+
+    [JsonPropertyName("role")]
+    public string Role { get; init; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; init; } = "";
+
+    [JsonPropertyName("thumbprint")]
+    public string Thumbprint { get; init; } = "";
+
+    [JsonPropertyName("created_at")]
+    public string CreatedAt { get; init; } = "";
+}
+
 public sealed record Descriptor
 {
     [JsonPropertyName("schema_version")]
