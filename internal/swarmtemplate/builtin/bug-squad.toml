@@ -1,0 +1,59 @@
+name = "bug-squad"
+description = "Squad leader, reproducer (failing test first), fixer and verifier (red on base, green on the fix)."
+
+[params]
+repo = { required = true, description = "Registered project name (exact)" }
+goal = { required = true, description = "What the squadron should achieve" }
+verify = { required = true, description = "Command that fails on the bug and passes on the fix (the regression test)" }
+bug = { required = true, description = "Bug description or issue text" }
+readonly_check = { default = '''test -z "$(git status --porcelain)"''', description = "Check proving a read-only worker changed nothing" }
+leader_loadout = { default = "squad-leader", description = "Loadout for the squad leader" }
+reproducer_loadout = { default = "builder-sonnet", description = "Loadout for the reproducer" }
+fixer_loadout = { default = "builder-codex", description = "Loadout for the fixer" }
+verifier_loadout = { default = "release-review", description = "Loadout for the verifier (read-only)" }
+
+[caps]
+max_turns = 30
+max_budget_usd = 3
+fanout = 5
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{leader_loadout}}"
+role = "super"
+leader = true
+task = '''You are the squad leader for {{project}}. Squadron goal: {{goal}}
+
+Workers in this squadron: reproducer, fixer and verifier.
+
+1. Plan the split of the goal across the workers and the order they should run in.
+2. Watch progress with `commandem swarm show` and `commandem swarm report --json`. When a worker drifts or is stuck, message it with `commandem swarm steer`.
+3. Workers report their results to you. Check each result against the goal.
+4. Report one summary: what was done, what is verified and by which check, what is not verified, and what the owner should decide next.
+
+You are read-only: do not edit files, do not start or stop workers, never pass --execute, and take no external action.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{reproducer_loadout}}"
+verify = '''! ( {{verify}} )'''
+task = '''You are the reproducer. Bug: {{bug}}. Write the smallest failing test for it in {{project}} FIRST, and show it failing on the unchanged code. Change no production code. Finish only when the test fails for the stated bug, and report the exact failure.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, how the failure was observed.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{fixer_loadout}}"
+verify = '''{{verify}}'''
+task = '''You are the fixer. Bug: {{bug}}. Start from the reproducer's failing test, fix the production code in {{project}} with the smallest change, and do not weaken or delete the test. Finish only when the verify command passes.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''
+
+[[worker]]
+project = "{{repo}}"
+loadout = "{{verifier_loadout}}"
+verify = '''{{readonly_check}}'''
+task = '''You are the verifier. Confirm in {{project}} that the regression test is red on the unchanged base and green on the fixer's branch by running the check on both. Report both outcomes with the command output. If the test passes on the base, say the test is not proving the bug.
+You are read-only: do not edit, create or delete files.
+
+Report your result to the squad leader as a short summary: what you did, what you checked, what you could not check.'''

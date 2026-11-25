@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -87,7 +88,7 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 	store := swarmtemplate.Open()
 	switch action {
 	case "ls":
-		rows, err := store.ListReadOnly()
+		rows, err := store.ListReadOnlyWithBuiltins()
 		if err != nil {
 			return swarmError(cmd, err)
 		}
@@ -95,9 +96,15 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 			return swarmJSON(cmd, "templates", rows)
 		}
 		w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tLATEST USABLE\tREVISION\tPROBLEMS")
+		fmt.Fprintln(w, "NAME\tLATEST USABLE\tREVISION\tPROBLEMS\tSOURCE")
 		for _, row := range rows {
-			fmt.Fprintf(w, "%s\t%d\t%s\t%d\n", row.Name, row.Latest.Version, row.Latest.Revision, len(row.Problems))
+			source := "user"
+			if row.Builtin {
+				source = "built-in"
+			} else if row.ShadowsBuiltin {
+				source = "user (shadows built-in)"
+			}
+			fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%s\n", row.Name, row.Latest.Version, row.Latest.Revision, len(row.Problems), source)
 		}
 		if err = w.Flush(); err != nil {
 			return swarmError(cmd, err)
@@ -105,7 +112,7 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		return 0
 	case "show":
 		version, _ := cmd.Flags().GetInt("version")
-		_, v, raw, err := store.LoadReadOnly(args[0], version)
+		_, v, raw, err := store.LoadReadOnlyOrBuiltin(args[0], version)
 		if err != nil {
 			return swarmError(cmd, err)
 		}
@@ -120,7 +127,7 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	case "history":
-		versions, problems, err := store.HistoryReadOnly(args[0])
+		versions, problems, err := store.HistoryReadOnlyOrBuiltin(args[0])
 		if err != nil {
 			return swarmError(cmd, err)
 		}
@@ -182,6 +189,11 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		yes, _ := cmd.Flags().GetBool("yes")
 		if !yes {
 			return swarmError(cmd, fmt.Errorf("swarm template rm requires --yes"))
+		}
+		if swarmtemplate.IsBuiltin(args[0]) {
+			if _, statErr := os.Lstat(filepath.Join(store.Dir(), args[0])); statErr != nil {
+				return swarmError(cmd, fmt.Errorf("template %q %w", args[0], swarmtemplate.ErrBuiltinRemove))
+			}
 		}
 		if err := store.Remove(args[0]); err != nil {
 			return swarmError(cmd, err)
@@ -279,6 +291,8 @@ type swarmTemplatePreviewWorker struct {
 	Routing       swarmtemplate.Routing `json:"routing"`
 	Verify        string                `json:"verify,omitempty"`
 	RoutingStatus string                `json:"routing_status"`
+	// Leader is true for the template's squad leader (additive).
+	Leader bool `json:"leader,omitempty"`
 	// Definition fields are set only when the worker resolves an Agent Builder
 	// definition; all omitempty so a template without one is byte-identical.
 	Definition *agentdef.DefinitionPin    `json:"definition,omitempty"`
@@ -338,7 +352,7 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 		}
 		params[k] = v
 	}
-	t, v, _, err := swarmtemplate.Open().LoadReadOnly(args[0], version)
+	t, v, _, err := swarmtemplate.Open().LoadReadOnlyOrBuiltin(args[0], version)
 	if err != nil {
 		return swarmError(cmd, err)
 	}
@@ -362,7 +376,11 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Template %s v%d (%s) - preview only; %s\nDeclared routing is unvalidated; no providers or checks were invoked.\nDeclared caps: turns=%d budget_usd=%g fanout=%d\n", result.Source.Name, result.Source.Version, result.Source.Revision, result.ExecutionBoundary, result.Caps.MaxTurns, result.Caps.MaxBudgetUSD, result.Caps.Fanout)
 	for i, w := range result.Workers {
-		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s [routing: %s] %s\n", i+1, w.Project, w.RoutingStatus, w.Task)
+		lead := ""
+		if w.Leader {
+			lead = " (squad leader)"
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s%s [routing: %s] %s\n", i+1, w.Project, lead, w.RoutingStatus, w.Task)
 		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
 		swarmTemplatePrintLoadout(cmd.OutOrStdout(), w)
 	}
@@ -460,6 +478,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef, lv, mode, lerr); err != nil {
 				return compiled, err
 			}
+			result.Workers[len(result.Workers)-1].Leader = w.Leader
 		}
 	} else {
 		selected := []registry.ProjectConfig{}
@@ -646,6 +665,11 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	ref := p.Source
 	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
 	spec.template = &ref
+	for i, w := range p.Workers {
+		if w.Leader {
+			spec.leader = i + 1
+		}
+	}
 	results, err := runAcrossProjects(cmd.Context(), compiled.assignments, acrossRunOpts{swarm: spec, fanout: caps.Fanout, maxTurns: caps.MaxTurns, maxBudget: caps.MaxBudgetUSD, budgetExplicit: caps.MaxBudgetUSD > 0, kind: "orchestrate", branchTag: "swarm-template", verifyGuard: true})
 	if err != nil {
 		return swarmError(cmd, err)

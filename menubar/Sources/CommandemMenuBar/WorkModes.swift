@@ -275,7 +275,42 @@ enum WorkModeStore {
                  taskRoles: ["plan": "super", "review": "super", "implement": "worker", "research": "research", "trivial": "trivial"],
                  persona: "oss", autonomy: "standard", allowElevated: false,
                  themePreset: "hc-dark", statusPalette: "colorBlind",
-                 integrations: ["release recipes", "GitHub tools"])
+                 integrations: ["release recipes", "GitHub tools"]),
+        // Squadron template roles. Each maps one role of a built-in squadron
+        // template (swarm template ls) to a stable Loadout. No integrations:
+        // template workers get no extra tool shelf, and none is network-capable.
+        WorkMode(id: "squad-leader", name: "Squad Leader", symbol: "person.3.fill",
+                 summary: "Plans the split, watches workers and reports one summary. Read-only; may message workers.", builtIn: true,
+                 agent: "claude", model: "opus", effort: "high", permissionMode: "plan",
+                 persona: "balanced", autonomy: "standard", allowElevated: false, integrations: []),
+        WorkMode(id: "builder-sonnet", name: "Builder (Sonnet)", symbol: "hammer",
+                 summary: "Sonnet builder that accepts edits; a verify command is still required for non-Claude peers.", builtIn: true,
+                 agent: "claude", model: "sonnet", effort: "medium", permissionMode: "acceptEdits",
+                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: []),
+        WorkMode(id: "builder-codex", name: "Builder (Codex)", symbol: "hammer.fill",
+                 summary: "Codex builder that accepts edits. Always needs a verify command.", builtIn: true,
+                 agent: "codex", model: "default", effort: "medium", permissionMode: "acceptEdits",
+                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: []),
+        WorkMode(id: "reviewer-codex", name: "Reviewer (Codex)", symbol: "eye",
+                 summary: "Read-only Codex reviewer on a second agent.", builtIn: true,
+                 agent: "codex", model: "default", effort: "high", permissionMode: "plan",
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+        WorkMode(id: "reviewer-gemini", name: "Reviewer (Gemini)", symbol: "eye.fill",
+                 summary: "Read-only Gemini reviewer on a third agent.", builtIn: true,
+                 agent: "gemini", model: "default", effort: "default", permissionMode: "plan",
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+        WorkMode(id: "checker-haiku", name: "Checker (Haiku)", symbol: "checklist",
+                 summary: "Small, fast, read-only checker for mechanical audits such as links and stale pages.", builtIn: true,
+                 agent: "claude", model: "haiku", effort: "low", permissionMode: "plan",
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+        WorkMode(id: "business-analyst", name: "Business Analyst", symbol: "chart.bar.doc.horizontal",
+                 summary: "Writes repo-scoped analysis documents. No web, no external actions.", builtIn: true,
+                 agent: "claude", model: "opus", effort: "high", permissionMode: "acceptEdits",
+                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: []),
+        WorkMode(id: "business-writer", name: "Business Writer", symbol: "doc.text",
+                 summary: "Writes positioning, messaging and launch documents in the repo. No web, no posting.", builtIn: true,
+                 agent: "claude", model: "sonnet", effort: "medium", permissionMode: "acceptEdits",
+                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: [])
     ]
 
     static func custom(defaults: UserDefaults = TestPrefsOverride.defaults) -> [WorkMode] {
