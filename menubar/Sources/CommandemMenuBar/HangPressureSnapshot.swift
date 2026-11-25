@@ -96,19 +96,29 @@ enum HangPressureSnapshot {
         return .unknown
     }
 
+    static func mainVerdict(in artifact: HangSampleCapture.Artifact) -> MainThreadVerdict {
+        guard let text = readArtifactText(artifact) else { return .unknown }
+        return MainThreadVerdict.fromSample(text.text)
+    }
+
     static func mainWait(in artifact: HangSampleCapture.Artifact) -> MainWait {
+        guard let read = readArtifactText(artifact) else { return .unknown }
+        return mainWait(read.text, truncated: read.truncated)
+    }
+
+    private static func readArtifactText(_ artifact: HangSampleCapture.Artifact) -> (text: String, truncated: Bool)? {
         let fd = Darwin.open(artifact.url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-        guard fd >= 0 else { return .unknown }
+        guard fd >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
         guard artifact.bytes > 0, fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               info.st_uid == geteuid(), info.st_nlink == 1, info.st_size >= artifact.bytes,
-              artifact.device == UInt64(info.st_dev), artifact.inode == UInt64(info.st_ino) else { return .unknown }
+              artifact.device == UInt64(info.st_dev), artifact.inode == UInt64(info.st_ino) else { return nil }
         let cap = 262_144
         guard let data = try? handle.read(upToCount: min(cap, Int(clamping: artifact.bytes))),
-              let text = String(data: data, encoding: .utf8) else { return .unknown }
-        return mainWait(text, truncated: artifact.bytes > cap)
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        return (text, artifact.bytes > cap)
     }
 
     /// Share one active diagnostic slot across stack and pressure outcomes.
