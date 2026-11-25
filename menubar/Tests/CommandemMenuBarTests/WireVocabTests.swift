@@ -32,6 +32,7 @@ final class WireVocabTests: XCTestCase {
         let tool_failure_kinds: [String]
         let suggestion_action_kinds: [String]
         let inbox_kinds: [String]
+        let needs_you_categories: [String]
         // Agent Builder (Mission m-ad137ec2) additions.
         let agentdef_engines: [String]
         let agentdef_permission_modes: [String]
@@ -218,6 +219,7 @@ extension WireVocabTests {
         // this is a separate type from NotifKind's richer rendering enum,
         // not a reuse of it.
         assertSetForExtension("inbox_kinds", InboxKindVocab.allCases.map(\.rawValue), v.inbox_kinds)
+        assertSetForExtension("needs_you_categories", NeedsYouCategoryVocab.allCases.map(\.rawValue), v.needs_you_categories)
     }
 
     // Agent Builder (Mission m-ad137ec2 task t-04075665, U1): the

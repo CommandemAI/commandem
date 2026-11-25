@@ -323,7 +323,11 @@
     "review",
     "conflict",
     "run",
-    "killed"
+    "killed",
+    "owner_step"
+  ],
+  "needs_you_categories": [
+    "your_steps"
   ],
   "mission_steps": [
     "shape",
