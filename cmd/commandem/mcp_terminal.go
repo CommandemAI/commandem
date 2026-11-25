@@ -75,10 +75,7 @@ func mcpToolTerminalList(rawArgs json.RawMessage) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("terminal: %v", err))
 	}
-	agent, lane := terminalRequesterEnv()
-	if err := termshare.LogList(name, "mcp", agent, lane, os.Getenv("COMMANDEM_AGENT_RUN") == "1"); err != nil {
-		return mcpErrorResult("the terminal access log is unavailable")
-	}
+	// Listings are not logged (see terminalLs): they would evict read receipts.
 	b, _ := json.MarshalIndent(map[string]any{"terminals": rows}, "", "  ")
 	return mcpTextResult(string(b))
 }

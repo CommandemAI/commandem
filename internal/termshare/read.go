@@ -109,11 +109,45 @@ func Sanitize(s string) string {
 	return b.String()
 }
 
+// unwrapRows rejoins rows that the screen wrapped. A hardcopy dump has one row
+// per screen row, and a long line fills the window's width and continues on
+// the next row, so a secret can straddle the break and escape every pattern.
+// Every row as wide as the widest row in the dump (the window width, since no
+// row can be wider) is joined to the row after it. Redaction runs on the
+// joined copy. A line that merely happens to be exactly that wide is joined
+// with its neighbor too, which costs only a missing line break. Rows narrower
+// than 20 columns are never treated as wrapped.
+func unwrapRows(text string) string {
+	lines := strings.Split(text, "\n")
+	width := 0
+	for i, l := range lines {
+		l = strings.TrimRight(l, " \t")
+		lines[i] = l
+		if n := utf8.RuneCountInString(l); n > width {
+			width = n
+		}
+	}
+	if width < 20 {
+		return strings.Join(lines, "\n")
+	}
+	var out []string
+	var cur strings.Builder
+	for i, l := range lines {
+		cur.WriteString(l)
+		if utf8.RuneCountInString(l) == width && i+1 < len(lines) {
+			continue
+		}
+		out = append(out, cur.String())
+		cur.Reset()
+	}
+	return strings.Join(out, "\n")
+}
+
 // Prepare turns raw screen text into what an agent may see: sanitized,
 // redacted (always, regardless of COMMANDEM_NO_REDACT), trailing blank space
 // trimmed, then cut to the last maxLines lines and maxBytes bytes.
 func Prepare(raw string, maxLines, maxBytes int) (text string, redactions int, truncated bool) {
-	text = Sanitize(raw)
+	text = unwrapRows(Sanitize(raw))
 	text, redactions = secrets.Redact(text)
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
@@ -216,13 +250,6 @@ func Read(ctx context.Context, src Source, req ReadRequest) (ReadResult, error) 
 	}
 	return ReadResult{Tab: tab.ID, Origin: origin, Label: CleanIdent(tab.Label), Text: text,
 		Lines: row.Lines, Bytes: row.Bytes, Redactions: redactions, Truncated: truncated}, nil
-}
-
-// LogList appends the receipt for a listing. A listing returns no terminal
-// text, so the row carries no size.
-func LogList(project, via, agent, lane string, unattended bool) error {
-	req := ReadRequest{Project: project, Via: via, Agent: agent, Lane: lane, Unattended: unattended}
-	return AppendAccess(req.receipt(AccessList, "", "", ResultServed, ""))
 }
 
 // ReadAccess returns the receipts for a project, oldest first, newer than

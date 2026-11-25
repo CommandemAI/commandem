@@ -333,3 +333,39 @@ func TestShareFileSchemaAndCorruption(t *testing.T) {
 }
 
 func support0() string { return strings.TrimSuffix(SharePath(), "/terminal-share.json") }
+
+// M2: hardcopy wraps a long line at the window width. A key that straddles the
+// break must still be masked, in every part.
+func TestReadRedactsSecretWrappedAcrossRows(t *testing.T) {
+	isolate(t)
+	key := "sk-ant-api03-" + strings.Repeat("Ab3dEf9hIj", 8) + "XyZ"
+	bare := "ghp" + "_" + strings.Repeat("a1B2c3D4e5", 3) + "a1B2c3"
+	wrap := func(line string, width int) string {
+		var rows []string
+		for len(line) > width {
+			rows = append(rows, line[:width])
+			line = line[width:]
+		}
+		return strings.Join(append(rows, line), "\n")
+	}
+	for _, width := range []int{80, 40, 33} {
+		dump := "$ ls\nfile\n" + wrap("export TOKEN="+key, width) + "\nnext line\n" + wrap("echo "+bare, width) + "\n$ "
+		if err := SetShared(tabA, true, "cli"); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Read(context.Background(), newSource(dump), req(tabA))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{key, bare} {
+			for i := 0; i+12 <= len(secret); i++ {
+				if strings.Contains(res.Text, secret[i:i+12]) {
+					t.Fatalf("width %d: %q of the secret survived:\n%s", width, secret[i:i+12], res.Text)
+				}
+			}
+		}
+		if !strings.Contains(res.Text, "file") || !strings.Contains(res.Text, "next line") {
+			t.Fatalf("width %d: ordinary rows lost:\n%s", width, res.Text)
+		}
+	}
+}
