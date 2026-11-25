@@ -541,6 +541,13 @@
       "takes_project": true
     },
     {
+      "name": "link",
+      "short": "Link a phone signed in to your Commandem account with one click on this Mac: status, pending requests, allow or deny, and the local setting.",
+      "group": "channels",
+      "group_title": "Channels \u0026 servers",
+      "takes_project": false
+    },
+    {
       "name": "links",
       "short": "Run each project's links_check_command + report broken links (--install schedules it).",
       "group": "status",
