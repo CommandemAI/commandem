@@ -153,6 +153,17 @@ Workspace domain. With the issuer `https://accounts.google.com` and
 is not on Google Workspace, do not use Google sign-in with a domain list:
 use your own identity provider.
 
+**Brokers that offer Google.** The `hd` check applies only to Google's own
+issuer host, `accounts.google.com`. If you sign in through a broker (Auth0,
+Firebase or Identity Platform, Cognito, Okta, or similar) that has "Sign in
+with Google" or another social login turned on, the server cannot see that
+the account came from Google, and a personal Google account on a company
+address arrives as a verified email. Restrict at the broker: turn off social
+connections for this application, or require a group or a claim that only
+your organization's accounts carry, and set `--allowed-groups` or
+`--required-claim` to match. The server prints a warning at startup when a
+domain list is the only restriction on a non-Google issuer.
+
 **Rebinding a person.** A role is bound to the first account that signs in
 with its email. If a person legitimately gets a new account at the provider,
 an Admin revokes the grant and grants it again; the next sign-in binds the
@@ -242,8 +253,15 @@ Run it with a read-only root filesystem:
 
 ```bash
 docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -v commandem-data:/data -p 8080:8080 --env-file team.env commandem-server
+  -v commandem-data:/data -p 127.0.0.1:8080:8080 --env-file team.env commandem-server
 ```
+
+Publish the port on `127.0.0.1` only, with the proxy on the same host. The
+image listens in plain HTTP and trusts the proxy's forwarded headers, so
+anything that can reach the published port directly can claim to be HTTPS and
+to come from any address. Never publish it on all interfaces (`-p 8080:8080`).
+If the proxy runs in another container, put both on a user-defined Docker
+network and publish nothing.
 
 The image sets `COMMANDEM_SERVER_MODE=team`, `COMMANDEM_SERVER_DATA_DIR=/data`,
 `COMMANDEM_SERVER_LISTEN=0.0.0.0:8080` and `COMMANDEM_SERVER_BEHIND_PROXY=true`.

@@ -121,8 +121,11 @@ func (r *Reviews) readFull(root *os.Root, name string) (map[string]json.RawMessa
 	if err != nil {
 		return nil, rec, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > maxReviewRecord {
+	if !info.Mode().IsRegular() || info.Size() > maxReviewRecord {
 		return nil, rec, errCorrupt
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return nil, rec, recordModeError(r.c.Dir, name, info.Mode())
 	}
 	file, err := root.Open(name)
 	if err != nil {
@@ -190,6 +193,9 @@ func (r *Reviews) find(root *os.Root, id string) (string, error) {
 		if errors.Is(err, errCorrupt) {
 			corrupt = append(corrupt, name)
 			continue
+		}
+		if errors.Is(err, errRecordMode) {
+			return "", err
 		}
 		if err != nil {
 			continue
