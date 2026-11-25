@@ -45,6 +45,9 @@ func cmdTerminal(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	action := args[0]
+	if code, ok := terminalRequestAction(cmd, action, args[1:]); ok {
+		return code
+	}
 	known := false
 	for _, a := range terminalActions {
 		if a == action {
