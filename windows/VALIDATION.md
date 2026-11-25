@@ -861,3 +861,42 @@ The next separate unit is `t-00c24cae`. Its declared controls, current gate stat
 and limits are recorded in [Windows project discovery](../docs/windows-project-discovery.md).
 Historical counts above do not qualify the new picker; source-bound receipts are
 under support `orchestration/evidence/codex-windows-projects-20261016/`.
+
+## 2026-11-25 Windows Remote stage A0
+
+Stage A0 of the Windows release plan validates the November 24 in-turn approval,
+SPKI pinning, and HTTP host-policy increment. The tested main commit was
+`7ba017e6d09d2840b09694d4ad7cc94d46a68c53`. An incremental Git bundle was
+sent by SCP, verified by SHA-256 in the guest, and checked out in an isolated
+directory under `C:\cm\codex`. The existing checkout was preserved. No GitHub
+credentials were transferred and no tools were installed.
+
+The Windows 11 ARM64 VM used .NET SDK 10.0.301 with the existing .NET 9
+runtimes. PowerShell's effective policy was `Restricted`. The documented
+inline equivalents of `validate.ps1` ran with the same architecture, two
+MSBuild workers, test-before-build order, and separate native exit statuses.
+The measured wall times below include restore and compilation.
+
+| Architecture | Tests passed / failed / skipped | Test wall time | WinUI Debug build | Build wall time | Executable PE machine |
+| --- | --- | ---: | --- | ---: | --- |
+| Native ARM64 | 694 / 0 / 0 | 26.91 s | 0 errors, 0 warnings | 49.94 s | `0xAA64` |
+| x64 under Prism | 694 / 0 / 0 | 28.89 s | 0 errors, 0 warnings | 42.15 s | `0x8664` |
+
+Both test sets include 31 `ChatConfirmationTests` and 61
+`TransportSecurityTests`. VSTest diagnostics for the x64 pass show that the
+ARM64 SDK selected and verified the installed x64 `dotnet.exe` for testhost.
+
+The mutation control removed the `api/chat/decision` POST and its dependent
+receipt check in the guest checkout only. The mutated code compiled. The
+focused ARM64 run exited 1 after 12.56 s with 24 passed, seven failed, and
+zero skipped. Both Allow and Deny wire cases saw GET alone where they
+expected GET and POST. Five receipt/refusal cases also failed. After
+restoring the original file byte for byte and checking its SHA-256, all
+31 confirmation tests passed in 5.82 s. The guest source checkout was clean
+afterward.
+
+A0 required no product compile fixes and exposed no required server change.
+Live server interaction, interactive WinUI validation, and physical x64
+acceptance remain separate gates. Raw output, TRX files, the x64 test-host
+trace, and the mutation receipts are under
+`orchestration/evidence/windows-a0-20261125-7ba017e6/` in Commandem support.
