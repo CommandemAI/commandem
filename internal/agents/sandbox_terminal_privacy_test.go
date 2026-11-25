@@ -45,7 +45,7 @@ func TestAgentSandboxTerminalReadRules(t *testing.T) {
 			}
 			defer closeFn()
 			for _, leaf := range []string{"terminal-sessions", "terminal-evidence", "terminal-scrollback",
-				"terminal-access.jsonl", "terminal-share.json", "terminal-requests"} {
+				"terminal-access.jsonl", "terminal-share.json", "terminal-requests", "terminal-commands.json"} {
 				dir := filepath.Join(state, leaf)
 				if !strings.Contains(args[1], fmt.Sprintf(`(deny file-read* (subpath %q))`, dir)) {
 					t.Errorf("profile is missing the read-deny rule for %s", leaf)
@@ -57,6 +57,7 @@ func TestAgentSandboxTerminalReadRules(t *testing.T) {
 			for _, fixture := range []string{"terminal-sessions/fixture.marks", "terminal-sessions/fixture.nonce",
 				"terminal-evidence/fixture.json", "terminal-scrollback/fixture.txt",
 				"terminal-access.jsonl", "terminal-share.json", "terminal-requests/fixture.json",
+				"terminal-commands.json", "terminal-sessions/cmterm-hc-fixture/screen.txt",
 				"registry-fixture.json", "project.txt"} {
 				path := filepath.Join(state, fixture)
 				allowed := fixture == "project.txt" || fixture == "registry-fixture.json"

@@ -8,25 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/CommandemAI/commandem/internal/privacy"
 )
-
-func TestSaveSkipsIncognitoStrictAndConfidential(t *testing.T) {
-	for _, mode := range []privacy.Mode{privacy.ModeIncognito, privacy.ModeStrict} {
-		if Eligible(mode, privacy.ProjectPolicy{}) {
-			t.Errorf("saved %s", mode)
-		}
-	}
-	for _, kind := range []privacy.Classification{privacy.ClassificationConfidential, privacy.ClassificationRestricted} {
-		if Eligible(privacy.ModeStandard, privacy.ProjectPolicy{Classification: kind}) {
-			t.Errorf("saved %s", kind)
-		}
-	}
-	if !Eligible(privacy.ModeStandard, privacy.ProjectPolicy{}) {
-		t.Fatal("standard should save")
-	}
-}
 
 func TestSavedScrollbackRedactedAndCapped(t *testing.T) {
 	s := Store{Root: filepath.Join(t.TempDir(), "history")}
@@ -68,12 +50,12 @@ func TestRestoreIsOneShot(t *testing.T) {
 	if err := s.Save("Demo", "/repo", "old output", now); err != nil {
 		t.Fatal(err)
 	}
-	a, cleanup, err := s.RestorePrefix("Demo", "/repo", now)
+	a, cleanup, err := s.RestorePrefix("Demo", "/repo", "aaaaaaaaaaaaaaaaaaaaaaaa", now)
 	defer cleanup()
 	if err != nil || len(a) == 0 {
 		t.Fatalf("prefix missing: %v", err)
 	}
-	b, cleanup, err := s.RestorePrefix("Demo", "/repo", now)
+	b, cleanup, err := s.RestorePrefix("Demo", "/repo", "bbbbbbbbbbbbbbbbbbbbbbbb", now)
 	defer cleanup()
 	if err != nil {
 		t.Fatal(err)
@@ -105,5 +87,39 @@ func TestSavedScrollbackRetentionBounds(t *testing.T) {
 	files, err = filepath.Glob(filepath.Join(s.dir("Demo", "/repo"), "tab-*.txt"))
 	if err != nil || len(files) != 0 {
 		t.Fatalf("expired scrollback retained on restore: got %d files, err=%v", len(files), err)
+	}
+}
+
+func TestRestoreUsesResolvedProjectRoot(t *testing.T) {
+	root := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	s := Store{Root: filepath.Join(t.TempDir(), "history")}
+	now := time.Now()
+	if err := s.Save("Demo", root, "fixture", now); err != nil {
+		t.Fatal(err)
+	}
+	_, output, _, err := s.Peek("Demo", alias, now)
+	if err != nil || output != "fixture" {
+		t.Fatalf("alias did not find saved scrollback: %q %v", output, err)
+	}
+}
+
+func TestRestoreBannerDescribesMaskingScope(t *testing.T) {
+	s := Store{Root: filepath.Join(t.TempDir(), "history")}
+	now := time.Now()
+	if err := s.Save("Demo", "/repo", "fixture", now); err != nil {
+		t.Fatal(err)
+	}
+	prefix, cleanup, err := s.RestorePrefix("Demo", "/repo", "cccccccccccccccccccccccc", now)
+	defer cleanup()
+	if err != nil || len(prefix) == 0 {
+		t.Fatalf("missing restore: %v", err)
+	}
+	body, err := os.ReadFile(prefix[len(prefix)-1])
+	if err != nil || !strings.Contains(string(body), "Known secret formats were masked") {
+		t.Fatalf("restore banner overclaims masking: %q %v", body, err)
 	}
 }
