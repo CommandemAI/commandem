@@ -3,15 +3,18 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/codescan"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/roles"
 	"io"
 	"net"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -37,6 +40,10 @@ func cmdChatPermissionHook(args []string) int {
 	fs.SetOutput(io.Discard)
 	tierOnly := fs.Bool("tier-only", false, "apply token tiering without overriding native permissions")
 	sock := fs.String("sock", "", "proxy permission socket path")
+	posture := fs.String("posture", "", "recorded Claude approval posture")
+	dir := fs.String("dir", "", "recorded policy root")
+	project := fs.String("project", "", "recorded project for the approval journal")
+	private := fs.Bool("private", false, "skip durable approval evidence")
 	if err := fs.Parse(args); err != nil {
 		emitHookDecision("deny", "commandem: bad hook invocation")
 		return 0
@@ -107,19 +114,36 @@ func cmdChatPermissionHook(args []string) int {
 		}
 		return 0
 	}
-	decision, reason := askProxy(*sock, payload)
+	tookFallback := false
+	decision, reason := askProxyWithFallback(*sock, payload, func() (string, string) {
+		if *posture == "" {
+			return "deny", "commandem: chat proxy not reachable"
+		}
+		tookFallback = !*private
+		return agents.DecideOwnerlessClaudeHook(payload, *posture, *dir, *project, *private)
+	})
 	emitHookDecision(decision, reason)
+	if tookFallback {
+		interactionevents.FlushApprovalJournal()
+	}
 	return 0
 }
 
 // askProxy round-trips the claude payload to the proxy and returns its
 // decision. Any failure -> deny (fail-closed).
 func askProxy(sock string, payload []byte) (decision, reason string) {
+	return askProxyWithFallback(sock, payload, nil)
+}
+
+func askProxyWithFallback(sock string, payload []byte, fallback func() (string, string)) (decision, reason string) {
 	if sock == "" {
 		return "deny", "commandem: no permission socket"
 	}
 	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
 	if err != nil {
+		if fallback != nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) {
+			return fallback()
+		}
 		return "deny", "commandem: chat proxy not reachable"
 	}
 	defer conn.Close()
