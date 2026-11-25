@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"io"
@@ -20,7 +21,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/webtransport"
 )
 
-const tlsTestToken = "0123456789abcdef0123456789abcdef"
+var tlsTestToken = rand.Text()
 
 // isolateWebTransport gives a test a private support directory and a fixed,
 // offline view of the network: a LAN address plus Tailscale on a tunnel.

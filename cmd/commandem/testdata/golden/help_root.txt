@@ -152,6 +152,7 @@ Registry & hygiene:
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
   icon                   Set a project's avatar emoji (or --clear for the monogram).
+  identity               Commit identity: the author name and email for every registered repository; --apply writes repo-local git config and the pre-commit check, --scan counts other author emails.
   import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a commandem.toml manifest in the current dir.
   instructions           Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).
