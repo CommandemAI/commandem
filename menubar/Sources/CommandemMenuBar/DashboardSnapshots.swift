@@ -10,10 +10,14 @@ enum DashboardSnapshotCatalog {
     static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed", "fleet-cards"]
     static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed"]
 
+    /// Command view (Mission m-e1371166): busy and empty fleets, wide and narrow.
+    static let commandCases = [("busy", 980), ("empty", 980), ("busy", 520), ("empty", 520)]
+
     static var names: [String] {
         var out: [String] = []
         for dark in [true, false] {
             let scheme = dark ? "dark" : "light"
+            out += commandCases.map { "dashboard-bridge-command-\($0.0)-\($0.1)-\(scheme).png" }
             out += bridgeStates.map { "dashboard-bridge-\($0)-\(scheme).png" }
             out += reviewStates.map { "review-dash-\($0)-\(scheme).png" }
         }
@@ -63,6 +67,22 @@ extension Snapshot {
                 }
                 if dark {
                     reviewShot("review-dash-busy-520-dark", BridgeFixtures.reviewDashboard, width: 520, height: 1900, theme: theme, dark: true)
+                }
+                for (state, width) in DashboardSnapshotCatalog.commandCases {
+                    let busy = state == "busy"
+                    let name = "dashboard-bridge-command-\(state)-\(Int(width))-\(scheme)"
+                    shot(name, into: dir, size: CGSize(width: width, height: busy ? (width < 600 ? 7200 : 4800) : 1500)) {
+                        SuperPaneChrome(title: WorkPane.bridge.title, icon: WorkPane.bridge.icon, host: WorkPaneHost(), contentKey: name) {
+                            BridgePaneView(model: model, paneHost: WorkPaneHost(),
+                                           previewInput: busy ? BridgeFixtures.dashboardCommandBusy : BridgeFixtures.dashboardCommandEmpty,
+                                           previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
+                                           previewRolePayload: RolesSettingsPayload.fixture)
+                        }
+                        .themedSurface(.base, fallback: Color.clear)
+                        .themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
                 }
                 for (state, input, debriefFailed, height) in bridgeCases {
                     let name = "dashboard-bridge-\(state)-\(scheme)"
