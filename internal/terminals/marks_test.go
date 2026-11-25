@@ -1,0 +1,171 @@
+package terminals
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseMarksSkipsMalformedAndDecodes(t *testing.T) {
+	in := "#commandem-marks\t1\n" +
+		"A\t100\nB\t101\n" +
+		"C\t102\t/tmp/a%20b\techo%09hi%0Athere%25\n" +
+		"D\t300\t7\n" +
+		"X\t1\n" + "A\tnotanumber\n" + "D\t400\n" + "C\t5\tcwd\n" + "\n"
+	marks := ParseMarks(strings.NewReader(in))
+	if len(marks) != 4 {
+		t.Fatalf("want 4 valid rows, got %+v", marks)
+	}
+	if marks[2].Cmd != "echo\thi\nthere%" || marks[2].Cwd != "/tmp/a b" {
+		t.Fatalf("decode: %+v", marks[2])
+	}
+	blocks := BuildBlocks(marks)
+	if len(blocks) != 1 || blocks[0].Exit == nil || *blocks[0].Exit != 7 || blocks[0].DurationMs != 198 || blocks[0].Running {
+		t.Fatalf("blocks: %+v", blocks)
+	}
+}
+
+func TestBuildBlocksRunningAndInterrupted(t *testing.T) {
+	marks := []Mark{{Kind: "C", TimeMs: 1, Cmd: "a"}, {Kind: "C", TimeMs: 5, Cmd: "b"}, {Kind: "D", TimeMs: 9, Exit: 0}, {Kind: "C", TimeMs: 20, Cmd: "c"}}
+	b := BuildBlocks(marks)
+	if len(b) != 3 || b[0].Exit != nil || b[0].Running || b[1].Exit == nil || !b[2].Running {
+		t.Fatalf("blocks: %+v", b)
+	}
+}
+
+func TestReadMarksCompactsLargeFile(t *testing.T) {
+	m := Manager{Root: t.TempDir()}
+	id := strings.Repeat("a", 24)
+	p, _ := m.MarksPath(id)
+	var sb strings.Builder
+	sb.WriteString(marksHeader + "\n")
+	for i := 0; i < 8000; i++ {
+		sb.WriteString("C\t" + itoa(1000+i) + "\t/x\t" + strings.Repeat("c", 60) + "\nD\t" + itoa(1001+i) + "\t0\n")
+	}
+	if err := os.WriteFile(p, []byte(sb.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	if _, err := m.ReadMarks(id); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	rows := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(rows) != marksKeepRows+1 || rows[0] != marksHeader {
+		t.Fatalf("compacted to %d rows (header %q)", len(rows), rows[0])
+	}
+	if st, _ := os.Stat(p); st.Mode().Perm() != 0600 {
+		t.Fatalf("mode %v", st.Mode())
+	}
+}
+
+func TestCreateWithRecordsMetadataAndRemovesSidecars(t *testing.T) {
+	m, root := screenFixture(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := m.CreateWith(ctx, "P", work, "/bin/zsh", []string{"-l"}, StartOptions{Label: "build", Origin: "agent", Agent: "claude", Lane: "claude-4", RequestID: "tr-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Integration != "zsh" || s.Origin != "agent" || s.Label != "build" || s.SchemaVersion != 2 {
+		t.Fatalf("session %+v", s)
+	}
+	raw, _ := os.ReadFile(filepath.Join(m.Root, s.ID+".json"))
+	nonce, _ := os.ReadFile(m.noncePath(s.ID))
+	if len(nonce) != 16 || strings.Contains(string(raw), string(nonce)) {
+		t.Fatalf("nonce must be a 16-hex sidecar and absent from the record (%q)", nonce)
+	}
+	for _, p := range []string{m.marksPath(s.ID), m.noncePath(s.ID)} {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0600 {
+			t.Fatalf("%s: %v %v", p, st, err)
+		}
+	}
+	if err := m.Close(ctx, "P", work, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{m.marksPath(s.ID), m.noncePath(s.ID)} {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("%s survived Close", p)
+		}
+	}
+	// CloseAll removes them too.
+	s2, err := m.CreateWith(ctx, "P", work, "/bin/bash", []string{"-l"}, StartOptions{})
+	if err != nil || s2.Integration != "bash" || s2.BracketedPaste {
+		t.Fatalf("bash 3.2 tab: %+v %v", s2, err)
+	}
+	if closed, _, err := m.CloseAll(ctx); err != nil || closed != 1 {
+		t.Fatalf("closeall %d %v", closed, err)
+	}
+	if _, err := os.Stat(m.marksPath(s2.ID)); err == nil {
+		t.Fatal("marks survived CloseAll")
+	}
+	// No integration: no marks, recorded as disabled.
+	s3, err := m.CreateWith(ctx, "P", work, "/bin/zsh", []string{"-l"}, StartOptions{NoIntegration: true})
+	if err != nil || s3.Integration != "disabled" {
+		t.Fatalf("%+v %v", s3, err)
+	}
+	defer m.Close(ctx, "P", work, s3.ID)
+	if _, err := os.Stat(m.marksPath(s3.ID)); err == nil {
+		t.Fatal("a disabled tab must not have a marks file")
+	}
+}
+
+func TestSaveRefusesNewerSchema(t *testing.T) {
+	m := Manager{Root: t.TempDir()}
+	id := strings.Repeat("b", 24)
+	p := filepath.Join(m.Root, id+".json")
+	b, _ := json.Marshal(map[string]any{"id": id, "schema_version": 99})
+	os.WriteFile(p, b, 0600)
+	if err := m.save(Session{ID: id, Project: "P", Root: "/x"}); err == nil {
+		t.Fatal("rewrote a record stamped with a newer schema")
+	}
+}
+
+// The ArgvPrefix seam: the shell runs under the prefix, and only when set.
+func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
+	m, root := screenFixture(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	marker := filepath.Join(t.TempDir(), "ran")
+	wrapper := filepath.Join(t.TempDir(), "wrap.sh")
+	os.WriteFile(wrapper, []byte("#!/bin/sh\necho \"$@\" > "+marker+"\nexec \"$@\"\n"), 0700)
+	s, err := m.CreateWith(ctx, "P", work, "/bin/sh", []string{"-c", "sleep 20"}, StartOptions{ArgvPrefix: []string{wrapper}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(ctx, "P", work, s.ID)
+	_ = attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, nil)
+	got, _ := os.ReadFile(marker)
+	if strings.TrimSpace(string(got)) != "/bin/sh -c sleep 20" {
+		t.Fatalf("prefix not applied: %q", got)
+	}
+	if _, err := m.CreateWith(ctx, "P", work, "/bin/sh", nil, StartOptions{ArgvPrefix: []string{"arch"}}); err == nil {
+		t.Fatal("relative prefix admitted")
+	}
+}
+
+func TestNoStuffCommandAnywhere(t *testing.T) {
+	for _, dir := range []string{".", "../termreq", "../../cmd/commandem"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+			if strings.Contains(string(b), `"stuff"`) || strings.Contains(string(b), "-X stuff") {
+				t.Fatalf("%s/%s injects with screen stuff; use the attached PTY path", dir, e.Name())
+			}
+		}
+	}
+}

@@ -25,7 +25,7 @@ func TestTerminalHelpMatchesGolden(t *testing.T) {
 func TestTerminalActionsAreStubs(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	for _, action := range []string{"ls", "read", "blocks", "check", "run", "type", "share", "log", "evidence", "commands"} {
+	for _, action := range []string{"ls", "read", "check", "run", "type", "share", "log", "evidence", "commands"} {
 		out, errOut, code := c.run("terminal", action, "demo")
 		if code != 1 || out != "" || !strings.Contains(errOut, "commandem: terminal "+action+" is not built yet") {
 			t.Fatalf("%s: code=%d out=%q err=%q", action, code, out, errOut)
