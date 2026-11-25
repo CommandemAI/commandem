@@ -86,9 +86,9 @@
                         SelectionChanged="Navigation_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="NavStatus" Content="Status" Tag="Status" AutomationProperties.AutomationId="NavStatus" />
-                <NavigationViewItem Content="Needs you" Tag="NeedsYou" AutomationProperties.AutomationId="NavNeedsYou" />
+                <NavigationViewItem x:Name="NavNeedsYou" Content="Needs you" Tag="NeedsYou" AutomationProperties.AutomationId="NavNeedsYou" />
                 <NavigationViewItem x:Name="NavChat" Content="Chat" Tag="Chat" AutomationProperties.AutomationId="NavChat" />
-                <NavigationViewItem Content="Approvals" Tag="Approvals" AutomationProperties.AutomationId="NavApprovals" />
+                <NavigationViewItem x:Name="NavApprovals" Content="Approvals" Tag="Approvals" AutomationProperties.AutomationId="NavApprovals" />
                 <NavigationViewItem Content="Roadmap" Tag="Roadmap" AutomationProperties.AutomationId="NavRoadmap" />
                 <NavigationViewItem Content="Runs and tasks" Tag="Actions" AutomationProperties.AutomationId="NavRuns" />
                 <NavigationViewItem x:Name="NavConnection" Content="Connection and devices" Tag="Connection"
@@ -116,7 +116,7 @@
                         <InfoBar x:Name="InboxError" IsOpen="False" IsClosable="False" Severity="Warning" />
                         <TextBlock x:Name="InboxState" Text="No review items loaded." TextWrapping="Wrap" />
                         <TextBlock x:Name="InboxEmpty" Text="Connect to see items that need review." TextWrapping="Wrap" />
-                        <ItemsControl x:Name="InboxItems" ItemTemplate="{StaticResource InboxTemplate}" />
+                        <ListView x:Name="InboxItems" ItemTemplate="{StaticResource InboxTemplate}" SelectionMode="Single" />
                         <TextBlock x:Name="InboxReadOnlyReason" AutomationProperties.AutomationId="InboxReadOnlyReason"
                                    Text="This inbox is read-only in the Windows preview. Approve and dismiss are unavailable here."
                                    TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -171,6 +171,9 @@
                         </Expander>
                         <TextBlock Text="About Commandem" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <TextBlock x:Name="AboutVersion" AutomationProperties.AutomationId="AboutVersion" />
+                        <ToggleSwitch x:Name="StartupToggle" Header="Open Commandem when you log in" Visibility="Collapsed"
+                                      AutomationProperties.AutomationId="StartupToggle" Toggled="StartupToggle_Toggled" />
+                        <TextBlock x:Name="StartupHelp" TextWrapping="Wrap" />
                         <TextBlock Text="This device's permissions" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <TextBlock x:Name="DevicePermissionMessage" Text="Connect to check this device's permissions." TextWrapping="Wrap"
                                    AutomationProperties.AutomationId="DevicePermission" />
