@@ -115,7 +115,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			if err != nil {
 				return nil, func() {}, fmt.Errorf("acp agent %q: egress proxy: %w", profile.Name, err)
 			}
-			name, args, ok := sandbox.WrapConfined(bin, args, []string{opts.WorkingDir})
+			name, args, ok := sandbox.WrapConfined(bin, args, []string{opts.WorkingDir}, terminalSandboxReadDenials()...)
 			if !ok {
 				_ = proxy.Close()
 				return nil, func() {}, fmt.Errorf("acp agent %q: sandbox could not be applied", profile.Name)
