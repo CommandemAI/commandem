@@ -74,7 +74,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case fleetTerminal
     case credentials
     /// Bridge and Review: the live hosts of BridgeDoc and ReviewDoc (design-review 10).
-    case bridge, review
+    case bridge, review, design
 
     var id: String { rawValue }
 
@@ -92,6 +92,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .experiments: return ProductWorkspace.experiments.title
         case .runner: return "Runner settings"
         case .discover: return "Discover"
+        case .design: return "Design"
         case .branchReview: return "Review & Merge"
         case .gitRollup: return ProductPaneName.gitAcrossProjects
         case .brief: return ProductPaneName.standingDirectives
@@ -120,6 +121,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .experiments: return ProductWorkspace.experiments.systemImage
         case .runner: return "play.circle"
         case .discover: return "square.grid.2x2"
+        case .design: return "pencil.and.outline"
         case .branchReview: return "arrow.triangle.merge"
         case .gitRollup: return "point.3.connected.trianglepath.dotted"
         case .brief: return "doc.text.magnifyingglass"
@@ -151,6 +153,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .experiments: return "experiments"
         case .runner: return "runner"
         case .discover: return "discover"
+        case .design: return "design"
         case .branchReview: return "reviewMerge"
         case .gitRollup: return "gitRollup"
         case .brief: return "brief"
