@@ -2,17 +2,23 @@ package participation
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 )
+
+// The reserved project is local configuration; tests pin a neutral fixture.
+func init() { os.Setenv(matrixreserve.EnvVar, "Keystone") }
 
 func fixture() Snapshot {
 	return Snapshot{Projects: []Project{
 		{Name: "Origin", Tags: []string{"private"}, Group: "sample", ManifestTOML: "[privacy]\nclassification = \"restricted\"\n"},
 		{Name: "Destination", Tags: []string{"client"}, Group: "sample"},
 		{Name: "Other"},
-		{Name: "Project3", ManifestTOML: "[matrix]\nparticipate = true\n"},
+		{Name: "KeYsToNe", ManifestTOML: "[matrix]\nparticipate = true\n"},
 	}}
 }
 
@@ -21,14 +27,14 @@ func TestResolveParticipationRules(t *testing.T) {
 		name, settings, manifest string
 		want                     map[string]bool
 	}{
-		{"default_includes_sensitive", "", "", map[string]bool{"Origin": true, "Destination": true, "Other": true, "Project3": false}},
-		{"Project3_double_override", "[matrix]\ninclude=[\"Project3\"]", "", map[string]bool{"Origin": false, "Destination": false, "Other": false, "Project3": false}},
-		{"manifest_true_over_exclude", "[matrix]\nexclude=[\"Origin\"]", "[matrix]\nparticipate=true", map[string]bool{"Origin": true, "Destination": true, "Other": true, "Project3": false}},
-		{"manifest_false_over_include", "[matrix]\ninclude=[\"Origin\"]", "[matrix]\nparticipate=false", map[string]bool{"Origin": false, "Destination": false, "Other": false, "Project3": false}},
-		{"exclude_beats_include", "[matrix]\ninclude=[\"Origin\"]\nexclude=[\"Origin\"]", "", map[string]bool{"Origin": false, "Destination": false, "Other": false, "Project3": false}},
-		{"include_allowlist", "[matrix]\ninclude=[\"Destination\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "Project3": false}},
-		{"tag_include", "[matrix]\ninclude=[\"tag:CLIENT\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "Project3": false}},
-		{"group_include_tag_exclude", "[matrix]\ninclude=[\"group:SAMPLE\"]\nexclude=[\"tag:private\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "Project3": false}},
+		{"default_includes_sensitive", "", "", map[string]bool{"Origin": true, "Destination": true, "Other": true, "KeYsToNe": false}},
+		{"reserved_double_override", "[matrix]\ninclude=[\"KeYsToNe\"]", "", map[string]bool{"Origin": false, "Destination": false, "Other": false, "KeYsToNe": false}},
+		{"manifest_true_over_exclude", "[matrix]\nexclude=[\"Origin\"]", "[matrix]\nparticipate=true", map[string]bool{"Origin": true, "Destination": true, "Other": true, "KeYsToNe": false}},
+		{"manifest_false_over_include", "[matrix]\ninclude=[\"Origin\"]", "[matrix]\nparticipate=false", map[string]bool{"Origin": false, "Destination": false, "Other": false, "KeYsToNe": false}},
+		{"exclude_beats_include", "[matrix]\ninclude=[\"Origin\"]\nexclude=[\"Origin\"]", "", map[string]bool{"Origin": false, "Destination": false, "Other": false, "KeYsToNe": false}},
+		{"include_allowlist", "[matrix]\ninclude=[\"Destination\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "KeYsToNe": false}},
+		{"tag_include", "[matrix]\ninclude=[\"tag:CLIENT\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "KeYsToNe": false}},
+		{"group_include_tag_exclude", "[matrix]\ninclude=[\"group:SAMPLE\"]\nexclude=[\"tag:private\"]", "", map[string]bool{"Origin": false, "Destination": true, "Other": false, "KeYsToNe": false}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := fixture()
