@@ -117,15 +117,18 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		return 0
 	case "show":
 		version, _ := cmd.Flags().GetInt("version")
-		_, v, raw, err := store.LoadReadOnlyOrBuiltin(args[0], version)
+		t, v, raw, err := store.LoadReadOnlyOrBuiltin(args[0], version)
 		if err != nil {
 			return swarmError(cmd, err)
 		}
 		if asJSON {
+			// definition is the parsed template (additive), so an editor never
+			// parses TOML itself.
 			return swarmJSON(cmd, "template", struct {
 				swarmtemplate.Version
-				Content string `json:"content"`
-			}{v, string(raw)})
+				Content    string                  `json:"content"`
+				Definition *swarmtemplate.Template `json:"definition"`
+			}{v, string(raw), t})
 		}
 		if _, err = fmt.Fprint(cmd.OutOrStdout(), string(raw)); err != nil {
 			return swarmError(cmd, err)

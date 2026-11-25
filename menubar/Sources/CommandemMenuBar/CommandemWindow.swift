@@ -1097,6 +1097,7 @@ struct CommandemWindowView: View {
                 .sheet(isPresented: $showSquadronLaunch) {
                     SquadronLaunchSheetHost(commandemPath: model.commandemPath,
                                             projects: model.projects.map(\.name),
+                                            contextProject: selection,
                                             openBridge: { openWorkPane(.bridge) })
                 }
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.

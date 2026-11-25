@@ -210,18 +210,45 @@ enum DesignTabRouting {
     static let captureDetour = ProjectDetailView.Tab.chat
 }
 
-/// The Design tab of one project: its own draft, the shared library.
+/// The two sections of the Design tab.
+enum DesignTabSection: String, CaseIterable, Identifiable {
+    case visual = "Visual"
+    case bots = "Bots"
+    var id: String { rawValue }
+}
+
+/// The Design tab of one project: its own draft, the shared library, and the
+/// Bots section (personas and squadron templates).
 struct DesignTabHost: View {
     let project: String
     let model: CommandemModel
     @ObservedObject var state: ProjectViewState
+    @State private var section: DesignTabSection = .visual
 
     var body: some View {
-        DesignPaneView(
-            draft: DesignDraftRegistry.shared.draft(for: project), model: model, project: project,
-            library: DesignLibraryModel.shared,
-            actions: DesignTabActions(
-                leave: { state.tab = DesignTabRouting.captureDetour },
-                returnHere: { state.tab = DesignTabRouting.tab }))
+        VStack(spacing: 0) {
+            Picker("Section", selection: $section) {
+                ForEach(DesignTabSection.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 220)
+            .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("design.section")
+            Divider()
+            switch section {
+            case .visual:
+                DesignPaneView(
+                    draft: DesignDraftRegistry.shared.draft(for: project), model: model, project: project,
+                    library: DesignLibraryModel.shared,
+                    actions: DesignTabActions(
+                        leave: { state.tab = DesignTabRouting.captureDetour },
+                        returnHere: { state.tab = DesignTabRouting.tab }))
+            case .bots:
+                BotsSectionHost(project: project, commandemPath: model.commandemPath,
+                                projects: model.projects.map(\.name))
+            }
+        }
     }
 }
