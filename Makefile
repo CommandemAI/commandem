@@ -69,6 +69,7 @@ release-script-test:
 	@python3 -m unittest scripts.test_package_cli
 	@python3 scripts/test_verify_package.py
 	@python3 scripts/test_release_version.py
+	@python3 scripts/test_windows_version.py
 	@python3 scripts/test_beta_package_feed.py
 	@python3 scripts/test_release_public.py
 	@python3 -m unittest scripts.test_android_release
