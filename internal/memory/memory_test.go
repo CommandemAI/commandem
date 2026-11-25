@@ -89,10 +89,10 @@ func TestSearchCrossProjectRanking(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	mustAdd(t, Entry{Project: "beacon", Kind: KindFix, Text: "the flaky retry race was a missing mutex on the stdin queue"})
 	mustAdd(t, Entry{Project: "polaris", Kind: KindNote, Text: "the menubar uses SwiftUI"})
-	mustAdd(t, Entry{Project: "claimer", Kind: KindPattern, Text: "retry with exponential backoff for the network calls"})
+	mustAdd(t, Entry{Project: "climber", Kind: KindPattern, Text: "retry with exponential backoff for the network calls"})
 
 	// Cross-project search (project="") -- the moat: surface a lesson from a
-	// DIFFERENT repo. beacon + claimer match "retry"; the menubar note doesn't.
+	// DIFFERENT repo. beacon + climber match "retry"; the menubar note doesn't.
 	res, err := Search("flaky retry race", "", 10)
 	if err != nil {
 		t.Fatal(err)
@@ -107,8 +107,8 @@ func TestSearchCrossProjectRanking(t *testing.T) {
 	for _, r := range res {
 		projects[r.Project] = true
 	}
-	if !projects["beacon"] || !projects["claimer"] {
-		t.Errorf("cross-project search should surface beacon + claimer, got %v", projects)
+	if !projects["beacon"] || !projects["climber"] {
+		t.Errorf("cross-project search should surface beacon + climber, got %v", projects)
 	}
 	if projects["polaris"] {
 		t.Error("the menubar note has no term overlap and should not match")
@@ -118,7 +118,7 @@ func TestSearchCrossProjectRanking(t *testing.T) {
 func TestSearchProjectScope(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	mustAdd(t, Entry{Project: "beacon", Text: "retry race fix"})
-	mustAdd(t, Entry{Project: "claimer", Text: "retry backoff"})
+	mustAdd(t, Entry{Project: "climber", Text: "retry backoff"})
 
 	res, err := Search("retry", "beacon", 10)
 	if err != nil {

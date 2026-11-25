@@ -543,7 +543,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
     /// what is left, stepping to fewer labels instead of squeezing the name.
     func testTheBarGivesUpLabelsBeforeTheNameIsSqueezed() throws {
         let other: CGFloat = 40
-        for name in ["Commandem", "datasci-241-ps4-study-group-with-a-very-long-name"] {
+        for name in ["Commandem", "example-lab-ps4-study-group-with-a-very-long-name"] {
             let reserve = ProjectBarFit.nameReserve(for: name)
             var previousBarWidth: CGFloat = .infinity
             for width: CGFloat in [1400, 900, 760, 560, 420] {

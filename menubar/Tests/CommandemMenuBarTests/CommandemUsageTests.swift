@@ -16,7 +16,7 @@ final class CommandemUsageTests: XCTestCase {
           "projects":[
             {"name":"Commandem","sessions":7,"user_messages":120,
              "assistant_messages":120,"input_tokens":1024000,"output_tokens":512000},
-            {"name":"Claimer","sessions":5,"user_messages":180,
+            {"name":"Climber","sessions":5,"user_messages":180,
              "assistant_messages":180,"input_tokens":3072000,"output_tokens":512000}
           ]
         }

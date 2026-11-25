@@ -6,7 +6,7 @@ import XCTest
 /// HISTORY-STARTUP-FAILED reason=local_page_unavailable is self-describing.
 final class ChatStartupHistoryCauseTests: XCTestCase {
     private func candidate() -> ChatStartupHistory.Candidate {
-        .init(project: "Cardem", namespace: "Cardem", provider: "codex", account: "default",
+        .init(project: "Keystone", namespace: "Keystone", provider: "codex", account: "default",
               session: "019a-fixture", workbench: false)
     }
     /// A throwaway executable that prints `stdout` and exits with `code`.

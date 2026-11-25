@@ -58,16 +58,16 @@ def prepare(index_path, feedback_path, output):
     _, candidates, available = corpus.project_cache(index, excluded_pairs=known)
     if not candidates:
         raise ValueError("no unjudged pairs in the bounded saved sample")
-    # Cardem context is excluded before title assembly. Read saved metadata only.
+    # Reserved-project context is excluded before title assembly. Read saved metadata only.
     titles = {n["id"]: n.get("title") for n in index["projection"]["graph"]["nodes"]
-              if not corpus.cardem(n.get("project"))}
+              if not corpus.reserved(n.get("project"))}
     for c in candidates:
         c["from_title"], c["to_title"] = title(titles[c["from"]]), title(titles[c["to"]])
     baseline = {"feature_revision": corpus.REVISION, "examples": labels}
     pack = {"schema": 1, "candidates": candidates,
             "input_bindings": {"saved_index": index_binding, "feedback": feedback_binding},
             "inventory": inventory, "baseline_sha256": corpus.digest(baseline),
-            "cache_limitations": {"titles_only": True, "historical_cardem_reads_unknown": True,
+            "cache_limitations": {"titles_only": True, "historical_reserved_reads_unknown": True,
                                   "current_complete_inventory": False,
                                   "time_proximity": "existing software default0; not measured"},
             "provider_calls": 0, "training_authorized": False}
@@ -109,7 +109,7 @@ def load_pack(path):
         if type(c) is not dict or set(c) != CANDIDATE_FIELDS or c["label"] is not None:
             raise ValueError("malformed or prelabelled candidate")
         row = label_row(c, "related")  # validation only; never saved/inferred
-        if not corpus.valid_label(row) or corpus.cardem(c["from_project"]) or corpus.cardem(c["to_project"]):
+        if not corpus.valid_label(row) or corpus.reserved(c["from_project"]) or corpus.reserved(c["to_project"]):
             raise ValueError("invalid candidate provenance")
         if any(type(c[k]) is not str or len(c[k]) > 2000 or title(c[k]) != c[k] for k in ("from_title", "to_title")):
             raise ValueError("invalid review title")
@@ -118,7 +118,7 @@ def load_pack(path):
             raise ValueError("duplicate candidate")
         seen.add(pair)
     labels, report = corpus.validate(baseline["examples"], pack["inventory"])
-    if report["counts"]["invalid_rows"] or report["counts"]["cardem_excluded_rows"] or report["counts"]["conflicting_provenance_pairs"]:
+    if report["counts"]["invalid_rows"] or report["counts"]["reserved_excluded_rows"] or report["counts"]["conflicting_provenance_pairs"]:
         raise ValueError("invalid baseline")
     if any(tuple(sorted((r["from"], r["to"]))) in seen for r in labels):
         raise ValueError("candidate already judged")
@@ -146,7 +146,7 @@ def review(path, output, read_key):
         with os.fdopen(fd, "wb") as stream:
             print("Offline frozen sample: at most3 pairs; cached titles only.")
             print("No commandem/refresh/import/train. Missing context: skip; labels require your judgment.")
-            print("Historical Cardem reads unknown; no new transcript reads. r=related u=unrelated s=skip q=quit")
+            print("Historical reserved-project reads unknown; no new transcript reads. r=related u=unrelated s=skip q=quit")
             for i, c in enumerate(pack["candidates"], 1):
                 delivered += 1
                 print(f"\n[{i}/{len(pack['candidates'])}] A [{c['from_project']}/{c['from_provider']}] {c['from_title']}")

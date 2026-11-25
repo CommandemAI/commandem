@@ -7,8 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 	"github.com/CommandemAI/commandem/internal/matrixtraining/report"
 )
+
+// The reserved project is local configuration; tests pin a neutral fixture.
+func init() { os.Setenv(matrixreserve.EnvVar, "Keystone") }
 
 // These controls deliberately use only the existing frozenInput/run interfaces.
 // The pre-change negative is a valid snapshot rejected by the current decoder,
@@ -91,12 +95,12 @@ func TestOfflineParticipationApprovedRuleContract(t *testing.T) {
 		name     string
 		settings string
 		manifest string
-		cardem   bool
+		reserved bool
 		want     map[string]bool
 		weakRows int
 	}{
-		{"Cardem_double_override", "[matrix]\ninclude = [\"CaRdEm\"]\n", "[matrix]\nparticipate = true\n", true,
-			map[string]bool{"CaRdEm": false, "Destination": false, "Other": false, "HeldOut": false}, 0},
+		{"reserved_double_override", "[matrix]\ninclude = [\"KeYsToNe\"]\n", "[matrix]\nparticipate = true\n", true,
+			map[string]bool{"KeYsToNe": false, "Destination": false, "Other": false, "HeldOut": false}, 0},
 		{"manifest_true_over_global_exclude", "[matrix]\nexclude = [\"Origin\"]\n", "[matrix]\nparticipate = true\n", false,
 			map[string]bool{"Origin": true, "Destination": true, "Other": true, "HeldOut": true}, 2},
 		{"manifest_false_over_global_include", "[matrix]\ninclude = [\"Origin\"]\n", "[matrix]\nparticipate = false\n", false,
@@ -116,9 +120,9 @@ func TestOfflineParticipationApprovedRuleContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			origin := "Origin"
-			if tc.cardem {
-				raw = bytes.ReplaceAll(raw, []byte(`"Origin"`), []byte(`"CaRdEm"`))
-				origin = "CaRdEm"
+			if tc.reserved {
+				raw = bytes.ReplaceAll(raw, []byte(`"Origin"`), []byte(`"KeYsToNe"`))
+				origin = "KeYsToNe"
 			}
 			var object map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &object); err != nil {
@@ -324,19 +328,19 @@ func TestOfflineParticipationRejectsInvalidWithoutOutput(t *testing.T) {
 	}
 }
 
-// Existing core admission recognizes a path's final component as Cardem.
+// Existing core admission recognizes a path's final component as the reserved project.
 // A real sampled-gold row proves the core floor separately from the new
 // pre-holdout config map/report. No claim of an admitted-row escape follows.
-func TestOfflineParticipationCardemPathFloor(t *testing.T) {
+func TestOfflineParticipationReservedPathFloor(t *testing.T) {
 	for _, tc := range []struct {
 		name, project string
 		included      bool
 	}{
-		{"plain", "CaRdEm", false},
-		{"slash_alias", "/fixture/CaRdEm/", false},
-		{"windows_alias", `C:\fixture\CaRdEm\`, false},
-		{"not_last_component", "/Cardem/fixture", true},
-		{"similar_name", "Cardem-next", true},
+		{"plain", "KeYsToNe", false},
+		{"slash_alias", "/fixture/KeYsToNe/", false},
+		{"windows_alias", `C:\fixture\KeYsToNe\`, false},
+		{"not_last_component", "/Keystone/fixture", true},
+		{"similar_name", "Keystone-next", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			object := participationObject(t)
@@ -363,7 +367,7 @@ func TestOfflineParticipationCardemPathFloor(t *testing.T) {
 			object["participation_config"], _ = json.Marshal(config)
 			data, _, err := runParticipationObject(t, object, t.TempDir())
 			if err != nil {
-				t.Fatalf("INVALID_CARDEM_PATH_FIXTURE: %v", err)
+				t.Fatalf("INVALID_RESERVED_PATH_FIXTURE: %v", err)
 			}
 			var exported struct {
 				report.Export
@@ -379,26 +383,26 @@ func TestOfflineParticipationCardemPathFloor(t *testing.T) {
 			}
 			frozen, found := exported.Frozen.Participation[tc.project]
 			if !found || frozen != tc.included {
-				t.Errorf("CARDEM_PATH_CONFIG_FLOOR: frozen=%v found=%v want=%v", frozen, found, tc.included)
+				t.Errorf("RESERVED_PATH_CONFIG_FLOOR: frozen=%v found=%v want=%v", frozen, found, tc.included)
 			}
 			reportFound := false
 			for _, decision := range exported.Resolution.Decisions {
 				if decision.Project == tc.project {
 					reportFound = true
 					if decision.Included != tc.included {
-						t.Errorf("CARDEM_PATH_REPORT_FLOOR: included=%v want=%v", decision.Included, tc.included)
+						t.Errorf("RESERVED_PATH_REPORT_FLOOR: included=%v want=%v", decision.Included, tc.included)
 					}
 				}
 			}
 			if !reportFound {
-				t.Fatal("INVALID_CARDEM_PATH_FIXTURE: missing config decision")
+				t.Fatal("INVALID_RESERVED_PATH_FIXTURE: missing config decision")
 			}
 			coreFound := false
 			for _, decision := range exported.Participation {
 				if decision.Project == tc.project {
 					coreFound = true
 					if decision.Included != tc.included {
-						t.Fatal("INVALID_CARDEM_PATH_FIXTURE: core decision differs from known floor")
+						t.Fatal("INVALID_RESERVED_PATH_FIXTURE: core decision differs from known floor")
 					}
 				}
 			}
@@ -407,9 +411,9 @@ func TestOfflineParticipationCardemPathFloor(t *testing.T) {
 				wantRows = 1
 			}
 			if !coreFound || len(exported.Gold) != wantRows {
-				t.Fatalf("INVALID_CARDEM_PATH_FIXTURE: core found=%v actual gold=%d want=%d", coreFound, len(exported.Gold), wantRows)
+				t.Fatalf("INVALID_RESERVED_PATH_FIXTURE: core found=%v actual gold=%d want=%d", coreFound, len(exported.Gold), wantRows)
 			}
-			t.Logf("Cardem floor witness: frozen=%v, core included=%v, admitted gold=%d", frozen, tc.included, len(exported.Gold))
+			t.Logf("reserved floor witness: frozen=%v, core included=%v, admitted gold=%d", frozen, tc.included, len(exported.Gold))
 		})
 	}
 }

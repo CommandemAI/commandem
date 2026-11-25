@@ -11,8 +11,8 @@ cannot fill in missing ones.
 An offline, content-free sample reads only the saved Matrix index and feedback
 ledger: no CLI graph refresh, provider process, network, training or feedback
 writes. Criteria were frozen before the controls and the actual sample, and the
-controls must produce NO-GO from a row count alone. Design:
-`docs/design-592-matrix-training-before-cardem.md`.
+controls must produce NO-GO from a row count alone. The design note is kept
+in the maintainer's private notes, not in this tree.
 
 ## Files
 

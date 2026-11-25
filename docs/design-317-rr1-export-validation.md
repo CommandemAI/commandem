@@ -6,7 +6,7 @@ mission_id: m-2225ed80
 
 ## Preregistration, before controls
 
-Trigger: the owner delegated course deliverables to mids-capstone, while this
+Trigger: the owner delegated course deliverables to research-deliverables, while this
 repository owns the evidence artifacts that feed them. Claude approved only
 export correctness, not figures, notebooks, slides, website or study work.
 
@@ -41,7 +41,7 @@ passing fixtures establish exporter behavior only, not the authenticity of a
 real archived measurement or the truth of a historical label.
 
 Original Mission 317 figures/notebook work remains open and owned by
-mids-capstone. This bounded unit may close only export preservation/testing.
+research-deliverables. This bounded unit may close only export preservation/testing.
 
 ## Delivered controls and measured correction
 

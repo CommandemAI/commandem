@@ -19,9 +19,9 @@ final class HomeAllProjectsTests: XCTestCase {
      "items":[
       {"id":"approval:Pathem:ap-1","source":"inbox","kind":"approval","project":"Pathem","urgency":100,
        "reason":"waiting on your approval: git push origin main (12m)","reason_kind":"waiting_on_you","age":"12m","ref":"ap-1","action":"approve-tool ap-1"},
-      {"id":"stalled:Huntem:codex:s-9","source":"stalled","kind":"stalled","project":"Huntem","urgency":90,
+      {"id":"stalled:Harvest:codex:s-9","source":"stalled","kind":"stalled","project":"Harvest","urgency":90,
        "reason":"quiet mid-task: you spoke last and the agent went silent (idle 5h)","reason_kind":"agent_silent","age":"5h","ref":"s-9"},
-      {"id":"stalled:Mids-api:claude:s-4","source":"stalled","kind":"stalled","project":"Mids-api","urgency":85,
+      {"id":"stalled:Mesa-api:claude:s-4","source":"stalled","kind":"stalled","project":"Mesa-api","urgency":85,
        "reason":"stopped mid-job: the agent finished a step and nothing moved (idle 1h 22m)","reason_kind":"stopped_mid_job","age":"1h 22m","ref":"s-4"},
       {"id":"plan:Exampleapp:run-7","source":"inbox","kind":"plan","project":"Exampleapp","urgency":70,
        "reason":"plan waiting for your approval: refresh the patch parser (40m)","reason_kind":"waiting_on_you","age":"40m","ref":"run-7"},
@@ -42,7 +42,7 @@ final class HomeAllProjectsTests: XCTestCase {
             approvals: [NeedsYouApprovalInput(id: "ap-1", project: "Pathem", tool: "Bash"),
                         NeedsYouApprovalInput(id: "ap-2", project: "Atlas", tool: "Edit")],
             attention: [NeedsYouAttentionInput(name: "Sampleform", reason: "investigate failing check: container"),
-                        NeedsYouAttentionInput(name: "Huntem", reason: "investigate failing check: lint")],
+                        NeedsYouAttentionInput(name: "Harvest", reason: "investigate failing check: lint")],
             tiered: tiered)
     }
 
@@ -104,7 +104,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // approvals (first) and unlisted checks (last), and never reorders.
         let items = try merged(tiered: false)
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Huntem", "Mids-api", "Exampleapp", "Quill-web", "Relay-api", "Sampleform"])
+                       ["Atlas", "Pathem", "Harvest", "Mesa-api", "Exampleapp", "Quill-web", "Relay-api", "Sampleform"])
     }
 
     func testFallbackStalledRowsAreSentencesNotShellCommands() throws {
@@ -159,7 +159,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // (70) and a failed run (50); the tiering corrects that, and keeps the
         // binary's own order inside a tier.
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Exampleapp", "Relay-api", "Huntem", "Mids-api", "Quill-web", "Sampleform"])
+                       ["Atlas", "Pathem", "Exampleapp", "Relay-api", "Harvest", "Mesa-api", "Quill-web", "Sampleform"])
         XCTAssertEqual(items.map(\.kind),
                        [.approval, .approval, .plan, .failedRun, .stalled, .stalled, .review, .check])
         XCTAssertEqual(items.map { $0.kind.rank }, items.map { $0.kind.rank }.sorted(),
@@ -171,7 +171,7 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertEqual(items.filter { $0.kind == .approval && $0.ref == "ap-1" }.count, 1,
                        "the stream approval the binary already lists is not repeated")
         XCTAssertTrue(items.contains { $0.kind == .approval && $0.ref == "ap-2" }, "a live approval the binary has not seen is added")
-        XCTAssertEqual(items.filter { $0.project == "Huntem" }.count, 1,
+        XCTAssertEqual(items.filter { $0.project == "Harvest" }.count, 1,
                        "a project already listed for a stall is not repeated as a check row")
         XCTAssertEqual(items.last?.kind, .check)
         XCTAssertNil(items.last?.age, "no age is invented for a check row")
@@ -182,10 +182,10 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertEqual(items.first { $0.project == "Relay-api" }?.kind, .failedRun)
         XCTAssertEqual(NeedsYouBuilder.kind(of: NextItemWire(kind: "run", reason: "run finished, needs your review (1h)")),
                        .finishedRun)
-        let huntem = try XCTUnwrap(items.first { $0.project == "Huntem" })
-        XCTAssertEqual(huntem.agent, "codex")
-        XCTAssertEqual(huntem.sessionID, "s-9")
-        XCTAssertEqual(items.first { $0.project == "Mids-api" }?.agent, "claude")
+        let harvest = try XCTUnwrap(items.first { $0.project == "Harvest" })
+        XCTAssertEqual(harvest.agent, "codex")
+        XCTAssertEqual(harvest.sessionID, "s-9")
+        XCTAssertEqual(items.first { $0.project == "Mesa-api" }?.agent, "claude")
         XCTAssertNil(items.first { $0.project == "Pathem" }?.agent,
                      "the merged list names no agent for an approval, so none is shown")
     }
@@ -193,7 +193,7 @@ final class HomeAllProjectsTests: XCTestCase {
     func testReasonDropsTheAgeTheColumnAlreadyShows() throws {
         let items = try merged()
         XCTAssertEqual(items.first { $0.project == "Pathem" }?.reason, "waiting on your approval: git push origin main")
-        XCTAssertEqual(items.first { $0.project == "Huntem" }?.reason,
+        XCTAssertEqual(items.first { $0.project == "Harvest" }?.reason,
                        "quiet mid-task: you spoke last and the agent went silent")
         XCTAssertEqual(NeedsYouBuilder.reasonWithoutAge("plain reason", age: "5m"), "plain reason")
         XCTAssertEqual(NeedsYouBuilder.reasonWithoutAge("x (5m)", age: nil), "x (5m)")
@@ -209,7 +209,7 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertEqual(route("Pathem"), .windowCommand("approvals"))
         XCTAssertEqual(route("Exampleapp"), .windowCommand("inbox"))
         XCTAssertEqual(route("Relay-api"), .debrief(runID: "run-3"))
-        XCTAssertEqual(route("Huntem"), .projectTab("Huntem", .chat), "owner unknown: never resume")
+        XCTAssertEqual(route("Harvest"), .projectTab("Harvest", .chat), "owner unknown: never resume")
         XCTAssertEqual(route("Quill-web"), .url("https://example.test/pr/41"))
         XCTAssertEqual(route("Sampleform"), .project("Sampleform"))
     }

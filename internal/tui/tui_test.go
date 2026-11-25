@@ -747,7 +747,7 @@ func TestFilterTextMatching(t *testing.T) {
 	nm, _ := m.Update(fetchedMsg{rows: []Row{
 		{Name: "polaris", Bucket: "active"},
 		{Name: "beacon", Bucket: "active"},
-		{Name: "claimer", Bucket: "quiet"},
+		{Name: "climber", Bucket: "quiet"},
 	}})
 	m = nm.(Model)
 

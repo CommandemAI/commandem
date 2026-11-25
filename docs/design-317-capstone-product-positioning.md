@@ -8,10 +8,10 @@ Status: Draft
 ## Ownership boundary
 
 Commandem owns product behavior and the evidence artifacts it produces.
-`mids-capstone` owns presentation slides, speaker notes, reports, website copy,
+`research-deliverables` owns presentation slides, speaker notes, reports, website copy,
 and other course deliverables. When product work changes a claim or creates a
-new artifact, a Commandem session posts a `commandem tell mids-capstone --kind
-handoff` message with the requirement and evidence. The mids-capstone project
+new artifact, a Commandem session posts a `commandem tell research-deliverables --kind
+handoff` message with the requirement and evidence. The research-deliverables project
 decides and applies the deliverable edit. Do not edit capstone deliverables from
 a Commandem work session.
 
@@ -93,7 +93,7 @@ self-hosted remote-agent experience without a Commandem subscription fee.
 
 ## Deliverables
 
-- Website and iSchool summary with one stable positioning sentence.
+- Website and program summary with one stable positioning sentence.
 - A sourced comparison that separates shipped facts from incentive hypotheses.
 - A 45-60 second product proof plus still-image fallback.
 - A feature inventory that verifies weekly planning and graph workflows against

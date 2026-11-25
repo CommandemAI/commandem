@@ -681,7 +681,7 @@ struct CommandemWindowView: View {
             if selection == nil, !lastSelectionRaw.isEmpty,
                model.projects.contains(where: { $0.name == lastSelectionRaw }) {
                 selection = lastSelectionRaw
-                // NAME the navigation (2026-08-09 field report: "the claimer
+                // NAME the navigation (2026-08-09 field report: "the
                 // project window just disappeared" -- a post-install relaunch
                 // restored a different project and the move read as the app
                 // teleporting on its own). Every non-click selection move
