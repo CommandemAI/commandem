@@ -112,7 +112,7 @@ Everything above (and `docs/known-limitations.md`'s Windows entry) was
 verified by CROSS-COMPILING from macOS -- `GOOS=windows go build`/`go vet`/
 `go test -c` -- never by actually running the resulting binaries or test
 binaries on a real Windows machine. The owner's Windows 11 ARM VM
-(commandem-winvm, made agent-buildable for this Mission) closes that gap:
+(made agent-buildable for this Mission) closes that gap:
 this section records what has now been run NATIVELY, not cross-compiled.
 
 **Clean on a native run, no changes needed:** `go build ./...`,
