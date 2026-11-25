@@ -144,3 +144,14 @@ type ChatTurnRequest struct {
 type ChatOptionsResponse struct {
 	Providers []ChatProviderOption `json:"providers"`
 }
+
+// ChatDecisionRequest answers one confirmation from an active chat turn.
+type ChatDecisionRequest struct {
+	Key       string `json:"key"`
+	ConfirmID string `json:"confirm_id"`
+	Decision  string `json:"decision"`
+	Reason    string `json:"reason,omitempty"`
+	Scope     string `json:"scope,omitempty"`
+	Pattern   string `json:"pattern,omitempty"` // Accepted for legacy clients; never forwarded.
+	Source    string `json:"source,omitempty"`
+}

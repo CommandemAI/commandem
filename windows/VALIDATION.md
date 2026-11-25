@@ -900,3 +900,31 @@ Live server interaction, interactive WinUI validation, and physical x64
 acceptance remain separate gates. Raw output, TRX files, the x64 test-host
 trace, and the mutation receipts are under
 `orchestration/evidence/windows-a0-20261125-7ba017e6/` in Commandem support.
+
+## A8 native ARM64 MSIX lifecycle
+
+The Windows 11 ARM64 VM ran the matrix from the signed-in desktop session
+with its existing self-signed development certificate. Test package names
+were unique, and the test used the production settings and Credential Locker
+implementations with a synthetic token and URL.
+
+| Step | Observed result |
+| --- | --- |
+| Fresh beta.1 install | No fixture settings or credential before seeding. Settings and Locker round-tripped after seeding. The JSON held no token. |
+| Alternate beta.2 family | The full-trust app could still read both the fixture settings and the Locker entry. Changing the package family alone did not isolate these stores. |
+| Red control in beta.2 | Keeping the settings and changing only the Locker lookup resource caused the retention check to fail. The original Locker entry remained accessible. |
+| Same-family beta.1 to beta.2 | Upgrade from `1.2.1.0` to `1.2.2.0` kept the settings and token. |
+| Uninstall and same-family reinstall | The package registration disappeared. After reinstall, the settings and Locker entry were both present. |
+| Cleanup | The fixture explicitly cleared settings and the Locker entry, removed its packages and confirmed unchanged preexisting package registrations. |
+
+Credential and settings retention are observations for this Windows
+full-trust development package. Native x64 remains untested.
+
+### A5 visible toast follow-up
+
+An interactive scheduled task launched the unpackaged notification fixture,
+hid its window, waited for the Windows notification-history entry, and
+captured the lower-right desktop region. The image shows **Approval requested**
+and **Open Commandem to review this item.** This verifies visible delivery
+from the native shell with a synthetic inbox response. Installed-package
+click-through remains unverified.
