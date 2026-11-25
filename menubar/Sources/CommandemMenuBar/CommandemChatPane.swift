@@ -447,6 +447,7 @@ struct ChatPaneView: View {
     @State private var accountMovedBySwitch = false
     @State private var pendingAgentAccountClearsOverride = false
     @State private var activeWorkModeID = ""
+    @State private var loadoutStaging = LoadoutStaging()
     // The (agent, model, effort) triple queueModelSwitch() last considered
     // SETTLED -- i.e. not itself the side effect of an agent switch. chatAgent's
     // own didSet (ChatPrefs.swift) reassigns chatModel AND chatEffort to the new
@@ -796,13 +797,39 @@ struct ChatPaneView: View {
     /// semantics, showing the active Loadout's name next to the icon when room
     /// allows and falling back to icon-only below the narrow-pane threshold.
     private func loadoutMenuItems() -> [DeferredMenu.Item] {
-        let currentID = resolvedActiveWorkModeID
-        return WorkModeStore.all().map { workMode in
-            DeferredMenu.Item(
-                title: "\(workMode.name) · \(workMode.summary)",
-                checked: workMode.id == currentID,
-                disabled: chat.busy) { applyWorkModeToPane(workMode) }
+        Self.loadoutMenuItems(
+            workModes: WorkModeStore.all(), currentID: resolvedActiveWorkModeID,
+            pendingID: loadoutStaging.pendingID) { requestWorkMode($0) }
+    }
+
+    /// Never disabled: a Loadout picked mid-turn is staged, not refused.
+    static func loadoutMenuItems(workModes: [WorkMode], currentID: String, pendingID: String?,
+                                 pick: @escaping (WorkMode) -> Void) -> [DeferredMenu.Item] {
+        workModes.map { workMode in
+            let staged = workMode.id == pendingID
+            return DeferredMenu.Item(
+                title: "\(workMode.name) · \(workMode.menuDetail())" + (staged ? " (next message)" : ""),
+                checked: workMode.id == (pendingID ?? currentID)) { pick(workMode) }
         }
+    }
+
+    private func requestWorkMode(_ workMode: WorkMode) {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        switch loadoutStaging.pick(workMode, currentID: resolvedActiveWorkModeID,
+                                   busy: chat.busy, key: key) {
+        case .applyNow: applyWorkModeToPane(workMode)
+        case .staged: chat.notice = "Loadout \(workMode.name) set. Applies on your next message."
+        case .unchanged: break
+        case .refused:
+            chat.notice = "This Loadout controls global workers. Apply it using Global defaults in Loadouts."
+        }
+    }
+
+    private func settleStagedWorkMode() {
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        guard let id = loadoutStaging.settle(busy: chat.busy, key: key),
+              let workMode = WorkModeStore.all().first(where: { $0.id == id }) else { return }
+        applyWorkModeToPane(workMode)
     }
 
     var composerLoadoutIdentity: String { resolvedActiveWorkModeID + "|" + activeWorkModeName }
@@ -2508,6 +2535,7 @@ struct ChatPaneView: View {
         }
         .onChange(of: chat.busy) { isBusy in
             if isBusy { cancelHistoryRecallFetch() }
+            settleStagedWorkMode()
             guard !isBusy, let pending = pendingAgentAccount else { return }
             let clearOverride = pendingAgentAccountClearsOverride
             pendingAgentAccount = nil
@@ -2817,6 +2845,8 @@ struct ChatPaneView: View {
             return
         }
         let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        pendingAgentAccount = nil
+        pendingAgentAccountClearsOverride = false
         chatAgent = workMode.agent
         chatModel = workMode.model
         chatEffort = workMode.effort
