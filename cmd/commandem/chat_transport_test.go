@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"runtime"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -305,13 +306,34 @@ func bridgeCommand(t *testing.T, mode, directory string) *cobra.Command {
 	return command
 }
 
-func TestChatTransportDefaultStdioPreservesOriginalStreams(t *testing.T) {
+func TestChatTransportDefaultStdioPreservesStreamsAndTracksOwnerLoss(t *testing.T) {
 	called := 0
 	err := runChatWithTransport(context.Background(), bridgeCommand(t, "stdio", ""), chatTransportIdentity{},
 		func(_ context.Context, input io.Reader, output io.Writer) error {
 			called++
-			if input != os.Stdin || output != os.Stdout {
-				return errors.New("default stream identity changed")
+			pipe, ok := output.(*chatStdioOutput)
+			if input != os.Stdin || !ok || pipe.writer != os.Stdout || pipe.ownerGone == nil {
+				return errors.New("default stdio does not use the original streams through the owner-loss writer")
+			}
+			var captured bytes.Buffer
+			pipe.writer = &captured
+			if _, err := io.WriteString(pipe, "same bytes"); err != nil || captured.String() != "same bytes" {
+				return fmt.Errorf("owner-loss writer changed healthy output: %v", err)
+			}
+			rd, wr, err := os.Pipe()
+			if err != nil {
+				return err
+			}
+			defer wr.Close()
+			_ = rd.Close()
+			pipe.writer = wr
+			if _, err := io.WriteString(pipe, "closed"); !errors.Is(err, syscall.EPIPE) {
+				return fmt.Errorf("closed pipe did not report EPIPE: %v", err)
+			}
+			select {
+			case <-pipe.ownerGone:
+			default:
+				return errors.New("closed pipe did not record owner loss")
 			}
 			return nil
 		})
