@@ -284,7 +284,7 @@ enum WorkModeStore {
                  agent: "claude", model: "opus", effort: "high", permissionMode: "plan",
                  persona: "balanced", autonomy: "standard", allowElevated: false, integrations: []),
         WorkMode(id: "builder-sonnet", name: "Builder (Sonnet)", symbol: "hammer",
-                 summary: "Sonnet builder that accepts edits; a verify command is still required for non-Claude peers.", builtIn: true,
+                 summary: "Sonnet builder that accepts edits; a verify command is still required for peers on other engines.", builtIn: true,
                  agent: "claude", model: "sonnet", effort: "medium", permissionMode: "acceptEdits",
                  persona: "solo", autonomy: "guarded", allowElevated: false, integrations: []),
         WorkMode(id: "builder-codex", name: "Builder (Codex)", symbol: "hammer.fill",
