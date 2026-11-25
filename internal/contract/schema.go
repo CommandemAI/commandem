@@ -276,7 +276,7 @@ func Payloads() []PayloadSpec {
 		{
 			ID:          "link_poll_response",
 			Title:       "commandem Mac POST /api/link/poll response v1",
-			Description: "The owner's decision; the device token is returned once, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.",
+			Description: "The owner's decision; the device token is returned once, sealed to the phone key, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.",
 			Type:        reflect.TypeOf(LinkPollResponse{}),
 		},
 		{

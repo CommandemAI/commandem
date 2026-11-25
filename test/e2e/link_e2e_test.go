@@ -61,7 +61,7 @@ func TestLinkE2ERefusesAnInsecureServiceURLWithCleanStdout(t *testing.T) {
 func TestLinkE2EDecisionsAreRefusedInsideAnUnattendedRun(t *testing.T) {
 	c := newCLI(t)
 	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
-		for _, args := range [][]string{{"link", "allow", "abc"}, {"link", "deny", "abc"}, {"link", "config", "--enable"}} {
+		for _, args := range [][]string{{"link", "allow", "abc"}, {"link", "deny", "abc"}, {"link", "config", "--enable"}, {"link", "keygen", "--account-id", "a1"}} {
 			out, diag, code := c.runEnv([]string{env}, args...)
 			if code != 2 || out != "" || !strings.Contains(diag, "refused") {
 				t.Fatalf("%s %v: exit %d %q %q", env, args, code, out, diag)

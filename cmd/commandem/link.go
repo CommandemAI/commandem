@@ -74,7 +74,7 @@ func cmdLink(cmd *cobra.Command, args []string) int {
 	case "pending":
 		out := []map[string]any{}
 		for _, r := range l.Pending() {
-			out = append(out, map[string]any{"id": r.ID, "name": r.Name, "fingerprint": r.Fingerprint, "thumbprint": r.Thumbprint,
+			out = append(out, map[string]any{"id": r.ID, "name": r.Name, "fingerprint": r.Fingerprint, "thumbprint": r.Thumbprint, "name_altered": r.NameAltered,
 				"created_at": time.Unix(r.CreatedAt, 0).UTC().Format(time.RFC3339), "expires_in_seconds": int((5*time.Minute - time.Since(time.Unix(r.CreatedAt, 0))).Seconds())})
 		}
 		text := fmt.Sprintf("%d link request(s) waiting", len(out))
@@ -122,6 +122,9 @@ func cmdLink(cmd *cobra.Command, args []string) int {
 		return linkPrint(jsonOut, "link", map[string]any{"schema_version": devicelink.Schema, "enabled": cfg.Enabled, "signed_in": cfg.SignedIn()},
 			fmt.Sprintf("account linking: enabled=%v signed-in=%v", cfg.Enabled, cfg.SignedIn()))
 	case "keygen":
+		if refuseUnattended("link keygen") {
+			return 2
+		}
 		accountID, _ := cmd.Flags().GetString("account-id")
 		name, _ := cmd.Flags().GetString("name")
 		role, _ := cmd.Flags().GetString("role")

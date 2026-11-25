@@ -74,15 +74,19 @@ type LinkChallengeResponse struct {
 	Audience      string `json:"audience"`
 }
 
-// LinkRequest is the body of POST /api/link/request. Proof is the base64url
-// Ed25519 signature, by the phone's device key, over
-// "commandem-link-proof-v1\n<nonce>\n<key thumbprint>\n<audience>".
+// LinkRequest is the body of POST /api/link/request (schema_version 2). Proof
+// is the base64url Ed25519 signature, by the phone's device key, over
+// "commandem-link-proof-v2\n<nonce>\n<key thumbprint>\n<audience>\n<epk>".
+// EPK is a fresh base64url X25519 public key the phone keeps the private half
+// of; the device token comes back sealed to it, so a relay between the phone
+// and the Mac cannot read it.
 type LinkRequest struct {
 	SchemaVersion int    `json:"schema_version,omitempty"`
 	Assertion     string `json:"assertion"`
 	PublicKey     string `json:"public_key"`
 	Nonce         string `json:"nonce"`
 	Proof         string `json:"proof"`
+	EPK           string `json:"epk"`
 }
 
 // LinkRequestResponse acknowledges that a confirm card is waiting on the Mac.
@@ -95,21 +99,33 @@ type LinkRequestResponse struct {
 	ExpiresIn     int    `json:"expires_in_seconds"`
 }
 
-// LinkPollRequest is the body of POST /api/link/poll.
+// LinkPollRequest is the body of POST /api/link/poll (schema_version 2). The
+// poll secret alone gets nothing: Signature is the base64url Ed25519
+// signature, by the phone's device key, over
+// "commandem-link-poll-v2\n<request id>\n<timestamp>", with Timestamp the
+// phone's Unix time in seconds (the Mac accepts about a minute either way).
 type LinkPollRequest struct {
 	SchemaVersion int    `json:"schema_version,omitempty"`
 	PollSecret    string `json:"poll_secret"`
+	RequestID     string `json:"request_id"`
+	Timestamp     int64  `json:"timestamp"`
+	Signature     string `json:"signature"`
 }
 
 // LinkPollResponse reports the owner's decision. Status is "pending",
-// "allowed", "denied" or "expired". Token, Name, Scope and AllowDispatch are
-// present once, with "allowed", exactly as in PairResponse; the phone then
-// uses the token as it would a code-paired one. Scope is "read" unless the
+// "allowed", "denied" or "expired". SealedToken, Name, Scope and
+// AllowDispatch are present once, with "allowed"; the phone opens SealedToken
+// with its ephemeral X25519 key (base64url of the Mac's ephemeral public key,
+// a 12-byte nonce and AES-256-GCM ciphertext; key = HKDF-SHA256 of the shared
+// secret with info "commandem-link-seal-v2\n<request id>", associated data
+// the request id) and then uses the token as it would a code-paired one.
+// Token is the schema 1 field and is never sent. Scope is "read" unless the
 // owner chose dispatch on the card.
 type LinkPollResponse struct {
 	SchemaVersion int    `json:"schema_version"`
 	Status        string `json:"status"`
-	Token         string `json:"token,omitempty"`
+	Token         string `json:"token,omitempty"` // schema 1 only; never sent by a v2 Mac
+	SealedToken   string `json:"sealed_token,omitempty"`
 	Name          string `json:"name,omitempty"`
 	Scope         string `json:"scope,omitempty"`
 	AllowDispatch bool   `json:"allow_dispatch,omitempty"`

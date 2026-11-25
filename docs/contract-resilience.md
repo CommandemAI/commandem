@@ -294,19 +294,50 @@ Account service (bearer session from the app or a cookie session with CSRF):
 Mac web surface (unauthenticated by design, inert unless the owner turned
 linking on, 403 with one generic message otherwise):
 
+These shapes are `schema_version` 2 (additive over 1: new request fields, a
+sealed token instead of a bare one). A version 1 proof or poll is refused.
+
 1. `POST /api/link/challenge` returns `nonce` (single use, about two minutes)
-   and `audience` (the Mac's device id).
-2. The phone asks the service for an assertion with that `audience`.
-3. `POST /api/link/request` with `assertion`, `public_key`, `nonce` and `proof`,
-   the signature by the device key over
-   `commandem-link-proof-v1\n<nonce>\n<thumbprint>\n<audience>`. The Mac checks
-   the signature against the service keys, issuer, account, audience, expiry,
-   key thumbprint and proof, then shows ONE confirm card. It returns
-   `request_id` and a `poll_secret`.
-4. `POST /api/link/poll` with the `poll_secret` returns `pending`, `allowed`,
-   `denied` or `expired`. On `allowed` the response carries the same `token`,
-   `name`, `scope` and `allow_dispatch` as `/api/pair`, once. Scope is `read`
-   unless the owner chose dispatch on the card.
+   and `audience` (the Mac's device id). Each source address (an IPv6 address
+   counts as its /64) may hold at most 4 outstanding nonces; beyond that the
+   Mac answers 429 "too many link challenges from this address".
+2. The phone asks the service for an assertion with that `audience`, and
+   makes a fresh ephemeral X25519 key pair (`epk` is the public half,
+   base64url, kept for this one link).
+3. `POST /api/link/request` with `assertion`, `public_key`, `nonce`, `epk` and
+   `proof`, the signature by the device key over
+   `commandem-link-proof-v2\n<nonce>\n<thumbprint>\n<audience>\n<epk>`. The
+   Mac checks the signature against the service keys, issuer, account,
+   audience, expiry, key thumbprint and proof, then shows ONE confirm card. It
+   returns `request_id` and a `poll_secret`. Because `epk` is signed, a relay
+   cannot substitute its own.
+4. `POST /api/link/poll` with `poll_secret`, `request_id`, `timestamp` (Unix
+   seconds, within 60 s of the Mac's clock) and `signature`, the device key's
+   signature over `commandem-link-poll-v2\n<request_id>\n<timestamp>`. The
+   secret alone gets `denied`. The answer is `pending`, `allowed`, `denied` or
+   `expired`. On `allowed` it carries `sealed_token`, `name`, `scope` and
+   `allow_dispatch`, once. `sealed_token` is base64url of the Mac's ephemeral
+   X25519 public key (32 bytes), a 12-byte nonce, then AES-256-GCM ciphertext
+   of the token. The key is HKDF-SHA256 over the X25519 shared secret with
+   info `commandem-link-seal-v2\n<request_id>`; the associated data is the
+   request id. Only the holder of the ephemeral private key can open it, so a
+   relay between the phone and the Mac sees nothing it can use. The token is
+   then an ordinary device token. Scope is `read` unless the owner chose
+   dispatch on the card.
+
+Lifetimes: a waiting card lasts 5 minutes; an approved request that is not
+polled within 5 minutes of the click lapses. Turning linking off, signing
+out, or changing the account, service or Mac id ends every waiting and
+approved-but-uncollected request. Cards past their life do not count toward
+the cap of 5. Names are NFC-normalized, stripped of control, bidi and
+zero-width characters, limited to two stacked combining marks and 40
+characters; when changed, the card says so (`name_altered`).
+
+Not covered: the phone cannot yet authenticate the Mac's TLS endpoint on this
+path (the Mac's certificate pin is not published through the account service),
+so the sealed token is what keeps a LAN relay from taking the credential. An
+agent with file access to the support directory can still edit
+`link-requests.json`; the same is true of `devices.json` and code pairing.
 
 The thumbprint is the lowercase hex SHA-256 of the raw public key. The Mac's
 own setting, account id and Mac device id are in `account-link.json`, requests

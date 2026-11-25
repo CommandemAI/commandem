@@ -15,7 +15,7 @@ using System.Text.Json.Serialization;
 namespace Commandem.Contract;
 
 /// <summary>
-/// The owner's decision; the device token is returned once, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.
+/// The owner's decision; the device token is returned once, sealed to the phone key, with allowed. Generated from internal/contract.LinkPollResponse; do not hand-edit.
 /// </summary>
 public sealed record LinkPollResponse
 {
@@ -27,6 +27,9 @@ public sealed record LinkPollResponse
 
     [JsonPropertyName("token")]
     public string? Token { get; init; }
+
+    [JsonPropertyName("sealed_token")]
+    public string? SealedToken { get; init; }
 
     [JsonPropertyName("name")]
     public string? Name { get; init; }

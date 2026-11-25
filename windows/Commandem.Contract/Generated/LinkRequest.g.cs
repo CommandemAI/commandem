@@ -33,4 +33,7 @@ public sealed record LinkRequest
 
     [JsonPropertyName("proof")]
     public string Proof { get; init; } = "";
+
+    [JsonPropertyName("epk")]
+    public string Epk { get; init; } = "";
 }

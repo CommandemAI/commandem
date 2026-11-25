@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -36,6 +37,7 @@ type linkRig struct {
 	s     *webServer
 	svc   *ecdsa.PrivateKey
 	phone ed25519.PrivateKey
+	eph   *ecdh.PrivateKey // the phone's ephemeral key from the latest request
 }
 
 func newLinkRig(t *testing.T) *linkRig {
@@ -109,8 +111,27 @@ func (r *linkRig) request(signer *ecdsa.PrivateKey, mutate func(*devicelink.Clai
 	if mutate != nil {
 		mutate(&c)
 	}
-	proof := ed25519.Sign(r.phone, devicelink.ProofMessage(ch.Nonce, devicelink.Thumbprint(pub), linkTestMac))
-	return r.post("/api/link/request", contract.LinkRequest{Assertion: linkSign(signer, c), PublicKey: linkB64.EncodeToString(pub), Nonce: ch.Nonce, Proof: linkB64.EncodeToString(proof)})
+	r.eph, _ = ecdh.X25519().GenerateKey(rand.Reader)
+	epk := linkB64.EncodeToString(r.eph.PublicKey().Bytes())
+	proof := ed25519.Sign(r.phone, devicelink.ProofMessage(ch.Nonce, devicelink.Thumbprint(pub), linkTestMac, epk))
+	return r.post("/api/link/request", contract.LinkRequest{SchemaVersion: devicelink.WireSchema, Assertion: linkSign(signer, c), PublicKey: linkB64.EncodeToString(pub), Nonce: ch.Nonce, Proof: linkB64.EncodeToString(proof), EPK: epk})
+}
+
+// pollReq builds a poll signed by the phone's device key.
+func (r *linkRig) pollReq(id, secret string) contract.LinkPollRequest {
+	ts := time.Now().Unix()
+	return contract.LinkPollRequest{SchemaVersion: devicelink.WireSchema, PollSecret: secret, RequestID: id, Timestamp: ts,
+		Signature: linkB64.EncodeToString(ed25519.Sign(r.phone, devicelink.PollMessage(id, ts)))}
+}
+
+// token opens a sealed token with the phone's ephemeral key.
+func (r *linkRig) token(id, sealed string) string {
+	r.t.Helper()
+	tok, err := devicelink.OpenToken(r.eph, id, sealed)
+	if err != nil {
+		r.t.Fatalf("open sealed token: %v", err)
+	}
+	return tok
 }
 
 func TestLinkRoutesAreInertUntilTheOwnerTurnsThemOn(t *testing.T) {
@@ -140,7 +161,7 @@ func TestLinkFullFlowNeedsTheOwnersClickAndGivesReadByDefault(t *testing.T) {
 	}
 	poll := func() contract.LinkPollResponse {
 		var p contract.LinkPollResponse
-		json.Unmarshal(r.post("/api/link/poll", contract.LinkPollRequest{PollSecret: ack.PollSecret}).Body.Bytes(), &p)
+		json.Unmarshal(r.post("/api/link/poll", r.pollReq(ack.RequestID, ack.PollSecret)).Body.Bytes(), &p)
 		return p
 	}
 	if p := poll(); p.Status != "pending" || p.Token != "" {
@@ -160,16 +181,17 @@ func TestLinkFullFlowNeedsTheOwnersClickAndGivesReadByDefault(t *testing.T) {
 		t.Fatalf("allow: %d %s", code, errOut)
 	}
 	p := poll()
-	if p.Status != "allowed" || p.Token == "" || p.Scope != "read" || p.Name != "Ada's iPhone" {
+	if p.Status != "allowed" || p.SealedToken == "" || p.Token != "" || p.Scope != "read" || p.Name != "Ada's iPhone" {
 		t.Fatalf("after the click: %+v", p)
 	}
-	if again := poll(); again.Token != "" {
+	if again := poll(); again.SealedToken != "" {
 		t.Fatal("a second poll returned the token again")
 	}
+	tok := r.token(ack.RequestID, p.SealedToken)
 	// The token is a normal read-scoped device: it reads, and cannot dispatch.
 	get := httptest.NewRequest("GET", "/api/pair/devices", nil)
 	get.RemoteAddr = "192.0.2.7:5000"
-	get.Header.Set("Authorization", "Bearer "+p.Token)
+	get.Header.Set("Authorization", "Bearer "+tok)
 	gw := httptest.NewRecorder()
 	r.s.ServeHTTP(gw, get)
 	if gw.Code != 200 || !strings.Contains(gw.Body.String(), "Ada's iPhone") {
@@ -177,7 +199,7 @@ func TestLinkFullFlowNeedsTheOwnersClickAndGivesReadByDefault(t *testing.T) {
 	}
 	del := httptest.NewRequest("POST", "/api/dispatch", strings.NewReader(`{"action":"enqueue","project":"x"}`))
 	del.RemoteAddr = "192.0.2.7:5000"
-	del.Header.Set("Authorization", "Bearer "+p.Token)
+	del.Header.Set("Authorization", "Bearer "+tok)
 	dw := httptest.NewRecorder()
 	r.s.ServeHTTP(dw, del)
 	if dw.Code != http.StatusForbidden {
@@ -198,15 +220,15 @@ func TestLinkDispatchIsTheOwnersChoiceAndDenyRefuses(t *testing.T) {
 		t.Fatal("allow dispatch")
 	}
 	var p contract.LinkPollResponse
-	json.Unmarshal(r.post("/api/link/poll", contract.LinkPollRequest{PollSecret: ack.PollSecret}).Body.Bytes(), &p)
+	json.Unmarshal(r.post("/api/link/poll", r.pollReq(ack.RequestID, ack.PollSecret)).Body.Bytes(), &p)
 	if p.Scope != "dispatch" {
 		t.Fatalf("%+v", p)
 	}
 	json.Unmarshal(r.request(r.svc, func(c *devicelink.Claims) { c.ID = "j2" }).Body.Bytes(), &ack)
 	linkCmd(t, []string{"deny", ack.RequestID}, nil)
 	p = contract.LinkPollResponse{}
-	json.Unmarshal(r.post("/api/link/poll", contract.LinkPollRequest{PollSecret: ack.PollSecret}).Body.Bytes(), &p)
-	if p.Status != "denied" || p.Token != "" {
+	json.Unmarshal(r.post("/api/link/poll", r.pollReq(ack.RequestID, ack.PollSecret)).Body.Bytes(), &p)
+	if p.Status != "denied" || p.SealedToken != "" {
 		t.Fatalf("deny: %+v", p)
 	}
 }
@@ -267,11 +289,44 @@ func TestCodePairingStillWorksWithLinkingOnAndOff(t *testing.T) {
 	}
 }
 
+func TestLinkPollWithOnlyTheSecretGetsNothing(t *testing.T) {
+	r := newLinkRig(t)
+	r.enable()
+	var ack contract.LinkRequestResponse
+	json.Unmarshal(r.request(r.svc, nil).Body.Bytes(), &ack)
+	linkCmd(t, []string{"allow", ack.RequestID}, nil)
+	var p contract.LinkPollResponse
+	w := r.post("/api/link/poll", map[string]string{"poll_secret": ack.PollSecret})
+	json.Unmarshal(w.Body.Bytes(), &p)
+	if p.Status == "allowed" || p.SealedToken != "" || strings.Contains(w.Body.String(), "token\":\"") {
+		t.Fatalf("secret-only poll: %s", w.Body)
+	}
+	if ds, _ := loadDevices(); len(ds.Devices) != 0 {
+		t.Fatal("a secret-only poll minted a device")
+	}
+	json.Unmarshal(r.post("/api/link/poll", r.pollReq(ack.RequestID, ack.PollSecret)).Body.Bytes(), &p)
+	if p.Status != "allowed" || r.token(ack.RequestID, p.SealedToken) == "" {
+		t.Fatalf("signed poll: %+v", p)
+	}
+}
+
+func TestLinkChallengeCapIsPerAddressWithItsOwnMessage(t *testing.T) {
+	r := newLinkRig(t)
+	r.enable()
+	var last *httptest.ResponseRecorder
+	for i := 0; i < 6; i++ {
+		last = r.post("/api/link/challenge", struct{}{})
+	}
+	if last.Code != http.StatusTooManyRequests || strings.Contains(last.Body.String(), "ask the owner") || !strings.Contains(last.Body.String(), "challenges") {
+		t.Fatalf("%d %s", last.Code, last.Body)
+	}
+}
+
 func TestLinkVerbsAreRefusedInsideAnUnattendedRun(t *testing.T) {
 	newLinkRig(t)
 	for _, env := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
 		t.Setenv(env, "1")
-		for _, a := range [][]string{{"allow", "abc"}, {"deny", "abc"}, {"config"}} {
+		for _, a := range [][]string{{"allow", "abc"}, {"deny", "abc"}, {"config"}, {"keygen"}} {
 			if code, _, _ := linkCmd(t, a, map[string]string{"enable": "true"}); code != 2 {
 				t.Errorf("%s %v: exit %d, want 2", env, a, code)
 			}
