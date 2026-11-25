@@ -81,14 +81,14 @@ func TestLoadManifestKeepsLiveCrossPointer(t *testing.T) {
 
 // A rename must sync the in-repo manifest's name (comment-preservingly), so a
 // later repoint/re-add resolves to the SAME project instead of resurrecting the
-// old name as a duplicate (the Project7/scarcrux-project7 field bug).
+// old name as a duplicate (the Project7/legacy-project7 field bug).
 func TestUpdateManifestNameSyncsAndPreservesComments(t *testing.T) {
 	dir := t.TempDir()
 	mp := filepath.Join(dir, "commandem.toml")
 	body := "# my project\nname = \"Project7\"\nworking_dir = \".\"\ncheck_command = \"go test ./...\"\n"
 	os.WriteFile(mp, []byte(body), 0o644)
 
-	changed, err := UpdateManifestName(dir, "scarcrux-project7")
+	changed, err := UpdateManifestName(dir, "legacy-project7")
 	if err != nil {
 		t.Fatalf("UpdateManifestName: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestUpdateManifestNameSyncsAndPreservesComments(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(mp)
 	s := string(raw)
-	if !strings.Contains(s, "name = \"scarcrux-project7\"") {
+	if !strings.Contains(s, "name = \"legacy-project7\"") {
 		t.Errorf("name not synced:\n%s", s)
 	}
 	if strings.Contains(s, "\"Project7\"") {
@@ -108,7 +108,7 @@ func TestUpdateManifestNameSyncsAndPreservesComments(t *testing.T) {
 		t.Errorf("comments/other keys not preserved:\n%s", s)
 	}
 	// Idempotent + no-op when already in sync.
-	if changed, _ := UpdateManifestName(dir, "scarcrux-project7"); changed {
+	if changed, _ := UpdateManifestName(dir, "legacy-project7"); changed {
 		t.Error("second sync should be a no-op")
 	}
 }
