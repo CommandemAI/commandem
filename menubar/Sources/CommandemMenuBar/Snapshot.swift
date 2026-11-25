@@ -4018,7 +4018,15 @@ enum Snapshot {
             }
             trace("26o-device-link-card-\(suffix)")
             shot("26o-device-link-card-\(suffix)", into: dir, size: CGSize(width: 464, height: 190)) {
-                DeviceLinkConfirmCard(request: waiting[0], onAllow: { _ in }, onDeny: {})
+                DeviceLinkConfirmCard(request: waiting[0], armDelay: 0, onAllow: { _ in }, onDeny: {})
+                    .padding(12).frame(width: 440)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+            trace("26o-device-link-altered-\(suffix)")
+            shot("26o-device-link-altered-\(suffix)", into: dir, size: CGSize(width: 464, height: 220)) {
+                DeviceLinkConfirmCard(request: DeviceLinkPending(id: "r2", name: "Ada's iPhone", fingerprint: "3f9a 02bc d41e 77a0", thumbprint: "t", nameAltered: true),
+                                      armDelay: 0, onAllow: { _ in }, onDeny: {})
                     .padding(12).frame(width: 440)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .preferredColorScheme(scheme)
