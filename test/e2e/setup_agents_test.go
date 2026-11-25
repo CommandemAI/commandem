@@ -3,14 +3,12 @@
 package e2e
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,24 +86,6 @@ exit 1
 		"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_MUSE=" + f.srv.URL + "/install.sh",
 	}
 	return f
-}
-
-func (c *cli) runEnvStdin(stdin string, env []string, args ...string) (string, string, int) {
-	c.t.Helper()
-	cmd := exec.Command(binPath, args...)
-	cmd.Env = append(baseEnv(c.home), env...)
-	cmd.Stdin = strings.NewReader(stdin)
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	code := 0
-	if err := cmd.Run(); err != nil {
-		ee, ok := err.(*exec.ExitError)
-		if !ok {
-			c.t.Fatalf("run %v: %v", args, err)
-		}
-		code = ee.ExitCode()
-	}
-	return out.String(), errb.String(), code
 }
 
 func (f *setupAgentsFixture) run(stdin string, extra []string, args ...string) (string, string, int) {
