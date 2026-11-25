@@ -55,6 +55,11 @@ from site_screenshots import screenshot_urls, version_screenshots, copy_screensh
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
+# Regenerate the known-issues page and docs block from docs/known-issues.json
+# so the site always carries the current list.
+import subprocess
+subprocess.run([sys.executable, str(root / "scripts" / "known_issues.py"), "--write"], check=True)
+
 # --- .md recipe parser (mirrors internal/recipe/recipe.go) -----------------
 FM_RE = re.compile(r"\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n", re.S)
 YAML_FM_RE = re.compile(r"---[ \t]*\n(.*?)\n---[ \t]*\n", re.S)
