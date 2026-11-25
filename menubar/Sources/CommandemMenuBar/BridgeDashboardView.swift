@@ -17,14 +17,21 @@ struct BridgeDashboardContent: View {
     var toggleSquadron: (String) -> Void = { _ in }
     var setDebriefFailedOnly: (Bool) -> Void = { _ in }
     var openReview: () -> Void = {}
+    /// The Admiral tile (S11): nil hides it. Tap opens the Admiral tab.
+    var admiralTile: OverviewTile? = nil
+    var admiralLines: [String] = []
+    var openAdmiral: () -> Void = {}
     var openPlan: () -> Void = {}
     var toggleCommandSection: (BridgeCommandSection) -> Void = { _ in }
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
-        DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts)) { tile in
-            DashTile(tile: tile, role: .filter(selected: false, action: { selectTile(tile.id) })) {
+        DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts) + (admiralTile.map { [$0] } ?? [])) { tile in
+            DashTile(tile: tile, role: .filter(selected: false, action: {
+                if tile.id == AdmiralTile.id { openAdmiral() } else { selectTile(tile.id) }
+            })) {
                 if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }
+                if tile.id == AdmiralTile.id { AdmiralTileLines(lines: admiralLines) }
             }
         }
         .id("dashboard.tiles")
