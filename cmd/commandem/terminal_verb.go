@@ -55,7 +55,10 @@ func cmdTerminal(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: unknown terminal action %q (%s).\n", action, joinWords(terminalActions))
 		return 2
 	}
-	// Every action is a stub in slice V; later slices dispatch here.
+	if action == "blocks" {
+		return cmdTerminalBlocks(cmd, args[1:])
+	}
+	// The other actions are stubs until their slices land.
 	fmt.Fprintf(os.Stderr, "commandem: terminal %s is not built yet\n", action)
 	return 1
 }
