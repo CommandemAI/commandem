@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -420,6 +421,7 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 	unsupportedFeatureRevision := false
 	invalidSimilarity := false
 	seen := map[string]bool{}
+	reserved := matrixreserve.Name()
 	for _, raw := range all {
 		item := normalizeFeedback(raw)
 		if item.From == "" || item.To == "" || item.From == item.To || seen[feedbackPairKey(item)] {
@@ -435,8 +437,8 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 		if math.IsNaN(item.Features.Similarity) || math.IsInf(item.Features.Similarity, 0) || item.Features.Similarity < 0 || item.Features.Similarity > 1 {
 			invalidSimilarity = true
 		}
-		if strings.EqualFold(item.FromProject, "Cardem") || strings.EqualFold(item.ToProject, "Cardem") {
-			return errors.New("Cardem is reserved for external transfer evaluation and cannot enter training")
+		if reserved != "" && (strings.EqualFold(item.FromProject, reserved) || strings.EqualFold(item.ToProject, reserved)) {
+			return errors.New(matrixreserve.RefusalText)
 		}
 		projects[item.FromProject], projects[item.ToProject] = true, true
 		providers[item.FromProvider], providers[item.ToProvider] = true, true
@@ -575,13 +577,14 @@ func BuildLabelQueueWithOptions(g Graph, feedback []LinkFeedback, options LabelQ
 
 	candidates := make([]LabelCandidate, 0)
 	seenCandidates := map[string]bool{}
+	reserved := matrixreserve.Name()
 	for _, pair := range pairs {
 		a, aok := nodes[pair.from]
 		b, bok := nodes[pair.to]
 		if !aok || !bok || a.Project == "" || b.Project == "" || a.Source == "" || b.Source == "" {
 			continue
 		}
-		if strings.EqualFold(a.Project, "Cardem") || strings.EqualFold(b.Project, "Cardem") {
+		if reserved != "" && (strings.EqualFold(a.Project, reserved) || strings.EqualFold(b.Project, reserved)) {
 			continue
 		}
 		from, to := a, b

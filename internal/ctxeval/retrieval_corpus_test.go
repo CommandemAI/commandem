@@ -57,7 +57,7 @@ type fixtureEntry struct {
 var retrievalFixture = []fixtureEntry{
 	// -- retry / flaky-test cluster --
 	{"retry-mutex", "beacon", memory.KindFix, "the flaky retry race was a missing mutex on the stdin queue", []string{"concurrency", "flaky"}, 3},
-	{"retry-backoff", "claimer", memory.KindPattern, "retry with exponential backoff for the network calls", []string{"network"}, 10},
+	{"retry-backoff", "climber", memory.KindPattern, "retry with exponential backoff for the network calls", []string{"network"}, 10},
 	{"retry-jitter", "polaris", memory.KindPattern, "add jitter to retry backoff so clients do not stampede the server", nil, 20},
 	// -- deadlock cluster --
 	{"deadlock-pool", "beacon", memory.KindMistake, "deadlock in the worker pool when a channel closed under load", []string{"concurrency"}, 5},
@@ -68,7 +68,7 @@ var retrievalFixture = []fixtureEntry{
 	{"menubar-swift", "polaris", memory.KindNote, "the menubar is a SwiftUI app that consumes the stream NDJSON", []string{"swiftui"}, 30},
 	// -- secrets / redaction cluster --
 	{"secrets-redact", "polaris", memory.KindPattern, "redact API keys and tokens from log and diff output before display", []string{"security"}, 12},
-	{"secrets-gitignore", "claimer", memory.KindDecision, "keep credentials in a gitignored env file, never commit a token", []string{"security"}, 40},
+	{"secrets-gitignore", "climber", memory.KindDecision, "keep credentials in a gitignored env file, never commit a token", []string{"security"}, 40},
 	// -- json / contract cluster --
 	{"json-additive", "polaris", memory.KindDecision, "state file evolution is additive only so an older binary never strips new fields", []string{"contract"}, 25},
 	{"json-quarantine", "polaris", memory.KindPattern, "quarantine a corrupt json state file to name.corrupt and self-heal empty", []string{"contract"}, 18},

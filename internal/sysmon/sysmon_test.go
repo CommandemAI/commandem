@@ -40,8 +40,8 @@ func TestParsePSLineHandlesSpacesInPath(t *testing.T) {
 		rss  float64
 		comm string
 	}{
-		{"  1234  99.5  204800 /Users/x/cargo-targets/hearthsim/release/cfr-train-neural",
-			1234, 99.5, 204800, "/Users/x/cargo-targets/hearthsim/release/cfr-train-neural"},
+		{"  1234  99.5  204800 /Users/x/cargo-targets/gamesim/release/train-neural",
+			1234, 99.5, 204800, "/Users/x/cargo-targets/gamesim/release/train-neural"},
 		{"567 78.0 640000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 			567, 78.0, 640000, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"},
 		{"42 0.3 16000 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
@@ -64,23 +64,23 @@ func TestShortNameKeepsSpacedAppNames(t *testing.T) {
 	if got := shortName("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"); got != "Google Chrome" {
 		t.Errorf("shortName = %q, want %q", got, "Google Chrome")
 	}
-	if got := shortName("/x/cargo-targets/hearthsim/release/cfr-train-neural"); got != "cfr-train-neural" {
-		t.Errorf("shortName = %q, want %q", got, "cfr-train-neural")
+	if got := shortName("/x/cargo-targets/gamesim/release/train-neural"); got != "train-neural" {
+		t.Errorf("shortName = %q, want %q", got, "train-neural")
 	}
 }
 
-// Attribution is a path-segment match, not a bare substring: "hearthsim" tags a
-// binary under …/hearthsim/… but not an unrelated "hearthsimulator".
+// Attribution is a path-segment match, not a bare substring: "gamesim" tags a
+// binary under …/gamesim/… but not an unrelated "gamesimulator".
 func TestContainsPathSegment(t *testing.T) {
-	yes := "/Users/x/Library/Caches/cargo-targets/hearthsim/release/cfr-train-neural"
-	if !containsPathSegment(yes, "hearthsim") {
-		t.Error("should attribute a binary under …/hearthsim/…")
+	yes := "/Users/x/Library/Caches/cargo-targets/gamesim/release/train-neural"
+	if !containsPathSegment(yes, "gamesim") {
+		t.Error("should attribute a binary under …/gamesim/…")
 	}
-	no := "/Users/x/code/hearthsimulator/main"
-	if containsPathSegment(no, "hearthsim") {
-		t.Error("must NOT attribute hearthsimulator to hearthsim (substring, not segment)")
+	no := "/Users/x/code/gamesimulator/main"
+	if containsPathSegment(no, "gamesim") {
+		t.Error("must NOT attribute gamesimulator to gamesim (substring, not segment)")
 	}
-	if containsPathSegment("/Users/x/HEARTHSIM/bin", "hearthsim") != true {
+	if containsPathSegment("/Users/x/GAMESIM/bin", "gamesim") != true {
 		t.Error("segment match should be case-insensitive")
 	}
 }
@@ -183,14 +183,14 @@ func TestAttributeTagsOursAndProjects(t *testing.T) {
 	if _, err := registry.Register(registry.ProjectConfig{Name: "Child", WorkingDir: "/tmp/attrtest-parent/child"}); err != nil {
 		t.Fatalf("Register(Child): %v", err)
 	}
-	if _, err := registry.Register(registry.ProjectConfig{Name: "hearthsim", WorkingDir: "/tmp/attrtest-hearth"}); err != nil {
-		t.Fatalf("Register(hearthsim): %v", err)
+	if _, err := registry.Register(registry.ProjectConfig{Name: "gamesim", WorkingDir: "/tmp/attrtest-game"}); err != nil {
+		t.Fatalf("Register(gamesim): %v", err)
 	}
 
 	procs := []Process{
 		{Command: "worker", Full: "/tmp/attrtest-parent/child/bin/worker"},
 		{Command: "worker", Full: "/tmp/attrtest-parent/bin/worker"},
-		{Command: "cfr-train-neural", Full: "/Users/x/cargo-targets/hearthsim/release/cfr-train-neural"},
+		{Command: "train-neural", Full: "/Users/x/cargo-targets/gamesim/release/train-neural"},
 		{Command: "commandem", Full: "/Users/x/go/bin/commandem chat SomeProj"},
 		{Command: "true", Full: "/usr/bin/true"},
 	}
@@ -203,7 +203,7 @@ func TestAttributeTagsOursAndProjects(t *testing.T) {
 	if got[1].Project != "Parent" {
 		t.Errorf("a process under the parent (not the child) dir must attribute to Parent: got %+v", got[1])
 	}
-	if got[2].Project != "hearthsim" {
+	if got[2].Project != "gamesim" {
 		t.Errorf("a build-cache path segment must attribute by project name: got %+v", got[2])
 	}
 	if !got[3].Ours {

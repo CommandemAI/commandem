@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -113,7 +114,7 @@ func TestMatrixLearningParticipationCurrentExplicitTrueAndUnrelatedManifestNotRe
 		t.Fatal("missing settings was created")
 	}
 }
-func TestMatrixLearningParticipationPreservesResolverPrecedenceAndCardemFloor(t *testing.T) {
+func TestMatrixLearningParticipationPreservesResolverPrecedenceAndReservedFloor(t *testing.T) {
 	t.Run("explicit_override_over_global_exclude", func(t *testing.T) {
 		state, configs := matrixLearningParticipationFixture(t)
 		matrixLearningParticipationWrite(t, filepath.Join(state, "settings.toml"), "[matrix]\ninclude=['Other']\nexclude=['Source','tag:fixture']\n")
@@ -122,11 +123,12 @@ func TestMatrixLearningParticipationPreservesResolverPrecedenceAndCardemFloor(t 
 			t.Fatalf("existing explicit override precedence lost: %+v %v", included, err)
 		}
 	})
-	t.Run("cardem_cannot_override", func(t *testing.T) {
+	t.Run("reserved_cannot_override", func(t *testing.T) {
+		t.Setenv(matrixreserve.EnvVar, "Keystone")
 		state, configs := matrixLearningParticipationFixture(t)
-		configs[0].Name = "Cardem"
-		matrixLearningParticipationWrite(t, filepath.Join(state, "settings.toml"), "[matrix]\ninclude=['Cardem']\n")
-		_, _, err := matrixLearningParticipation(configs, []string{"Cardem"})
+		configs[0].Name = "Keystone"
+		matrixLearningParticipationWrite(t, filepath.Join(state, "settings.toml"), "[matrix]\ninclude=['Keystone']\n")
+		_, _, err := matrixLearningParticipation(configs, []string{"Keystone"})
 		matrixLearningParticipationErrorCause(t, err, "project_excluded")
 	})
 }

@@ -129,7 +129,7 @@ func TestTrainingCorpusSimilarityExistingRefusalsRemain(t *testing.T) {
 		{"missing_project", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1].FromProject = ""; return r }, missing, false},
 		{"missing_provider", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1].ToProvider = ""; return r }, missing, false},
 		{"missing_revision", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1].FeatureRevision = ""; return r }, missing, false},
-		{"held_out", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1].FromProject = "cArDeM"; return r }, "Cardem is reserved for external transfer evaluation and cannot enter training", false},
+		{"held_out", func(r []LinkFeedback) []LinkFeedback { r[len(r)-1].FromProject = "kEyStOnE"; return r }, "the reserved project is held for external transfer evaluation and cannot enter training", false},
 		{"provider_feature_disagrees", func(r []LinkFeedback) []LinkFeedback {
 			r[len(r)-1].Features.CrossProvider = !r[len(r)-1].Features.CrossProvider
 			return r

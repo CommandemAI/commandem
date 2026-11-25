@@ -23,7 +23,7 @@ import (
 // parallel, and aggregates the results -- the cross-project "broadcast a
 // command" console for the command center. Selection is a broadcast selector
 // (--all / --group / --tag) or a positional <pattern> that matches every
-// project whose name contains it (so `exec mids "git status -s"` hits
+// project whose name contains it (so `exec course "git status -s"` hits
 // course-a + course-b).
 //
 // Read-oriented by design: --dry-run previews the targets, a multi-project run

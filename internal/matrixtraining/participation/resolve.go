@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/matrixreserve"
 	core "github.com/CommandemAI/commandem/internal/matrixtraining"
 )
 
@@ -21,7 +22,7 @@ func identity(s string) bool {
 }
 
 // Resolve implements the coordinator-confirmed 2026-10-20 contract, flagged
-// OWNER_REVIEW_PENDING: Cardem floor > project override > global exclude >
+// OWNER_REVIEW_PENDING: reserved-project floor > project override > global exclude >
 // nonempty global include allowlist > default include. The amendment already
 // specifies the floor, override and privacy-inert default; collision/allowlist
 // semantics are new decisions, not observations of historical behavior.
@@ -103,6 +104,7 @@ func Resolve(snapshot Snapshot) (Resolution, error) {
 	if err != nil {
 		return Resolution{}, invalid()
 	}
+	reserved := matrixreserve.Name()
 	result := Resolution{Scope: "training_config_before_holdout", ConfigHash: hash,
 		Decisions: []core.ProjectDecision{}, Participation: map[string]bool{}}
 	for i, project := range snapshot.Projects {
@@ -124,12 +126,8 @@ func Resolve(snapshot Snapshot) (Resolution, error) {
 		}
 		// Match the existing core admission floor, including copied path-like
 		// identities. This is a reporting/map floor, not a second admission API.
-		projectBase := strings.TrimRight(strings.ReplaceAll(project.Name, "\\", "/"), "/")
-		if at := strings.LastIndex(projectBase, "/"); at >= 0 {
-			projectBase = projectBase[at+1:]
-		}
-		if strings.EqualFold(projectBase, "Cardem") {
-			decision.Included, decision.Reason = false, "Cardem_hard_exclusion"
+		if matrixreserve.Match(reserved, project.Name) {
+			decision.Included, decision.Reason = false, matrixreserve.Reason
 		}
 		result.Participation[project.Name] = decision.Included
 		result.Decisions = append(result.Decisions, decision)

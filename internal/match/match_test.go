@@ -7,7 +7,7 @@ import (
 )
 
 func TestSuggest(t *testing.T) {
-	names := []string{"Polaris", "polaris-docs", "Claimer", "beacon", "stellar-research"}
+	names := []string{"Polaris", "polaris-docs", "Climber", "beacon", "stellar-research"}
 
 	// A close typo puts the intended name first.
 	got := Suggest("polariz", names, 5)
@@ -17,8 +17,8 @@ func TestSuggest(t *testing.T) {
 
 	// An abbreviation (subsequence) still surfaces the match.
 	got = Suggest("clmr", names, 5)
-	if len(got) == 0 || got[0] != "Claimer" {
-		t.Errorf("abbrev 'clmr': want Claimer first, got %v", got)
+	if len(got) == 0 || got[0] != "Climber" {
+		t.Errorf("abbrev 'clmr': want Climber first, got %v", got)
 	}
 
 	// A wild miss suggests nothing (below the floor).
@@ -62,7 +62,7 @@ func TestSuggestJoinable(t *testing.T) {
 }
 
 func TestMatch(t *testing.T) {
-	names := []string{"Polaris", "polaris-docs", "Claimer", "beacon"}
+	names := []string{"Polaris", "polaris-docs", "Climber", "beacon"}
 
 	tests := []struct {
 		name     string
@@ -79,12 +79,12 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name:    "exact match case sensitive",
-			pattern: "Claimer",
+			pattern: "Climber",
 			wantIdx: 2,
 		},
 		{
 			name:    "unique prefix case insensitive",
-			pattern: "clai",
+			pattern: "clim",
 			wantIdx: 2,
 		},
 		{
@@ -94,12 +94,12 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name:    "unique substring",
-			pattern: "aim",
+			pattern: "imb",
 			wantIdx: 2,
 		},
 		{
 			name:    "unique substring case insensitive",
-			pattern: "AIM",
+			pattern: "IMB",
 			wantIdx: 2,
 		},
 		{
