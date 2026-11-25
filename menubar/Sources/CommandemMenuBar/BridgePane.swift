@@ -242,6 +242,7 @@ struct BridgePaneView: View {
                                 },
                                 setDebriefFailedOnly: { debriefFailedOnly = $0 },
                                 openReview: { paneHost?.handoff(.pane(.review)) },
+                                launchSquadron: { model.pendingWindowCommand = "launchSquadron" },
                                 quietProjectsExpanded: $quietProjectsExpanded)
                         }
                     }

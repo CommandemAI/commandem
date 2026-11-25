@@ -305,6 +305,7 @@ final class SnapshotTests: XCTestCase {
         expected += BadgeIconSnapshotCatalog.names
         // Bridge and Review dashboards: empty, busy, many and filtered, Midnight and Paper.
         expected += DashboardSnapshotCatalog.names
+        expected += SquadronLaunchSnapshotCatalog.names
 #if DEBUG
         expected += QuestionCalloutFixture.names
         expected += WordmarkSnapshotCatalog.names
