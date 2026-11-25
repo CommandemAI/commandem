@@ -27,6 +27,9 @@ func holderFixture(t *testing.T, script string) (Manager, Session, string, conte
 	t.Cleanup(func() { os.RemoveAll(root) })
 	work := t.TempDir()
 	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
+	// These holders are read without ever being attached, so the shell must
+	// start at once rather than at the first attach (the blank-gap launcher).
+	m.noLauncher = true
 	s, err := m.Create(ctx, "Project", work, "/bin/sh", []string{"-c", script})
 	if err != nil {
 		t.Fatal(err)

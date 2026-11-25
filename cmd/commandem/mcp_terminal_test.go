@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -40,7 +42,25 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close(context.Background(), "alpha", alpha, s.ID)
-	time.Sleep(300 * time.Millisecond)
+	// The shell starts at the first attach (so it opens at the window's real
+	// size); attach once through a pty, as the app's tab does.
+	argv, aenv, err := m.Attach("alpha", alpha, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attach := exec.Command("/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", "stty rows 30 cols 100; exec \"$@\"", "sh", argv[0])
+	attach.Args = append(attach.Args, argv[1:]...)
+	attach.Env = append(aenv, "TERM=xterm-256color")
+	attachIn, err := attach.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = attachIn
+	if err := attach.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = attach.Process.Signal(syscall.SIGTERM); _ = attach.Wait() }()
+	time.Sleep(2 * time.Second)
 
 	// Scoped to alpha: the tools are listed, beta cannot be resolved at all.
 	withMCPAllowlist(t, mcpAllowlistFromFlags("terminal_list,terminal_read", "alpha"))
