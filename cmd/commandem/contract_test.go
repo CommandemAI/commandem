@@ -649,3 +649,20 @@ func TestAccountBillingVocabMatchesContract(t *testing.T) {
 		}
 	}
 }
+
+// TestNeedsYouCategoriesMatchContract pins the Needs you category tokens (today
+// only "your_steps", the owner-steps group) against contract/vocab.json's
+// needs_you_categories; the Swift side asserts the same array (WireVocabTests).
+func TestNeedsYouCategoriesMatchContract(t *testing.T) {
+	var v struct {
+		Categories []string `json:"needs_you_categories"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "needs_you_categories", []string{rules.CategoryYourSteps}, v.Categories)
+}

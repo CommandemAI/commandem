@@ -223,7 +223,7 @@ var verbGroupID = map[string]string{
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
-	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
+	"focus": "self", "reminders": "self", "owner-steps": "status", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
 	"statusline": "self", "setup": "self",
 }
 
@@ -2066,8 +2066,11 @@ func subcommands() []*cobra.Command {
 				fs.String("add-task", "", "With --set N: add a checklist task to Mission N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of Mission N done/undone.")
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
-				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
+				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
+				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step).")
+				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")
+				fs.String("anchor", "", "With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
 				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
@@ -2131,6 +2134,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
+		leafCobra("owner-steps [<pattern>]", "List the things only you can do (Mission tasks in state ask); --done ID or --snooze ID acts on one.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON under the key owner_steps.")
+				fs.String("done", "", "Mark the owner step with this task id done (the owner's act; refused in an unattended run).")
+				fs.String("snooze", "", "Hide the owner step with this task id for --for (default 24h).")
+				fs.String("unsnooze", "", "Clear the snooze on this task id.")
+				fs.String("for", "", "With --snooze: how long (Go duration, e.g. 4h).")
+				fs.Bool("all", false, "Include snoozed steps.")
+			}, cmdOwnerSteps),
 		leafCobra("reminders", "List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

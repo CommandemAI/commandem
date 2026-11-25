@@ -448,8 +448,8 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 				"properties": map[string]any{
 					"kind": map[string]any{
 						"type":        "string",
-						"description": "Filter to one kind: approval | plan | blocked | reminder | killed | review | run | conflict.",
-						"enum":        []string{"approval", "plan", "blocked", "reminder", "killed", "review", "run", "conflict"},
+						"description": "Filter to one kind: approval | plan | blocked | reminder | killed | review | run | conflict | owner_step.",
+						"enum":        []string{"approval", "plan", "blocked", "reminder", "killed", "review", "run", "conflict", "owner_step"},
 					},
 					"no_prs": map[string]any{
 						"type":        "boolean",
