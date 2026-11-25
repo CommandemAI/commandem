@@ -45,7 +45,7 @@ var rules = []rule{
 	{"slack-token", regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}`), false, true},
 	{"stripe-key", regexp.MustCompile(`\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b`), false, true},
 	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), false, false},
-	{"bearer", regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{16,}`), true, false},
+	{"bearer", regexp.MustCompile(`(?i)(bearer\s+)([A-Za-z0-9._~+/=-]{16,})`), true, false},
 	// Keyed assignment: a secret-ish key name then a longish value. The key +
 	// separator (group 1) is kept so context survives; only the value is masked.
 	// scan=false BY MEASUREMENT (2026-08-09): over this repo's own tree it
