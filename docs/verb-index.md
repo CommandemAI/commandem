@@ -21,6 +21,21 @@ one trusted proxy. `commandem-server backup` and `commandem-server restore`
 copy the data directory to and from one archive. Local mode stays the
 default. See `docs/server-deploy.md`.
 
+`commandem-server account` (PREVIEW, not independently security reviewed) is
+the optional Commandem account service: Sign in with Google, GitHub or Apple
+(no passwords), linked providers, sign-out and immediate deletion. It stores
+an account id, provider-verified emails, each provider's id for the person,
+times and session hashes, and never receives agent content. Every flag can
+also be set as `COMMANDEM_ACCOUNT_<FLAG>`. It serves TLS itself or sits behind
+one trusted proxy, runs one instance per data directory, and uses the same
+`backup` and `restore`. `--enable-teams` (off by default; without it the
+routes do not exist) adds organizations with Owner, Admin and Member roles,
+invites claimed by verified email, per-organization audit, and an OIDC issuer
+(discovery, JWKS, authorization code with PKCE, token) that a `--mode team`
+server trusts with `--oidc-issuer`, `--required-claim org=<id>` and
+`--allowed-groups owner,admin,member`. Nothing is deployed; Commandem works
+without it.
+
 ```bash
 # CLI smoke check
 commandem --version

@@ -236,12 +236,18 @@ func serveTeam(ctx context.Context, o teamOptions, ready func(net.Addr)) error {
 		return err
 	}
 	defer handler.Close()
+	return listenAndServe(ctx, handler, tlsConfig, o.listen, ready)
+}
+
+// listenAndServe serves handler on address (TLS when tlsConfig is set)
+// until ctx ends, then shuts down within five seconds.
+func listenAndServe(ctx context.Context, handler http.Handler, tlsConfig *tls.Config, address string, ready func(net.Addr)) error {
 	server := &http.Server{
 		Handler: handler, TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10,
 		ErrorLog: nil,
 	}
-	listener, err := net.Listen("tcp", o.listen)
+	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
 	}
