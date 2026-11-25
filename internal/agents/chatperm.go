@@ -141,6 +141,7 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	ownerlessMode      string
 	fullOrdinaryAuto   bool          // Full may use the ordinary policy path without reading saved grants
 	approvalTimeout    time.Duration // test seam; zero uses permTimeout
 	// nonces authenticate socket decisions per pending id (audit H1).
@@ -264,6 +265,12 @@ func publishPermGateDiagSocket(sock string) {
 // stays hard-walled by --disallowedTools and never reaches here.
 func (g *permGate) settingsJSON(exe string, allowElevated bool) string {
 	cmd := shellQuote(exe) + " __chat-permission-hook --sock " + shellQuote(g.sock)
+	if g.ownerlessMode != "" && filepath.IsAbs(g.workingDir) {
+		cmd += " --posture " + shellQuote(g.ownerlessMode) + " --dir " + shellQuote(g.workingDir) + " --project " + shellQuote(g.project)
+		if g.incognito {
+			cmd += " --private"
+		}
+	}
 	matcher := interactiveApprovalMatcher
 	if g.tier.isBypassTier() {
 		// A bypass autonomy tier routes ONLY the outward-capable tools through
@@ -302,6 +309,30 @@ func (g *permGate) serve(ctx context.Context) {
 			return // listener closed (gate.close) - normal shutdown
 		}
 		go g.handle(ctx, conn)
+	}
+}
+
+type stdioOwnerGoneKey struct{}
+
+// WithStdioOwnerGone marks the ordinary pipe transport. Unix-transport
+// consumers can reconnect, so they have no such permanent-loss signal.
+func WithStdioOwnerGone(ctx context.Context, gone <-chan struct{}) context.Context {
+	return context.WithValue(ctx, stdioOwnerGoneKey{}, gone)
+}
+
+const ownerGoneApprovalReason = "Commandem is not running, so this needs your approval later. Stop and report; do not retry."
+
+func stdioOwnerGone(ctx context.Context) <-chan struct{} {
+	gone, _ := ctx.Value(stdioOwnerGoneKey{}).(<-chan struct{})
+	return gone
+}
+
+func ownerOutputClosed(gone <-chan struct{}) bool {
+	select {
+	case <-gone:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -390,22 +421,17 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		loadedPolicies = []policy.Effective{g.policy, currentPolicy}
 	}
 	for _, loadedPolicy := range loadedPolicies {
-		explicit := explicitPolicyView(loadedPolicy)
 		for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery}) {
-			if action.Kind != "command" {
+			if action.Kind != "command" || !explicitCommandDenied(loadedPolicy, action.Resource) {
 				continue
 			}
-			for _, candidate := range codexDenyCandidates(action.Resource) {
-				if verdict, rule := explicit.Test(candidate); verdict == "deny" && rule.Source != "unavailable" {
-					reason := "Explicit project/global deny rule"
-					if sourceErr != nil {
-						reason += "; " + sourceErr.Error()
-					}
-					recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-					writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
-					return
-				}
+			reason := "Explicit project/global deny rule"
+			if sourceErr != nil {
+				reason += "; " + sourceErr.Error()
 			}
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+			writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+			return
 		}
 	}
 	if sourceErr != nil && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
@@ -592,6 +618,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
+	}
+
+	ownerGone := stdioOwnerGone(ctx)
+	if ownerOutputClosed(ownerGone) {
+		recordApproval(evidence, "resolved", "deny", "ownerless", "", "provider")
+		writeDecision(conn, permDecision{Decision: "deny", Reason: ownerGoneApprovalReason})
+		return
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
@@ -781,10 +814,21 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	select {
 	case <-offer.done:
 		resolved(offer.result)
+	case <-ownerGone:
+		if g.retireUnlessClaimed(offer) {
+			<-offer.done
+			resolved(offer.result)
+			return
+		}
+		resolved(permDecision{Decision: "deny", Reason: ownerGoneApprovalReason, source: "ownerless"})
 	case <-ctx.Done():
 		if g.retireUnlessClaimed(offer) {
 			<-offer.done
 			resolved(offer.result)
+			return
+		}
+		if ownerOutputClosed(ownerGone) {
+			resolved(permDecision{Decision: "deny", Reason: ownerGoneApprovalReason, source: "ownerless"})
 			return
 		}
 		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ApprovalSourceError(); err != nil {
@@ -814,6 +858,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		if g.retireUnlessClaimed(offer) {
 			<-offer.done
 			resolved(offer.result)
+			return
+		}
+		if ownerOutputClosed(ownerGone) {
+			resolved(permDecision{Decision: "deny", Reason: ownerGoneApprovalReason, source: "ownerless"})
 			return
 		}
 		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ApprovalSourceError(); err != nil {
