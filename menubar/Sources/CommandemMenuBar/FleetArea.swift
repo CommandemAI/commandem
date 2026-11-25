@@ -185,103 +185,71 @@ struct FleetAreaView: View {
 
     private var overviewContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.md) {
-                if let error = fleetError {
-                    Text(error).font(.callout).foregroundStyle(StatusPalette.bad)
+            OverviewAppearanceBoundary(appearanceOverride: nil) {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    if let error = fleetError {
+                        Text(error).font(.callout).foregroundStyle(StatusPalette.bad)
+                    }
+                    DashTileGrid(tiles: overviewTiles) { tile in
+                        DashTile(tile: tile, role: tile.id == "squadrons" && !activeSwarms.isEmpty
+                                 ? .filter(selected: false, action: { tab = .swarms }) : .display)
+                    }
+                    nodesSection
                 }
-                activeSwarmsStrip
-                Divider()
-                nodesSection
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    // A short, flat list -- the render doctrine's own exception (a handful
-    // of items, no scrolled document needed). `fleet`'s own active-swarms
-    // section (S4, already shipped) is exactly this shape: per surface,
-    // executing workers per swarm.
-    @ViewBuilder private var activeSwarmsStrip: some View {
+    private var overviewTiles: [OverviewTile] {
+        FleetOverview.tiles(nodes: nodes, squadrons: activeSwarms,
+                            read: fleetError != nil ? .failed : (fleetLoaded ? .loaded : .loading))
+    }
+
+    /// One card per Outpost with an error or a run (capped at six); idle
+    /// Outposts fold into one quiet line. The squadron list lives on the
+    /// Squadrons tab; the tile above opens it.
+    @ViewBuilder private var nodesSection: some View {
+        let shown = FleetOverview.cardNodes(nodes)
         VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: 6) {
-                Image(systemName: "bolt.fill").foregroundStyle(.secondary)
-                Text("Squadrons under way").font(.headline)
-                Text("\(activeSwarms.count)").font(.caption).foregroundStyle(.secondary)
-            }
-            if activeSwarms.isEmpty {
-                Text(fleetError != nil ? "Squadron status unavailable." : (fleetLoaded ? "No squadron is running." : "Loading…"))
-                    .font(.callout).foregroundStyle(.secondary)
+            DashSectionHeader(title: "Outposts", systemImage: "network", count: nodes.count)
+            if nodes.isEmpty {
+                DashQuietLines(lines: [fleetError != nil ? "Outpost status unavailable." : (fleetLoaded
+                     ? "No Outposts. Runs execute on This Mac."
+                     : "Loading...")])
             } else {
-                ForEach(activeSwarms) { a in
-                    Button {
-                        selectedID = a.swarm_id
-                        tab = .swarms
-                    } label: {
-                        HStack(spacing: Space.sm) {
-                            Circle().fill(StatusPalette.info).frame(width: 7, height: 7)
-                            Text(a.displayName).font(Typography.projectNameCompact)
-                            Text("· \(a.surface)").font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(a.workers ?? 0) worker\((a.workers ?? 0) == 1 ? "" : "s")")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(Space.sm)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
-                    }
-                    .buttonStyle(.plain)
+                ForEach(shown.cards) { n in nodeCard(n) }
+                if shown.hidden > 0 {
+                    DashQuietLines(lines: ["\(shown.hidden) more Outposts have errors or runs; `commandem fleet` lists them all."])
+                }
+                if shown.quiet > 0 {
+                    DashQuietLines(lines: ["\(shown.quiet) idle Outpost\(shown.quiet == 1 ? "" : "s"), nothing to show."])
                 }
             }
         }
     }
 
-    @ViewBuilder private var nodesSection: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: 6) {
-                Image(systemName: "network").foregroundStyle(.secondary)
-                Text("Outposts").font(.headline)
-                Text("\(nodes.count)").font(.caption).foregroundStyle(.secondary)
-            }
-            if nodes.isEmpty {
-                Text(fleetError != nil ? "Outpost status unavailable." : (fleetLoaded
-                     ? "No Outposts. Runs execute on This Mac."
-                     : "Loading…"))
-                    .font(.callout).foregroundStyle(.secondary)
-            } else {
-                ForEach(nodes) { n in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: Space.sm) {
-                            Circle().fill(n.reachable == true ? StatusPalette.good : StatusPalette.bad)
-                                .frame(width: 7, height: 7)
-                            Text(n.name).font(Typography.projectNameCompact)
-                                .foregroundStyle(.primary)
-                            if let kind = n.kind, !kind.isEmpty {
-                                Text(kind).font(.caption2).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(n.runs ?? 0) run\((n.runs ?? 0) == 1 ? "" : "s")")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        if let err = n.error, !err.isEmpty {
-                            Text(err).font(.caption2).foregroundStyle(StatusPalette.bad)
-                            // Owner request: name the node and the exact fix in
-                            // plain words, not just the raw Go error far right
-                            // of a row -- a reachability error is actionable
-                            // (re-register a changed token, or remove a stale
-                            // node), and the command to do it should be right
-                            // there rather than requiring a trip to `-h`.
-                            Text(FleetAreaView.remediation(for: n))
-                                .font(.caption2).foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .padding(Space.sm)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    private func nodeCard(_ n: FleetAreaNode) -> some View {
+        let err = n.error ?? ""
+        let runs = n.runs ?? 0
+        return DashActionCard(
+            project: n.name, avatar: nil, note: "\(runs) run\(runs == 1 ? "" : "s")",
+            headline: err.isEmpty ? (n.reachable == false ? "Not reachable" : "Running work") : err,
+            tone: err.isEmpty && n.reachable != false ? .info : .failed,
+            identifier: "fleet.outpost.\(n.name)",
+            chips: {
+                if let kind = n.kind, !kind.isEmpty { DashChip(text: kind, systemImage: "server.rack") }
+            },
+            detail: {
+                if !err.isEmpty {
+                    // Name the node and the exact fix in plain words (owner
+                    // request): a reachability error is actionable.
+                    Text(FleetAreaView.remediation(for: n)).font(.system(size: 11)).textSelection(.enabled)
+                        .foregroundStyle(.secondary)
                 }
-            }
-        }
+            },
+            footer: { EmptyView() })
     }
 
     /// Plain-language remediation for an unreachable/unauthorized node,
