@@ -10,6 +10,8 @@ struct SquadronLaunchSheet: View {
     var modes: [WorkMode] = WorkModeStore.all()
     var openBridge: () -> Void = {}
     var close: () -> Void = {}
+    /// The project the owner is looking at; its default template prefills.
+    var contextProject: String?
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
@@ -33,7 +35,7 @@ struct SquadronLaunchSheet: View {
             .frame(minWidth: 620, idealWidth: 680, minHeight: 560, idealHeight: 720)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .task { if model.templates.isEmpty { await model.loadTemplates() } }
+        .task { if model.templates.isEmpty { await model.loadTemplates(contextProject: contextProject) } }
     }
 
     private var header: some View {
@@ -54,6 +56,7 @@ struct SquadronLaunchSheet: View {
     private var templateCard: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             step(1, "Template")
+            if let note = model.prefillNote { SquadronLaunchNote(text: note) }
             if model.templates.isEmpty {
                 SquadronLaunchNote(text: "No saved templates yet. Save one with commandem swarm template save.")
             } else {
@@ -250,12 +253,14 @@ struct SquadronLaunchSheetHost: View {
     let commandemPath: String?
     let projects: [String]
     var openBridge: () -> Void = {}
+    var contextProject: String?
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: SquadronLaunchModel
 
-    init(commandemPath: String?, projects: [String], openBridge: @escaping () -> Void = {}) {
+    init(commandemPath: String?, projects: [String], contextProject: String? = nil, openBridge: @escaping () -> Void = {}) {
         self.commandemPath = commandemPath
         self.projects = projects
+        self.contextProject = contextProject
         self.openBridge = openBridge
         _model = StateObject(wrappedValue: SquadronLaunchModel { args in
             // Off the main actor. Launch runs the workers in the foreground, so no short cap.
@@ -264,6 +269,7 @@ struct SquadronLaunchSheetHost: View {
     }
 
     var body: some View {
-        SquadronLaunchSheet(model: model, projects: projects, openBridge: openBridge, close: { dismiss() })
+        SquadronLaunchSheet(model: model, projects: projects, openBridge: openBridge, close: { dismiss() },
+                            contextProject: contextProject)
     }
 }
