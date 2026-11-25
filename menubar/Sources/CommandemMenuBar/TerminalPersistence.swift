@@ -17,14 +17,27 @@ enum TerminalPersistence {
         defaults.bool(forKey: key)
     }
 
+    static func quitArguments(projects: [String], defaults: UserDefaults) -> [String] {
+        guard TerminalHistoryPreference.isOn(defaults), PrivacyModePrefs.effective(defaults: defaults) == .standard else {
+            return closeAllArguments
+        }
+        let projectPrefix = PrivacyModePrefs.projectKey("")
+        let stored = defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(projectPrefix) }.map { String($0.dropFirst(projectPrefix.count)) }
+        let skipped = Set((projects + stored).filter {
+            PrivacyModePrefs.effective(project: $0, defaults: defaults) != .standard
+        })
+        return closeAllArguments + ["--save-scrollback"] + skipped.sorted().flatMap { ["--skip-project", $0] }
+    }
+
     /// Runs `runner` with the close-all arguments unless the owner opted in.
     /// Returns whether the sweep ran. The runner is injected so tests never
     /// touch a real holder.
     @discardableResult
     static func sweepUnlessKept(defaults: UserDefaults = TestPrefsOverride.defaults,
-                                runner: ([String]) -> Bool) -> Bool {
+                                projects: [String]? = nil, runner: ([String]) -> Bool) -> Bool {
         guard !keepsRunning(defaults) else { return false }
-        _ = runner(closeAllArguments)
+        _ = runner(projects.map { quitArguments(projects: $0, defaults: defaults) } ?? closeAllArguments)
         return true
     }
 
@@ -80,8 +93,9 @@ struct TerminalPersistenceSettingsRow: View {
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         Toggle("Keep terminal sessions running after Commandem quits", isOn: $keepRunning)
-        Text("Off (default): quitting Commandem closes its terminal shells, and none are restored on the next launch. On: shells keep running in the background with their history until you close them.")
+        Text("Off (default): quitting Commandem closes its terminal shells, and eligible scrollback can be restored. On: shells keep running in the background with their history until you close them.")
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+        TerminalHistorySettingsRow()
     }
 }
