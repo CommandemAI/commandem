@@ -68,7 +68,22 @@ func (m Manager) env() []string {
 			env = append(env, v)
 		}
 	}
-	return append(env, "SCREENDIR="+m.Sockets)
+	env = append(env, "SCREENDIR="+m.Sockets)
+	return withUTF8Locale(env)
+}
+
+// withUTF8Locale adds LANG=en_US.UTF-8 when no locale variable is set. An app
+// launched by launchd has none, and screen then runs its window and display in
+// a single-byte charset: multibyte prompt glyphs print as mojibake.
+func withUTF8Locale(env []string) []string {
+	for _, v := range env {
+		for _, k := range []string{"LC_ALL=", "LC_CTYPE=", "LANG="} {
+			if strings.HasPrefix(v, k) && len(v) > len(k) {
+				return env
+			}
+		}
+	}
+	return append(env, "LANG=en_US.UTF-8")
 }
 func (m Manager) record(id string) (string, error) {
 	if !idPattern.MatchString(id) {
@@ -290,7 +305,7 @@ func (m Manager) quitByName(id string) {
 }
 func (m Manager) start(ctx context.Context, s Session, root, shell string, args []string) (Session, error) {
 	var err error
-	argv := []string{"-c", "/dev/null", "-dmS", "cmterm-" + s.ID, "-h", "10000", shell}
+	argv := []string{"-c", "/dev/null", "-U", "-dmS", "cmterm-" + s.ID, "-h", "10000", shell}
 	argv = append(argv, args...)
 	cmd := exec.CommandContext(ctx, m.Screen, argv...)
 	cmd.Dir = root
@@ -356,7 +371,7 @@ func (m Manager) Attach(project, root, id string) ([]string, []string, error) {
 	if m.probe(s) != "running" {
 		return nil, nil, errors.New("terminal holder is gone or closed; create a new session explicitly")
 	}
-	return []string{m.Screen, "-c", "/dev/null", "-x", s.Socket}, m.env(), nil
+	return []string{m.Screen, "-U", "-c", "/dev/null", "-x", s.Socket}, m.env(), nil
 }
 func (m Manager) Close(ctx context.Context, project, root, id string) error {
 	s, e := m.bound(project, root, id)
