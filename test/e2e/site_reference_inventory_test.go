@@ -65,9 +65,10 @@ import (
 // 2026-11-25: terminal adds one row in 650dc97f2. The served link uses
 // the same anchor on the clean /reference-cli route.
 // The per-project Design tab adds one identity on the workspace reference.
-const siteReferenceReviewedRowCount = "612"
-const siteReferenceAuthoredIdentitySHA256 = "0ef696cfae9cc69dbc7d717d6cc27f07e287c444621fa18b52be94f274afc6d8"
-const siteReferenceServedIdentitySHA256 = "8aaa19238bed960aa8720750a9bfa3e961c3ac65372f0976070974b7140bbf4c"
+// 2026-11-25: add the owner-steps CLI row on both routes.
+const siteReferenceReviewedRowCount = "613"
+const siteReferenceAuthoredIdentitySHA256 = "a828e0b68b7359cfb8879697029d82d99602b299d19fb0637a1045989f165c38"
+const siteReferenceServedIdentitySHA256 = "f90fbb1704c648aceade309a16c628219d41ebf9f88f1aa091b3ac85de0d2f23"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
