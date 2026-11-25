@@ -1,6 +1,7 @@
 package squadron
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -444,5 +445,27 @@ func TestSessionIDAdditiveSchemaRoundTrip(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(st.Dir(), s.ID+".json"))
 	if !strings.Contains(string(b), `"session_id": "sess-9"`) {
 		t.Fatalf("session_id not stored under its additive key:\n%s", b)
+	}
+}
+
+func TestJoinRecordsLoadoutAdditively(t *testing.T) {
+	s := New("t", "P", t0)
+	now := t0
+	if _, err := s.Join(JoinInput{ID: "w1", Loadout: "Fast Coding"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Join(JoinInput{ID: "w2"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if s.Member("w1").Loadout != "Fast Coding" || s.Member("w2").Loadout != "" {
+		t.Fatalf("%+v", s.Members)
+	}
+	raw, _ := json.Marshal(s.Member("w2"))
+	if strings.Contains(string(raw), "loadout") {
+		t.Fatal("empty Loadout must stay out of the JSON (additive)")
+	}
+	// A rejoin without a Loadout keeps the recorded one.
+	if _, err := s.Join(JoinInput{ID: "w1"}, now); err != nil || s.Member("w1").Loadout != "Fast Coding" {
+		t.Fatal("rejoin dropped the Loadout", err)
 	}
 }

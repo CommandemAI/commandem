@@ -31,6 +31,7 @@ func registerTerminalFlags(fs *pflag.FlagSet) {
 	fs.Bool("save", false, "evidence: save redacted output read from stdin.")
 	fs.String("add", "", "commands: add a personal saved command with this name (command after --).")
 	fs.String("rm", "", "commands: remove the personal saved command with this name.")
+	registerTerminalReadFlags(fs)
 }
 
 func terminalCobra() *cobra.Command {
@@ -55,7 +56,19 @@ func cmdTerminal(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: unknown terminal action %q (%s).\n", action, joinWords(terminalActions))
 		return 2
 	}
-	// Every action is a stub in slice V; later slices dispatch here.
+	switch action {
+	case "ls":
+		return terminalLs(cmd, args)
+	case "read":
+		return terminalRead(cmd, args)
+	case "share":
+		return terminalShare(cmd, args)
+	case "log":
+		return terminalLog(cmd, args)
+	case "evidence":
+		return terminalEvidence(cmd, args)
+	}
+	// blocks, check, run, type and commands are stubs until their slices land.
 	fmt.Fprintf(os.Stderr, "commandem: terminal %s is not built yet\n", action)
 	return 1
 }
