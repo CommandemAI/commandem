@@ -2683,6 +2683,11 @@ enum Snapshot {
             renderBridgeSquadronSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "squadron-launch" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderSquadronLaunchSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "dashboards" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderDashboardSamples(into: dir)
@@ -9793,6 +9798,7 @@ enum Snapshot {
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
         renderBridgeSquadronSamples(into: dir)
         renderDashboardSamples(into: dir)
+        renderSquadronLaunchSamples(into: dir)
         // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
         // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
         // their preview seam, so the header, the one document and the pane

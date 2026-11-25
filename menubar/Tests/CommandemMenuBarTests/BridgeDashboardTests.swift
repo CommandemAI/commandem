@@ -18,6 +18,18 @@ final class BridgeDashboardTests: XCTestCase {
         items.compactMap { if case .header(let id, _, _) = $0 { return id }; return nil }
     }
 
+    func testSquadronsHeaderIsShownEmptyForTheLaunchButton() {
+        for input in [BridgeFixtures.dashboardEmpty, BridgeFixtures.dashboardBusy] {
+            let items = derive(input).items
+            let squadronHeaders = items.compactMap { item -> Int? in
+                if case .header(.squadrons, let count, _) = item { return count }; return nil
+            }
+            XCTAssertEqual(squadronHeaders.count, 1, "exactly one Squadrons header, so Launch squadron is always reachable")
+        }
+        let empty = derive(BridgeFixtures.dashboardEmpty).items
+        XCTAssertTrue(empty.contains { if case .header(.squadrons, 0, _) = $0 { return true }; return false })
+    }
+
     func testTileCountsComeFromTheFixture() {
         let c = derive(BridgeFixtures.dashboardBusy).counts
         XCTAssertEqual(c.waiting, .exact(3), "approval, plan and failed run")

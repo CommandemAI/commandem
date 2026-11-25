@@ -368,6 +368,9 @@ enum BridgeDashboard {
             squadItems += section.squadrons.prefix(squadronCap).map { .squadron($0) }
             let hidden = section.total - min(squadronCap, section.squadrons.count)
             if hidden > 0 { squadItems.append(.more(.squadrons, hidden: hidden)) }
+        } else {
+            // Always show the Squadrons header so "Launch squadron..." is reachable with none.
+            squadItems.append(.header(.squadrons, count: 0, line: "No squadrons under way."))
         }
         var commandDone = false
         func flushCommand() {
