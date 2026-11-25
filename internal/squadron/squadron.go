@@ -151,11 +151,14 @@ type PlannedTask struct {
 // Member is one lane. Fields here are REPORTED; derived values live on
 // MemberView.
 type Member struct {
-	ID            string   `json:"id"`
-	Role          string   `json:"role,omitempty"`
-	Agent         string   `json:"agent,omitempty"`
-	Model         string   `json:"model,omitempty"`
-	Account       string   `json:"account,omitempty"`
+	ID      string `json:"id"`
+	Role    string `json:"role,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Account string `json:"account,omitempty"`
+	// Loadout is the Loadout name the member was launched under (label only;
+	// additive). Empty when the member did not come from a Loadout.
+	Loadout       string   `json:"loadout,omitempty"`
 	WorkbenchDir  string   `json:"workbench_dir,omitempty"`
 	Branch        string   `json:"branch,omitempty"`
 	Task          string   `json:"task,omitempty"`

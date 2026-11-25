@@ -325,6 +325,7 @@ enum WorkModeStore {
     static func saveCustom(_ modes: [WorkMode], defaults: UserDefaults = TestPrefsOverride.defaults) {
         let clean = modes.map { mode -> WorkMode in var m = mode; m.builtIn = false; return m }
         if let data = try? JSONEncoder().encode(clean) { defaults.set(data, forKey: customKey) }
+        LoadoutExport.syncToSupportDir(defaults: defaults)  // Go-side resolver reads this file
     }
 
     static func projectActiveKey(_ project: String) -> String { "commandem.workModes.active.project." + project }
