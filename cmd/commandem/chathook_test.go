@@ -70,7 +70,11 @@ func TestChatPermissionHookFailsClosed(t *testing.T) {
 // first line it receives, then closes. Returns the socket path.
 func fakeProxy(t *testing.T, reply string) string {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "s.sock")
+	return fakeProxyAt(t, filepath.Join(t.TempDir(), "s.sock"), reply)
+}
+
+func fakeProxyAt(t *testing.T, sock, reply string) string {
+	t.Helper()
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -313,4 +317,111 @@ func TestChatPermissionHookTierOnlyAdvisoryNeverDenies(t *testing.T) {
 	if optedOut != "" {
 		t.Errorf("COMMANDEM_HOOKS_NO_CODESCAN=1 should silence the advisory entirely, got: %s", optedOut)
 	}
+}
+
+func TestChatHookOwnerlessPosture(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("COMMANDEM_HOME", dir)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
+	for _, tc := range []struct{ posture, tool, command, decision string }{
+		{"bypass", "Bash", "git status", "allow"},
+		{"default", "Edit", "", "deny"},
+		{"default", "Bash", "git status", "deny"},
+		{"", "Bash", "git status", "deny"},
+		{"full", "Bash", "echo x > pending.txt", "deny"},
+	} {
+		t.Run(tc.posture+"/"+tc.tool+"/"+tc.decision, func(t *testing.T) {
+			args := []string{"--sock", ownerlessMissingSocket(t)}
+			if tc.posture != "" {
+				args = append(args, "--posture", tc.posture, "--dir", dir)
+			}
+			decision, reason := runOwnerlessHookFixture(t, args, tc.tool, tc.command)
+			if decision != tc.decision {
+				t.Fatalf("decision %q with reason %q, want %q", decision, reason, tc.decision)
+			}
+		})
+	}
+}
+
+func runOwnerlessHookFixture(t *testing.T, args []string, tool, command string) (string, string) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := json.NewEncoder(w).Encode(map[string]any{"tool_name": tool, "tool_input": map[string]string{"command": command}, "tool_use_id": "ownerless-fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	payloadReader, payloadWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer payloadReader.Close()
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = r, payloadWriter
+	defer func() { os.Stdin, os.Stdout = oldIn, oldOut }()
+	_ = cmdChatPermissionHook(args)
+	payloadWriter.Close()
+	var response struct {
+		Hook struct {
+			Decision string `json:"permissionDecision"`
+			Reason   string `json:"permissionDecisionReason"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.NewDecoder(payloadReader).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	return response.Hook.Decision, response.Hook.Reason
+}
+
+func TestChatHookOwnerlessPolicyPrecedence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", home)
+	for _, tc := range []struct{ name, manifest, tool, command, want string }{
+		{"explicit deny", "[policy]\ndeny=['Bash(git status:*)']\n", "Bash", "git status", "Explicit project/global deny"},
+		{"explicit ask", "[policy]\nask=['Bash(git status:*)']\n", "Bash", "git status", "Commandem is not running"},
+		{"invalid policy", "[policy\n", "Bash", "git status", "could not be verified"},
+		{"floor", "", "Bash", "claude --version", "hard-floor"},
+		{"elevated", "", "Bash", "git push", "elevated"},
+		{"edit", "", "Edit", "", "Commandem is not running"},
+		{"redirect", "", "Bash", "git status > output", "Commandem is not running"},
+		{"external option", "", "Bash", "git diff --output=fixture", "Commandem is not running"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte(tc.manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"--sock", ownerlessMissingSocket(t), "--posture", "full", "--dir", dir}
+			decision, reason := runOwnerlessHookFixture(t, args, tc.tool, tc.command)
+			if decision != "deny" || !strings.Contains(reason, tc.want) {
+				t.Fatalf("decision %q, reason %q, want deny with %q", decision, reason, tc.want)
+			}
+		})
+	}
+}
+
+func TestChatHookOwnerlessDoesNotOverrideLiveProxy(t *testing.T) {
+	for _, reply := range []string{`{"decision":"deny","reason":"owner denied"}`, `not JSON`} {
+		sock := fakeProxyAt(t, ownerlessMissingSocket(t), reply)
+		decision, _ := runOwnerlessHookFixture(t, []string{"--sock", sock, "--posture", "full", "--dir", t.TempDir()}, "Bash", "git status")
+		if decision != "deny" {
+			t.Fatalf("ownerless fallback overrode a connected proxy: %s", decision)
+		}
+	}
+}
+
+func ownerlessMissingSocket(t *testing.T) string {
+	t.Helper()
+	root, err := os.MkdirTemp("/tmp", "cm-hook-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	return filepath.Join(root, "missing.sock")
 }
