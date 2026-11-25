@@ -161,6 +161,12 @@ struct BridgePaneView: View {
     /// Snapshot seam: the Start work bar open.
     var previewStartWorkOpen = false
 
+    /// Snapshot seam: the Admiral tile. With a fixed input and no preview the
+    /// tile is hidden, so existing fixtures render as before.
+    var previewAdmiral: OverviewTile? = nil
+    var previewAdmiralLines: [String] = []
+    @ObservedObject private var admiral = AdmiralStatusStore.shared
+
     @State private var loaded: BridgeLive.Result?
     @State private var held: BridgeLive.Result?
     @State private var hovering = false
@@ -246,6 +252,9 @@ struct BridgePaneView: View {
                                 },
                                 setDebriefFailedOnly: { debriefFailedOnly = $0 },
                                 openReview: { paneHost?.handoff(.pane(.review)) },
+                                admiralTile: fixedInput != nil ? previewAdmiral : AdmiralTile.make(phase: admiral.phase, now: now),
+                                admiralLines: fixedInput != nil ? previewAdmiralLines : AdmiralTile.extraLines(phase: admiral.phase, now: now),
+                                openAdmiral: { model.pendingWindowCommand = AdmiralTab.windowCommand },
                                 launchSquadron: { model.pendingWindowCommand = "launchSquadron" },
                                 openPlan: { paneHost?.handoff(.pane(.plan)) },
                                 toggleCommandSection: { section in
@@ -345,6 +354,9 @@ struct BridgePaneView: View {
             }
         }
         polls += 1
+        // Off the main thread (the store's runner is not main-actor); a
+        // missing verb shows "unavailable" on the tile, never an error.
+        Task { await admiral.refresh(commandemPath: commandemPath) }
         captureAvatars()
         // The fleet view reads concurrently with the rest, off the main actor,
         // on the same cadence. A failed read keeps the last good value, labeled
