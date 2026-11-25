@@ -20,6 +20,7 @@ type teams struct {
 	orgs  *orgs
 	keys  *keyring
 	codes onceTable[authCode]
+	mail  inviteLimits
 
 	mu     sync.Mutex
 	audits map[string]*serverteam.AuditLog // org id -> its own audit file
@@ -27,6 +28,7 @@ type teams struct {
 
 func openTeams(s *Server, mux *http.ServeMux) (*teams, error) {
 	t := &teams{s: s, codes: onceTable[authCode]{max: 10_000}, audits: map[string]*serverteam.AuditLog{}}
+	t.mail.max = 50_000
 	var err error
 	if t.orgs, err = openOrgs(filepath.Join(s.c.DataDir, "orgs"), s.c.Log); err != nil {
 		return nil, err
@@ -96,6 +98,11 @@ func (t *teams) fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, errLimit):
 		http.Error(w, "limit reached", http.StatusConflict)
+	case errors.Is(err, errRate):
+		w.Header().Set("Retry-After", "86400")
+		http.Error(w, "too many invites; try again tomorrow", http.StatusTooManyRequests)
+	case errors.Is(err, errEmailStale):
+		http.Error(w, "sign in with your provider again to confirm this address, then accept", http.StatusConflict)
 	case errors.Is(err, errInvalid):
 		http.Error(w, "invalid request", http.StatusBadRequest)
 	default:
@@ -222,19 +229,31 @@ func (t *teams) invite(w http.ResponseWriter, r *http.Request) {
 	}
 	now, c := t.s.c.Now(), who(r)
 	inv := Invite{ID: newID(), Email: email, Role: in.Role, InvitedBy: c.account.ID, Created: stamp(now), Expiry: now.Add(inviteTTL).UnixMilli()}
+	notify := false
 	o, ok := t.edit(w, r, "invite.create", inv.ID, func(o *Org, role Role) error {
 		// Admins invite Members and Admins. Only an Owner offers Owner.
 		if !role.atLeast(RoleAdmin) || (in.Role == RoleOwner && role != RoleOwner) {
 			return errForbidden
 		}
 		kept := o.Invites[:0:0]
+		live := false
 		for _, old := range o.Invites {
 			if old.Email != email { // a new invite replaces an older one to the same address
 				kept = append(kept, old)
+			} else {
+				live = true
 			}
 		}
 		if len(kept) >= maxInvites {
 			return errLimit
+		}
+		// Only a new address is counted and told. Offering again to an
+		// address with a live invite changes the invite and sends nothing.
+		if !live {
+			if !t.mail.allow(o.ID, email, now) {
+				return errRate
+			}
+			notify = true
 		}
 		o.Invites = append(kept, inv)
 		return nil
@@ -242,7 +261,7 @@ func (t *teams) invite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if t.s.c.InviteMailer != nil {
+	if notify && t.s.c.InviteMailer != nil {
 		// The message is a notice only. It carries no secret: the invite is
 		// claimed by signing in with the invited address.
 		t.s.c.InviteMailer(email, o.Name)
@@ -319,6 +338,9 @@ func (t *teams) setRole(w http.ResponseWriter, r *http.Request) {
 		if !role.atLeast(RoleAdmin) || ((m.Role == RoleOwner || in.Role == RoleOwner) && role != RoleOwner) {
 			return errForbidden
 		}
+		if roleRank[in.Role] < roleRank[m.Role] {
+			o.dropInvitesBy(target) // a demoted person's offers lapse with the role
+		}
 		m.Role = in.Role
 		return nil
 	}); ok {
@@ -345,6 +367,7 @@ func (t *teams) removeMember(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		o.Members = kept
+		o.dropInvitesBy(target)
 		return nil
 	}); ok {
 		w.WriteHeader(http.StatusNoContent)
@@ -506,6 +529,7 @@ func (t *teams) leaveAll(a *Account) error {
 				}
 			}
 			o.Members = kept
+			o.dropInvitesBy(a.ID)
 			return nil
 		}); err != nil {
 			return err
@@ -513,4 +537,49 @@ func (t *teams) leaveAll(a *Account) error {
 		t.record(o.ID, serverteam.AuditEntry{Actor: a.ID, Action: "member.remove", Object: a.ID, Outcome: "ok"})
 	}
 	return nil
+}
+
+// dropInvitesBy removes the pending invites a person made.
+func (o *Org) dropInvitesBy(account string) {
+	kept := o.Invites[:0:0]
+	for _, inv := range o.Invites {
+		if inv.InvitedBy != account {
+			kept = append(kept, inv)
+		}
+	}
+	o.Invites = kept
+}
+
+const (
+	maxInviteMailPerAddress = 3  // new invites to one address, across every organization, per day
+	maxInvitesPerOrgPerDay  = 50 // new invites an organization makes per day
+)
+
+// inviteLimits counts new invites per organization and per address over a
+// rolling day, in memory. It bounds how much mail the service's own sending
+// name can be made to carry.
+type inviteLimits struct {
+	mu    sync.Mutex
+	max   int
+	day   time.Time
+	count map[string]int
+}
+
+// allow counts one new invite and reports false when either limit is spent.
+func (l *inviteLimits) allow(org, address string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.count == nil || now.Sub(l.day) >= 24*time.Hour {
+		l.day, l.count = now, map[string]int{}
+	}
+	orgKey, addrKey := "o:"+org, "a:"+address
+	if l.count[orgKey] >= maxInvitesPerOrgPerDay || l.count[addrKey] >= maxInviteMailPerAddress {
+		return false
+	}
+	if len(l.count) >= l.max {
+		return false // fail closed rather than grow without bound
+	}
+	l.count[orgKey]++
+	l.count[addrKey]++
+	return true
 }

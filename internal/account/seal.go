@@ -99,6 +99,47 @@ func (k keys) openLogin(value string, now time.Time) (loginState, error) {
 	return l, nil
 }
 
+// appConfirm is the pending app sign-in after the provider vouched for the
+// person and before they confirmed on the account host. It rides in a sealed
+// cookie that is bound to this one purpose.
+type appConfirm struct {
+	Account   string `json:"account"`
+	Challenge string `json:"challenge"`
+	State     string `json:"state"`
+	Nonce     string `json:"nonce"` // seeds the form token
+	Expiry    int64  `json:"exp"`
+}
+
+func (k keys) sealConfirm(c appConfirm) string {
+	plain, _ := json.Marshal(c)
+	nonce := make([]byte, k.seal.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		panic(err)
+	}
+	return b64.EncodeToString(k.seal.Seal(nonce, nonce, plain, []byte(appConfirmCookie)))
+}
+
+func (k keys) openConfirm(value string, now time.Time) (appConfirm, error) {
+	var c appConfirm
+	raw, err := b64.DecodeString(value)
+	if err != nil || len(value) > 2048 || len(raw) < k.seal.NonceSize() {
+		return c, errors.New("invalid confirmation")
+	}
+	plain, err := k.seal.Open(nil, raw[:k.seal.NonceSize()], raw[k.seal.NonceSize():], []byte(appConfirmCookie))
+	if err != nil || json.Unmarshal(plain, &c) != nil || now.UnixMilli() >= c.Expiry {
+		return c, errors.New("invalid or expired confirmation")
+	}
+	return c, nil
+}
+
+// confirmToken is the form field of the confirmation page: it ties the
+// click to the cookie the page was served for.
+func (k keys) confirmToken(c appConfirm) string {
+	mac := hmac.New(sha256.New, k.csrf)
+	mac.Write([]byte("app confirm " + c.Nonce))
+	return b64.EncodeToString(mac.Sum(nil))
+}
+
 // onceTable remembers one-time values until they expire. It is bounded and
 // fails closed when full.
 type onceTable[T any] struct {
@@ -135,6 +176,12 @@ func (o *onceTable[T]) put(key string, value T, expiry int64, now time.Time) boo
 	}
 	o.seen[key] = onceEntry[T]{value, expiry}
 	return true
+}
+
+func (o *onceTable[T]) size() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.seen)
 }
 
 func (o *onceTable[T]) has(key string) bool {

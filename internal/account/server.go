@@ -28,7 +28,10 @@ const (
 	// so a sibling subdomain cannot set or overwrite these cookies.
 	sessionCookie = "__Host-commandem_account"
 	loginCookie   = "__Host-commandem_account_login"
-	csrfHeader    = "X-Commandem-CSRF"
+	// appConfirmCookie carries a finished app sign-in to the confirmation
+	// click on the account host.
+	appConfirmCookie = "__Host-commandem_account_app_confirm"
+	csrfHeader       = "X-Commandem-CSRF"
 
 	// AppRedirect is the only place an app sign-in returns to. It is fixed
 	// here, never taken from a request, so there is no redirect to open.
@@ -108,6 +111,7 @@ type Server struct {
 	perUser   *serverteam.Limiter
 	nonces    onceTable[struct{}]
 	appCodes  onceTable[appCode]
+	confirmed onceTable[struct{}]
 	signups   signupWindow
 	teams     *teams // nil unless EnableTeams
 	mux       *http.ServeMux
@@ -189,7 +193,7 @@ func New(c Config) (*Server, error) {
 	}
 	s := &Server{c: c, origin: "https://" + public.Host, providers: map[string]provider{},
 		perIP: serverteam.NewLimiter(c.IPRate, 50_000), perUser: serverteam.NewLimiter(c.AccountRate, 50_000),
-		nonces: onceTable[struct{}]{max: 100_000}, appCodes: onceTable[appCode]{max: 10_000}}
+		nonces: onceTable[struct{}]{max: 100_000}, appCodes: onceTable[appCode]{max: 10_000}, confirmed: onceTable[struct{}]{max: 10_000}}
 	if s.keys, err = deriveKeys(c.SessionKey); err != nil {
 		return nil, err
 	}
@@ -233,6 +237,8 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("GET /auth/login/{provider}", s.login)
 	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)
 	mux.HandleFunc("POST /auth/callback/{provider}", s.callback)
+	mux.HandleFunc("GET /auth/app/confirm", s.appConfirmPage)
+	mux.HandleFunc("POST /auth/app/confirm", s.appConfirmClick)
 	mux.HandleFunc("POST /auth/app/token", s.appToken)
 	mux.HandleFunc("POST /auth/link/{provider}", s.signedIn(s.link))
 	mux.HandleFunc("POST /auth/logout", s.signedIn(s.logout))
@@ -616,16 +622,13 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.record(acct.ID, "account.create", name, "ok")
 	}
 	if pending.AppChallenge != "" {
-		// The app gets a one-time code, not a session: it trades the code
-		// and its PKCE verifier for the session, so another app that
-		// catches this redirect holds nothing it can use.
-		code := randomToken()
-		if !s.appCodes.put(code, appCode{acct.ID, pending.AppChallenge}, now.Add(appCodeTTL).UnixMilli(), now) {
-			fail("", errors.New("too many app sign-ins in flight"))
-			return
-		}
-		target, _ := withQuery(AppRedirect, url.Values{"code": {code}, "state": {pending.AppState}})
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		// Whoever built the link chose the challenge, and a provider that
+		// already trusts this browser may answer without asking. So the app
+		// is not called yet: the person confirms on this host first.
+		confirm := appConfirm{Account: acct.ID, Challenge: pending.AppChallenge, State: pending.AppState,
+			Nonce: randomToken(), Expiry: now.Add(loginTTL).UnixMilli()}
+		setCookie(w, appConfirmCookie, s.keys.sealConfirm(confirm), loginTTL, http.SameSiteLaxMode)
+		http.Redirect(w, r, "/auth/app/confirm", http.StatusSeeOther)
 		return
 	}
 	token, _, err := s.accounts.newSession(acct.ID, "web", now, s.c.SessionTTL)
@@ -645,6 +648,66 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 			target = resume
 		}
 	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// appConfirmPage asks the person to confirm that they are signing in to the
+// Commandem app. It issues nothing.
+func (s *Server) appConfirmPage(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(appConfirmCookie)
+	var confirm appConfirm
+	if err == nil {
+		confirm, err = s.keys.openConfirm(cookie.Value, s.c.Now())
+	}
+	acct := (*Account)(nil)
+	if err == nil {
+		acct = s.accounts.get(confirm.Account)
+	}
+	if err != nil || acct == nil {
+		http.Error(w, "this sign-in request has expired; start again from the app", http.StatusBadRequest)
+		return
+	}
+	// The click ends in a redirect to the app's scheme, which form-action
+	// would otherwise refuse.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self' commandem:; frame-ancestors 'none'; base-uri 'none'")
+	s.page(w, "confirm", map[string]any{"Email": acct.PrimaryEmail(), "CSRF": s.keys.confirmToken(confirm)})
+}
+
+// appConfirmClick is the click. It needs the sealed cookie the provider
+// return set, the form token that page carried, and a same-origin POST.
+func (s *Server) appConfirmClick(w http.ResponseWriter, r *http.Request) {
+	now := s.c.Now()
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.origin {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		http.Error(w, "cross-site request refused", http.StatusForbidden)
+		return
+	}
+	cookie, err := r.Cookie(appConfirmCookie)
+	var confirm appConfirm
+	if err == nil {
+		confirm, err = s.keys.openConfirm(cookie.Value, now)
+	}
+	if err != nil || !formRequest(r) || r.ParseForm() != nil ||
+		!hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(s.keys.confirmToken(confirm))) {
+		http.Error(w, "this sign-in request is not valid; start again from the app", http.StatusForbidden)
+		return
+	}
+	// The confirmation is spent by the first click, even a replay of the cookie.
+	if !s.confirmed.put(confirm.Nonce, struct{}{}, confirm.Expiry, now) {
+		http.Error(w, "this sign-in request was already used", http.StatusForbidden)
+		return
+	}
+	setCookie(w, appConfirmCookie, "", 0, http.SameSiteLaxMode)
+	code := randomToken()
+	if s.accounts.get(confirm.Account) == nil || !s.appCodes.put(code, appCode{confirm.Account, confirm.Challenge}, now.Add(appCodeTTL).UnixMilli(), now) {
+		http.Error(w, "could not sign in; start again from the app", http.StatusServiceUnavailable)
+		return
+	}
+	target, _ := withQuery(AppRedirect, url.Values{"code": {code}, "state": {confirm.State}})
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 

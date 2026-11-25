@@ -3,9 +3,11 @@ package account
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -400,14 +402,55 @@ func appSignIn(t *testing.T, e *env, who person, verifier string) (*attempt, url
 	start := e.do(call{method: "GET", path: "/auth/login/google?" + url.Values{"app_challenge": {s256(verifier)}, "app_state": {"app-state-0123456789"}}.Encode()})
 	a := e.begin(ProviderGoogle, start, who)
 	e.finish(a)
-	back, err := url.Parse(a.result.Header().Get("Location"))
-	if a.result.Code != http.StatusSeeOther || err != nil || back.Scheme != "commandem" || back.Host != "account" || back.Path != "/callback" {
-		t.Fatalf("app sign-in did not return to the app: %d %q", a.result.Code, a.result.Header().Get("Location"))
-	}
 	if findCookie(a.result, sessionCookie) != nil {
 		t.Fatal("an app sign-in also signed the browser in")
 	}
+	// The person confirms on the account host before the app is called.
+	w := e.confirmApp(t, a)
+	back, err := url.Parse(w.Header().Get("Location"))
+	if w.Code != http.StatusSeeOther || err != nil || back.Scheme != "commandem" || back.Host != "account" || back.Path != "/callback" {
+		t.Fatalf("app sign-in did not return to the app: %d %q", w.Code, w.Header().Get("Location"))
+	}
 	return a, back.Query()
+}
+
+var csrfField = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+// confirmPage follows the redirect to the confirmation page and returns the
+// page's form token and the cookie the click must carry.
+func (e *env) confirmPage(t *testing.T, a *attempt) (string, *http.Cookie, *httptest.ResponseRecorder) {
+	t.Helper()
+	if a.result.Code != http.StatusSeeOther || a.result.Header().Get("Location") != "/auth/app/confirm" {
+		t.Fatalf("an app sign-in must stop at the confirmation page, got %d %q", a.result.Code, a.result.Header().Get("Location"))
+	}
+	cookie := findCookie(a.result, appConfirmCookie)
+	if cookie == nil {
+		t.Fatal("no confirmation cookie")
+	}
+	page := e.do(call{method: "GET", path: "/auth/app/confirm", cookies: []*http.Cookie{cookie}})
+	m := csrfField.FindStringSubmatch(page.Body.String())
+	if page.Code != http.StatusOK || m == nil {
+		t.Fatalf("confirmation page: %d %s", page.Code, page.Body)
+	}
+	return m[1], cookie, page
+}
+
+func (e *env) clickConfirm(csrf string, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
+	h := map[string]string{"Origin": e.cfg.PublicURL, "Sec-Fetch-Site": "same-origin"}
+	for k, v := range headers {
+		h[k] = v
+	}
+	var cookies []*http.Cookie
+	if cookie != nil {
+		cookies = []*http.Cookie{cookie}
+	}
+	return e.do(call{method: "POST", path: "/auth/app/confirm", form: url.Values{"csrf": {csrf}}, cookies: cookies, header: h})
+}
+
+func (e *env) confirmApp(t *testing.T, a *attempt) *httptest.ResponseRecorder {
+	t.Helper()
+	csrf, cookie, _ := e.confirmPage(t, a)
+	return e.clickConfirm(csrf, cookie, nil)
 }
 
 func TestAppSignInTradesACodeForABearerSession(t *testing.T) {

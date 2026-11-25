@@ -63,7 +63,15 @@ type Email struct {
 	Address  string `json:"address"`
 	Provider string `json:"provider"`
 	Subject  string `json:"subject"`
+	// AssertedAt is when that provider last vouched for the address (a
+	// sign-in or link), in Unix milliseconds. Zero (a record from before
+	// this field) counts as not recent.
+	AssertedAt int64 `json:"asserted_at,omitempty"`
 }
+
+// emailFreshFor is how long a provider's word on an address is trusted
+// for invites and for the issuer's email claim without a new sign-in.
+const emailFreshFor = 30 * 24 * time.Hour
 
 // Session is a sign-in. Only the SHA-256 of its token is stored.
 type Session struct {
@@ -107,6 +115,31 @@ func (a *Account) hasEmail(address string) bool {
 		}
 	}
 	return false
+}
+
+// freshEmail reports whether address is held and a provider vouched for it
+// within emailFreshFor.
+func (a *Account) freshEmail(address string, now time.Time) bool {
+	for _, e := range a.Emails {
+		if e.Address == address {
+			return e.AssertedAt > 0 && now.UnixMilli()-e.AssertedAt <= emailFreshFor.Milliseconds()
+		}
+	}
+	return false
+}
+
+// freshAddress returns the person's most trustworthy current address: the
+// preferred one if fresh, else the first fresh one, else "".
+func (a *Account) freshAddress(prefer string, now time.Time) string {
+	if a.freshEmail(prefer, now) {
+		return prefer
+	}
+	for _, e := range a.Emails {
+		if a.freshEmail(e.Address, now) {
+			return e.Address
+		}
+	}
+	return ""
 }
 
 var (
@@ -291,7 +324,7 @@ func (s *accounts) byEmail(address string) *Account {
 // setEmail makes address the email asserted by identity i on a: it replaces
 // whatever that identity asserted before. It reports errEmailTaken when the
 // address belongs to another account.
-func (s *accounts) setEmailLocked(a *Account, i Identity, address string) error {
+func (s *accounts) setEmailLocked(a *Account, i Identity, address string, now time.Time) error {
 	if owner, taken := s.email[address]; taken && owner != a.ID {
 		return errEmailTaken
 	}
@@ -301,6 +334,7 @@ func (s *accounts) setEmailLocked(a *Account, i Identity, address string) error 
 		switch {
 		case e.Address == address:
 			have = true
+			e.AssertedAt = now.UnixMilli() // this sign-in vouched for it just now
 			kept = append(kept, e)
 		case e.Provider == i.Provider && e.Subject == i.Subject:
 			// The provider no longer asserts this address for the person.
@@ -309,7 +343,7 @@ func (s *accounts) setEmailLocked(a *Account, i Identity, address string) error 
 		}
 	}
 	if !have {
-		kept = append(kept, Email{Address: address, Provider: i.Provider, Subject: i.Subject})
+		kept = append(kept, Email{Address: address, Provider: i.Provider, Subject: i.Subject, AssertedAt: now.UnixMilli()})
 	}
 	a.Emails = kept
 	return nil
@@ -327,7 +361,7 @@ func (s *accounts) signIn(provider, subject, address string, now time.Time, allo
 	id := Identity{Provider: provider, Subject: subject, LinkedAt: stamp(now)}
 	if existing := s.byID[s.identity[id.key()]]; existing != nil {
 		next := existing.clone()
-		if err := s.setEmailLocked(next, id, address); err != nil {
+		if err := s.setEmailLocked(next, id, address, now); err != nil {
 			// The provider now asserts an address someone else holds. The
 			// identity is still this person; the address is not added.
 			return existing.clone(), false, nil
@@ -346,7 +380,7 @@ func (s *accounts) signIn(provider, subject, address string, now time.Time, allo
 		return nil, false, errSignupsPaused
 	}
 	next := &Account{ID: newID(), Created: stamp(now), Identities: []Identity{id},
-		Emails: []Email{{Address: address, Provider: provider, Subject: subject}}}
+		Emails: []Email{{Address: address, Provider: provider, Subject: subject, AssertedAt: now.UnixMilli()}}}
 	if err := s.commit(nil, next); err != nil {
 		return nil, false, err
 	}
@@ -385,7 +419,7 @@ func (s *accounts) link(accountID, provider, subject, address string, now time.T
 	}
 	next := existing.clone()
 	next.Identities = append(next.Identities, id)
-	if err := s.setEmailLocked(next, id, address); err != nil {
+	if err := s.setEmailLocked(next, id, address, now); err != nil {
 		return nil, err
 	}
 	if err := s.commit(existing, next); err != nil {

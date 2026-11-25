@@ -358,10 +358,8 @@ func (t *teams) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
-	email := member.Email
-	if !acct.hasEmail(email) {
-		email = acct.PrimaryEmail()
-	}
+	// Only an address a provider vouched for recently is claimed as verified.
+	email := acct.freshAddress(member.Email, now)
 	key, err := t.keys.active(now)
 	if err != nil {
 		s.logf("signing key: %v", err)
@@ -369,7 +367,12 @@ func (t *teams) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims := map[string]any{"iss": s.origin, "sub": acct.ID, "aud": client.ID, "iat": now.Unix(), "exp": now.Add(idTokenTTL).Unix(),
-		"email": email, "email_verified": true, "org": org.ID, "groups": []string{string(member.Role)}}
+		"org": org.ID, "groups": []string{string(member.Role)}}
+	if email != "" {
+		claims["email"], claims["email_verified"] = email, true
+	} else {
+		claims["email_verified"] = false
+	}
 	if pending.nonce != "" {
 		claims["nonce"] = pending.nonce
 	}
