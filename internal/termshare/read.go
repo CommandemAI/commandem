@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"strings"
@@ -21,6 +22,17 @@ const (
 	MaxReadLines     = 400
 	MaxReadBytes     = 64 << 10
 )
+
+// ErrSandboxed is what a Source returns when the terminal state it needs
+// cannot be read because the caller is sandboxed (EACCES or EPERM on the
+// protected stores). It is not the same as a tab that does not exist.
+var ErrSandboxed = errors.New("terminal state is not readable from this sandbox")
+
+// IsSandboxed reports whether err means a permission denial on protected
+// terminal state.
+func IsSandboxed(err error) bool {
+	return errors.Is(err, ErrSandboxed) || errors.Is(err, fs.ErrPermission)
+}
 
 // ErrTabGone is what a Source returns for an unknown or closed tab.
 var ErrTabGone = errors.New("terminal tab not found")
@@ -78,6 +90,8 @@ func (r *Refusal) Error() string {
 		return "terminals of a restricted project are never readable by agents"
 	case "tab_gone":
 		return "no such running terminal in this project"
+	case "sandboxed":
+		return ErrSandboxed.Error()
 	}
 	return "refused: " + r.Reason
 }
@@ -220,11 +234,17 @@ func Read(ctx context.Context, src Source, req ReadRequest) (ReadResult, error) 
 		return ReadResult{}, refuse(req, AccessRead, "", "restricted_project")
 	}
 	tab, err := src.Lookup(req.Tab)
+	if err != nil && IsSandboxed(err) {
+		return ReadResult{}, refuse(req, AccessRead, "", "sandboxed")
+	}
 	if err != nil || !tab.Running {
 		return ReadResult{}, refuse(req, AccessRead, "", "tab_gone")
 	}
 	share, err := LoadShare()
 	if err != nil {
+		if IsSandboxed(err) {
+			return ReadResult{}, refuse(req, AccessRead, tab.Origin, "sandboxed")
+		}
 		return ReadResult{}, refuse(req, AccessRead, tab.Origin, "not_shared")
 	}
 	origin := EffectiveOrigin(share, tab.ID, tab.Origin)

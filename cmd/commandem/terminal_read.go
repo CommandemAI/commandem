@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -47,8 +48,16 @@ func (h holderSource) Lookup(id string) (termshare.TabInfo, error) {
 	if !terminalTabRe.MatchString(id) {
 		return termshare.TabInfo{}, termshare.ErrTabGone
 	}
+	// Protected state first: under a sandbox that denies reads of it, say so
+	// instead of reporting the tab as gone.
+	if _, err := os.Stat(filepath.Join(h.m.Root, id+".json")); termshare.IsSandboxed(err) {
+		return termshare.TabInfo{}, termshare.ErrSandboxed
+	}
 	s, err := h.m.Find(h.project, h.root, id)
 	if err != nil {
+		if termshare.IsSandboxed(err) {
+			return termshare.TabInfo{}, termshare.ErrSandboxed
+		}
 		return termshare.TabInfo{}, termshare.ErrTabGone
 	}
 	meta := h.m.Meta(id)
@@ -123,6 +132,9 @@ func terminalLs(cmd *cobra.Command, args []string) int {
 	}
 	rows, err := terminalRows(cfg.Name, cfg.WorkingDir)
 	if err != nil {
+		if termshare.IsSandboxed(err) {
+			return terminalFail(1, "terminal ls: %v", termshare.ErrSandboxed)
+		}
 		return terminalFail(1, "terminal: %v", err)
 	}
 	// A listing is not logged: it returns no terminal text, and a row per call
