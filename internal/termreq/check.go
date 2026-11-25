@@ -79,6 +79,9 @@ func Check(in CheckInput, d Deps) CheckResult {
 			return blocked(norm, v, ReasonTabGone)
 		}
 		st = d.Tab(in.Project, in.Root, in.Tab)
+		if st.Sandboxed {
+			return blocked(norm, v, ReasonSandboxed)
+		}
 		if !st.Found || !st.Running {
 			return blocked(norm, v, ReasonTabGone)
 		}
@@ -164,6 +167,8 @@ func CheckRequest(req *Request, project, root string, restricted bool, d Deps) C
 		}
 		st := d.Tab(project, root, req.Tab)
 		switch {
+		case st.Sandboxed:
+			return blocked(norm, v, ReasonSandboxed)
 		case !st.Found || !st.Running:
 			return blocked(norm, v, ReasonTabGone)
 		case !st.Shared:

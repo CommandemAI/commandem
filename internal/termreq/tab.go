@@ -3,7 +3,9 @@ package termreq
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"regexp"
 	"strings"
@@ -21,13 +23,20 @@ const (
 
 var tabIDPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
 
+// IsPermission reports a denial (EACCES or EPERM) on protected terminal state.
+func IsPermission(err error) bool { return errors.Is(err, fs.ErrPermission) }
+
 // ValidTabID reports whether id can be a terminal session id. It guards every
 // path built from a tab argument.
 func ValidTabID(id string) bool { return tabIDPattern.MatchString(id) }
 
 // TabState is what a request or check needs to know about one tab.
 type TabState struct {
-	Found          bool
+	Found bool
+	// Sandboxed means the terminal state could not be read because the
+	// caller is sandboxed (EACCES or EPERM), which is not the same as a tab
+	// that does not exist.
+	Sandboxed      bool
 	Running        bool
 	Origin         string // owner | agent
 	Shared         bool
@@ -46,9 +55,12 @@ func DefaultLookup(project, root, tab string) TabState {
 	if !ValidTabID(tab) {
 		return TabState{}
 	}
+	if _, err := os.Stat(support.Path("terminal-sessions", tab+".json")); IsPermission(err) {
+		return TabState{Sandboxed: true}
+	}
 	list, err := terminals.Default().List(project, root)
 	if err != nil {
-		return TabState{}
+		return TabState{Sandboxed: IsPermission(err)}
 	}
 	var st TabState
 	for _, s := range list {
@@ -74,7 +86,11 @@ func DefaultLookup(project, root, tab string) TabState {
 		}
 	}
 	st.Shared = st.Origin == "agent"
-	if raw, err := os.ReadFile(support.Path("terminal-share.json")); err == nil {
+	raw, shareErr := os.ReadFile(support.Path("terminal-share.json"))
+	if IsPermission(shareErr) {
+		return TabState{Sandboxed: true}
+	}
+	if shareErr == nil {
 		var f struct {
 			Tabs map[string]struct {
 				Shared bool `json:"shared"`
