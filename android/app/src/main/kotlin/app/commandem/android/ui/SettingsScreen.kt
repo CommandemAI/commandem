@@ -36,6 +36,7 @@ fun SettingsScreen(
     sessionUnlocked: Boolean = false,
     onLockNow: () -> Unit = {},
     onBack: () -> Unit = {},
+    showPrivacyPolicy: Boolean = true,
 ) {
     Scaffold(
         modifier = modifier,
@@ -81,6 +82,7 @@ fun SettingsScreen(
                 )
             }
             if (sessionUnlocked) UnlockedRow(onLockNow = onLockNow, modifier = Modifier.padding(top = 8.dp))
+            if (showPrivacyPolicy) PrivacyPolicyLink()
         }
     }
 }
