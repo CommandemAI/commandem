@@ -295,7 +295,9 @@ final class SnapshotTests: XCTestCase {
                      "57d-chat-quota-hold-no-switch-light.png", "57d-chat-quota-hold-no-switch-dark.png",
                      "26a-settings-chat-limits.png"]
 #if DEBUG
-        expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png", "26j-antigravity-account-profile-light.png", "26j-antigravity-account-profile-dark.png", "26k-claude-account-billing-light.png", "26k-claude-account-billing-dark.png"]
+        expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png", "26j-antigravity-account-profile-light.png", "26j-antigravity-account-profile-dark.png", "26k-claude-account-billing-light.png", "26k-claude-account-billing-dark.png",
+                     "26n-commandem-account-signed-out-light.png", "26n-commandem-account-signed-out-dark.png",
+                     "26n-commandem-account-signed-in-light.png", "26n-commandem-account-signed-in-dark.png"]
 #endif
         // The chat look's cases: thinking timeline (streaming, settled), saved steps (collapsed, expanded,
         // failures), the exchange hairline per look, and the agent-start row, each dark and light.
