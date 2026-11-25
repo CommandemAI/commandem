@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/CommandemAI/commandem/internal/agentdef"
+	"github.com/CommandemAI/commandem/internal/loadout"
 	"github.com/CommandemAI/commandem/internal/orchestrate"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/recipe"
@@ -262,9 +263,6 @@ func swarmTemplateFromSource(name, id string) ([]byte, error) {
 		if w.Surface != "" && w.Surface != "local" {
 			return nil, fmt.Errorf("swarm template source worker %d uses an unsupported surface (only local is representable)", i+1)
 		}
-		if w.Loadout != "" {
-			return nil, fmt.Errorf("swarm template source worker %d uses an unsupported per-worker loadout", i+1)
-		}
 	}
 	if surviving == 0 {
 		return nil, fmt.Errorf("swarm template source needs at least one surviving worker")
@@ -287,6 +285,8 @@ type swarmTemplatePreviewWorker struct {
 	Applied    *swarmTemplateApplied      `json:"applied,omitempty"`
 	Honoured   []string                   `json:"honoured,omitempty"`
 	Unhonoured []agentdef.UnhonouredField `json:"unhonoured,omitempty"`
+	// LoadoutApplied is set only when a Loadout reaches this worker.
+	LoadoutApplied *swarmTemplateLoadoutView `json:"loadout_applied,omitempty"`
 }
 type swarmTemplatePreview struct {
 	Source             swarm.TemplateRef            `json:"source"`
@@ -299,6 +299,9 @@ type swarmTemplatePreview struct {
 	ExecutionBoundary  string                       `json:"execution_boundary"`
 	PlanRevision       string                       `json:"plan_revision,omitempty"`
 	ExecutionBlockers  []string                     `json:"execution_blockers,omitempty"`
+	// LoadoutBlockers lists Loadout settings an unattended worker cannot
+	// honor (privacy, unsupported permission mode). Execution refuses on any.
+	LoadoutBlockers []string `json:"loadout_blockers,omitempty"`
 }
 
 func swarmTemplateRun(cmd *cobra.Command, args []string) int {
@@ -361,6 +364,10 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 	for i, w := range result.Workers {
 		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s [routing: %s] %s\n", i+1, w.Project, w.RoutingStatus, w.Task)
 		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
+		swarmTemplatePrintLoadout(cmd.OutOrStdout(), w)
+	}
+	for _, b := range result.LoadoutBlockers {
+		fmt.Fprintf(cmd.OutOrStdout(), "Execution would be refused (Loadout): %s\n", b)
 	}
 	if result.PlanRevision != "" {
 		fmt.Fprintf(cmd.OutOrStdout(), "plan_revision: %s\n", result.PlanRevision)
@@ -382,11 +389,9 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 	return compiled.preview, err
 }
 func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (compiled swarmTemplateCompiled, err error) {
-	result := swarmTemplatePreview{Source: v.Ref(), Description: p.Description, Parameters: p.Params, Caps: p.Caps, Routing: p.Routing, Workers: []swarmTemplatePreviewWorker{}, ExecutionAvailable: p.Routing.Loadout == "", ExecutionBoundary: "requires --execute+confirmation+dispatch validation"}
-	if !result.ExecutionAvailable {
-		result.ExecutionBoundary = "Loadout execution is unsupported; preview only"
-	}
+	result := swarmTemplatePreview{Source: v.Ref(), Description: p.Description, Parameters: p.Params, Caps: p.Caps, Routing: p.Routing, Workers: []swarmTemplatePreviewWorker{}, ExecutionAvailable: true, ExecutionBoundary: "requires --execute+confirmation+dispatch validation"}
 	defer func() { compiled.preview = result }()
+	loadouts := &swarmTemplateLoadouts{}
 	if result.Parameters == nil {
 		result.Parameters = map[string]string{}
 	}
@@ -409,13 +414,20 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 		}
 		return matches[0], nil
 	}
-	appendWorker := func(c registry.ProjectConfig, task string, r, explicit swarmtemplate.Routing, verify, defRef string) error {
+	appendWorker := func(c registry.ProjectConfig, task string, r, explicit swarmtemplate.Routing, verify, defRef string, lv *swarmTemplateLoadoutView, mode loadout.Mode, lerr error) error {
 		def, err := swarmTemplateResolveDefinition(len(result.Workers), defRef, c, r, explicit)
 		if err != nil {
 			return err
 		}
-		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: &initialWorkerRoute{role: r.Role, agent: r.Agent, account: r.Account, model: r.Model, effort: r.Effort, verify: verify}})
-		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated"})
+		route := &initialWorkerRoute{role: r.Role, agent: r.Agent, account: r.Account, model: r.Model, effort: r.Effort, verify: verify}
+		if lv != nil {
+			route.loadout, route.readOnly = lv.Name, mode.ReadOnly
+			if lerr != nil {
+				result.LoadoutBlockers = append(result.LoadoutBlockers, fmt.Sprintf("worker %d: %v", len(result.Workers)+1, lerr))
+			}
+		}
+		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: route})
+		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv})
 		if def != nil {
 			last := &result.Workers[len(result.Workers)-1]
 			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
@@ -432,14 +444,10 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err != nil {
 				return compiled, err
 			}
-			route := p.Routing
-			for _, field := range []struct {
-				dst *string
-				src string
-			}{{&route.Role, w.Role}, {&route.Agent, w.Agent}, {&route.Model, w.Model}, {&route.Effort, w.Effort}, {&route.Account, w.Account}} {
-				if field.src != "" {
-					*field.dst = field.src
-				}
+			worker := w
+			route, lv, mode, lerr := swarmTemplateApplyLoadout(loadouts, p.Routing, &worker)
+			if lv == nil && lerr != nil {
+				return compiled, fmt.Errorf("template worker %d: %w", i+1, lerr)
 			}
 			verify := p.Caps.Verify
 			if w.Verify != "" {
@@ -449,7 +457,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if w.Definition != "" {
 				defRef = w.Definition
 			}
-			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef); err != nil {
+			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef, lv, mode, lerr); err != nil {
 				return compiled, err
 			}
 		}
@@ -522,10 +530,18 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err != nil {
 				return compiled, err
 			}
-			if err := appendWorker(c, task, p.Routing, swarmtemplate.Routing{}, p.Caps.Verify, p.Routing.Definition); err != nil {
+			route, lv, mode, lerr := swarmTemplateApplyLoadout(loadouts, p.Routing, nil)
+			if lv == nil && lerr != nil {
+				return compiled, fmt.Errorf("template routing: %w", lerr)
+			}
+			if err := appendWorker(c, task, route, swarmtemplate.Routing{}, p.Caps.Verify, p.Routing.Definition, lv, mode, lerr); err != nil {
 				return compiled, err
 			}
 		}
+	}
+	if len(result.LoadoutBlockers) > 0 {
+		result.ExecutionAvailable = false
+		result.ExecutionBoundary = "a Loadout setting cannot be honored by unattended workers; execution is refused"
 	}
 	swarmTemplateFinishDefinitions(&result)
 	return compiled, nil
@@ -577,8 +593,8 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 		}
 		return swarmError(cmd, errors.New(msg))
 	}
-	if !p.ExecutionAvailable {
-		return swarmError(cmd, fmt.Errorf("template Loadout execution is unsupported"))
+	if len(p.LoadoutBlockers) > 0 {
+		return swarmError(cmd, fmt.Errorf("swarm run --execute refused: a Loadout setting cannot be honored by unattended workers: %s", strings.Join(p.LoadoutBlockers, "; ")))
 	}
 	// Pin authorization before the first worker. This does not freeze live
 	// preferences/manifest defaults: the established shared core resolves those.
@@ -603,6 +619,20 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 		}
 		if err := preflightVerifyCommand(a.route.verify); err != nil {
 			return swarmError(cmd, err)
+		}
+	}
+	// Disclose every Loadout effect at spawn, even under --yes. A Loadout never
+	// lifts the floor; the line says what it did change.
+	for i, w := range p.Workers {
+		if w.LoadoutApplied != nil {
+			v := w.LoadoutApplied
+			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q: %s\n", i+1, w.Project, v.Name, v.ModeNote)
+			if v.Skipped != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q skipped: %s\n", i+1, w.Project, v.Name, v.Skipped)
+			}
+			for _, n := range v.NotApplied {
+				fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) Loadout %q not applied: %s\n", i+1, w.Project, v.Name, n)
+			}
 		}
 	}
 	var message strings.Builder

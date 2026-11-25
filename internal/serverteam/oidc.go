@@ -22,12 +22,13 @@ import (
 )
 
 const (
-	oidcBodyLimit   = 1 << 20
-	maxIDToken      = 16 << 10
-	clockLeeway     = 60 * time.Second
-	discoveryMaxAge = time.Hour
-	jwksMaxAge      = time.Hour
-	jwksMinRefetch  = time.Minute
+	oidcBodyLimit    = 1 << 20
+	maxIDToken       = 16 << 10
+	clockLeeway      = 60 * time.Second
+	discoveryMaxAge  = time.Hour
+	jwksMaxAge       = time.Hour
+	jwksMinRefetch   = time.Minute
+	jwksFetchTimeout = 10 * time.Second
 	// discoveryRetry is how long a failed discovery fetch is remembered, so
 	// requests during an issuer outage fail at once instead of each waiting
 	// on its own fetch.
@@ -68,7 +69,9 @@ type oidcProvider struct {
 	keys     map[string]crypto.PublicKey
 	keysAt   time.Time
 	keysTry  time.Time
-	keyFetch int // counts JWKS fetches; read by tests
+	keysErr  error         // the last key-set fetch failure
+	keysWait chan struct{} // closed when the one key-set fetch in flight ends
+	keyFetch int           // counts JWKS fetches; read by tests
 }
 
 type identity struct {
@@ -206,14 +209,16 @@ func (k jwk) public() crypto.PublicKey {
 
 // key returns the signing key for kid. An unknown kid triggers one JWKS
 // fetch, at most once a minute, so a rotated key is picked up without letting
-// a caller drive fetches.
+// a caller drive fetches. The same minute applies when no keys are cached
+// (startup, or after the stale drop). One fetch runs at a time, outside the
+// mutex, so a slow key endpoint never holds up /auth/login; other callers
+// wait for it and share its result.
 func (p *oidcProvider) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
 	doc, err := p.discover(ctx)
 	if err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	lookup := func() crypto.PublicKey {
 		if kid == "" && len(p.keys) == 1 {
 			for _, only := range p.keys {
@@ -222,38 +227,81 @@ func (p *oidcProvider) key(ctx context.Context, kid string) (crypto.PublicKey, e
 		}
 		return p.keys[kid]
 	}
-	now := p.now()
-	fresh := p.keys != nil && now.Sub(p.keysAt) < jwksMaxAge
-	if key := lookup(); key != nil && fresh {
-		return key, nil
-	}
-	if p.keysTry.IsZero() || now.Sub(p.keysTry) >= jwksMinRefetch || (!fresh && p.keys == nil) {
-		p.keysTry = now
-		p.keyFetch++
-		var set struct {
-			Keys []jwk `json:"keys"`
+	for {
+		now := p.now()
+		fresh := p.keys != nil && now.Sub(p.keysAt) < jwksMaxAge
+		if key := lookup(); key != nil && fresh {
+			p.mu.Unlock()
+			return key, nil
 		}
-		if err := p.getJSON(ctx, doc.JWKS, &set); err == nil {
-			keys := map[string]crypto.PublicKey{}
-			for _, k := range set.Keys {
-				if k.Use != "" && k.Use != "sig" {
-					continue
-				}
-				if public := k.public(); public != nil {
-					keys[k.Kid] = public
-				}
+		if p.keysWait != nil {
+			wait := p.keysWait
+			p.mu.Unlock()
+			select {
+			case <-wait:
+			case <-ctx.Done():
+				return nil, ctx.Err()
 			}
-			p.keys, p.keysAt = keys, now
-		} else if p.keys == nil {
-			return nil, fmt.Errorf("OIDC signing keys: %w", err)
+			p.mu.Lock()
+			continue
 		}
+		if p.keysTry.IsZero() || now.Sub(p.keysTry) >= jwksMinRefetch {
+			break
+		}
+		defer p.mu.Unlock()
+		return p.keyAfterFetchLocked(lookup)
 	}
-	if p.keys != nil && now.Sub(p.keysAt) >= jwksStaleMax {
+	wait := make(chan struct{})
+	p.keysWait = wait
+	p.keysTry = p.now()
+	p.keyFetch++
+	p.mu.Unlock()
+
+	// The fetch serves every waiting caller, so it does not end when the
+	// request that started it goes away; the timeout bounds it.
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), jwksFetchTimeout)
+	var set struct {
+		Keys []jwk `json:"keys"`
+	}
+	err = p.getJSON(fetchCtx, doc.JWKS, &set)
+	cancel()
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.keysWait = nil
+	close(wait)
+	if err == nil {
+		keys := map[string]crypto.PublicKey{}
+		for _, k := range set.Keys {
+			if k.Use != "" && k.Use != "sig" {
+				continue
+			}
+			if public := k.public(); public != nil {
+				keys[k.Kid] = public
+			}
+		}
+		p.keys, p.keysAt, p.keysErr = keys, p.now(), nil
+	} else {
+		p.keysErr = fmt.Errorf("OIDC signing keys: %w", err)
+	}
+	return p.keyAfterFetchLocked(lookup)
+}
+
+// keyAfterFetchLocked ends a lookup that could not be answered from a fresh
+// cache: it applies the stale-key drop and reports the match or the cause.
+func (p *oidcProvider) keyAfterFetchLocked(lookup func() crypto.PublicKey) (crypto.PublicKey, error) {
+	if p.keys != nil && p.now().Sub(p.keysAt) >= jwksStaleMax {
 		p.keys = nil
 		return nil, fmt.Errorf("OIDC signing keys: the cached keys are older than %s and the issuer's key set could not be read", jwksStaleMax)
 	}
 	if key := lookup(); key != nil {
 		return key, nil
+	}
+	if p.keys == nil {
+		if p.keysErr != nil {
+			return nil, p.keysErr
+		}
+		return nil, errors.New("OIDC signing keys are not available yet; try again shortly")
 	}
 	return nil, signInErr("no signing key matches the ID token")
 }

@@ -1114,6 +1114,8 @@ struct CommandemApp: App {
                     // independent of any open pane; see AnnounceWatch.
                     NamedAnnounceWatch.commandemPathProvider = { [weak model] in model?.commandemPath }
                     AnnounceWatch.start()
+                    // Export Loadouts for the Go resolver (squadron templates).
+                    Task.detached(priority: .utility) { LoadoutExport.syncToSupportDir() }
                     // The poll above fires at most ONCE per process by design
                     // (staleness cannot un-happen), which makes it a single
                     // point of failure: miss that one firing and the app never

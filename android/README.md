@@ -166,7 +166,7 @@ a future contributor doesn't assume they're missing):
 
 - JDK 17 or 21 (JDK 17 is verified; the Makefile defaults `ANDROID_JAVA_HOME` to `openjdk@21`, override it with `ANDROID_JAVA_HOME=$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home` or use `openjdk@17` directly as below)
 - Android SDK command-line tools, with `platform-tools`,
-  `platforms;android-35`, `build-tools;35.0.0`, `emulator`, and
+  `platforms;android-36`, `build-tools;36.0.0`, `emulator`, and
   `system-images;android-35;google_apis;arm64-v8a` installed
 - No Android Studio required; this is a plain Gradle project
 
@@ -189,7 +189,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The Gradle wrapper downloads Gradle 8.9 into `~/.gradle` on first run (one
+The Gradle wrapper downloads Gradle 8.11.1 into `~/.gradle` on first run (one
 time per machine); every subsequent build is local. The debug APK lands at
 `android/app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -310,6 +310,13 @@ Limits: the manual-token path under "Advanced" has no pin field, so it works
 over Tailscale http or https with a publicly trusted certificate only. A pin
 is checked against the certificate's key, not its expiry date.
 
+### Offline demo
+
+On the setup screen, choose **Try demo** to browse the sample fleet, Inbox,
+queue, approvals, roadmap, and chat. The demo is read-only, works offline, and
+does not save or load real server credentials. Choose **Exit demo** to return
+to setup. The privacy policy is linked from setup and paired Settings.
+
 ### Signed release bundle
 
 ```bash
@@ -342,7 +349,7 @@ android/
 ├── gradle/wrapper/                - committed Gradle wrapper
 └── app/
     ├── build.gradle.kts           - applicationId ai.commandem.android,
-    │                                 minSdk 26, targetSdk/compileSdk 35
+    │                                 minSdk 26, targetSdk/compileSdk 36
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml             - INTERNET permission (P1)
