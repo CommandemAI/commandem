@@ -230,37 +230,41 @@ func TestSlotFastPriorityBypassesBusyGeneralSlots(t *testing.T) {
 	}
 }
 
-// Background QoS is observable: the scheduler priority of a background child
-// is lower than a normal one's (macOS `taskpolicy -b`, no root).
-func TestSlotBackgroundPriorityLowersSchedulingPriority(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("taskpolicy background QoS is macOS only")
-	}
+// Background is nice-only: the child has a raised nice value, is not demoted
+// to background QoS (macOS ps pri would pin at 4), and the run log names the
+// mechanism.
+func TestSlotBackgroundIsNiceOnly(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	// ps pri is a decaying scheduler value, so sample a few times and compare
-	// the highest seen: background stays pinned low, normal reaches its usual
-	// level at least once.
-	pri := func(p string) int {
-		top := -1
-		for i := 0; i < 4; i++ {
-			out, stderr, code := c.run("slot", "run", "--label", "probe", "--priority", p, "--", "sh", "-c",
-				"i=0; while [ $i -lt 30000 ]; do i=$((i+1)); done; ps -o pri= -p $$")
-			if code != 0 {
-				t.Fatalf("%s: %d %s", p, code, stderr)
-			}
-			n, err := strconv.Atoi(strings.TrimSpace(out))
-			if err != nil {
-				t.Fatalf("pri %q: %v", out, err)
-			}
-			if n > top {
-				top = n
-			}
+	nice := func(p string) (int, string) {
+		out, stderr, code := c.run("slot", "run", "--label", "probe", "--priority", p, "--", "sh", "-c",
+			"i=0; while [ $i -lt 30000 ]; do i=$((i+1)); done; ps -o nice=,pri= -p $$")
+		if code != 0 {
+			t.Fatalf("%s: %d %s", p, code, stderr)
 		}
-		return top
+		f := strings.Fields(out)
+		if len(f) != 2 {
+			t.Fatalf("ps %q", out)
+		}
+		n, err := strconv.Atoi(f[0])
+		if err != nil {
+			t.Fatalf("nice %q: %v", out, err)
+		}
+		return n, f[1]
 	}
-	normal, bg := pri("normal"), pri("background")
-	if bg >= normal {
-		t.Fatalf("background pri %d is not lower than normal pri %d", bg, normal)
+	nn, _ := nice("normal")
+	bn, bpri := nice("background")
+	if bn < nn+10 {
+		t.Fatalf("background nice %d is not raised over normal %d", bn, nn)
+	}
+	if runtime.GOOS == "darwin" && bpri == "4" {
+		t.Fatalf("background child pinned at pri 4 (background QoS still applied)")
+	}
+	data, err := os.ReadFile(supportPath(c.home, "slots", "runs.jsonl"))
+	if err != nil {
+		t.Fatalf("run log: %v", err)
+	}
+	if !strings.Contains(string(data), `"mechanism":"nice10"`) {
+		t.Fatalf("run log lacks mechanism nice10: %s", data)
 	}
 }

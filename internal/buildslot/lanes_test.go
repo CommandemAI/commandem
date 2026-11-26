@@ -66,23 +66,27 @@ func TestFastSlotIsReservedFromBackgroundJobs(t *testing.T) {
 }
 
 func TestWrapArgvBackgroundOnly(t *testing.T) {
-	has := func(string) (string, error) { return "/x/tool", nil }
+	has := func(string) (string, error) { return "/x/nice", nil }
 	argv := []string{"make", "x"}
 	for _, p := range []Priority{PriorityFast, PriorityNormal} {
-		if got, ok := WrapArgv("darwin", p, argv, has); !ok || strings.Join(got, " ") != "make x" {
-			t.Fatalf("%s must not be wrapped: %v", p, got)
+		if got, mech, ok := WrapArgv("darwin", p, argv, has); !ok || mech != MechanismNone || strings.Join(got, " ") != "make x" {
+			t.Fatalf("%s must not be wrapped: %v %q", p, got, mech)
 		}
 	}
-	got, ok := WrapArgv("darwin", PriorityBackground, argv, has)
-	if !ok || len(got) < 4 || !strings.HasSuffix(got[0], "taskpolicy") || got[1] != "-b" || got[2] != "make" {
-		t.Fatalf("darwin background = %v", got)
-	}
-	got, ok = WrapArgv("linux", PriorityBackground, argv, has)
-	if !ok || got[1] != "-n" || got[2] != "10" || got[3] != "make" {
-		t.Fatalf("linux background = %v", got)
+	// Background is nice only, on every OS: no taskpolicy / background QoS.
+	for _, goos := range []string{"darwin", "linux"} {
+		got, mech, ok := WrapArgv(goos, PriorityBackground, argv, has)
+		if !ok || mech != MechanismNice || len(got) != 5 || got[0] != "/x/nice" || got[1] != "-n" || got[2] != "10" || got[3] != "make" {
+			t.Fatalf("%s background = %v %q", goos, got, mech)
+		}
+		for _, a := range got {
+			if strings.Contains(a, "taskpolicy") || a == "-b" {
+				t.Fatalf("%s background still uses background QoS: %v", goos, got)
+			}
+		}
 	}
 	missing := func(string) (string, error) { return "", os.ErrNotExist }
-	if got, ok := WrapArgv("linux", PriorityBackground, argv, missing); ok || strings.Join(got, " ") != "make x" {
+	if got, mech, ok := WrapArgv("linux", PriorityBackground, argv, missing); ok || mech != MechanismNone || strings.Join(got, " ") != "make x" {
 		t.Fatalf("missing tool must report not ok and keep argv: %v %v", got, ok)
 	}
 }
@@ -90,7 +94,9 @@ func TestWrapArgvBackgroundOnly(t *testing.T) {
 func TestDefaultPriorityLabels(t *testing.T) {
 	for label, want := range map[string]Priority{
 		"push-main": PriorityFast, "land": PriorityFast, "focused-test": PriorityFast,
-		"menubar-build": PriorityBackground, "go-test-lane": PriorityBackground, "swift-test-focused": PriorityBackground,
+		"go-test-lane": PriorityBackground, "test-lane": PriorityBackground,
+		// Work a person or a commit waits on is never demoted.
+		"menubar-build": PriorityNormal, "build": PriorityNormal, "swift-test-focused": PriorityNormal,
 		"": PriorityNormal, "something-else": PriorityNormal,
 	} {
 		if got := DefaultPriority(label); got != want {

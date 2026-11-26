@@ -28,6 +28,7 @@ type Record struct {
 	Slot        int       `json:"slot"` // 1-based
 	Slots       int       `json:"slots"`
 	Priority    Priority  `json:"priority"`
+	Mechanism   string    `json:"mechanism,omitempty"` // how priority was applied: "nice10"; empty when none
 	QueuedAt    time.Time `json:"queued_at"`
 	StartedAt   time.Time `json:"started_at"`
 	FinishedAt  time.Time `json:"finished_at"`
