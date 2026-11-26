@@ -3,6 +3,7 @@ package terminals
 import (
 	"context"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/screenlock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ func TestRealHolderSurvivesNewManagerAndNeverRecreatesGoneSession(t *testing.T) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	screenlock.Hold(t)
 	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
 	if err != nil {
 		t.Fatal(err)
@@ -219,6 +221,7 @@ func TestCloseAllClosesOnlyOwnHoldersAndLeavesForeignScreenAlone(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	screenlock.Hold(t)
 	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
 	if err != nil {
 		t.Fatal(err)

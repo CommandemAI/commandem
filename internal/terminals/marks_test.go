@@ -261,3 +261,82 @@ func argvPrefixDiagnosis(m Manager, id, wrapper string, attachBytes int) string 
 	fmt.Fprintf(&b, "load: %s", run("/usr/bin/uptime"))
 	return b.String()
 }
+
+// TestLauncherStartsShellAfterBriefAttach: a display that attaches and detaches
+// between two launcher polls must still release the shell. The test detaches
+// the moment the attach shows (socket ctime moves), so the "(Attached)" window
+// is as short as it gets; polling for it alone held the shell for the 20 s cap
+// (seen as TestArgvPrefixSeamWrapsTheShell failing under load).
+func TestLauncherStartsShellAfterBriefAttach(t *testing.T) {
+	m, _ := screenFixture(t)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	marker := filepath.Join(t.TempDir(), "ran")
+	wrapper := filepath.Join(t.TempDir(), "wrap.sh")
+	os.WriteFile(wrapper, []byte("#!/bin/sh\necho x > "+marker+"\nexec \"$@\"\n"), 0700)
+	s, err := m.CreateWith(ctx, "P", work, "/bin/sh", []string{"-c", "sleep 20"}, StartOptions{ArgvPrefix: []string{wrapper}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close(ctx, "P", work, s.ID)
+	sock := filepath.Join(m.Sockets, s.Socket)
+	base, err := os.Stat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, env, err := m.Attach("P", work, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cctx, ccancel := context.WithTimeout(ctx, 10*time.Second)
+	defer ccancel()
+	cmd := exec.CommandContext(cctx, "/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", "stty rows 24 cols 80; exec "+shq(argv))
+	cmd.Env = append(env, "TERM=xterm-256color")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = cmd.Wait() }()
+	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if st, e := os.Stat(sock); e == nil && st.Mode() != base.Mode() {
+			break
+		}
+	}
+	d := exec.Command(m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "detach")
+	d.Env = m.env()
+	_ = d.Run()
+	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(marker); len(b) > 0 {
+			return
+		}
+	}
+	t.Fatalf("shell never started after a brief attach\n%s", argvPrefixDiagnosis(m, s.ID, wrapper, 0))
+}
+
+// TestCloseBeforeAttachLeavesNoLauncher: closing a tab nobody attached to must
+// not leave its login and launcher running. login starts the launcher with
+// SIGHUP ignored, so screen's quit hangup never reached it and it (plus its
+// login parent) lived on until the 20 s cap, then became an orphan shell: the
+// "close-all reports closed but processes survive" leak (24 found on one Mac).
+func TestCloseBeforeAttachLeavesNoLauncher(t *testing.T) {
+	m, root := screenFixture(t)
+	work := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := m.Create(ctx, "P", work, "/bin/sh", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(ctx, "P", work, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	var out []byte
+	for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		out, _ = exec.Command("/bin/sh", "-c", "ps -axo pid,ppid,command | grep -F "+filepath.Base(root)+" | grep -v grep").Output()
+		if len(out) == 0 {
+			return
+		}
+	}
+	_ = exec.Command("/usr/bin/pkill", "-f", filepath.Base(root)).Run()
+	t.Fatalf("processes survived a close before any attach:\n%s", out)
+}
