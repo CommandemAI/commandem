@@ -18,13 +18,13 @@ The dated sections after the block are the longer engineering notes behind some 
 
 ## Known issues and limitations (1.2.0-beta.1)
 
-Generated from `docs/known-issues.json` (34 entries, as of 2026-11-25). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
+Generated from `docs/known-issues.json` (34 entries, as of 2026-11-26). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
 
 ### Known issues
 
 #### chat
 
-- **KI-001: A chat can stall after many chats are open** (high severity; macOS; status: fix in progress; fix: fix prepared, not yet landed; since 2026-11-25)
+- **KI-001: A chat can stall after many chats are open** (high severity; macOS; status: fix in progress; fix: Dedicated chat pipe readers landed in d63d4e599 and 579898e99. Long-session confirmation is pending.; since 2026-11-25)
   - Symptom: Chat output stops arriving in one or more tabs while the rest of the app keeps working. It tends to appear after many chats have run in one session.
   - Workaround: Close chat tabs you no longer use, then relaunch Commandem. Use the Continue chip to resume the interrupted turn. Send diagnostics if it returns.
 - **KI-004: Changing agent, Access mode or privacy during a reply can cut it off** (medium severity; macOS; status: fix in progress; fix: Loadouts fixed in e07181dee; the rest in progress; since 2026-11-25)
