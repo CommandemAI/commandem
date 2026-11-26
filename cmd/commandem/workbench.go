@@ -257,6 +257,14 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 }
 
 func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool, readyFile string) int {
+	project, err := workbenchWindowProject(base)
+	if err == nil {
+		err = checkWriteWindow(project)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: land refused: %v\n", err)
+		return 1
+	}
 	squadronCoordinatorBeat() // the coordinator landing is alive; best-effort, silent
 	var remove func(*workbench.State) error
 	if rm {
@@ -284,7 +292,7 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool, re
 	review := func(state workbench.State, source, result workbench.LandingRefs, refsErr error) {
 		recordWorkbenchLandingReview(base.Name, state, original, readyFile, source, result, refsErr)
 	}
-	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, afterLand, remove, review); err != nil {
+	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, afterLand, remove, review, func() error { return checkWriteWindow(project) }); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}

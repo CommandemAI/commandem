@@ -1,0 +1,182 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/writewindow"
+	"github.com/spf13/cobra"
+)
+
+const writeWindowHookProtocol = "commandem-write-window-preflight-v1"
+
+func cmdWindow(cmd *cobra.Command, args []string) int {
+	if len(args) < 1 || len(args) > 2 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem window open|hold|release [<project>] --reason REASON")
+		return 2
+	}
+	action := args[0]
+	if action != "open" && action != "hold" && action != "release" {
+		fmt.Fprintf(os.Stderr, "commandem: unknown window action %q\n", action)
+		return 2
+	}
+	flags := cmd.Flags()
+	reason, _ := flags.GetString("reason")
+	if strings.TrimSpace(reason) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --reason is required for window changes.")
+		return 2
+	}
+	opts := writewindow.HoldOptions{}
+	if flags.Changed("ttl") {
+		value, _ := flags.GetString("ttl")
+		duration, err := time.ParseDuration(value)
+		if action != "hold" || err != nil || duration <= 0 {
+			fmt.Fprintln(os.Stderr, "commandem: --ttl requires a positive duration and window hold.")
+			return 2
+		}
+		opts.TTL = duration
+	}
+
+	project, code := requestedWindowProject(args[1:])
+	if code != 0 {
+		return code
+	}
+	store := writewindow.Default()
+	var lease writewindow.Lease
+	var err error
+	switch action {
+	case "open":
+		lease, err = store.Open(project, reason)
+	case "hold":
+		opts.HolderSession = strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID"))
+		if opts.HolderSession == "" {
+			opts.HolderSession = squadronCallerSession(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+		}
+		lease, err = store.HoldWithOptions(project, reason, opts)
+	case "release":
+		lease, err = store.Release(project, reason)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if jsonOut, _ := flags.GetBool("json"); jsonOut {
+		return emitJSON(map[string]any{"window": lease})
+	}
+	fmt.Printf("commandem: write window for %q is %s. %s\n", lease.Project, lease.State, lease.Reason)
+	return 0
+}
+
+func requestedWindowProject(args []string) (string, int) {
+	if len(args) == 1 {
+		cfg, code := resolveConfig(args[0])
+		if code != 0 {
+			return "", code
+		}
+		project, err := workbenchWindowProject(cfg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return "", 1
+		}
+		return project, 0
+	}
+	cwd, err := os.Getwd()
+	if err == nil {
+		var project string
+		project, err = registeredWindowRepo(cwd)
+		if project != "" {
+			return project, 0
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cannot resolve write window project: %v\n", err)
+		return "", 1
+	}
+	fmt.Fprintln(os.Stderr, "commandem: pass a registered project or run inside its Git checkout.")
+	return "", 2
+}
+
+func workbenchWindowProject(cfg *registry.ProjectConfig) (string, error) {
+	project, err := registeredWindowRepo(cfg.WorkingDir)
+	if err != nil {
+		return "", err
+	}
+	if project != "" {
+		return project, nil
+	}
+	return cfg.Name, nil
+}
+
+// Resolve an exact Git primary checkout so all its linked worktrees share
+// one lease. A nested repository does not inherit its parent's window.
+func registeredWindowRepo(dir string) (string, error) {
+	configs, err := registry.LoadFrom(support.InspectionPath("projects"))
+	if err != nil || len(configs) == 0 {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	primary, err := workbench.PrimaryDirContext(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(primary)
+	if err != nil {
+		return "", err
+	}
+	var project string
+	for _, cfg := range configs {
+		other, err := os.Stat(cfg.WorkingDir)
+		if err != nil || !os.SameFile(info, other) {
+			continue
+		}
+		if project != "" && project != cfg.Name {
+			return "", fmt.Errorf("multiple registered projects match the Git primary checkout")
+		}
+		project = cfg.Name
+	}
+	return project, nil
+}
+
+func checkWriteWindow(project string) error {
+	if project == "" {
+		return nil
+	}
+	// Inspection follows the existing support root without migrating or
+	// creating unrelated startup state in an installed Git hook.
+	store := writewindow.New(support.InspectionPath("write-windows"))
+	lease, err := store.Check(project)
+	if err != nil {
+		return fmt.Errorf("write window check for %s: %w", project, err)
+	}
+	if lease.Expired {
+		fmt.Fprintf(os.Stderr, "commandem: previous write window hold for %q expired at %s. Proceeding. Hold reason was %s\n",
+			project, lease.ExpiresAt.UTC().Format(time.RFC3339), lease.Reason)
+	}
+	return nil
+}
+
+func gitPushWriteWindowPreflight() int {
+	// The installed hook uses this marker to distinguish an older binary
+	// from a supported preflight that returned a normal Git refusal.
+	fmt.Println(writeWindowHookProtocol)
+	dir, err := os.Getwd()
+	if err == nil {
+		var project string
+		project, err = registeredWindowRepo(dir)
+		if err == nil {
+			err = checkWriteWindow(project)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: push refused: %v\n", err)
+		return 1
+	}
+	return 0
+}

@@ -183,6 +183,7 @@ Registry & hygiene:
   tags                   List all tags in use across registered projects with counts.
   theme                  Full-palette theme engine: import a VS Code theme .json; the app applies it.
   vscode                 Scaffold .vscode/tasks.json with Commandem and claude tasks.
+  window                 Coordinate a project's Git write window for pushes and workbench landings.
   workbench              Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).
   workspace              Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 
