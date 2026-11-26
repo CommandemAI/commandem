@@ -67,9 +67,10 @@ import (
 // The per-project Design tab adds one identity on the workspace reference.
 // 2026-11-25: add the owner-steps CLI row on both routes.
 // Device linking adds the link CLI row on both routes.
-const siteReferenceReviewedRowCount = "614"
-const siteReferenceAuthoredIdentitySHA256 = "35f56472a29688d49946c732e44f6c1dae159b3948db5dd461416db9e25e77c8"
-const siteReferenceServedIdentitySHA256 = "c6de3ec15348b661ea31079a0b47de5f62273c148095f403e9027256aa2371d1"
+// Admiral, profile, and the Launch squadron palette destination add three rows.
+const siteReferenceReviewedRowCount = "617"
+const siteReferenceAuthoredIdentitySHA256 = "a3b3b8817fd0d0dfc88ab69c3bfd633e4be4dfa44bbdc89d11c7112516b0c132"
+const siteReferenceServedIdentitySHA256 = "137eeea115c80deb80d68ccd60db44fc2fa063006d083aabfebcf6f4b9ce1b0e"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
