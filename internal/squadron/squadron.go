@@ -162,6 +162,9 @@ type Member struct {
 	// PoolReason is the model-pool choice that picked this member's agent,
 	// model and account (additive; empty when the member was not tier-routed).
 	PoolReason string `json:"pool_reason,omitempty"`
+	// BriefID is the id of the Orders text delivered to this member (additive;
+	// the text is stored under <support>/team_briefs/<id>.json).
+	BriefID string `json:"brief_id,omitempty"`
 	// Leader marks the squad leader (additive; set from a template launch).
 	Leader        bool     `json:"leader,omitempty"`
 	WorkbenchDir  string   `json:"workbench_dir,omitempty"`

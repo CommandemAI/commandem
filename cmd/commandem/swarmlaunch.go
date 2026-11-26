@@ -33,6 +33,9 @@ type swarmSpec struct {
 	// where no tier was resolved). Recorded on the swarm worker and squadron
 	// member by beginSwarm.
 	poolReasons []string
+	// briefs is the delivered Orders per roster position (nil entries where
+	// none were sent); beginSwarm stores each text and stamps its id.
+	briefs []*deliveredOrders
 }
 
 // swarmLaunch is one live launch's handle on its record. Record updates
@@ -94,6 +97,9 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 		}
 		if i < len(spec.poolReasons) {
 			w.PoolReason = spec.poolReasons[i]
+		}
+		if i < len(spec.briefs) && spec.briefs[i] != nil {
+			w.BriefID = saveDeliveredOrders(spec.briefs[i], w.Project, now)
 		}
 		added, err := s.AddWorker(w, "launcher", now)
 		if err != nil {
