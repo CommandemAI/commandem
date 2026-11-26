@@ -101,6 +101,20 @@ final class YourStepsTests: XCTestCase {
         XCTAssertEqual(NeedsYouCategoryVocab.yourSteps.rawValue, "your_steps")
     }
 
+    func testUnreadableAnswerDetectionGetsAPlainReason() throws {
+        let w = try wire(#"""
+        {"id":"owner_step:P:t-9","kind":"owner_step","project":"P","reason":"Pick","ref":"t-9",
+         "category":"your_steps","step_kind":"decision","answer_status":"unreadable","answer_note":"anchor_not_found"}
+        """#)
+        let s = try XCTUnwrap(YourStep(item: NeedsYouBuilder.item(from: w)))
+        XCTAssertEqual(s.answerNote, "anchor_not_found")
+        let line = try XCTUnwrap(YourStepCardText.unreadableLine(status: s.answerStatus, note: s.answerNote))
+        XCTAssertTrue(line.contains("too far back"))
+        XCTAssertFalse(line.contains("\u{2014}"), "no em-dashes in user-facing strings")
+        XCTAssertNil(YourStepCardText.unreadableLine(status: "waiting", note: nil))
+        XCTAssertNil(YourStepCardText.unreadableLine(status: nil, note: nil))
+    }
+
     func testAnsweredTaskKeepsItsCardWithDoneAndDecisionIsHidden() throws {
         let task = try wire(#"""
         {"id":"owner_step:P:t-1","kind":"owner_step","project":"P","reason":"Sign in","ref":"t-1",

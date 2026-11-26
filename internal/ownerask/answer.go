@@ -23,6 +23,17 @@ const (
 	NoteUnchanged        = "transcript_unchanged"
 )
 
+// UnreadableNote reports whether a Note means the step cannot close by itself
+// (the chat or the asking message could not be read), as opposed to simply
+// waiting for a reply.
+func UnreadableNote(n string) bool {
+	switch n {
+	case NoteAnchorNotFound, NoteSessionUnknown, NoteNoTranscript, NoteUnsupported, NoteNoChat:
+		return true
+	}
+	return false
+}
+
 // AnswerOptions describes one step to check.
 type AnswerOptions struct {
 	ChatRef     string // agent@lane address, or a bare Claude session id
@@ -33,6 +44,14 @@ type AnswerOptions struct {
 	// of the same size cannot hold a new reply, so the read is skipped.
 	PrevSize int64
 	Now      time.Time
+	// TaskID is this step's id; a reply that names it answers this step even
+	// when a newer step in the same chat was asked in between.
+	TaskID string
+	// OtherAnchors are the anchors of the other open steps in the same chat. A
+	// reply belongs to the most recent open step whose anchor precedes it (the
+	// one the owner was looking at), so a reply after another anchor is not
+	// this step's, unless it names this step.
+	OtherAnchors []string
 }
 
 // AnswerResult is the outcome of one check. Size is the transcript size seen
@@ -88,8 +107,27 @@ func FindAnswer(o AnswerOptions) AnswerResult {
 	if at < 0 {
 		return AnswerResult{Size: size, Note: NoteAnchorNotFound}
 	}
-	for _, t := range turns[at+1:] {
-		if t.Role != "user" || strings.TrimSpace(t.Text) == "" {
+	// Positions of the other open steps' anchors after this one in the window.
+	limit := len(turns)
+	for _, oa := range o.OtherAnchors {
+		ou := strings.TrimPrefix(oa, AnchorPrefix)
+		if ou == "" || ou == uuid {
+			continue
+		}
+		for i := at + 1; i < limit; i++ {
+			if turns[i].UUID == ou {
+				limit = i
+				break
+			}
+		}
+	}
+	for i, t := range turns[at+1:] {
+		// Only the owner's own typed turns answer: operator notes, announces,
+		// task notifications, meta lines and compaction text are injected.
+		if t.Role != "user" || t.Injected || strings.TrimSpace(t.Text) == "" {
+			continue
+		}
+		if at+1+i >= limit && !namesStep(t.Text, o.TaskID) {
 			continue
 		}
 		when := t.TS
@@ -123,4 +161,9 @@ func answerExcerpt(text string) string {
 		cut = cut[:len(cut)-1]
 	}
 	return cut + "..."
+}
+
+// namesStep reports whether a reply explicitly names the step by its task id.
+func namesStep(text, taskID string) bool {
+	return taskID != "" && strings.Contains(strings.ToLower(text), strings.ToLower(taskID))
 }
