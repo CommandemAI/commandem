@@ -1094,3 +1094,42 @@ func TestSquadronAutoJoinNoteNeverReachesJSONStdout(t *testing.T) {
 		t.Fatalf("auto-beat must be silent: %q %q", out, e)
 	}
 }
+
+// The expanded squadron view reads a per-member `workspace` object from
+// `squadron show --json`: facts from the member's workbench, a reason when the
+// folder is gone, and every pre-existing key unchanged.
+func TestSquadronShowJSONCarriesWorkspace(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "lane", "--dir", repo, "--task", "t"); code != 0 {
+		t.Fatalf("join lane: %d %s", code, e)
+	}
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "ghost", "--dir", filepath.Join(c.home, "no-such-folder"), "--task", "t"); code != 0 {
+		t.Fatalf("join ghost: %d %s", code, e)
+	}
+	writeF(t, filepath.Join(repo, "scratch.txt"), "x\n")
+	sq := squadronShowJSON(t, c, id)
+	members, _ := sq["members"].([]any)
+	byID := map[string]map[string]any{}
+	for _, m := range members {
+		mm := m.(map[string]any)
+		byID[mm["id"].(string)] = mm
+	}
+	lane, ghost := byID["lane"], byID["ghost"]
+	if lane == nil || ghost == nil {
+		t.Fatalf("members missing: %v", byID)
+	}
+	for _, k := range []string{"id", "status", "reported_status", "workbench_dir", "silent_seconds"} {
+		if _, ok := lane[k]; !ok {
+			t.Fatalf("existing key %q disappeared", k)
+		}
+	}
+	ws, _ := lane["workspace"].(map[string]any)
+	if ws == nil || ws["dir"] != repo || ws["branch"] == nil || ws["dirty_count"].(float64) < 1 {
+		t.Fatalf("lane workspace: %v", lane["workspace"])
+	}
+	if gw, _ := ghost["workspace"].(map[string]any); gw == nil || gw["reason"] == nil || gw["branch"] != nil {
+		t.Fatalf("ghost workspace must carry a reason only: %v", ghost["workspace"])
+	}
+}
