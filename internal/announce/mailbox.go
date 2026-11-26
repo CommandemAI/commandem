@@ -322,26 +322,7 @@ func NamedReceipts(now time.Time) ([]Receipt, error) {
 	}
 	out := make([]Receipt, 0, len(records))
 	for _, n := range records {
-		r := Receipt{SchemaVersion: ReceiptSchemaVersion, ID: n.ID, Project: n.Project, LaneName: n.Name,
-			Outcome: n.Outcome, StagedAt: n.CreatedAt, ResolvedAt: n.CreatedAt, To: "@" + n.Name, From: n.From,
-			Reason: ReasonNamedMailboxStored}
-		if n.Outcome == OutcomeStored && !now.Before(n.ExpiresAt) {
-			r.Outcome = OutcomeExpired
-			r.Reason = ReasonDeliveryWindowExpired
-			r.ResolvedAt = n.ExpiresAt
-		} else if n.Outcome != OutcomeStored {
-			r.ResolvedAt = *n.ResolvedAt
-			if n.Outcome == OutcomeUncertain {
-				r.Reason = ReasonNamedDeliveryUncertain
-			} else if n.Outcome == OutcomeCancelled {
-				r.Reason = ReasonAutoResumeCancelled
-			} else if n.Outcome == OutcomeDelivered {
-				r.Reason = ReasonLiveLaneAccepted
-				r.MatchingLanes = 1
-			} else {
-				r.Reason = ReasonDeliveryWindowExpired
-			}
-		}
+		r := namedReceipt(n, now)
 		if err := ValidateReceipt(r); err != nil {
 			return nil, err
 		}
@@ -349,4 +330,28 @@ func NamedReceipts(now time.Time) ([]Receipt, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ResolvedAt.After(out[j].ResolvedAt) })
 	return out, nil
+}
+
+func namedReceipt(n NamedRecord, now time.Time) Receipt {
+	r := Receipt{SchemaVersion: ReceiptSchemaVersion, ID: n.ID, Project: n.Project, LaneName: n.Name,
+		Outcome: n.Outcome, StagedAt: n.CreatedAt, ResolvedAt: n.CreatedAt, To: "@" + n.Name, From: n.From,
+		Reason: ReasonNamedMailboxStored}
+	if n.Outcome == OutcomeStored && !now.Before(n.ExpiresAt) {
+		r.Outcome = OutcomeExpired
+		r.Reason = ReasonDeliveryWindowExpired
+		r.ResolvedAt = n.ExpiresAt
+	} else if n.Outcome != OutcomeStored {
+		r.ResolvedAt = *n.ResolvedAt
+		if n.Outcome == OutcomeUncertain {
+			r.Reason = ReasonNamedDeliveryUncertain
+		} else if n.Outcome == OutcomeCancelled {
+			r.Reason = ReasonAutoResumeCancelled
+		} else if n.Outcome == OutcomeDelivered {
+			r.Reason = ReasonLiveLaneAccepted
+			r.MatchingLanes = 1
+		} else {
+			r.Reason = ReasonDeliveryWindowExpired
+		}
+	}
+	return r
 }

@@ -78,12 +78,15 @@ func (r ReceiptReason) valid() bool {
 // into MatchingLanes live lanes; it does not claim a provider answered or
 // acted on the turn.
 type Receipt struct {
-	SchemaVersion  int           `json:"schema_version"`
-	ID             string        `json:"id"`
-	Project        string        `json:"project"`
-	Outcome        Outcome       `json:"outcome"`
-	StagedAt       time.Time     `json:"staged_at"`
-	ResolvedAt     time.Time     `json:"resolved_at"`
+	SchemaVersion int       `json:"schema_version"`
+	ID            string    `json:"id"`
+	Project       string    `json:"project"`
+	Outcome       Outcome   `json:"outcome"`
+	StagedAt      time.Time `json:"staged_at"`
+	ResolvedAt    time.Time `json:"resolved_at"`
+	// ReadAt is a separate, explicit read observation. Routing and provider
+	// input acknowledgement never set it.
+	ReadAt         *time.Time    `json:"read_at,omitempty"`
 	To             string        `json:"to,omitempty"`
 	From           string        `json:"from,omitempty"`
 	DraftRequested bool          `json:"draft_requested"`
@@ -184,6 +187,10 @@ func validateReceipt(r Receipt) error {
 	}
 	if r.StagedAt.IsZero() || r.ResolvedAt.IsZero() {
 		return errors.New("receipt needs staged and resolved timestamps")
+	}
+	if r.ReadAt != nil && (r.Outcome != OutcomeDelivered || r.ReadAt.IsZero() ||
+		r.ReadAt.Before(r.ResolvedAt) || r.ReadAt.Before(r.StagedAt)) {
+		return errors.New("receipt read time requires a delivered outcome and cannot precede staging or delivery")
 	}
 	if r.MatchingLanes < 0 || r.MatchingLanes > maxMatchingLanes {
 		return errors.New("receipt matching lane count is out of range")
