@@ -1,0 +1,394 @@
+package main
+
+// `commandem admiral steps|asked|relay|register`: the Admiral resolves every
+// owner step (Mission m-e35424b8, owner decision 2026-11-26). Gathering, order
+// and the relay flow are deterministic Go in internal/admiral and
+// internal/ownerask; this file is wiring. The app posts what `steps` returns
+// and records the post with `asked`; nothing here calls a model.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+// admiralRegisteredName is the stable @name agents use to reach the Admiral.
+const admiralRegisteredName = "admiral"
+
+// admiralChatDir is the working directory whose transcripts hold the Admiral
+// chat: the host project (the one that files the Admiral's own steps).
+func admiralChatDir() string {
+	configs, err := registry.Load()
+	if err != nil {
+		return ""
+	}
+	want := admiralStepProject()
+	for _, c := range configs {
+		if c.Name == want {
+			return c.WorkingDir
+		}
+	}
+	return ""
+}
+
+func admiralSteps(jsonOut bool) int {
+	now := time.Now()
+	open, _, errs, code := collectOwnerStepsAll("", false, now)
+	if code != 0 {
+		return code
+	}
+	q := admiral.BuildStepQueue(open, now, admiral.Label)
+	if jsonOut {
+		out := map[string]any{"admiral_steps": q}
+		if len(errs) > 0 {
+			out["source_errors"] = errs
+		}
+		return emitJSON(out)
+	}
+	if q.Count == 0 {
+		fmt.Println("No owner steps waiting.")
+	}
+	for _, r := range q.Steps {
+		fmt.Printf("%-10s %-12s %-9s %-8s %s\n", r.TaskID, r.Project, r.Status, r.Kind, r.Title)
+	}
+	if q.NextID != "" {
+		fmt.Printf("Next to ask: %s\n", q.NextID)
+	}
+	for name, e := range errs {
+		fmt.Fprintf(os.Stderr, "commandem: could not read the roadmap of %s: %s\n", name, e)
+	}
+	return 0
+}
+
+// findAdmiralPost returns the uuid of the newest user turn in the Admiral chat
+// transcript that carries the step's post marker (or, with a uuid, checks the
+// turn exists).
+func findAdmiralPost(dir, sid, taskID, wantUUID string) (string, error) {
+	path, ok := claude.SessionPath(dir, sid)
+	if !ok {
+		return "", fmt.Errorf("the Admiral chat transcript was not found under %s", dir)
+	}
+	turns, err := claude.VisibleTranscriptTail(path, 0, 8<<20)
+	if err != nil {
+		return "", err
+	}
+	marker := strings.ToLower(admiral.StepMarkPrefix + taskID + "]")
+	for i := len(turns) - 1; i >= 0; i-- {
+		t := turns[i]
+		if wantUUID != "" {
+			if t.UUID == wantUUID {
+				return t.UUID, nil
+			}
+			continue
+		}
+		if t.Role == "user" && t.UUID != "" && strings.Contains(strings.ToLower(t.Text), marker) {
+			return t.UUID, nil
+		}
+	}
+	if wantUUID != "" {
+		return "", fmt.Errorf("anchor %s is not in the Admiral chat transcript", wantUUID)
+	}
+	return "", fmt.Errorf("the post for step %s is not in the Admiral chat transcript yet; retry in a moment", taskID)
+}
+
+func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
+	bad := func(format string, a ...any) int {
+		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
+		return 2
+	}
+	if len(args) < 2 {
+		return bad("admiral asked needs the owner step id")
+	}
+	if strings.TrimSpace(anchor) == "" {
+		return bad("admiral asked needs --anchor (the posted message's uuid, or latest)")
+	}
+	if strings.TrimSpace(chat) == "" {
+		return bad("admiral asked needs --chat (the Admiral chat's address)")
+	}
+	if ownerStepsUnattended() {
+		fmt.Fprintln(os.Stderr, "commandem: admiral asked is refused inside an unattended agent run or a plugin; the app records it when it posts a step.")
+		return 1
+	}
+	now := time.Now()
+	step, code := findOwnerStep(args[1], "", now)
+	if code != 0 {
+		return code
+	}
+	agent, sid := ownerask.LookupSession(chat)
+	if sid == "" {
+		fmt.Fprintf(os.Stderr, "commandem: the chat %s is not in the lane ledger; no step was changed.\n", chat)
+		return 1
+	}
+	if agent != "claude" {
+		fmt.Fprintf(os.Stderr, "commandem: the Admiral chat must be a Claude chat to detect your answer (got %q); no step was changed.\n", agent)
+		return 1
+	}
+	dir := admiralChatDir()
+	if dir == "" {
+		fmt.Fprintf(os.Stderr, "commandem: the Admiral host project %q is not registered; no step was changed.\n", admiralStepProject())
+		return 1
+	}
+	want := strings.TrimPrefix(strings.TrimSpace(anchor), ownerask.AnchorPrefix)
+	if want == "latest" {
+		want = ""
+	}
+	uuid, err := findAdmiralPost(dir, sid, step.TaskID, want)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	p, c := resolveProject(step.Project)
+	if p == nil {
+		return c
+	}
+	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
+		return rc
+	}
+	if rc := guardPushSlot(p.WorkingDir); rc != 0 {
+		return rc
+	}
+	release, err := registry.LockRoadmap(p.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
+		return 1
+	}
+	defer release()
+	cfg, err := registry.LoadManifest(p.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	missions := cfg.Missions
+	mi, ti := step.MissionIndex-1, step.TaskIndex-1
+	if mi < 0 || mi >= len(missions) || ti < 0 || ti >= len(missions[mi].Tasks) ||
+		missions[mi].Id != step.MissionID || missions[mi].Tasks[ti].Id != step.TaskID {
+		fmt.Fprintln(os.Stderr, "commandem: the roadmap changed while recording the ask; nothing was written. Try again.")
+		return 1
+	}
+	t := &missions[mi].Tasks[ti]
+	if t.AskedBy != rules.AskedByAdmiral {
+		t.AskedBy = rules.AskedByAdmiral
+		t.OrigChatSession, t.OrigAnchor = t.ChatSession, t.Anchor
+		if t.ChatSession != "" {
+			_, t.OrigSessionID = ownerask.LookupSession(t.ChatSession)
+		}
+	}
+	t.ChatSession, t.Anchor = chat, ownerask.AnchorPrefix+uuid
+	if err := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: cfg.Campaigns, Missions: missions}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"admiral_asked": map[string]any{
+			"step_id": step.ID(), "chat": chat, "anchor": t.Anchor, "origin": t.OrigChatSession}})
+	}
+	fmt.Printf("%s asked: %s (%s)\n", admiral.Label, step.Title, step.Project)
+	return 0
+}
+
+// RelayRow is one entry of `admiral relay --json`.
+type relayRow struct {
+	StepID      string `json:"step_id"`
+	Project     string `json:"project"`
+	Title       string `json:"title"`
+	Lane        string `json:"lane,omitempty"`
+	Status      string `json:"status"`
+	Attempts    int    `json:"attempts"`
+	DeliveredAt string `json:"delivered_at,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+func relayDeps() ownerask.RelayDeps {
+	var routed map[string]bool
+	return ownerask.RelayDeps{
+		Now: time.Now,
+		Lanes: func() chatlanes.Snapshot {
+			snap, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+			return snap
+		},
+		Stage: announce.Write,
+		Routed: func(id string) bool {
+			if routed == nil {
+				routed = map[string]bool{}
+				entries, _, _ := announce.ReadArchive(announce.ArchiveStaged)
+				for _, e := range entries {
+					if e.Reason != announce.ArchiveRouted {
+						continue
+					}
+					var rec struct {
+						ID string `json:"id"`
+					}
+					if json.Unmarshal(e.Record, &rec) == nil && rec.ID != "" {
+						routed[rec.ID] = true
+					}
+				}
+			}
+			return routed[id]
+		},
+		Staged: func(id string) bool {
+			recs, _ := announce.List()
+			for _, r := range recs {
+				if r.ID == id {
+					return true
+				}
+			}
+			return false
+		},
+		Unstage: func(id string) { _ = announce.RemoveArchived(id, announce.ArchiveExpired) },
+		NewID:   newAnnounceID,
+	}
+}
+
+// admiralRelayRun detects answers (which records the relay entries), sends each
+// undelivered answer to its lane, persists the outcome and prunes delivered
+// entries whose step is gone. With dry it only reports what is pending.
+func admiralRelayRun(dry bool) ([]relayRow, int) {
+	now := time.Now()
+	open, closed, _, code := collectOwnerStepsAll("", true, now)
+	if code != 0 {
+		return nil, code
+	}
+	live := map[string]bool{}
+	for _, s := range append(append([]rules.OwnerStep{}, open...), closed...) {
+		live[s.ID()] = true
+	}
+	side := ownerask.ReadAnswers()
+	ids := make([]string, 0, len(side.Answers))
+	for id, e := range side.Answers {
+		if e.Relay != nil && e.Relay.DeliveredAt == "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	rows := []relayRow{}
+	updated := map[string]ownerask.RelayEntry{}
+	deps := relayDeps()
+	for _, id := range ids {
+		r := *side.Answers[id].Relay
+		status := "pending"
+		errText := ""
+		if !dry {
+			res := ownerask.RunRelayEntry(deps, &r)
+			status, errText = res.Status, res.Error
+			updated[id] = r
+		}
+		lane := r.Lane
+		if r.SentTo != "" {
+			lane = r.SentTo
+		}
+		rows = append(rows, relayRow{StepID: id, Project: r.Project, Title: r.Title, Lane: lane, Status: status,
+			Attempts: r.Attempts, DeliveredAt: r.DeliveredAt, Error: errText})
+	}
+	if !dry {
+		_ = ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+			changed := false
+			for id, r := range updated {
+				if cur, ok := f.Answers[id]; ok && cur.Relay != nil {
+					rr := r
+					cur.Relay = &rr
+					f.Answers[id] = cur
+					changed = true
+				}
+			}
+			for id, e := range f.Answers {
+				if e.Relay != nil && e.Relay.DeliveredAt != "" && !live[id] {
+					delete(f.Answers, id)
+					changed = true
+				}
+			}
+			return changed
+		})
+	}
+	return rows, 0
+}
+
+func admiralRelay(dry, jsonOut bool) int {
+	if ownerStepsUnattended() {
+		fmt.Fprintln(os.Stderr, "commandem: admiral relay is refused inside an unattended agent run or a plugin; it sends notes to lanes.")
+		return 1
+	}
+	rows, code := admiralRelayRun(dry)
+	if code != 0 {
+		return code
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"admiral_relay": map[string]any{"relayed": rows, "dry_run": dry}})
+	}
+	if len(rows) == 0 {
+		fmt.Println("No answered owner steps to relay.")
+	}
+	for _, r := range rows {
+		fmt.Printf("%-10s %-12s %-9s %s %s\n", r.StepID, r.Project, r.Status, r.Title, r.Error)
+	}
+	return 0
+}
+
+// admiralRelayQuiet is the Lookout tick's hook: best effort, silent.
+func admiralRelayQuiet() {
+	if ownerStepsUnattended() {
+		return
+	}
+	_, _ = admiralRelayRun(false)
+}
+
+// admiralAnsweredSteps feeds T11 from the relay records.
+func admiralAnsweredSteps() ([]rules.AdmAnsweredStep, error) {
+	return ownerask.UndeliveredAnswered(ownerask.ReadAnswers(), time.Now(), admiral.RelayGrace), nil
+}
+
+// admiralRegister binds the stable name @admiral to the Admiral chat's tab so
+// `announce --to @admiral` reaches it. A name is create-only: a second tab
+// cannot take it. A call from inside a chat lane is refused, so an agent cannot
+// claim the name; the app (or the owner at a terminal) registers it.
+func admiralRegister(chat string, jsonOut bool) int {
+	if strings.TrimSpace(chat) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: admiral register needs --chat (the Admiral chat's address)")
+		return 2
+	}
+	if ownerStepsUnattended() || strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")) != "" {
+		fmt.Fprintln(os.Stderr, "commandem: admiral register is refused from inside a chat lane or an unattended run; the app registers the Admiral chat.")
+		return 1
+	}
+	address := normalizeAnnounceAddress(chat)
+	if !announce.ValidLaneAddress(address) {
+		fmt.Fprintln(os.Stderr, "commandem: admiral register needs one exact provider@UUID ledger address; no name was changed.")
+		return 2
+	}
+	ledger, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no name was changed.")
+		return 1
+	}
+	var matches []chatlanes.Entry
+	for _, l := range ledger.Lanes {
+		if l.Address != nil && normalizeAnnounceAddress(*l.Address) == address {
+			matches = append(matches, l)
+		}
+	}
+	if len(matches) != 1 || matches[0].Project == nil || matches[0].PreferenceKey == nil || *matches[0].Project == "" || *matches[0].PreferenceKey == "" {
+		fmt.Fprintln(os.Stderr, "commandem: the address must identify one unique tab with project and full preference key in the lane ledger; no name was changed.")
+		return 1
+	}
+	b, err := announce.SetName(announce.NameBinding{Name: admiralRegisteredName, Project: *matches[0].Project, PreferenceKey: *matches[0].PreferenceKey})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: register @%s: %v\n", admiralRegisteredName, err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"admiral_register": map[string]any{"name": b.Name, "project": b.Project, "preference_key": b.PreferenceKey}})
+	}
+	fmt.Printf("@%s reaches the %s chat (project %q).\n", b.Name, admiral.Label, b.Project)
+	return 0
+}

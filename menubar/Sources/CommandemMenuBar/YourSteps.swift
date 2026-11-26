@@ -445,8 +445,9 @@ struct YourStepCard: View {
     var onDone: () -> Void
     var onSnooze: () -> Void
     var onGoToChat: (() -> Void)? = nil
-    /// Get help drafts the step into this project's composer; every step has it.
-    var onGetHelp: (() -> Void)? = nil
+    /// Resolve with Admiral: every owner step is asked and answered through the
+    /// Admiral, which relays the answer to the lane that raised it.
+    var onResolve: (() -> Void)? = nil
     /// Branch from here: offered when the asking message is in the loaded chat.
     var onBranch: (() -> Void)? = nil
     /// What Go to chat can do for this step right now.
@@ -516,10 +517,10 @@ struct YourStepCard: View {
                         .help("Fork the conversation at the message that asked, keeping the original")
                         .accessibilityIdentifier("yoursteps.branch.\(step.taskID)")
                 }
-                if let onGetHelp {
-                    Button("Get help", action: onGetHelp).controlSize(.small)
-                        .help("Draft a request in this project's chat to walk you through this step")
-                        .accessibilityIdentifier("yoursteps.help.\(step.taskID)")
+                if let onResolve {
+                    Button("Resolve with Admiral", action: onResolve).controlSize(.small)
+                        .help("Open \(AdmiralBranding.name): it asks you this step in its chat and sends your answer to the lane that raised it")
+                        .accessibilityIdentifier("yoursteps.resolve.\(step.taskID)")
                 }
             }
         }
@@ -536,7 +537,7 @@ struct YourStepsGroup: View {
     let steps: [YourStep]
     let controller: YourStepsController
     var onGoToChat: (YourStep) -> Void = { _ in }
-    var onGetHelp: (YourStep) -> Void = { _ in }
+    var onResolve: (YourStep) -> Void = { _ in }
     var onBranch: (YourStep) -> Void = { _ in }
     var jumpFor: (YourStep) -> NeedsYouAnchor.Jump = { _ in .none }
 
@@ -552,7 +553,7 @@ struct YourStepsGroup: View {
                                  onDone: { Task { await controller.markDone(step) } },
                                  onSnooze: { Task { await controller.snooze(step) } },
                                  onGoToChat: { onGoToChat(step) },
-                                 onGetHelp: { onGetHelp(step) },
+                                 onResolve: { onResolve(step) },
                                  onBranch: { onBranch(step) },
                                  jump: jumpFor(step))
                 }
@@ -576,9 +577,11 @@ struct BridgeYourSteps: View {
                                                 excerpt: step.askExcerpt, itemID: step.id)
             ChatRegistry.shared.viewState(for: step.project).tab = .chat
             onOpenProject(step.project)
-        }, onGetHelp: { step in
-            StepHelp.open(step)
-            onOpenProject(step.project)
+        }, onResolve: { _ in
+            // The Admiral asks steps from every project one at a time, so this
+            // opens its panel and nudges the queue; the step is posted there.
+            AdmiralWakeWiring.openPanel()
+            Task { await AdmiralStepsStore.shared.pollOnce() }
         }, onBranch: { step in
             NeedsYouChatMarkers.shared.requestBranch(project: step.project, anchor: step.anchor, excerpt: step.askExcerpt)
             ChatRegistry.shared.viewState(for: step.project).tab = .chat

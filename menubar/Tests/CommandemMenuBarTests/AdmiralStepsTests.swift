@@ -1,0 +1,112 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// Owner steps through the Admiral (Mission m-e35424b8): the app posts the
+/// message Go returned, records it, never posts twice, and the card says
+/// "Resolve with Admiral".
+@MainActor
+final class AdmiralStepsTests: XCTestCase {
+    final class Verbs: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _calls: [[String]] = []
+        private var _askedFailures = 0
+        private var _asked = false
+        var calls: [[String]] { lock.withLock { _calls } }
+        var askedFailures: Int { get { lock.withLock { _askedFailures } } set { lock.withLock { _askedFailures = newValue } } }
+
+        func run(_ args: [String]) -> CommandemExec.Result {
+            lock.lock(); defer { lock.unlock() }
+            _calls.append(args)
+            func ok(_ s: String) -> CommandemExec.Result { .init(ok: true, output: s, stderr: "", exitCode: 0) }
+            switch args.dropFirst().first {
+            case "steps":
+                let status = _asked ? "asked" : "pending"
+                let next = _asked ? "" : "alpha:m-1:t-1"
+                return ok(#"{"admiral_steps":{"count":1,"awaiting":\#(_asked ? 1 : 0),"next_id":"\#(next)","steps":[{"id":"alpha:m-1:t-1","project":"alpha","task_id":"t-1","title":"Pick","kind":"decision","status":"\#(status)","age":"1h","options":["A","B"],"message":"@Admiral [commandem owner step t-1] Owner step from alpha: Pick"}]}}"#)
+            case "asked":
+                if _askedFailures > 0 { _askedFailures -= 1; return .init(ok: false, output: "", stderr: "not in the transcript yet", exitCode: 1) }
+                _asked = true
+                return ok(#"{"admiral_asked":{}}"#)
+            case "register":
+                return ok("{}")
+            case "owner-steps":
+                return ok("{}")
+            default:
+                return .init(ok: false, output: "", stderr: "bad", exitCode: 2)
+            }
+        }
+    }
+
+    final class Sink: @unchecked Sendable { var texts: [String] = [] }
+
+    private func make(_ v: Verbs, _ sink: Sink, address: String? = "claude@00000000-0000-4000-8000-000000000001") -> AdmiralStepsStore {
+        AdmiralStepsStore(runner: { args in v.run(args) },
+                          send: { text in sink.texts.append(text); return .accepted },
+                          chatAddress: { address }, recordRetries: 3, recordDelay: .milliseconds(1), pollInterval: .seconds(60))
+    }
+
+    func testPostsTheNextStepOnceRecordsItAndWaitsForTheAnswer() async {
+        let v = Verbs(), sink = Sink()
+        let s = make(v, sink)
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts, ["@Admiral [commandem owner step t-1] Owner step from alpha: Pick"])
+        XCTAssertTrue(v.calls.contains(["admiral", "asked", "t-1", "--anchor", "latest", "--chat", "claude@00000000-0000-4000-8000-000000000001"]))
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1, "an asked step is never posted again; the queue holds until it is answered")
+        XCTAssertEqual(s.queue.rows.first?.status, "asked")
+        XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 1, "the name is registered once per chat address")
+    }
+
+    func testARecordThatLagsIsRetriedWithoutRepostingTheStep() async {
+        let v = Verbs(), sink = Sink()
+        v.askedFailures = 3
+        let s = make(v, sink)
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1)
+        XCTAssertNotNil(s.failure)
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1, "the post is not repeated while only its record is missing")
+        XCTAssertEqual(s.queue.rows.first?.status, "asked")
+    }
+
+    func testNothingIsPostedWithoutAnAdmiralChat() async {
+        let v = Verbs(), sink = Sink()
+        let s = make(v, sink, address: nil)
+        _ = await s.pollOnce()
+        XCTAssertTrue(sink.texts.isEmpty)
+        XCTAssertEqual(s.queue.count, 1)
+    }
+
+    func testAnsweredTaskStepOffersOneTapConfirmation() async {
+        let v = Verbs(), sink = Sink()
+        let s = make(v, sink)
+        let row = AdmiralStepRow(id: "alpha:m-1:t-9", project: "alpha", taskID: "t-9", title: "Sign in", kind: "task",
+                                 status: "answered", age: "", options: [], message: "")
+        let q = AdmiralStepQueue(count: 1, awaiting: 0, nextID: "", rows: [row])
+        XCTAssertEqual(AdmiralStepsText.confirmable(q), [row])
+        XCTAssertEqual(AdmiralStepsText.statusLine(row), "Answered, confirm done?")
+        s.setQueueForPreview(q)
+        await s.confirmDone(row)
+        XCTAssertTrue(v.calls.contains(["owner-steps", "alpha", "--done", "t-9"]))
+        // a decision is closed by the reply itself and offers nothing to confirm
+        var d = row
+        d = AdmiralStepRow(id: d.id, project: d.project, taskID: d.taskID, title: d.title, kind: "decision", status: "answered", age: "", options: [], message: "")
+        XCTAssertTrue(AdmiralStepsText.confirmable(AdmiralStepQueue(count: 1, awaiting: 0, nextID: "", rows: [d])).isEmpty)
+    }
+
+    func testDecodeRejectsAnotherShapeAndKeepsOrder() {
+        XCTAssertNil(AdmiralStepsDecode.queue(.init(ok: true, output: #"{"other":{}}"#, stderr: "", exitCode: 0)))
+        XCTAssertNil(AdmiralStepsDecode.queue(.init(ok: false, output: "", stderr: "x", exitCode: 1)))
+        let q = AdmiralStepsDecode.queue(Verbs().run(["commandem", "steps"]))
+        XCTAssertEqual(q?.nextID, "alpha:m-1:t-1")
+        XCTAssertEqual(q?.rows.first?.options, ["A", "B"])
+    }
+
+    func testCopyHasNoEmDashAndHeaderCounts() {
+        let q = AdmiralStepsSnapshotFixture.queue
+        XCTAssertEqual(AdmiralStepsText.header(q), "Your steps: 3 waiting")
+        let all = String(AdmiralStepsText.document(q).characters) + AdmiralStepsText.header(q)
+        XCTAssertFalse(all.contains("\u{2014}"))
+        XCTAssertTrue(all.contains("Pathem: Pick the storage backend"))
+    }
+}
