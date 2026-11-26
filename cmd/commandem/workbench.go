@@ -10,6 +10,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/cache"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/wblease"
@@ -144,17 +145,17 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 }
 
 func workbenchList(project, repo string, jsonOut bool) int {
-	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), workbenchLeaseViews(), jsonOut); err != nil {
+	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), workbenchLeaseViews(time.Now()), jsonOut); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func workbenchLeaseViews() workbench.LeaseViews {
+func workbenchLeaseViews(now time.Time) workbench.LeaseViews {
 	ledger, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	prefs, _ := support.LoadPreferencesReadOnly()
-	return workbench.NewLeaseViews(wblease.Default(), ledger, admiralProcessMatches, prefs.LaneLiveMinutes, time.Now())
+	return workbench.NewLeaseViews(wblease.Default(), ledger, admiralProcessMatches, prefs.LaneLiveMinutes, now)
 }
 
 // agentWorkbenchConfig resolves an agent's durable worktree while retaining
@@ -246,7 +247,20 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) in
 			return nil
 		}
 	}
-	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, remove); err != nil {
+	leases := wblease.Default()
+	baseSlug, slot := workbench.Slugify(base.Name), workbench.Slugify(agent)
+	original, leaseErr := leases.Read(baseSlug, base.Name, slot)
+	afterLand := func() {
+		err := leaseErr
+		if original != nil && err == nil {
+			clear := ""
+			err = leases.UpdateProgress(baseSlug, *original, wblease.Progress{Blocked: &clear, Touch: true}, time.Now())
+		}
+		if err != nil {
+			log.Warnf("workbench: landed locally but lease for %s could not be updated: %v", slot, err)
+		}
+	}
+	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, afterLand, remove); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}

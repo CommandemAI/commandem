@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/wblease"
 )
 
 // StaleThreshold turns the Settings preference (minutes; 0 or less means the
@@ -76,7 +78,9 @@ type GitState struct {
 	Commit  *Commit
 	Touched []string // changed against trunk, plus dirty files
 	// DirtyCount is the number of uncommitted paths (status entries).
-	DirtyCount int
+	DirtyCount      int
+	PrimaryDir      string // exact primary checkout, for matching the base project
+	LeaseFactsKnown bool   // dirty and comparison to the checked-out trunk were observed
 }
 
 // Grade is the evidence a member's work carries. State uses the
@@ -112,6 +116,8 @@ type Deps struct {
 	// member's workbench; nil means not observable.
 	Workspace bool
 	Build     func(m Member) (label string, running bool)
+	// WorkbenchState projects the same slot and Git facts used by workbench ls.
+	WorkbenchState func(GitState) wblease.State
 }
 
 // MemberView is a member with its derived fields. Derived values are never
