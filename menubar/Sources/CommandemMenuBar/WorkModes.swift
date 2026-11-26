@@ -129,6 +129,10 @@ struct WorkMode: Codable, Equatable, Identifiable {
     var integrations: [String]
     var shortcuts: [String: String]
 
+    // How to ask this agent (guidance for the owner and delegating agents).
+    // Optional and additive: an old saved Loadout decodes with none.
+    var askNote: AskNote?
+
     init(id: String = UUID().uuidString, name: String, symbol: String = "slider.horizontal.3",
          summary: String = "", builtIn: Bool = false, agent: String = "claude",
          model: String = "default", effort: String = "default", account: String = "default",
@@ -146,7 +150,9 @@ struct WorkMode: Codable, Equatable, Identifiable {
          autoReadResponses: Bool = false,
          microphoneUID: String = "", integrations: [String] = [],
          shortcuts: [String: String] = [:], workerCount: Int? = nil,
-         applicationPolicy: WorkModeApplicationPolicy = .full) {
+         applicationPolicy: WorkModeApplicationPolicy = .full,
+         askNote: AskNote? = nil) {
+        self.askNote = askNote
         self.id = id; self.name = name; self.symbol = symbol; self.summary = summary
         self.builtIn = builtIn; self.agent = agent; self.model = model; self.effort = effort
         self.account = account; self.providerAccounts = providerAccounts
@@ -171,7 +177,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         case id, name, symbol, summary, builtIn, agent, model, effort, account
         case providerAccounts, providerFallbackAccounts, permissionMode
         case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride, privacyMode
-        case workerCount, applicationPolicy
+        case workerCount, applicationPolicy, askNote
         case showThinking, suggestions, smartReplies, themePreset, statusPalette, controlDensity
         case voiceID, speechRate, speechVolume, autoReadResponses, microphoneUID, integrations, shortcuts
     }
@@ -217,6 +223,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         microphoneUID = try c.decodeIfPresent(String.self, forKey: .microphoneUID) ?? ""
         integrations = try c.decodeIfPresent([String].self, forKey: .integrations) ?? []
         shortcuts = try c.decodeIfPresent([String: String].self, forKey: .shortcuts) ?? [:]
+        askNote = try c.decodeIfPresent(AskNote.self, forKey: .askNote)
     }
 
     var supportsPaneApplication: Bool { applicationPolicy == .full }
@@ -282,35 +289,59 @@ enum WorkModeStore {
         WorkMode(id: "squad-leader", name: "Squad Leader", symbol: "person.3.fill",
                  summary: "Plans the split, watches workers and reports one summary. Read-only; may message workers.", builtIn: true,
                  agent: "claude", model: "opus", effort: "high", permissionMode: "plan",
-                 persona: "balanced", autonomy: "standard", allowElevated: false, integrations: []),
+                 persona: "balanced", autonomy: "standard", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "splitting a job across workers and reporting one summary",
+                                  askFor: ["plan a split into parts", "watch workers and report one summary", "message a worker to redirect it"],
+                                  neverAsk: ["write or edit code", "run the verify command for a worker"])),
         WorkMode(id: "builder-sonnet", name: "Builder (Sonnet)", symbol: "hammer",
                  summary: "Sonnet builder that accepts edits; a verify command is still required for peers on other engines.", builtIn: true,
                  agent: "claude", model: "sonnet", effort: "medium", permissionMode: "acceptEdits",
-                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: []),
+                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "implementing a well-specified change with tests, in a repo you name",
+                                  askFor: ["a scoped feature or fix with a spec", "tests written red first", "a small commit with the evidence"],
+                                  neverAsk: ["change files outside the named scope", "merge, push or land", "run paid experiments"])),
         WorkMode(id: "builder-codex", name: "Builder (Codex)", symbol: "hammer.fill",
                  summary: "Codex builder that accepts edits. Always needs a verify command.", builtIn: true,
                  agent: "codex", model: "default", effort: "medium", permissionMode: "acceptEdits",
-                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: []),
+                 persona: "solo", autonomy: "guarded", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "implementing a well-specified change on a second engine",
+                                  askFor: ["a scoped feature or fix with a spec", "a change that needs a separate verify command"],
+                                  neverAsk: ["design or architecture decisions", "merge, push or land"])),
         WorkMode(id: "reviewer-codex", name: "Reviewer (Codex)", symbol: "eye",
                  summary: "Read-only Codex reviewer on a second agent.", builtIn: true,
                  agent: "codex", model: "default", effort: "high", permissionMode: "plan",
-                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "an independent read-only review of a diff or design",
+                                  askFor: ["review a diff for bugs", "check a done claim against evidence", "a second opinion on a design"],
+                                  neverAsk: ["write or edit files", "run paid experiments"])),
         WorkMode(id: "reviewer-gemini", name: "Reviewer (Gemini)", symbol: "eye.fill",
                  summary: "Read-only Gemini reviewer on a third agent.", builtIn: true,
                  agent: "gemini", model: "default", effort: "default", permissionMode: "plan",
-                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "a third-opinion read-only review when two reviewers disagree or one is busy",
+                                  askFor: ["review a diff for bugs", "a fresh read of a long document"],
+                                  neverAsk: ["write or edit files", "run paid experiments"])),
         WorkMode(id: "checker-haiku", name: "Checker (Haiku)", symbol: "checklist",
                  summary: "Small, fast, read-only checker for mechanical audits such as links and stale pages.", builtIn: true,
                  agent: "claude", model: "haiku", effort: "low", permissionMode: "plan",
-                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: []),
+                 persona: "oss", autonomy: "standard", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "fast mechanical checks that need no judgment",
+                                  askFor: ["check links and stale pages", "list files that match a rule", "confirm a command output"],
+                                  neverAsk: ["judge design quality", "write or edit files", "make a decision for the owner"])),
         WorkMode(id: "business-analyst", name: "Business Analyst", symbol: "chart.bar.doc.horizontal",
                  summary: "Writes repo-scoped analysis documents. No web, no external actions.", builtIn: true,
                  agent: "claude", model: "opus", effort: "high", permissionMode: "acceptEdits",
-                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: []),
+                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "analysis documents written inside the repo from material already there",
+                                  askFor: ["a market or competitor memo from repo notes", "a comparison table with sources", "a short recommendation"],
+                                  neverAsk: ["browse the web", "post or send anything", "edit code"])),
         WorkMode(id: "business-writer", name: "Business Writer", symbol: "doc.text",
                  summary: "Writes positioning, messaging and launch documents in the repo. No web, no posting.", builtIn: true,
                  agent: "claude", model: "sonnet", effort: "medium", permissionMode: "acceptEdits",
-                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: [])
+                 persona: "balanced", autonomy: "guarded", allowElevated: false, integrations: [],
+                 askNote: AskNote(when: "positioning, messaging and launch documents written inside the repo",
+                                  askFor: ["a launch post draft", "a positioning statement", "release notes in plain language"],
+                                  neverAsk: ["browse the web", "post or send anything", "edit code"]))
     ]
 
     static func custom(defaults: UserDefaults = TestPrefsOverride.defaults) -> [WorkMode] {
@@ -606,6 +637,9 @@ struct WorkModesSettingsView: View {
     @State private var scope: WorkModeScope = .app
     @State private var project = ""
     @State private var status = ""
+    @State private var askWhen = ""
+    @State private var askForText = ""
+    @State private var askNeverText = ""
     @State private var applying = false
     @State private var newlyCreatedID: String? = nil
     @AppStorage(AgentModelPreferences.key) private var catalogRaw = ""
@@ -662,6 +696,7 @@ struct WorkModesSettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     editorHeader
                     routingEditor
+                    askNoteEditor
                     if draft.applicationPolicy == .routingOnly {
                         Text("Routing-only: security, privacy, interface, audio, shortcuts and integrations are retained in this Loadout but are not applied. Use Global defaults.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -734,10 +769,42 @@ struct WorkModesSettingsView: View {
                     if draft.builtIn { Text("Built-in Loadouts are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     if draft.builtIn { Button("Duplicate…") { duplicateDraft() } }
-                    else { Button("Save changes") { saveDraft() } }
+                    else { Button("Save changes") { saveDraft() }.disabled(draft.askNote?.validationError != nil) }
                 }
             }.padding(8)
         }
+    }
+
+    private var askNoteEditor: some View {
+        GroupBox("How to ask this agent") {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("When to use it (one line)", text: $askWhen).disabled(draft.builtIn)
+                TextField("Ask for (one per line)", text: $askForText, axis: .vertical)
+                    .lineLimit(1...5).disabled(draft.builtIn)
+                TextField("Never ask (one per line)", text: $askNeverText, axis: .vertical)
+                    .lineLimit(1...5).disabled(draft.builtIn)
+                if let problem = draft.askNote?.validationError {
+                    Text(problem).font(.caption).foregroundStyle(.red)
+                } else {
+                    Text("Guidance for you and for agents that delegate. It does not limit what the agent can do; permission mode and the tool floor do. Up to \(AskNote.maxWhenChars) characters for when, and \(AskNote.maxItems) lines of \(AskNote.maxItemChars) each.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(8)
+        }
+        .onChange(of: askWhen) { _, _ in syncAsk() }
+        .onChange(of: askForText) { _, _ in syncAsk() }
+        .onChange(of: askNeverText) { _, _ in syncAsk() }
+    }
+
+    private func syncAsk() {
+        let note = AskNoteDraft.note(when: askWhen, askFor: askForText, neverAsk: askNeverText)
+        if note != draft.askNote { draft.askNote = note }
+    }
+
+    private func loadAskFields() {
+        askWhen = draft.askNote?.when ?? ""
+        askForText = AskNoteDraft.lines(draft.askNote?.askFor ?? [])
+        askNeverText = AskNoteDraft.lines(draft.askNote?.neverAsk ?? [])
     }
 
     private var routingEditor: some View {
@@ -944,6 +1011,7 @@ struct WorkModesSettingsView: View {
     private func load(_ id: String) {
         guard let row = modes.first(where: { $0.id == id }) else { return }
         draft = row
+        loadAskFields()
         status = id == newlyCreatedID ? "Created without applying. Routing, efforts and Profile references copied." : ""
     }
 
