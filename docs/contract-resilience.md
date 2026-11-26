@@ -64,7 +64,9 @@ contract has a drift surface. The doctrine, so future changes keep it:
   outcome. Only behavioral red can support a verified result. Compile-only
   red is non-discriminating, and missing evidence metadata grades as no check
   when it would otherwise be called verified. Earlier READY reports still
-  parse.
+  parse. The report parser accepts the review-grade spellings
+  `behavioral_red`, `compile_only_red`, and `no_check` as aliases and emits
+  the canonical READY values.
 - **Swift decoders degrade, they don't blank.** The snapshot projects array
   decodes lossily (one bad project drops one row, not the sidebar);
   drift-prone numeric panes use tolerant defaults; the silent `try?`
