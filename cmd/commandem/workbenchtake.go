@@ -14,12 +14,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -60,23 +65,24 @@ func reservationStore(baseName string) workbench.Reservations {
 }
 
 // workbenchTake serialises the whole take decision under a per-project lock
-// and records a reservation for the slot it hands out, so two callers racing
-// the same moment can never be given one slot (2026-11-12). See
+// and records the reservation and lease before handing out a slot. Two
+// callers racing the same moment can never be given one slot. See
 // internal/workbench/reserve.go.
-func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) int {
+func workbenchTake(cmd *cobra.Command, base *registry.ProjectConfig, provider string, jsonOut bool) int {
 	prov := workbench.Slugify(provider)
 	if prov == "" {
 		fmt.Fprintln(os.Stderr, "commandem: workbench take needs a provider name, e.g. `claude`.")
 		return 2
 	}
 	store := reservationStore(base.Name)
+	lease := takeLeaseMetadata(cmd, base.Name, prov)
 	code := 1
 	var handed *takeResult
 	err := store.WithLock(workbench.TakeLockWait, func() error {
 		// The fast environment steps (ports, copy) run under the lock; setup
 		// can take minutes, so it runs after the lock is released. The slot is
 		// already reserved by then.
-		code = workbenchTakeLocked(base, prov, store, jsonOut, func(r takeResult) int {
+		code = workbenchTakeLocked(base, prov, store, lease, func(r takeResult) int {
 			r.Env = workbenchEnvPrepare(base, r.Agent, r.Dir)
 			handed = &r
 			return 0
@@ -94,22 +100,40 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 	return code
 }
 
-// workbenchRelease clears one slot's reservation explicitly.
+// workbenchRelease clears one slot's reservation and owner lease.
 func workbenchRelease(base *registry.ProjectConfig, slot string) int {
 	slot = workbench.Slugify(slot)
 	if slot == "" {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take --release <slot> [<project>]")
 		return 2
 	}
-	if err := reservationStore(base.Name).Clear(slot); err != nil {
+	store := reservationStore(base.Name)
+	if err := store.WithLock(workbench.TakeLockWait, func() error {
+		held, _, err := store.Load()
+		if err != nil {
+			return err
+		}
+		// Refuse an unreadable or newer lease before clearing the reservation.
+		if err := wblease.Default().Delete(workbench.Slugify(base.Name), base.Name, slot); err != nil {
+			return fmt.Errorf("cannot clear the slot lease: %w", err)
+		}
+		remaining := slices.DeleteFunc(held, func(r workbench.Reservation) bool { return r.Slot == slot })
+		if len(remaining) == len(held) {
+			return nil
+		}
+		if err := store.Save(remaining); err != nil {
+			return fmt.Errorf("slot lease cleared, but reservation could not be cleared: %w", err)
+		}
+		return nil
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(os.Stderr, "commandem: released any reservation on %s.\n", slot)
+	fmt.Fprintf(os.Stderr, "commandem: released any reservation and owner lease on %s.\n", slot)
 	return 0
 }
 
-func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, jsonOut bool, emit func(takeResult) int) int {
+func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, emit func(takeResult) int) int {
 	repo := base.WorkingDir
 	size := workbenchPoolSize()
 
@@ -136,7 +160,26 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		}
 		return 1
 	}
-	now := time.Now()
+	now := time.Now().UTC()
+	ownerPID, ownerStart, ownerKnown := workbench.DiscoverOwner()
+	lease.Slot = fmt.Sprintf("%s-%d", prov, size)
+	lease.TakenAt = now.Format(time.RFC3339Nano)
+	lease.UpdatedAt = lease.TakenAt
+	lease.Owner = observeTakeLeaseOwner(lease.Owner, ownerPID, ownerStart, ownerKnown)
+	if err := lease.Validate(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	baseSlug := workbench.Slugify(base.Name)
+	leases := wblease.Default()
+	checkLease := func(agent string) bool {
+		if _, err := leases.Read(baseSlug, base.Name, agent); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot read the slot lease: %v\n", err)
+			return false
+		}
+		return true
+	}
+
 	resByAgent := map[string]workbench.Reservation{}
 	for _, r := range held {
 		resByAgent[r.Slot] = r
@@ -172,14 +215,23 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		}
 		return store.Save(out)
 	}
-	ownerPID, ownerStart, ownerKnown := workbench.DiscoverOwner()
-	// reserve records the hand-out BEFORE the lock is released.
+	// The reservation and lease must both be durable before handing out a
+	// slot. Reserve first so a reservation failure leaves the old lease intact.
 	reserve := func(agent string, r *takeResult) bool {
-		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), OwnerKnown: ownerKnown, At: now.UTC()}
+		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), OwnerKnown: ownerKnown, At: now}
 		resByAgent[agent] = rec
 		dirty = true
 		if err := flush(); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: cannot record the slot reservation: %v\n", err)
+			return false
+		}
+		lease.Slot = agent
+		if err := leases.Write(baseSlug, lease); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot record the slot lease: %v\n", err)
+			delete(resByAgent, agent)
+			if err := flush(); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: could not roll back the slot reservation: %v\n", err)
+			}
 			return false
 		}
 		r.ReservedUntil = rec.Until(workbench.ReservationTTL).UTC().Format(time.RFC3339)
@@ -192,6 +244,9 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		agent := fmt.Sprintf("%s-%d", prov, i)
 		st, ok := byAgent[agent]
 		if ok && st.Missing {
+			if !checkLease(agent) {
+				return 1
+			}
 			// Folder deleted out from under git: clear the dead record so the
 			// slot can be recreated. An unmerged branch is kept and the slot
 			// skipped rather than overwritten.
@@ -221,6 +276,9 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		case workbench.IsBusy(st.Dir, cwds):
 			why = append(why, agent+": a running process is inside it")
 		default:
+			if !checkLease(agent) {
+				return 1
+			}
 			advanced := 0
 			if st.Behind > 0 {
 				if err := workbench.FastForward(st.Dir, st.Trunk); err != nil {
@@ -243,6 +301,9 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 
 	if firstAbsent > 0 {
 		agent := fmt.Sprintf("%s-%d", prov, firstAbsent)
+		if !checkLease(agent) {
+			return 1
+		}
 		dir, branch, cerr := createWorkbench(base, agent)
 		if cerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", cerr)
@@ -268,6 +329,88 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 	}
 	fmt.Fprintln(os.Stderr, "Land or finish one (`commandem workbench land <slot>`), then take again. A reservation lapses on its own (owner gone, or 30 minutes untouched); clear one now with `commandem workbench take --release <slot>`. Raise the pool with `commandem prefs --set workbench_pool_size N`.")
 	return 1
+}
+
+func takeLeaseMetadata(cmd *cobra.Command, base, provider string) wblease.Lease {
+	value := func(flag, env string) string {
+		if cmd.Flags().Changed(flag) {
+			v, _ := cmd.Flags().GetString(flag)
+			return v
+		}
+		return os.Getenv(env)
+	}
+	return wblease.Lease{
+		SchemaVersion: wblease.SchemaVersion,
+		BaseProject:   base,
+		Task:          value("task", "COMMANDEM_SQUADRON_TASK"),
+		Mission:       value("mission", "COMMANDEM_SQUADRON_MISSION"),
+		Squadron:      os.Getenv("COMMANDEM_SQUADRON"),
+		Owner: wblease.Owner{
+			Agent:         provider,
+			SessionID:     strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")),
+			MemberID:      value("member", "COMMANDEM_SQUADRON_MEMBER"),
+			ParentSession: value("parent-session", "COMMANDEM_SQUADRON_PARENT_SESSION"),
+		},
+	}
+}
+
+func observeTakeLeaseOwner(owner wblease.Owner, pid int, birth string, known bool) wblease.Owner {
+	if known && pid > 0 && birth != "" {
+		owner.PID, owner.PIDStart = pid, birth
+	}
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		return owner
+	}
+	if owner.SessionID != "" {
+		if lane, ok := laneid.Resolve(owner.SessionID, snapshot.Lanes, admiralProcessMatches); ok {
+			owner.Account = takeLeaseAccount(owner.Agent, lane)
+		}
+		return owner
+	}
+	// The app passes its chat address to child commands. Bind it only
+	// while the exact ledger row still identifies a live process.
+	var lane chatlanes.Entry
+	var ok bool
+	if address := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")); address != "" {
+		lane, ok = uniqueTakeLane(snapshot.Lanes, func(lane chatlanes.Entry) bool {
+			return lane.Address != nil && *lane.Address == address &&
+				laneid.MatchesProcess(lane, admiralProcessMatches)
+		})
+	}
+	if !ok && owner.PID > 0 {
+		lane, ok = uniqueTakeLane(snapshot.Lanes, func(lane chatlanes.Entry) bool {
+			return laneid.MatchesProcess(lane, func(pid int, birth string) bool {
+				return pid == owner.PID && birth == owner.PIDStart
+			})
+		})
+	}
+	if ok {
+		owner.SessionID = *lane.SessionID
+		owner.Account = takeLeaseAccount(owner.Agent, lane)
+	}
+	return owner
+}
+
+func uniqueTakeLane(lanes []chatlanes.Entry, matches func(chatlanes.Entry) bool) (chatlanes.Entry, bool) {
+	var found chatlanes.Entry
+	for _, lane := range lanes {
+		if lane.SessionID == nil || *lane.SessionID == "" || !matches(lane) {
+			continue
+		}
+		if found.SessionID != nil {
+			return chatlanes.Entry{}, false
+		}
+		found = lane
+	}
+	return found, found.SessionID != nil
+}
+
+func takeLeaseAccount(agent string, lane chatlanes.Entry) string {
+	if lane.Agent != nil && *lane.Agent == agent && lane.Account != nil {
+		return *lane.Account
+	}
+	return ""
 }
 
 func emitTake(r takeResult, jsonOut bool) int {

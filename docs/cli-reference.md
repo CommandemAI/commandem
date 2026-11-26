@@ -2283,10 +2283,14 @@ Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (
 | `--apply` | With prune: remove eligible idle workbenches (dry-run otherwise). |
 | `--force` | With rm: remove even with uncommitted or unlanded commits (discards them). |
 | `--json` | With ls, prune or take: emit machine-readable workbench state. |
+| `--member` | With take: record the squadron member ID in the owner lease. |
+| `--mission` | With take: record the Mission ID or step reference in the owner lease. |
 | `--older-than` | With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. |
+| `--parent-session` | With take: record the sub-agent's parent session ID in the owner lease. |
 | `--push` | With land: also push trunk after a successful fast-forward. |
-| `--release` | With take: clear the reservation on this slot (e.g. claude-2) instead of taking one. |
+| `--release` | With take: clear this slot's reservation and owner lease (e.g. claude-2). |
 | `--rm` | With land: also remove the workbench afterward through the same safe path as `rm` (never --force). |
+| `--task` | With take: record the workbench task in the owner lease. |
 
 ### `commandem workspace [ls|use|new|rename|add|drop|rm|export|import] ...`
 
