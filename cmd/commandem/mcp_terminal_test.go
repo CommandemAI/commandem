@@ -60,7 +60,16 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = attach.Process.Signal(syscall.SIGTERM); _ = attach.Wait() }()
-	time.Sleep(2 * time.Second)
+	// The shell prints only after the launcher releases it, asynchronously
+	// after the attach. A fixed 2 s wait raced it under the pre-push suite and
+	// the shared read got an empty window (push 26, text "" lines 0). Wait on
+	// the content through the holder directly: reads through the tool are
+	// logged, and the access rows below are counted.
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if text, err := m.Hardcopy(ctx, "alpha", alpha, s.ID); err == nil && strings.Contains(text, "hello-from-alpha") {
+			break
+		}
+	}
 
 	// Scoped to alpha: the tools are listed, beta cannot be resolved at all.
 	withMCPAllowlist(t, mcpAllowlistFromFlags("terminal_list,terminal_read", "alpha"))

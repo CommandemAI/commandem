@@ -47,10 +47,94 @@ unset COMMANDEM_SUPPORT_DIR POLARIS_HOME POLARIS_SUPPORT_DIR CFFIXED_USER_HOME
 # would resolve it as the "default" account (17 false gate failures, 2026-11-21).
 unset CLAUDE_CONFIG_DIR
 
-if [ "$#" -eq 0 ]; then
-    set -- -timeout 30m ./...
-fi
 umask 022
-"$go_bin" test -p "$jobs" "$@"
-status=$?
+if [ "$#" -eq 1 ] && [ "$1" = --serial-split ]; then
+    shift
+    split=1
+else
+    split=0
+fi
+if [ "$split" -eq 0 ]; then
+    if [ "$#" -eq 0 ]; then
+        set -- -timeout 30m ./...
+    fi
+    "$go_bin" test -p "$jobs" "$@"
+    status=$?
+    exit "$status"
+fi
+
+# --serial-split: THE FULL SUITE IN TWO STEPS (Mission m-df0336ef, 2026-11-26).
+# The pre-push hook (go-test-all), `make test` and `make test-go-recorded` use
+# it; it takes no other arguments, so it always means the whole `./...` suite.
+# Real-screen terminal tests failed in most pre-push runs (pushes 14 to 31,
+# 2026-11-25), a different test each time, each passing alone, while up to
+# $jobs other packages ran beside them. Owner decision: no retries and no
+# quarantine; run the terminal tests on their own after everything else.
+#   1. parallel: every package except serial_packages, at -p $jobs, with
+#      -skip serial_tests (a no-op in packages that define no such test);
+#   2. serial: serial_packages whole, then serial_tests in the packages that
+#      define them, each at -p 1 so no other test binary runs alongside.
+# The mixed packages are found from the source on every run, so a new
+# TestTerminal* anywhere moves to step 2 instead of being skipped. Together
+# the steps select exactly the tests `go test ./...` selects; nothing is
+# skipped. Both steps always run; the suite fails if either fails.
+serial_packages='internal/terminals internal/shellinteg'
+serial_tests='^(TestTerminal|TestMCPTerminal|TestSaveSkips)'
+
+module="$("$go_bin" list -m)" || exit "$?"
+listing="$("$go_bin" list -f '{{.ImportPath}}	{{.Dir}}{{range .TestGoFiles}}	{{.}}{{end}}{{range .XTestGoFiles}}	{{.}}{{end}}' ./...)" || exit "$?"
+parallel_args=()
+whole_args=()
+mixed_args=()
+while IFS="	" read -r import_path dir test_files; do
+    [ -n "$import_path" ] || continue
+    is_whole=0
+    for relative in $serial_packages; do
+        [ "$import_path" = "$module/$relative" ] && is_whole=1
+    done
+    if [ "$is_whole" -eq 1 ]; then
+        whole_args+=("$import_path")
+        continue
+    fi
+    parallel_args+=("$import_path")
+    [ -n "$test_files" ] || continue
+    mixed=0
+    old_ifs="$IFS"
+    IFS="	"
+    for file in $test_files; do
+        if grep -Eq "^func ${serial_tests#^}[A-Za-z0-9_]*\(" "$dir/$file"; then
+            mixed=1
+            break
+        fi
+    done
+    IFS="$old_ifs"
+    [ "$mixed" -eq 1 ] && mixed_args+=("$import_path")
+done <<EOF
+$listing
+EOF
+if [ "${#whole_args[@]}" -ne 2 ]; then
+    echo "go-test-capped: serial packages not all found ($serial_packages); refusing a split that could drop tests" >&2
+    exit 2
+fi
+
+status=0
+step() {
+    local name="$1" shown="$2" started elapsed rc
+    shift 2
+    started="$(date +%s)"
+    echo "go-test-capped: step $name: $shown" >&2
+    "$go_bin" test "$@"
+    rc=$?
+    elapsed="$(($(date +%s) - started))"
+    echo "go-test-capped: step $name exit=$rc seconds=$elapsed" >&2
+    [ "$rc" -eq 0 ] || status="$rc"
+}
+step parallel "go test -p $jobs -timeout 30m -skip '$serial_tests' <${#parallel_args[@]} packages>" \
+    -p "$jobs" -timeout 30m -skip "$serial_tests" "${parallel_args[@]}"
+step serial-packages "go test -p 1 -timeout 30m ${whole_args[*]}" \
+    -p 1 -timeout 30m "${whole_args[@]}"
+if [ "${#mixed_args[@]}" -gt 0 ]; then
+    step serial-tests "go test -p 1 -timeout 30m -run '$serial_tests' ${mixed_args[*]}" \
+        -p 1 -timeout 30m -run "$serial_tests" "${mixed_args[@]}"
+fi
 exit "$status"
