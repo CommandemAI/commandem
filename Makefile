@@ -963,6 +963,11 @@ generate-clients: generate-contract-ts generate-contract-kotlin generate-contrac
 # names and the main binary). Fixture tests prove each can fail.
 APP ?= /Applications/Commandem.app
 .PHONY: licence-guard licence-guard-app
+# By-name diff of `commandem man --json` vs gallery/reference-cli.json (read-only).
+.PHONY: cli-pin-diff
+cli-pin-diff:
+	python3 -I scripts/cli-pin-diff.py
+
 licence-guard:
 	@python3 -I scripts/test_check_no_codeedit_languages.py
 	@python3 -I scripts/check_no_codeedit_languages.py source .
