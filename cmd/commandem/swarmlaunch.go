@@ -29,6 +29,10 @@ type swarmSpec struct {
 	template *swarm.TemplateRef // optional validated source supplied by a template caller
 	// leader is the 1-based roster position of the squad leader; 0 means none.
 	leader int
+	// poolReasons is the model-pool choice line per roster position (empty
+	// where no tier was resolved). Recorded on the swarm worker and squadron
+	// member by beginSwarm.
+	poolReasons []string
 }
 
 // swarmLaunch is one live launch's handle on its record. Record updates
@@ -87,6 +91,9 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 		}
 		if w.Verify == "" {
 			w.Verify = verify
+		}
+		if i < len(spec.poolReasons) {
+			w.PoolReason = spec.poolReasons[i]
 		}
 		added, err := s.AddWorker(w, "launcher", now)
 		if err != nil {

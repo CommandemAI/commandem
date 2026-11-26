@@ -53,6 +53,10 @@ type Routing struct {
 	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
 	Account string `toml:"account,omitempty" json:"account,omitempty"`
 	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
+	// Tier names a model-pool tier (super, worker, research, trivial) the
+	// launcher resolves at preview and spawn when nothing above it fixes the
+	// agent. Additive; empty means no pool.
+	Tier string `toml:"tier,omitempty" json:"tier,omitempty"`
 	// Definition is a default agent-definition reference for workers that set
 	// none. Raw string, grammar-checked locally; never resolved here (no I/O).
 	Definition string `toml:"definition,omitempty" json:"definition,omitempty"`
@@ -72,7 +76,10 @@ type Worker struct {
 	// Loadout names a saved Loadout (id or name) whose agent/model/effort/
 	// account this worker takes; explicit fields above override it.
 	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
-	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
+	// Tier is this worker's model-pool tier; it outranks the squadron-wide
+	// routing fields and tier but not this worker's own fields or Loadout.
+	Tier   string `toml:"tier,omitempty" json:"tier,omitempty"`
+	Verify string `toml:"verify,omitempty" json:"verify,omitempty"`
 	// Leader marks the squad leader (at most one per template). Additive.
 	Leader bool `toml:"leader,omitempty" json:"leader,omitempty"`
 	// VerifyClass is "deliverable" or "invariant"; empty means derived
@@ -226,6 +233,14 @@ func validate(t *Template) error {
 	if err := validateEdges(t.Workers, t.Edges); err != nil {
 		return err
 	}
+	if err := checkTier("routing", t.Routing.Tier, true); err != nil {
+		return err
+	}
+	for i, w := range t.Workers {
+		if err := checkTier(fmt.Sprintf("worker %d", i+1), w.Tier, true); err != nil {
+			return err
+		}
+	}
 	if err := validateDefinitions(t, true); err != nil {
 		return err
 	}
@@ -242,6 +257,19 @@ func validate(t *Template) error {
 		}
 	}
 	return nil
+}
+
+// tiers mirrors roles.Role (super, worker, research, trivial); the package
+// keeps its own list so it stays free of I/O dependencies.
+var tiers = map[string]bool{"super": true, "worker": true, "research": true, "trivial": true}
+
+// checkTier validates one tier value. A value still holding a placeholder is
+// checked after substitution (Render).
+func checkTier(where, tier string, deferPlaceholders bool) error {
+	if tier == "" || tiers[tier] || (deferPlaceholders && placeholderRE.MatchString(tier)) {
+		return nil
+	}
+	return fmt.Errorf("%s: unknown tier %q (want super, worker, research or trivial)", where, tier)
 }
 
 // checkDefinition validates one reference. A value still holding a placeholder
