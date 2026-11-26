@@ -106,6 +106,9 @@ func (p *Plan) Orders(i int, task string, in OrdersInput) teambrief.Brief {
 	b.Identity = teambrief.Identity{Role: "worker", Tier: ""}
 	b.Comms.To, b.Comms.Channel = "the chat that launched this template", "swarm_report"
 	cls := VerifyDeliver
+	if in.ReadOnly {
+		cls = VerifyInvariant
+	}
 	if i >= 0 && i < len(p.Workers) {
 		w := p.Workers[i]
 		id := p.workerIDAt(i)
@@ -155,7 +158,9 @@ func (p *Plan) Orders(i int, task string, in OrdersInput) teambrief.Brief {
 			b.Identity.Lead = &teambrief.Lead{ID: lead, Role: roleOf(lead), Channel: "squadron_beat"}
 			b.Comms.To, b.Comms.Channel = lead, "squadron_beat"
 		}
-		cls = p.EffectiveVerifyClass(i)
+		if !in.ReadOnly || w.VerifyClass != "" {
+			cls = p.EffectiveVerifyClass(i)
+		}
 	}
 	if v := strings.TrimSpace(in.Verify); v != "" {
 		g := teambrief.Gate{ID: "g1", Command: v, Class: cls, BaseFail: "unknown", Source: in.VerifySource}

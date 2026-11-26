@@ -575,6 +575,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 	defer func() { compiled.preview = result }()
 	loadouts := &swarmTemplateLoadouts{}
 	tiers := &swarmTemplateTiers{}
+	gateEvidence := &swarmTemplateGateEvidence{}
 	defer func() { result.PoolNote = tiers.note }()
 	if result.Parameters == nil {
 		result.Parameters = map[string]string{}
@@ -614,7 +615,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 		if len(p.Workers) > 0 {
 			idx = len(result.Workers)
 		}
-		orders, dispatched := swarmTemplateBuildOrders(p, idx, task, mode.ReadOnly, verify)
+		orders, dispatched := swarmTemplateBuildOrders(p, idx, task, mode.ReadOnly, verify, c, gateEvidence)
 		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: dispatched, route: route})
 		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv, PoolChoice: pc, Orders: orders})
 		reason := ""
