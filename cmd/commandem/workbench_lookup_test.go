@@ -141,13 +141,18 @@ func TestWorkbenchListJSONReportsMissingEntryAndPath(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("workbenchList exited %d, want 0 (one missing entry must not fail the verb)", code)
 	}
+	type listEntry struct {
+		Agent   string `json:"agent"`
+		Dir     string `json:"dir"`
+		Missing bool   `json:"missing"`
+	}
 	var payload struct {
-		Workbenches []workbenchListItem `json:"workbenches"`
+		Workbenches []listEntry `json:"workbenches"`
 	}
 	if err := json.Unmarshal([]byte(buf.String()), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, buf.String())
 	}
-	byAgent := map[string]workbenchListItem{}
+	byAgent := map[string]listEntry{}
 	for _, item := range payload.Workbenches {
 		byAgent[item.Agent] = item
 	}
