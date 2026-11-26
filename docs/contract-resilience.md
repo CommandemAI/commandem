@@ -58,6 +58,13 @@ contract has a drift surface. The doctrine, so future changes keep it:
   exists because a real drift shipped: an `awaiting_approval` underscore vs
   the wire's `awaiting-approval` hyphen left a branch silently dead.) Add
   comparison sites via the enums, not raw string literals.
+- **READY evidence and review grade.** The `ready.v1` report can carry
+  `red_kind` (`behavioral`, `compile_only`, or `none`) and the exact
+  `test_command`. A reviewer derives `check_quality` alongside the verifier
+  outcome. Only behavioral red can support a verified result. Compile-only
+  red is non-discriminating, and missing evidence metadata grades as no check
+  when it would otherwise be called verified. Earlier READY reports still
+  parse.
 - **Swift decoders degrade, they don't blank.** The snapshot projects array
   decodes lossily (one bad project drops one row, not the sidebar);
   drift-prone numeric panes use tolerant defaults; the silent `try?`
