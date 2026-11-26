@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
@@ -35,7 +36,9 @@ func writeLaneLedger(t *testing.T, rows ...map[string]any) {
 }
 
 func laneRow(addr, sid, project string) map[string]any {
-	return map[string]any{"address": addr, "session_id": sid, "project": project, "agent": "claude", "state": "idle"}
+	pid := os.Getpid()
+	return map[string]any{"address": addr, "session_id": sid, "project": project, "agent": "claude", "state": "idle",
+		"pid": pid, "lstart": agents.ProcLstart(pid)}
 }
 
 type admiralStepsWire struct {
