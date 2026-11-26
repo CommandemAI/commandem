@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -446,5 +447,54 @@ func TestBashSetPlusHistoryIsNotRecorded(t *testing.T) {
 	m := marksText(t, f)
 	if strings.Contains(m, "HIDDEN_BY_SET") || strings.Count(m, "echo before") != 1 {
 		t.Fatalf("history-off command mishandled:\n%s", m)
+	}
+}
+
+// runLauncher runs the embedded launcher against a fake screen namespace whose
+// socket never changes after the launcher's baseline (a slow launcher whose
+// baseline was taken after the attach) and a fake screen that never reports "(Attached)". It reports whether the wrapped command ran
+// within the window.
+func runLauncher(t *testing.T, withMarker bool, window time.Duration) bool {
+	t.Helper()
+	f := newFixture(t)
+	dir := t.TempDir()
+	sty := strconv.Itoa(os.Getpid()) + ".cmterm-x"
+	sock := filepath.Join(dir, sty)
+	if err := os.WriteFile(sock, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(dir, "screen")
+	os.WriteFile(fake, []byte("#!/bin/sh\nexit 0\n"), 0700)
+	ran := filepath.Join(dir, "ran")
+	marker := filepath.Join(dir, "attach")
+	if withMarker {
+		os.WriteFile(marker, nil, 0600)
+	}
+	cmd := exec.Command("/bin/sh", f.paths.LauncherPath(), "/bin/sh", "-c", "echo x > "+ran)
+	cmd.Env = append(os.Environ(), "SCREENDIR="+dir, "STY="+sty, "COMMANDEM_TERM_SCREEN="+fake, "COMMANDEM_TERM_ATTACH="+marker)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	for deadline := time.Now().Add(window); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(ran); len(b) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// The attach marker releases a launcher that never saw the attach: the
+// instrument's earlier fixes (ctime, "(Attached)") both depend on sampling.
+func TestLauncherReleasesOnAttachMarker(t *testing.T) {
+	if !runLauncher(t, true, 6*time.Second) {
+		t.Fatal("launcher ignored the attach marker and kept the shell held")
+	}
+}
+
+// Control: with no marker and no observed attach the launcher still holds.
+func TestLauncherHoldsWithoutAttachMarker(t *testing.T) {
+	if runLauncher(t, false, 2*time.Second) {
+		t.Fatal("launcher started the shell with no attach signal")
 	}
 }
