@@ -249,14 +249,12 @@ and REUSE a small fixed pool of workbenches instead of creating one per task:
 - Commit one coherent unit and run `commandem workbench land <agent>
   <project>` so the branch returns to trunk. Keep the workbench (no `--rm`):
   the next task starts in the same slot with a warm build.
-- Respect this machine's build limit. How many full app or Swift builds can
-  run at once depends on the computer (a fast laptop may handle two, a smaller
-  one only one, a large workstation more); the owner sets it per machine. Until
-  `commandem` exposes the limit, run heavy builds, test runs and commits whose
-  hooks build one at a time under the shared lock:
-  `lockf -k /tmp/commandem-swift-build.lock <command>`, with capped jobs
-  (e.g. `COMMANDEM_SWIFT_JOBS=4`). Run one `go test` at a time, scoped to the
-  packages you changed.
+- Respect this machine's build limit. Run heavy builds, test runs and
+  commits whose hooks build through the machine's build slots:
+  `commandem slot run --label <name> -- <command>`, with capped jobs
+  (e.g. `COMMANDEM_SWIFT_JOBS=4`). The slot count follows the machine and its
+  load; do not wrap builds in `lockf`. Run one `go test` at a time, scoped to
+  the packages you changed.
 - Remove a workbench only with `commandem workbench rm <agent> <project>` (or
   `workbench prune`), never by deleting its folder: a deleted folder leaves a
   dead project entry behind.
@@ -564,8 +562,8 @@ line.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-25; mem-60c57f7afc88] docs(roadmap): defer the EC2 x64 machine until release Mission: m-0d374871 Files changed: commit 5b75da007350fce0b7fac8f0902e4a47e2821d40 Author: Scarcrux ...
-- [2026-11-25; mem-bddd8c6d104d] Merge: whole module builds for Windows; cross-check covers it Trigger: W1 found the whole-module Windows build broken by Unix-only syscall.O_NOFOLLOW in ...
-- [2026-11-25; mem-1da191b5a859] fix(server): restore Windows cross-build and vet Keep Unix no-follow file opens for team storage and refuse unsupported Windows server storage explicitly. Gate Windows ...
+- [2026-11-26; mem-15ba7f4f5051] Merge: build slots measured, prioritized, fast lane, scaled 2 to 4 Trigger: owner chose all five build-slot changes; lanes waited behind a single global Swift lock and ...
+- [2026-11-26; mem-7fa1c3c06724] build(scripts): drop the machine-wide Swift lock for build slots Trigger: one lockf on /tmp/commandem-swift-build.lock capped Swift work to one job machine-wide ...
+- [2026-11-26; mem-678d8d9db0e3] feat(slot): wait log, fast lane, background QoS, load-adaptive slots Trigger: on 2026-11-25 about nine lanes building drove load to ~300 and the app hung; capacity was ...
 
 <!-- commandem:managed:end -->
