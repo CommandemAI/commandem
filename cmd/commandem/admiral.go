@@ -307,6 +307,18 @@ func admiralSources() admiral.Sources {
 			}
 			return snap.LoadPerCore, busy, nil
 		},
+		Slots: func() *admiral.SlotsInfo {
+			n, _, sc := resolveBuildSlotsScale()
+			info := &admiral.SlotsInfo{Effective: n, Base: n}
+			if sc != nil {
+				info.Base, info.Adaptive, info.LoadPerCore = sc.Base, true, sc.LoadPerCore
+				if !sc.ChangedAt.IsZero() {
+					t := sc.ChangedAt
+					info.ChangedAt = &t
+				}
+			}
+			return info
+		},
 		Unavailable: map[string]string{
 			"verifier":            "verifier records have no readable store yet (journal stage); T4 and T8 cannot fire",
 			"landing_policy":      "landing policy is slice S4; T9 cannot fire",

@@ -419,6 +419,9 @@ func pushSlotHeld() (bool, error) {
 			return true, nil
 		}
 	}
+	if f := buildslot.FastStatus(); f.Busy && f.Holder != nil && f.Holder.Label == pushSlotLabel {
+		return true, nil // pushes run in the reserved fast slot
+	}
 	return false, nil
 }
 

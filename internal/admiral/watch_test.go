@@ -477,3 +477,27 @@ func TestDeliverSwitchPersistsAndDefaultsOn(t *testing.T) {
 		t.Fatal("on must persist")
 	}
 }
+
+// The watch records the effective build-slot limit (load-adaptive slots) and
+// status reports it from the state file.
+func TestWatchRecordsEffectiveBuildSlots(t *testing.T) {
+	r := newRig(t)
+	eff := 4
+	inner := r.w.Sources
+	r.w.Sources = func() Sources {
+		s := inner()
+		s.Slots = func() *SlotsInfo { return &SlotsInfo{Effective: eff, Base: 3, Adaptive: true, LoadPerCore: 0.4} }
+		return s
+	}
+	r.tick()
+	st, _, err := LoadState(r.w.Dir, false)
+	if err != nil || st.BuildSlots == nil || st.BuildSlots.Effective != 4 || st.BuildSlots.Base != 3 {
+		t.Fatalf("state build_slots = %+v %v", st.BuildSlots, err)
+	}
+	eff = 2
+	r.advance(time.Minute)
+	r.tick()
+	if st, _, _ = LoadState(r.w.Dir, false); st.BuildSlots.Effective != 2 {
+		t.Fatalf("change not recorded: %+v", st.BuildSlots)
+	}
+}
