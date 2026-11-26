@@ -561,6 +561,9 @@ type swarmTemplateCompiled struct {
 	// poolReasons is the tier choice line per worker (empty where none),
 	// recorded on the swarm worker and squadron member at launch.
 	poolReasons []string
+	// briefs is the Orders actually sent per worker (nil where the task went
+	// unchanged), stored at launch.
+	briefs []*deliveredOrders
 }
 
 func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (swarmTemplatePreview, error) {
@@ -619,6 +622,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			reason = pc.Reason
 		}
 		compiled.poolReasons = append(compiled.poolReasons, reason)
+		compiled.briefs = append(compiled.briefs, deliveredFrom(orders, dispatched))
 		if def != nil {
 			last := &result.Workers[len(result.Workers)-1]
 			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
@@ -856,6 +860,7 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
 	spec.template = &ref
 	spec.poolReasons = compiled.poolReasons
+	spec.briefs = compiled.briefs
 	for i, w := range p.Workers {
 		if w.Leader {
 			spec.leader = i + 1
