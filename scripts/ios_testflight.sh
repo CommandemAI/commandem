@@ -21,7 +21,7 @@
 # or the App Store Connect API) and keep automatic signing.
 #
 # Export signs MANUALLY with the local Apple Distribution certificate and
-# the "Commandem iOS App Store" profile for ai.commandem. Create that profile
+# the "Commandem App Store" profile for ai.commandem. Create that profile
 # for the local distribution certificate before exporting. Automatic export
 # uses Apple's cloud-managed signing, which the App Manager API key could
 # not use ("Cloud signing permission error", 2026-10-13).
@@ -100,7 +100,7 @@ cat > "$plist" <<PLIST
     <key>signingStyle</key><string>manual</string>
     <key>signingCertificate</key><string>Apple Distribution</string>
     <key>provisioningProfiles</key>
-    <dict><key>ai.commandem</key><string>Commandem iOS App Store</string></dict>
+    <dict><key>ai.commandem</key><string>Commandem App Store</string></dict>
     <key>uploadSymbols</key><true/>
     <key>manageAppVersionAndBuildNumber</key><false/>
 </dict>
