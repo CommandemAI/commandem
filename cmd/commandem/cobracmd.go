@@ -527,9 +527,13 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
+				fs.Bool("keep-work", false, "With rm or prune: keep commits, staged work, and unignored files on a local keep/ branch before removing. Incompatible with --force.")
+				fs.Bool("landed", false, "With ls: include workbenches whose derived state is landed.")
+				fs.Bool("abandoned", false, "With ls: include workbenches whose derived state is abandoned.")
+				fs.Bool("stale", false, "With ls: include workbenches whose derived state is stale.")
 				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
-				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
+				fs.Bool("json", false, "With ls, prune, take, or rm --keep-work: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
 				fs.String("release", "", "With take: clear this slot's reservation and owner lease (e.g. claude-2).")
 				fs.String("task", "", "With take: record the workbench task in the owner lease.")

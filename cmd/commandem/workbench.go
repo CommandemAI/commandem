@@ -29,10 +29,26 @@ import (
 func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	keepWork, _ := cmd.Flags().GetBool("keep-work")
 
 	action, rest := "ls", []string(nil)
 	if len(args) > 0 {
 		action, rest = args[0], args[1:]
+	}
+
+	var states []wblease.State
+	for _, state := range []wblease.State{wblease.Landed, wblease.Abandoned, wblease.Stale} {
+		if enabled, _ := cmd.Flags().GetBool(string(state)); enabled {
+			states = append(states, state)
+		}
+	}
+	if len(states) > 0 && action != "ls" && action != "list" {
+		fmt.Fprintln(os.Stderr, "commandem: lease state filters require workbench ls.")
+		return 2
+	}
+	if keepWork && (force || (action != "rm" && action != "remove" && action != "prune")) {
+		fmt.Fprintln(os.Stderr, "commandem: --keep-work requires workbench rm or prune and cannot be combined with --force.")
+		return 2
 	}
 
 	// Project scoping is a trailing POSITIONAL, never --project (the CLI
@@ -62,7 +78,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	if action == "prune" {
 		apply, _ := cmd.Flags().GetBool("apply")
 		olderThan, _ := cmd.Flags().GetString("older-than")
-		return workbenchPrune(project, olderThan, apply, jsonOut)
+		return workbenchPrune(project, olderThan, apply, keepWork, jsonOut)
 	}
 
 	base, code := workbenchBase(project)
@@ -72,7 +88,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 
 	switch action {
 	case "ls", "list":
-		return workbenchList(base.Name, base.WorkingDir, jsonOut)
+		return workbenchList(base.Name, base.WorkingDir, jsonOut, states...)
 	case "new", "add":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench new <agent> [<project>]")
@@ -105,7 +121,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
 			return 2
 		}
-		return workbenchRemove(base, rest[0], force)
+		return workbenchRemove(base, rest[0], force, keepWork, jsonOut)
 	default:
 		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|land|rm|prune).\n", action)
 		return 2
@@ -144,8 +160,8 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 	return &configs[best], 0
 }
 
-func workbenchList(project, repo string, jsonOut bool) int {
-	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), workbenchLeaseViews(time.Now()), jsonOut); err != nil {
+func workbenchList(project, repo string, jsonOut bool, states ...wblease.State) int {
+	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), workbenchLeaseViews(time.Now()), states, jsonOut); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -286,19 +302,24 @@ func missingWorkbench(repo, agent string) *workbench.State {
 	return nil
 }
 
-func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int {
+func workbenchRemove(base *registry.ProjectConfig, agent string, force, keepWork, jsonOut bool) int {
 	repo := base.WorkingDir
 	// A reservation never outlives `rm` of its slot, even when the folder is
 	// already gone and the removal below takes a dead-entry path.
-	defer func() {
-		if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
-		}
-	}()
+	if !keepWork {
+		defer func() {
+			if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
+			}
+		}()
+	}
 	st := missingWorkbench(repo, agent)
 	code := 0
 	if st == nil {
 		st, code = workbenchState(repo, agent)
+	}
+	if st == nil && keepWork {
+		return code
 	}
 	if st == nil {
 		// git no longer knows it, but a dead registry entry may remain.
@@ -323,12 +344,24 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 		}
 		return code
 	}
-	if err := removeWorkbenchState(base, agent, st, force); err != nil {
+	kept, err := removeWorkbenchStateWithKeep(base, agent, st, force, keepWork)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	cache.Invalidate()
-	fmt.Printf("commandem: removed workbench %q (%s).\n", workbench.ProjectFor(base.Name, agent), st.Branch)
+	project := workbench.ProjectFor(base.Name, agent)
+	if keepWork && jsonOut {
+		result := map[string]any{"project": project, "agent": agent, "branch": st.Branch, "removed": true}
+		if kept.Branch != "" {
+			result["kept_branch"], result["kept_head"] = kept.Branch, kept.Head
+		}
+		return emitJSON(map[string]any{"workbench": result})
+	}
+	if kept.Branch != "" {
+		fmt.Printf("commandem: kept work on %s (%s).\n", kept.Branch, kept.Head)
+	}
+	fmt.Printf("commandem: removed workbench %q (%s).\n", project, st.Branch)
 	return 0
 }
 
@@ -337,28 +370,52 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 // Shared by `workbench rm`, `land --rm`, and `workbench prune --apply` so
 // there is exactly one place that can delete a workbench's files.
 func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbench.State, force bool) error {
-	if st.Missing {
+	_, err := removeWorkbenchStateWithKeep(base, agent, st, force, false)
+	return err
+}
+
+func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st *workbench.State, force, keepWork bool) (workbench.KeptWork, error) {
+	leases := wblease.Default()
+	baseSlug, slot := workbench.Slugify(base.Name), workbench.Slugify(agent)
+	original, leaseErr := leases.Read(baseSlug, base.Name, slot)
+	var kept workbench.KeptWork
+	if keepWork {
+		if leaseErr != nil {
+			return kept, fmt.Errorf("cannot verify workbench lease: %w", leaseErr)
+		}
+		var err error
+		kept, err = keepAndRemoveWorkbench(base, agent, st)
+		if err != nil {
+			return kept, err
+		}
+	} else if st.Missing {
 		// Folder already deleted outside `workbench rm`: nothing to lose on
 		// disk. Prune git's record, keep an unmerged branch, drop the entry.
-		kept, err := workbench.RemoveMissing(base.WorkingDir, st.Branch)
+		branchKept, err := workbench.RemoveMissing(base.WorkingDir, st.Branch)
 		if err != nil {
-			return err
+			return kept, err
 		}
-		if kept {
+		if branchKept {
 			fmt.Fprintf(os.Stderr, "commandem: kept branch %s (not fully merged); delete it by hand if it is not needed.\n", st.Branch)
 		}
 	} else {
 		if err := workbench.DecideRemove(*st, force); err != nil {
-			return err
+			return kept, err
 		}
 		workbenchEnvTeardown(base, agent, st)
 		if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
-			return err
+			return kept, err
 		}
 	}
-	_ = workbenchEnvStore().Forget(base.Name, agent)
 	if err := workbench.ConfirmRemoved(st.Dir); err != nil {
-		return err
+		return kept, err
+	}
+	_ = workbenchEnvStore().Forget(base.Name, agent)
+	if leaseErr == nil && original != nil {
+		leaseErr = leases.DeleteTake(baseSlug, *original)
+	}
+	if leaseErr != nil {
+		log.Warnf("workbench: removed slot %s but could not clear its lease: %v", slot, leaseErr)
 	}
 	// A removed slot cannot stay reserved (best-effort: a stale record for a
 	// missing slot is also dropped by the next take).
@@ -375,11 +432,11 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 			// wanted (no entry), so this is success, not a failure to
 			// report upward; log it so it's still visible, not silent.
 			fmt.Fprintf(os.Stderr, "commandem: registry entry %q was already absent.\n", name)
-			return nil
+			return kept, nil
 		}
-		return fmt.Errorf("worktree removed but registry entry %q remains: %w", name, err)
+		return kept, fmt.Errorf("worktree removed but registry entry %q remains: %w", name, err)
 	}
-	return nil
+	return kept, nil
 }
 
 // workbenchState finds one agent's workbench, or explains that it doesn't exist.

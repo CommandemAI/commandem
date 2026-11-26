@@ -36,21 +36,24 @@ import (
 const sizeScanBudget = 10 * time.Second
 
 type prunedItem struct {
-	Project   string  `json:"project"`
-	Base      string  `json:"base"`
-	Agent     string  `json:"agent"`
-	Branch    string  `json:"branch"`
-	Dir       string  `json:"dir"`
-	Eligible  bool    `json:"eligible"`
-	Reason    string  `json:"reason,omitempty"`
-	IdleDays  float64 `json:"idle_days"`
-	Bytes     int64   `json:"bytes,omitempty"`
-	SizeKnown bool    `json:"size_known"`
-	Removed   bool    `json:"removed,omitempty"`
-	RemoveErr string  `json:"remove_error,omitempty"`
+	Project    string  `json:"project"`
+	Base       string  `json:"base"`
+	Agent      string  `json:"agent"`
+	Branch     string  `json:"branch"`
+	Dir        string  `json:"dir"`
+	Eligible   bool    `json:"eligible"`
+	Reason     string  `json:"reason,omitempty"`
+	IdleDays   float64 `json:"idle_days"`
+	Bytes      int64   `json:"bytes,omitempty"`
+	SizeKnown  bool    `json:"size_known"`
+	Removed    bool    `json:"removed,omitempty"`
+	RemoveErr  string  `json:"remove_error,omitempty"`
+	KeepWork   bool    `json:"keep_work,omitempty"`
+	KeptBranch string  `json:"kept_branch,omitempty"`
+	KeptHead   string  `json:"kept_head,omitempty"`
 }
 
-func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
+func workbenchPrune(pattern, olderThanStr string, apply, keepWork, jsonOut bool) int {
 	minIdle, err := time.ParseDuration(olderThanStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid --older-than %q: %v\n", olderThanStr, err)
@@ -67,6 +70,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: process inventory unavailable; automatic removal refused: %v\n", inventoryErr)
 	}
 	now := time.Now()
+	leases := workbenchLeaseViews(now)
 
 	var all []workbench.PruneCandidate
 	baseByName := map[string]*registry.ProjectConfig{}
@@ -76,7 +80,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		if !hasGitRepo(b.WorkingDir) {
 			continue
 		}
-		cands, err := workbench.Candidates(b.Name, b.WorkingDir, cwds, minIdle, now)
+		cands, err := workbench.CleanupCandidates(b.Name, b.WorkingDir, cwds, minIdle, now, keepWork)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", b.Name, err)
 			continue
@@ -87,6 +91,15 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 					cands[i].Eligible = false
 					cands[i].Reason = "process inventory unavailable: " + inventoryErr.Error()
 				}
+			}
+		}
+		for i := range cands {
+			c := &cands[i]
+			if !c.Eligible {
+				continue
+			}
+			if _, err := workbenchCleanupLease(leases, b.Name, &c.Snapshot); err != nil {
+				c.Eligible, c.Reason = false, err.Error()
 			}
 		}
 		all = append(all, cands...)
@@ -122,7 +135,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 			Project: c.Project, Base: c.Base, Agent: c.Agent, Branch: c.Branch, Dir: c.Dir,
 			Eligible: c.Eligible, Reason: c.Reason,
 			IdleDays: c.IdleFor.Hours() / 24,
-			Bytes:    sizes[c.Dir], SizeKnown: sizeKnown[c.Dir],
+			Bytes:    sizes[c.Dir], SizeKnown: sizeKnown[c.Dir], KeepWork: c.KeepWork,
 		}
 		if c.Eligible {
 			eligibleCount++
@@ -133,12 +146,16 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 				if fresh == nil {
 					it.RemoveErr = fmt.Sprintf("re-check failed (exit %d)", code)
 					removeFailed++
-				} else if err := removeWorkbenchState(base, c.Agent, fresh, false); err != nil {
-					it.RemoveErr = err.Error()
-					removeFailed++
 				} else {
-					it.Removed = true
-					removed++
+					kept, err := applyPruneCandidate(base, fresh, keepWork, minIdle)
+					it.KeptBranch, it.KeptHead = kept.Branch, kept.Head
+					if err != nil {
+						it.RemoveErr = err.Error()
+						removeFailed++
+					} else {
+						it.Removed = true
+						removed++
+					}
 				}
 			}
 		}
@@ -154,7 +171,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 			scope = bases[0].Name
 		}
 		dead = scanDeadWorkbenches(allConfigs, scope)
-		if apply {
+		if apply && (!keepWork || (removeFailed == 0 && inventoryErr == nil)) {
 			deadFailed = applyDeadWorkbenches(&dead)
 			removeFailed += deadFailed
 		}
@@ -182,7 +199,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		if code := emitJSON(result); code != 0 {
 			return code
 		}
-		if inventoryErr != nil {
+		if inventoryErr != nil || (keepWork && removeFailed > 0) {
 			return 1
 		}
 		return 0
@@ -194,6 +211,20 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		return 1
 	}
 	return 0
+}
+
+func applyPruneCandidate(base *registry.ProjectConfig, st *workbench.State, keepWork bool, minIdle time.Duration) (workbench.KeptWork, error) {
+	now := time.Now()
+	if _, err := workbenchCleanupLease(workbenchLeaseViews(now), base.Name, st); err != nil {
+		return workbench.KeptWork{}, err
+	}
+	if keepWork {
+		since, err := workbench.IdleSince(st.Dir)
+		if err != nil || now.Sub(since) < minIdle {
+			return workbench.KeptWork{}, fmt.Errorf("workbench idle age could not be reconfirmed")
+		}
+	}
+	return removeWorkbenchStateWithKeep(base, st.Agent, st, false, keepWork)
 }
 
 func printPruneReport(items []prunedItem, eligibleCount int, totalBytes int64, apply bool, removed, removeFailed int) {
@@ -229,6 +260,11 @@ func printPruneReport(items []prunedItem, eligibleCount int, totalBytes int64, a
 			status = "  removed"
 		case apply && it.RemoveErr != "":
 			status = "  FAILED: " + it.RemoveErr
+		}
+		if it.KeptBranch != "" {
+			status += "  kept on " + it.KeptBranch + " (" + it.KeptHead + ")"
+		} else if !apply && it.KeepWork {
+			status += "  will keep work before removal"
 		}
 		fmt.Printf("  %-32s %-10s idle %.1fd  %s%s\n", it.Project, it.Agent, it.IdleDays, size, status)
 	}
