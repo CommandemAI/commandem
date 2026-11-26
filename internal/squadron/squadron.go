@@ -159,6 +159,9 @@ type Member struct {
 	// Loadout is the Loadout name the member was launched under (label only;
 	// additive). Empty when the member did not come from a Loadout.
 	Loadout string `json:"loadout,omitempty"`
+	// PoolReason is the model-pool choice that picked this member's agent,
+	// model and account (additive; empty when the member was not tier-routed).
+	PoolReason string `json:"pool_reason,omitempty"`
 	// Leader marks the squad leader (additive; set from a template launch).
 	Leader        bool     `json:"leader,omitempty"`
 	WorkbenchDir  string   `json:"workbench_dir,omitempty"`
