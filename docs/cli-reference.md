@@ -2219,14 +2219,16 @@ Scan a directory tree for git repos and register them in bulk.
 | `--select-file` | Read --only paths (one per line) from stdin instead of flags. |
 | `--yes` | Register all discovered repos without prompting. |
 
-### `commandem slot [run|status] [-- <command>...]`
+### `commandem slot [run|status|stats] [-- <command>...]`
 
-Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).
+Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).
 
 | flag | meaning |
 |---|---|
-| `--json` | With status: emit machine-readable slot state. |
+| `--json` | With status or stats: emit machine-readable output. |
 | `--label` | With run: a name shown to waiters and in status. |
+| `--priority` | With run: fast (reserved fast slot, never demoted), normal, or background (background QoS); default by label. |
+| `--since` | With stats: only runs that finished within this window (e.g. 90m, 36h, 7d). |
 
 ### `commandem smartgroup [ls|add|rm|test] ...`
 
