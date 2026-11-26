@@ -1,6 +1,7 @@
 package writewindow
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestOpenHoldAndReleaseWindow(t *testing.T) {
@@ -31,10 +33,10 @@ func TestOpenHoldAndReleaseWindow(t *testing.T) {
 	}
 	for _, step := range steps {
 		want := Lease{Project: "Alpha", State: step.state, Reason: step.reason}
-		if got, err := step.transition("Alpha", step.reason); err != nil || got != want {
+		if got, err := step.transition("Alpha", step.reason); err != nil || got.Project != want.Project || got.State != want.State || got.Reason != want.Reason {
 			t.Fatalf("%s transition = %+v, %v; want %+v", step.state, got, err, want)
 		}
-		if got, err := New(dir).Read("alpha"); err != nil || got != want {
+		if got, err := New(dir).Read("alpha"); err != nil || got.Project != want.Project || got.State != want.State || got.Reason != want.Reason {
 			t.Fatalf("read persisted %s = %+v, %v; want %+v", step.state, got, err, want)
 		}
 	}
@@ -203,6 +205,98 @@ func TestTransitionsRequireProjectAndReason(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("invalid requests touched the store: %v", err)
+	}
+}
+
+func TestHoldMetadataAndDerivedExpiry(t *testing.T) {
+	s := New(t.TempDir())
+	start := time.Date(2026, 11, 26, 13, 0, 0, 0, time.FixedZone("fixed", -5*60*60))
+	now := start
+	s.now = func() time.Time { return now }
+	held, err := s.HoldWithOptions("Alpha", "push running", HoldOptions{HolderSession: "session-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held.HolderSession != "session-1" || held.HeldAt != start.UTC() ||
+		held.UpdatedAt != start.UTC() || held.ExpiresAt != start.Add(2*time.Hour).UTC() {
+		t.Errorf("hold metadata = %+v; want session-1 and UTC timestamps with 2h expiry", held)
+	}
+	path, err := s.path("Alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire map[string]json.RawMessage
+	if err := json.Unmarshal(before, &wire); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"holder_session", "held_at", "updated_at", "expires_at"} {
+		if _, found := wire[name]; !found {
+			t.Errorf("durable metadata omitted %q", name)
+		}
+	}
+	if _, found := wire["expired"]; found {
+		t.Error("derived expiry is stored")
+	}
+	now = start.Add(2*time.Hour - time.Nanosecond)
+	if fresh, err := s.Read("Alpha"); err != nil || fresh != held || fresh.Expired {
+		t.Errorf("read just before deadline = %+v, %v; want original fresh hold", fresh, err)
+	}
+	if _, err := s.Open("Alpha", "blocked by fresh hold"); !errors.Is(err, ErrHeld) {
+		t.Errorf("open with fresh hold = %v; want ErrHeld", err)
+	}
+	now = start.Add(2 * time.Hour)
+	want := held
+	want.Expired = true
+	if expired, err := s.Read("Alpha"); err != nil || expired != want {
+		t.Errorf("read at deadline = %+v, %v; want same hold with derived expiry", expired, err)
+	}
+	now = start.Add(3 * time.Hour)
+	if expired, err := s.Read("Alpha"); err != nil || expired != want {
+		t.Errorf("reread past deadline = %+v, %v; want stable hold and update times", expired, err)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Error("observing expiry modified the persisted lease")
+	}
+}
+
+func TestHoldSupportsExplicitTTLAndExpiredReplacement(t *testing.T) {
+	s := New(t.TempDir())
+	now := time.Date(2026, 11, 26, 18, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	ttl := 25 * time.Minute
+	start := now
+	got, err := s.HoldWithOptions("Alpha", "first", HoldOptions{HolderSession: "session-1", TTL: ttl})
+	if err != nil || !got.ExpiresAt.Equal(start.Add(ttl)) {
+		t.Errorf("explicit TTL = %+v, %v; want expiry after %s", got, err, ttl)
+	}
+	now = start.Add(ttl + time.Second)
+	got, err = s.HoldWithOptions("Alpha", "replacement", HoldOptions{HolderSession: "session-2"})
+	if err != nil || got.State != Held || got.HolderSession != "session-2" || got.Expired || !got.HeldAt.Equal(now) {
+		t.Errorf("replacement hold = %+v, %v", got, err)
+	}
+	if _, err := s.HoldWithOptions("Beta", "invalid", HoldOptions{TTL: -time.Second}); err == nil {
+		t.Error("HoldWithOptions accepted a negative TTL")
+	}
+}
+
+func TestLegacyHeldLeaseHasNoImplicitExpiry(t *testing.T) {
+	s := New(t.TempDir())
+	s.now = func() time.Time { return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) }
+	data := []byte(`{"schema_version":1,"project":"Alpha","state":"held","reason":"legacy hold"}`)
+	p := writeFixture(t, s, data)
+	want := Lease{Project: "Alpha", State: Held, Reason: "legacy hold"}
+	if got, err := s.Read("Alpha"); err != nil || got != want {
+		t.Fatalf("legacy hold = %+v, %v; want active hold with unknown metadata", got, err)
+	}
+	if _, err := s.Open("Alpha", "still blocked"); !errors.Is(err, ErrHeld) {
+		t.Errorf("open with legacy hold = %v; want ErrHeld", err)
+	}
+	if after, err := os.ReadFile(p); err != nil || string(after) != string(data) {
+		t.Error("observing legacy hold modified the persisted lease")
 	}
 }
 
