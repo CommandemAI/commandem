@@ -336,22 +336,22 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 	// a trigger mix; use the hour limit alone by raising the per-trigger limit.
 	st, _, _ := LoadState(r.w.Dir, false)
 	st.MinGapSecs = 60
-	st.Alert = AlertConfig{WakesPerHour: 6, WakesPerDay: 1000, TriggerPerHour: 1000}
+	st.Alert = AlertConfig{WakesPerDay: 1000, TriggerPerHour: 1000} // hour limit left at its default
 	_ = os.MkdirAll(r.w.Dir, 0o755)
 	if err := saveState(r.w.Dir, st); err != nil {
 		t.Fatal(err)
 	}
 	var fired *AlertResult
-	for i := 1; i <= 7; i++ {
+	for i := 1; i <= 5; i++ {
 		r.paused["sq-x"] = true
 		res := r.tick()
 		if res.Wake == nil {
 			t.Fatalf("cycle %d: wake expected", i)
 		}
-		if i <= 6 && res.Alert != nil {
-			t.Fatalf("at %d wakes (limit 6, not exceeded) the alert must not fire", i)
+		if i <= 4 && res.Alert != nil {
+			t.Fatalf("at %d wakes (limit 4, not exceeded) the alert must not fire", i)
 		}
-		if i == 7 {
+		if i == 5 {
 			fired = res.Alert
 		}
 		r.advance(time.Minute)
@@ -360,12 +360,12 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 		r.advance(time.Minute)
 	}
 	if fired == nil || !fired.OwnerStep || !fired.Notified {
-		t.Fatalf("the 7th wake in an hour must file the alert: %+v", fired)
+		t.Fatalf("the 5th wake in an hour must file the alert: %+v", fired)
 	}
 	if len(r.steps) != 1 || len(r.notes) != 1 {
 		t.Fatalf("one owner step and one notification: %d %d", len(r.steps), len(r.notes))
 	}
-	for _, want := range []string{"7 wakes in the last hour (limit 6)", "T1", "claude 61% weekly", "```options", "Pause the brain", "Keep going"} {
+	for _, want := range []string{"5 wakes in the last hour (limit 4)", "T1", "claude 61% weekly", "```options", "Pause the brain", "Keep going"} {
 		if !strings.Contains(r.steps[0]+r.notes[0], want) {
 			t.Fatalf("alert text missing %q:\n%s\n%s", want, r.steps[0], r.notes[0])
 		}

@@ -205,7 +205,8 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		// Agents surface is registered.
 		g.Go(func() error { return runDeploymentDailyCapEnforcement(gctx, deploymentEnforceInterval, time.Now) })
 
-		// Subsystem 2c: the Admiral's Lookout watch (opt-in via --admiral). A
+		// Subsystem 2c: the Admiral's Lookout watch (on by default; --admiral=false
+		// turns it off, `admiral pause` stops its wakes). A
 		// tick makes no model call; it writes state.json and wakes.jsonl.
 		if admiralOn {
 			g.Go(func() error {
