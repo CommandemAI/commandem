@@ -56,6 +56,7 @@ Flags:
       --side string               With --resolve-conflict: which side wins -- app or github.
       --sort string               With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default). (default "order")
       --status string             Status: done|now|next|later (with --add/--set/--add-campaign/--set-campaign).
+      --step-kind string          With --add-task --task-state ask: decision (closes on your answer in chat) or task (sign-in, account, upload; never closes automatically; default task).
       --suggest                   LLM next-steps from the thesis, Campaigns, Missions + engineering health.
       --supports string           With --add/--set N: the Campaign TITLE this Mission supports ("" clears the link).
       --sync                      Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.

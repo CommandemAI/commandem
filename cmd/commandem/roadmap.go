@@ -22,6 +22,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/workspace"
 )
 
@@ -551,8 +552,18 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			newTaskIdx = len(missions[i].Tasks) - 1
 		}
 		if ownerStepFlagsGiven(cmd) && newTaskIdx < 0 {
-			fmt.Fprintln(os.Stderr, "commandem: --task-note, --from-chat and --anchor describe a new task; pass them with --add-task.")
+			fmt.Fprintln(os.Stderr, "commandem: --task-note, --from-chat, --anchor and --step-kind describe a new task; pass them with --add-task.")
 			return 2
+		}
+		if sk, _ := cmd.Flags().GetString("step-kind"); sk != "" {
+			if k := strings.ToLower(strings.TrimSpace(sk)); k != rules.StepKindDecision && k != rules.StepKindTask {
+				fmt.Fprintln(os.Stderr, "commandem: --step-kind wants decision or task.")
+				return 2
+			}
+			if ts, _ := cmd.Flags().GetString("task-state"); ts == "" || strings.ToLower(strings.TrimSpace(ts)) != registry.TaskStateAsk {
+				fmt.Fprintln(os.Stderr, "commandem: --step-kind describes an owner step; pass --task-state ask with it.")
+				return 2
+			}
 		}
 		if tIdx, _ := cmd.Flags().GetInt("toggle-task"); tIdx > 0 {
 			if tIdx > len(missions[i].Tasks) {
@@ -595,6 +606,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 					chat = ownerStepFromChatEnv()
 				}
 				t.ChatSession = chat
+				if sk, _ := cmd.Flags().GetString("step-kind"); sk != "" {
+					t.StepKind = strings.ToLower(strings.TrimSpace(sk))
+				}
 				t.Anchor, _ = cmd.Flags().GetString("anchor")
 				// Resolve the asking message NOW; a click-time "latest" drifts
 				// to whatever the chat said last. Old data keeps "latest".
@@ -910,7 +924,7 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 	for _, name := range []string{
 		"add", "set", "rm", "move", "to", "status", "note", "title",
 		"add-task", "toggle-task", "cycle-task", "task-state", "rm-task",
-		"task-note", "from-chat", "anchor",
+		"task-note", "from-chat", "anchor", "step-kind",
 		"add-comment", "rm-comment", "supports", "due", "design", "approve-design",
 		"priority", "estimate", "planned-start", "planned-end", "depends-on",
 		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why",
@@ -927,7 +941,7 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 
 // ownerStepFlagsGiven reports whether any owner-step-only task flag was passed.
 func ownerStepFlagsGiven(cmd *cobra.Command) bool {
-	for _, n := range []string{"task-note", "from-chat", "anchor"} {
+	for _, n := range []string{"task-note", "from-chat", "anchor", "step-kind"} {
 		if cmd.Flags().Changed(n) {
 			return true
 		}

@@ -1,0 +1,86 @@
+package ownerask
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+// AnswersSchema is the sidecar schema version. A writer refuses to rewrite a
+// file stamped newer than this.
+const AnswersSchema = 1
+
+// AnswerEntry is one step's detection state. Additive: new keys may be added,
+// none renamed.
+type AnswerEntry struct {
+	Answered   bool   `json:"answered,omitempty"`
+	AnsweredAt string `json:"answered_at,omitempty"`
+	Excerpt    string `json:"answer_excerpt,omitempty"`
+	Anchor     string `json:"anchor,omitempty"`
+	// CheckedSize is the transcript size at the last unanswered check; it lets
+	// the next read skip an unchanged file with one stat.
+	CheckedSize int64 `json:"checked_size,omitempty"`
+}
+
+// AnswersFile is <support>/owner_step_answers.json, keyed by owner step id
+// (project:mission:task).
+type AnswersFile struct {
+	SchemaVersion int                    `json:"schema_version"`
+	Answers       map[string]AnswerEntry `json:"answers"`
+}
+
+// AnswersPath is the sidecar location.
+func AnswersPath() string { return filepath.Join(support.Dir(), "owner_step_answers.json") }
+
+// ReadAnswers loads the sidecar. A corrupt file is quarantined to
+// <name>.corrupt and read as empty; a missing one is empty. The returned
+// schema lets a writer refuse a file from a newer binary.
+func ReadAnswers() AnswersFile {
+	f := AnswersFile{SchemaVersion: AnswersSchema, Answers: map[string]AnswerEntry{}}
+	p := AnswersPath()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return f
+	}
+	var in AnswersFile
+	if json.Unmarshal(b, &in) != nil {
+		_, _ = store.QuarantineCorrupt(p)
+		return f
+	}
+	if in.Answers == nil {
+		in.Answers = map[string]AnswerEntry{}
+	}
+	return in
+}
+
+// MutateAnswers read-modify-writes the sidecar under its lock. It refuses to
+// rewrite a file stamped with a newer schema. fn returns false for no change.
+func MutateAnswers(fn func(*AnswersFile) bool) error {
+	p := AnswersPath()
+	if support.Dir() == "" {
+		return errors.New("ownerask: no support directory")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	return store.WithLock(p, func() error {
+		f := ReadAnswers()
+		if f.SchemaVersion > AnswersSchema {
+			return fmt.Errorf("owner_step_answers.json written by a newer commandem (v%d > v%d); refusing to rewrite", f.SchemaVersion, AnswersSchema)
+		}
+		if !fn(&f) {
+			return nil
+		}
+		f.SchemaVersion = AnswersSchema
+		b, err := json.MarshalIndent(f, "", "  ")
+		if err != nil {
+			return err
+		}
+		return store.WriteAtomic(p, b, 0o600)
+	})
+}

@@ -448,6 +448,16 @@ type MissionTask struct {
 	AskExcerpt   string `toml:"ask_excerpt,omitempty" json:"ask_excerpt,omitempty"`
 	AskExcerptAt string `toml:"ask_excerpt_at,omitempty" json:"ask_excerpt_at,omitempty"`
 	AnchorNote   string `toml:"anchor_note,omitempty" json:"anchor_note,omitempty"`
+	// StepKind, AnsweredAt, AnswerExcerpt and ClosedBy are additive owner-step
+	// fields. StepKind is "decision" (closes on the owner's chat answer) or
+	// "task" (sign-ins, accounts, uploads; never closed automatically); empty
+	// reads as "task". AnsweredAt and AnswerExcerpt record the owner's reply
+	// in the asking chat (excerpt redacted, kept only for standard privacy);
+	// ClosedBy is "answer" when a decision closed on that reply.
+	StepKind      string `toml:"step_kind,omitempty" json:"step_kind,omitempty"`
+	AnsweredAt    string `toml:"answered_at,omitempty" json:"answered_at,omitempty"`
+	AnswerExcerpt string `toml:"answer_excerpt,omitempty" json:"answer_excerpt,omitempty"`
+	ClosedBy      string `toml:"closed_by,omitempty" json:"closed_by,omitempty"`
 }
 
 // Task state tokens (State field values; "done" is Done=true, "pending" is the
