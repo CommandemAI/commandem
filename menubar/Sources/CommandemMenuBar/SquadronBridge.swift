@@ -71,6 +71,21 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var claimed_done: Bool? = nil
     var dismissed: Bool? = nil
     var left_at: String? = nil
+    /// Workbench facts gathered in Go (`squadron show --json` only; additive).
+    var workspace: Workspace? = nil
+
+    struct Workspace: Decodable, Equatable {
+        struct Commit: Decodable, Equatable { var subject: String = ""; var at: String? = nil }
+        struct Build: Decodable, Equatable { var label: String? = nil; var running: Bool = false }
+        var dir: String? = nil
+        var branch: String? = nil
+        var ahead: Int? = nil
+        var behind: Int? = nil
+        var dirty_count: Int? = nil
+        var last_commit: Commit? = nil
+        var build: Build? = nil
+        var reason: String? = nil
+    }
 
     var statusVocab: SquadronMemberStatusVocab { SquadronMemberStatusVocab.from(status) }
     var stalenessVocab: SquadronStalenessVocab? { staleness.flatMap(SquadronStalenessVocab.init(rawValue:)) }

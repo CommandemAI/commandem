@@ -29,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
@@ -362,6 +363,41 @@ func squadronDepsFor(brief bool) squadron.Deps {
 
 func squadronView(sq *squadron.Squadron) squadron.View {
 	return squadron.Derive(sq, time.Now(), squadronDeps())
+}
+
+// squadronShowView is the `show` view: squadronView plus the per-member
+// workspace facts the expanded squadron view renders.
+func squadronShowView(sq *squadron.Squadron) squadron.View {
+	d := squadronDeps()
+	d.Workspace = true
+	d.Build = squadronBuildProbe()
+	return squadron.Derive(sq, time.Now(), d)
+}
+
+// squadronBuildProbe reads the build slots once and reports a running job whose
+// label matches the member's BuildLabel or whose cwd is inside its workbench.
+func squadronBuildProbe() func(m squadron.Member) (string, bool) {
+	var (
+		once   sync.Once
+		states []buildslot.SlotState
+	)
+	return func(m squadron.Member) (string, bool) {
+		once.Do(func() {
+			n, _, _ := resolveBuildSlotsScale()
+			states, _ = buildslot.Status(n)
+		})
+		for _, s := range states {
+			h := s.Holder
+			if !s.Busy || h == nil {
+				continue
+			}
+			inDir := m.WorkbenchDir != "" && (h.CWD == m.WorkbenchDir || strings.HasPrefix(h.CWD, strings.TrimSuffix(m.WorkbenchDir, "/")+"/"))
+			if inDir || (m.BuildLabel != "" && h.Label == m.BuildLabel) {
+				return h.Label, true
+			}
+		}
+		return m.BuildLabel, false
+	}
 }
 
 // The origin's live writer can upgrade an address-only board before it
@@ -839,7 +875,7 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
-	v := squadronView(sq)
+	v := squadronShowView(sq)
 	if jsonOut {
 		return emitJSON(map[string]any{"squadron": v})
 	}
