@@ -205,6 +205,48 @@ func TestT11FiresFromAnsweredStepsSource(t *testing.T) {
 	}
 }
 
+func TestT7UsesConfiguredLaneWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		minutes, turnAge, grace int
+		fires                   bool
+	}{
+		{"custom window includes recent turn", 18, 15, 25, false},
+		{"custom window excludes older turn", 12, 15, 25, true},
+		{"custom window allows wake after progress grace", 12, 25, 15, true},
+		{"custom window defers wake during progress grace", 18, 25, 15, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, birth, pid := "parent", "started", int64(123)
+			lastTurn := now.Add(-time.Duration(tc.turnAge) * time.Minute).Format(time.RFC3339)
+			lanes := []chatlanes.Entry{{
+				SessionID: &session, PID: &pid, Lstart: &birth, State: chatlanes.StateIdle, LastTurnEnd: &lastTurn,
+			}}
+			v := squadron.View{
+				ID: "s", Project: "P", Open: true, StaleMinutes: 5,
+				Coordinator: "lead", CoordinatorSilentSeconds: tc.grace * 60,
+				Members: []squadron.MemberView{
+					{Member: squadron.Member{ID: "lead", InProcess: true, SessionID: session}},
+					{Member: squadron.Member{ID: "peer"}},
+				},
+			}
+			q := FromView(v, lanes, func(id int, started string) bool {
+				return id == int(pid) && started == birth
+			})
+			src := okSources(t.TempDir())
+			src.LaneLiveMinutes = tc.minutes
+			src.Squadrons = func() ([]rules.AdmSquadron, error) { return []rules.AdmSquadron{q}, nil }
+			var fires bool
+			for _, e := range Gather(src).Escalations {
+				fires = fires || e.Trigger == "T7"
+			}
+			if fires != tc.fires {
+				t.Fatalf("T7 fired = %t, want %t", fires, tc.fires)
+			}
+		})
+	}
+}
+
 func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 	for _, tc := range []struct {
 		name, recorded, row string
@@ -214,6 +256,10 @@ func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 		state               string
 	}{
 		{"recent exact session", "exact", "exact", 5 * time.Minute, true, false, chatlanes.StateIdle},
+		{"wake 13 replay age", "exact", "exact", 10*time.Minute + 8*time.Second, true, false, chatlanes.StateIdle},
+		{"recent coordinator at 15m", "exact", "exact", 15 * time.Minute, true, false, chatlanes.StateIdle},
+		{"recent coordinator at 20m boundary", "exact", "exact", 20 * time.Minute, true, false, chatlanes.StateIdle},
+		{"idle coordinator past 20m boundary", "exact", "exact", 20*time.Minute + time.Second, true, true, chatlanes.StateIdle},
 		{"idle exact session", "exact", "exact", 25 * time.Minute, true, true, chatlanes.StateIdle},
 		{"different session in the same project", "exact", "other", 5 * time.Minute, true, true, chatlanes.StateIdle},
 		{"dead or reused process", "exact", "exact", 5 * time.Minute, false, true, chatlanes.StateIdle},
@@ -221,6 +267,7 @@ func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 		{"busy exact session", "exact", "exact", 25 * time.Minute, true, false, chatlanes.StateBusy},
 		{"busy other session", "exact", "other", 25 * time.Minute, true, true, chatlanes.StateBusy},
 		{"busy dead process", "exact", "exact", 25 * time.Minute, false, true, chatlanes.StateBusy},
+		{"future turn", "exact", "exact", -time.Minute, true, true, chatlanes.StateIdle},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project, agent, birth, pid := "P", "codex", "birth", int64(123)

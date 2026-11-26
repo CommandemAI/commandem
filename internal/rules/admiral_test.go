@@ -142,7 +142,7 @@ func TestAdmiralT7RecentCoordinatorTurn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := admSq(func(q *AdmSquadron) {
 				q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
-				q.CoordinatorLastTurnEnd = tc.lastTurn
+				q.CoordinatorActivity.LastTurnEnd = tc.lastTurn
 				q.Members = append(q.Members, AdmMember{ID: "b", Live: true})
 			})
 			if got := admFires(s, "T7"); (len(got) != 0) != tc.fire {

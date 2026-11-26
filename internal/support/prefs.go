@@ -277,6 +277,9 @@ type Preferences struct {
 	// SquadronStaleMinutes is how long a squadron member may be silent before
 	// it reads as stale. Zero means the built-in default of 10.
 	SquadronStaleMinutes int `json:"squadron_stale_minutes,omitempty" toml:"squadron_stale_minutes,omitzero"`
+	// LaneLiveMinutes sets the shared T7 progress grace and chat activity window.
+	// Zero uses the default from lanelive.
+	LaneLiveMinutes int `json:"lane_live_minutes,omitempty" toml:"lane_live_minutes,omitzero"`
 	// SquadronClaimOverlapProceed is the remembered answer to a duplicate
 	// squadron claim: proceed without the stderr warning.
 	SquadronClaimOverlapProceed bool `json:"squadron_claim_overlap_proceed,omitempty" toml:"squadron_claim_overlap_proceed,omitzero"`
@@ -970,6 +973,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setInt("build_slots", p.BuildSlots, cur.BuildSlots)
 	setInt("workbench_pool_size", p.WorkbenchPoolSize, cur.WorkbenchPoolSize)
 	setInt("squadron_stale_minutes", p.SquadronStaleMinutes, cur.SquadronStaleMinutes)
+	setInt("lane_live_minutes", p.LaneLiveMinutes, cur.LaneLiveMinutes)
 	// Clearing must also remove a hand-written zero; setInt skips equal values.
 	if p.MaxFanout == 0 {
 		if currentMetadata.IsDefined("max_fanout") {
