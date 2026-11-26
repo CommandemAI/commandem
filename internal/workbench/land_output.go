@@ -11,7 +11,8 @@ import (
 // land so the caller can remove the workbench through the normal safety path.
 // afterLocal runs after local Git success, before an optional push or removal.
 // review runs for actual landed commits, with pre- and post-rebase Git pins.
-func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error, review func(State, LandingRefs, LandingRefs, error)) error {
+// beforePush rechecks the write gate after local merge hooks have finished.
+func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error, review func(State, LandingRefs, LandingRefs, error), beforePush func() error) error {
 	state, err := LookupRequired(repo, agent)
 	if err != nil {
 		return err
@@ -52,6 +53,11 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLoc
 		afterLocal()
 	}
 	if push && landed > 0 {
+		if beforePush != nil {
+			if err := beforePush(); err != nil {
+				return fmt.Errorf("landed locally, but push refused: %w", err)
+			}
+		}
 		if err := Push(primary, state.Trunk); err != nil {
 			// Preserve the workbench for a push retry. The land already succeeded.
 			return fmt.Errorf("landed locally, but push failed: %w", err)
