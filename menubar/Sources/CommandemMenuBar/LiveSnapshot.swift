@@ -2960,7 +2960,9 @@ enum LiveSnapshot {
                 model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + size.rawValue
                 await settle(1.2)
                 capture("live-admiral-\(size.rawValue)")
+#if DEBUG
                 await stateLedger.runState(.admiralClickThrough) { try await admiralClickThrough(size: size) }
+#endif
             }
             model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.pane.rawValue
             await settle(0.8)
@@ -4295,6 +4297,7 @@ enum MainWindowSelection {
     }
 }
 
+#if DEBUG
 extension LiveSnapshot {
     /// Hit-tests AppKit views that lie OUTSIDE the open Admiral panel's frame
     /// (the work area to its left in mini and pane, the sidebar in wide) and
@@ -4422,3 +4425,4 @@ extension LiveSnapshot {
         return setupCaptureFailure(detail)
     }
 }
+#endif
