@@ -69,13 +69,13 @@ func (edit squadronLeaseEdit) save() error {
 	return edit.store.UpdateProgress(workbench.Slugify(edit.original.BaseProject), edit.original, edit.progress, edit.now)
 }
 
-func planSquadronLeaseBeat(sq *squadron.Squadron, member, dir string, in squadron.BeatInput, mission *string, now time.Time) (*squadronLeaseEdit, error) {
+func planSquadronLeaseBeat(sq *squadron.Squadron, member, dir string, in squadron.BeatInput, mission *string, now time.Time, ready bool) (*squadronLeaseEdit, error) {
 	progress := wblease.Progress{Task: in.Task, Mission: mission, Blocked: in.Blocked}
 	if progress.Blocked == nil && in.Status.Valid() && in.Status != squadron.StatusBlocked {
 		clear := ""
 		progress.Blocked = &clear
 	}
-	if dir == "" || (progress.Task == nil && progress.Mission == nil && progress.Blocked == nil) {
+	if dir == "" || (!ready && progress.Task == nil && progress.Mission == nil && progress.Blocked == nil) {
 		return nil, nil
 	}
 	g, ok := squadron.ObserveGit(dir)
