@@ -48,7 +48,7 @@ extension Snapshot {
             shot("yoursteps-group-\(suffix)", into: dir, size: CGSize(width: 560, height: 900)) {
                 MainActorView {
                     YourStepsGroup(steps: steps, controller: YourStepsController(runner: FakeYourStepRunner()),
-                                   onGoToChat: { _ in }, onGetHelp: { _ in }, onBranch: { _ in },
+                                   onGoToChat: { _ in }, onResolve: { _ in }, onBranch: { _ in },
                                    jumpFor: jump)
                         .padding(12)
                         .preferredColorScheme(dark ? .dark : .light)

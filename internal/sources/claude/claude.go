@@ -898,7 +898,35 @@ func IsInjectedUserText(text string) bool {
 			return true
 		}
 	}
-	return false
+	return isAdmiralPost(t)
+}
+
+// Markers of the two messages the app posts into the Admiral chat as an
+// ordinary user turn: a Lookout wake ("Lookout wake #N ...") and an owner step
+// posted for the owner to answer ("[commandem owner step <task id>] ..."). They
+// are matched only at the START of the task text (after the optional
+// "@Name " handle and the subagent delegation lead), so an owner who quotes
+// one mid-sentence is still read as the owner.
+const (
+	admiralWakeMarker     = "lookout wake #"
+	admiralStepPostMarker = "[commandem owner step "
+	delegationLead        = "use the "
+	delegationTail        = " subagent to handle this request:"
+)
+
+// isAdmiralPost takes already lowercased, trimmed text.
+func isAdmiralPost(t string) bool {
+	if strings.HasPrefix(t, delegationLead) {
+		if i := strings.Index(t, delegationTail); i > 0 && !strings.ContainsAny(t[len(delegationLead):i], " \n") {
+			t = strings.TrimSpace(t[i+len(delegationTail):])
+		}
+	}
+	if strings.HasPrefix(t, "@") {
+		if i := strings.IndexAny(t, " \t\n"); i > 0 {
+			t = strings.TrimSpace(t[i:])
+		}
+	}
+	return strings.HasPrefix(t, admiralWakeMarker) || strings.HasPrefix(t, admiralStepPostMarker)
 }
 
 func visibleMessageText(raw json.RawMessage) string {

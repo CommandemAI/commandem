@@ -28,6 +28,9 @@ type AnswerEntry struct {
 	// Note is the reason the chat could not be read (anchor outside the read
 	// window, session gone, ...) so the card can say why it will not close.
 	Note string `json:"note,omitempty"`
+	// Relay is the answer's way back to the lane that raised the step, set when
+	// the Admiral asked the step (additive).
+	Relay *RelayEntry `json:"relay,omitempty"`
 }
 
 // AnswersFile is <support>/owner_step_answers.json, keyed by owner step id

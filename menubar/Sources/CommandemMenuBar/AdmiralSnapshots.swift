@@ -12,6 +12,7 @@ enum AdmiralSnapshotCatalog {
         var out: [String] = []
         for scheme in ["dark", "light"] {
             for w in widths { for scene in panelScenes { out.append("admiral-\(scene)-\(w)-\(scheme).png") } }
+            for w in widths { out.append("admiral-steps-\(w)-\(scheme).png") }
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -130,12 +131,12 @@ extension Snapshot {
         ]
     }
 
-    private static func panelSurface(pinned: Bool, width: CGFloat) -> some View {
+    private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
-            deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
+            deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: 6) {
@@ -185,6 +186,19 @@ extension Snapshot {
                 }.padding(Space.md)
             }
         }
+        for w in AdmiralSnapshotCatalog.widths {
+            let panelW: CGFloat = w > 600 ? 400 : 320
+            let steps = AdmiralStepsStore()
+            steps.setQueueForPreview(AdmiralStepsSnapshotFixture.queue)
+            shot("admiral-steps-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 560)) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(alignment: .trailing) { panelSurface(pinned: false, width: panelW, steps: steps) }
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
         shot("admiral-toolbar-badge-\(scheme)", into: dir, size: CGSize(width: 360, height: 44)) {
             HStack(spacing: 14) {
                 AdmiralToolbarButton(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
@@ -212,4 +226,15 @@ extension Snapshot {
                 .preferredColorScheme(dark ? .dark : .light)
         }
     }
+}
+
+enum AdmiralStepsSnapshotFixture {
+    /// One step asked and waiting, one answered task step to confirm, one queued.
+    static let queue = AdmiralStepQueue(count: 3, awaiting: 1, nextID: "", rows: [
+        AdmiralStepRow(id: "Pathem:m-1:t-1", project: "Pathem", taskID: "t-1", title: "Pick the storage backend",
+                       kind: "decision", status: "asked", age: "3h", options: ["Postgres", "SQLite"], message: ""),
+        AdmiralStepRow(id: "Commandem:m-2:t-2", project: "Commandem", taskID: "t-2", title: "Sign in to the developer console",
+                       kind: "task", status: "answered", age: "1d", options: [], message: ""),
+        AdmiralStepRow(id: "Quantem:m-3:t-3", project: "Quantem", taskID: "t-3", title: "Approve the dataset license",
+                       kind: "decision", status: "pending", age: "2d", options: [], message: "")])
 }

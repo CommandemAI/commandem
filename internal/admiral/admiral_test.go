@@ -174,3 +174,32 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 		})
 	}
 }
+
+func TestT11FiresFromAnsweredStepsSource(t *testing.T) {
+	src := okSources(t.TempDir())
+	src.AnsweredSteps = func() ([]rules.AdmAnsweredStep, error) {
+		return []rules.AdmAnsweredStep{{Project: "alpha", StepID: "alpha:m-1:t-1", Title: "Approve", Lane: "claude@x", AnsweredAt: now.Add(-time.Hour)}}, nil
+	}
+	st := Gather(src)
+	var t11 *Escalation
+	for i := range st.Escalations {
+		if st.Escalations[i].Trigger == "T11" {
+			t11 = &st.Escalations[i]
+		}
+	}
+	if t11 == nil || !strings.Contains(t11.Evidence, "claude@x") {
+		t.Fatalf("T11 did not fire: %+v", st.Escalations)
+	}
+	for _, s := range st.Sources {
+		if s.Name == "owner_step_delivery" && !s.OK {
+			t.Errorf("owner_step_delivery must read as available: %+v", s)
+		}
+	}
+	// with no reader the source stays listed as unavailable and T11 stays quiet
+	st = Gather(okSources(t.TempDir()))
+	for _, e := range st.Escalations {
+		if e.Trigger == "T11" {
+			t.Fatalf("T11 fired without a source: %+v", e)
+		}
+	}
+}
