@@ -127,3 +127,27 @@ func TestAdmiralOrderAndEvidence(t *testing.T) {
 		t.Fatalf("evidence: %+v", got[0])
 	}
 }
+
+func TestAdmiralT7RecentCoordinatorTurn(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		lastTurn time.Time
+		fire     bool
+	}{
+		{"recent turn", admNow.Add(-5 * time.Minute), false},
+		{"idle chat", admNow.Add(-25 * time.Minute), true},
+		{"unverified chat", time.Time{}, true},
+		{"future time", admNow.Add(time.Minute), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := admSq(func(q *AdmSquadron) {
+				q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
+				q.CoordinatorLastTurnEnd = tc.lastTurn
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true})
+			})
+			if got := admFires(s, "T7"); (len(got) != 0) != tc.fire {
+				t.Fatalf("T7 = %v, want firing %t", got, tc.fire)
+			}
+		})
+	}
+}
