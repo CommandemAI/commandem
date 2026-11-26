@@ -7,7 +7,7 @@ final class ChatTabShortLabelIntegrationTests: XCTestCase {
         let items = ChatTabStrip.items(ids: [7, 0], agent: { $0 == 7 ? "codex" : "claude" },
             busy: { $0 == 7 }, modelLabel: { $0 == 7 ? "gpt-5.1-codex" : "claude-opus-5-5" },
             effort: { _ in "high" }, label: { _, fallback in fallback }, name: { _ in .automatic })
-        XCTAssertEqual(items.map(\.displayTitle), ["GPT-5.1 Codex", "Opus 5.5"])
+        XCTAssertEqual(items.map(\.displayTitle), ["Codex", "Claude Opus"])
         XCTAssertEqual(items.map(\.title), ["Chat 1", "Chat 2"])
         XCTAssertEqual(items.map(\.id), [7, 0])
         XCTAssertTrue(items[0].busy)
@@ -23,8 +23,8 @@ final class ChatTabShortLabelIntegrationTests: XCTestCase {
         XCTAssertEqual(items[0].displayTitle, "Release plan")
         XCTAssertEqual(items[0].title, "Release plan")
         XCTAssertTrue(items[0].accessibilityText.contains("Release plan"))
-        XCTAssertEqual(items[1].displayTitle, "GPT-5.1 Codex")
-        XCTAssertEqual(items[2].displayTitle, "GPT-5.1 Codex 2")
+        XCTAssertEqual(items[1].displayTitle, "Codex")
+        XCTAssertEqual(items[2].displayTitle, "Codex 2")
         XCTAssertEqual(items.map(\.id), [2, 9, 4])
         XCTAssertEqual(items.map(\.modelLabel), Array(repeating: "gpt-5.1-codex", count: 3))
     }

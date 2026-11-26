@@ -18,7 +18,7 @@ import XCTest
     func testAutomaticLocalCaptionNamesEachTabsOwnModel() throws {
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(try catalog())
-        XCTAssertEqual(items(["qwen3:8b", "granite3.3:8b"]).map(\.displayTitle), ["qwen3:8b", "granite3.3:8b"])
+        XCTAssertEqual(items(["qwen3:8b", "granite3.3:8b"]).map(\.displayTitle), ["Qwen", "Granite"])
     }
 
     func testCustomCaptionWinsAndFullLocalIdentityStaysInTooltip() throws {
@@ -64,8 +64,7 @@ import XCTest
         ChatProviderModels.installLocalCatalogFixture(try catalog(models: [model]))
         let item = try XCTUnwrap(items([model]).first)
         XCTAssertLessThanOrEqual(item.displayTitle.count, 20)
-        XCTAssertTrue(item.displayTitle.hasPrefix("harbor"))
-        XCTAssertTrue(item.displayTitle.hasSuffix("Q4_K_M"))
+        XCTAssertTrue(item.displayTitle.hasPrefix("Harbor Code"), "the family leads; the tail is what drops")
         XCTAssertTrue(item.helpText.contains(model))
     }
 
