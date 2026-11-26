@@ -23,7 +23,7 @@ func Default() Store { return New(support.Path("workbenches")) }
 
 // Read loads one lease. Missing and successfully quarantined leases read empty.
 func (s Store) Read(baseSlug, baseProject, slot string) (*Lease, error) {
-	return s.access(baseSlug, baseProject, slot, nil)
+	return s.access(baseSlug, baseProject, slot, nil, false)
 }
 
 // Write replaces the holder's lease for a slot under the base project's
@@ -32,11 +32,18 @@ func (s Store) Write(baseSlug string, lease Lease) error {
 	if err := lease.Validate(); err != nil {
 		return err
 	}
-	_, err := s.access(baseSlug, lease.BaseProject, lease.Slot, &lease)
+	_, err := s.access(baseSlug, lease.BaseProject, lease.Slot, &lease, false)
 	return err
 }
 
-func (s Store) access(baseSlug, baseProject, slot string, lease *Lease) (*Lease, error) {
+// Delete clears one lease under its file lock. A newer schema and a lease
+// belonging to another base project are refused just as they are on Write.
+func (s Store) Delete(baseSlug, baseProject, slot string) error {
+	_, err := s.access(baseSlug, baseProject, slot, nil, true)
+	return err
+}
+
+func (s Store) access(baseSlug, baseProject, slot string, lease *Lease, remove bool) (*Lease, error) {
 	if !filepath.IsAbs(s.dir) {
 		return nil, errors.New("workbench lease requires an absolute state directory")
 	}
@@ -90,6 +97,9 @@ func (s Store) access(baseSlug, baseProject, slot string, lease *Lease) (*Lease,
 	}
 	if old != nil && old.BaseProject != baseProject {
 		return nil, errors.New("workbench lease slug already belongs to another base project")
+	}
+	if remove && old != nil {
+		return nil, os.Remove(path)
 	}
 	if lease == nil {
 		return old, nil

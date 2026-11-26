@@ -94,7 +94,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take <provider> [<project>]")
 			return 2
 		}
-		return workbenchTake(base, rest[0], jsonOut)
+		return workbenchTake(cmd, base, rest[0], jsonOut)
 	case "rm", "remove":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
