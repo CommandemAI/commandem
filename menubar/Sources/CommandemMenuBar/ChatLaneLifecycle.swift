@@ -59,10 +59,10 @@ final class ChatLaneLifecycle {
         let next = omitSessionID || value?.isEmpty != false ? nil : value
         guard sessionID != next else { return }
         sessionID = next
-        // Providers may assign or replace IDs after turn start. Fold those
-        // observations into the next state boundary rather than adding a
-        // durable write in the middle of every streamed turn.
-        if !busy { publishIfChanged() }
+        // A tool can file an owner step before the turn ends. Publish its
+        // session identity as soon as the provider assigns or replaces it.
+        // Duplicate events are filtered above, and the binding writes off-main.
+        if next != nil || !busy { publishIfChanged() }
     }
 
     /// Called once right after a transport-capable spawn (dir known, generation
