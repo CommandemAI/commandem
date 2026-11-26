@@ -1,0 +1,32 @@
+{
+  "$id": "https://commandem.app/contract/workbench_lease.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workbench lease",
+  "description": "Local coordination state for one pool slot. Git and chat liveness determine the derived state.",
+  "type": "object",
+  "required": ["schema_version", "slot", "base_project", "owner", "taken_at", "updated_at"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "slot": {"type": "string", "maxLength": 128, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "base_project": {"type": "string", "minLength": 1, "maxLength": 200},
+    "owner": {
+      "type": "object",
+      "dependentRequired": {"pid": ["pid_start"], "pid_start": ["pid"]},
+      "properties": {
+        "agent": {"type": "string", "maxLength": 128},
+        "account": {"type": "string", "maxLength": 128},
+        "session_id": {"type": "string", "maxLength": 256},
+        "parent_session": {"type": "string", "maxLength": 256},
+        "member_id": {"type": "string", "maxLength": 128},
+        "pid": {"type": "integer", "minimum": 1},
+        "pid_start": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "task": {"type": "string", "maxLength": 200},
+    "mission": {"type": "string", "maxLength": 256},
+    "squadron": {"type": "string", "maxLength": 128},
+    "blocked": {"type": "string", "maxLength": 512},
+    "taken_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "updated_at": {"type": "string", "format": "date-time", "pattern": "Z$"}
+  }
+}
