@@ -109,22 +109,7 @@ func workbenchRelease(base *registry.ProjectConfig, slot string) int {
 	}
 	store := reservationStore(base.Name)
 	if err := store.WithLock(workbench.TakeLockWait, func() error {
-		held, _, err := store.Load()
-		if err != nil {
-			return err
-		}
-		// Refuse an unreadable or newer lease before clearing the reservation.
-		if err := wblease.Default().Delete(workbench.Slugify(base.Name), base.Name, slot); err != nil {
-			return fmt.Errorf("cannot clear the slot lease: %w", err)
-		}
-		remaining := slices.DeleteFunc(held, func(r workbench.Reservation) bool { return r.Slot == slot })
-		if len(remaining) == len(held) {
-			return nil
-		}
-		if err := store.Save(remaining); err != nil {
-			return fmt.Errorf("slot lease cleared, but reservation could not be cleared: %w", err)
-		}
-		return nil
+		return releaseWorkbenchLocked(base, store, slot)
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -133,9 +118,36 @@ func workbenchRelease(base *registry.ProjectConfig, slot string) int {
 	return 0
 }
 
+func releaseWorkbenchLocked(base *registry.ProjectConfig, store workbench.Reservations, slot string) error {
+	held, _, err := store.Load()
+	if err != nil {
+		return err
+	}
+	// Refuse an unreadable or newer lease before clearing the reservation.
+	if err := wblease.Default().Delete(workbench.Slugify(base.Name), base.Name, slot); err != nil {
+		return fmt.Errorf("cannot clear the slot lease: %w", err)
+	}
+	remaining := slices.DeleteFunc(held, func(r workbench.Reservation) bool { return r.Slot == slot })
+	if len(remaining) == len(held) {
+		return nil
+	}
+	if err := store.Save(remaining); err != nil {
+		return fmt.Errorf("slot lease cleared, but reservation could not be cleared: %w", err)
+	}
+	return nil
+}
+
 func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, emit func(takeResult) int) int {
+	return workbenchTakeWithin(base, prov, store, lease, workbenchPoolSize(), func(r takeResult) int {
+		squadronJoinOnTake(base.Name, r)
+		return emit(r)
+	})
+}
+
+// workbenchTakeWithin uses the caller's reservation lock and pool cap. The
+// caller owns squadron membership publication for this reservation.
+func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, size int, emit func(takeResult) int) int {
 	repo := base.WorkingDir
-	size := workbenchPoolSize()
 
 	cwds, invErr := workbench.RunningCwdsChecked(context.Background())
 	if invErr != nil {
@@ -294,7 +306,6 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 			if !reserve(agent, &res) {
 				return 1
 			}
-			squadronJoinOnTake(base.Name, res)
 			return emit(res)
 		}
 	}
@@ -316,7 +327,6 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		if !reserve(agent, &res) {
 			return 1
 		}
-		squadronJoinOnTake(base.Name, res)
 		return emit(res)
 	}
 	if err := flush(); err != nil {

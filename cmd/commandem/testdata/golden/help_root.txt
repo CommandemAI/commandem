@@ -141,7 +141,7 @@ Agent runtime:
   saturate               Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.
   share                  Share squadron templates, agent definitions and Loadouts as one versioned file. Export strips accounts and absolute paths and refuses on a credential; import is a dry run until --apply.
   skills                 List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
-  squadron               A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.
+  squadron               A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
   swarm                  Inspect and control a bounded squadron of worker runs.
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
