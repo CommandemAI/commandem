@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/asknote"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -38,6 +39,10 @@ type Loadout struct {
 	PermissionMode string   `json:"permission_mode,omitempty"`
 	PrivacyMode    string   `json:"privacy_mode,omitempty"`
 	Integrations   []string `json:"integrations,omitempty"`
+	// Ask is the owner-authored "how to ask this agent" note (guidance only).
+	Ask *asknote.AskNote `json:"ask,omitempty"`
+	// AskInvalid is why a saved note was dropped on load; never serialized.
+	AskInvalid string `json:"-"`
 }
 
 // File is the on-disk document. New fields are additive.
@@ -87,6 +92,7 @@ func LoadFrom(path string) (File, error) {
 	if f.SchemaVersion > CurrentSchemaVersion {
 		return File{}, fmt.Errorf("%w (file %d, known %d)", ErrNewerSchema, f.SchemaVersion, CurrentSchemaVersion)
 	}
+	f.checkNotes()
 	return f, nil
 }
 
@@ -185,4 +191,20 @@ func (l Loadout) CheckPrivacy() error {
 		return nil
 	}
 	return fmt.Errorf("Loadout %q uses privacy mode %q, which unattended workers do not support; refusing rather than ignoring it", l.Name, p)
+}
+
+// checkNotes validates every ask note with the shared asknote caps. A note
+// that fails is dropped (the Loadout still resolves and runs) and the reason
+// is kept in AskInvalid, so one bad note never blocks dispatch.
+func (f *File) checkNotes() {
+	for i := range f.Loadouts {
+		l := &f.Loadouts[i]
+		if l.Ask == nil {
+			continue
+		}
+		if err := l.Ask.Validate(); err != nil {
+			l.AskInvalid = err.Error()
+			l.Ask = nil
+		}
+	}
 }
