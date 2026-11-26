@@ -15,6 +15,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agentcli"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/lanelive"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roles"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -117,6 +118,10 @@ var knownPrefs = []struct {
 	{
 		Key:  "squadron_stale_minutes",
 		Desc: "minutes without a heartbeat before a squadron member shows as stale (1-1440; unset means 10; a stale member is never dropped)",
+	},
+	{
+		Key:  "lane_live_minutes",
+		Desc: fmt.Sprintf("minutes for Lookout's coordinator silence and recent chat activity (1-%d; default %d)", support.LaneLiveMinutesLimit, lanelive.DefaultMinutes),
 	},
 	{Key: "squadron_claim_overlap_proceed", Desc: "when a squadron claim duplicates another member's, proceed without the stderr warning (default off: warn, record the overlap and proceed)", Valid: []string{"true", "false"}},
 	{Key: "squadron_stop_without_asking", Desc: "`squadron stop <id> --all` stops every member without its one confirmation (default off)", Valid: []string{"true", "false"}},
@@ -541,6 +546,9 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		}
 		return ""
 	}
+	if key == "lane_live_minutes" {
+		return strconv.Itoa(int(lanelive.Window(prefs.LaneLiveMinutes).Minutes()))
+	}
 	if key == "cli_auto_update_agents" {
 		return prefs.CLIAutoUpdateAgents
 	}
@@ -841,6 +849,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to 1440)", value, key)
 		}
 		prefs.SquadronStaleMinutes = n
+	case "lane_live_minutes":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > support.LaneLiveMinutesLimit {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, support.LaneLiveMinutesLimit)
+		}
+		prefs.LaneLiveMinutes = n
 	case "cli_auto_update":
 		prefs.CLIAutoUpdate = value == "true"
 	case "cli_auto_update_agents":
@@ -1006,6 +1020,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "squadron_stale_minutes" {
 		prefs.SquadronStaleMinutes = 0
+		return nil
+	}
+	if key == "lane_live_minutes" {
+		prefs.LaneLiveMinutes = 0
 		return nil
 	}
 	if key == "cli_auto_update_agents" {
@@ -1218,6 +1236,8 @@ func prefsTemplateExample(key string) string {
 		return "false"
 	case "squadron_stale_minutes":
 		return "10"
+	case "lane_live_minutes":
+		return strconv.Itoa(lanelive.DefaultMinutes)
 	case "auto_resume_after_limit":
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":

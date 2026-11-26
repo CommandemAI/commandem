@@ -6,16 +6,16 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/laneid"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // DefaultMinutes is the default for lane_live_minutes.
 const DefaultMinutes = 20
 
 // Window returns the configured liveness duration or the default for an
-// unset or unrepresentable value.
+// unset or out-of-range value.
 func Window(minutes int) time.Duration {
-	const maxMinutes = (1<<63 - 1) / time.Minute
-	if minutes <= 0 || time.Duration(minutes) > maxMinutes {
+	if minutes <= 0 || minutes > support.LaneLiveMinutesLimit {
 		minutes = DefaultMinutes
 	}
 	return time.Duration(minutes) * time.Minute

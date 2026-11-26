@@ -602,6 +602,9 @@ const CurrentPrefsSchemaVersion = 1
 // independent hard cap must remain aligned with this preference limit.
 const MaxFanoutLimit = 16
 
+// LaneLiveMinutesLimit is the largest supported lane activity window.
+const LaneLiveMinutesLimit = 1440
+
 // ErrPrefsFromNewerBinary is returned when settings.toml declares a schema newer
 // than this binary understands. We refuse the write instead of clobbering it.
 var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
@@ -771,6 +774,9 @@ func validatePreferences(p Preferences) error {
 	}
 	if p.MaxFanout < 0 || p.MaxFanout > MaxFanoutLimit {
 		return fmt.Errorf("max_fanout must be between 1 and %d, or 0 to inherit the built-in ceiling", MaxFanoutLimit)
+	}
+	if p.LaneLiveMinutes < 0 || p.LaneLiveMinutes > LaneLiveMinutesLimit {
+		return fmt.Errorf("lane_live_minutes must be between 1 and %d, or 0 to use the built-in default", LaneLiveMinutesLimit)
 	}
 	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
 		return err
@@ -973,7 +979,13 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setInt("build_slots", p.BuildSlots, cur.BuildSlots)
 	setInt("workbench_pool_size", p.WorkbenchPoolSize, cur.WorkbenchPoolSize)
 	setInt("squadron_stale_minutes", p.SquadronStaleMinutes, cur.SquadronStaleMinutes)
-	setInt("lane_live_minutes", p.LaneLiveMinutes, cur.LaneLiveMinutes)
+	if p.LaneLiveMinutes == 0 {
+		if currentMetadata.IsDefined("lane_live_minutes") {
+			lines = tomledit.RemoveKey(lines, "lane_live_minutes")
+		}
+	} else {
+		setInt("lane_live_minutes", p.LaneLiveMinutes, cur.LaneLiveMinutes)
+	}
 	// Clearing must also remove a hand-written zero; setInt skips equal values.
 	if p.MaxFanout == 0 {
 		if currentMetadata.IsDefined("max_fanout") {
@@ -1190,6 +1202,9 @@ func savePreferencesLocked(path string, p Preferences) error {
 	// success that leaves a quoted/escaped key present or the wrong decoded value.
 	if check.MaxFanout != p.MaxFanout || (p.MaxFanout == 0 && metadata.IsDefined("max_fanout")) {
 		return errors.New("refusing to update max_fanout: settings key spelling cannot be safely edited; use prefs --edit to remove the root max_fanout key, then retry.")
+	}
+	if check.LaneLiveMinutes != p.LaneLiveMinutes || (p.LaneLiveMinutes == 0 && metadata.IsDefined("lane_live_minutes")) {
+		return errors.New("refusing to update lane_live_minutes: settings key spelling cannot be safely edited; use prefs --edit to remove the root lane_live_minutes key, then retry.")
 	}
 
 	if !equalBoolPointers(check.AutoResumeAfterLimit, p.AutoResumeAfterLimit) {
