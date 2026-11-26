@@ -164,6 +164,8 @@ struct BridgeActionHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.squadronExpandedHost,
+                         SquadronExpandedHost(commandemPath: model.commandemPath, flash: { model.flash($0) }))
             .environment(\.openURL, OpenURLAction { url in
                 if local(url) { return .handled }
                 guard let (verb, id) = BridgeDoc.action(from: url) else { return LinkOpen.openURLResult(url) }

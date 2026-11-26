@@ -94,6 +94,7 @@ func ObserveGit(dir string) (GitState, bool) {
 	if status, err := gitRaw(dir, "status", "--porcelain", "-z"); err == nil && status != "" {
 		g.Dirty = true
 		for _, p := range parsePorcelainZ(status) {
+			g.DirtyCount++
 			touched[p] = true
 		}
 	}
