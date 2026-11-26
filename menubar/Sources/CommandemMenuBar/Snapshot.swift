@@ -4032,6 +4032,20 @@ enum Snapshot {
                     .background(Color(nsColor: .windowBackgroundColor))
             }
         }
+        // The "How to ask this agent" group on a custom Loadout, light and dark.
+        let askPreview = WorkMode(id: "swarm-preview-ask", name: "Review second opinion", agent: "codex",
+                                  model: "gpt-6.1-sol", effort: "high", permissionMode: "plan",
+                                  askNote: AskNote(when: "an independent read-only review of a diff or design",
+                                                   askFor: ["review a diff for bugs", "check a done claim against evidence"],
+                                                   neverAsk: ["write or edit files", "run paid experiments"]))
+        for (suffix, scheme) in [("light", ColorScheme.light), ("midnight", ColorScheme.dark)] {
+            trace("26c-loadout-ask-\(suffix)")
+            shot("26c-loadout-ask-\(suffix)", into: dir, size: CGSize(width: 860, height: 1300)) {
+                WorkModesSettingsView(projects: ["Fixture"], commandemPath: nil, previewLoadout: askPreview)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+        }
         trace("26e-account-profile")
         shot("26e-account-profile", into: dir, size: CGSize(width: 600, height: 760)) {
             ProviderAccountView(provider: "codex", account: "default",

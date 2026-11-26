@@ -21,9 +21,10 @@ enum LoadoutExport {
         var permissionMode: String?
         var privacyMode: String?
         var integrations: [String]?
+        var ask: AskNote?
 
         enum CodingKeys: String, CodingKey {
-            case id, name, agent, model, effort, account, integrations
+            case id, name, agent, model, effort, account, integrations, ask
             case builtIn = "built_in"
             case permissionMode = "permission_mode"
             case privacyMode = "privacy_mode"
@@ -45,7 +46,8 @@ enum LoadoutExport {
             Row(id: m.id, name: m.name, builtIn: m.builtIn ? true : nil, agent: m.agent,
                 model: keep(m.model), effort: keep(m.effort), account: keep(m.account),
                 permissionMode: keep(m.permissionMode), privacyMode: m.privacyMode.rawValue,
-                integrations: m.integrations.isEmpty ? nil : m.integrations)
+                integrations: m.integrations.isEmpty ? nil : m.integrations,
+                ask: m.askNote.flatMap { $0.validationError == nil ? $0 : nil })
         }
     }
 
