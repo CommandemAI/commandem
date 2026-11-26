@@ -211,19 +211,23 @@ func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 		age                 time.Duration
 		processMatches      bool
 		fire                bool
+		state               string
 	}{
-		{"recent exact session", "exact", "exact", 5 * time.Minute, true, false},
-		{"idle exact session", "exact", "exact", 25 * time.Minute, true, true},
-		{"different session in the same project", "exact", "other", 5 * time.Minute, true, true},
-		{"dead or reused process", "exact", "exact", 5 * time.Minute, false, true},
-		{"no recorded session", "", "other", 5 * time.Minute, true, true},
+		{"recent exact session", "exact", "exact", 5 * time.Minute, true, false, chatlanes.StateIdle},
+		{"idle exact session", "exact", "exact", 25 * time.Minute, true, true, chatlanes.StateIdle},
+		{"different session in the same project", "exact", "other", 5 * time.Minute, true, true, chatlanes.StateIdle},
+		{"dead or reused process", "exact", "exact", 5 * time.Minute, false, true, chatlanes.StateIdle},
+		{"no recorded session", "", "other", 5 * time.Minute, true, true, chatlanes.StateIdle},
+		{"busy exact session", "exact", "exact", 25 * time.Minute, true, false, chatlanes.StateBusy},
+		{"busy other session", "exact", "other", 25 * time.Minute, true, true, chatlanes.StateBusy},
+		{"busy dead process", "exact", "exact", 25 * time.Minute, false, true, chatlanes.StateBusy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project, agent, birth, pid := "P", "codex", "birth", int64(123)
 			turn := now.Add(-tc.age).Format(time.RFC3339)
 			lanes := []chatlanes.Entry{{
 				SessionID: &tc.row, Project: &project, Agent: &agent, PID: &pid,
-				Lstart: &birth, LastTurnEnd: &turn,
+				Lstart: &birth, LastTurnEnd: &turn, State: tc.state,
 			}}
 			v := squadron.View{ID: "s", Project: project, Open: true, StaleMinutes: 10,
 				Coordinator: "lead", CoordinatorSilentSeconds: 25 * 60,
