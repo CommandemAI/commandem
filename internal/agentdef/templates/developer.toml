@@ -49,6 +49,11 @@ role = "worker"
 [persona]
 role = "developer"
 
+[delegation]
+when      = "a scoped code change with tests"
+ask_for   = ["implement a defined change", "add or fix tests"]
+never_ask = ["decide product scope", "push or merge to main"]
+
 [tools]
 allow = ["read", "grep", "glob", "edit", "write", "bash"]
 

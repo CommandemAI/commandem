@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/asknote"
 )
 
 //go:generate go run ./gen -out ../../schema/commandem.agent.v1.json
@@ -41,6 +43,24 @@ const (
 // friends) that live in Validate(), not in a struct tag reflection alone
 // can discover.
 var definitionType = reflect.TypeOf(Definition{})
+
+var askNoteType = reflect.TypeOf(asknote.AskNote{})
+
+// capAskNoteSchema attaches the asknote caps (the same constants its
+// Validate enforces) to the generated delegation properties.
+func capAskNoteSchema(props map[string]any) {
+	if w, ok := props["when"].(map[string]any); ok {
+		w["maxLength"] = asknote.MaxWhenChars
+	}
+	for _, k := range []string{"ask_for", "never_ask"} {
+		if a, ok := props[k].(map[string]any); ok {
+			a["maxItems"] = asknote.MaxItems
+			if it, ok := a["items"].(map[string]any); ok {
+				it["maxLength"] = asknote.MaxItemChars
+			}
+		}
+	}
+}
 
 // maxLengthByField names the Definition root fields whose JSON Schema
 // "maxLength" comes straight from the same constants Validate() enforces,
@@ -185,6 +205,9 @@ func schemaForTypeRec(t reflect.Type, enums map[reflect.Type][]string, seen map[
 			if !omitempty && field.Type.Kind() != reflect.Pointer {
 				required = append(required, name)
 			}
+		}
+		if t == askNoteType {
+			capAskNoteSchema(props)
 		}
 		obj := map[string]any{"type": "object", "properties": props}
 		if len(required) > 0 {

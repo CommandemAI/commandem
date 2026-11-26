@@ -86,6 +86,11 @@ engine = "claude"
 [persona]
 role = "reviewer"
 
+[delegation]
+when      = "audits and second opinions on designs, results and done claims"
+ask_for   = ["an evidence-graded audit", "the highest-leverage fix"]
+never_ask = ["write or edit code", "run paid experiments"]
+
 [tools]
 allow = ["read", "grep", "glob", "bash"]
 
