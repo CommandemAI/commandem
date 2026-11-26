@@ -1,6 +1,10 @@
 package squadron
 
-import "time"
+import (
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/wblease"
+)
 
 // Workspace is what the expanded squadron view shows about a member's
 // workbench. It is computed with the same bounded git observation as the rest
@@ -15,6 +19,7 @@ type Workspace struct {
 	LastCommit *WorkspaceCommit `json:"last_commit,omitempty"`
 	Build      *WorkspaceBuild  `json:"build,omitempty"`
 	Reason     string           `json:"reason,omitempty"`
+	State      wblease.State    `json:"state,omitempty"`
 }
 
 // WorkspaceCommit is the newest commit's subject and time.
@@ -34,6 +39,9 @@ func observeWorkspace(m Member, d Deps) *Workspace {
 		return &Workspace{Reason: "no workbench folder recorded (joined without --dir)"}
 	}
 	w := &Workspace{Dir: m.WorkbenchDir}
+	if d.WorkbenchState != nil {
+		w.State = wblease.Unknown
+	}
 	var g GitState
 	ok := false
 	if d.Git != nil {
@@ -44,6 +52,9 @@ func observeWorkspace(m Member, d Deps) *Workspace {
 		return w
 	}
 	w.Branch, w.Ahead, w.Behind, w.DirtyCount = g.Branch, g.Ahead, g.Behind, g.DirtyCount
+	if d.WorkbenchState != nil {
+		w.State = d.WorkbenchState(g)
+	}
 	if g.Commit != nil {
 		w.LastCommit = &WorkspaceCommit{Subject: g.Commit.Subject, At: g.Commit.At}
 	}

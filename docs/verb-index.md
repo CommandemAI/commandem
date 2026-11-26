@@ -1879,6 +1879,10 @@ section above or in `commandem <verb> -h`.
   `task`, `state`, and `age_seconds`. A slot without a lease has null owner
   and age, an empty task, and state `unknown`. Incomplete chat observations
   leave work-bearing slots `unknown` unless verified activity is available.
+  `squadron show` uses the same workbench state in its text and each
+  `workspace.state` in JSON. The member's reported task status is separate.
+  An exact lease holder's `squadron beat` can update lease task, block and
+  mission with `--task`, `--blocked`, and `--mission`. A successful local `workbench land` clears the lease's block.
   PRUNE (owner trigger 2026-10-13: 203
   Commandem workbenches / 453 GB accumulated once every lane started
   cutting one PER TASK instead of one durable lane per agent, with
