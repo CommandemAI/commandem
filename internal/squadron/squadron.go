@@ -190,6 +190,8 @@ type Member struct {
 	HeartbeatAt      time.Time  `json:"heartbeat_at"`
 	LeftAt           *time.Time `json:"left_at,omitempty"`
 	LeaveReason      string     `json:"leave_reason,omitempty"`
+	// DepartureHead is the exact clean checkout revision observed at leave.
+	DepartureHead string `json:"departure_head,omitempty"`
 	// BuildLabel is the heavy.sh label of the build this member is waiting on or
 	// running; it ties a build-slot waiter to its lane.
 	BuildLabel string `json:"build_label,omitempty"`

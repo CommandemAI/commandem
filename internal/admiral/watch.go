@@ -53,6 +53,8 @@ type Watch struct {
 	// runs at the start of each tick, best effort, so an answer the app did not
 	// relay is retried and T11 reads fresh delivery records. Nil is skipped.
 	Relay func()
+	// ReconcileSquadrons closes boards whose work is settled, best effort.
+	ReconcileSquadrons func()
 }
 
 func (w *Watch) now() time.Time {
@@ -182,6 +184,9 @@ func (w *Watch) tickLocked() (TickResult, error) {
 		src.Unavailable = u
 	}
 
+	if !res.HeavySkip && st.State != StatePaused && w.ReconcileSquadrons != nil {
+		w.ReconcileSquadrons()
+	}
 	status := Gather(src)
 	// Expire mutes, then drop muted triggers from the firing set.
 	for tr, until := range st.Mutes {

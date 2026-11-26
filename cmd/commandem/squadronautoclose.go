@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/squadron"
+	"github.com/CommandemAI/commandem/internal/wblease"
+	"github.com/CommandemAI/commandem/internal/workbench"
+)
+
+const squadronCloseBudget = 2 * time.Second
+
+func squadronCloseProbe(ctx context.Context, s *squadron.Squadron, now time.Time) squadron.AutoCloseProbe {
+	configs, _ := registry.Load()
+	for _, cfg := range configs {
+		if cfg.Name == s.Project {
+			return squadron.NewAutoCloseProbe(ctx, cfg.WorkingDir, squadronWorkspaceLeaseState(s.Project, now), squadronCloseCheckoutMatches(s))
+		}
+	}
+	return squadron.NewAutoCloseProbe(ctx, "", nil, nil)
+}
+
+// A pooled directory can be reused. A later or differently bound lease must
+// not supply the head for an earlier member.
+func squadronCloseCheckoutMatches(s *squadron.Squadron) func(squadron.Member, string) bool {
+	leases := wblease.Default()
+	return func(m squadron.Member, branch string) bool {
+		slot, ok := strings.CutPrefix(branch, workbench.BranchPrefix)
+		if !ok {
+			return true
+		}
+		lease, err := leases.Read(workbench.Slugify(s.Project), s.Project, slot)
+		if err != nil {
+			return false
+		}
+		if lease == nil {
+			return true
+		}
+		if lease.Squadron != "" && lease.Squadron != s.ID && lease.Squadron != s.Handle {
+			return false
+		}
+		if lease.Owner.MemberID != "" && lease.Owner.MemberID != m.ID {
+			return false
+		}
+		taken, err := time.Parse(time.RFC3339Nano, lease.TakenAt)
+		return err == nil && !taken.After(m.HeartbeatAt)
+	}
+}
+
+// squadronCloseView derives eligibility without changing the stored board.
+func squadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps) squadron.View {
+	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
+	defer cancel()
+	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(ctx, s, now) })
+	d.AutoClose = func(m squadron.Member) string { return probe().Reason(m) }
+	return squadron.Derive(s, now, d)
+}
+
+func squadronCloseReady(s *squadron.Squadron, now time.Time, probe squadron.AutoCloseProbe) bool {
+	if !s.MayAutoClose() {
+		return false
+	}
+	return squadron.Derive(s, now, squadron.Deps{AutoClose: probe.Reason}).AutoCloseReady
+}
+
+func squadronLeaveWithAutoClose(s *squadron.Squadron, member string, done bool, reason string, now time.Time) error {
+	if err := s.Leave(member, done, reason, now); err != nil || s.Closed() {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
+	defer cancel()
+	probe := squadronCloseProbe(ctx, s, now)
+	m := s.Member(member)
+	if head := probe.DepartureHead(*m); head != "" {
+		m.DepartureHead = head
+	}
+	if squadronCloseReady(s, now, probe) {
+		return s.Close(now)
+	}
+	return nil
+}
+
+// squadronAutoCloseSweep is best effort. Each pass checks a rotating batch of
+// candidate boards under one deadline; open lanes and read-only views never
+// acquire the write lock. The leaf is rechecked on the current locked record.
+func squadronAutoCloseSweep() {
+	st := squadron.Open()
+	boards, _, err := st.ListReadOnly()
+	if err != nil {
+		log.Warnf("squadron auto-close: list boards: %v", err)
+		return
+	}
+	candidates := make([]*squadron.Squadron, 0)
+	for _, s := range boards {
+		if s.SchemaVersion <= squadron.CurrentSchemaVersion && s.MayAutoClose() {
+			candidates = append(candidates, s)
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	now := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
+	defer cancel()
+	start := int(now.Unix()/int64(admiral.TickEvery/time.Second)) % len(candidates)
+	for i := 0; i < min(len(candidates), 8) && ctx.Err() == nil; i++ {
+		s := candidates[(start+i)%len(candidates)]
+		if !squadronCloseReady(s, now, squadronCloseProbe(ctx, s, now)) {
+			continue
+		}
+		err := st.Update(s.ID, func(current *squadron.Squadron) error {
+			if ctx.Err() != nil || !squadronCloseReady(current, now, squadronCloseProbe(ctx, current, now)) {
+				return squadron.ErrSkipWrite
+			}
+			if ctx.Err() != nil {
+				return squadron.ErrSkipWrite
+			}
+			return current.Close(now)
+		})
+		if err != nil {
+			log.Warnf("squadron auto-close %s: %v", s.ID, err)
+		}
+	}
+}
