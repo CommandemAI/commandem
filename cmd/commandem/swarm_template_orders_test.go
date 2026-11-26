@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/journal"
+	"github.com/CommandemAI/commandem/internal/loadout"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/swarmtemplate"
+	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
 func ordersPref(t *testing.T, v string) {
@@ -92,6 +98,117 @@ func TestSwarmTemplateOrdersPreviewFromTemplate(t *testing.T) {
 	}
 	if ws[1].(map[string]any)["task"] != "Build the thing" {
 		t.Fatal("preview task must stay the authored task")
+	}
+}
+
+func TestSwarmTemplateOrdersUsesExactBaseGateEvidence(t *testing.T) {
+	f := templateCLISetup(t)
+	writeTestLoadouts(t, f.support, loadout.Loadout{ID: "lo-inspect", Name: "inspect", PermissionMode: "plan"})
+	repo := f.projects["Alpha"]
+	opGateGit(t, repo, "init")
+	opGateGit(t, repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "base")
+	base := opGateGit(t, repo, "rev-parse", "HEAD")
+	if err := os.WriteFile(filepath.Join(repo, "delivery"), []byte("done\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opGateGit(t, repo, "add", "delivery")
+	opGateGit(t, repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "work")
+	work := opGateGit(t, repo, "rev-parse", "HEAD")
+	opGateGit(t, repo, "checkout", "--detach", base)
+
+	j := journal.Default()
+	j.AdmitSubject = func(_ context.Context, _ journal.Subject) (journal.SubjectPrivacy, error) {
+		return journal.SubjectPersistent, nil
+	}
+	if _, err := j.Enable(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		cmd  string
+		base string
+		want verifier.Outcome
+	}{
+		{"test -d .", base, verifier.NotDiscriminating},
+		{"test -f delivery", base, verifier.PassedUnapproved},
+		{"test -f delivery", work, verifier.NotDiscriminating},
+		{"true", work, verifier.NotDiscriminating},
+	} {
+		check := verifier.Check{Command: tc.cmd, Binding: verifier.BindingAdHoc}
+		record := verifier.Verify(t.Context(), verifier.Request{
+			Project: "Alpha", Check: check,
+			Subject: verifier.Subject{RepoDir: repo, BaseCommit: tc.base, WorkCommit: work},
+		}, verifier.Deps{})
+		if record.Outcome != tc.want {
+			t.Fatalf("fixture check %q: got %s (%s), want %s", tc.cmd, record.Outcome, record.Reason, tc.want)
+		}
+		payload, err := record.JournalPayload()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := j.Append(t.Context(), journal.Event{
+			Type: journal.CheckRunCompleted, Payload: payload,
+			Subject: journal.Subject{Project: record.Project, Verification: record.ID, Check: check.Revision()},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	templateCLISave(t, "evidence", `name='evidence'
+[caps]
+verify='test -d .'
+[[worker]]
+project='Alpha'
+task='Edit using the caps check'
+[[worker]]
+project='Alpha'
+task='Edit using a discriminating check'
+verify='test -f delivery'
+[[worker]]
+project='Alpha'
+task='Inspect the repo'
+verify_class='invariant'
+[[worker]]
+project='Alpha'
+task='Edit with only stale evidence'
+verify='true'
+[[worker]]
+project='Alpha'
+task='Edit with an unobserved command'
+verify='go build ./... && go test ./...'
+[[worker]]
+project='Alpha'
+task='Inspect using the caps check'
+loadout='lo-inspect'
+[[worker]]
+project='Alpha'
+task='Edit with a different check revision'
+verify='test -f delivery '
+`)
+	workers := ordersPreview(t, "evidence")
+	for i, want := range []struct {
+		base string
+		warn bool
+	}{
+		{"unknown", true},
+		{"seen", false},
+		{"not_applicable", false},
+		{"unknown", false},
+		{"unknown", false},
+		{"not_applicable", false},
+		{"unknown", false},
+	} {
+		o := workers[i].(map[string]any)["orders"].(map[string]any)
+		body := o["text"].(string)
+		if !strings.Contains(body, "base: "+want.base+" |") {
+			t.Errorf("worker %d: want base %s in %s", i+1, want.base, body)
+		}
+		warning, _ := o["gate_warning"].(string)
+		if want.warn != strings.Contains(warning, "likely not discriminating") {
+			t.Errorf("worker %d: want warning=%v, got %q", i+1, want.warn, warning)
+		}
+	}
+	out := templateCLIOK(t, "run", "evidence")
+	if strings.Count(out, "likely not discriminating") != 1 {
+		t.Errorf("want one warning in the text preview, got %q", out)
 	}
 }
 
