@@ -51,7 +51,8 @@ func TestWorkbenchOutputGolden(t *testing.T) {
 
 	check(0, "codex          agent/codex      in sync with main; reserved by pid 42 since <TIME>\n"+
 		"               <DIR>\n"+
-		"               ports 41000-41001\n", "ls", "fixture")
+		"               ports 41000-41001\n"+
+		"               owner: unknown  state: unknown\n", "ls", "fixture")
 	check(0, `{
   "project": "fixture",
   "workbenches": [
@@ -68,7 +69,11 @@ func TestWorkbenchOutputGolden(t *testing.T) {
       "ports": {
         "start": 41000,
         "count": 2
-      }
+      },
+      "owner": null,
+      "task": "",
+      "state": "unknown",
+      "age_seconds": null
     }
   ]
 }
