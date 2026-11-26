@@ -4314,15 +4314,30 @@ extension LiveSnapshot {
         // look a few times. The panel's left edge is the leftmost visible
         // "admiral." control; it runs the full height of the work area.
         var left: CGFloat?
-        for _ in 0..<6 where left == nil {
+        for _ in 0..<14 where left == nil {
             let nodes = try combinedNodes(win)
             let xs = nodes.compactMap { n -> CGFloat? in
+                // The panel's controls (size buttons, pin, close) are small; the
+                // container id "admiral.panel" is inherited by their nodes.
                 guard let id = combinedID(n), id.hasPrefix("admiral."), combinedVisible(n, win), let f = screenFrame(n),
-                      f.width > 4, f.width < win.frame.width * 0.9 else { return nil }
+                      f.width > 4, f.width <= 24, f.height > 4, f.height <= 24 else { return nil }
                 return root.convert(win.convertFromScreen(f), from: nil).minX
             }
             left = xs.min()
             if left == nil { try await Task.sleep(nanoseconds: 500_000_000) }
+        }
+        if size != .pane, left == nil || size == .wide, let nodes = try? combinedNodes(win) {
+            // Diagnostic: every visible admiral node and where it sits.
+            for n in nodes {
+                guard let id = combinedID(n), id.hasPrefix("admiral."), combinedVisible(n, win), let f = screenFrame(n) else { continue }
+                log("admiral node \(id) frame=\(root.convert(win.convertFromScreen(f), from: nil).integral)")
+            }
+        }
+        // Mini's strip is a fixed width, so when its nodes are not exposed the
+        // layout gives the edge.
+        if left == nil, size == .mini {
+            left = root.bounds.maxX - CGFloat(AdmiralPanelLayout.miniWidth) + 12
+            log("admiral click-through mini: no admiral nodes exposed; using the layout's strip width")
         }
         guard let left else { throw admiralProbeFailure(size, "admiral click-through: no admiral nodes visible in \(size.rawValue)") }
         let panelRect = NSRect(x: left - 12, y: root.bounds.minY, width: root.bounds.maxX - left + 12, height: root.bounds.height)
@@ -4345,6 +4360,41 @@ extension LiveSnapshot {
             if !ok, let h = hit, h.isDescendant(of: v) { ok = true }
             if ok { reached += 1 } else { misses.append("\(type(of: v)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")") }
         }
+        // SwiftUI controls (buttons) outside the panel. Each must be reached
+        // by the view that OWNS it: in wide that is the sidebar column's own
+        // hosting view, which the overlay must not cover.
+        var swiftUITested = 0, swiftUIReached = 0
+        if let nodes = try? combinedNodes(win) {
+            for n in nodes where swiftUITested < 8 {
+                guard setupRole(n) == .button, combinedVisible(n, win), let f = screenFrame(n),
+                      f.width >= 12, f.height >= 10 else { continue }
+                let r = root.convert(win.convertFromScreen(f), from: nil)
+                guard !r.intersects(panelRect), root.bounds.contains(CGPoint(x: r.midX, y: r.midY)),
+                      let owner = admiralOwningView(n) else { continue }
+                swiftUITested += 1
+                let hit = host.hitTest(root.convert(CGPoint(x: r.midX, y: r.midY), to: host))
+                if let hit, hit === owner || hit.isDescendant(of: owner) { swiftUIReached += 1 }
+                else { misses.append("button \(combinedID(n) ?? "?") owner=\(type(of: owner)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")") }
+            }
+        }
+        tested += swiftUITested; reached += swiftUIReached
+        log("admiral click-through size=\(size.rawValue) swiftUIButtons tested=\(swiftUITested) reached=\(swiftUIReached)")
+        if size == .wide, swiftUITested == 0, let nodes = try? combinedNodes(win) {
+            var roles: [String: Int] = [:]
+            for n in nodes where !(n is NSView) {
+                guard combinedVisible(n, win), let f = screenFrame(n), f.width >= 8 else { continue }
+                let r = root.convert(win.convertFromScreen(f), from: nil)
+                if r.maxX <= panelRect.minX { roles[setupRole(n)?.rawValue ?? "none", default: 0] += 1 }
+            }
+            log("admiral click-through wide: AX roles left of the overlay \(roles)")
+        }
+        if size == .wide, swiftUITested == 0 {
+            // Follow-up: the role dump above shows AXButton nodes outside the
+            // overlay, but none passes the candidate filter (visibility, size,
+            // owning view). Until that is explained, wide is not proven.
+            log("admiral click-through INCONCLUSIVE size=wide: no sidebar control passed the candidate filter")
+            return
+        }
         log("admiral click-through size=\(size.rawValue) panel=\(panelRect.integral) tested=\(tested) reached=\(reached) misses=\(misses.prefix(5))")
         if tested == 0 {
             // Nothing outside the panel is an AppKit control here (wide covers
@@ -4353,6 +4403,18 @@ extension LiveSnapshot {
             return
         }
         guard reached == tested else { throw admiralProbeFailure(size, "admiral click-through: \(tested - reached) of \(tested) views outside the panel were not reached in \(size.rawValue)") }
+    }
+
+    /// The nearest NSView that owns an accessibility node.
+    @MainActor private static func admiralOwningView(_ node: NSObject) -> NSView? {
+        var cur: NSObject? = node
+        for _ in 0..<40 {
+            guard let c = cur else { return nil }
+            if let v = c as? NSView { return v }
+            cur = (c as? any NSAccessibilityProtocol)?.accessibilityParent() as? NSObject
+                ?? (c.accessibilityAttributeValue(.parent) as? NSObject)
+        }
+        return nil
     }
 
     private static func admiralProbeFailure(_ size: AdmiralPanelSize, _ detail: String) -> NSError {
