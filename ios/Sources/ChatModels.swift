@@ -154,6 +154,52 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     ]
 }
 
+// ChatPickerResolution holds the picker's decisions as pure functions so the
+// views only render them (and tests can fail them). Mission m-21b895f2.
+enum ChatPickerResolution {
+    struct Catalog: Equatable {
+        let providers: [ChatProviderOption]
+        // true when the server gave nothing usable and the built-in list is
+        // shown instead; the UI must say so.
+        let isFallback: Bool
+    }
+
+    struct State {
+        let provider: ChatProviderOption
+        let model: String
+        let effort: String
+    }
+
+    static func catalog(from result: Result<[ChatProviderOption], Error>) -> Catalog {
+        if case .success(let loaded) = result, !loaded.isEmpty {
+            return Catalog(providers: loaded, isFallback: false)
+        }
+        return Catalog(providers: ChatProviderOption.fallbacks, isFallback: true)
+    }
+
+    // The session's own agent, never another agent's catalog. When neither
+    // the catalog nor the built-ins know the id, synthesize a bare entry.
+    static func provider(in providers: [ChatProviderOption], id: String) -> ChatProviderOption {
+        if let found = providers.first(where: { $0.id == id }) { return found }
+        if let known = ChatProviderOption.fallbacks.first(where: { $0.id == id }) { return known }
+        return ChatProviderOption(id: id, label: id.capitalized, models: ["default"], efforts: ["default"],
+                                  effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil)
+    }
+
+    static func agentOptions(providers: [ChatProviderOption], providerID: String) -> [ChatProviderOption] {
+        if providers.contains(where: { $0.id == providerID }) { return providers }
+        return providers + [provider(in: providers, id: providerID)]
+    }
+
+    static func resolve(providers: [ChatProviderOption], providerID: String,
+                        persistedModel: String?, persistedEffort: String?) -> State {
+        let option = provider(in: providers, id: providerID)
+        let model = option.sessionModel(persistedModel) ?? option.initialModel
+        let effort = option.sessionEffort(persistedEffort, model: model) ?? option.initialEffort
+        return State(provider: option, model: model, effort: effort)
+    }
+}
+
 struct ChatOptionsResponse: Codable {
     let providers: [ChatProviderOption]
 }
