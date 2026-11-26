@@ -67,6 +67,12 @@ contract has a drift surface. The doctrine, so future changes keep it:
   parse. The report parser accepts the review-grade spellings
   `behavioral_red`, `compile_only_red`, and `no_check` as aliases and emits
   the canonical READY values.
+- **Workbench leases.** A lease under `workbenches/<base-slug>/<slot>.json`
+  records the holder and reported task of one pool slot. Sub-agents record
+  their parent session and their own member ID. The file is private and
+  versioned. A corrupt record is quarantined, and a newer schema is refused.
+  The separate reservation guards a concurrent take. The lease stores no Git
+  result, chat liveness, or derived workbench state.
 - **Swift decoders degrade, they don't blank.** The snapshot projects array
   decodes lossily (one bad project drops one row, not the sidebar);
   drift-prone numeric panes use tolerant defaults; the silent `try?`

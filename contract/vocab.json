@@ -408,6 +408,7 @@
   "verification_outcomes": ["tampered", "could_not_run", "no_check", "failed", "not_discriminating", "needs_person", "passed_unapproved", "verified"],
   "ready_red_kinds": ["behavioral", "compile_only", "none"],
   "review_check_qualities": ["behavioral_red", "compile_only_red", "no_check"],
+  "workbench_lease_states": ["abandoned", "blocked", "landed", "stale", "ready", "active"],
   "account_billing_kinds": ["subscription", "api_credits", "unknown"],
   "usage_limit_states": ["ok", "near", "at", "unknown"],
   "usage_cache_states": ["fresh", "stale", "empty"],
