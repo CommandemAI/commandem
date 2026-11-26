@@ -1375,6 +1375,16 @@ struct CommandemWindowView: View {
         chatRegistry.viewState(for: sel).tab = .chat
     }
 
+    /// Opens the tab search list of the selected project's PRIMARY pane (same
+    /// primary-pane targeting as Cmd+T), bringing the detail view to Chat so
+    /// the strip is on screen.
+    private func openChatTabSearch() {
+        guard let sel = selection else { return }
+        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
+        chatRegistry.viewState(for: sel).tab = .chat
+        DispatchQueue.main.async { ChatTabSearchRegistry.open(pane: pane) }
+    }
+
     /// Pane-level sibling of ProjectDetailView.flushDepartingComposer: Cmd+T
     /// (which has no per-pane keyboard-focus signal, so it always targets
     /// the primary pane) auto-selects the new tab the same way addChatTab
@@ -4486,6 +4496,7 @@ struct CommandemWindowView: View {
             case "chatTab:undoClose": CloseTabShortcut.undoCurrent()
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
+            case "chatTab:search": openChatTabSearch()
             case let c where c.hasPrefix("loadout:"): LoadoutShortcut.post(command: c, project: selection)
             case "project:prev": stepSelection(-1)
             case "guidedNew":
@@ -6635,7 +6646,17 @@ struct ProjectDetailView: View {
         label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
         name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
         roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) },
-        needsYou: chatTabNeedsYou)
+        needsYou: chatTabNeedsYou, failed: chatTabFailed, lastActive: chatTabLastActive)
+    }
+
+    private func chatTabFailed(_ id: Int) -> Bool {
+        chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.lastError != nil
+    }
+
+    /// The chat's last stream event, for tab search only (nil before the chat
+    /// exists; a cache read, no I/O).
+    private func chatTabLastActive(_ id: Int) -> Date? {
+        chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.lastStreamEventAt
     }
 
     private func chatTabNeedsYou(_ id: Int) -> Bool {

@@ -1,0 +1,61 @@
+import SwiftUI
+
+// Snapshot cases for the chat tab strip under crowding and the tab search
+// list, Midnight and Paper, at 980 and 520 wide. The strip case is a dozen
+// plus tabs at their readable minimum with the overflow control; the search
+// case renders the popover's list (the popover frame itself is AppKit chrome).
+enum ChatTabSearchSnapshotCatalog {
+    static let names: [String] = ["chat-tabs-crowded", "chat-tab-search"].flatMap { kind in
+        ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
+    }
+
+    static func items() -> [ChatTabStrip.Item] {
+        let agents = ["claude", "codex", "gemini", "antigravity"]
+        let titles = ["Admiral", "Fix flaky soak test", "Release notes", "Review pickup rule", "Plan Mission page",
+                      "Codex Sol", "Local qwen3-coder", "Bridge lanes", "Verifier journal", "Tab search", "Debrief",
+                      "Triage inbox", "Sparkle feed", "Receipts links"]
+        let now = Date()
+        return titles.enumerated().map { i, title in
+            ChatTabStrip.Item(id: i, title: title, agent: agents[i % 4], busy: i == 1 || i == 6,
+                              modelLabel: ["Opus 5.5", "GPT-5.1 Codex", "Gemini 3 Pro", "Default"][i % 4],
+                              needsYou: i == 3, failed: i == 8,
+                              lastActive: i == 12 ? nil : now.addingTimeInterval(-Double(i * i) * 90))
+        }
+    }
+}
+
+extension Snapshot {
+    @MainActor
+    static func renderChatTabSearchSamples(into dir: String) {
+        let prior = ThemeStore.verificationOverride
+        defer { ThemeStore.verificationOverride = prior }
+        for dark in [true, false] {
+            let theme = toolbarFixtureThemeForBar(dark: dark)
+            ThemeStore.verificationOverride = theme
+            withAppearancePref(dark: dark) {
+                for width in [980, 520] {
+                    let scheme = dark ? "midnight" : "light"
+                    func frame<V: View>(_ v: V) -> some View {
+                        v.padding(Space.lg)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .themedSurface(.base, fallback: Color.clear)
+                            .themedForeground()
+                            .tint(Color(hex: theme.accent))
+                            .preferredColorScheme(dark ? .dark : .light)
+                    }
+                    let items = ChatTabSearchSnapshotCatalog.items()
+                    shot("chat-tabs-crowded-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 64)) {
+                        frame(ChatTabStrip(items: items, selected: 9, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                    }
+                    let icons = Dictionary(uniqueKeysWithValues: items.map { ($0.id, AgentIconImages.image(for: $0)) })
+                    let model = ChatTabSearchModel(rows: ChatTabSearch.rows(items: items, selected: 9), icons: icons,
+                                                   onSelect: { _ in }, onClose: { _ in }, onDismiss: {})
+                    shot("chat-tab-search-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 520)) {
+                        frame(ChatTabSearchView(model: model).background(.regularMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 10)).shadow(radius: 6))
+                    }
+                }
+            }
+        }
+    }
+}

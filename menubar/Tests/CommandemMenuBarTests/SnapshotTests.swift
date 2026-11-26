@@ -307,6 +307,7 @@ final class SnapshotTests: XCTestCase {
         expected += DashboardSnapshotCatalog.names
         expected += SquadronLaunchSnapshotCatalog.names
         expected += BotsSnapshotCatalog.names
+        expected += ChatTabSearchSnapshotCatalog.names
 #if DEBUG
         expected += QuestionCalloutFixture.names
         expected += WordmarkSnapshotCatalog.names

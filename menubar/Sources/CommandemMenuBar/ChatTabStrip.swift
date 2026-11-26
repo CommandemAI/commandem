@@ -111,6 +111,11 @@ struct ChatTabStrip: View {
         var localModelDetail: String? = nil
         /// Real approval/plan gate input; not inferred from colour or messages.
         var needsYou = false
+        /// The chat's last error is set (tab search status only).
+        var failed = false
+        /// The chat's last stream event, nil before it started; tab search
+        /// shows it as "5m ago". Read once per items build, never observed.
+        var lastActive: Date? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -276,7 +281,9 @@ struct ChatTabStrip: View {
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil,
                       roleID: (Int) -> String? = { _ in nil },
-                      needsYou: (Int) -> Bool = { _ in false }) -> [Item] {
+                      needsYou: (Int) -> Bool = { _ in false },
+                      failed: (Int) -> Bool = { _ in false },
+                      lastActive: (Int) -> Date? = { _ in nil }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -303,7 +310,8 @@ struct ChatTabStrip: View {
             return Item(id: id, title: title, agent: provider, busy: busy(id),
                         modelLabel: local == nil ? model : local?.model, effort: effort(id), personaDetail: personaDetail(id),
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
-                        localModelDetail: local?.tooltip, needsYou: needsYou(id))
+                        localModelDetail: local?.tooltip, needsYou: needsYou(id),
+                        failed: failed(id), lastActive: lastActive(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

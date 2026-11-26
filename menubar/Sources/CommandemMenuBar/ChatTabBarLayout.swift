@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 
 /// Browser-tab-style width allocation for the chat tab strip
@@ -18,14 +19,32 @@ import CoreGraphics
 /// floor -- still don't fit (so the caller scrolls + shows an overflow
 /// affordance instead of clipping).
 enum ChatTabWidthPlan {
-    /// Default per-chip minimum width: enough for a short truncated title
-    /// with no icon and a close button, same floor Pathem's own tab strip
-    /// uses for "still legible, not a sliver".
-    static let defaultMinWidth: CGFloat = 72
-    /// The SELECTED chip's minimum -- a touch larger than `defaultMinWidth`
-    /// so its close button and a readable title survive compression even
-    /// when every other chip is squeezed to the floor.
-    static let defaultSelectedMinWidth: CGFloat = 96
+    /// Width a chip spends on everything but its caption: leading pad 8,
+    /// agent icon 14, gap 6, gap before the close button 4, close button 16,
+    /// trailing pad 6.
+    static let chipChromeWidth: CGFloat = 54
+    /// Characters of caption a tab must always show before it overflows
+    /// instead of shrinking (owner report 2026-11-25: tabs squeezed to "A...").
+    static let readableCaptionCharacters = 11
+
+    /// The minimum chip width, measured from the caption font the chip draws
+    /// with (12pt system) over a wide-ish sample of `readableCaptionCharacters`
+    /// characters, plus the chip chrome. Pure over the font, so a test can
+    /// pin it; the result is about 120pt at the default font.
+    static func readableMinWidth(font: NSFont = .systemFont(ofSize: 12),
+                                 characters: Int = readableCaptionCharacters) -> CGFloat {
+        let sample = String(repeating: "n", count: max(1, characters))
+        let text = (sample as NSString).size(withAttributes: [.font: font]).width
+        return ceil(chipChromeWidth + text)
+    }
+
+    /// Per-chip minimum width: a caption of `readableCaptionCharacters`
+    /// characters stays readable. Below this, tabs overflow (scroll and the
+    /// tab-search list) instead of shrinking further.
+    static let defaultMinWidth: CGFloat = readableMinWidth()
+    /// The SELECTED chip's minimum, a little wider so its caption survives
+    /// when every other chip is at the floor.
+    static let defaultSelectedMinWidth: CGFloat = defaultMinWidth + 16
 
     struct Result: Equatable {
         /// One width per input chip, same order. Always `>= minWidth` (or

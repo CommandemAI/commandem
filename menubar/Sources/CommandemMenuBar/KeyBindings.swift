@@ -214,6 +214,11 @@ struct KBCommandAction: Identifiable, Equatable {
         // stay with their current native handlers.
         .init("previousChatTab", "Previous tab", "chatTab:prev"),
         .init("nextChatTab", "Next tab", "chatTab:next"),
+        // Chrome's tab search chord is Cmd-Shift-A, which Home already owns for
+        // "focus the first approval"; Cmd-Option-A is free (checked against
+        // every default and hard-coded shortcut).
+        .init("searchChatTabs", "Search tabs", "chatTab:search",
+              KeyBinding(key: "a", cmd: true, opt: true)),
         .init("previousVisibleProject", "Previous project", "project:prev"),
         .init("nextVisibleProject", "Next project", "project:next"),
         // Free chord (checked against every default and hard-coded shortcut). Not
