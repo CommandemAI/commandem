@@ -4445,6 +4445,8 @@ struct CommandemWindowView: View {
                 }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
             case AdmiralTab.windowCommand: openAdmiralPanel()
+            case let c where c.hasPrefix(AdmiralPanelState.sizeCommandPrefix):
+                openAdmiralPanel(); admiralPanel.apply(sizeCommand: c)
             case "nextWaiting": NextWaitingController.shared.press(model: model)
             // Selecting a project does not close the Needs You overlay (only Home
             // closes on selection), and re-selecting the current project fires
