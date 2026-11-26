@@ -66,17 +66,17 @@ func addSquadronCloseCommit(t *testing.T, f squadronWorkbenchFixture) {
 
 func TestSquadronAutoCloseAfterMainLands(t *testing.T) {
 	f := newSquadronWorkbenchFixture(t)
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, true, "active")
 
 	addSquadronCloseCommit(t, f)
 	runSquadronAutoClose(t, f.takeLeaseFixture, "squadron", "leave", "--squadron", f.id, "--as", "builder", "--done")
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, true, "not on main or a keep branch")
 
 	gitIn(t, f.repo, "merge", "--ff-only", "agent/codex-1")
 	assertSquadronAutoClose(t, f, true, "")
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, false, "")
 
 	out := runSquadronAutoClose(t, f.takeLeaseFixture, "squadron", "ls", "lease-fixture", "--json")
@@ -92,7 +92,7 @@ func TestSquadronAutoCloseNeedsReachableKeepBranch(t *testing.T) {
 
 	gitIn(t, f.repo, "tag", "keep/tag-only", "agent/codex-1")
 	gitIn(t, f.repo, "branch", "keep/old-base-only", "main")
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, true, "not on main or a keep branch")
 
 	// The synthetic session exits before the same keep guard used in production.
@@ -102,7 +102,7 @@ func TestSquadronAutoCloseNeedsReachableKeepBranch(t *testing.T) {
 	if _, stderr, code := f.run(t, "", nil, "workbench", "rm", "codex-1", "lease-fixture", "--keep-work", "--json"); code != 0 {
 		t.Fatalf("keep work: %d %s", code, stderr)
 	}
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, false, "")
 }
 
@@ -113,7 +113,7 @@ func TestSquadronAutoCloseRequiresEveryMemberHead(t *testing.T) {
 	run("squadron", "join", "--squadron", f.id, "--as", "missing", "--dir", missing, "--task", "Second member")
 	run("squadron", "leave", "--squadron", f.id, "--as", "builder", "--done")
 	run("squadron", "leave", "--squadron", f.id, "--as", "missing", "--done")
-	run("admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	out := run("squadron", "show", f.id)
 	if !strings.Contains(out, "auto-close waiting for missing:") || !strings.Contains(out, "head is unverified") {
 		t.Errorf("missing worktree should keep the board open and identify the member: %s", out)
@@ -141,7 +141,7 @@ title = "Still waiting"
 	run("squadron", "queue", f.id, "--resume")
 	run("squadron", "queue", f.id, "--pause")
 	run("squadron", "leave", "--squadron", f.id, "--as", "builder", "--done")
-	run("admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, true, "")
 	if out := run("squadron", "show", f.id); !strings.Contains(out, "auto-close waiting for unfinished planned tasks") {
 		t.Errorf("should explain why the paused queue stays accessible: %s", out)
@@ -156,6 +156,6 @@ func TestSquadronAutoCloseRejectsReusedSlot(t *testing.T) {
 	if out, stderr, code := f.beat(t, nil, "--status", "done"); code != 0 {
 		t.Fatalf("beat done: %d %s%s", code, out, stderr)
 	}
-	runSquadronAutoClose(t, f.takeLeaseFixture, "admiral", "tick", "--once")
+	tickSquadronWithLoad(t, f.takeLeaseFixture, "quiet")
 	assertSquadronAutoClose(t, f, true, "no longer matches the member")
 }
