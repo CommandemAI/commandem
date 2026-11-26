@@ -1095,14 +1095,20 @@ enum Snapshot {
             ChatHeaderTelemetry(chat: chat, expandedSession: true, copySessionID: { _ in })
                 .padding(12)
         }
-        shot("composer-v2-model-tabs", into: dir, size: CGSize(width: 680, height: 70)) {
-            ChatTabStrip(items: ChatTabStrip.items(ids: [0, 1],
-                agent: { $0 == 0 ? "codex" : "claude" }, busy: { _ in false },
-                modelLabel: { id in ChatTabStrip.modelCaption(agent: id == 0 ? "codex" : "claude",
-                    configured: "default", reported: id == 0 ? "gpt-5.1-codex" : "claude-opus-5-5") },
-                label: { id, _ in ChatAgentPrefs.label(id == 0 ? "codex" : "claude") }),
-                selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
-                .padding(12)
+        // Friendly model captions: Opus 5.5 / Codex (default model) / local id prettified.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("midnight", ColorScheme.dark)] {
+            shot("composer-v2-model-tabs-\(suffix)", into: dir, size: CGSize(width: 680, height: 70)) {
+                let agents = ["claude", "codex", "local"]
+                let models = ["claude-opus-5-5", "default", "qwen3-coder:30b"]
+                ChatTabStrip(items: ChatTabStrip.items(ids: [0, 1, 2],
+                    agent: { agents[$0] }, busy: { _ in false },
+                    modelLabel: { models[$0] },
+                    localIdentity: { $0 == 2 ? LocalModelTabIdentity(model: models[2], server: nil, tier: nil) : nil },
+                    name: { _ in .automatic }),
+                    selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                    .padding(12)
+                    .preferredColorScheme(scheme)
+            }
         }
         let hover = ChatTabHoverSnapshotProvider.capture(project: "Synthetic workspace", agent: "codex",
             configuredModel: "default", effort: "high", account: "fixture-profile",
