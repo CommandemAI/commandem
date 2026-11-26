@@ -95,7 +95,10 @@ func ResolveLane(addr, sessionID string, snap chatlanes.Snapshot) (string, strin
 			}
 		}
 	}
-	return "", "", fmt.Errorf("the lane that asked (%s) is not live in the lane ledger; its address is stale", orDash(addr))
+	if sessionID != "" {
+		return "", "", fmt.Errorf("the lane that asked (%s) has a stale address and session %s has no live lane in the lane ledger", orDash(addr), sessionID)
+	}
+	return "", "", fmt.Errorf("the lane that asked (%s) is not live in the lane ledger and no session id was recorded for it", orDash(addr))
 }
 
 func orDash(s string) string {

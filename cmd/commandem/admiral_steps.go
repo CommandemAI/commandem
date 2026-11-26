@@ -184,6 +184,11 @@ func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
 		if t.ChatSession != "" {
 			_, t.OrigSessionID = ownerask.LookupSession(t.ChatSession)
 		}
+		if t.OrigSessionID == "" {
+			// The address may be stale by now (an app relaunch); the session
+			// recorded at creation still names the lane.
+			t.OrigSessionID = t.ChatSessionID
+		}
 	}
 	t.ChatSession, t.Anchor = chat, ownerask.AnchorPrefix+uuid
 	if err := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: cfg.Campaigns, Missions: missions}); err != nil {
