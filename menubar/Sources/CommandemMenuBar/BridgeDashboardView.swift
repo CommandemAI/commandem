@@ -24,6 +24,7 @@ struct BridgeDashboardContent: View {
     var launchSquadron: () -> Void = {}
     var openPlan: () -> Void = {}
     var toggleCommandSection: (BridgeCommandSection) -> Void = { _ in }
+    var coordination: CoordinationTile? = nil
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
@@ -36,6 +37,7 @@ struct BridgeDashboardContent: View {
             }
         }
         .id("dashboard.tiles")
+        if let coordination { coordination }
         ForEach(derived.items) { item in
             itemView(item).id(item.anchor?.id ?? item.id)
         }
