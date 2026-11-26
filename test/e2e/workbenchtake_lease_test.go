@@ -46,7 +46,12 @@ func newTakeLeaseFixture(t *testing.T) takeLeaseFixture {
 
 func (f takeLeaseFixture) run(t *testing.T, dir string, extra []string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(binPath, args...)
+	return f.runBinary(t, binPath, dir, extra, args...)
+}
+
+func (f takeLeaseFixture) runBinary(t *testing.T, binary, dir string, extra []string, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(binary, args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(baseEnv(f.cli.home), "COMMANDEM_SUPPORT_DIR="+f.state), extra...)
 	var out, stderr bytes.Buffer
