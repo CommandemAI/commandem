@@ -223,12 +223,12 @@ final class ChatTabBarOverflowTests: XCTestCase {
         container.layoutSubtreeIfNeeded()
         XCTAssertEqual(ownerScreenshotItems().compactMap { container.bar.chipView(for: $0.id) }.count, 5)
         let control = try XCTUnwrap(container.subviews.compactMap { $0 as? NSButton }
-            .first { $0.toolTip == "More tabs" })
+            .first { $0.toolTip?.hasPrefix("Search tabs") == true })
         let scroll = try XCTUnwrap(container.subviews.compactMap { $0 as? NSScrollView }.first)
         let hidden = ownerScreenshotItems().compactMap { container.bar.chipView(for: $0.id) }
             .filter { !scroll.documentVisibleRect.contains($0.frame) }.count
         XCTAssertGreaterThan(hidden, 0)
-        XCTAssertEqual(control.title, String(hidden), "Overflow must visibly count the tabs reachable through its menu")
+        XCTAssertEqual(control.title, String(hidden), "Overflow must visibly count the tabs reachable through its tab search")
     }
 
     func testAnExtremelyNarrowViewportStillContainsTheAddControl() {

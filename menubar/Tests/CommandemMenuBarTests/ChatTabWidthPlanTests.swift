@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import CommandemMenuBar
 
@@ -13,24 +14,25 @@ final class ChatTabWidthPlanTests: XCTestCase {
     private let spacing: CGFloat = 6
 
     func testFitsWhenNaturalWidthsAlreadyFit() {
-        let result = ChatTabWidthPlan.plan(naturalWidths: [100, 120, 90], selectedIndex: 0,
-                                            availableWidth: 400, spacing: spacing)
-        XCTAssertEqual(result.widths, [100, 120, 90])
+        let result = ChatTabWidthPlan.plan(naturalWidths: [160, 170, 150], selectedIndex: 0,
+                                            availableWidth: 600, spacing: spacing)
+        XCTAssertEqual(result.widths, [160, 170, 150])
         XCTAssertFalse(result.overflowing)
     }
 
     func testFitsExactlyAtTheBoundaryIsNotOverflowing() {
-        // 3 chips, natural total = 100+120+90 + 2*spacing(6) = 322.
-        let result = ChatTabWidthPlan.plan(naturalWidths: [100, 120, 90], selectedIndex: nil,
-                                            availableWidth: 322, spacing: spacing)
-        XCTAssertEqual(result.widths, [100, 120, 90])
+        // 3 chips, natural total = 160+170+150 + 2*spacing(6) = 492.
+        let result = ChatTabWidthPlan.plan(naturalWidths: [160, 170, 150], selectedIndex: nil,
+                                            availableWidth: 492, spacing: spacing)
+        XCTAssertEqual(result.widths, [160, 170, 150])
         XCTAssertFalse(result.overflowing)
     }
 
     func testMinimumWidthsThatExactlyFitDoNotRequireOverflowControls() {
         let result = ChatTabWidthPlan.plan(naturalWidths: [180, 180], selectedIndex: 0,
-                                            availableWidth: 174, spacing: spacing)
-        XCTAssertEqual(result.widths, [96, 72])
+                                            availableWidth: ChatTabWidthPlan.defaultSelectedMinWidth + ChatTabWidthPlan.defaultMinWidth + spacing,
+                                            spacing: spacing)
+        XCTAssertEqual(result.widths, [ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth])
         XCTAssertFalse(result.overflowing)
     }
 
@@ -38,18 +40,18 @@ final class ChatTabWidthPlanTests: XCTestCase {
         // A measured short title may be narrower than its readable floor.
         // Keeping it below that floor must not leave unaccounted width in
         // the allocation of a longer sibling.
-        let result = ChatTabWidthPlan.plan(naturalWidths: [50, 220], selectedIndex: nil,
-                                            availableWidth: 200, spacing: spacing)
+        let result = ChatTabWidthPlan.plan(naturalWidths: [50, 260], selectedIndex: nil,
+                                            availableWidth: ChatTabWidthPlan.defaultMinWidth * 2 + spacing + 20, spacing: spacing)
         XCTAssertFalse(result.overflowing)
-        XCTAssertGreaterThanOrEqual(result.widths[0], 72)
-        XCTAssertGreaterThanOrEqual(result.widths[1], 72)
-        XCTAssertEqual(result.widths.reduce(0, +) + spacing, 200, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(result.widths[0], ChatTabWidthPlan.defaultMinWidth)
+        XCTAssertGreaterThanOrEqual(result.widths[1], ChatTabWidthPlan.defaultMinWidth)
+        XCTAssertEqual(result.widths.reduce(0, +) + spacing, ChatTabWidthPlan.defaultMinWidth * 2 + spacing + 20, accuracy: 0.01)
     }
 
     func testShortSelectedTitleGetsItsReadableMinimumWhenSpaceIsAvailable() {
         let result = ChatTabWidthPlan.plan(naturalWidths: [50, 60], selectedIndex: 0,
                                             availableWidth: 300, spacing: spacing)
-        XCTAssertEqual(result.widths, [96, 72])
+        XCTAssertEqual(result.widths, [ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth])
         XCTAssertFalse(result.overflowing)
     }
 
@@ -57,7 +59,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
         let result = ChatTabWidthPlan.plan(naturalWidths: [50, 220, 120], selectedIndex: 2,
                                             availableWidth: 0, spacing: spacing)
         XCTAssertTrue(result.overflowing)
-        XCTAssertEqual(result.widths, [72, 72, 96])
+        XCTAssertEqual(result.widths, [ChatTabWidthPlan.defaultMinWidth, ChatTabWidthPlan.defaultMinWidth, ChatTabWidthPlan.defaultSelectedMinWidth])
     }
 
     func testCompressesEvenlyTowardTheFloorWhenOverCapacity() {
@@ -66,19 +68,20 @@ final class ChatTabWidthPlanTests: XCTestCase {
         // don't fit 500pt, but their floor (72 each) does, so every chip
         // should shrink by the SAME amount (uniform natural widths -> equal
         // slack -> equal shrink), never below the floor.
-        let natural: [CGFloat] = Array(repeating: 150, count: 5)
+        let natural: [CGFloat] = Array(repeating: 220, count: 5)
+        let available = ChatTabWidthPlan.defaultMinWidth * 5 + spacing * 4 + 60
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: nil,
-                                            availableWidth: 500, spacing: spacing)
+                                            availableWidth: available, spacing: spacing)
         XCTAssertFalse(result.overflowing)
         XCTAssertEqual(result.widths.count, 5)
         for w in result.widths {
             XCTAssertGreaterThanOrEqual(w, ChatTabWidthPlan.defaultMinWidth - 0.01)
-            XCTAssertLessThan(w, 150)
+            XCTAssertLessThan(w, 220)
         }
         // All five shrank by the same amount (uniform natural -> uniform result).
         XCTAssertEqual(Set(result.widths.map { ($0 * 100).rounded() }).count, 1)
         let totalSpacing = spacing * 4
-        XCTAssertEqual(result.widths.reduce(0, +) + totalSpacing, 500, accuracy: 0.01)
+        XCTAssertEqual(result.widths.reduce(0, +) + totalSpacing, available, accuracy: 0.01)
     }
 
     func testSelectedChipKeepsALargerFloorUnderHeavyCompression() {
@@ -99,7 +102,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
     }
 
     func testOverflowsWhenEvenFloorWidthsDoNotFit() {
-        // 5 chips, floor 72 each (none selected) -> floor total = 5*72 + 4*6 = 384.
+        // 5 chips, floor defaultMinWidth each (none selected) -> floor total = 5*72 + 4*6 = 384.
         // Only 300pt available: must overflow, every chip pinned at its floor.
         let natural: [CGFloat] = Array(repeating: 220, count: 5)
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: nil,
@@ -130,7 +133,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
     func testAvailableWidthIsChipsOnlyNeverImplicitlyWidenedForTheAddButton() {
         let natural: [CGFloat] = [150, 150, 150, 150, 150]
         let addButtonWidth: CGFloat = 28
-        let totalBarWidth: CGFloat = 500
+        let totalBarWidth: CGFloat = 5 * 150 + 4 * spacing + 14
         let chipsAvailable = totalBarWidth - addButtonWidth
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: 0,
                                             availableWidth: chipsAvailable, spacing: spacing)
@@ -149,9 +152,9 @@ final class ChatTabWidthPlanTests: XCTestCase {
     }
 
     func testSingleChipNeverShrinksBelowItsOwnNaturalWidthWhenItFits() {
-        let result = ChatTabWidthPlan.plan(naturalWidths: [140], selectedIndex: 0,
+        let result = ChatTabWidthPlan.plan(naturalWidths: [160], selectedIndex: 0,
                                             availableWidth: 400, spacing: spacing)
-        XCTAssertEqual(result.widths, [140])
+        XCTAssertEqual(result.widths, [160])
         XCTAssertFalse(result.overflowing)
     }
 
@@ -160,5 +163,15 @@ final class ChatTabWidthPlanTests: XCTestCase {
                                             availableWidth: -40, spacing: spacing)
         XCTAssertTrue(result.overflowing)
         for w in result.widths { XCTAssertGreaterThanOrEqual(w, 0) }
+    }
+}
+
+extension ChatTabWidthPlanTests {
+    func testReadableMinimumShowsAtLeastTenCharactersOfCaption() {
+        let font = NSFont.systemFont(ofSize: 12)
+        let ten = ("nnnnnnnnnn" as NSString).size(withAttributes: [.font: font]).width
+        XCTAssertGreaterThanOrEqual(ChatTabWidthPlan.defaultMinWidth - ChatTabWidthPlan.chipChromeWidth, ten)
+        XCTAssertGreaterThan(ChatTabWidthPlan.defaultMinWidth, 100, "the old 72pt floor left room for one letter")
+        XCTAssertGreaterThan(ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth)
     }
 }
