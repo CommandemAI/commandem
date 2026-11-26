@@ -100,4 +100,15 @@ final class AdmiralPanelSizeTests: XCTestCase {
         let all = AdmiralPanelSize.allCases.map(\.title).joined() + AdmiralMiniText.countsLine(escalations: 0, steps: 0)
         XCTAssertFalse(all.contains("\u{2014}"))
     }
+
+    func testLiveSnapshotSizeCommandOpensAtThatSizeAndClosed() {
+        let s = AdmiralPanelState(defaults: defaults)
+        s.bind(windowID: "w")
+        XCTAssertTrue(s.apply(sizeCommand: "admiralSize:wide"))
+        XCTAssertTrue(s.isOpen); XCTAssertEqual(s.size, .wide)
+        XCTAssertTrue(s.apply(sizeCommand: "admiralSize:mini")); XCTAssertEqual(s.size, .mini)
+        XCTAssertTrue(s.apply(sizeCommand: "admiralSize:closed")); XCTAssertFalse(s.isOpen)
+        XCTAssertFalse(s.apply(sizeCommand: "admiralSize:huge"))
+        XCTAssertFalse(s.apply(sizeCommand: "overview"))
+    }
 }
