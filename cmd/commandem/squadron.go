@@ -380,7 +380,7 @@ func squadronShowView(sq *squadron.Squadron) squadron.View {
 	d.Workspace = true
 	d.Build = squadronBuildProbe()
 	d.WorkbenchState = squadronWorkspaceLeaseState(sq.Project, now)
-	return squadron.Derive(sq, now, d)
+	return squadronCloseView(sq, now, d)
 }
 
 // squadronBuildProbe reads the build slots once and reports a running job whose
@@ -841,7 +841,7 @@ func squadronLeave(cmd *cobra.Command, rest []string) int {
 		return squadronUsage("leave needs --done or --stopped \"reason\"")
 	}
 	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
-		return s.Leave(member, done, reason, time.Now())
+		return squadronLeaveWithAutoClose(s, member, done, reason, time.Now())
 	}); err != nil {
 		return squadronErr(err)
 	}
@@ -907,7 +907,7 @@ func squadronLs(cmd *cobra.Command, rest []string) int {
 		if brief {
 			views = append(views, squadron.Derive(sq, time.Now(), squadronDepsFor(true)))
 		} else {
-			views = append(views, squadronView(sq))
+			views = append(views, squadronCloseView(sq, time.Now(), squadronDeps()))
 		}
 	}
 	if jsonOut {
@@ -1041,6 +1041,12 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 		if m.Workspace != nil && m.Workspace.State != "" {
 			fmt.Printf("            workbench state: %s\n", m.Workspace.State)
 		}
+	}
+	if v.AutoCloseQueuePending {
+		fmt.Println("  auto-close waiting for unfinished planned tasks")
+	}
+	for _, b := range v.AutoCloseBlockers {
+		fmt.Printf("  auto-close waiting for %s: %s\n", b.Member, b.Reason)
 	}
 	for _, o := range v.Overlaps {
 		fmt.Printf("  ! OVERLAP %s: claims %v paths %v reserved %v\n", strings.Join(o.Members, " and "), o.Claims, o.Paths, o.Reserved)

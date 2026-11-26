@@ -1,6 +1,7 @@
 package squadron
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -13,15 +14,15 @@ import (
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
-func gitOut(dir string, args ...string) (string, error) {
-	out, err := gitRaw(dir, args...)
+func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := gitRaw(ctx, dir, args...)
 	return strings.TrimSpace(out), err
 }
 
 // gitRaw returns git's stdout untouched. Porcelain output starts with a space
 // that is part of the status column, so it must never be trimmed.
-func gitRaw(dir string, args ...string) (string, error) {
-	cmd := safegit.Command(nil, dir, args...)
+func gitRaw(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := safegit.Command(ctx, dir, args...)
 	gitro.Apply(cmd) // read-only observer: never hold index.lock against the lane committing there
 	out, err := cmd.Output()
 	if err != nil {
@@ -54,25 +55,29 @@ func parsePorcelainZ(out string) []string {
 // the files changed against trunk plus dirty files. It reports ok=false when
 // dir is not a readable git worktree, so the member's reported values stand.
 func ObserveGit(dir string) (GitState, bool) {
+	return observeGit(nil, dir)
+}
+
+func observeGit(ctx context.Context, dir string) (GitState, bool) {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return GitState{}, false
 	}
-	branch, err := gitOut(dir, "rev-parse", "--abbrev-ref", "HEAD")
+	branch, err := gitOut(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return GitState{}, false
 	}
 	g := GitState{Branch: branch}
 	trunk := ""
-	if primary, err := workbench.PrimaryDir(dir); err == nil {
-		trunk, _ = workbench.TrunkBranch(primary)
+	if primary, err := workbench.PrimaryDirContext(ctx, dir); err == nil {
+		trunk, _ = workbench.TrunkBranchContext(ctx, primary)
 		g.PrimaryDir = primary
 	}
 	configuredTrunk := trunk
-	trunk = resolveTrunk(dir, trunk)
+	trunk = resolveTrunk(ctx, dir, trunk)
 	countsKnown := trunk != "" && trunk == configuredTrunk && trunk == branch
 	touched := map[string]bool{}
 	if trunk != "" && trunk != branch {
-		if counts, err := gitOut(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch); err == nil {
+		if counts, err := gitOut(ctx, dir, "rev-list", "--left-right", "--count", trunk+"..."+branch); err == nil {
 			if f := strings.Fields(counts); len(f) == 2 {
 				behind, behindErr := strconv.Atoi(f[0])
 				ahead, aheadErr := strconv.Atoi(f[1])
@@ -85,10 +90,10 @@ func ObserveGit(dir string) (GitState, bool) {
 		// walk the non-merge commits not reachable from trunk (or its remote
 		// copy, which a lane may have merged before trunk caught up).
 		args := []string{"log", "--no-merges", "--name-only", "--format=", "HEAD", "--not", trunk}
-		if remoteTrunk := "origin/" + trunk; gitRefExists(dir, remoteTrunk) {
+		if remoteTrunk := "origin/" + trunk; gitRefExists(ctx, dir, remoteTrunk) {
 			args = append(args, remoteTrunk)
 		}
-		if names, err := gitOut(dir, args...); err == nil {
+		if names, err := gitOut(ctx, dir, args...); err == nil {
 			for _, n := range strings.Split(names, "\n") {
 				if n = strings.TrimSpace(n); n != "" {
 					touched[n] = true
@@ -96,7 +101,7 @@ func ObserveGit(dir string) (GitState, bool) {
 			}
 		}
 	}
-	status, statusErr := gitRaw(dir, "status", "--porcelain", "-z")
+	status, statusErr := gitRaw(ctx, dir, "status", "--porcelain", "-z")
 	g.LeaseFactsKnown = countsKnown && statusErr == nil
 	if statusErr == nil && status != "" {
 		g.Dirty = true
@@ -109,7 +114,7 @@ func ObserveGit(dir string) (GitState, bool) {
 		g.Touched = append(g.Touched, p)
 	}
 	sort.Strings(g.Touched)
-	if line, err := gitOut(dir, "log", "-1", "--format=%h%x1f%s%x1f%cI"); err == nil && line != "" {
+	if line, err := gitOut(ctx, dir, "log", "-1", "--format=%h%x1f%s%x1f%cI"); err == nil && line != "" {
 		parts := strings.SplitN(line, "\x1f", 3)
 		c := &Commit{SHA: parts[0]}
 		if len(parts) > 1 {
@@ -125,20 +130,20 @@ func ObserveGit(dir string) (GitState, bool) {
 	return g, true
 }
 
-func gitRefExists(dir, ref string) bool {
-	_, err := gitOut(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+func gitRefExists(ctx context.Context, dir, ref string) bool {
+	_, err := gitOut(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	return err == nil
 }
 
 // resolveTrunk names a real trunk branch. The primary checkout can be on a
 // detached HEAD (reported as "HEAD") or on a lane branch, which would make the
 // lane compare against itself; fall back to main, then master.
-func resolveTrunk(dir, trunk string) string {
-	if trunk != "" && trunk != "HEAD" && gitRefExists(dir, trunk) {
+func resolveTrunk(ctx context.Context, dir, trunk string) string {
+	if trunk != "" && trunk != "HEAD" && gitRefExists(ctx, dir, trunk) {
 		return trunk
 	}
 	for _, c := range []string{"main", "master"} {
-		if gitRefExists(dir, c) {
+		if gitRefExists(ctx, dir, c) {
 			return c
 		}
 	}
