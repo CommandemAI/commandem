@@ -114,6 +114,103 @@ final class AgentProfilesTests: XCTestCase {
     func testRecordLineSaysReportsNotProof() {
         let r = AgentProfileRow.Record(squadrons: 1, tasks_done: 2, tasks_failed: 0, checks_reported: 1)
         XCTAssertEqual(AgentProfilePage.recordLine(r), "1 squadron \u{00B7} 2 tasks done \u{00B7} 0 tasks failed \u{00B7} 1 check reported")
-        XCTAssertFalse(AgentPictureGenerator.isAvailable)
+    }
+
+    // MARK: picture generation sheet
+
+    final class MainFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _sawMain = false
+        var sawMain: Bool { lock.lock(); defer { lock.unlock() }; return _sawMain }
+        func note() { lock.lock(); if Thread.isMainThread { _sawMain = true }; lock.unlock() }
+    }
+
+    private static func ok(_ json: String) -> CommandemExec.Result { .init(ok: true, output: json, stderr: "", exitCode: 0) }
+
+    private static let readyJSON = """
+    {"image_provider":{"provider":"openai","model":"gpt-image-1","ready":true,
+     "plan":{"provider":"openai","model":"gpt-image-1","size":"1024x1024","estimated_cost_usd":0.042,"price_source":"s"}}}
+    """
+
+    @MainActor func testSheetNoProviderShowsTheVerbsReasonAndCannotGenerate() async {
+        let m = AgentPictureGeneratorModel(agentID: "claude-4", previous: .init(kind: "robot"), run: { _ in
+            Self.ok("{\"image_provider\":{\"provider\":\"none\",\"ready\":false,\"reason\":\"no image provider is set\"}}")
+        })
+        m.prompt = "a robot"
+        await m.loadPlan()
+        XCTAssertEqual(m.phase, .noProvider("no image provider is set"))
+        XCTAssertFalse(m.canGenerate)
+    }
+
+    @MainActor func testSheetReadyShowsProviderAndCostBeforeRunning() async {
+        let rec = Recorder()
+        let m = AgentPictureGeneratorModel(agentID: "claude-4", previous: .init(kind: "robot"), run: { a in
+            rec.record(a); return Self.ok(Self.readyJSON)
+        })
+        await m.loadPlan()
+        XCTAssertEqual(m.phase, .ready("OpenAI (gpt-image-1), 1024x1024, about $0.042 per picture."))
+        XCTAssertFalse(m.canGenerate, "an empty prompt cannot run")
+        XCTAssertEqual(rec.calls, [["profile", "image-provider", "--json"]], "loading the plan must not generate")
+    }
+
+    @MainActor func testGenerateRunsOffMainThenPreviewThenDiscardRestoresPreviousPicture() async throws {
+        let rec = Recorder(), flag = MainFlag()
+        let png = FileManager.default.temporaryDirectory.appendingPathComponent("gen-\(UUID().uuidString).png")
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: png)
+        defer { try? FileManager.default.removeItem(at: png) }
+        let m = AgentPictureGeneratorModel(agentID: "claude-4", previous: .init(kind: "robot", seed: "plover-7"), run: { a in
+            flag.note(); rec.record(a)
+            if a.contains("generate") { return Self.ok("{\"generation\":{\"path\":\"\(png.path)\"}}") }
+            return Self.ok(Self.readyJSON)
+        })
+        await m.loadPlan()
+        m.prompt = "  a friendly robot  "
+        XCTAssertTrue(m.canGenerate)
+        await m.generate()
+        XCTAssertEqual(m.phase, .preview)
+        XCTAssertNotNil(m.previewImage)
+        XCTAssertEqual(rec.calls.last, ["profile", "generate", "claude-4", "--prompt", "a friendly robot", "--json"])
+        XCTAssertFalse(flag.sawMain, "the verb must run off the main thread")
+        let ok = await m.discard()
+        XCTAssertTrue(ok)
+        XCTAssertEqual(rec.calls.last, ["profile", "set-picture", "claude-4", "robot:plover-7", "--json"])
+    }
+
+    @MainActor func testUseKeepsThePictureAndDiscardThenDoesNothing() async throws {
+        let rec = Recorder()
+        let m = AgentPictureGeneratorModel(agentID: "claude-4", previous: .init(kind: "robot"), run: { a in
+            rec.record(a)
+            return a.contains("generate") ? Self.ok("{\"generation\":{\"path\":\"/nonexistent.png\"}}") : Self.ok(Self.readyJSON)
+        })
+        await m.loadPlan(); m.prompt = "x"; await m.generate()
+        m.use()
+        await m.discard()
+        XCTAssertFalse(rec.calls.contains { $0.contains("set-picture") })
+    }
+
+    @MainActor func testGenerateFailureShowsTheVerbsWords() async {
+        let m = AgentPictureGeneratorModel(agentID: "a", previous: .init(kind: "robot"), run: { a in
+            a.contains("generate") ? .init(ok: false, output: "", stderr: "commandem: profile: the image provider answered HTTP 401", exitCode: 1) : Self.ok(Self.readyJSON)
+        })
+        await m.loadPlan(); m.prompt = "x"; await m.generate()
+        guard case .failed(let msg) = m.phase else { return XCTFail("want failed, got \(m.phase)") }
+        XCTAssertTrue(msg.contains("HTTP 401"))
+    }
+
+    @MainActor func testProviderPickerSetsTheSettingThroughTheVerb() async {
+        let rec = Recorder()
+        let model = AgentProfilesModel(run: { a in rec.record(a); return Self.ok(Self.readyJSON) })
+        await model.setImageProvider("openai")
+        XCTAssertEqual(rec.calls.last, ["profile", "image-provider", "openai", "--json"])
+        XCTAssertEqual(model.imageProvider?.provider, "openai")
+    }
+
+    func testCostTextAndCreditsNote() {
+        XCTAssertEqual(AgentImageProviderSetting.costText(0), "no provider charge")
+        XCTAssertEqual(AgentImageProviderSetting.costText(0.02), "about $0.020")
+        XCTAssertTrue(AgentPictureGenerator.creditsNote.contains("spends credits"))
     }
 }

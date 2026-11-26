@@ -85,11 +85,65 @@ final class AgentProfilesModel: ObservableObject {
     @Published private(set) var renameError: String?
     @Published private(set) var loading = false
 
+    @Published private(set) var imageProvider: AgentImageProviderSetting?
+    @Published var providerReference = ""
+    @Published var providerCommand = ""
+    @Published private(set) var providerError: String?
+
     private let run: SquadronCLIRunner
+    /// Runs `profile generate`, which waits on a provider and needs a longer limit.
+    private let generateRun: SquadronCLIRunner
     private var loadToken = 0
     private var fixed = false
 
-    init(run: @escaping SquadronCLIRunner) { self.run = run }
+    init(run: @escaping SquadronCLIRunner, generateRun: SquadronCLIRunner? = nil) {
+        self.run = run
+        self.generateRun = generateRun ?? run
+    }
+
+    /// The sheet's model for one agent; its runner is the long-limit one.
+    func makePictureGenerator(for row: AgentProfileRow) -> AgentPictureGeneratorModel {
+        let plain = run, long = generateRun
+        return AgentPictureGeneratorModel(agentID: row.id, previous: row.picture,
+                                          run: { args in args.contains("generate") ? await long(args) : await plain(args) })
+    }
+
+    /// Snapshot harness only.
+    func preloadImageProviderForSnapshot(_ s: AgentImageProviderSetting) {
+        fixed = true
+        imageProvider = s
+        providerReference = s.credential_ref ?? ""
+        providerCommand = s.command ?? ""
+    }
+
+    func loadImageProvider() async {
+        if fixed { return }
+        applyProvider(await run(["profile", "image-provider", "--json"]))
+    }
+
+    func setImageProvider(_ provider: String) async {
+        applyProvider(await run(["profile", "image-provider", provider, "--json"]))
+    }
+
+    func saveProviderReference() async {
+        applyProvider(await run(["profile", "image-provider", "--credential-ref", providerReference.trimmingCharacters(in: .whitespaces), "--json"]))
+    }
+
+    func saveProviderCommand() async {
+        applyProvider(await run(["profile", "image-provider", "--command", providerCommand.trimmingCharacters(in: .whitespaces), "--json"]))
+    }
+
+    private func applyProvider(_ r: CommandemExec.Result) {
+        struct Envelope: Decodable { var image_provider: AgentImageProviderSetting }
+        guard r.ok, let e = try? JSONDecoder().decode(Envelope.self, from: Data(r.output.utf8)) else {
+            providerError = Self.message(r)
+            return
+        }
+        providerError = nil
+        imageProvider = e.image_provider
+        providerReference = e.image_provider.credential_ref ?? ""
+        providerCommand = e.image_provider.command ?? ""
+    }
 
     /// Snapshot harness only.
     func preloadForSnapshot(rows: [AgentProfileRow], selectedID: String? = nil, query: String = "") {
