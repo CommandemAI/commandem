@@ -363,6 +363,10 @@ type swarmTemplatePreviewWorker struct {
 	Unhonoured []agentdef.UnhonouredField `json:"unhonoured,omitempty"`
 	// LoadoutApplied is set only when a Loadout reaches this worker.
 	LoadoutApplied *swarmTemplateLoadoutView `json:"loadout_applied,omitempty"`
+	// PoolChoice is set only when a tier supplied this worker's route: the
+	// chosen agent, model and account, the reason and every candidate
+	// considered (additive).
+	PoolChoice *swarmTemplatePoolChoice `json:"pool_choice,omitempty"`
 }
 type swarmTemplatePreview struct {
 	Source             swarm.TemplateRef            `json:"source"`
@@ -378,6 +382,9 @@ type swarmTemplatePreview struct {
 	// LoadoutBlockers lists Loadout settings an unattended worker cannot
 	// honor (privacy, unsupported permission mode). Execution refuses on any.
 	LoadoutBlockers []string `json:"loadout_blockers,omitempty"`
+	// PoolNote says a model pool file was unreadable and defaults were used
+	// (additive).
+	PoolNote string `json:"pool_note,omitempty"`
 }
 
 func swarmTemplateRun(cmd *cobra.Command, args []string) int {
@@ -445,6 +452,10 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s%s [routing: %s] %s\n", i+1, w.Project, lead, w.RoutingStatus, w.Task)
 		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
 		swarmTemplatePrintLoadout(cmd.OutOrStdout(), w)
+		swarmTemplatePrintTier(cmd.OutOrStdout(), w)
+	}
+	if result.PoolNote != "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "Model pools: %s\n", result.PoolNote)
 	}
 	for _, b := range result.LoadoutBlockers {
 		fmt.Fprintf(cmd.OutOrStdout(), "Execution would be refused (Loadout): %s\n", b)
@@ -462,6 +473,9 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 type swarmTemplateCompiled struct {
 	preview     swarmTemplatePreview
 	assignments []projectAssignment
+	// poolReasons is the tier choice line per worker (empty where none),
+	// recorded on the swarm worker and squadron member at launch.
+	poolReasons []string
 }
 
 func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (swarmTemplatePreview, error) {
@@ -472,6 +486,8 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 	result := swarmTemplatePreview{Source: v.Ref(), Description: p.Description, Parameters: p.Params, Caps: p.Caps, Routing: p.Routing, Workers: []swarmTemplatePreviewWorker{}, ExecutionAvailable: true, ExecutionBoundary: "requires --execute+confirmation+dispatch validation"}
 	defer func() { compiled.preview = result }()
 	loadouts := &swarmTemplateLoadouts{}
+	tiers := &swarmTemplateTiers{}
+	defer func() { result.PoolNote = tiers.note }()
 	if result.Parameters == nil {
 		result.Parameters = map[string]string{}
 	}
@@ -494,7 +510,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 		}
 		return matches[0], nil
 	}
-	appendWorker := func(c registry.ProjectConfig, task string, r, explicit swarmtemplate.Routing, verify, defRef string, lv *swarmTemplateLoadoutView, mode loadout.Mode, lerr error) error {
+	appendWorker := func(c registry.ProjectConfig, task string, r, explicit swarmtemplate.Routing, verify, defRef string, lv *swarmTemplateLoadoutView, mode loadout.Mode, lerr error, pc *swarmTemplatePoolChoice) error {
 		def, err := swarmTemplateResolveDefinition(len(result.Workers), defRef, c, r, explicit)
 		if err != nil {
 			return err
@@ -507,7 +523,12 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			}
 		}
 		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: route})
-		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv})
+		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv, PoolChoice: pc})
+		reason := ""
+		if pc != nil {
+			reason = pc.Reason
+		}
+		compiled.poolReasons = append(compiled.poolReasons, reason)
 		if def != nil {
 			last := &result.Workers[len(result.Workers)-1]
 			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
@@ -525,7 +546,10 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 				return compiled, err
 			}
 			worker := w
-			route, lv, mode, lerr := swarmTemplateApplyLoadout(loadouts, p.Routing, &worker)
+			route, lv, mode, lerr, pc, terr := swarmTemplateApplyRouting(loadouts, tiers, p.Routing, &worker, i+1)
+			if terr != nil {
+				return compiled, terr
+			}
 			if lv == nil && lerr != nil {
 				return compiled, fmt.Errorf("template worker %d: %w", i+1, lerr)
 			}
@@ -537,7 +561,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if w.Definition != "" {
 				defRef = w.Definition
 			}
-			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef, lv, mode, lerr); err != nil {
+			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef, lv, mode, lerr, pc); err != nil {
 				return compiled, err
 			}
 			result.Workers[len(result.Workers)-1].Leader = w.Leader
@@ -611,11 +635,14 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err != nil {
 				return compiled, err
 			}
-			route, lv, mode, lerr := swarmTemplateApplyLoadout(loadouts, p.Routing, nil)
+			route, lv, mode, lerr, pc, terr := swarmTemplateApplyRouting(loadouts, tiers, p.Routing, nil, len(result.Workers)+1)
+			if terr != nil {
+				return compiled, terr
+			}
 			if lv == nil && lerr != nil {
 				return compiled, fmt.Errorf("template routing: %w", lerr)
 			}
-			if err := appendWorker(c, task, route, swarmtemplate.Routing{}, p.Caps.Verify, p.Routing.Definition, lv, mode, lerr); err != nil {
+			if err := appendWorker(c, task, route, swarmtemplate.Routing{}, p.Caps.Verify, p.Routing.Definition, lv, mode, lerr, pc); err != nil {
 				return compiled, err
 			}
 		}
@@ -716,6 +743,17 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 			}
 		}
 	}
+	// Disclose every tier choice at spawn, even under --yes: the agent, model
+	// and account the pool picked, why, and everything it considered.
+	for i, w := range p.Workers {
+		if w.PoolChoice == nil {
+			continue
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) %s\n", i+1, w.Project, w.PoolChoice.Reason)
+		for _, line := range swarmTemplateConsideredLines(*w.PoolChoice) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: worker %d (%s) considered %s\n", i+1, w.Project, line)
+		}
+	}
 	var message strings.Builder
 	fmt.Fprintf(&message, "execute template %s v%d (%s), turns=%d fanout=%d budget_usd=%g PER WORKER (zero is uncapped; no hard aggregate cap); omitted defaults resolve at dispatch", p.Source.Name, p.Source.Version, p.Source.Revision, caps.MaxTurns, caps.Fanout, caps.MaxBudgetUSD)
 	for i, w := range p.Workers {
@@ -727,6 +765,7 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	ref := p.Source
 	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
 	spec.template = &ref
+	spec.poolReasons = compiled.poolReasons
 	for i, w := range p.Workers {
 		if w.Leader {
 			spec.leader = i + 1
