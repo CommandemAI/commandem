@@ -3,6 +3,7 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/CommandemAI/commandem/internal/screenlock"
 	"io"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS screen holders")
 	}
+	screenlock.Hold(t)
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	// screen resets HOME to the passwd home for its windows, so point zsh at a
@@ -35,8 +37,12 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 		_, _, _ = c.runEnv(env, "open", "--shell-session", "close-all")
 		// Observed 2026-11-25: close-all reports the tab closed, yet its SCREEN
 		// server (and a login child) outlives the test, ~25 leaked per suite
-		// history. The mechanism is not convicted; until it is, reap by name so
-		// the test does not leave holders (and ptys) behind.
+		// history. Re-run 2026-11-25 with this reap removed: close-all printed
+		// closed:1 retained:0 and the record was gone, yet the SCREEN server and
+		// its login/zsh child stayed up. The never-attached half of the leak is
+		// fixed (launch.sh exits when its server is gone, see
+		// TestCloseBeforeAttachLeavesNoLauncher); this attached-zsh survivor is
+		// still not convicted, so reap by name.
 		if tabID != "" {
 			_ = exec.Command("/usr/bin/pkill", "-f", "cmterm-"+tabID).Run()
 		}
@@ -176,6 +182,7 @@ func TestTerminalBlocksGate(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS screen holders")
 	}
+	screenlock.Hold(t)
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	if err := os.MkdirAll(filepath.Join(c.home, "zdot"), 0700); err != nil {

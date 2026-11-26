@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"github.com/CommandemAI/commandem/internal/screenlock"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -130,6 +131,7 @@ func TestSaveSkipsIncognitoStrictAndConfidential(t *testing.T) {
 	}
 	for _, kind := range []string{"incognito", "strict", "confidential", "restricted", "off", "expiry", "stale claim", "unattached"} {
 		t.Run(kind, func(t *testing.T) {
+			screenlock.Hold(t)
 			c := newCLI(t)
 			repo := c.gitRepo("app")
 			t.Cleanup(func() { c.runDetached(nil, "open", "--shell-session", "close-all") })
