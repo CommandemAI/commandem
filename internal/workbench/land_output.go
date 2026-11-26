@@ -10,7 +10,8 @@ import (
 // If remove is supplied, it receives a fresh observation after a successful
 // land so the caller can remove the workbench through the normal safety path.
 // afterLocal runs after local Git success, before an optional push or removal.
-func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error) error {
+// review runs for actual landed commits, with pre- and post-rebase Git pins.
+func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error, review func(State, LandingRefs, LandingRefs, error)) error {
 	state, err := LookupRequired(repo, agent)
 	if err != nil {
 		return err
@@ -24,13 +25,28 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLoc
 		return err
 	}
 	landed := 0
+	var source, result LandingRefs
+	var sourceErr, resultErr error
+	var capture func(LandingRefs, error)
+	if action.FF && review != nil {
+		source, sourceErr = ObserveLandingRefs(*state)
+		capture = func(refs LandingRefs, err error) {
+			result, resultErr = refs, err
+		}
+	}
 	if action.NoOp {
 		fmt.Fprintf(w, "commandem: %s is already in sync with %s; nothing to land.\n", state.Branch, state.Trunk)
 	} else {
-		landed, err = landChangedWorkbench(w, *state, primary, action)
+		landed, err = landChangedWorkbench(w, *state, primary, action, capture)
 		if err != nil {
 			return err
 		}
+	}
+	if landed > 0 && review != nil && (resultErr != nil || result.Head != result.MergeBase) {
+		if sourceErr != nil && resultErr == nil {
+			resultErr = sourceErr
+		}
+		review(*state, source, result, resultErr)
 	}
 	if afterLocal != nil {
 		afterLocal()
@@ -57,8 +73,8 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLoc
 	return nil
 }
 
-func landChangedWorkbench(w io.Writer, state State, primary string, action LandAction) (int, error) {
-	landed, mergeOutput, err := Land(state, primary, action)
+func landChangedWorkbench(w io.Writer, state State, primary string, action LandAction, capture func(LandingRefs, error)) (int, error) {
+	landed, mergeOutput, err := land(state, primary, action, capture)
 	mergeOutput = strings.TrimSpace(mergeOutput)
 	if err != nil {
 		if mergeOutput != "" {

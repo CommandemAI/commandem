@@ -31,9 +31,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/missionevidence"
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 	"github.com/CommandemAI/commandem/internal/process"
+	"github.com/CommandemAI/commandem/internal/readyreport"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/squadron"
@@ -61,6 +63,9 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		args = []string{"ls"}
 	}
 	action, rest := args[0], args[1:]
+	if cmd.Flags().Changed("ready") && action != "beat" {
+		return squadronUsage("--ready requires squadron beat.")
+	}
 	switch action {
 	case "new":
 		return squadronNew(cmd, rest)
@@ -725,9 +730,18 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		dir = squadronJoinFromFlags(cmd, member).Dir
 	}
 	now := time.Now()
-	leaseEdit, err := planSquadronLeaseBeat(sq, member, dir, in, mission, now)
+	readyFile, _ := f.GetString("ready")
+	hasReady := f.Changed("ready")
+	leaseEdit, err := planSquadronLeaseBeat(sq, member, dir, in, mission, now, hasReady)
 	if err != nil {
 		return squadronErr(err)
+	}
+	var submission *readyreport.Report
+	if hasReady {
+		submission, err = planSquadronReady(sq.Project, dir, readyFile, leaseEdit)
+		if err != nil {
+			return squadronErr(err)
+		}
 	}
 
 	var warns []squadron.ClaimWarning
@@ -751,6 +765,12 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 			warns, jerr = s.Join(ji, now)
 			return jerr
 		}
+		if submission != nil {
+			current := s.Member(member)
+			if current == nil || current.WorkbenchDir != dir {
+				return fmt.Errorf("squadron member's workbench changed before READY could be saved")
+			}
+		}
 		changed, w, err := s.Beat(in, now)
 		warns = w
 		if err != nil {
@@ -770,6 +790,16 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		if err := leaseEdit.save(); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: squadron beat recorded but lease progress could not be saved: %v\n", err)
 		}
+	}
+	if submission != nil {
+		if err := leaseEdit.checkReadyOwner(); err != nil {
+			return squadronErr(err)
+		}
+		link, err := storeReady(missionevidence.Default(), *submission)
+		if err != nil {
+			return squadronErr(fmt.Errorf("squadron beat recorded but READY could not be saved: %w", err))
+		}
+		fmt.Fprintf(os.Stderr, "commandem: squadron READY evidence: %s\n", link)
 	}
 	squadronWarn(cmd, warns)
 	if !wrote {

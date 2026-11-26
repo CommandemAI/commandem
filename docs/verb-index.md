@@ -1892,6 +1892,14 @@ section above or in `commandem <verb> -h`.
   Prune still requires a known process inventory and the configured idle
   age. Its dry run never creates a keep branch. Recovery references appear
   as `kept_branch` and `kept_head` in JSON.
+  `workbench land --ready FILE` checks a `ready.v1` report against the
+  exact source branch, full Git head, and merge base. An exact owner can
+  record the same report with `squadron beat --ready FILE`. The report is
+  stored once in the Mission evidence folder. Land writes a review record
+  under the known Mission for the head that reaches trunk. A rebase gives
+  the result its own grade, and missing review warns while Git proceeds.
+  Review reads independent verifier records for the exact command and Git
+  subject when available.
   PRUNE (owner trigger 2026-10-13: 203
   Commandem workbenches / 453 GB accumulated once every lane started
   cutting one PER TASK instead of one durable lane per agent, with

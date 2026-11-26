@@ -1,9 +1,6 @@
 package teambrief
 
 import (
-	"encoding/json"
-	"strings"
-
 	"github.com/CommandemAI/commandem/internal/gatecontract"
 	"github.com/CommandemAI/commandem/internal/journal"
 	"github.com/CommandemAI/commandem/internal/verifier"
@@ -22,18 +19,7 @@ type gateEvidenceKey struct {
 // changes a verification grade. VR6 must wire the native verifier producers.
 func ReadGateEvidence(j *journal.Journal) GateEvidence {
 	evidence := make(GateEvidence)
-	_, _, err := j.Scan(journal.Cursor{}, func(_ journal.Ref, e journal.Event) bool {
-		if e.V != journal.Version || e.Type != journal.CheckRunCompleted || e.Actor.Kind != "commandem" {
-			return true
-		}
-		var r verifier.Record
-		if json.Unmarshal(e.Payload, &r) != nil || r.Schema != 1 || r.Check.Kind != "command" ||
-			r.Project == "" || e.Subject.Project != r.Project || r.ID == "" || e.Subject.Verification != r.ID {
-			return true
-		}
-		if revision := e.Subject.Check; revision != "" && revision != r.Check.Revision && !strings.HasSuffix(revision, "@"+r.Check.Revision) {
-			return true
-		}
+	err := verifygate.ReadCommandRecords(j, func(r verifier.Record) bool {
 		status := verifygate.ObserveUnchangedBase(r)
 		if status == "" || r.Check.Revision == "" {
 			return true
