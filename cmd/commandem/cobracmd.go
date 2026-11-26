@@ -1198,9 +1198,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("profile [ls|show|rename|set-picture|names]", "Agent profiles: the name, picture, identifying tags and record of each agent (the stable id like claude-4 stays underneath). `profile ls [query] --json` lists every agent with its tag line, status ring and record, naming new agents on first sight from an editable list; query words match the id, name or any tag, and key:value (agent:claude, role:builder, squadron:x) matches one tag. `show <id|name>`, `rename <id|name> <new name>`, `set-picture <id|name> robot|robot:<seed>|<image path>`, and `names [--set-file F|--reset]` edit the name list (agent_profiles.json, agent_names.txt).",
+		leafCobra("profile [ls|show|rename|set-picture|generate|image-provider|names]", "Agent profiles: the name, picture, identifying tags and record of each agent (the stable id like claude-4 stays underneath). `profile ls [query] --json` lists every agent with its tag line, status ring and record, naming new agents on first sight from an editable list; query words match the id, name or any tag, and key:value (agent:claude, role:builder, squadron:x) matches one tag. `show <id|name>`, `rename <id|name> <new name>`, `set-picture <id|name> robot|robot:<seed>|<image path>`, and `names [--set-file F|--reset]` edit the name list (agent_profiles.json, agent_names.txt). `image-provider [none|gemini|openai|local] [--model M] [--credential-ref REF] [--command PATH]` shows or sets the image provider (default none; image_provider.json holds references, never keys). `generate <id|name> --prompt TEXT [--dry-run]` plans the call with an estimated cost and, without --dry-run, spends provider credits to make the picture; the local provider runs your command as `<command> <output file>` with the prompt on stdin. Refused inside an unattended agent run or a plugin.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object with a named key (profiles, profile or name_list).")
+				fs.String("prompt", "", "generate: what the picture should show (1 to 1000 characters).")
+				fs.Bool("dry-run", false, "generate: show the provider, model and estimated cost without calling it.")
+				fs.String("model", "", "image-provider: model name (empty = the provider default).")
+				fs.String("credential-ref", "", "image-provider: environment variable name or keychain:item reference for the key (never the key itself).")
+				fs.String("command", "", "image-provider: absolute path of the local image command.")
 				fs.String("set-file", "", "names: replace the auto-name list with this file (one name per line, # comments).")
 				fs.Bool("reset", false, "names: remove your list so the built-in names apply again.")
 			}, cmdProfile),

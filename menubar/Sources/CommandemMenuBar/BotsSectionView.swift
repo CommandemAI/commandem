@@ -289,9 +289,11 @@ struct BotsSectionHost: View {
         _model = StateObject(wrappedValue: BotsModel { args in
             await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 60)
         })
-        _profiles = StateObject(wrappedValue: AgentProfilesModel { args in
+        _profiles = StateObject(wrappedValue: AgentProfilesModel(run: { args in
             await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 60)
-        })
+        }, generateRun: { args in
+            await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 180)
+        }))
     }
 
     var body: some View {
