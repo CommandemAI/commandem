@@ -30,12 +30,17 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	keepWork, _ := cmd.Flags().GetBool("keep-work")
+	readyFile, _ := cmd.Flags().GetString("ready")
 
 	action, rest := "ls", []string(nil)
 	if len(args) > 0 {
 		action, rest = args[0], args[1:]
 	}
 
+	if cmd.Flags().Changed("ready") && action != "land" {
+		fmt.Fprintln(os.Stderr, "commandem: --ready requires workbench land.")
+		return 2
+	}
 	var states []wblease.State
 	for _, state := range []wblease.State{wblease.Landed, wblease.Abandoned, wblease.Stale} {
 		if enabled, _ := cmd.Flags().GetBool(string(state)); enabled {
@@ -102,7 +107,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		push, _ := cmd.Flags().GetBool("push")
 		rm, _ := cmd.Flags().GetBool("rm")
-		return workbenchLand(base, rest[0], push, rm)
+		return workbenchLand(base, rest[0], push, rm, readyFile)
 	case "take":
 		if release != "" {
 			if len(rest) != 0 {
@@ -251,7 +256,7 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 	return 0
 }
 
-func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) int {
+func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool, readyFile string) int {
 	squadronCoordinatorBeat() // the coordinator landing is alive; best-effort, silent
 	var remove func(*workbench.State) error
 	if rm {
@@ -276,7 +281,10 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) in
 			log.Warnf("workbench: landed locally but lease for %s could not be updated: %v", slot, err)
 		}
 	}
-	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, afterLand, remove); err != nil {
+	review := func(state workbench.State, source, result workbench.LandingRefs, refsErr error) {
+		recordWorkbenchLandingReview(base.Name, state, original, readyFile, source, result, refsErr)
+	}
+	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, afterLand, remove, review); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
