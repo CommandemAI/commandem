@@ -1,0 +1,135 @@
+{
+  "demotions": 0,
+  "escalations": 0,
+  "delegated_edits": 0,
+  "by_role": [
+    {
+      "role": "auditor",
+      "cost_usd": 0.5
+    },
+    {
+      "role": "builder",
+      "cost_usd": 3.25
+    }
+  ],
+  "schema_version": 1,
+  "rows": [
+    {
+      "provider": "claude",
+      "account": "default",
+      "kind": "subscription",
+      "window": "5h",
+      "evidence": "reported",
+      "used_pct": 42.5,
+      "amount_usd": null,
+      "resets_at": "2100-01-01T00:00:00Z",
+      "as_of": "2026-11-26T11:55:00Z",
+      "freshness": 300,
+      "source": "account usage cache; live per-turn capture, not a new probe; cached read, no new probe",
+      "limit_state": "ok",
+      "cache_state": "fresh"
+    },
+    {
+      "provider": "claude",
+      "account": "default",
+      "kind": "subscription",
+      "window": "7d",
+      "evidence": "reported",
+      "used_pct": 96,
+      "amount_usd": null,
+      "resets_at": "2100-01-02T00:00:00Z",
+      "as_of": "2026-11-26T11:55:00Z",
+      "freshness": 300,
+      "source": "account usage cache; live per-turn capture, not a new probe; cached read, no new probe",
+      "limit_state": "at",
+      "cache_state": "fresh"
+    },
+    {
+      "provider": "codex",
+      "account": "default",
+      "kind": "subscription",
+      "window": "5h",
+      "evidence": "reported",
+      "used_pct": 12,
+      "amount_usd": null,
+      "resets_at": "2100-01-01T00:00:00Z",
+      "as_of": "2026-11-26T11:30:00Z",
+      "freshness": 1800,
+      "source": "read-only Codex account quota RPC; no model turn; cached read, no new probe",
+      "limit_state": "ok",
+      "cache_state": "stale"
+    },
+    {
+      "provider": "codex",
+      "account": "default",
+      "kind": "subscription",
+      "window": "7d",
+      "evidence": "reported",
+      "used_pct": 91,
+      "amount_usd": null,
+      "resets_at": "2100-01-02T00:00:00Z",
+      "as_of": "2026-11-26T11:30:00Z",
+      "freshness": 1800,
+      "source": "read-only Codex account quota RPC; no model turn; cached read, no new probe",
+      "limit_state": "near",
+      "cache_state": "stale"
+    },
+    {
+      "provider": "gemini",
+      "account": "default",
+      "kind": "subscription",
+      "window": "plan",
+      "evidence": "unreported",
+      "used_pct": null,
+      "amount_usd": null,
+      "freshness": null,
+      "source": "credentials not checked on a cached read; quota percentage and reset are not reported by Gemini; 0 requests (ours, receipt turns today; retries/unreceipted calls excluded)",
+      "limit_state": "unknown"
+    },
+    {
+      "provider": "local",
+      "account": "default",
+      "kind": "capacity",
+      "window": "self-hosted",
+      "evidence": "not_applicable",
+      "used_pct": null,
+      "amount_usd": null,
+      "freshness": null,
+      "source": "local models have no subscription quota; capacity is controlled by the configured model server",
+      "limit_state": "unknown"
+    },
+    {
+      "provider": "antigravity",
+      "account": "default",
+      "kind": "subscription",
+      "window": "plan",
+      "evidence": "unreported",
+      "used_pct": null,
+      "amount_usd": null,
+      "freshness": null,
+      "source": "no Antigravity transcripts found for this account; quota percentage and reset are not reported by Antigravity",
+      "limit_state": "unknown"
+    },
+    {
+      "provider": "claude",
+      "kind": "estimate",
+      "window": "7d",
+      "evidence": "estimated",
+      "used_pct": null,
+      "amount_usd": 12.34,
+      "as_of": "2026-11-26T11:50:00Z",
+      "freshness": 600,
+      "source": "list-price value of the last 7 days of claude transcripts (commandem tokens); NOT a bill on a subscription plan; cached up to 30 min",
+      "limit_state": "unknown"
+    }
+  ],
+  "cache": {
+    "state": "fresh",
+    "as_of": "2026-11-26T11:55:00Z",
+    "stale_after_seconds": 900,
+    "detail": "cached account usage; no provider was probed"
+  },
+  "lanes_at_limit": [],
+  "lanes_at_limit_status": "missing",
+  "lanes_at_limit_coverage": "missing"
+}
