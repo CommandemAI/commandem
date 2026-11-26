@@ -318,7 +318,9 @@ struct ChatTabStrip: View {
             let item = items[index]
             return .init(id: item.id, agent: item.agent,
                          agentLabel: ChatAgentPrefs.label(item.agent),
-                         name: names[index] ?? .custom(item.title), modelLabel: item.modelLabel)
+                         name: names[index] ?? .custom(item.title),
+                         modelLabel: item.agent == "local" ? item.modelLabel
+                             : item.modelLabel.map { modelCaption(agent: item.agent, configured: $0) })
         })
         for (index, label) in zip(chatIndices, labels) { items[index].shortTitle = label.caption }
         return items
