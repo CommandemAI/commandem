@@ -214,6 +214,8 @@ func admiralWatch() *admiral.Watch {
 		Notify: func(title, body string) error {
 			return routeNote(outbox.KindAdmiral, title, body, "")
 		},
+
+		ReconcileSquadrons: squadronAutoCloseSweep,
 	}
 }
 

@@ -175,7 +175,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 			s.Coordinator = in.ID
 		}
 	} else if m.LeftAt != nil {
-		m.LeftAt, m.LeaveReason = nil, ""
+		m.LeftAt, m.LeaveReason, m.DepartureHead = nil, "", ""
 		s.AddEvent(now, EventJoined, in.ID, "rejoined")
 	}
 	setStr := func(dst *string, v string) {
