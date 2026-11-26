@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
@@ -115,7 +116,7 @@ func TestFromViewMapsQueueClaimsAndBlocked(t *testing.T) {
 			{At: now.Add(-40 * time.Minute), Kind: squadron.EventStatusChange, Member: "a", Detail: "blocked"},
 		},
 	}
-	q := FromView(v)
+	q := FromView(v, nil, nil)
 	if !q.QueuePaused || q.ConsecutiveFailures != 3 || len(q.Tasks) != 2 {
 		t.Fatalf("%+v", q)
 	}
@@ -125,7 +126,7 @@ func TestFromViewMapsQueueClaimsAndBlocked(t *testing.T) {
 	}
 	// Blocked but the latest change was something else: unknown, stays zero.
 	v.Events = append(v.Events, squadron.Event{At: now, Kind: squadron.EventStatusChange, Member: "a", Detail: "running"})
-	if !FromView(v).Members[0].BlockedSince.IsZero() {
+	if !FromView(v, nil, nil).Members[0].BlockedSince.IsZero() {
 		t.Fatal("blocked since must be unknown when the latest change was not to blocked")
 	}
 }
@@ -165,7 +166,7 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 			}
 			v := squadron.Derive(&s, now, squadron.Deps{PIDAlive: func(pid int, _ string) bool { return pid != 100 || !tc.dead }})
 			var got []string
-			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{FromView(v)}}) {
+			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{FromView(v, nil, nil)}}) {
 				got = append(got, e.Trigger)
 			}
 			if strings.Join(got, ",") != tc.want {
@@ -201,5 +202,46 @@ func TestT11FiresFromAnsweredStepsSource(t *testing.T) {
 		if e.Trigger == "T11" {
 			t.Fatalf("T11 fired without a source: %+v", e)
 		}
+	}
+}
+
+func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
+	for _, tc := range []struct {
+		name, recorded, row string
+		age                 time.Duration
+		processMatches      bool
+		fire                bool
+	}{
+		{"recent exact session", "exact", "exact", 5 * time.Minute, true, false},
+		{"idle exact session", "exact", "exact", 25 * time.Minute, true, true},
+		{"different session in the same project", "exact", "other", 5 * time.Minute, true, true},
+		{"dead or reused process", "exact", "exact", 5 * time.Minute, false, true},
+		{"no recorded session", "", "other", 5 * time.Minute, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project, agent, birth, pid := "P", "codex", "birth", int64(123)
+			turn := now.Add(-tc.age).Format(time.RFC3339)
+			lanes := []chatlanes.Entry{{
+				SessionID: &tc.row, Project: &project, Agent: &agent, PID: &pid,
+				Lstart: &birth, LastTurnEnd: &turn,
+			}}
+			v := squadron.View{ID: "s", Project: project, Open: true, StaleMinutes: 10,
+				Coordinator: "lead", CoordinatorSilentSeconds: 25 * 60,
+				Members: []squadron.MemberView{
+					{Member: squadron.Member{ID: "lead", Agent: agent, SessionID: tc.recorded}},
+					{Member: squadron.Member{ID: "peer"}},
+				},
+			}
+			q := FromView(v, lanes, func(p int, start string) bool {
+				return tc.processMatches && p == int(pid) && start == birth
+			})
+			var fired bool
+			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{q}}) {
+				fired = fired || e.Trigger == "T7"
+			}
+			if fired != tc.fire {
+				t.Fatalf("T7 fired = %t, want %t", fired, tc.fire)
+			}
+		})
 	}
 }
