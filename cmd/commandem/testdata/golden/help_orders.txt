@@ -1,0 +1,8 @@
+Orders: the handoff text a template launch sent each worker, stored by hash id. ls lists them; show prints one by id (tb-...), by member, or by squadron and member, with who holds it and whether the stored text still matches its id.
+
+Usage:
+  commandem orders [ls|show] [<id|member>] [flags]
+
+Flags:
+  -h, --help   help for orders
+      --json   Emit a named JSON object: show {"orders": {id, created_at, project, verified, members, text}}; ls {"orders_list": [...]}.

@@ -46,6 +46,7 @@ type JoinInput struct {
 	Account     string
 	Loadout     string
 	PoolReason  string
+	BriefID     string
 	Leader      bool
 	Dir         string
 	Branch      string
@@ -188,6 +189,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	setStr(&m.Account, in.Account)
 	setStr(&m.Loadout, in.Loadout)
 	setStr(&m.PoolReason, in.PoolReason)
+	setStr(&m.BriefID, in.BriefID)
 	if in.Leader {
 		m.Leader = true
 	}
