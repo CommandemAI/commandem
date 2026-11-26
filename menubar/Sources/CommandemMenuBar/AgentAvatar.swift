@@ -254,7 +254,9 @@ struct AgentAvatarView: View {
         let px = max(16, size * 2)
         ZStack(alignment: .bottomTrailing) {
             Group {
-                if let img = fileImage {
+                if AdmiralProfile.isAdmiral(seed) {
+                    Image(nsImage: AdmiralBadge.image(side: size)).resizable().interpolation(.high)
+                } else if let img = fileImage {
                     Image(nsImage: img).resizable().interpolation(.high)
                 } else {
                     let spec = AgentFaceSpec(seed: (picture?.kind == "robot" ? picture?.seed : nil) ?? seed)
