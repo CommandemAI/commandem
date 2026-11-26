@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "release": "1.2.0-beta.1",
-  "as_of": "2026-11-25",
+  "as_of": "2026-11-26",
   "entries": [
     {
       "id": "KI-001",
@@ -18,7 +18,7 @@
       "symptom": "Chat output stops arriving in one or more tabs while the rest of the app keeps working. It tends to appear after many chats have run in one session.",
       "workaround": "Close chat tabs you no longer use, then relaunch Commandem. Use the Continue chip to resume the interrupted turn. Send diagnostics if it returns.",
       "status": "fix in progress",
-      "fix_ref": "fix prepared, not yet landed",
+      "fix_ref": "Dedicated chat pipe readers landed in d63d4e599 and 579898e99. Long-session confirmation is pending.",
       "since": "2026-11-25",
       "verification": "reproduced"
     },
