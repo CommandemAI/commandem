@@ -44,6 +44,11 @@ func Validate(def Definition) error {
 			return fmt.Errorf("persona loadout must be a single line of at most %d characters", MaxPersonaLoadoutChars)
 		}
 	}
+	if def.Delegation != nil {
+		if err := def.Delegation.Validate(); err != nil {
+			return fmt.Errorf("delegation: %w", err)
+		}
+	}
 	switch def.Model.Effort {
 	case "", "low", "medium", "high", "xhigh", "max":
 	default:
