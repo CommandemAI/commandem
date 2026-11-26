@@ -51,7 +51,10 @@ fi
 
 if [ "${SKIP_BUILD}" = 0 ]; then
   echo "beta-package: building the app (release, not installed)"
-  COMMANDEM_SWIFT_JOBS="${COMMANDEM_SWIFT_JOBS:-4}" lockf -k /tmp/commandem-swift-build.lock "${ROOT}/menubar/build.sh" release
+  # build.sh holds a build slot itself (label menubar-build, background priority);
+  # the old machine-wide lockf is gone. Each tree has its own .build, and SwiftPM
+  # serializes two invocations in the same .build on its own lock.
+  COMMANDEM_SWIFT_JOBS="${COMMANDEM_SWIFT_JOBS:-4}" "${ROOT}/menubar/build.sh" release
 fi
 
 "${ROOT}/scripts/package-app.sh" --allow-adhoc --app "${APP}" --out "${OUT}"

@@ -5,7 +5,7 @@
 # Local only: never pushes, publishes or installs. Usage:
 #   scripts/beta-tree-test.sh [--skip-swift] [--keep]
 # Env: TREE=<empty path> to choose the directory, HEAVY=<wrapper> to run
-# the Swift step through a build-slot wrapper (else lockf on the shared lock).
+# the Swift step through a build-slot wrapper (else `commandem slot run`, or no wrapper when commandem is missing).
 set -uo pipefail
 skip_swift=0; keep=0
 for a in "$@"; do
@@ -33,7 +33,13 @@ if [ "$skip_swift" -eq 0 ]; then
     if [ -n "${HEAVY:-}" ]; then
         "$HEAVY" beta-tree-test -- make swift-test-batch || fail "swift-test-batch"
     else
-        lockf -k /tmp/commandem-swift-build.lock make swift-test-batch || fail "swift-test-batch"
+        slot_bin="$(command -v commandem 2>/dev/null || true)"
+        [ -z "$slot_bin" ] && [ -x "$HOME/go/bin/commandem" ] && slot_bin="$HOME/go/bin/commandem"
+        if [ -n "$slot_bin" ] && "$slot_bin" slot --help >/dev/null 2>&1; then
+            "$slot_bin" slot run --label beta-tree-test --priority background -- make swift-test-batch || fail "swift-test-batch"
+        else
+            make swift-test-batch || fail "swift-test-batch"
+        fi
     fi
 fi
 if [ "$keep" -eq 0 ] && [ "$status" -eq 0 ]; then rm -rf "$tree"; else echo "beta-tree-test: tree kept at $tree"; fi
