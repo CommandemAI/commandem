@@ -155,6 +155,47 @@ func squadronMember(t *testing.T, sq map[string]any, name string) map[string]any
 	return nil
 }
 
+func TestAdmiralReadsSquadronGateRegression(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	if _, stderr, code := c.run("squadron", "join", "--squadron", id, "--as", "builder"); code != 0 {
+		t.Fatalf("join: %d %s", code, stderr)
+	}
+	path := squadronFile(c, id)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var board map[string]any
+	if err := json.Unmarshal(body, &board); err != nil {
+		t.Fatal(err)
+	}
+	member := squadronMember(t, board, "builder")
+	pass, fail := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	member["last_pass_head"] = pass
+	member["gate_regression"] = map[string]any{
+		"head": fail, "diff_stat": " check-input | 1 +", "at": time.Now().UTC(),
+	}
+	body, err = json.Marshal(board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := c.run("admiral", "status", "--json")
+	if code != 0 || !strings.Contains(out, `"trigger": "regressed_after_pass"`) ||
+		!strings.Contains(out, `"source_ref": "squadron:`+id+`/builder"`) ||
+		!strings.Contains(out, pass+".."+fail) {
+		t.Fatalf("missing Squadron regression from status: %d %s %s", code, out, stderr)
+	}
+	out, stderr, code = c.run("admiral", "mute", "REGRESSED_AFTER_PASS", "--for", "1m", "--json")
+	if code != 0 || !strings.Contains(out, `"trigger": "regressed_after_pass"`) {
+		t.Fatalf("named trigger was not accepted by mute: %d %s %s", code, out, stderr)
+	}
+}
+
 // ageHeartbeats rewrites every member heartbeat in the squadron file into the
 // past: the clock cannot be injected into a real binary, so time passing is the
 // one thing the test edits on disk.
