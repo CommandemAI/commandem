@@ -3,6 +3,7 @@
 package terminals
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -72,7 +73,12 @@ const startingGrace = 30 * time.Second
 // each client). Two -ls pollers against one idle live holder saw that 1 time
 // in 300, and the shell launcher polls -ls while it waits for the first
 // attach, so one reading could call a just-started holder not running
-// (Mission m-df0336ef).
+// (Mission m-df0336ef). Client commands meet the same moment: with one -ls
+// poller beside it, `screen -S <holder> -X` failed 30 times in 300 with
+// "No screen session found" against a live holder (0 in 300 without the
+// poller), and a close then read as unacknowledged (push 32). Every reading
+// and client command here goes through listing or command, which reread
+// within this bound while the holder process is alive.
 const deadListingSamples = 5
 
 const deadListingPause = 50 * time.Millisecond
@@ -250,22 +256,53 @@ func (m Manager) probe(s Session) string {
 	if e != nil || st.Mode()&(os.ModeSocket|os.ModeNamedPipe) == 0 || !owned(st) {
 		return "unknown"
 	}
+	if listed := m.listing(s); listed == "attached" || listed == "detached" {
+		return "running"
+	}
+	return "unknown"
+}
+
+// listing reads how `screen -ls` lists s's holder. A dead reading of a holder
+// whose process is alive is read again, within deadListingSamples; any other
+// answer, or a gone process, is final.
+func (m Manager) listing(s Session) string {
 	for sample := 1; ; sample++ {
 		listed := m.listed(s.Socket)
-		if listed == "running" {
-			return "running"
-		}
-		// Only a dead reading of a holder whose process is alive is re-read;
-		// any other answer, or a gone process, is final.
 		if listed != "dead" || sample >= deadListingSamples || !holderAlive(s) {
-			return "unknown"
+			return listed
 		}
 		time.Sleep(deadListingPause)
 	}
 }
 
-// listed runs `screen -ls` once and reports how it lists socket: "running"
-// (Detached or Attached), "dead" (Dead ???), or "unknown".
+// command runs one screen client command (-S <socket> args...) at s's holder.
+// A failure that says screen found no session, from a holder whose process is
+// alive, means the command never reached the holder, so it is safe to send
+// again: it is, within deadListingSamples. Any other failure is final.
+func (m Manager) command(ctx context.Context, s Session, args ...string) error {
+	argv := append([]string{"-c", "/dev/null", "-S", s.Socket}, args...)
+	for sample := 1; ; sample++ {
+		cmd := exec.CommandContext(ctx, m.Screen, argv...)
+		cmd.Env = m.env()
+		cmd.WaitDelay = time.Second
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
+		missed := bytes.Contains(out, []byte("No screen session found")) || bytes.Contains(out, []byte("(Dead ???)"))
+		if !missed || ctx.Err() != nil || sample >= deadListingSamples || !holderAlive(s) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(deadListingPause):
+		}
+	}
+}
+
+// listed runs `screen -ls` once and reports how it lists socket: "attached",
+// "detached", "dead" (Dead ???), or "unknown".
 func (m Manager) listed(socket string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -286,8 +323,10 @@ func (m Manager) listed(socket string) string {
 		fields := strings.Fields(line)
 		if len(fields) > 1 && fields[0] == socket {
 			switch {
-			case strings.Contains(line, "(Detached)") || strings.Contains(line, "(Attached)"):
-				return "running"
+			case strings.Contains(line, "(Attached)"):
+				return "attached"
+			case strings.Contains(line, "(Detached)"):
+				return "detached"
 			case strings.Contains(line, "(Dead ???)"):
 				return "dead"
 			}
@@ -607,10 +646,7 @@ func (m Manager) Close(ctx context.Context, project, root, id string) error {
 		return errors.New("terminal liveness is unknown; holder and reference retained")
 	}
 	if state == "running" {
-		cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "quit")
-		cmd.Env = m.env()
-		cmd.WaitDelay = time.Second
-		if cmd.Run() != nil {
+		if m.command(ctx, s, "-X", "quit") != nil {
 			return errors.New("terminal holder did not acknowledge close; reference retained")
 		}
 	}
@@ -663,13 +699,10 @@ func (m Manager) CloseAllBeforeQuit(ctx context.Context, before func(Session)) (
 			continue
 		}
 		if state == "running" {
-			if before != nil && m.attached(ctx, s.Socket) {
+			if before != nil && m.listing(s) == "attached" {
 				before(s)
 			}
-			cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-X", "quit")
-			cmd.Env = m.env()
-			cmd.WaitDelay = time.Second
-			if cmd.Run() != nil {
+			if m.command(ctx, s, "-X", "quit") != nil {
 				retained++
 				continue
 			}
@@ -683,23 +716,4 @@ func (m Manager) CloseAllBeforeQuit(ctx context.Context, before func(Session)) (
 		}
 	}
 	return closed, retained, nil
-}
-
-func (m Manager) attached(ctx context.Context, socket string) bool {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-ls")
-	cmd.Env = m.env()
-	cmd.WaitDelay = time.Second
-	out, _ := cmd.Output()
-	if len(out) > 65536 {
-		return false
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) > 1 && fields[0] == socket && strings.HasSuffix(strings.TrimSpace(line), "(Attached)") {
-			return true
-		}
-	}
-	return false
 }

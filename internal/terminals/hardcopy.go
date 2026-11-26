@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 )
@@ -83,10 +82,7 @@ func (m Manager) Hardcopy(ctx context.Context, project, root, id string) (string
 		return "", err
 	}
 	out := filepath.Join(dir, "screen.txt")
-	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", s.Socket, "-p", "0", "-X", "hardcopy", "-h", out)
-	cmd.Env = m.env()
-	cmd.WaitDelay = time.Second
-	if err := cmd.Run(); err != nil {
+	if err := m.command(ctx, s, "-p", "0", "-X", "hardcopy", "-h", out); err != nil {
 		return "", errors.New("terminal holder did not answer")
 	}
 	// The holder writes the file after the command returns: wait until it

@@ -1,6 +1,7 @@
 package terminals
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,5 +111,160 @@ func TestProbeDeadListingWithoutHolderProcessIsNotReread(t *testing.T) {
 	}
 	if n := probeCalls(t, calls); n != 1 {
 		t.Fatalf("screen -ls ran %d times for a holder with no process; want 1", n)
+	}
+}
+
+// The same missing-reader moment hits screen's client commands: with one
+// `screen -ls` poller beside it (the launcher polls while it waits for the
+// first attach), `screen -S <holder> -X setenv` failed 30 times in 300 with
+// "(Dead ???) ... No screen session found." against a live holder, and 0 in
+// 300 without the poller (2026-11-26). Push 32's TestCloseBeforeAttach-
+// LeavesNoLauncher failed its close that way in 0.21 s.
+
+const missedSessionText = "There is a screen on:\n\tSOCK\t(Dead ???)\nRemove dead screens with 'screen -wipe'.\nNo screen session found."
+
+// flakyClientScreen is a screen stand-in. Successive `-ls` calls list the
+// socket with the given statuses (the last repeats). The first xFails `-X`
+// calls print xFailText and exit 1; later ones succeed, and a hardcopy writes
+// its file. Every call is logged.
+func flakyClientScreen(t *testing.T, socket string, ls []string, xFails int, xFailText string) (bin, log string) {
+	t.Helper()
+	dir := t.TempDir()
+	log = filepath.Join(dir, "calls")
+	statuses := filepath.Join(dir, "ls")
+	if err := os.WriteFile(statuses, []byte(strings.Join(ls, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failText := filepath.Join(dir, "xfail")
+	if err := os.WriteFile(failText, []byte(strings.ReplaceAll(xFailText, "SOCK", socket)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin = filepath.Join(dir, "screen")
+	script := "#!/bin/sh\n" +
+		"log='" + log + "'\n" +
+		"case \" $* \" in\n" +
+		"*\" -ls \"*)\n" +
+		"  n=$(grep -c '^ls$' \"$log\" 2>/dev/null); n=${n:-0}; echo ls >> \"$log\"\n" +
+		"  status=$(sed -n \"$((n + 1))p\" '" + statuses + "'); [ -n \"$status\" ] || status=$(tail -n 1 '" + statuses + "')\n" +
+		"  printf 'There is a screen on:\\n\\t%s\\t%s\\n1 Socket in somewhere.\\n\\n' '" + socket + "' \"$status\"; exit 1 ;;\n" +
+		"*\" -X \"*)\n" +
+		"  n=$(grep -c '^X' \"$log\" 2>/dev/null); n=${n:-0}; echo \"X $*\" >> \"$log\"\n" +
+		"  if [ \"$n\" -lt " + strconv.Itoa(xFails) + " ]; then cat '" + failText + "'; exit 1; fi\n" +
+		"  for a; do last=$a; done\n" +
+		"  case \" $* \" in *\" hardcopy \"*) printf 'hardcopy-content\\n' > \"$last\" ;; esac\n" +
+		"  exit 0 ;;\n" +
+		"esac\n" +
+		"exit 2\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+func clientCalls(t *testing.T, log, prefix string) int {
+	t.Helper()
+	b, _ := os.ReadFile(log)
+	n := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// recordedStubHolder is stubHolder with its reference saved, so Close and
+// Hardcopy can find it by project and root.
+func recordedStubHolder(t *testing.T, alive bool) (Manager, Session) {
+	t.Helper()
+	m, s := stubHolder(t, alive)
+	root, err := canonical(s.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Root = root
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.save(s); err != nil {
+		t.Fatal(err)
+	}
+	return m, s
+}
+
+func TestCloseRetriesAQuitTheHolderNeverReceived(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := flakyClientScreen(t, s.Socket, []string{"(Detached)"}, 1, missedSessionText)
+	m.Screen = bin
+	if err := m.Close(context.Background(), "P", s.Root, s.ID); err != nil {
+		t.Fatalf("close of a live holder that missed one quit: %v (quit calls %d)", err, clientCalls(t, log, "X"))
+	}
+	if n := clientCalls(t, log, "X"); n != 2 {
+		t.Fatalf("quit ran %d times; want 2", n)
+	}
+	if _, err := m.load(s.ID); err == nil {
+		t.Fatal("closed reference kept")
+	}
+}
+
+// Control: a holder that never takes the quit keeps its reference, within the bound.
+func TestClosePersistentMissedQuitRetainsReference(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := flakyClientScreen(t, s.Socket, []string{"(Detached)"}, 1000, missedSessionText)
+	m.Screen = bin
+	if err := m.Close(context.Background(), "P", s.Root, s.ID); err == nil {
+		t.Fatal("close reported success for a quit that never landed")
+	}
+	if n := clientCalls(t, log, "X"); n < 2 || n > deadListingSamples {
+		t.Fatalf("quit ran %d times; want between 2 and %d", n, deadListingSamples)
+	}
+	if _, err := m.load(s.ID); err != nil {
+		t.Fatalf("reference discarded after an unacknowledged close: %v", err)
+	}
+}
+
+// Control: another failure, or a gone holder process, is not retried.
+func TestCloseOtherFailureOrGoneProcessIsNotRetried(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		alive bool
+		text  string
+	}{{"other failure", true, "Permission denied."}, {"gone process", false, missedSessionText}} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, s := recordedStubHolder(t, tc.alive)
+			bin, log := flakyClientScreen(t, s.Socket, []string{"(Detached)"}, 1, tc.text)
+			m.Screen = bin
+			if err := m.Close(context.Background(), "P", s.Root, s.ID); err == nil {
+				t.Fatal("close reported success after a failed quit")
+			}
+			if n := clientCalls(t, log, "X"); n != 1 {
+				t.Fatalf("quit ran %d times; want 1", n)
+			}
+		})
+	}
+}
+
+func TestHardcopyRetriesACommandTheHolderNeverReceived(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := flakyClientScreen(t, s.Socket, []string{"(Detached)"}, 1, missedSessionText)
+	m.Screen = bin
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	text, err := m.Hardcopy(ctx, "P", s.Root, s.ID)
+	if err != nil || !strings.Contains(text, "hardcopy-content") {
+		t.Fatalf("hardcopy of a live holder that missed one command: %q %v (calls %d)", text, err, clientCalls(t, log, "X"))
+	}
+}
+
+// CloseAll warns about an attached holder before quitting it; one dead
+// reading must not hide the attachment.
+func TestCloseAllSeesAttachmentThroughADeadReading(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, _ := flakyClientScreen(t, s.Socket, []string{"(Attached)", "(Dead ???)", "(Attached)"}, 0, "")
+	m.Screen = bin
+	warned := 0
+	closed, retained, err := m.CloseAllBeforeQuit(context.Background(), func(Session) { warned++ })
+	if err != nil || closed != 1 || retained != 0 || warned != 1 {
+		t.Fatalf("closed=%d retained=%d warned=%d err=%v; want 1 0 1", closed, retained, warned, err)
 	}
 }
