@@ -9,9 +9,10 @@
 #
 # Staged non-test command and workbench Go source runs the command package's
 # output goldens. The prefs catalog and Preferences definition also trigger
-# the scalar completeness check. Only public CLI changes build the e2e site
-# check. Both test invocations use the capped runner's private support state.
-# The hook opts into a staged deletion scan because pre-commit omits deletes.
+# the scalar completeness check. Verb registrations and reference paths
+# check the site inventory. Tests use the capped runner's private state.
+# The hook scans the index for deleted paths and for gallery reference files
+# that pre-commit's filename filter does not pass.
 #
 # Escape hatches, disclosed: COMMANDEM_SKIP_CLI_GUARD=1 skips;
 # COMMANDEM_CLI_GUARD_NO_SLOT=1 skips the slot wrapper;
@@ -36,10 +37,16 @@ blob_matches() {
 output_reason=""
 prefs_reason=""
 public_reason=""
+inventory_reason=""
 classify_path() {
     local f="$1" blob="$2"
     case "$f" in
-        docs/verb-index.md|gallery/reference-cli.json|cmd/commandem/testdata/golden/*)
+        docs/verb-index.md|gallery/reference-cli.json)
+            public_reason="${public_reason:-$f}"
+            inventory_reason="${inventory_reason:-$f}" ;;
+        gallery/reference*)
+            inventory_reason="${inventory_reason:-$f}" ;;
+        cmd/commandem/testdata/golden/*)
             public_reason="${public_reason:-$f}" ;;
         cmd/commandem/*_test.go|internal/workbench/*_test.go|internal/support/*_test.go) ;;
         cmd/commandem/*.go)
@@ -49,6 +56,11 @@ classify_path() {
             fi
             if [ -z "$public_reason" ] && blob_matches "$blob" 'cobra\.|pflag|FlagSet|leafCobra|\.(Persistent)?Flags\(\)|verbGroupID'; then
                 public_reason="$f"
+            fi
+            if { [ -z "$inventory_reason" ] || [ -z "$public_reason" ]; } &&
+                blob_matches "$blob" '(^|[^[:alnum:]_])leaf(Cobra)?[[:space:]]*\(|\.AddCommand[[:space:]]*\(|cobra\.Command[[:space:]]*\{'; then
+                inventory_reason="${inventory_reason:-$f}"
+                public_reason="${public_reason:-$f}"
             fi ;;
         internal/workbench/*.go)
             output_reason="${output_reason:-$f}" ;;
@@ -74,24 +86,29 @@ if [ "$scan_deletions" -eq 1 ]; then
     # A final empty record proves the index scan succeeded. Disable rename
     # detection so a path moved outside the hook's scope counts as removed.
     scanned=0
-    while IFS= read -r -d '' f; do
-        if [ -z "$f" ]; then
+    while IFS= read -r -d '' change; do
+        if [ -z "$change" ]; then
             scanned=1
             break
         fi
-        classify_path "$f" "HEAD:$f"
+        IFS= read -r -d '' f || break
+        if [ "$change" = D ]; then
+            classify_path "$f" "HEAD:$f"
+        elif [[ "$f" == gallery/reference* ]]; then
+            classify_path "$f" ":$f"
+        fi
     done < <(
-        git diff --cached --name-only --no-ext-diff --no-renames --diff-filter=D -z -- \
-            cmd/commandem internal/support internal/workbench docs/verb-index.md gallery/reference-cli.json &&
+        git diff --cached --name-status --no-ext-diff --no-renames -z -- \
+            cmd/commandem internal/support internal/workbench docs/verb-index.md 'gallery/reference*' &&
             printf '\0'
     )
     if [ "$scanned" -ne 1 ]; then
-        echo "cli-surface-guard: could not inspect staged deletions" >&2
+        echo "cli-surface-guard: could not inspect staged CLI paths" >&2
         exit 2
     fi
 fi
 
-if [ -z "$output_reason$prefs_reason$public_reason" ]; then
+if [ -z "$output_reason$prefs_reason$public_reason$inventory_reason" ]; then
     if [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ]; then
         echo skip
     elif [ "$scan_deletions" -eq 1 ]; then
@@ -124,9 +141,19 @@ fi
 log="$(mktemp "${TMPDIR:-/tmp}/cli-surface-guard.XXXXXX")" || exit 2
 trap 'rm -f "$log"' EXIT
 status=0
-"${runner[@]}" -run "$selector" ./cmd/commandem >"$log" 2>&1 || status=1
+if [ -n "$selector" ]; then
+    "${runner[@]}" -run "$selector" ./cmd/commandem >"$log" 2>&1 || status=1
+fi
+site_selector=""
 if [ -n "$public_reason" ]; then
-    "${runner[@]}" -run '^TestSiteReferenceCLIContract$' ./test/e2e >>"$log" 2>&1 || status=1
+    site_selector='^TestSiteReferenceCLIContract$'
+fi
+if [ -n "$inventory_reason" ]; then
+    echo "cli-surface-guard: $inventory_reason triggers the reference identity inventory check" >&2
+    site_selector="${site_selector:+$site_selector|}"'^TestSiteReferenceIdentityInventory$'
+fi
+if [ -n "$site_selector" ]; then
+    "${runner[@]}" -run "$site_selector" ./test/e2e >>"$log" 2>&1 || status=1
 fi
 if [ "$status" -eq 0 ]; then
     echo "cli-surface-guard: CLI contract tests pass" >&2
@@ -158,6 +185,12 @@ if [ -n "$public_reason" ]; then
   - Site pin (TestSiteReferenceCLIContract): run make cli-pin-diff to review
     each summary and group. Keep gallery/reference-cli.json in the same
     ORDER as commandem man --json. Never silently regenerate the pin.
+EOF2
+fi
+if [ -n "$inventory_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Reference identity inventory (TestSiteReferenceIdentityInventory): review
+    the reference entries and their targets before updating the inventory pin.
 EOF2
 fi
 echo 'Skip (disclosed, not for routine use): COMMANDEM_SKIP_CLI_GUARD=1.' >&2

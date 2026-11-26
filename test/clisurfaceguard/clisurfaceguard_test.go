@@ -90,6 +90,7 @@ func TestTriggerDecision(t *testing.T) {
 		{"golden", "cmd/commandem/testdata/golden/help_x.txt", "x\n", "run"},
 		{"verb index", "docs/verb-index.md", "x\n", "run"},
 		{"site pin", "gallery/reference-cli.json", "{}\n", "run"},
+		{"site reference", "gallery/reference-settings.html", "<p>fixture</p>\n", "run"},
 		{"plain command source", "cmd/commandem/util.go", "package main\nfunc add(a, b int) int { return a + b }\n", "run"},
 		{"workbench output helper", "internal/workbench/list_output.go", "package workbench\n", "run"},
 		{"nested command output", "cmd/commandem/leaf/output.go", "package leaf\n", "run"},
@@ -123,14 +124,14 @@ func TestFailureNamesTheFix(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("a failing test run must fail the commit:\n%s", out)
 	}
-	for _, want := range []string{"make cli-pin-diff", "man --json", "ORDER", "Never silently regenerate", "TestSiteReferenceCLIContract"} {
+	for _, want := range []string{"make cli-pin-diff", "man --json", "ORDER", "Never silently regenerate", "TestSiteReferenceCLIContract", "before updating the inventory pin"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("failure output missing %q:\n%s", want, out)
 		}
 	}
 	for _, want := range []string{
 		"^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$ ./cmd/commandem",
-		"^TestSiteReferenceCLIContract$ ./test/e2e",
+		"^TestSiteReferenceCLIContract$|^TestSiteReferenceIdentityInventory$ ./test/e2e",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("guard omitted public tests %q:\n%s", want, out)
@@ -199,7 +200,7 @@ func TestPublicMarkerComesFromStagedSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code := run(t, repo, script, nil, file)
-	if code != 1 || !strings.Contains(out, "^TestSiteReferenceCLIContract$ ./test/e2e") {
+	if code != 1 || !strings.Contains(out, "^TestSiteReferenceCLIContract$|^TestSiteReferenceIdentityInventory$ ./test/e2e") {
 		t.Fatalf("unstaged content hid the public marker: exit %d\n%s", code, out)
 	}
 }
@@ -216,7 +217,43 @@ func TestStagedDeletionOptIn(t *testing.T) {
 	}
 	out, code := run(t, repo, script, nil, "--staged-deletions")
 	if code != 1 || !strings.Contains(out, "Golden|OutputGolden") ||
-		!strings.Contains(out, "^TestSiteReferenceCLIContract$ ./test/e2e") {
+		!strings.Contains(out, "^TestSiteReferenceCLIContract$|^TestSiteReferenceIdentityInventory$ ./test/e2e") {
 		t.Fatalf("staged deletion omitted the previous public marker: exit %d\n%s", code, out)
+	}
+}
+
+func TestIdentityInventoryScope(t *testing.T) {
+	const inventory = "^TestSiteReferenceIdentityInventory$ ./test/e2e"
+	const publicAndInventory = "^TestSiteReferenceCLIContract$|" + inventory
+	for _, tc := range []struct {
+		name, file, source, site string
+		args                     []string
+		commandPackage           bool
+	}{
+		{"reference file passed by pre-commit", "gallery/reference-cli.json", "{}\n", publicAndInventory, []string{"gallery/reference-cli.json"}, true},
+		{"reference file omitted by filter", "gallery/reference.html", "<p>fixture</p>\n", inventory, []string{"--staged-deletions"}, false},
+		{"verb index", "docs/verb-index.md", "fixture\n", publicAndInventory, []string{"docs/verb-index.md"}, true},
+		{"leaf verb", "cmd/commandem/verb.go", "package main\nvar c = leafCobra(\"new-verb\", \"fixture\", run)\n", publicAndInventory, []string{"cmd/commandem/verb.go"}, true},
+		{"command registration", "cmd/commandem/verb.go", "package main\nfunc add(root *command) { root.AddCommand(newVerb()) }\n", publicAndInventory, []string{"cmd/commandem/verb.go"}, true},
+		{"flagless verb", "cmd/commandem/verb.go", "package main\nvar c = leaf(\"new-verb\", \"fixture\", run)\n", publicAndInventory, []string{"cmd/commandem/verb.go"}, true},
+		{"flag only", "cmd/commandem/flag.go", "package main\nfunc flags(c *command) { c.Flags().Bool(\"flag\", false, \"fixture\") }\n", "^TestSiteReferenceCLIContract$ ./test/e2e", []string{"cmd/commandem/flag.go"}, true},
+		{"unrelated doc", "docs/dev-workflow.md", "fixture\n", "", []string{"--staged-deletions"}, false},
+		{"unrelated gallery file", "gallery/index.html", "fixture\n", "", []string{"--staged-deletions"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, script := fixture(t, "1")
+			stage(t, repo, tc.file, tc.source)
+			out, code := run(t, repo, script, nil, tc.args...)
+			if tc.site == "" {
+				if code != 0 || strings.Contains(out, "stub go test:") {
+					t.Fatalf("irrelevant path started the runner: exit %d\n%s", code, out)
+				}
+				return
+			}
+			if code != 1 || !strings.Contains(out, "-run "+tc.site) ||
+				strings.Contains(out, "./cmd/commandem") != tc.commandPackage || strings.Count(out, "./test/e2e") != 1 {
+				t.Fatalf("wrong inventory scope: exit %d\n%s", code, out)
+			}
+		})
 	}
 }
