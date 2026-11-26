@@ -182,6 +182,7 @@ commandem sessions <pat> --agent copilot --view --session ID [--json] # read a s
 commandem sessions --forget-copy --agent grok|copilot|muse|acp:<name> (--session ID | --all) [--yes] [--json] # delete the Commandem-kept chat copy (not project-scoped, no pattern; prompts unless --yes; the agent's own history is untouched; refused in an unattended run)
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
 commandem announce --history --archived # also list archived (never deleted) note records, content-free
+commandem announce --receipt <id> --json # inspect one retained note by its correlation ID
 commandem announce name switch <project> <key> <agent> [--dry-run] [--json] # after a tab's agent changes, rename a provider-named @name to the new provider (old names stay aliases), note the renamed tab once and every other live lane of the SAME project once; refused in an agent run or plugin
                               #   Legacy address/session/turn metadata stays
                               #   unknown; liveness/delivery are not verified.
@@ -1189,7 +1190,14 @@ section above or in `commandem <verb> -h`.
   with `--draft`, else skips it. Staging prints a correlation ID, not a
   delivery claim; the watcher writes a content-free durable outcome receipt
   (`delivered|drafted|skipped|expired`) and `announce --history [-n] [--json]`
-  inspects it. Addressed notes generate reply commands with `--draft`, so a
+  inspects it. `announce --receipt <id> [--json]` reads one exact ID from
+  the current staging, named mailbox, or routing receipt store. It exposes
+  `staged`, `delivered`, `read` (with explicit `read_at` evidence), or
+  `expired` in `receipt.lifecycle`, plus the routing `resolved_at` when known.
+  Other routing outcomes retain their own labels. App handoff and provider
+  input acceptance are distinct from a read. Current producers record no
+  read timestamps. For older archived outcomes use `announce --history --archived`.
+  Addressed notes generate reply commands with `--draft`, so a
   reply sends when its target lane is live and becomes a visible pending card
   when that lane is not live. Each live delivery SPENDS A TURN, so it confirms
   once (targeted-count upper bound, since the app resolves live-vs-non-live)

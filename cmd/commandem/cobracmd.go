@@ -578,8 +578,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("draft", false, "Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.")
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
-				fs.Bool("json", false, "Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
+				fs.Bool("json", false, "Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
 				fs.Bool("history", false, "Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.")
+				fs.String("receipt", "", "Inspect one retained note by exact correlation ID; accepts only --json and stages nothing.")
 				fs.Bool("archived", false, "With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.")
 				fs.Bool("lanes", false, "Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
@@ -605,6 +606,8 @@ func subcommands() []*cobra.Command {
 				"target lane. The\n"+
 				"watcher records each delivered/drafted/skipped/expired result; inspect\n"+
 				"them with `commandem announce --history` (or --history --json).\n\n"+
+				"`commandem announce --receipt <id>` reads one note's content-free lifecycle.\n"+
+				"App handoff and provider input acceptance do not establish a read.\n\n"+
 				"Permanent tab names: `announce name set <name> <provider@UUID>` binds\n"+
 				"one unique observed ledger tab; `announce name ls` lists bindings, even\n"+
 				"while offline. `--to @name` stores a local note for that exact project/tab\n"+
@@ -2569,7 +2572,7 @@ func execute(args []string) int {
 	if handled, code := tryAnnounceNameList(args); handled {
 		return code
 	}
-	if handled, code := tryAnnounceLanes(args); handled {
+	if handled, code := tryAnnounceInspection(args); handled {
 		return code
 	}
 	if clisCatalogRequested(args) {

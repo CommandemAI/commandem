@@ -45,6 +45,9 @@ import (
 //
 // It is deliberately NOT for hook/infra changes that self-teach at the gate.
 func cmdAnnounce(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed("receipt") {
+		return cmdAnnounceReceipt(cmd, args)
+	}
 	squadronCoordinatorBeat() // the coordinator talking is alive; best-effort, silent
 	lanes, _ := cmd.Flags().GetBool("lanes")
 	if lanes {

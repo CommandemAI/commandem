@@ -49,7 +49,7 @@ func main() {
 	if handled, code := tryAnnounceNameList(os.Args[1:]); handled {
 		os.Exit(code)
 	}
-	if handled, code := tryAnnounceLanes(os.Args[1:]); handled {
+	if handled, code := tryAnnounceInspection(os.Args[1:]); handled {
 		os.Exit(code)
 	}
 	if clisCatalogRequested(os.Args[1:]) {

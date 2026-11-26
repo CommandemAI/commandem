@@ -626,12 +626,13 @@ Stage an operator note for live chat sessions or durable named tabs; inspect its
 | `--group` | Announce to every project in this group. |
 | `--history` | Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing. |
 | `--idempotency-key` | With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one. |
-| `--json` | Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm). |
+| `--json` | Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm). |
 | `--lanes` | Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing. |
 | `-n, --n` | With --history: maximum recent outcomes (0 = all). |
 | `--not-owner` | Never mark the note as the owner's, even from an interactive terminal. |
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
+| `--receipt` | Inspect one retained note by exact correlation ID; accepts only --json and stages nothing. |
 | `--role` | Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed. |
 | `--tag` | Announce to every project with this tag. |
 | `--theater` | Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist). |

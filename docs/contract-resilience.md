@@ -204,8 +204,13 @@ asynchronous routing lifecycle is a separate coverage unit; dispatch behavior
 and frozen routing outcomes are unchanged.
 
 The finite delivery stages, acknowledgement modes and observation reasons are
-pinned by both clients against `contract/vocab.json`; the JSON receipt schema
-and existing outcome codes remain unchanged.
+pinned by both clients against `contract/vocab.json`. Existing outcome codes
+remain unchanged. `announce --receipt <id> --json` adds a single-note lifecycle
+projection over retained state. The optional `read_at` field requires an
+explicit timestamp on a delivered receipt, at or after staging and routing
+resolution. The app and provider observation paths currently produce no such
+timestamp, including when a Codex steer acknowledgement confirms input
+acceptance. Legacy receipts remain readable without it.
 
 The passive Swift Claude model catalog follows the state-file rule with a
 unique recovery filename: `claude-models-<account-key>.json.corrupt-<UUID>`. It
