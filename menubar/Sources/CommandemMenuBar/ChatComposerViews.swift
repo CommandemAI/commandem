@@ -1211,6 +1211,26 @@ extension ChatPaneView {
             heldBurstOriginalRewind = nil
             heldBurstSuppressedFingerprint = ""
         }
+        // "@admiral ..." typed in a project chat goes to the one Admiral chat
+        // (the toolbar panel), tagged with this project as context.
+        if chat.pendingImages.isEmpty,
+           let handoff = AdmiralTab.handoff(text, fromProject: project, namespace: chatNamespace) {
+            let original = draft
+            draft = ""
+            draftSaveTask?.cancel()
+            ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
+                                    ? project : chat.registryPreferenceKey)
+            clearPromptQualityReview()
+            Task { @MainActor in
+                if case .failed(let why) = await AdmiralWakeWiring.sendHandoff(handoff) {
+                    chat.notice = "\(AdmiralBranding.name) did not take the message (\(why)). Your draft is back."
+                    draft = original
+                } else {
+                    chat.notice = "Sent to \(AdmiralBranding.name). Open its panel to read the reply."
+                }
+            }
+            return
+        }
         let roadmapRef = CommandemWeek.workRef(in: text)
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
         let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)
