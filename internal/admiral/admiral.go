@@ -206,16 +206,24 @@ func FromView(v squadron.View) rules.AdmSquadron {
 			WaitingBuildSlot: m.Status == squadron.StatusWaitingBuildSlot, Claims: claims[m.ID],
 		}
 		if m.Status == squadron.StatusBlocked {
-			am.BlockedSince = blockedSince(v.Events, m.ID)
+			am.BlockedSince = statusSince(v.Events, m.ID, squadron.StatusBlocked)
+		}
+		// The effective status becomes stopped when the process dies. Keep
+		// the last owner-wait beat so the rules can escalate that death.
+		if m.ReportedStatus == squadron.StatusWaitingOwner {
+			am.Status = string(squadron.StatusWaitingOwner)
+			am.OwnerWaitingSince = statusSince(v.Events, m.ID, squadron.StatusWaitingOwner)
+			if am.OwnerWaitingSince.IsZero() {
+				am.OwnerWaitingSince = m.HeartbeatAt
+			}
 		}
 		q.Members = append(q.Members, am)
 	}
 	return q
 }
 
-// blockedSince is the time of the member's latest status change when that
-// change was to blocked; zero when unknown (the trigger then stays quiet).
-func blockedSince(events []squadron.Event, member string) time.Time {
+// statusSince returns the last status change time if it matches the current status.
+func statusSince(events []squadron.Event, member string, status squadron.Status) time.Time {
 	var at time.Time
 	var detail string
 	for _, e := range events {
@@ -223,7 +231,7 @@ func blockedSince(events []squadron.Event, member string) time.Time {
 			at, detail = e.At, e.Detail
 		}
 	}
-	if detail != string(squadron.StatusBlocked) {
+	if detail != string(status) {
 		return time.Time{}
 	}
 	return at
