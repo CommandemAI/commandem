@@ -303,7 +303,7 @@ enum BridgeDashboard {
         case .unavailable(let why)?:
             return [.note("Lanes, Campaigns and Missions could not be read: " + BridgeDoc.clip(why, 160))] + squadrons
         case .ok(let view)?:
-            let c = BridgeCommand.build(view, scope: scope, now: now)
+            let c = BridgeCommand.build(view, scope: scope, now: now, names: AgentNameIndex(rows: input.profiles))
             var out: [BridgeDashItem] = []
             /// A capped card list, or the whole list as one document when expanded.
             func list<T>(_ section: BridgeCommandSection, _ rows: [T], item: (T) -> BridgeDashItem, line: (T) -> String) {

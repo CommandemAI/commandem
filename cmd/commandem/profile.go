@@ -1,16 +1,21 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/agentprofile"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/squadron"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // cmdProfile is `commandem profile ls|show|rename|set-picture|names`: the
@@ -46,11 +51,12 @@ func cmdProfile(cmd *cobra.Command, args []string) int {
 		if err != nil {
 			return nil, err
 		}
-		profiles, err := ps.Ensure(agentprofile.MemberIDs(sq)...)
+		chats := liveChatLanes()
+		profiles, err := ps.Ensure(agentprofile.MemberIDsWith(sq, chats)...)
 		if err = warnNewer(err); err != nil {
 			return nil, err
 		}
-		return agentprofile.Collect(sq, profiles), nil
+		return agentprofile.CollectWith(sq, chats, profiles), nil
 	}
 	switch args[0] {
 	case "ls":
@@ -177,4 +183,47 @@ func pictureWords(p agentprofile.Picture) string {
 		}
 		return "robot from the agent id"
 	}
+}
+
+// liveChatLanes reads the chat lane ledger and keeps the rows whose process is
+// still the one the ledger recorded (same pid and start time). The ledger is
+// stored evidence, not proof of life, so a row with no matching process is
+// dropped and never gets a profile. When the process table cannot be read no
+// lane is claimed: an agent is named only on evidence.
+func liveChatLanes() []agentprofile.ChatLane {
+	snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil || len(snap.Lanes) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,lstart=").Output()
+	if err != nil {
+		return nil
+	}
+	births := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 {
+			births[f[0]] = strings.Join(f[1:], " ")
+		}
+	}
+	val := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	var lanes []agentprofile.ChatLane
+	for _, e := range snap.Lanes {
+		if e.PID == nil || e.Lstart == nil || val(e.Project) == "" {
+			continue
+		}
+		if births[fmt.Sprint(*e.PID)] != strings.Join(strings.Fields(*e.Lstart), " ") {
+			continue
+		}
+		lanes = append(lanes, agentprofile.ChatLane{Agent: val(e.Agent), Project: val(e.Project),
+			PreferenceKey: val(e.PreferenceKey), State: e.State, Account: val(e.Account), Address: val(e.Address)})
+	}
+	return lanes
 }

@@ -3,7 +3,9 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -141,5 +143,71 @@ func TestProfileVerb(t *testing.T) {
 	}
 	if code != 0 || json.Unmarshal([]byte(out), &names) != nil || names.NameList.Custom {
 		t.Fatalf("names --reset: %d %s", code, out)
+	}
+}
+
+// A live chat lane is named on first sight, and the profile survives a resume
+// (a new process and a new lane address on the same tab key). A ledger row
+// whose process is gone gets no profile.
+func TestProfileChatLaneStableAcrossResume(t *testing.T) {
+	c := newCLI(t)
+	spawn := func() (int, string) {
+		cmd := exec.Command("sleep", "120")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _, _ = cmd.Process.Wait() })
+		ls, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(cmd.Process.Pid)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cmd.Process.Pid, strings.TrimSpace(string(ls))
+	}
+	write := func(rows ...map[string]any) {
+		b, _ := json.Marshal(rows)
+		p := supportPath(c.home, "chat_processes.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := "Harbor\x01tab:2"
+	pid1, birth1 := spawn()
+	write(map[string]any{"pid": pid1, "lstart": birth1, "project": "Harbor", "agent": "claude", "preferenceKey": key,
+		"address": "claude@11111111-1111-4111-8111-111111111111", "session_id": "s1", "state": "busy"},
+		map[string]any{"pid": 999999, "lstart": "Mon Jan  1 00:00:00 2001", "project": "Harbor", "agent": "codex", "preferenceKey": "Harbor\x01tab:9"})
+	type lane struct {
+		profileView
+		Kind          string `json:"kind"`
+		PreferenceKey string `json:"preference_key"`
+		Project       string `json:"project"`
+	}
+	list := func() []lane {
+		out, e, code := c.run("profile", "ls", "--json")
+		if code != 0 {
+			t.Fatalf("profile ls: %s", e)
+		}
+		var r struct {
+			Profiles []lane `json:"profiles"`
+		}
+		if err := json.Unmarshal([]byte(out), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.Profiles
+	}
+	first := list()
+	if len(first) != 1 || first[0].Kind != "chat_lane" || first[0].PreferenceKey != key || first[0].Tags.Agent != "claude" ||
+		first[0].Ring != "busy" || first[0].Name == "" || first[0].Name == first[0].ID {
+		t.Fatalf("one live chat lane expected (the dead row must get none): %+v", first)
+	}
+	// Resume: new process, new address, new session, same tab key.
+	pid2, birth2 := spawn()
+	write(map[string]any{"pid": pid2, "lstart": birth2, "project": "Harbor", "agent": "claude", "preferenceKey": key,
+		"address": "claude@22222222-2222-4222-8222-222222222222", "session_id": "s2", "state": "idle"})
+	again := list()
+	if len(again) != 1 || again[0].ID != first[0].ID || again[0].Name != first[0].Name || again[0].Ring != "idle" {
+		t.Fatalf("profile changed across a resume: %+v vs %+v", again, first)
 	}
 }
