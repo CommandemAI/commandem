@@ -553,8 +553,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		hooks.Reseed = func(sessionID string) string { return orchSeeder.SeedForNextTurn(ctx, sessionID) }
 		if verifyCmd != "" {
 			hooks.Verify = func() (bool, string) {
+				recordGateHead := launch.observeGateHead(ctx, rec, w, verifyCmd)
 				c := gateCommand(ctx, w.Dir, verifyCmd)
 				out, verr := c.CombinedOutput()
+				recordGateHead(verr)
 				return verr == nil, string(out)
 			}
 		}
@@ -1620,9 +1622,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				guard := o.verifyGuard
 				wdir := w.Dir
 				hooks.Verify = func() (bool, string) {
+					recordGateHead := launch.observeGateHead(ctx, rec, w, o.verifyCmd)
 					c := gateCommand(ctx, wdir, o.verifyCmd)
 					out, verr := c.CombinedOutput()
 					if verr != nil {
+						recordGateHead(verr)
 						return false, string(out)
 					}
 					// phase 313 extended to the fleet: a PASS that subverted the
@@ -1641,6 +1645,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 							return false, b.String()
 						}
 					}
+					recordGateHead(nil)
 					return true, string(out)
 				}
 			}

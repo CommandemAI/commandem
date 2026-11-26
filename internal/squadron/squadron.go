@@ -204,6 +204,11 @@ type Member struct {
 	Track []Span `json:"track,omitempty"`
 	// OwnerWaitStartedAt survives churn in the bounded event and beat histories.
 	OwnerWaitStartedAt *time.Time `json:"owner_wait_started_at,omitempty"`
+	// LastPassHead is a committed head observed passing this member's shell
+	// gate. It does not establish a discriminating or owner-approved check.
+	LastPassHead         string          `json:"last_pass_head,omitempty"`
+	LastPassGateRevision string          `json:"last_pass_gate_revision,omitempty"`
+	GateRegression       *GateRegression `json:"gate_regression,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.

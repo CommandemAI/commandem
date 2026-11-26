@@ -20,6 +20,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/CommandemAI/commandem/internal/swarmtemplate"
@@ -156,6 +157,18 @@ func TestSwarmTemplateExecuteAgentProcess(t *testing.T) {
 			fail("new test addition")
 		}
 		w.Mutation = "added ordinary_test.go"
+	case "lock-passing-ref":
+		boards, _, err := squadron.Open().ListReadOnly()
+		if err != nil || len(boards) != 1 || boards[0].SwarmID != selected.SwarmID {
+			fail("passing ref lock fixture has no matching Squadron")
+		}
+		refs := filepath.Join(filepath.Dir(filepath.Dir(gitDir)), "refs", "commandem", "pass", boards[0].ID)
+		if err := os.MkdirAll(refs, 0700); err != nil {
+			fail("passing ref lock directory")
+		}
+		if err := os.WriteFile(filepath.Join(refs, selected.SwarmWorker+".lock"), nil, 0600); err != nil {
+			fail("passing ref lock creation")
+		}
 	}
 	data, _ := json.Marshal(w)
 	f, err := os.CreateTemp(filepath.Join(root, "evidence"), "s8e-"+selected.RunID+"-*.json")
@@ -365,6 +378,77 @@ func TestSwarmTemplateExecuteDelivery(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(f.root, "evidence", fmt.Sprintf("gate-s8e-%d", i))); err != nil {
 			t.Fatal("verifier did not run", err)
 		}
+	}
+}
+
+func TestSwarmTemplateExecuteRecordsPassingHeads(t *testing.T) {
+	f := newTemplateExecutionFixture(t)
+	code, out, stderr := templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("execute: %d %s %s", code, out, stderr)
+	}
+	execution := executionEnvelope(t, out)
+	boards, _, err := squadron.Open().ListReadOnly()
+	if err != nil || len(boards) != 1 || boards[0].SwarmID != execution.SwarmID {
+		t.Fatalf("expected exact Squadron for %s: %v, %v", execution.SwarmID, boards, err)
+	}
+	repo := f.project.WorkingDir
+	head, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := 0
+	for _, worker := range boards[0].Members {
+		if worker.RunID == "" {
+			continue
+		}
+		recorded++
+		ref := "refs/commandem/pass/" + boards[0].ID + "/" + worker.ID
+		got, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", ref).Output()
+		if err != nil || !reflect.DeepEqual(got, head) {
+			t.Errorf("worker %s passing ref %s = %q, %v; want %q", worker.ID, ref, got, err, head)
+		}
+		if worker.LastPassHead != strings.TrimSpace(string(head)) || worker.GateRegression != nil {
+			t.Errorf("wrong member pass state: %s head=%s regression=%+v", worker.ID, worker.LastPassHead, worker.GateRegression)
+		}
+	}
+	if recorded != 3 || len(execution.Results) != recorded {
+		t.Errorf("observed %d recorded members for %d execution results; want 3", recorded, len(execution.Results))
+	}
+}
+
+func TestSwarmTemplateExecuteKeepsGateOutcomeWhenHeadCannotBeRecorded(t *testing.T) {
+	for _, test := range []struct{ name, mutation, warning string }{
+		{"dirty worktree", "new", "the gate checkout has files outside its recorded commit"},
+		{"failed ref write", "lock-passing-ref", "write passing ref"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			newTemplateExecutionFixture(t)
+			t.Setenv("S8E_TEST_MUTATION", test.mutation)
+			var code int
+			var out, stderr string
+			log := captureStderr(t, func() {
+				code, out, stderr = templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json")
+			})
+			if code != 0 || !strings.Contains(log, test.warning) {
+				t.Fatalf("exit %d, missing head recording warning %q: %s %s %s", code, test.warning, out, stderr, log)
+			}
+			execution := executionEnvelope(t, out)
+			for _, result := range execution.Results {
+				if result.Reason != "verified" || result.Turns != 1 {
+					t.Errorf("head recording changed the gate outcome: %+v", result)
+				}
+			}
+			boards, _, err := squadron.Open().ListReadOnly()
+			if err != nil || len(boards) != 1 || boards[0].SwarmID != execution.SwarmID {
+				t.Fatalf("expected exact Squadron for %s: %v, %v", execution.SwarmID, boards, err)
+			}
+			for _, worker := range boards[0].Members {
+				if worker.LastPassHead != "" {
+					t.Errorf("worker %s was stamped without a recorded pass ref: %q", worker.ID, worker.LastPassHead)
+				}
+			}
+		})
 	}
 }
 func TestSwarmTemplateExecuteAuthorization(t *testing.T) {
