@@ -2696,6 +2696,7 @@ enum Snapshot {
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bots" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderBotsSamples(into: dir)
+            renderChatTabSearchSamples(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "dashboards" {
@@ -9812,6 +9813,7 @@ enum Snapshot {
         renderAdmiralSamples(into: dir)
         renderSquadronLaunchSamples(into: dir)
         renderBotsSamples(into: dir)
+        renderChatTabSearchSamples(into: dir)
         // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and
         // ReviewPaneView inside the work-pane chrome, fed prepared inputs through
         // their preview seam, so the header, the one document and the pane

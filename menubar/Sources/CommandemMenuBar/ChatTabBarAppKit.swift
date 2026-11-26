@@ -176,7 +176,7 @@ final class ChatTabBarContainerView: NSView {
     static let barHeight: CGFloat = ChatTabBarView.chipHeight
     private static let addButtonWidth: CGFloat = 28
     static var addButtonReservedWidth: CGFloat { addButtonWidth }
-    private static let overflowButtonWidth: CGFloat = 20
+    private static let overflowButtonWidth: CGFloat = 28
     private static let edgeFadeWidth: CGFloat = 18
     private static let trailingGap: CGFloat = 2
 
@@ -188,6 +188,10 @@ final class ChatTabBarContainerView: NSView {
     private let fadeTrailing = ChatTabEdgeFadeView(leading: false)
 
     private var onAddCallback: (() -> Void)?
+    private var searchOnSelect: ((Int) -> Void)?
+    private var searchOnClose: ((Int) -> Void)?
+    private var searchPopover: NSPopover?
+    private var searchModel: ChatTabSearchModel?
     private struct SelectedRevealState: Equatable {
         let viewportSize: NSSize
         let documentSize: NSSize
@@ -204,11 +208,17 @@ final class ChatTabBarContainerView: NSView {
         addButton = ChatTabBarContainerView.makeIconButton(systemSymbolName: "plus",
             accessibilityDescription: "New chat tab", toolTip: "New chat tab")
         overflowButton = ChatTabBarContainerView.makeIconButton(systemSymbolName: "chevron.down",
-            accessibilityDescription: "Show hidden tabs", toolTip: "More tabs")
+            accessibilityDescription: "Search tabs", toolTip: "Search tabs (\u{2325}\u{2318}A)")
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         overflowButton.imagePosition = .imageLeading
-        overflowButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        overflowButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        // A visible control, not a bare glyph: the owner could not find the
+        // overflow chevron in the crowded strip (2026-11-25).
+        overflowButton.wantsLayer = true
+        overflowButton.layer?.cornerRadius = 6
+        overflowButton.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
+        overflowButton.contentTintColor = .labelColor
 
         scrollView.drawsBackground = false
         scrollView.hasHorizontalScroller = false
@@ -286,6 +296,9 @@ final class ChatTabBarContainerView: NSView {
                colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
                providerSeeds: ProviderSeedContext = .production) {
         onAddCallback = onAdd
+        searchOnSelect = onSelect
+        searchOnClose = onClose
+        ChatTabSearchRegistry.register(self, pane: paneKey)
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
@@ -398,7 +411,7 @@ final class ChatTabBarContainerView: NSView {
     private func updateOverflowChrome() {
         let count = hiddenChips.count
         overflowButton.title = String(count)
-        overflowButton.setAccessibilityLabel("Show \(count) hidden tabs")
+        overflowButton.setAccessibilityLabel("Search tabs, \(count) hidden")
         updateFades()
     }
 
@@ -453,11 +466,33 @@ final class ChatTabBarContainerView: NSView {
         return menu
     }
 
-    @objc private func overflowTapped() {
-        let hidden = hiddenChips
-        guard !hidden.isEmpty else { return }
-        let menu = makeOverflowMenu(for: hidden)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: overflowButton)
+    @objc private func overflowTapped() { presentTabSearch() }
+
+    /// Opens the Chrome-style tab search for this pane (the overflow control
+    /// and the Option-Command-A shortcut). Every tab is listed, hidden or not.
+    /// A second call closes it. Returns whether a list is now showing.
+    @discardableResult
+    func presentTabSearch() -> Bool {
+        if let popover = searchPopover, popover.isShown { popover.close(); return false }
+        let items = bar.chipViews.map(\.item)
+        guard !items.isEmpty, window != nil else { return false }
+        let rows = ChatTabSearch.rows(items: items, selected: bar.selectedID)
+        let icons = bar.overflowIdentityImages(for: items, appearance: effectiveAppearance)
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = false
+        let model = ChatTabSearchModel(rows: rows, icons: icons,
+            onSelect: { [weak self] id in self?.searchOnSelect?(id) },
+            onClose: { [weak self] id in self?.searchOnClose?(id) },
+            onDismiss: { [weak popover] in popover?.close() })
+        let host = NSHostingController(rootView: ChatTabSearchView(model: model))
+        host.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = host
+        searchPopover = popover
+        searchModel = model
+        let anchor = overflowButton.isHidden ? addButton : overflowButton
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        return true
     }
 
     @objc private func overflowItemSelected(_ sender: NSMenuItem) {
@@ -475,6 +510,10 @@ final class ChatTabBarContainerView: NSView {
     var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
     var scrollViewFrameForTesting: NSRect { scrollView.frame }
     var overflowMenuForTesting: NSMenu { makeOverflowMenu(for: hiddenChips) }
+    var tabSearchShownForTesting: Bool { searchPopover?.isShown ?? false }
+    var tabSearchModelForTesting: ChatTabSearchModel? { searchModel }
+    func closeTabSearchForTesting() { searchPopover?.close() }
+    var overflowButtonTitleForTesting: String { overflowButton.title }
 #endif
 }
 
