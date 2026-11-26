@@ -974,8 +974,12 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 		return c
 	}
 	v := squadronShowView(sq)
+	deferred := squadronCloseDeferred(v)
 	if jsonOut {
-		return emitJSON(map[string]any{"squadron": v})
+		return emitJSON(map[string]any{"squadron": struct {
+			squadron.View
+			AutoCloseDeferred *squadronCloseDeferral `json:"auto_close_deferred,omitempty"`
+		}{View: v, AutoCloseDeferred: deferred}})
 	}
 	fmt.Println(squadronHeadline(v))
 	if v.CoordinatorSilent != "" {
@@ -1044,6 +1048,15 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	}
 	if v.AutoCloseQueuePending {
 		fmt.Println("  auto-close waiting for unfinished planned tasks")
+	}
+	if deferred != nil {
+		if deferred.WholeTick {
+			fmt.Printf("  auto-close deferred when Lookout skipped the whole tick at %.1f per core (tick limit %.1f, reconciliation limit %.1f)\n",
+				deferred.LoadPerCore, deferred.TickLimitPerCore, deferred.ReconciliationLimitPerCore)
+		} else {
+			fmt.Printf("  auto-close deferred by the latest Lookout tick at %.1f per core (reconciliation limit %.1f)\n",
+				deferred.LoadPerCore, deferred.ReconciliationLimitPerCore)
+		}
 	}
 	for _, b := range v.AutoCloseBlockers {
 		fmt.Printf("  auto-close waiting for %s: %s\n", b.Member, b.Reason)

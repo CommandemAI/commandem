@@ -10,11 +10,49 @@ import (
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/squadron"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 const squadronCloseBudget = 2 * time.Second
+
+type squadronCloseDeferral struct {
+	At                         time.Time `json:"at"`
+	WholeTick                  bool      `json:"whole_tick"`
+	LoadPerCore                float64   `json:"load_per_core"`
+	ReconciliationLimitPerCore float64   `json:"reconciliation_limit_per_core"`
+	TickLimitPerCore           float64   `json:"tick_limit_per_core,omitempty"`
+}
+
+// An older load skip remains in Lookout state after a later normal tick.
+// Only the latest tick can explain why an eligible board is still open.
+func squadronCloseDeferred(v squadron.View) *squadronCloseDeferral {
+	if !v.Open || !v.AutoCloseReady {
+		return nil
+	}
+	dir := support.InspectionPath(admiral.StateDirName)
+	if dir == "" {
+		return nil
+	}
+	st, _, err := admiral.LoadState(dir, false)
+	if err != nil || (st.State != admiral.StateWatching && st.State != admiral.StateNoQuota) ||
+		st.LastTick == nil || st.LastTick.IsZero() || st.LastSkip == nil || !st.LastSkip.At.Equal(*st.LastTick) {
+		return nil
+	}
+	skip := st.LastSkip
+	if skip.LoadPerCore <= admiral.LoadHeavyLine || skip.Whole != (skip.LoadPerCore > admiral.LoadSkipLine) {
+		return nil
+	}
+	result := &squadronCloseDeferral{
+		At: skip.At, WholeTick: skip.Whole, LoadPerCore: skip.LoadPerCore,
+		ReconciliationLimitPerCore: admiral.LoadHeavyLine,
+	}
+	if skip.Whole {
+		result.TickLimitPerCore = admiral.LoadSkipLine
+	}
+	return result
+}
 
 func squadronCloseProbe(ctx context.Context, s *squadron.Squadron, now time.Time) squadron.AutoCloseProbe {
 	configs, _ := registry.Load()
