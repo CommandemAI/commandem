@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/lanelive"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
@@ -69,11 +70,12 @@ type Mute struct {
 // Sources injects every read so the gather is testable without a machine.
 // A nil func is reported as an unavailable source, never as an empty one.
 type Sources struct {
-	Now        func() time.Time
-	SupportDir string
-	Squadrons  func() ([]rules.AdmSquadron, error)
-	Usage      func() ([]rules.AdmAccount, error)
-	Load       func() (loadPerCore float64, heavyBusy int, err error)
+	Now             func() time.Time
+	SupportDir      string
+	LaneLiveMinutes int
+	Squadrons       func() ([]rules.AdmSquadron, error)
+	Usage           func() ([]rules.AdmAccount, error)
+	Load            func() (loadPerCore float64, heavyBusy int, err error)
 	// Slots reports the effective build-slot limit; optional.
 	Slots    func() *SlotsInfo
 	Verifier func() ([]rules.AdmVerifierRecord, error)
@@ -94,7 +96,7 @@ func Gather(src Sources) Status {
 	if src.Now != nil {
 		now = src.Now()
 	}
-	snap := rules.AdmiralSnapshot{Now: now}
+	snap := rules.AdmiralSnapshot{Now: now, LaneLiveMinutes: src.LaneLiveMinutes}
 	var rows []SourceRow
 	note := func(name string, err error) {
 		r := SourceRow{Name: name, OK: err == nil}
@@ -234,36 +236,13 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 				am.OwnerWaitingSince = m.HeartbeatAt
 			}
 		}
-		if am.Live && m.ID == q.Coordinator && m.SessionID != "" {
-			q.CoordinatorLastTurnEnd, q.CoordinatorChatBusy = liveSessionActivity(lanes, m.SessionID, processMatches)
+		if am.Live && m.ID == q.Coordinator {
+			// In-process joins record the parent tab's session as SessionID.
+			q.CoordinatorActivity = lanelive.Observe(m.SessionID, lanes, processMatches)
 		}
 		q.Members = append(q.Members, am)
 	}
 	return q
-}
-
-// liveSessionActivity accepts only an exact recorded session and a verified
-// process identity. A row left behind by a dead or reused PID is not evidence.
-func liveSessionActivity(lanes []chatlanes.Entry, sessionID string, processMatches func(int, string) bool) (time.Time, bool) {
-	var latest time.Time
-	var busy bool
-	for _, lane := range lanes {
-		if lane.SessionID == nil || *lane.SessionID != sessionID ||
-			lane.PID == nil || *lane.PID <= 0 || lane.Lstart == nil || *lane.Lstart == "" {
-			continue
-		}
-		if !processMatches(int(*lane.PID), *lane.Lstart) {
-			continue
-		}
-		busy = busy || lane.State == chatlanes.StateBusy
-		if lane.LastTurnEnd != nil {
-			ended, err := time.Parse(time.RFC3339, *lane.LastTurnEnd)
-			if err == nil && ended.After(latest) {
-				latest = ended
-			}
-		}
-	}
-	return latest, busy
 }
 
 // statusSince returns the last status change time if it matches the current status.
