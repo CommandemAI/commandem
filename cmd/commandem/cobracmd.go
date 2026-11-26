@@ -1094,7 +1094,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue or squadron_fanout).")
 				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
-				fs.String("mission", "", "With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
+				fs.String("mission", "", "Link a Mission (Project@m-id or m-id) with new or link, making its open tasks available to --task-ref. With beat, update the matching workbench lease's Mission.")
 				fs.String("chat", "", "With link: move the squadron to a stable chat tab identity in the same project.")
 				fs.String("chat-label", "", "With link --chat: the destination tab's display name for the move notice.")
 				fs.String("swarm", "", "With new: link a launched swarm by id.")

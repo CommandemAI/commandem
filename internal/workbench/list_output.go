@@ -92,9 +92,13 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 	reserved := liveReservations(reservations, benches)
 	items := make([]listItem, 0, len(benches))
 	for _, b := range benches {
-		lease, v, err := leases.Read(project, b.Agent, &wblease.GitFacts{
-			Ahead: b.Ahead, Behind: b.Behind, Dirty: b.Dirty, Missing: b.Missing,
-		})
+		var facts *wblease.GitFacts
+		// A detached primary reports "HEAD". Interpreting that name in
+		// the lane would compare the lane against itself, not its trunk.
+		if b.Trunk != "HEAD" {
+			facts = &wblease.GitFacts{Ahead: b.Ahead, Behind: b.Behind, Dirty: b.Dirty, Missing: b.Missing}
+		}
+		lease, v, err := leases.Read(project, b.Agent, facts)
 		if err != nil {
 			log.Warnf("workbench: lease for %s unavailable: %v", b.Agent, err)
 		}
