@@ -34,6 +34,55 @@ type OwnerStep struct {
 	AskExcerpt   string `json:"ask_excerpt,omitempty"`
 	AskExcerptAt string `json:"ask_excerpt_at,omitempty"`
 	AnchorNote   string `json:"anchor_note,omitempty"`
+	// Additive: decision steps close on the owner's chat answer; task steps stay
+	// open and show "Answered in chat". StepKind is always "decision" or "task".
+	StepKind      string `json:"step_kind"`
+	AnsweredAt    string `json:"answered_at,omitempty"`
+	AnswerExcerpt string `json:"answer_excerpt,omitempty"`
+	ClosedBy      string `json:"closed_by,omitempty"`
+}
+
+// Step kinds and the closed-by token.
+const (
+	StepKindDecision = "decision"
+	StepKindTask     = "task"
+	ClosedByAnswer   = "answer"
+)
+
+// NormalizeStepKind maps a stored value to decision or task; anything else
+// (including missing) reads as task, the safe kind that never auto-closes.
+func NormalizeStepKind(k string) string {
+	if strings.EqualFold(strings.TrimSpace(k), StepKindDecision) {
+		return StepKindDecision
+	}
+	return StepKindTask
+}
+
+// Answer is a detected owner reply in the asking chat.
+type Answer struct {
+	AnsweredAt string
+	Excerpt    string
+}
+
+// ApplyAnswers merges detected answers (step ID -> Answer) into steps. A
+// decision step with an answer leaves the open list and is returned in closed
+// with ClosedBy "answer"; a task step stays open with the answered fields. A
+// step that already carries answered_at from the roadmap keeps it.
+func ApplyAnswers(steps []OwnerStep, answers map[string]Answer) (open, closed []OwnerStep) {
+	for _, s := range steps {
+		if s.AnsweredAt == "" {
+			if a, ok := answers[s.ID()]; ok && a.AnsweredAt != "" {
+				s.AnsweredAt, s.AnswerExcerpt = a.AnsweredAt, a.Excerpt
+			}
+		}
+		if s.AnsweredAt != "" && s.StepKind == StepKindDecision {
+			s.ClosedBy = ClosedByAnswer
+			closed = append(closed, s)
+			continue
+		}
+		open = append(open, s)
+	}
+	return open, closed
 }
 
 // ID is the stable identity used by acks, snoozes and notification dedup.
@@ -85,6 +134,7 @@ func OwnerSteps(project string, missions []registry.Mission) []OwnerStep {
 				TaskID: t.Id, TaskIndex: ti + 1, Title: t.Title, Note: t.Note,
 				Asked: t.Asked, ChatSession: t.ChatSession, Anchor: t.Anchor,
 				AskExcerpt: t.AskExcerpt, AskExcerptAt: t.AskExcerptAt, AnchorNote: t.AnchorNote,
+				StepKind: NormalizeStepKind(t.StepKind), AnsweredAt: t.AnsweredAt, AnswerExcerpt: t.AnswerExcerpt,
 			})
 		}
 	}

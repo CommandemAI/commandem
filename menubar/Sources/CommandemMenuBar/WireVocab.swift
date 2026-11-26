@@ -277,6 +277,14 @@ enum NeedsYouCategoryVocab: String, CaseIterable {
     case yourSteps = "your_steps"
 }
 
+/// Mirrors contract/vocab.json owner_step_kinds (Go: rules.StepKindDecision,
+/// rules.StepKindTask). A decision closes on the owner's answer in chat; a task
+/// stays open until Done. Asserted by WireVocabTests.
+enum OwnerStepKindVocab: String, CaseIterable {
+    case decision
+    case task
+}
+
 // Agent Builder (Mission m-ad137ec2, docs/design-agent-builder.md section
 // 1.2's "Contract resilience"): the commandem.agent v1 enum-like strings.
 // Already shipped Go-side (internal/agentdef/agentdef.go's Engines() /

@@ -101,6 +101,30 @@ final class YourStepsTests: XCTestCase {
         XCTAssertEqual(NeedsYouCategoryVocab.yourSteps.rawValue, "your_steps")
     }
 
+    func testAnsweredTaskKeepsItsCardWithDoneAndDecisionIsHidden() throws {
+        let task = try wire(#"""
+        {"id":"owner_step:P:t-1","kind":"owner_step","project":"P","reason":"Sign in","ref":"t-1",
+         "category":"your_steps","step_kind":"task","answered_at":"2026-11-25T11:00:00Z","answer_excerpt":"signed in"}
+        """#)
+        let t = try XCTUnwrap(YourStep(item: NeedsYouBuilder.item(from: task)))
+        XCTAssertEqual(t.stepKind, .task)
+        XCTAssertTrue(t.isAnsweredInChat)
+        XCTAssertEqual(YourStepCardText.answeredLine(t.answerExcerpt), "Answered in chat: signed in")
+        let c = YourStepsController(runner: FakeYourStepRunner())
+        XCTAssertEqual(c.visible([t]).count, 1, "an answered task stays open for a one-click Done")
+        // A decision that slipped through still answered is not shown open.
+        let d = YourStep(id: "owner_step:P:t-2", project: "P", taskID: "t-2", title: "Pick",
+                         stepKind: .decision, answeredAt: "2026-11-25T11:00:00Z")
+        XCTAssertTrue(c.visible([d]).isEmpty)
+        // A missing step_kind reads as task; an unanswered step has no answered line.
+        let old = try wire(#"{"id":"owner_step:P:t-3","kind":"owner_step","project":"P","reason":"Old","ref":"t-3","category":"your_steps"}"#)
+        let o = try XCTUnwrap(YourStep(item: NeedsYouBuilder.item(from: old)))
+        XCTAssertEqual(o.stepKind, .task)
+        XCTAssertFalse(o.isAnsweredInChat)
+        XCTAssertEqual(YourStepCardText.answeredLine(nil), "Answered in chat")
+        XCTAssertEqual(OwnerStepKindVocab.allCases.map(\.rawValue), ["decision", "task"])
+    }
+
     func testRoutingOpensChatAtTheAnchor() throws {
         let step = NeedsYouBuilder.item(from: try wire(#"{"id":"owner_step:P:t-1","kind":"owner_step","project":"P","reason":"x","ref":"t-1","anchor":"msg-9"}"#))
         XCTAssertEqual(NeedsYouRoute.route(for: step), .chatAnchor(project: "P", anchor: "msg-9", itemID: "owner_step:P:t-1"))

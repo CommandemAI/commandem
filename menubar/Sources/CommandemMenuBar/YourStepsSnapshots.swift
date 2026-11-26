@@ -30,6 +30,12 @@ extension Snapshot {
                      title: "Pick the release channel", missionID: "m-2", missionTitle: "Notarize the release",
                      age: "3h", anchor: "uuid:7a2d1d5f-0e2f-4d68-9b65-1b3a7c1e0d22", chatSession: "claude@lane-3",
                      askExcerpt: "Which channel should this go to, beta or stable?"),
+            YourStep(id: "owner_step:Commandem:t-5", project: "Commandem", taskID: "t-5",
+                     title: "Sign in to App Store Connect on the build Mac",
+                     missionID: "m-1", missionTitle: "Ship the iOS app", age: "4h",
+                     anchor: "uuid:8b3e2e6a-1f30-4e79-8c76-2c4b8d2f1e33", chatSession: "claude@lane-3",
+                     stepKind: .task, answeredAt: "2026-11-25T11:00:00Z",
+                     answerExcerpt: "Signed in, the 2FA prompt is cleared."),
         ]
         func jump(_ step: YourStep) -> NeedsYouAnchor.Jump {
             switch step.taskID {

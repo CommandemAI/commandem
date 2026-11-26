@@ -87,6 +87,15 @@ struct YourStep: Identifiable, Equatable {
     /// anchor could not be resolved at ask time.
     let askExcerpt: String?
     let anchorNote: String?
+    /// Decision or task (a missing value reads as task) and the owner's reply
+    /// found in the asking chat. Go decides both; the card only renders them.
+    let stepKind: OwnerStepKindVocab
+    let answeredAt: String?
+    let answerExcerpt: String?
+
+    /// Go closes a decision on the owner's answer, so a decision never reaches
+    /// the card as answered; only a task does. The card shows "Answered in chat".
+    var isAnsweredInChat: Bool { (answeredAt ?? "").isEmpty == false }
 
     var hasChat: Bool { (anchor ?? "").isEmpty == false }
 
@@ -104,12 +113,17 @@ struct YourStep: Identifiable, Equatable {
         chatSession = item.chatSession
         askExcerpt = item.askExcerpt
         anchorNote = item.anchorNote
+        stepKind = OwnerStepKindVocab(rawValue: item.stepKind ?? "") ?? .task
+        answeredAt = item.answeredAt
+        answerExcerpt = item.answerExcerpt
     }
 
     init(id: String, project: String, taskID: String, title: String, missionID: String = "",
          missionTitle: String = "", note: String = "", age: String = "", anchor: String? = nil,
-         chatSession: String? = nil, askExcerpt: String? = nil, anchorNote: String? = nil) {
+         chatSession: String? = nil, askExcerpt: String? = nil, anchorNote: String? = nil,
+         stepKind: OwnerStepKindVocab = .task, answeredAt: String? = nil, answerExcerpt: String? = nil) {
         self.askExcerpt = askExcerpt; self.anchorNote = anchorNote
+        self.stepKind = stepKind; self.answeredAt = answeredAt; self.answerExcerpt = answerExcerpt
         self.id = id; self.project = project; self.taskID = taskID; self.title = title
         self.missionID = missionID; self.missionTitle = missionTitle; self.note = note
         self.age = age; self.anchor = anchor; self.chatSession = chatSession
@@ -179,7 +193,11 @@ final class YourStepsController {
         self.onChanged = onChanged
     }
 
-    func visible(_ steps: [YourStep]) -> [YourStep] { steps.filter { !hidden.contains($0.id) } }
+    /// A decision the owner already answered is closed by Go and never listed; if
+    /// one slips through (an older read), it is hidden here rather than shown open.
+    func visible(_ steps: [YourStep]) -> [YourStep] {
+        steps.filter { !hidden.contains($0.id) && !($0.stepKind == .decision && $0.isAnsweredInChat) }
+    }
 
     func markDone(_ step: YourStep) async {
         await act(step) { await self.runner.done(project: step.project, taskID: step.taskID) }
@@ -390,6 +408,14 @@ private struct StepCopyBox: View {
     }
 }
 
+/// Wording for the answered state, kept pure so a test can pin it.
+enum YourStepCardText {
+    static func answeredLine(_ excerpt: String?) -> String {
+        let e = (excerpt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return e.isEmpty ? "Answered in chat" : "Answered in chat: \(e)"
+    }
+}
+
 struct YourStepCard: View {
     let step: YourStep
     var onDone: () -> Void
@@ -419,6 +445,17 @@ struct YourStepCard: View {
                 case .command(let c): StepCopyBox(text: c, isLink: false)
                 }
             }
+            if step.isAnsweredInChat {
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    Image(systemName: "checkmark.bubble.fill").foregroundStyle(Color.green)
+                    Text(YourStepCardText.answeredLine(step.answerExcerpt))
+                        .font(.callout).lineLimit(4).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(Space.xs)
+                .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.sm))
+                .accessibilityIdentifier("yoursteps.answered.\(step.taskID)")
+            }
             if case .excerptOnly(let reason) = jump {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(reason).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
@@ -437,6 +474,7 @@ struct YourStepCard: View {
             }
             HStack(spacing: Space.xs) {
                 Button("Done", action: onDone).buttonStyle(.borderedProminent).controlSize(.small)
+                    .tint(step.isAnsweredInChat ? Color.green : nil)
                     .accessibilityIdentifier("yoursteps.done.\(step.taskID)")
                 Button("Snooze", action: onSnooze).controlSize(.small)
                     .accessibilityIdentifier("yoursteps.snooze.\(step.taskID)")

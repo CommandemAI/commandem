@@ -431,6 +431,8 @@ func ownerStepFields(src nextSources, it inboxItem, now time.Time) func(*nextite
 				out.MissionID, out.MissionTitle = s.MissionID, s.MissionTitle
 				out.ChatSession, out.Anchor = s.ChatSession, s.Anchor
 				out.AskExcerpt, out.AskExcerptAt, out.AnchorNote = s.AskExcerpt, s.AskExcerptAt, s.AnchorNote
+				out.StepKind, out.AnsweredAt = s.StepKind, s.AnsweredAt
+				out.AnswerExcerpt = clipLine(secrets.Apply(s.AnswerExcerpt), 400)
 				return
 			}
 		}
