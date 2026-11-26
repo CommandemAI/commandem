@@ -33,15 +33,27 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
 		return 2
 	}
-	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2}
+	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2}
 	n, known := max[action]
 	if !known {
-		return bad("unknown %s action %q (status, pause, resume, wakes, mute, tick)", admiral.Label, action)
+		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick)", admiral.Label, action)
 	}
 	if len(args) > n {
 		return bad("%s %s takes %d argument(s)", admiral.Label, action, n-1)
 	}
 	w := admiralWatch()
+	if action == "deliver" && len(args) == 1 {
+		d, err := w.DeliverState()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral_deliver": d})
+		}
+		fmt.Printf("%s: wake delivery %s (watch %s, wake %d, delivered %d)\n", admiral.Label, onOff(d.On), d.State, d.Seq, d.DeliveredSeq)
+		return 0
+	}
 	switch action {
 	case "status":
 		st := admiral.Gather(admiralSources())
@@ -50,7 +62,7 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Print(admiral.Text(st))
 		return 0
-	case "pause", "resume", "mute":
+	case "pause", "resume", "mute", "deliver":
 		// These change what the Admiral may do, so an unattended agent run or
 		// a plugin may not call them.
 		if ownerStepsUnattended() {
@@ -78,6 +90,38 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"admiral_control": map[string]any{"state": state}})
 		}
 		fmt.Printf("%s: %s\n", admiral.Label, state)
+		return 0
+	case "ack":
+		if len(args) < 2 {
+			return bad("admiral ack needs the wake seq to record as delivered")
+		}
+		seq, err := strconv.Atoi(args[1])
+		if err != nil || seq <= 0 {
+			return bad("admiral ack needs a positive wake seq, got %q", args[1])
+		}
+		cur, err := w.Ack(seq)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral_ack": map[string]any{"delivered_seq": cur}})
+		}
+		fmt.Printf("%s: wakes delivered through %d\n", admiral.Label, cur)
+		return 0
+	case "deliver":
+		on := strings.ToLower(args[1])
+		if on != "on" && on != "off" {
+			return bad("admiral deliver takes on or off, got %q", args[1])
+		}
+		if err := w.SetDeliver(on == "on"); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral_deliver": map[string]any{"on": on == "on"}})
+		}
+		fmt.Printf("%s: wake delivery %s\n", admiral.Label, on)
 		return 0
 	case "mute":
 		if len(args) < 2 {
@@ -125,6 +169,13 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		fmt.Print(admiral.TickText(res))
 		return 0
 	}
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }
 
 // admiralWatch is the Lookout wired to this machine. The owner step and the
