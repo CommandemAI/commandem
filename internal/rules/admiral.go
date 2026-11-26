@@ -20,6 +20,7 @@ const (
 	AdmiralVerifierRepeats   = 2                // T4: bad verifier outcomes per Mission
 	AdmiralBlockedFor        = 30 * time.Minute // T5
 	AdmiralCoordinatorSilent = 20 * time.Minute // T7
+	AdmiralOwnerWaitLimit    = 12 * time.Hour   // T5 and T7
 	AdmiralFingerprintLanes  = 2                // T8: lanes sharing one failing check
 	AdmiralFingerprintWindow = 24 * time.Hour   // T8
 	AdmiralLoadPerCoreLine   = 2.5              // T10: the watch backoff line
@@ -37,16 +38,17 @@ type AdmTask struct {
 
 // AdmMember is one lane of a squadron.
 type AdmMember struct {
-	ID               string
-	Agent            string
-	Account          string
-	Live             bool
-	Status           string // running | waiting_build_slot | blocked | ...
-	Staleness        string // fresh | quiet | stale | dead
-	SilentSeconds    int
-	BlockedSince     time.Time // zero when unknown
-	WaitingBuildSlot bool
-	Claims           []string // planned task refs this member holds
+	ID                string
+	Agent             string
+	Account           string
+	Live              bool
+	Status            string // running | waiting_build_slot | blocked | ...
+	Staleness         string // fresh | quiet | stale | dead
+	SilentSeconds     int
+	BlockedSince      time.Time // zero when unknown
+	OwnerWaitingSince time.Time // zero when unknown
+	WaitingBuildSlot  bool
+	Claims            []string // planned task refs this member holds
 }
 
 // AdmSquadron is the slice of a squadron view the triggers read.
@@ -158,6 +160,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 				liveCount++
 			}
 		}
+		coordinatorWaiting := false
 		for _, m := range q.Members {
 			if !m.Live {
 				continue
@@ -167,6 +170,28 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			// T3: a claim holder gone quiet past twice the stale threshold.
 			if len(m.Claims) > 0 && (m.Staleness == "stale" || m.Staleness == "dead") && silent > stale && !m.WaitingBuildSlot && m.Status != "waiting_build_slot" {
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("%s for %s holding %s (threshold %s)", m.Staleness, dur(silent), strings.Join(m.Claims, ","), dur(stale)), s.Now.Add(-silent), mref)
+			}
+			// A reported owner wait has its own deadline. Keep T5 and T7
+			// quiet until it expires or the process is known dead.
+			if m.Status == "waiting_owner" {
+				coordinator := m.ID == q.Coordinator
+				coordinatorWaiting = coordinatorWaiting || coordinator
+				since := m.OwnerWaitingSince
+				if since.IsZero() {
+					since = s.Now.Add(-silent)
+				}
+				evidence := ""
+				if m.Staleness == "dead" {
+					evidence = "process died while waiting for the owner"
+				} else if elapsed := s.Now.Sub(since); elapsed > AdmiralOwnerWaitLimit {
+					evidence = fmt.Sprintf("waiting for the owner for %s (limit %s)", dur(elapsed), dur(AdmiralOwnerWaitLimit))
+				}
+				if evidence != "" {
+					add("T5", 0, q.Project, m.ID, evidence, since, mref)
+					if coordinator && liveCount > 1 {
+						add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s): %s", m.ID, evidence), since, sref+"/coordinator")
+					}
+				}
 			}
 			// T5: blocked too long.
 			if m.Status == "blocked" && !m.BlockedSince.IsZero() && s.Now.Sub(m.BlockedSince) > AdmiralBlockedFor {
@@ -178,7 +203,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			}
 		}
 		// T7: the coordinator is silent while members are live.
-		if q.Coordinator != "" && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
+		if q.Coordinator != "" && !coordinatorWaiting && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
 			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(time.Duration(q.CoordinatorSilentSeconds)*time.Second), liveCount-1), s.Now.Add(-time.Duration(q.CoordinatorSilentSeconds)*time.Second), sref+"/coordinator")
 		}
 	}
