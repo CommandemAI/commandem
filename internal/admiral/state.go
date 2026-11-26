@@ -83,6 +83,17 @@ type Skip struct {
 	Reason      string    `json:"reason"`
 }
 
+// SlotsInfo is the build-slot limit the Lookout last saw. ChangedAt is when
+// the effective value last moved (the change itself is logged by buildslot in
+// scale-changes.jsonl).
+type SlotsInfo struct {
+	Effective   int        `json:"effective"`
+	Base        int        `json:"base"`
+	Adaptive    bool       `json:"adaptive"`
+	LoadPerCore float64    `json:"load_per_core"`
+	ChangedAt   *time.Time `json:"changed_at,omitempty"`
+}
+
 // StateFile is state.json.
 type StateFile struct {
 	Schema       int        `json:"schema"`
@@ -104,6 +115,7 @@ type StateFile struct {
 	AlertedAt    map[string]time.Time `json:"alerted_at"`
 	LastAlertErr string               `json:"last_alert_error,omitempty"`
 	LastSkip     *Skip                `json:"last_skip,omitempty"`
+	BuildSlots   *SlotsInfo           `json:"build_slots,omitempty"`
 	TickMillis   int64                `json:"last_tick_ms,omitempty"`
 }
 
