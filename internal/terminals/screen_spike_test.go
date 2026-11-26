@@ -3,6 +3,7 @@ package terminals
 import (
 	"bytes"
 	"context"
+	"github.com/CommandemAI/commandem/internal/screenlock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ func screenFixture(t *testing.T) (Manager, string) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS system screen integration")
 	}
+	screenlock.Hold(t)
 	// Private support state, so the atomic writers never resolve owner state.
 	isolated := t.TempDir()
 	t.Setenv("HOME", isolated)
@@ -39,7 +41,9 @@ func attachCapture(t *testing.T, m Manager, project, work, id string, rows, cols
 	t.Helper()
 	argv, env, err := m.Attach(project, work, id)
 	if err != nil {
-		t.Fatal(err)
+		// Name the cause: a holder that is gone differs from a probe that
+		// timed out under load (seen once in a full-suite run, unconvicted).
+		t.Fatalf("%v\n%s", err, argvPrefixDiagnosis(m, id, "", 0))
 	}
 	out := filepath.Join(t.TempDir(), "attach.out")
 	var buf bytes.Buffer

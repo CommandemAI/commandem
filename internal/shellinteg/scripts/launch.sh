@@ -7,9 +7,26 @@
 screen_bin=${COMMANDEM_TERM_SCREEN:-/usr/bin/screen}
 unset COMMANDEM_TERM_SCREEN
 waited=0
+# An attach changes the screen socket's ctime (screen chmods it) and a detach
+# changes it again, so a ctime that moved proves a display attached even if it
+# was gone before the next poll. Polling "(Attached)" alone missed a short
+# attach and held the shell for the full cap (observed under load).
+sock=${SCREENDIR:+$SCREENDIR/$STY}
+base=
+if [ -n "$sock" ]; then base=$(stat -f '%Fc' "$sock" 2>/dev/null); fi
 # 200 polls of 0.1s: a 20 second cap.
 while [ "$waited" -lt 200 ]; do
-	if [ -n "$STY" ] && "$screen_bin" -c /dev/null -ls 2>/dev/null | grep -F "$STY" | grep -q '(Attached)'; then
+	# A holder closed before anyone attached must not leave this loop (and the
+	# login above it) running to the cap: login starts us with SIGHUP ignored,
+	# so the quit's hangup never reaches us. The screen server's pid is the
+	# $STY prefix; when it is gone, so are we.
+	if [ -n "$STY" ] && ! kill -0 "${STY%%.*}" 2>/dev/null; then
+		exit 0
+	fi
+	now=
+	if [ -n "$base" ]; then now=$(stat -f '%Fc' "$sock" 2>/dev/null); fi
+	if { [ -n "$base" ] && [ -n "$now" ] && [ "$now" != "$base" ]; } ||
+		{ [ -n "$STY" ] && "$screen_bin" -c /dev/null -ls 2>/dev/null | grep -F "$STY" | grep -q '(Attached)'; }; then
 		# Let the resize to the attached size land before the shell asks.
 		sleep 0.2
 		# Growing the window from 24 rows leaves the cursor part-way down a
