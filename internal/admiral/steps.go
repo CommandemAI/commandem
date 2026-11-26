@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/ownerask/stepnote"
 	"github.com/CommandemAI/commandem/internal/rules"
 )
 
@@ -46,7 +46,7 @@ type StepRow struct {
 	Title           string           `json:"title"`
 	Note            string           `json:"note,omitempty"`
 	Options         []string         `json:"options,omitempty"`
-	Fields          []ownerask.Field `json:"fields,omitempty"`
+	Fields          []stepnote.Field `json:"fields,omitempty"`
 	WhatHappensNext string           `json:"what_happens_next,omitempty"`
 	NoteError       string           `json:"note_error,omitempty"`
 	Kind            string           `json:"kind"`
@@ -98,7 +98,7 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 	for _, s := range ord {
 		r := StepRow{
 			ID: s.ID(), Project: s.Project, TaskID: s.TaskID, MissionID: s.MissionID, MissionTitle: s.MissionTitle,
-			Title: s.Title, Note: s.Note, Kind: rules.NormalizeStepKind(s.StepKind),
+			Title: s.Title, Kind: rules.NormalizeStepKind(s.StepKind),
 			Asked: s.Asked, Age: s.Age(now), AskedBy: s.AskedBy, Anchor: s.Anchor, AnsweredAt: s.AnsweredAt,
 			Status: StepPending, Origin: s.ChatSession,
 		}
@@ -116,10 +116,11 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 		} else if s.AnsweredAt != "" {
 			r.Status = StepAnswered
 		}
-		note, err := ownerask.ParseStepNote(r.Note)
+		note, err := stepnote.Parse(s.Note)
 		if err != nil {
 			r.NoteError = err.Error()
 		} else {
+			r.Note = s.Note
 			r.Fields, r.WhatHappensNext = note.Fields, note.WhatHappensNext
 			r.Options = ParseOptions(note.Text)
 			r.Message = stepMessage(r, handle, note.Text)
@@ -143,7 +144,7 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 // step marker, tells the Admiral to show it to the owner as written and wait,
 // and carries the options as a fenced block the chat renders as chips.
 func StepMessage(r StepRow, handle string) string {
-	note, err := ownerask.ParseStepNote(r.Note)
+	note, err := stepnote.Parse(r.Note)
 	if err != nil {
 		return ""
 	}
@@ -172,8 +173,8 @@ func stepMessage(r StepRow, handle, prose string) string {
 	if len(r.Options) > 0 {
 		options = "\n```options\n" + strings.Join(r.Options, "\n") + "\n```\n"
 	}
-	remaining := ownerask.MaxStepNoteMessageBytes
-	typed := ownerask.RenderStepFields(r.Fields, r.WhatHappensNext)
+	remaining := stepnote.MaxStepNoteMessageBytes
+	typed := stepnote.RenderStepFields(r.Fields, r.WhatHappensNext)
 	if typed != "" {
 		// Post complete copy and option blocks before any clipped prose.
 		b.WriteString("\n" + typed + "\n")

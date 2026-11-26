@@ -1,11 +1,14 @@
-package ownerask
+// Package stepnote parses and renders notes shared by roadmap storage and the Admiral.
+package stepnote
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 	"unicode"
+
+	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 )
 
 const stepNoteFence = "```owner-step"
@@ -46,12 +49,12 @@ type StepNote struct {
 	WhatHappensNext string  `json:"what_happens_next"`
 }
 
-// ParseStepNote removes the typed block from the prose and validates its fields.
+// Parse removes the typed block from the prose and validates its fields.
 // Legacy notes are returned verbatim. A literal owner-step fence inside another
 // Markdown code block does not opt in to the typed format.
-func ParseStepNote(text string) (StepNote, error) {
+func Parse(text string) (StepNote, error) {
 	if !strings.Contains(text, stepNoteFence) {
-		return StepNote{Text: text}, nil
+		return checkedNote(StepNote{Text: text}, false)
 	}
 	lines := strings.Split(text, "\n")
 	var note *StepNote
@@ -67,27 +70,43 @@ func ParseStepNote(text string) (StepNote, error) {
 			continue
 		}
 		if note != nil {
-			return StepNote{}, fmt.Errorf("owner step note allows one owner-step block")
+			return StepNote{}, invalidNote(text, "owner step note allows one owner-step block")
 		}
 		start := i + 1
 		for i = start; i < len(lines) && strings.TrimSpace(lines[i]) != "```"; i++ {
 		}
 		if i == len(lines) {
-			return StepNote{}, fmt.Errorf("owner-step block needs a closing fence")
+			return StepNote{}, invalidNote(text, "owner-step block needs a closing fence")
 		}
 		note = new(StepNote)
-		if err := json.Unmarshal([]byte(strings.Join(lines[start:i], "\n")), note); err != nil {
-			return StepNote{}, fmt.Errorf("invalid owner-step JSON: %w", err)
+		if err := privacyrecovery.DecodeStrictJSON([]byte(strings.Join(lines[start:i], "\n")), note); err != nil {
+			return StepNote{}, invalidNote(text, "invalid owner-step JSON")
 		}
+	}
+	if note == nil {
+		return checkedNote(StepNote{Text: text}, false)
+	}
+	note.Text = strings.Join(prose, "\n")
+	return checkedNote(*note, true)
+}
+
+func checkedNote(note StepNote, typed bool) (StepNote, error) {
+	if err := checkCredentials(note); err != nil {
+		return StepNote{}, err
+	}
+	if typed {
 		if err := note.validate(); err != nil {
 			return StepNote{}, err
 		}
 	}
-	if note == nil {
-		return StepNote{Text: text}, nil
+	return note, nil
+}
+
+func invalidNote(raw, reason string) error {
+	if containsCredential(raw) {
+		return credentialRefusal("note prose")
 	}
-	note.Text = strings.Join(prose, "\n")
-	return *note, nil
+	return errors.New(reason)
 }
 
 func (n StepNote) validate() error {
