@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -72,8 +74,166 @@ func TestAdmiralStatusText(t *testing.T) {
 func TestAdmiralUnknownActionErrorsToStderr(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	out, stderr, code := c.run("admiral", "pause", "--json")
+	out, stderr, code := c.run("admiral", "bogus", "--json")
 	if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}
+
+func admiralStatusState(t *testing.T, c *cli) (state string, muted []string) {
+	t.Helper()
+	out, stderr, code := c.run("admiral", "status", "--json")
+	if code != 0 {
+		t.Fatalf("status exit %d: %s", code, stderr)
+	}
+	var top struct {
+		Admiral struct {
+			State string `json:"state"`
+			Muted []struct {
+				Trigger string `json:"trigger"`
+			} `json:"muted"`
+		} `json:"admiral"`
+	}
+	if err := json.Unmarshal([]byte(out), &top); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range top.Admiral.Muted {
+		muted = append(muted, m.Trigger)
+	}
+	return top.Admiral.State, muted
+}
+
+func TestAdmiralPauseResume(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, stderr, code := c.run("admiral", "pause", "--json")
+	if code != 0 || !strings.Contains(out, `"admiral_control"`) || !strings.Contains(out, `"paused"`) {
+		t.Fatalf("pause: code=%d out=%q err=%q", code, out, stderr)
+	}
+	if st, _ := admiralStatusState(t, c); st != "paused" {
+		t.Fatalf("status after pause: %s", st)
+	}
+	out, _, code = c.run("admiral", "resume")
+	if code != 0 || out != "Admiral: watching\n" {
+		t.Fatalf("resume: code=%d out=%q", code, out)
+	}
+	if st, _ := admiralStatusState(t, c); st != "watching" {
+		t.Fatalf("status after resume: %s", st)
+	}
+}
+
+func TestAdmiralControlRefusedInsideAgentRunOrPlugin(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		for _, args := range [][]string{{"admiral", "pause"}, {"admiral", "resume"}, {"admiral", "mute", "T3", "--for", "1h"}} {
+			out, stderr, code := c.runEnv([]string{env}, args...)
+			if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") || !strings.Contains(stderr, "refused") {
+				t.Fatalf("%s %v: code=%d out=%q err=%q", env, args, code, out, stderr)
+			}
+		}
+	}
+	if st, _ := admiralStatusState(t, c); st != "offline" {
+		t.Fatalf("a refused verb must write nothing, state=%s", st)
+	}
+}
+
+func TestAdmiralMute(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, stderr, code := c.run("admiral", "mute", "t3", "--for", "2h", "--json")
+	if code != 0 || !strings.Contains(out, `"mute"`) || !strings.Contains(out, `"T3"`) {
+		t.Fatalf("mute: code=%d out=%q err=%q", code, out, stderr)
+	}
+	if _, muted := admiralStatusState(t, c); len(muted) != 1 || muted[0] != "T3" {
+		t.Fatalf("muted list: %v", muted)
+	}
+	for _, args := range [][]string{{"admiral", "mute", "T99", "--for", "1h"}, {"admiral", "mute", "T3"}, {"admiral", "mute", "--for", "1h"}, {"admiral", "mute", "T3", "--for", "0s"}} {
+		out, stderr, code := c.run(append(args, "--json")...)
+		if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+			t.Fatalf("%v must fail on stderr: code=%d out=%q err=%q", args, code, out, stderr)
+		}
+	}
+}
+
+func TestAdmiralWakesSince(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, _, code := c.run("admiral", "wakes", "--json")
+	if code != 0 || !strings.Contains(out, `"wakes": []`) {
+		t.Fatalf("empty wakes must be an empty list: code=%d %q", code, out)
+	}
+	dir := supportPath(c.home, "admiral")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"v":1,"seq":1,"at":"2026-11-25T12:00:00Z","escalations":[],"coalesced":0}
+{"v":1,"seq":2,"at":"2026-11-25T12:10:00Z","escalations":[{"id":"T1:squadron:a","trigger":"T1","level":1,"project":"","subject":"a","evidence":"e","since":"2026-11-25T12:00:00Z","source_ref":"squadron:a"}],"coalesced":1}
+`
+	if err := os.WriteFile(filepath.Join(dir, "wakes.jsonl"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code = c.run("admiral", "wakes", "--since", "1", "--json")
+	var top struct {
+		Wakes []struct {
+			Seq int `json:"seq"`
+		} `json:"wakes"`
+	}
+	if err := json.Unmarshal([]byte(out), &top); err != nil || code != 0 || len(top.Wakes) != 1 || top.Wakes[0].Seq != 2 {
+		t.Fatalf("since 1 must return only seq 2: code=%d err=%v %q", code, err, out)
+	}
+	text, _, _ := c.run("admiral", "wakes")
+	if !strings.Contains(text, "wake 1 ") || !strings.Contains(text, "wake 2 ") || !strings.Contains(text, "T1 L1") {
+		t.Fatalf("text: %q", text)
+	}
+}
+
+func TestAdmiralTickOnce(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, stderr, code := c.run("admiral", "tick", "--json")
+	if code == 0 || out != "" || !strings.Contains(stderr, "--once") {
+		t.Fatalf("tick without --once: code=%d out=%q err=%q", code, out, stderr)
+	}
+	out, stderr, code = c.run("admiral", "tick", "--once", "--json")
+	if code != 0 {
+		t.Fatalf("tick exit %d: %s", code, stderr)
+	}
+	var top struct {
+		Tick struct {
+			State   string `json:"state"`
+			Skipped bool   `json:"skipped"`
+			Wake    any    `json:"wake"`
+		} `json:"tick"`
+	}
+	if err := json.Unmarshal([]byte(out), &top); err != nil || top.Tick.State != "watching" || top.Tick.Wake != nil {
+		t.Fatalf("tick json: %v %q", err, out)
+	}
+	// The tick wrote state: status now reads watching, with a last_tick.
+	sout, _, _ := c.run("admiral", "status", "--json")
+	if !strings.Contains(sout, `"state": "watching"`) || strings.Contains(sout, `"last_tick": null`) {
+		t.Fatalf("status after tick: %s", sout)
+	}
+	text, _, code := c.run("admiral", "tick", "--once")
+	if code != 0 || !strings.HasPrefix(text, "Admiral: tick at ") {
+		t.Fatalf("text tick: %q", text)
+	}
+}
+
+func TestAdmiralNewerSchemaStateRefusedByWriters(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := supportPath(c.home, "admiral")
+	_ = os.MkdirAll(dir, 0o755)
+	body := `{"schema": 99, "state": "paused"}`
+	_ = os.WriteFile(filepath.Join(dir, "state.json"), []byte(body), 0o600)
+	for _, args := range [][]string{{"admiral", "pause"}, {"admiral", "tick", "--once"}} {
+		out, stderr, code := c.run(args...)
+		if code == 0 || out != "" || !strings.Contains(stderr, "newer") {
+			t.Fatalf("%v: code=%d out=%q err=%q", args, code, out, stderr)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "state.json")); string(b) != body {
+		t.Fatalf("newer-schema state was rewritten: %s", b)
 	}
 }

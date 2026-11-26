@@ -118,6 +118,13 @@ Doctrine for it, so it stays trustworthy:
   passes" is explicitly NOT sufficient evidence the verb works. Keep the
   harness fast (the binary build is `go test`-cached; reuse it across
   cases) and hermetic (never reach the network or osascript).
+- **Admiral verbs** (`test/e2e/admiral_test.go`, unit tests in
+  `internal/admiral/watch_test.go`): status, pause/resume, mute, wakes
+  `--since`, `tick --once`, refusal of pause/resume/mute under
+  `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN`, and a newer-schema state file
+  left untouched. The watch's unit tests drive a fake clock and fake sources
+  (dedup, coalescing, replay, load backoff, quarantine, frequency alert);
+  they never touch the real support directory.
 
 ## How the app is tested visually (`make snapshots`)
 

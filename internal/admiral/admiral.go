@@ -1,10 +1,9 @@
 // Package admiral gathers a read-only snapshot for the master orchestrator
 // and evaluates the deterministic triggers in internal/rules. It makes no
-// model calls and writes nothing. Slice S1: the watch loop is a later slice.
+// model calls. Gather is read-only; the watch loop (watch.go) owns the files.
 package admiral
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,6 +49,17 @@ type Status struct {
 	LandedToday int          `json:"landed_today"`
 	Escalations []Escalation `json:"escalations"`
 	Sources     []SourceRow  `json:"sources"`
+	// Additive, from the watch's state file; omitted when no watch has run.
+	WakeSeq      int    `json:"wake_seq,omitempty"`
+	DeliveredSeq int    `json:"delivered_seq,omitempty"`
+	LastSkip     *Skip  `json:"last_skip,omitempty"`
+	Muted        []Mute `json:"muted,omitempty"`
+}
+
+// Mute is one trigger silenced until a time.
+type Mute struct {
+	Trigger string    `json:"trigger"`
+	Until   time.Time `json:"until"`
 }
 
 // Sources injects every read so the gather is testable without a machine.
@@ -127,33 +137,21 @@ func Gather(src Sources) Status {
 	}
 	st.State = StateOffline
 	if src.SupportDir != "" {
-		readState(filepath.Join(src.SupportDir, StateDirName, "state.json"), &st, note)
+		readState(filepath.Join(src.SupportDir, StateDirName), &st, note)
 	}
 	st.Sources = rows
 	return st
 }
 
-type stateFile struct {
-	State       string     `json:"state"`
-	LastTick    *time.Time `json:"last_tick"`
-	NextWake    *time.Time `json:"next_wake"`
-	LandedToday int        `json:"landed_today"`
-}
-
 // readState reads the watch's state file if one exists. It never writes or
 // quarantines: status is read-only.
-func readState(path string, st *Status, note func(string, error)) {
-	b, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return
-	}
+func readState(dir string, st *Status, note func(string, error)) {
+	f, _, err := LoadState(dir, false)
 	if err != nil {
 		note("state", err)
 		return
 	}
-	var f stateFile
-	if err := json.Unmarshal(b, &f); err != nil {
-		note("state", fmt.Errorf("unreadable, treated as no watch: %v", err))
+	if _, serr := os.Stat(filepath.Join(dir, stateFileName)); os.IsNotExist(serr) {
 		return
 	}
 	note("state", nil)
@@ -164,6 +162,15 @@ func readState(path string, st *Status, note func(string, error)) {
 		st.State = StateWatching
 	}
 	st.LastTick, st.NextWake, st.LandedToday = f.LastTick, f.NextWake, f.LandedToday
+	st.WakeSeq, st.DeliveredSeq = f.Seq, f.DeliveredSeq
+	st.LastSkip = f.LastSkip
+	now := st.GeneratedAt
+	for tr, until := range f.Mutes {
+		if until.After(now) {
+			st.Muted = append(st.Muted, Mute{Trigger: tr, Until: until})
+		}
+	}
+	sort.Slice(st.Muted, func(i, j int) bool { return st.Muted[i].Trigger < st.Muted[j].Trigger })
 }
 
 // FromView converts a derived squadron view into the trigger input.
