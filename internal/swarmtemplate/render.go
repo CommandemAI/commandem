@@ -24,6 +24,7 @@ type Plan struct {
 	Task        Task               `json:"task"`
 	Routing     Routing            `json:"routing"`
 	Workers     []Worker           `json:"workers,omitempty"`
+	Edges       []Edge             `json:"edges,omitempty"`
 	Params      map[string]string  `json:"params,omitempty"`
 	Template    *swarm.TemplateRef `json:"template,omitempty"`
 	taskSource  *readOnlyTaskSource
@@ -68,7 +69,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 		}
 		return result
 	}
-	p := &Plan{Params: values, Name: t.Name, Description: sub(t.Description), Targets: t.Targets, Task: t.Task, Routing: t.Routing, Workers: append([]Worker(nil), t.Workers...)}
+	p := &Plan{Params: values, Name: t.Name, Description: sub(t.Description), Targets: t.Targets, Task: t.Task, Routing: t.Routing, Workers: append([]Worker(nil), t.Workers...), Edges: append([]Edge(nil), t.Edges...)}
 	if t.source != nil {
 		ref := t.source.Ref()
 		p.Template = &ref
@@ -129,6 +130,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	check.Targets = p.Targets
 	check.Task = p.Task
 	check.Workers = p.Workers
+	check.Edges = p.Edges
 	check.Routing = p.Routing
 	if err := validateDefinitions(&check, false); err != nil {
 		return nil, fmt.Errorf("rendered template: %w", err)
