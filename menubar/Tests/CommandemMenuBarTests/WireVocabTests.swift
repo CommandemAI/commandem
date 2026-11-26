@@ -385,3 +385,38 @@ extension WireVocabTests {
         assertSetForExtension("launch_history_states", LaunchHistoryStateVocab.allCases.map(\.rawValue), hist)
     }
 }
+
+extension WireVocabTests {
+    /// Team brief enums (internal/teambrief; asserted Go-side by
+    /// TestVocabMatchesContract in that package). Equality, not subset.
+    func testTeamBriefVocab() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] ?? [:]
+        func want(_ key: String) -> [String] { raw[key] as? [String] ?? [] }
+        assertSetForExtension("team_brief_author_kinds",
+            TeamBriefAuthorKindVocab.allCases.map(\.rawValue), want("team_brief_author_kinds"))
+        assertSetForExtension("team_brief_ref_kinds",
+            TeamBriefRefKindVocab.allCases.map(\.rawValue), want("team_brief_ref_kinds"))
+        assertSetForExtension("team_brief_relations",
+            TeamBriefRelationVocab.allCases.map(\.rawValue), want("team_brief_relations"))
+        assertSetForExtension("team_brief_gate_classes",
+            TeamBriefGateClassVocab.allCases.map(\.rawValue), want("team_brief_gate_classes"))
+        assertSetForExtension("team_brief_gate_base_fails",
+            TeamBriefGateBaseFailVocab.allCases.map(\.rawValue), want("team_brief_gate_base_fails"))
+        assertSetForExtension("team_brief_gate_sources",
+            TeamBriefGateSourceVocab.allCases.map(\.rawValue), want("team_brief_gate_sources"))
+        assertSetForExtension("team_brief_channels",
+            TeamBriefChannelVocab.allCases.map(\.rawValue), want("team_brief_channels"))
+        assertSetForExtension("team_brief_when",
+            TeamBriefWhenVocab.allCases.map(\.rawValue), want("team_brief_when"))
+        assertSetForExtension("team_brief_report_statuses",
+            TeamBriefReportStatusVocab.allCases.map(\.rawValue), want("team_brief_report_statuses"))
+        assertSetForExtension("team_brief_provenance",
+            TeamBriefProvenanceVocab.allCases.map(\.rawValue), want("team_brief_provenance"))
+        assertSetForExtension("team_brief_tiers",
+            TeamBriefTierVocab.allCases.map(\.rawValue), want("team_brief_tiers"))
+        XCTAssertFalse(want("team_brief_tiers").isEmpty, "keys missing from vocab.json")
+    }
+}
