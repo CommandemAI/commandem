@@ -67,23 +67,23 @@ func TestStopModeByMember(t *testing.T) {
 
 func TestTrackExtendsOpensAndCaps(t *testing.T) {
 	m := &Member{Status: StatusRunning}
-	m.recordTrack(t0)
-	m.recordTrack(t0.Add(3 * time.Minute))
+	m.recordTrack(t0, nil)
+	m.recordTrack(t0.Add(3*time.Minute), nil)
 	if len(m.Track) != 1 || !m.Track[0].To.Equal(t0.Add(3*time.Minute)) {
 		t.Fatalf("a same-status beat must extend the span: %+v", m.Track)
 	}
-	m.recordTrack(t0.Add(3*time.Minute + StaleThreshold(0) + time.Second))
+	m.recordTrack(t0.Add(3*time.Minute+StaleThreshold(0)+time.Second), nil)
 	if len(m.Track) != 2 {
 		t.Fatalf("a gap over the stale threshold must open a span: %+v", m.Track)
 	}
 	m.Status = StatusDone
-	m.recordTrack(t0.Add(time.Hour))
+	m.recordTrack(t0.Add(time.Hour), nil)
 	if len(m.Track) != 3 || m.Track[2].Status != StatusDone {
 		t.Fatalf("a status change must open a span: %+v", m.Track)
 	}
 	for i := 0; i < 100; i++ {
 		m.Status = Statuses[i%2]
-		m.recordTrack(t0.Add(2*time.Hour + time.Duration(i)*time.Minute))
+		m.recordTrack(t0.Add(2*time.Hour+time.Duration(i)*time.Minute), nil)
 	}
 	if len(m.Track) != MaxTrackSpans {
 		t.Fatalf("track cap: %d", len(m.Track))
@@ -353,5 +353,50 @@ func TestRenameKeepsIDAndLinkMission(t *testing.T) {
 	got, _ = st.Load(b.ID)
 	if got.MissionRef != "P@m-1" || len(got.PlannedTasks) != 1 {
 		t.Fatalf("link: %+v", got)
+	}
+}
+
+func TestOwnerWaitStartSurvivesTrackEviction(t *testing.T) {
+	start := time.Date(2026, 11, 26, 1, 0, 0, 0, time.UTC)
+	m := Member{Status: StatusWaitingOwner}
+	m.recordTrack(start, nil)
+	gap := StaleThreshold(0) + time.Second
+	for i := 1; i <= MaxTrackSpans; i++ {
+		m.recordTrack(start.Add(time.Duration(i)*gap), nil)
+	}
+	if m.Track[0].From.Equal(start) || !m.OwnerWaitStart(nil).Equal(start) {
+		t.Fatalf("wait start = %s, first retained span = %s", m.OwnerWaitStart(nil), m.Track[0].From)
+	}
+	m.Status = StatusRunning
+	m.recordTrack(start.Add(24*time.Hour), nil)
+	m.Status = StatusWaitingOwner
+	next := start.Add(25 * time.Hour)
+	m.recordTrack(next, nil)
+	if !m.OwnerWaitStart(nil).Equal(next) {
+		t.Fatalf("new wait start = %s, want %s", m.OwnerWaitStart(nil), next)
+	}
+}
+
+func TestLegacyOwnerWaitRetainsCompatibleEventOnNextBeat(t *testing.T) {
+	start := time.Date(2026, 11, 26, 1, 0, 0, 0, time.UTC)
+	waitEvent := []Event{{At: start, Kind: EventStatusChange, Member: "lane", Detail: string(StatusWaitingOwner)}}
+	recent := start.Add(13 * time.Hour)
+	for _, track := range [][]Span{
+		nil,
+		{{From: recent, To: recent, Status: StatusWaitingOwner}},
+	} {
+		m := Member{ID: "lane", Status: StatusWaitingOwner, Track: track}
+		m.recordTrack(recent.Add(time.Minute), waitEvent)
+		if got := m.OwnerWaitStart(nil); !got.Equal(start) {
+			t.Fatalf("legacy wait start = %s, want %s", got, start)
+		}
+	}
+	m := Member{ID: "lane", Status: StatusWaitingOwner, Track: []Span{
+		{From: start.Add(time.Hour), To: recent, Status: StatusRunning},
+		{From: recent, To: recent, Status: StatusWaitingOwner},
+	}}
+	m.recordTrack(recent.Add(time.Minute), waitEvent)
+	if got := m.OwnerWaitStart(nil); !got.Equal(recent) {
+		t.Fatalf("later wait used an obsolete event: got %s, want %s", got, recent)
 	}
 }

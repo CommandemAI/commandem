@@ -177,7 +177,7 @@ func (s *Squadron) CompleteAndClaim(memberID string, token ClaimToken, completio
 	}
 	m.TaskRef, m.Task = "", ""
 	m.Status, m.BlockedReason = StatusRunning, ""
-	m.recordTrack(now)
+	m.recordTrack(now, s.Events)
 	s.maybePauseQueue(now)
 	var out QueueOutcome
 	if !s.queueTerminal() {
@@ -223,7 +223,7 @@ func (s *Squadron) claimNext(m *Member, now time.Time, limits ClaimConstraints) 
 	case limits.UsageKnown && limits.UsageLimited:
 		const reason = "The member's account is at its usage limit."
 		m.Status, m.BlockedReason = StatusWaitingOwner, reason
-		m.recordTrack(now)
+		m.recordTrack(now, s.Events)
 		return blocked(reason)
 	}
 
@@ -289,7 +289,7 @@ func (s *Squadron) claimNext(m *Member, now time.Time, limits ClaimConstraints) 
 	next.DoneAt, next.Result, next.Check = nil, "", ""
 	m.TaskRef, m.Task, m.HeartbeatAt = next.Ref, next.Title, at
 	m.Status, m.BlockedReason = StatusRunning, ""
-	m.recordTrack(now)
+	m.recordTrack(now, s.Events)
 	claimed := *next
 	return QueueOutcome{Next: &claimed, UsageUnknown: !limits.UsageKnown}
 }

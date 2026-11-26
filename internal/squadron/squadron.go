@@ -196,6 +196,8 @@ type Member struct {
 	// running when". A span covers beats that reported one status with no gap
 	// longer than the stale threshold.
 	Track []Span `json:"track,omitempty"`
+	// OwnerWaitStartedAt survives churn in the bounded event and beat histories.
+	OwnerWaitStartedAt *time.Time `json:"owner_wait_started_at,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.
@@ -205,11 +207,47 @@ type Span struct {
 	Status Status    `json:"status"`
 }
 
+// OwnerWaitStart returns the recorded start or recovers it from older boards'
+// trailing owner-wait spans. Same-status spans may be split by gaps in beats.
+func (m Member) OwnerWaitStart(events []Event) time.Time {
+	if m.Status != StatusWaitingOwner {
+		return time.Time{}
+	}
+	if m.OwnerWaitStartedAt != nil {
+		return *m.OwnerWaitStartedAt
+	}
+	var start time.Time
+	i := len(m.Track) - 1
+	for ; i >= 0 && m.Track[i].Status == StatusWaitingOwner; i-- {
+		start = m.Track[i].From
+	}
+	var latest Event
+	for _, event := range events {
+		if event.Kind == EventStatusChange && event.Member == m.ID && !event.At.Before(latest.At) {
+			latest = event
+		}
+	}
+	if latest.Detail == string(StatusWaitingOwner) && (i < 0 || !latest.At.Before(m.Track[i].To)) &&
+		(start.IsZero() || latest.At.Before(start)) {
+		start = latest.At
+	}
+	return start
+}
+
 // recordTrack notes that the member reported its current status at now. It
 // extends the last span when the status is unchanged and the gap since the last
 // span's end is under the stale threshold; otherwise it opens a new span.
-func (m *Member) recordTrack(now time.Time) {
+func (m *Member) recordTrack(now time.Time, events []Event) {
 	now = now.UTC()
+	if m.Status != StatusWaitingOwner {
+		m.OwnerWaitStartedAt = nil
+	} else if m.OwnerWaitStartedAt == nil {
+		start := m.OwnerWaitStart(events)
+		if start.IsZero() {
+			start = now
+		}
+		m.OwnerWaitStartedAt = &start
+	}
 	thr := StaleThreshold(0)
 	if n := len(m.Track); n > 0 {
 		last := &m.Track[n-1]
