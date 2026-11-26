@@ -17,12 +17,13 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// tryAnnounceLanes keeps inspection ahead of ordinary startup, which can
+// tryAnnounceInspection keeps inspection ahead of ordinary startup, which can
 // migrate support state and load credentials. False stays on normal dispatch.
-func tryAnnounceLanes(args []string) (bool, int) {
+func tryAnnounceInspection(args []string) (bool, int) {
 	potential := false
 	for _, arg := range args {
-		if arg == "--lanes" || strings.HasPrefix(arg, "--lanes=") {
+		if arg == "--lanes" || strings.HasPrefix(arg, "--lanes=") ||
+			arg == "--receipt" || strings.HasPrefix(arg, "--receipt=") {
 			potential = true
 			break
 		}
@@ -37,7 +38,22 @@ func tryAnnounceLanes(args []string) (bool, int) {
 	}
 	resolutionArgs, allWorkspaces := announceLanesResolutionArgs(args, announceCmd.Flags())
 	cmd, remaining, err := root.Find(resolutionArgs)
-	if err != nil || cmd.Name() != "announce" || !announceLanesRequested(remaining, cmd.Flags()) {
+	if err != nil || cmd.Name() != "announce" {
+		return false, 0
+	}
+	if announceReceiptRequested(remaining, cmd.Flags()) {
+		if allWorkspaces {
+			fmt.Fprintln(os.Stderr, "commandem: announce --receipt accepts only --json and cannot use --all-workspaces.")
+			return true, 2
+		}
+		cmd.InitDefaultHelpFlag()
+		if err := cmd.ParseFlags(remaining); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem announce --receipt <id> [--json]")
+			return true, 2
+		}
+		return true, cmdAnnounceReceipt(cmd, cmd.Flags().Args())
+	}
+	if !announceLanesRequested(remaining, cmd.Flags()) {
 		return false, 0
 	}
 	if allWorkspaces {
