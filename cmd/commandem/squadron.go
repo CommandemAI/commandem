@@ -371,9 +371,11 @@ func squadronView(sq *squadron.Squadron) squadron.View {
 // workspace facts the expanded squadron view renders.
 func squadronShowView(sq *squadron.Squadron) squadron.View {
 	d := squadronDeps()
+	now := time.Now()
 	d.Workspace = true
 	d.Build = squadronBuildProbe()
-	return squadron.Derive(sq, time.Now(), d)
+	d.WorkbenchState = squadronWorkspaceLeaseState(sq.Project, now)
+	return squadron.Derive(sq, now, d)
 }
 
 // squadronBuildProbe reads the build slots once and reports a running job whose
@@ -711,10 +713,32 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 	in.Claims, _ = f.GetStringArray("claim")
 	in.Paths, _ = f.GetStringArray("paths")
 	autoJoin, _ := f.GetBool("auto-join")
+	var mission *string
+	if f.Changed("mission") {
+		value, _ := f.GetString("mission")
+		mission = &value
+	}
+	var dir string
+	if m := sq.Member(member); m != nil {
+		dir = m.WorkbenchDir
+	} else if autoJoin {
+		dir = squadronJoinFromFlags(cmd, member).Dir
+	}
+	now := time.Now()
+	leaseEdit, err := planSquadronLeaseBeat(sq, member, dir, in, mission, now)
+	if err != nil {
+		return squadronErr(err)
+	}
 
 	var warns []squadron.ClaimWarning
 	wrote := true
-	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
+	err = squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
+		now = time.Now()
+		defer func() {
+			if current := s.Member(member); current == nil || current.WorkbenchDir != dir {
+				leaseEdit = nil
+			}
+		}()
 		if autoJoin && s.Member(member) == nil && !s.Closed() {
 			ji := squadronJoinFromFlags(cmd, member)
 			if in.Task != nil {
@@ -724,10 +748,10 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 				ji.Status = squadron.StatusBlocked
 			}
 			var jerr error
-			warns, jerr = s.Join(ji, time.Now())
+			warns, jerr = s.Join(ji, now)
 			return jerr
 		}
-		changed, w, err := s.Beat(in, time.Now())
+		changed, w, err := s.Beat(in, now)
 		warns = w
 		if err != nil {
 			return err
@@ -740,6 +764,12 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 	})
 	if err != nil {
 		return squadronErr(err)
+	}
+	if leaseEdit != nil {
+		leaseEdit.now = now
+		if err := leaseEdit.save(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: squadron beat recorded but lease progress could not be saved: %v\n", err)
+		}
 	}
 	squadronWarn(cmd, warns)
 	if !wrote {
@@ -977,6 +1007,9 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 		}
 		if m.FailFirst == "claimed" {
 			fmt.Printf("            fail-first: claimed, not seen\n")
+		}
+		if m.Workspace != nil && m.Workspace.State != "" {
+			fmt.Printf("            workbench state: %s\n", m.Workspace.State)
 		}
 	}
 	for _, o := range v.Overlaps {
