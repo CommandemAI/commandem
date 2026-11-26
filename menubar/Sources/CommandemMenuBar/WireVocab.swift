@@ -517,6 +517,66 @@ enum SquadronTaskStateVocab: String, CaseIterable {
     case pending, claimed, done, failed
 }
 
+/// Mirrors internal/teambrief closed vocabularies (`team_brief_*` keys in
+/// contract/vocab.json). Display and decode only: the brief is authored and
+/// rendered in Go.
+enum TeamBriefAuthorKindVocab: String, CaseIterable {
+    case admiral, owner, agent
+    case squadLeader = "squad_leader"
+    case squadronLaunch = "squadron_launch"
+}
+
+enum TeamBriefRefKindVocab: String, CaseIterable {
+    case file, mission, commit, receipt, url, handoff
+}
+
+enum TeamBriefRelationVocab: String, CaseIterable {
+    case lead, report, peer, reviewer, feeds
+    case reviewedBy = "reviewed_by"
+    case fedBy = "fed_by"
+}
+
+enum TeamBriefGateClassVocab: String, CaseIterable {
+    case deliverable, invariant
+}
+
+enum TeamBriefGateBaseFailVocab: String, CaseIterable {
+    case seen, claimed, unknown
+    case notApplicable = "not_applicable"
+}
+
+enum TeamBriefGateSourceVocab: String, CaseIterable {
+    case workerVerify = "worker_verify"
+    case capsVerify = "caps_verify"
+    case missionCheck = "mission_check"
+    case gateContract = "gate_contract"
+}
+
+enum TeamBriefChannelVocab: String, CaseIterable {
+    case squadronBeat = "squadron_beat"
+    case announce
+    case swarmReport = "swarm_report"
+}
+
+enum TeamBriefWhenVocab: String, CaseIterable {
+    case onStart = "on_start"
+    case onBlocked = "on_blocked"
+    case onDone = "on_done"
+    case onRegression = "on_regression"
+}
+
+enum TeamBriefReportStatusVocab: String, CaseIterable {
+    case done, blocked, partial
+}
+
+enum TeamBriefProvenanceVocab: String, CaseIterable {
+    case computed, authored, imported
+}
+
+enum TeamBriefTierVocab: String, CaseIterable {
+    case `super`, worker, research, trivial
+}
+
 /// Mirrors contract/vocab.json `week_review_statuses` (cmd/commandem/week.go).
 /// Frozen wire values. `linkedRun` is spelled "verified" on the wire and
 /// only means a done commitment has a linked run. It is NOT a grade: what
