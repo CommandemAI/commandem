@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-11-25",
-  "source": "ed780226aa55852fced26d7195835fa282eacc66",
+  "reviewed": "2026-11-26",
+  "source": "2b8ebb65e321efce25c93b863bebb004b66f9b42",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1217,6 +1217,14 @@
         "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
       },
       "target": "reference-preferences.html#item-153"
+    },
+    "palette:Launch squadron…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Launch squadron…",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-launch-squadron"
     },
     "palette:Activity chart": {
       "evidence": {
