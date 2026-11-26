@@ -49,6 +49,21 @@ final class AdmiralPanelState: ObservableObject {
         setSize(size.next)
     }
 
+    /// Window command prefix for the live-snapshot driver: "admiralSize:mini",
+    /// "admiralSize:pane", "admiralSize:wide" or "admiralSize:closed".
+    static let sizeCommandPrefix = "admiralSize:"
+
+    /// Applies a size command; false when the text is not one.
+    @discardableResult
+    func apply(sizeCommand c: String) -> Bool {
+        guard c.hasPrefix(Self.sizeCommandPrefix) else { return false }
+        let arg = String(c.dropFirst(Self.sizeCommandPrefix.count))
+        if arg == "closed" { close(); return true }
+        guard let sz = AdmiralPanelSize(rawValue: arg) else { return false }
+        open(); setSize(sz)
+        return true
+    }
+
     func setSize(_ new: AdmiralPanelSize) {
         guard size != new else { return }
         size = new
