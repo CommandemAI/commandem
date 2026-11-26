@@ -64,6 +64,17 @@ The installer still inspects its toolchain and complete input set before build.
 This changes resource use only: failures still block the hook, and a failed
 push check never creates a tested-tree record.
 
+**The push gate tests the pushed commit, not the live checkout
+(2026-11-25).** `pre-push` exports each pushed commit to a throwaway shared
+clone (detached at that exact sha, about 3 s), runs the pre-push stage there
+and records a pass for the tree captured at export (`tested-tree.sh
+record-export`, refused when the export is dirty or its tree differs). The skip
+decision is `check-tree` on the pushed sha's tree alone. Merges or file writes
+landing in the checkout mid-run no longer change what is tested or recorded;
+the framework's "files were modified" check still runs, inside the export, where
+it catches a hook or test that dirties the pushed tree. Tests:
+`test/e2e/testedtree_test.go`.
+
 The direct app builder defaults `COMMANDEM_SWIFT_JOBS` to four and rejects an
 invalid value before SwiftPM starts. Existing focused commit checks, full
 native gates and the delivery worker already use two jobs and keep that lower
