@@ -363,6 +363,8 @@ type swarmTemplatePreviewWorker struct {
 	Unhonoured []agentdef.UnhonouredField `json:"unhonoured,omitempty"`
 	// LoadoutApplied is set only when a Loadout reaches this worker.
 	LoadoutApplied *swarmTemplateLoadoutView `json:"loadout_applied,omitempty"`
+	// Orders is the worker's handoff brief (team_briefs on or preview).
+	Orders *swarmTemplateOrdersView `json:"orders,omitempty"`
 	// PoolChoice is set only when a tier supplied this worker's route: the
 	// chosen agent, model and account, the reason and every candidate
 	// considered (additive).
@@ -453,6 +455,7 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
 		swarmTemplatePrintLoadout(cmd.OutOrStdout(), w)
 		swarmTemplatePrintTier(cmd.OutOrStdout(), w)
+		swarmTemplatePrintOrders(cmd.OutOrStdout(), w)
 	}
 	if result.PoolNote != "" {
 		fmt.Fprintf(cmd.OutOrStdout(), "Model pools: %s\n", result.PoolNote)
@@ -522,8 +525,13 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 				result.LoadoutBlockers = append(result.LoadoutBlockers, fmt.Sprintf("worker %d: %v", len(result.Workers)+1, lerr))
 			}
 		}
-		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: route})
-		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv, PoolChoice: pc})
+		idx := -1
+		if len(p.Workers) > 0 {
+			idx = len(result.Workers)
+		}
+		orders, dispatched := swarmTemplateBuildOrders(p, idx, task, mode.ReadOnly, verify)
+		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: dispatched, route: route})
+		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv, PoolChoice: pc, Orders: orders})
 		reason := ""
 		if pc != nil {
 			reason = pc.Reason

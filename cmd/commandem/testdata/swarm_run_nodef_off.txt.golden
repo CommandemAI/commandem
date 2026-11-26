@@ -1,0 +1,5 @@
+Template plain v1 (0ba06c12d03ee6a200d29cb67ecaecd1e7f94bc2f037decf430bcda5ce77ff6d) - preview only; requires --execute+confirmation+dispatch validation
+Declared routing is unvalidated; no providers or checks were invoked.
+Declared caps: turns=3 budget_usd=0.25 fanout=2
+1. Alpha [routing: unvalidated] Inspect the thing
+2. Beta [routing: unvalidated] Inspect the other thing
