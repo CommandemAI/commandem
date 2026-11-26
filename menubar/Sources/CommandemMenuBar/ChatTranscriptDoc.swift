@@ -811,6 +811,17 @@ enum TranscriptDoc {
                 if style.showSender || (isUser && presentation.caption != nil) {
                     // A tinted dot as the role marker -- the avatar the old
                     // rows never had, at the cost of one glyph.
+                    if !isUser, style.agentName == AdmiralBranding.name {
+                        // The Admiral's own badge replaces the dot.
+                        let att = NSTextAttachment()
+                        att.image = AdmiralBadge.image(side: 16)
+                        let side = max(style.bodySize + 3, 14)
+                        att.bounds = CGRect(x: 0, y: -3, width: side, height: side)
+                        let badge = NSMutableAttributedString(attachment: att)
+                        badge.addAttribute(.paragraphStyle, value: headerPara, range: NSRange(location: 0, length: badge.length))
+                        header.append(badge)
+                        header.append(NSAttributedString(string: " ", attributes: [.paragraphStyle: headerPara]))
+                    } else {
                     header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
                         .foregroundColor: pal.map { p in
@@ -820,6 +831,7 @@ enum TranscriptDoc {
                                      : NSColor.systemGray),
                         .paragraphStyle: headerPara,
                     ]))
+                    }
                     header.append(NSAttributedString(string: name, attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold),
                         .foregroundColor: nameColor,

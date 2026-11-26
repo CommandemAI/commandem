@@ -191,6 +191,30 @@ final class AdmiralStatusStore: ObservableObject {
 
     func setPhaseForPreview(_ p: Phase) { phase = p }
 
+    private var pollTask: Task<Void, Never>?
+
+    /// The toolbar badge needs a fresh status without any view being open.
+    /// One loop on the main actor that only awaits: the runner (a subprocess)
+    /// is nonisolated and runs off the main thread.
+    func startPolling(commandemPath: @escaping @MainActor () -> String?, interval: Duration = .seconds(60)) {
+        guard pollTask == nil else { return }
+        pollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                _ = await self.refresh(commandemPath: commandemPath())
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    func stopPolling() { pollTask?.cancel(); pollTask = nil }
+
+    /// Open escalations for the toolbar badge: zero unless a status loaded.
+    var openEscalationCount: Int {
+        if case .loaded(let s) = phase { return s.escalations.count }
+        return 0
+    }
+
     init(runner: @escaping Runner = AdmiralStatusStore.defaultRunner) { self.runner = runner }
 
     /// Fetches and publishes the status. Re-entrant calls while one is running
@@ -242,7 +266,7 @@ enum AdmiralTile {
 
     private static func tile(_ value: String, _ detail: String?, tone: HomeTone = .neutral,
                              unknown: Bool = false, help: String? = nil) -> OverviewTile {
-        OverviewTile(id: id, label: AdmiralBranding.name, value: value, detail: detail, systemImage: "star.circle",
+        OverviewTile(id: id, label: AdmiralBranding.name, value: value, detail: detail, systemImage: AdmiralBadge.tileImageToken,
                      tone: tone, unknown: unknown, destinationLabel: "Open", help: help)
     }
 

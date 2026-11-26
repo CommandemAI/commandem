@@ -256,7 +256,7 @@ struct OverviewTileCard<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: tile.systemImage).font(.system(size: 12))
+                OverviewTileIcon(name: tile.systemImage)
                     .foregroundStyle(tile.tone == .neutral ? appearance.secondary : appearance.tone(tile.tone))
                     .accessibilityHidden(true)
                 Text(tile.label).font(HomeType.secondary).foregroundStyle(appearance.heading).lineLimit(1)

@@ -140,7 +140,7 @@ struct DashCompactTileCard: View {
         let support = OverviewTilePresentation.support(tile)
         let valueColor = quiet ? appearance.secondary
             : (tile.tone == .neutral ? appearance.primary : appearance.tone(tile.tone))
-        let icon = Image(systemName: tile.systemImage).font(.system(size: 12))
+        let icon = OverviewTileIcon(name: tile.systemImage)
             .foregroundStyle(tile.tone == .neutral ? appearance.secondary : appearance.tone(tile.tone))
         // Title and value on one line when both fit; otherwise the value drops
         // under the title (a long value such as "Not graded" never clips the title).

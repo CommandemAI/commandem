@@ -2068,7 +2068,7 @@ struct ChatPaneView: View {
                         }
                     },
                     scrollToLatestToken: chatJumpToken,
-                    agentName: ChatAgentPrefs.label(chatAgent))
+                    agentName: AdmiralTab.isTab(namespace: chatNamespace) ? AdmiralBranding.name : ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(NeedsYouJumpModifier(project: project, messages: chat.messages, target: $findScrollTarget, onBranch: { branchFromAskingMessage($0) })) // YourSteps.swift
                     // The optional background shows through. Native text

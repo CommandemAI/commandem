@@ -210,6 +210,8 @@ struct CommandemWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
+    /// The Admiral side panel (open, pinned, width), remembered per window.
+    @StateObject private var admiralPanel = AdmiralPanelState()
 #if DEBUG
     // Stable installed-owner token for shared app-driver migration slice 2.
     @State private var guidedAppTestDriverGeneration = UUID()
@@ -1114,6 +1116,9 @@ struct CommandemWindowView: View {
             // and any saved custom binding for the legacy home command.
             Button("") { openHome() }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
+            // Admiral side panel toggle (Cmd-Shift-.).
+            Button("") { admiralPanel.toggle() }
+                .keyboardShortcut(".", modifiers: [.command, .shift])
             // Every static palette command and detail tab is independently
             // assignable. Unassigned commands emit no hidden Button, so they
             // cannot steal a chord from text editing or the system.
@@ -1743,6 +1748,12 @@ struct CommandemWindowView: View {
             return model.projects.first { $0.name == s }
         }
         return nil
+    }
+
+    /// The detail column with the Admiral drawer over its right edge. Its own
+    /// view type keeps the window body under the type-check ceiling.
+    @ViewBuilder private var admiralDetail: some View {
+        AdmiralPanelHost(panel: admiralPanel, model: model, registry: chatRegistry) { detailPanes }
     }
 
     @ViewBuilder private var detailPanes: some View {
@@ -2588,17 +2599,18 @@ struct CommandemWindowView: View {
 #endif
     }
 
-    /// Opens (or creates) the pinned Admiral tab from anywhere: selects the
-    /// host project, shows its chat section and selects the tab.
-    private func openAdmiralTab() {
-        guard let host = AdmiralTab.hostProject(in: model.projects.map(\.name)) else { return }
-        let paneKey = ChatRegistry.storageKey(for: host)
-        let tab = AdmiralTab.ensureSelected(paneKey: paneKey)
-        let viewState = chatRegistry.viewState(for: host)
-        viewState.tab = .chat
-        _ = chatRegistry.chat(project: host, key: tab.namespace,
-                              agent: chatRegistry.viewState(project: host, key: tab.namespace).chatAgent)
-        model.navigate(to: host, reason: "opened the \(AdmiralBranding.name) tab")
+    /// Opens the Admiral side panel from anywhere (toolbar, Bridge tile,
+    /// wake delivery, an @admiral handoff). Makes sure the Admiral's chat
+    /// exists so it starts, and takes any old Admiral tab out of the strips.
+    private func openAdmiralPanel() {
+        let names = model.projects.map(\.name)
+        if let host = AdmiralTab.hostProject(in: names) {
+            let ns = AdmiralTab.ensureNamespace(host: host)
+            _ = chatRegistry.chat(project: host, key: ns,
+                                  agent: chatRegistry.viewState(project: host, key: ns).chatAgent)
+        }
+        AdmiralTab.removeFromStrips(paneKeys: names.map { ChatRegistry.storageKey(for: $0) })
+        admiralPanel.open()
     }
 
     private func selectProjectFromUser(_ name: String?) {
@@ -3364,6 +3376,7 @@ struct CommandemWindowView: View {
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
         HStack(spacing: 14) {
+            AdmiralToolbarButton(panel: admiralPanel)
             // The standalone hand.raised Approvals button that used to live
             // here was removed (owner decision 2026-10-28, Option C):
             // approvals are reachable via the "Inbox" icon's Approvals
@@ -4064,7 +4077,7 @@ struct CommandemWindowView: View {
             // the title bar (TitlebarBarAccessory). The command center overlays
             // HERE (the detail column) so it floats over the dual panes while the
             // sidebar stays visible.
-            detailPanes
+            admiralDetail
                 .themedSurface(.base, fallback: Color.clear)
                 // The live-value feed for the pane boxes (PaneLiveValue.swift),
                 // gated on the DISPLAY-FIELD delta: the box is written exactly
@@ -4421,7 +4434,7 @@ struct CommandemWindowView: View {
                     if consumePendingWorkPaneInputs(pane) { openWorkPane(pane) }
                 }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
-            case AdmiralTab.windowCommand: openAdmiralTab()
+            case AdmiralTab.windowCommand: openAdmiralPanel()
             case "nextWaiting": NextWaitingController.shared.press(model: model)
             // Selecting a project does not close the Needs You overlay (only Home
             // closes on selection), and re-selecting the current project fires
@@ -6350,14 +6363,6 @@ struct ProjectDetailView: View {
         chatRegistry?.closeChatTab(namespace: ns)
     }
 
-    private func admiralHeader(namespace ns: String) -> some View {
-        let name = project.name
-        let agent = selectedChatState.chatAgent
-        return AdmiralTabHeader(commandemPath: model.commandemPath, deliver: { text in
-            chatRegistry?.chat(project: name, key: ns, agent: agent).pendingDraft = text
-        })
-    }
-
     private func undoCloseChatTab() {
         guard ComposerFlushRegistry.flushSelectedChatTab(inPane: state.prefKey),
               let restored = ChatTabStore.undoClose(in: state.prefKey) else { return }
@@ -6929,7 +6934,6 @@ struct ProjectDetailView: View {
                                          openTabNames: openChatTabNames)
                         }
                     }
-                    if AdmiralTab.isTab(namespace: ns) { admiralHeader(namespace: ns) }
                     if let file = tabs.fileTab(tabs.selected) {
                         if PassiveMarkdownRequest.supports(path: file.path) {
                             PassiveMarkdownPane(project: file.project, relativePath: file.path,

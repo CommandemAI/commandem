@@ -172,7 +172,9 @@ final class AgentProfilesModel: ObservableObject {
             return
         }
         error = nil
-        rows = e.profiles
+        // The query filters real agents; the fixed Admiral shows only when it matches or there is no query.
+        rows = (words.isEmpty || "admiral orchestrator".contains(words.joined(separator: " ").lowercased()))
+            ? AdmiralProfile.listed(e.profiles) : e.profiles
         AgentProfileDirectory.shared.update(e.profiles)
         if let s = selectedID, !rows.contains(where: { $0.id == s }) { selectedID = nil }
     }
@@ -184,6 +186,7 @@ final class AgentProfilesModel: ObservableObject {
     }
 
     func beginRename(_ row: AgentProfileRow) {
+        guard !AdmiralProfile.isAdmiral(row.id) else { return }
         renamingID = row.id
         renameText = row.name
         renameError = nil
@@ -197,7 +200,7 @@ final class AgentProfilesModel: ObservableObject {
     /// One click, one verb call; the verb refuses blanks and duplicates and its
     /// words are shown as they come.
     func commitRename() async {
-        guard let id = renamingID else { return }
+        guard let id = renamingID, !AdmiralProfile.isAdmiral(id) else { return }
         let r = await run(["profile", "rename", id, renameText.trimmingCharacters(in: .whitespacesAndNewlines), "--json"])
         if r.ok {
             renamingID = nil

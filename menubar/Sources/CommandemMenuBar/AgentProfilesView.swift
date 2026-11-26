@@ -85,7 +85,11 @@ struct AgentProfilesCard: View {
             AgentAvatarView(seed: row.id, picture: row.picture, role: row.tags.role, ring: row.ringState,
                             squadron: row.tags.squadron, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                if model.renamingID == row.id {
+                if AdmiralProfile.isAdmiral(row.id) {
+                    Text(row.name).font(.body.weight(.medium))
+                        .help("\(row.name) is a fixed profile: its name and picture are set by Commandem.")
+                        .accessibilityIdentifier("profiles.name.\(row.id)")
+                } else if model.renamingID == row.id {
                     renameField
                 } else {
                     Button { model.beginRename(row) } label: {
@@ -165,13 +169,17 @@ struct AgentProfilePage: View {
             }
             BotsNote(text: "Counts are what the agent reported. Open a squadron or Mission above for what was checked.")
             Text("Picture").font(.subheadline.weight(.semibold))
-            HStack {
-                Button("Generate from a prompt") {
-                    generating = model.makePictureGenerator(for: row)
+            if AdmiralProfile.isAdmiral(row.id) {
+                BotsNote(text: "\(row.name) is a fixed profile. Its name and its picture, the Commandem badge, are set by the app and cannot be changed or generated.")
+            } else {
+                HStack {
+                    Button("Generate from a prompt") {
+                        generating = model.makePictureGenerator(for: row)
+                    }
+                    .accessibilityIdentifier("profiles.generate")
                 }
-                .accessibilityIdentifier("profiles.generate")
+                BotsNote(text: AgentPictureGenerator.creditsNote)
             }
-            BotsNote(text: AgentPictureGenerator.creditsNote)
         }
         .sheet(item: $generating) { g in
             AgentPictureSheet(model: g, agentName: row.name) { changed in
