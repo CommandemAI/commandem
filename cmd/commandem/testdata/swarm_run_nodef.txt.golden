@@ -2,4 +2,38 @@ Template plain v1 (0ba06c12d03ee6a200d29cb67ecaecd1e7f94bc2f037decf430bcda5ce77f
 Declared routing is unvalidated; no providers or checks were invoked.
 Declared caps: turns=3 budget_usd=0.25 fanout=2
 1. Alpha [routing: unvalidated] Inspect the thing
+   orders tb-3cbdb073fcfd: sent as the worker's first turn (team_briefs=on)
+     | <commandem_orders version="1" id="tb-3cbdb073fcfd">
+     | <role>w1 (member w1, tier: worker)</role>
+     | <objective>Inspect the thing</objective>
+     | <scope>read-only: no</scope>
+     | <gates>- g1 | true | deliverable | base: unknown | run it on the unchanged base first and report that it fails; then make it pass; passing alone is not verified</gates>
+     | <comms>
+     | to: the chat that launched this template | channel: swarm_report | when: on_blocked, on_done
+     | closing report, exactly this shape:
+     | <report status="done|blocked|partial">
+     | <did>what you changed</did>
+     | <checked>gate id: what you ran and saw</checked>
+     | <not_checked>what you did not check</not_checked>
+     | <next>what should happen next</next>
+     | </report>
+     | </comms>
+     | </commandem_orders>
 2. Beta [routing: unvalidated] Inspect the other thing
+   orders tb-8821bcb81b91: sent as the worker's first turn (team_briefs=on)
+     | <commandem_orders version="1" id="tb-8821bcb81b91">
+     | <role>w2 (member w2)</role>
+     | <objective>Inspect the other thing</objective>
+     | <scope>read-only: no</scope>
+     | <gates>- g1 | true | deliverable | base: unknown | run it on the unchanged base first and report that it fails; then make it pass; passing alone is not verified</gates>
+     | <comms>
+     | to: the chat that launched this template | channel: swarm_report | when: on_blocked, on_done
+     | closing report, exactly this shape:
+     | <report status="done|blocked|partial">
+     | <did>what you changed</did>
+     | <checked>gate id: what you ran and saw</checked>
+     | <not_checked>what you did not check</not_checked>
+     | <next>what should happen next</next>
+     | </report>
+     | </comms>
+     | </commandem_orders>

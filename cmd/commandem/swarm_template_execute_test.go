@@ -335,7 +335,7 @@ func TestSwarmTemplateExecuteDelivery(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for i, r := range v.Results {
-		if r.ID != i+1 || r.Project != f.project.Name || r.Task != f.tasks[i] || r.Reason != "verified" || r.Turns != 1 || r.RunID == "" || seen[r.RunID] {
+		if r.ID != i+1 || r.Project != f.project.Name || !strings.HasPrefix(r.Task, "<commandem_orders") || !strings.Contains(r.Task, f.tasks[i]) || r.Reason != "verified" || r.Turns != 1 || r.RunID == "" || seen[r.RunID] {
 			t.Fatalf("ordered actual result %d: %+v", i, r)
 		}
 		seen[r.RunID] = true

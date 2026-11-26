@@ -345,6 +345,12 @@ type Preferences struct {
 	// format-preserving edit never converts). See agentdef.ParseFormatName.
 	AgentFormat string `json:"agent_format,omitempty" toml:"agent_format,omitempty"`
 
+	// TeamBriefs says whether a template launch sends each worker its Orders
+	// (the fixed handoff brief): "on" (send), "preview" (show in the launch
+	// preview, send nothing) or "off". Empty means the built-in default, "on"
+	// (owner decision 2026-11-26), so an absent key is the default.
+	TeamBriefs string `json:"team_briefs,omitempty" toml:"team_briefs,omitempty"`
+
 	// Hooks is the GLOBAL `[hooks]` table: the standing on/off posture for the
 	// distributed enforcement hooks, applied fleet-wide unless a project's own
 	// [hooks] table overrides a given hook. Each field is a *bool so ABSENT
@@ -509,6 +515,31 @@ func LoadPreferences() (Preferences, error) {
 			// One-time migration from the legacy JSON file, if present.
 			if mp, ok := loadLegacyJSON(); ok {
 				_ = SavePreferences(mp) // best-effort; the values still return
+				return mp, nil
+			}
+			return p, nil
+		}
+		return p, fmt.Errorf("read settings: %w", err)
+	}
+	if err := toml.Unmarshal(data, &p); err != nil {
+		return p, fmt.Errorf("parse settings: %w", err)
+	}
+	return p, nil
+}
+
+// LoadPreferencesReadOnly is LoadPreferences without the one-time legacy
+// migration write, for read-only surfaces (a launch preview writes nothing).
+// A legacy preferences.json still supplies the values.
+func LoadPreferencesReadOnly() (Preferences, error) {
+	var p Preferences
+	path := SettingsPath()
+	if path == "" {
+		return p, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if mp, ok := loadLegacyJSON(); ok {
 				return mp, nil
 			}
 			return p, nil
@@ -799,6 +830,9 @@ func validatePreferences(p Preferences) error {
 			return fmt.Errorf("invalid privacy_other_messages_projects entry %q = %q", name, v)
 		}
 	}
+	if v := p.TeamBriefs; v != "" && v != "on" && v != "preview" && v != "off" {
+		return fmt.Errorf("invalid team_briefs %q (want \"on\", \"preview\" or \"off\")", v)
+	}
 	if f := p.AgentFormat; f != "" && f != "toml" && f != "yaml" && f != "json" {
 		return fmt.Errorf("invalid agent_format %q (want \"toml\", \"yaml\" or \"json\")", p.AgentFormat)
 	}
@@ -966,6 +1000,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
+	setStr("team_briefs", p.TeamBriefs, cur.TeamBriefs)
 	setStr("privacy_owner_messages", p.PrivacyOwnerMessages, cur.PrivacyOwnerMessages)
 	lines = tomledit.SetStringMapInSection(lines, "privacy_owner_messages_projects", p.PrivacyOwnerMessagesProjects, cur.PrivacyOwnerMessagesProjects, "")
 	setStr("privacy_other_messages", p.PrivacyOtherMessages, cur.PrivacyOtherMessages)
@@ -1231,6 +1266,15 @@ func (p Preferences) DefaultModeOr(fallback string) string {
 		return p.DefaultMode
 	}
 	return fallback
+}
+
+// TeamBriefsMode returns "on", "preview" or "off"; unset is "on".
+func (p Preferences) TeamBriefsMode() string {
+	switch p.TeamBriefs {
+	case "preview", "off":
+		return p.TeamBriefs
+	}
+	return "on"
 }
 
 // AgentFormatOr returns the raw agent_format preference string if set,

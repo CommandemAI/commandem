@@ -66,6 +66,7 @@ var knownPrefs = []struct {
 			"with a label and a receipt; not satisfied: refused).",
 		Valid: []string{"label", "ask", "block"},
 	},
+	{Key: "team_briefs", Desc: "Orders (handoff briefs) on template launches: on sends them (default), preview shows them only, off omits them", Valid: []string{"on", "preview", "off"}},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
@@ -698,6 +699,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.PrivacyOtherMessages
 	case "agent_format":
 		return prefs.AgentFormat
+	case "team_briefs":
+		return prefs.TeamBriefsMode()
 	case "snooze_duration":
 		return prefs.SnoozeDuration
 	case "usage_auto_refresh":
@@ -951,6 +954,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.PrivacyOtherMessages = value // knownPrefs.Valid gated it
 	case "agent_format":
 		prefs.AgentFormat = value // knownPrefs.Valid gates the three canonical encodings
+	case "team_briefs":
+		prefs.TeamBriefs = value // knownPrefs.Valid gates on|preview|off
 	case "snooze_duration":
 		prefs.SnoozeDuration = value // SavePreferences validates the duration
 	case "usage_auto_refresh":
@@ -1118,6 +1123,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PrivacyOtherMessages = ""
 	case "agent_format":
 		prefs.AgentFormat = ""
+	case "team_briefs":
+		prefs.TeamBriefs = ""
 	case "snooze_duration":
 		prefs.SnoozeDuration = ""
 	case "usage_auto_refresh":
