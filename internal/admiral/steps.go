@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/rules"
 )
 
@@ -32,26 +33,25 @@ const StepMarkPrefix = "[commandem owner step "
 // delivered before T11 fires.
 const RelayGrace = 10 * time.Minute
 
-// maxOptions caps the options a step offers; maxNoteInMessage caps the note
-// copied into the post.
-const (
-	maxOptions       = 8
-	maxNoteInMessage = 1200
-)
+// maxOptions caps the options a step offers.
+const maxOptions = 8
 
 // StepRow is one queue row. Keys are additive-only.
 type StepRow struct {
-	ID           string   `json:"id"`
-	Project      string   `json:"project"`
-	TaskID       string   `json:"task_id"`
-	MissionID    string   `json:"mission_id"`
-	MissionTitle string   `json:"mission_title,omitempty"`
-	Title        string   `json:"title"`
-	Note         string   `json:"note,omitempty"`
-	Options      []string `json:"options,omitempty"`
-	Kind         string   `json:"kind"`
-	Asked        string   `json:"asked,omitempty"`
-	Age          string   `json:"age,omitempty"`
+	ID              string           `json:"id"`
+	Project         string           `json:"project"`
+	TaskID          string           `json:"task_id"`
+	MissionID       string           `json:"mission_id"`
+	MissionTitle    string           `json:"mission_title,omitempty"`
+	Title           string           `json:"title"`
+	Note            string           `json:"note,omitempty"`
+	Options         []string         `json:"options,omitempty"`
+	Fields          []ownerask.Field `json:"fields,omitempty"`
+	WhatHappensNext string           `json:"what_happens_next,omitempty"`
+	NoteError       string           `json:"note_error,omitempty"`
+	Kind            string           `json:"kind"`
+	Asked           string           `json:"asked,omitempty"`
+	Age             string           `json:"age,omitempty"`
 	// Origin is the chat address of the lane that raised the step (the answer
 	// goes back there), kept even after the step is re-anchored to the Admiral.
 	Origin     string `json:"origin,omitempty"`
@@ -98,7 +98,7 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 	for _, s := range ord {
 		r := StepRow{
 			ID: s.ID(), Project: s.Project, TaskID: s.TaskID, MissionID: s.MissionID, MissionTitle: s.MissionTitle,
-			Title: s.Title, Note: s.Note, Options: ParseOptions(s.Note), Kind: rules.NormalizeStepKind(s.StepKind),
+			Title: s.Title, Note: s.Note, Kind: rules.NormalizeStepKind(s.StepKind),
 			Asked: s.Asked, Age: s.Age(now), AskedBy: s.AskedBy, Anchor: s.Anchor, AnsweredAt: s.AnsweredAt,
 			Status: StepPending, Origin: s.ChatSession,
 		}
@@ -116,13 +116,20 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 		} else if s.AnsweredAt != "" {
 			r.Status = StepAnswered
 		}
-		r.Message = StepMessage(r, handle)
+		note, err := ownerask.ParseStepNote(r.Note)
+		if err != nil {
+			r.NoteError = err.Error()
+		} else {
+			r.Fields, r.WhatHappensNext = note.Fields, note.WhatHappensNext
+			r.Options = ParseOptions(note.Text)
+			r.Message = stepMessage(r, handle, note.Text)
+		}
 		q.Steps = append(q.Steps, r)
 	}
 	q.Count = len(q.Steps)
 	if q.Awaiting == 0 {
 		for _, r := range q.Steps {
-			if r.Status == StepPending {
+			if r.Status == StepPending && r.NoteError == "" {
 				q.NextID = r.ID
 				break
 			}
@@ -136,6 +143,18 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 // step marker, tells the Admiral to show it to the owner as written and wait,
 // and carries the options as a fenced block the chat renders as chips.
 func StepMessage(r StepRow, handle string) string {
+	note, err := ownerask.ParseStepNote(r.Note)
+	if err != nil {
+		return ""
+	}
+	r.Fields, r.WhatHappensNext = note.Fields, note.WhatHappensNext
+	if note.WhatHappensNext != "" {
+		r.Options = ParseOptions(note.Text)
+	}
+	return stepMessage(r, handle, note.Text)
+}
+
+func stepMessage(r StepRow, handle, prose string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "@%s %s%s] Owner step from %s: %s\n\n", handle, StepMarkPrefix, r.TaskID, r.Project, oneLine(r.Title))
 	b.WriteString("Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n")
@@ -149,16 +168,39 @@ func StepMessage(r StepRow, handle string) string {
 	}
 	b.WriteString(strings.Join(meta, " | "))
 	b.WriteString("\n")
-	if note := strings.TrimSpace(stripOptionBlock(r.Note)); note != "" {
-		if len(note) > maxNoteInMessage {
-			note = note[:maxNoteInMessage] + "..."
-		}
+	options := ""
+	if len(r.Options) > 0 {
+		options = "\n```options\n" + strings.Join(r.Options, "\n") + "\n```\n"
+	}
+	remaining := ownerask.MaxStepNoteMessageBytes
+	typed := ownerask.RenderStepFields(r.Fields, r.WhatHappensNext)
+	if typed != "" {
+		// Post complete copy and option blocks before any clipped prose.
+		b.WriteString("\n" + typed + "\n")
+		b.WriteString(options)
+		options = ""
+		remaining -= len(typed) + 2
+	}
+	if note := boundedStepProse(prose, remaining, typed != ""); note != "" {
 		b.WriteString("\n" + note + "\n")
 	}
-	if len(r.Options) > 0 {
-		b.WriteString("\n```options\n" + strings.Join(r.Options, "\n") + "\n```\n")
-	}
+	b.WriteString(options)
 	return strings.TrimRight(b.String(), "\n")
+}
+
+func boundedStepProse(prose string, remaining int, typed bool) string {
+	note := strings.TrimSpace(stripOptionBlock(prose))
+	if len(note) <= remaining {
+		return note
+	}
+	const ellipsis = "..."
+	if !typed {
+		return note[:remaining] + ellipsis
+	}
+	if remaining <= len(ellipsis) {
+		return ""
+	}
+	return strings.ToValidUTF8(note[:remaining-len(ellipsis)], "") + ellipsis
 }
 
 func oneLine(s string) string {

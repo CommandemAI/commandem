@@ -1,0 +1,22 @@
+{
+  "count": 1,
+  "awaiting": 0,
+  "next_id": "alpha:m-1:t-1",
+  "steps": [
+    {
+      "id": "alpha:m-1:t-1",
+      "project": "alpha",
+      "task_id": "t-1",
+      "mission_id": "m-1",
+      "title": "T t-1",
+      "note": "Pick a result.\nOptions:\n- Apply\n- Wait",
+      "options": [
+        "Apply",
+        "Wait"
+      ],
+      "kind": "decision",
+      "status": "pending",
+      "message": "@Admiral [commandem owner step t-1] Owner step from alpha: T t-1\n\nShow this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\nProject: alpha | Kind: decision\n\nPick a result.\n\n```options\nApply\nWait\n```"
+    }
+  ]
+}
