@@ -1133,3 +1133,35 @@ func TestSquadronShowJSONCarriesWorkspace(t *testing.T) {
 		t.Fatalf("ghost workspace must carry a reason only: %v", ghost["workspace"])
 	}
 }
+
+func TestSquadronRecordsCallingChatSession(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	writeF(t, supportPath(c.home, "chat_processes.json"), `[
+		{"address":"codex@00000000-0000-4000-8000-000000000001","project":"alpha","session_id":"wrong"},
+		{"address":"codex@00000000-0000-4000-8000-000000000002","project":"alpha","session_id":"first"},
+		{"address":"codex@00000000-0000-4000-8000-000000000003","project":"alpha","session_id":"second"}
+	]`)
+	env := []string{"COMMANDEM_CHAT_ADDRESS=codex@00000000-0000-4000-8000-000000000002"}
+	out, stderr, code := c.runEnv(env, "squadron", "new", "alpha", "--title", "Session binding", "--as", "lead")
+	if code != 0 {
+		t.Fatalf("new: %d %s", code, stderr)
+	}
+	id := strings.TrimSpace(out)
+	check := func(member, session, address string) {
+		t.Helper()
+		m := squadronMember(t, squadronShowJSON(t, c, id), member)
+		if m["session_id"] != session || m["chat_address"] != address {
+			t.Errorf("%s = session %v address %v, want %s %s", member, m["session_id"], m["chat_address"], session, address)
+		}
+	}
+	check("lead", "first", "codex@00000000-0000-4000-8000-000000000002")
+	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "peer"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	check("peer", "first", "codex@00000000-0000-4000-8000-000000000002")
+	if _, e, code := c.runEnv([]string{"COMMANDEM_CHAT_ADDRESS=codex@00000000-0000-4000-8000-000000000003"}, "squadron", "beat", "--squadron", id, "--as", "lead"); code != 0 {
+		t.Fatalf("beat: %d %s", code, e)
+	}
+	check("lead", "second", "codex@00000000-0000-4000-8000-000000000003")
+}
