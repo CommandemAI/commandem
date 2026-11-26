@@ -6,9 +6,15 @@ import SwiftUI
 
 enum AdmiralSnapshotCatalog {
     static let widths = [980, 520]
+    /// Scenes added for the side panel and badge.
+    static let panelScenes = ["panel-over-bridge", "panel-over-chat", "panel-over-overview", "panel-pinned-over-overview"]
     static var names: [String] {
         var out: [String] = []
         for scheme in ["dark", "light"] {
+            for w in widths { for scene in panelScenes { out.append("admiral-\(scene)-\(w)-\(scheme).png") } }
+            out.append("admiral-toolbar-badge-\(scheme).png")
+            out.append("admiral-badge-sizes-\(scheme).png")
+            out.append("admiral-profile-page-\(scheme).png")
             for w in widths {
                 out.append("admiral-tab-header-\(w)-\(scheme).png")
                 out.append("admiral-tile-\(w)-\(scheme).png")
@@ -38,6 +44,7 @@ extension Snapshot {
             ThemeStore.verificationOverride = theme
             let scheme = dark ? "dark" : "light"
             withAppearancePref(dark: dark) {
+                renderAdmiralPanelScenes(dark: dark, theme: theme, into: dir)
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
@@ -109,5 +116,100 @@ extension AdmiralWakeDeliverer {
         let d = AdmiralWakeDeliverer()
         d.setStateForPreview(on: on, undelivered: undelivered)
         return d
+    }
+}
+
+extension Snapshot {
+    private static func fixtureTiles() -> [OverviewTile] {
+        let admiral = AdmiralTile.make(phase: .loaded(AdmiralSnapshotCatalog.fixture), now: BridgeFixtures.now)
+        return [
+            OverviewTile(id: "t1", label: "Running", value: "3", detail: "lanes working", systemImage: "play.circle"),
+            OverviewTile(id: "t2", label: "Needs you", value: "2", detail: "approvals", systemImage: "hand.raised", tone: .needsYou),
+            OverviewTile(id: "t3", label: "Checks", value: "12 passing", detail: nil, systemImage: "checkmark.seal"),
+            admiral,
+        ]
+    }
+
+    private static func panelSurface(pinned: Bool, width: CGFloat) -> some View {
+        let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
+            .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+        return AdmiralPanelSurface(
+            store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+            deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
+            commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: 6) {
+                    AdmiralBadgeView(size: 16)
+                    Text("Admiral").font(.system(size: 11, weight: .semibold))
+                }.padding(.horizontal, Space.md).padding(.top, Space.sm)
+                reply
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(width: width)
+        .background(.regularMaterial)
+        .overlay(alignment: .leading) { Divider() }
+        .shadow(color: .black.opacity(0.18), radius: 8, x: -2)
+    }
+
+    static func renderAdmiralPanelScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        for w in AdmiralSnapshotCatalog.widths {
+            let panelW: CGFloat = w > 600 ? 400 : 320
+            func scene<B: View>(_ name: String, pinned: Bool = false, @ViewBuilder base: () -> B) {
+                let backdrop = base()
+                shot("admiral-\(name)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 520)) {
+                    backdrop
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .overlay(alignment: .trailing) { panelSurface(pinned: pinned, width: panelW) }
+                        .themedSurface(.base, fallback: Color.clear).themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            let grid = { DashTileGrid(tiles: fixtureTiles()) { tile in
+                DashTile(tile: tile, role: .display) {
+                    if tile.id == AdmiralTile.id { AdmiralTileLines(lines: ["3 landed today"]) }
+                }
+            }.padding(Space.md) }
+            scene("panel-over-bridge") { grid() }
+            scene("panel-over-overview") { VStack(alignment: .leading) { Text("Overview").font(.title3.bold()); grid() }.padding(Space.md) }
+            scene("panel-pinned-over-overview", pinned: true) { VStack(alignment: .leading) { Text("Overview").font(.title3.bold()); grid() }.padding(Space.md) }
+            scene("panel-over-chat") {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Text("Commandem").font(.title2.bold())
+                    Text("You").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text("Land the toolbar change and tell me what is left.").font(.body)
+                    Text("Assistant").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text("Merged to main. The snapshot cohort is still running.").font(.body)
+                }.padding(Space.md)
+            }
+        }
+        shot("admiral-toolbar-badge-\(scheme)", into: dir, size: CGSize(width: 360, height: 44)) {
+            HStack(spacing: 14) {
+                AdmiralToolbarButton(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                     panel: AdmiralPanelState(defaults: UserDefaults(suiteName: "admiral-snap")!))
+                Image(systemName: "bell")
+                Image(systemName: "ellipsis.circle")
+            }
+            .font(.body).foregroundStyle(.secondary).padding(Space.md)
+            .themedSurface(.base, fallback: Color.clear)
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+        shot("admiral-badge-sizes-\(scheme)", into: dir, size: CGSize(width: 260, height: 90)) {
+            HStack(alignment: .bottom, spacing: Space.md) {
+                ForEach([16, 18, 20, 28, 36, 72], id: \.self) { AdmiralBadgeView(size: CGFloat($0)) }
+            }
+            .padding(Space.md)
+            .themedSurface(.base, fallback: Color.clear)
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+        shot("admiral-profile-page-\(scheme)", into: dir, size: CGSize(width: 520, height: 420)) {
+            let model = AgentProfilesModel(run: { _ in CommandemExec.Result(ok: false, output: "", stderr: "", exitCode: 1) })
+            AgentProfilePage(model: model, row: AdmiralProfile.row)
+                .padding(Space.md)
+                .themedSurface(.base, fallback: Color.clear).themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+        }
     }
 }
