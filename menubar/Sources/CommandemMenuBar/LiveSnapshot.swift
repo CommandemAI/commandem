@@ -354,6 +354,8 @@ struct LiveSnapshotStateLedger {
         case runPanesIdleRender = "run-panes-idle-render"
         /// The open Plan pane re-rendering while idle (see the Plan census).
         case planIdleRender = "plan-idle-render"
+        /// An AppKit view outside the Admiral overlay that a click cannot reach.
+        case admiralClickThrough = "admiral-click-through"
     }
     private(set) var failedStates: [State] = []
     @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
@@ -2951,6 +2953,21 @@ enum LiveSnapshot {
             await settle(0.8)
             capture("live-01-window-default")
 
+            // The Admiral panel in each size (Mission m-dba62cfd): the real
+            // assembled window with the panel open, plus a click-through probe
+            // that proves views outside the overlay still receive the click.
+            for size in AdmiralPanelSize.allCases {
+                model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + size.rawValue
+                await settle(1.2)
+                capture("live-admiral-\(size.rawValue)")
+                await stateLedger.runState(.admiralClickThrough) { try await admiralClickThrough(size: size) }
+            }
+            model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.pane.rawValue
+            await settle(0.8)
+            capture("live-admiral-click-through")
+            model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + "closed"
+            await settle(0.6)
+
             // TOOLBAR STYLE (owner decision 2026-10-15, after
             // docs/toolbar-style-mockups.html): switch the style the SAME
             // way a user would -- writing ThemePrefs.toolbarStyleKey, the
@@ -4275,5 +4292,71 @@ extension AgentEditorFields {
 enum MainWindowSelection {
     static func pick<T>(_ candidates: [T], serverOnScreen: (T) -> Bool) -> T? {
         candidates.first(where: serverOnScreen) ?? candidates.first
+    }
+}
+
+extension LiveSnapshot {
+    /// Hit-tests AppKit views that lie OUTSIDE the open Admiral panel's frame
+    /// (the work area to its left in mini and pane, the sidebar in wide) and
+    /// requires the window to route a click at their center to them. An overlay
+    /// that swallowed clicks would return the hosting view or another view.
+    @MainActor
+    static func admiralClickThrough(size: AdmiralPanelSize) async throws {
+        guard let win = mainWindow(), let root = win.contentView, let host = root.superview else {
+            throw admiralProbeFailure(size, "admiral click-through: no window")
+        }
+        func screenFrame(_ n: NSObject) -> NSRect? {
+            if let v = n as? NSView { return win.convertToScreen(v.convert(v.bounds, to: nil)) }
+            if let ax = n as? any NSAccessibilityProtocol { return ax.accessibilityFrame() }
+            return (n as AnyObject).accessibilityFrame?()
+        }
+        // The accessibility tree fills in lazily after the panel appears, so
+        // look a few times. The panel's left edge is the leftmost visible
+        // "admiral." control; it runs the full height of the work area.
+        var left: CGFloat?
+        for _ in 0..<6 where left == nil {
+            let nodes = try combinedNodes(win)
+            let xs = nodes.compactMap { n -> CGFloat? in
+                guard let id = combinedID(n), id.hasPrefix("admiral."), combinedVisible(n, win), let f = screenFrame(n),
+                      f.width > 4, f.width < win.frame.width * 0.9 else { return nil }
+                return root.convert(win.convertFromScreen(f), from: nil).minX
+            }
+            left = xs.min()
+            if left == nil { try await Task.sleep(nanoseconds: 500_000_000) }
+        }
+        guard let left else { throw admiralProbeFailure(size, "admiral click-through: no admiral nodes visible in \(size.rawValue)") }
+        let panelRect = NSRect(x: left - 12, y: root.bounds.minY, width: root.bounds.maxX - left + 12, height: root.bounds.height)
+
+        var tested = 0, reached = 0
+        var misses: [String] = []
+        var stack: [NSView] = root.subviews
+        while let v = stack.popLast(), tested < 40 {
+            stack.append(contentsOf: v.subviews)
+            guard !v.isHiddenOrHasHiddenAncestor, v.window === win, !String(describing: type(of: v)).contains("NSHostingView"),
+                  v is NSControl || v is NSTextView || (v is NSScrollView && !String(describing: type(of: v)).contains("Outline")) else { continue }
+            let r = root.convert(v.bounds, from: v)
+            guard r.width >= 24, r.height >= 16, root.bounds.contains(CGPoint(x: r.midX, y: r.midY)),
+                  !r.intersects(panelRect) else { continue }
+            tested += 1
+            let hit = host.hitTest(root.convert(CGPoint(x: r.midX, y: r.midY), to: host))
+            var cur: NSView? = hit
+            var ok = false
+            while let c = cur { if c === v { ok = true; break }; cur = c.superview }
+            if !ok, let h = hit, h.isDescendant(of: v) { ok = true }
+            if ok { reached += 1 } else { misses.append("\(type(of: v)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")") }
+        }
+        log("admiral click-through size=\(size.rawValue) panel=\(panelRect.integral) tested=\(tested) reached=\(reached) misses=\(misses.prefix(5))")
+        if tested == 0 {
+            // Nothing outside the panel is an AppKit control here (wide covers
+            // the work area), so this size proves nothing either way.
+            log("admiral click-through INCONCLUSIVE size=\(size.rawValue): no AppKit control outside the panel")
+            return
+        }
+        guard reached == tested else { throw admiralProbeFailure(size, "admiral click-through: \(tested - reached) of \(tested) views outside the panel were not reached in \(size.rawValue)") }
+    }
+
+    private static func admiralProbeFailure(_ size: AdmiralPanelSize, _ detail: String) -> NSError {
+        log("admiral click-through FAILED size=\(size.rawValue): \(detail)")
+        return setupCaptureFailure(detail)
     }
 }
