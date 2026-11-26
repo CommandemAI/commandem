@@ -1053,7 +1053,7 @@
     },
     {
       "name": "squadron",
-      "short": "A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.",
+      "short": "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
