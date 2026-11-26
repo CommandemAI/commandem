@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/lanelive"
 )
 
 // Deterministic escalation triggers T1 to T11 for the master orchestrator
@@ -19,7 +21,6 @@ const (
 	AdmiralStaleFactor       = 2                // T3: times squadron_stale_minutes
 	AdmiralVerifierRepeats   = 2                // T4: bad verifier outcomes per Mission
 	AdmiralBlockedFor        = 30 * time.Minute // T5
-	AdmiralCoordinatorSilent = 20 * time.Minute // T7
 	AdmiralOwnerWaitLimit    = 12 * time.Hour   // T5 and T7
 	AdmiralFingerprintLanes  = 2                // T8: lanes sharing one failing check
 	AdmiralFingerprintWindow = 24 * time.Hour   // T8
@@ -64,8 +65,7 @@ type AdmSquadron struct {
 	Members                  []AdmMember
 	Coordinator              string // member id; empty when none
 	CoordinatorSilentSeconds int
-	CoordinatorLastTurnEnd   time.Time
-	CoordinatorChatBusy      bool
+	CoordinatorActivity      lanelive.Activity
 }
 
 // AdmVerifierRecord is one verifier outcome for a Mission's check.
@@ -93,6 +93,7 @@ type AdmAnsweredStep struct {
 // not supply stays empty, so its triggers stay quiet rather than guess.
 type AdmiralSnapshot struct {
 	Now             time.Time
+	LaneLiveMinutes int
 	Squadrons       []AdmSquadron
 	Verifier        []AdmVerifierRecord
 	LimitedAccounts []AdmAccount
@@ -118,6 +119,7 @@ type AdmiralEscalation struct {
 // trigger then ID so the output is stable.
 func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 	var out []AdmiralEscalation
+	liveWindow := lanelive.Window(s.LaneLiveMinutes)
 	add := func(trig string, level int, project, subject, evidence string, since time.Time, ref string) {
 		if since.IsZero() {
 			since = s.Now
@@ -204,12 +206,12 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 				add("T6", 1, q.Project, m.ID, fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account), time.Time{}, mref)
 			}
 		}
-		// T7: the coordinator is silent while members are live.
-		turnAge := s.Now.Sub(q.CoordinatorLastTurnEnd)
-		recentTurn := !q.CoordinatorLastTurnEnd.IsZero() && turnAge >= 0 &&
-			turnAge <= time.Duration(staleMinutes(q.StaleMinutes))*time.Minute
-		if q.Coordinator != "" && !coordinatorWaiting && !q.CoordinatorChatBusy && !recentTurn && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
-			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(time.Duration(q.CoordinatorSilentSeconds)*time.Second), liveCount-1), s.Now.Add(-time.Duration(q.CoordinatorSilentSeconds)*time.Second), sref+"/coordinator")
+		// T7 gives the coordinator the same window to report progress or act
+		// in chat. A beat defers escalation without establishing chat liveness.
+		silent := time.Duration(q.CoordinatorSilentSeconds) * time.Second
+		if q.Coordinator != "" && !coordinatorWaiting && liveCount > 1 && silent > liveWindow &&
+			!q.CoordinatorActivity.Live(s.Now, liveWindow) {
+			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(silent), liveCount-1), s.Now.Add(-silent), sref+"/coordinator")
 		}
 	}
 	out = append(out, verifierTriggers(s)...)

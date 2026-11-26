@@ -13,7 +13,7 @@ import (
 // LoadPreferences against a hermetic HOME, proving the TOML file round-trips.
 func TestSaveLoadTOMLRoundTrip(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	orig := Preferences{DefaultMode: "plan", WorkerMemLimitMB: 512, Lang: "es"}
+	orig := Preferences{DefaultMode: "plan", WorkerMemLimitMB: 512, Lang: "es", LaneLiveMinutes: 18}
 	if err := SavePreferences(orig); err != nil {
 		t.Fatalf("save: %v", err)
 	}
