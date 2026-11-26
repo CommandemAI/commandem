@@ -464,6 +464,10 @@ type MissionTask struct {
 	// point at the Admiral chat, and the Orig* fields keep the chat address,
 	// message and Claude session id of the lane that raised the step, so the
 	// answer can be relayed back to it.
+	// ChatSessionID is the provider session id of the chat that raised the
+	// step, recorded at creation while its address is live (additive). It
+	// survives an app relaunch that changes the address.
+	ChatSessionID   string `toml:"chat_session_id,omitempty" json:"chat_session_id,omitempty"`
 	AskedBy         string `toml:"asked_by,omitempty" json:"asked_by,omitempty"`
 	OrigChatSession string `toml:"orig_chat_session,omitempty" json:"orig_chat_session,omitempty"`
 	OrigAnchor      string `toml:"orig_anchor,omitempty" json:"orig_anchor,omitempty"`
