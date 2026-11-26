@@ -58,6 +58,7 @@ const (
 	KindClaudeVersion = "claude_version"
 	KindDirectiveSync = "directive_sync"
 	KindScreenshot    = "screenshot"
+	KindAdmiral       = "admiral_alert"
 )
 
 // Level is how the app should present a note while it is running.
@@ -83,6 +84,7 @@ var policies = map[string]Policy{
 	KindClaudeVersion: {Level: LevelQuiet},
 	KindDirectiveSync: {Level: LevelQuiet},
 	KindScreenshot:    {Level: LevelQuiet},
+	KindAdmiral:       {Level: LevelAlert},
 }
 
 // PolicyFor returns the policy for kind. An unknown kind is quiet and waits.

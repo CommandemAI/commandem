@@ -8,10 +8,12 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/agentreminders"
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/collabsync"
@@ -46,6 +48,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	notify, _ := cmd.Flags().GetBool("notify")
 	notifyIntervalStr, _ := cmd.Flags().GetString("notify-interval")
 	deploymentEnforceIntervalStr, _ := cmd.Flags().GetString("deployment-enforce-interval")
+	admiralOn, _ := cmd.Flags().GetBool("admiral")
 	web, _ := cmd.Flags().GetBool("web")
 	webListen, _ := cmd.Flags().GetString("web-listen")
 	webListenLAN, _ := cmd.Flags().GetBool("web-listen-lan")
@@ -201,6 +204,25 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		// actually imply enforcement is live. A no-op when no Managed
 		// Agents surface is registered.
 		g.Go(func() error { return runDeploymentDailyCapEnforcement(gctx, deploymentEnforceInterval, time.Now) })
+
+		// Subsystem 2c: the Admiral's Lookout watch (opt-in via --admiral). A
+		// tick makes no model call; it writes state.json and wakes.jsonl.
+		if admiralOn {
+			g.Go(func() error {
+				log.Infof("daemon: admiral lookout started (tick=%s)", admiral.TickEvery)
+				err := admiralWatch().Run(gctx, admiral.TickEvery,
+					func(r admiral.TickResult) {
+						if r.Skipped || r.HeavySkip || r.Wake != nil {
+							log.Infof("daemon: admiral %s", strings.TrimSpace(admiral.TickText(r)))
+						}
+					},
+					func(err error) { log.Warnf("daemon: admiral tick failed: %v", err) })
+				if err != nil {
+					log.Warnf("daemon: admiral lookout stopped: %v", err)
+				}
+				return nil // a stuck watch must not take the other subsystems down
+			})
+		}
 
 		// Subsystem 3: notification watcher (opt-in via --notify).
 		if notify {

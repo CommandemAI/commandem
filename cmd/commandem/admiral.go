@@ -3,36 +3,212 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/buildslot"
+	"github.com/CommandemAI/commandem/internal/outbox"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
 )
 
-// cmdAdmiral is the thin verb: wiring only. Gathering and the triggers live
-// in internal/admiral and internal/rules.
+// cmdAdmiral is the thin verb: wiring only. Gathering, the triggers and the
+// watch live in internal/admiral and internal/rules.
 func cmdAdmiral(cmd *cobra.Command, args []string) int {
 	action := "status"
 	if len(args) > 0 {
 		action = args[0]
 	}
-	if action != "status" || len(args) > 1 {
-		fmt.Fprintf(os.Stderr, "commandem: unknown %s action %q (status)\n", admiral.Label, action)
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	bad := func(format string, a ...any) int {
+		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
 		return 2
 	}
-	jsonOut, _ := cmd.Flags().GetBool("json")
-	st := admiral.Gather(admiralSources())
-	if jsonOut {
-		return emitJSON(map[string]any{"admiral": st})
+	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2}
+	n, known := max[action]
+	if !known {
+		return bad("unknown %s action %q (status, pause, resume, wakes, mute, tick)", admiral.Label, action)
 	}
-	fmt.Print(admiral.Text(st))
-	return 0
+	if len(args) > n {
+		return bad("%s %s takes %d argument(s)", admiral.Label, action, n-1)
+	}
+	w := admiralWatch()
+	switch action {
+	case "status":
+		st := admiral.Gather(admiralSources())
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral": st})
+		}
+		fmt.Print(admiral.Text(st))
+		return 0
+	case "pause", "resume", "mute":
+		// These change what the Admiral may do, so an unattended agent run or
+		// a plugin may not call them.
+		if ownerStepsUnattended() {
+			fmt.Fprintf(os.Stderr, "commandem: admiral %s is refused inside an unattended agent run or a plugin; it changes dispatch and is the owner's call.\n", action)
+			return 1
+		}
+	}
+	switch action {
+	case "pause", "resume":
+		var err error
+		if action == "pause" {
+			err = w.Pause()
+		} else {
+			err = w.Resume()
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		state := admiral.StateWatching
+		if action == "pause" {
+			state = admiral.StatePaused
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral_control": map[string]any{"state": state}})
+		}
+		fmt.Printf("%s: %s\n", admiral.Label, state)
+		return 0
+	case "mute":
+		if len(args) < 2 {
+			return bad("admiral mute needs a trigger (T1 to T11) and --for DURATION")
+		}
+		forStr, _ := cmd.Flags().GetString("for")
+		d, err := time.ParseDuration(forStr)
+		if forStr == "" || err != nil {
+			return bad("admiral mute needs --for DURATION (for example 2h), got %q", forStr)
+		}
+		until, err := w.Mute(strings.ToUpper(args[1]), d)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"mute": map[string]any{"trigger": strings.ToUpper(args[1]), "until": until}})
+		}
+		fmt.Printf("%s: %s muted until %s\n", admiral.Label, strings.ToUpper(args[1]), until.Local().Format(time.RFC3339))
+		return 0
+	case "wakes":
+		since, _ := cmd.Flags().GetInt("since")
+		ws, err := admiral.ReadWakes(w.Dir, since)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"wakes": ws})
+		}
+		fmt.Print(admiral.WakesText(ws))
+		return 0
+	default: // tick
+		if once, _ := cmd.Flags().GetBool("once"); !once {
+			return bad("admiral tick runs one tick in the foreground; pass --once (the loop runs in `commandem daemon --admiral`)")
+		}
+		res, err := w.Tick()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"tick": res})
+		}
+		fmt.Print(admiral.TickText(res))
+		return 0
+	}
+}
+
+// admiralWatch is the Lookout wired to this machine. The owner step and the
+// notification of the frequency alert use the existing paths: a Mission task
+// in state ask, and the notification outbox.
+func admiralWatch() *admiral.Watch {
+	return &admiral.Watch{
+		Dir:           filepath.Join(support.Dir(), admiral.StateDirName),
+		Sources:       admiralSources,
+		Quota:         admiralQuotaLine,
+		FileOwnerStep: admiralFileOwnerStep,
+		Notify: func(title, body string) error {
+			return routeNote(outbox.KindAdmiral, title, body, "")
+		},
+	}
+}
+
+// admiralQuotaLine names the subscription accounts' used percentage from the
+// cached (no probe) fleet usage, for the frequency alert.
+func admiralQuotaLine() string {
+	var parts []string
+	for _, r := range readFleetUsageNoProbe(time.Now()).Rows {
+		if r.Kind != "subscription" || r.UsedPct == nil {
+			continue
+		}
+		name := r.Provider
+		if r.Account != "" {
+			name += " " + r.Account
+		}
+		parts = append(parts, fmt.Sprintf("%s %.0f%% %s", name, *r.UsedPct, r.Window))
+	}
+	if len(parts) == 0 {
+		return "unknown (no cached usage)"
+	}
+	if len(parts) > 4 {
+		parts = parts[:4]
+	}
+	return strings.Join(parts, ", ")
+}
+
+// admiralStepProject is the project whose roadmap holds Admiral's own owner
+// steps. COMMANDEM_ADMIRAL_STEP_PROJECT overrides it (tests, other setups).
+func admiralStepProject() string {
+	if p := os.Getenv("COMMANDEM_ADMIRAL_STEP_PROJECT"); p != "" {
+		return p
+	}
+	return "Commandem"
+}
+
+// admiralFileOwnerStep adds one Mission task in state ask to the step
+// project's current Mission (status now, else the first open one), through the
+// roadmap verb so every existing rule on owner steps applies.
+func admiralFileOwnerStep(title, note string) error {
+	p, code := resolveProject(admiralStepProject())
+	if p == nil {
+		return fmt.Errorf("owner step project %q not found (exit %d)", admiralStepProject(), code)
+	}
+	cfg, err := registry.LoadManifest(p.WorkingDir)
+	if err != nil {
+		return fmt.Errorf("read roadmap of %s: %w", p.Name, err)
+	}
+	idx := -1
+	for i, m := range cfg.Missions {
+		if m.Status == "now" {
+			idx = i
+			break
+		}
+		if idx < 0 && m.Status != "done" {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return fmt.Errorf("%s has no open Mission to hold the owner step", p.Name)
+	}
+	bin, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command(bin, "roadmap", p.Name, "--set", strconv.Itoa(idx+1), "--expect-id", cfg.Missions[idx].Id,
+		"--add-task", title, "--task-note", note, "--task-state", "ask").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("roadmap write failed: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 func admiralSources() admiral.Sources {

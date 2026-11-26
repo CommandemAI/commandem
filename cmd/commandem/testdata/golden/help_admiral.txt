@@ -1,8 +1,11 @@
-The master orchestrator, read-only: escalations firing now (T1 to T11), watch state and which sources were read. No watch loop yet, so state reads offline.
+Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 6 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which.
 
 Usage:
-  commandem admiral [status] [flags]
+  commandem admiral [status|pause|resume|wakes|mute|tick] [<trigger>] [flags]
 
 Flags:
-  -h, --help   help for admiral
-      --json   Emit {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}.
+      --for string                        With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days).
+  -h, --help                              help for admiral
+      --json                              Emit a named JSON object: status {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {"admiral_control"}; wakes {"wakes"}; mute {"mute"}; tick {"tick"}.
+      --once commandem daemon --admiral   With tick: run one watch tick in the foreground (the loop itself runs in commandem daemon --admiral).
+      --since int                         With wakes: only wakes with a seq above this.
