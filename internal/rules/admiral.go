@@ -64,6 +64,7 @@ type AdmSquadron struct {
 	Members                  []AdmMember
 	Coordinator              string // member id; empty when none
 	CoordinatorSilentSeconds int
+	CoordinatorLastTurnEnd   time.Time
 }
 
 // AdmVerifierRecord is one verifier outcome for a Mission's check.
@@ -203,7 +204,10 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			}
 		}
 		// T7: the coordinator is silent while members are live.
-		if q.Coordinator != "" && !coordinatorWaiting && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
+		turnAge := s.Now.Sub(q.CoordinatorLastTurnEnd)
+		recentTurn := !q.CoordinatorLastTurnEnd.IsZero() && turnAge >= 0 &&
+			turnAge <= time.Duration(staleMinutes(q.StaleMinutes))*time.Minute
+		if q.Coordinator != "" && !coordinatorWaiting && !recentTurn && liveCount > 1 && time.Duration(q.CoordinatorSilentSeconds)*time.Second > AdmiralCoordinatorSilent {
 			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(time.Duration(q.CoordinatorSilentSeconds)*time.Second), liveCount-1), s.Now.Add(-time.Duration(q.CoordinatorSilentSeconds)*time.Second), sref+"/coordinator")
 		}
 	}

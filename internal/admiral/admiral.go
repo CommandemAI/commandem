@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
@@ -189,7 +190,7 @@ func readState(dir string, st *Status, note func(string, error)) {
 }
 
 // FromView converts a derived squadron view into the trigger input.
-func FromView(v squadron.View) rules.AdmSquadron {
+func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int, string) bool) rules.AdmSquadron {
 	q := rules.AdmSquadron{
 		ID: v.ID, Title: v.Title, Project: v.Project, Open: v.Open, StaleMinutes: v.StaleMinutes,
 		Coordinator: v.Coordinator, CoordinatorSilentSeconds: v.CoordinatorSilentSeconds,
@@ -226,9 +227,29 @@ func FromView(v squadron.View) rules.AdmSquadron {
 				am.OwnerWaitingSince = m.HeartbeatAt
 			}
 		}
+		if am.Live && m.ID == q.Coordinator && m.SessionID != "" {
+			q.CoordinatorLastTurnEnd = lastLiveSessionTurn(lanes, m.SessionID, processMatches)
+		}
 		q.Members = append(q.Members, am)
 	}
 	return q
+}
+
+// lastLiveSessionTurn accepts only an exact recorded session and a verified
+// process identity. A row left behind by a dead or reused PID is not evidence.
+func lastLiveSessionTurn(lanes []chatlanes.Entry, sessionID string, processMatches func(int, string) bool) time.Time {
+	var latest time.Time
+	for _, lane := range lanes {
+		if lane.SessionID == nil || *lane.SessionID != sessionID || lane.LastTurnEnd == nil ||
+			lane.PID == nil || *lane.PID <= 0 || lane.Lstart == nil || *lane.Lstart == "" {
+			continue
+		}
+		ended, err := time.Parse(time.RFC3339, *lane.LastTurnEnd)
+		if err == nil && ended.After(latest) && processMatches(int(*lane.PID), *lane.Lstart) {
+			latest = ended
+		}
+	}
+	return latest
 }
 
 // statusSince returns the last status change time if it matches the current status.
