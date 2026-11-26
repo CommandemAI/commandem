@@ -258,6 +258,12 @@ type SlotEnv struct {
 	SetupDone bool   `json:"setup_done,omitempty"`
 }
 
+// PortBlock is the recorded range shown by workbench list and take.
+type PortBlock struct {
+	Start int `json:"start"`
+	Count int `json:"count"`
+}
+
 type envState struct {
 	Schema int                `json:"schema"`
 	Slots  map[string]SlotEnv `json:"slots"`
@@ -342,6 +348,13 @@ func (s EnvStore) Lookup(base, agent string) (SlotEnv, bool) {
 }
 
 // LookupDir finds the slot whose directory contains dir (nil dir match = none).
+func (s EnvStore) portBlock(base, agent string) *PortBlock {
+	if entry, ok := s.Lookup(base, agent); ok && entry.PortCount > 0 {
+		return &PortBlock{Start: entry.PortStart, Count: entry.PortCount}
+	}
+	return nil
+}
+
 func (s EnvStore) LookupDir(dir string) (SlotEnv, bool) {
 	st, err := s.load()
 	if err != nil {
