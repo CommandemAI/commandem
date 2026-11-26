@@ -37,22 +37,46 @@ enum AdmiralTab {
         return "@\(AdmiralBranding.name) " + text
     }
 
-    /// Finds the Admiral tab in `paneKey` or opens one, selects it and
-    /// captions it. Returns the local tab id and its chat namespace.
+    /// The Admiral's chat namespace. An install that already had the Admiral
+    /// tab keeps that namespace (so history carries over); a fresh install
+    /// gets a dedicated pane-style key under the host project that no strip
+    /// ever lists. Written once, then stable.
     @discardableResult
-    static func ensureSelected(paneKey: String) -> (id: Int, namespace: String) {
-        let state = ChatTabStore.state(for: paneKey)
-        if let stored = storedNamespace,
-           let id = state.ids.first(where: { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: paneKey) == stored }) {
-            ChatTabStore.select(id, in: paneKey)
-            ChatTabCaptionPrefs.set(AdmiralBranding.name, for: stored)
-            return (id, stored)
-        }
-        let next = ChatTabStore.addTab(to: paneKey)
-        let ns = ChatTabStore.resolvedNamespace(forLocalID: next.selected, inPane: paneKey)
+    static func ensureNamespace(host: String) -> String {
+        if let stored = storedNamespace { return stored }
+        let ns = host + "\u{1}admiral"
         TestPrefsOverride.defaults.set(ns, forKey: namespaceKey)
         ChatTabCaptionPrefs.set(AdmiralBranding.name, for: ns)
-        return (next.selected, ns)
+        return ns
+    }
+
+    /// Existing installs have the Admiral as a tab in a pane strip. The panel
+    /// owns that conversation now: take the tab out of the strip (a plain
+    /// removal, no preference sweep, so its session, drafts and caption stay)
+    /// in every pane that still lists it. Returns how many strips changed.
+    @discardableResult
+    static func removeFromStrips(paneKeys: [String]) -> Int {
+        guard let stored = storedNamespace else { return 0 }
+        var changed = 0
+        for pane in paneKeys {
+            let state = ChatTabStore.state(for: pane)
+            for id in state.ids where id != 0
+                && ChatTabStore.resolvedNamespace(forLocalID: id, inPane: pane) == stored {
+                ChatTabStore.removeFromStripKeepingHistory(id, in: pane)
+                changed += 1
+            }
+        }
+        return changed
+    }
+
+    /// The text a turn typed in a project chat becomes when it addresses the
+    /// Admiral by name: the same handle plus the project it came from, so the
+    /// one Admiral chat knows the context. Nil when the turn is not an Admiral
+    /// summon or was typed in the Admiral's own chat.
+    static func handoff(_ text: String, fromProject project: String, namespace: String) -> String? {
+        guard !isTab(namespace: namespace),
+              let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) else { return nil }
+        return "@\(AdmiralBranding.name) [from project \(project)] " + task
     }
 }
 
@@ -64,13 +88,36 @@ struct AdmiralTabHeader: View {
     let deliver: @MainActor (String) -> Void
     var now: Date = Date()
 
+    /// True in the side panel: the controls stack under the title so a narrow
+    /// column does not clip them.
+    var compact = false
+
     var body: some View {
-        let name = AdmiralBranding.name
+        Group {
+            if compact {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    titleBlock
+                    HStack(spacing: Space.sm) { deliverToggle; Spacer(minLength: 0); checkNowButton }
+                }
+            } else {
+                HStack(spacing: Space.sm) {
+                    titleBlock
+                    Spacer(minLength: Space.sm)
+                    deliverToggle
+                    checkNowButton
+                }
+            }
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+        .accessibilityIdentifier("admiral.tabHeader")
+    }
+
+    private var titleBlock: some View {
         HStack(spacing: Space.sm) {
-            Image(systemName: "star.circle").foregroundStyle(Color.accentColor)
+            AdmiralBadgeView(size: compact ? 28 : 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(AdmiralBranding.name).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(compact ? 2 : 1)
                 if let u = deliverer.undelivered {
                     Text("Wake #\(u.seq) undelivered: \(u.reason)")
                         .font(.caption).foregroundStyle(.orange).lineLimit(2)
@@ -79,24 +126,27 @@ struct AdmiralTabHeader: View {
                     Text(err).font(.caption).foregroundStyle(.orange).lineLimit(2)
                 }
             }
-            Spacer(minLength: Space.sm)
-            Toggle(isOn: Binding(
-                get: { deliverer.deliverOn },
-                set: { on in Task { await deliverer.setDeliver(on) } })) {
-                Text("Deliver wakes automatically").lineLimit(1).fixedSize()
-            }
-                .toggleStyle(.switch).controlSize(.small)
-                .accessibilityIdentifier("admiral.deliverToggle")
-                .help("When on, each Lookout wake is sent to \(name) here once. Off keeps wakes waiting.")
-            Button {
-                Task { await store.checkNow(commandemPath: commandemPath, delivery: AdmiralDraftDelivery(put: deliver)) }
-            } label: { Label("Check now", systemImage: "arrow.clockwise") }
-                .controlSize(.small)
-                .accessibilityIdentifier("admiral.checkNow")
-                .help("Reads the fleet status and drafts any open escalations here for you to send")
         }
-        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-        .accessibilityIdentifier("admiral.tabHeader")
+    }
+
+    private var deliverToggle: some View {
+        Toggle(isOn: Binding(
+            get: { deliverer.deliverOn },
+            set: { on in Task { await deliverer.setDeliver(on) } })) {
+            Text("Deliver wakes automatically").lineLimit(1).fixedSize()
+        }
+            .toggleStyle(.switch).controlSize(.small)
+            .accessibilityIdentifier("admiral.deliverToggle")
+            .help("When on, each Lookout wake is sent to \(AdmiralBranding.name) once. Off keeps wakes waiting.")
+    }
+
+    private var checkNowButton: some View {
+        Button {
+            Task { await store.checkNow(commandemPath: commandemPath, delivery: AdmiralDraftDelivery(put: deliver)) }
+        } label: { Label("Check now", systemImage: "arrow.clockwise") }
+            .controlSize(.small)
+            .accessibilityIdentifier("admiral.checkNow")
+            .help("Reads the fleet status and drafts any open escalations in the chat for you to send")
     }
 
     private var subtitle: String {
@@ -139,20 +189,27 @@ enum AdmiralWakeWiring {
             await CommandemExec.capture(commandemPath: await MainActor.run { model.commandemPath }, args, timeout: 15)
         }
         d.openTab = { model.pendingWindowCommand = AdmiralTab.windowCommand }
+        hostProjects = { model.projects.map(\.name) }
+        openPanel = { model.pendingWindowCommand = AdmiralTab.windowCommand }
+        AdmiralStatusStore.shared.startPolling(commandemPath: { model.commandemPath })
         d.send = { text, seq in await sendToAdmiralChat(text, seq: seq, projects: model.projects.map(\.name)) }
         d.start()
     }
 
     @MainActor private final class ReceiptGate { var settled = false }
 
+    static var hostProjects: @MainActor () -> [String] = { [] }
+    static var openPanel: @MainActor () -> Void = {}
+
     static func chat(projects: [String]) -> CommandemChat? {
-        guard let host = AdmiralTab.hostProject(in: projects), let ns = AdmiralTab.storedNamespace else { return nil }
+        guard let host = AdmiralTab.hostProject(in: projects) else { return nil }
+        let ns = AdmiralTab.ensureNamespace(host: host)
         let reg = ChatRegistry.shared
         return reg.chat(project: host, key: ns, agent: reg.viewState(project: host, key: ns).chatAgent)
     }
 
     static func sendToAdmiralChat(_ text: String, seq: Int, projects: [String]) async -> AdmiralSendOutcome {
-        guard let chat = chat(projects: projects) else { return .failed("the \(AdmiralBranding.name) tab is not open") }
+        guard let chat = chat(projects: projects) else { return .failed("the \(AdmiralBranding.name) chat is not available") }
         guard chat.canAcceptNamedAnnounce else { return .failed("the \(AdmiralBranding.name) chat is not running") }
         let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
         let wire = CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name)
@@ -174,5 +231,22 @@ enum AdmiralWakeWiring {
                 }
             }
         }
+    }
+}
+
+extension AdmiralWakeWiring {
+    /// Sends a turn addressed from a project chat to the one Admiral chat.
+    /// When the chat is not running yet the panel is opened (which mounts and
+    /// starts it) and the send is retried for a short while. Never blocks.
+    static func sendHandoff(_ text: String) async -> AdmiralSendOutcome {
+        var outcome = await sendToAdmiralChat(text, seq: 0, projects: hostProjects())
+        var tries = 0
+        while case .failed = outcome, tries < 8 {
+            if tries == 0 { openPanel() }
+            try? await Task.sleep(for: .seconds(1))
+            outcome = await sendToAdmiralChat(text, seq: 0, projects: hostProjects())
+            tries += 1
+        }
+        return outcome
     }
 }
