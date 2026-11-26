@@ -1,8 +1,8 @@
 import XCTest
 @testable import CommandemMenuBar
 
-/// Profile names on the surfaces that cannot hold a face inline (tabs show a
-/// face; the Bridge lanes and squadron documents carry the name in text). The
+/// Profile names on the surfaces that cannot hold a face inline (chat tabs keep their own
+/// caption and icon; the Bridge lanes and squadron documents carry the name in text). The
 /// Go verb owns identity; these prove the app matches, words and loads it
 /// without leaving the one-document rule or the main thread.
 final class AgentProfileSurfacesTests: XCTestCase {
@@ -20,37 +20,24 @@ final class AgentProfileSurfacesTests: XCTestCase {
 
     // MARK: tabs
 
-    func testTabShowsProfileNameAndKeepsTheCaptionInTheHover() throws {
-        let row = try XCTUnwrap(rows(fixture).last)
-        let plain = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false })
-        XCTAssertEqual(plain[0].displayTitle, "Chat 1", "no profile: the caption stands")
-        XCTAssertNil(plain[0].profile)
-        let named = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false },
-                                       profile: { _ in ChatTabStrip.Item.Profile(row: row) })
-        XCTAssertEqual(named[0].displayTitle, "Kestrel")
-        XCTAssertTrue(named[0].helpText.hasPrefix("Kestrel (chat:0123456789ab)\nAgent: codex"), named[0].helpText)
-        XCTAssertTrue(named[0].helpText.hasSuffix(plain[0].helpText), "the old hover text is kept after the profile")
-    }
-
-    func testTabProfileIsFoundByProjectAndTabKeyOnly() throws {
-        let index = AgentNameIndex(rows: try rows(fixture))
-        XCTAssertEqual(index.tab(project: "Commandem", preferenceKey: "Commandem\u{1}tab:2")?.name, "Kestrel")
-        XCTAssertNil(index.tab(project: "Commandem", preferenceKey: "Commandem\u{1}tab:3"))
-        XCTAssertNil(index.tab(project: "Other", preferenceKey: "Commandem\u{1}tab:2"))
-    }
-
-    @MainActor func testChipPaintsTheFaceNotTheProviderMark() throws {
-        let row = try XCTUnwrap(rows(fixture).last)
-        let withFace = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false },
-                                          profile: { _ in ChatTabStrip.Item.Profile(row: row) })[0]
-        let without = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false })[0]
-        func chip(_ item: ChatTabStrip.Item) -> ChatTabChipView {
-            ChatTabChipView(item: item, selected: false, closable: false, paneKey: "", canStartDrag: false,
-                            accent: .systemBlue, style: ToolbarChromeStyle.allCases[0])
-        }
-        let a = chip(withFace), b = chip(without)
-        XCTAssertNotNil(a.identityImageForTesting)
-        XCTAssertFalse(a.identityImageForTesting === b.identityImageForTesting, "a profile changes the identity image")
+    /// Chat tabs keep their own caption, icon and hover even when a profile
+    /// exists for the lane; names and faces live in Bots and on the Bridge.
+    @MainActor func testTabKeepsItsCaptionAndIconWhenAProfileExists() throws {
+        let rowsLoaded = try rows(fixture)
+        let dir = AgentProfileDirectory.shared
+        dir.update(rowsLoaded)
+        defer { dir.update([]) }
+        let items = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false })
+        XCTAssertEqual(items[0].displayTitle, "Chat 1", "the caption stands")
+        XCTAssertFalse(items[0].helpText.contains("Kestrel"), items[0].helpText)
+        XCTAssertFalse(items[0].helpText.contains("chat:0123456789ab"), items[0].helpText)
+        let chip = ChatTabChipView(item: items[0], selected: false, closable: false, paneKey: "", canStartDrag: false,
+                                   accent: .systemBlue, style: ToolbarChromeStyle.allCases[0])
+        let plain = ChatTabStrip.items(ids: [1], agent: { _ in "codex" }, busy: { _ in false })[0]
+        let plainChip = ChatTabChipView(item: plain, selected: false, closable: false, paneKey: "", canStartDrag: false,
+                                        accent: .systemBlue, style: ToolbarChromeStyle.allCases[0])
+        XCTAssertEqual(chip.identityImageForTesting?.size, plainChip.identityImageForTesting?.size, "provider mark, not a face")
+        XCTAssertEqual(items[0].helpText, plain.helpText)
     }
 
     // MARK: Bridge text
@@ -128,12 +115,5 @@ final class AgentProfileSurfacesTests: XCTestCase {
         XCTAssertNil(failed)
         let bad = await AgentProfileLoader.load(run: { _ in .init(ok: true, output: "not json", stderr: "", exitCode: 0) })
         XCTAssertNil(bad)
-    }
-
-    @MainActor func testDirectoryServesTabsFromTheLoadedRows() throws {
-        let dir = AgentProfileDirectory()
-        XCTAssertNil(dir.row(project: "Commandem", preferenceKey: "Commandem\u{1}tab:2"))
-        dir.update(try rows(fixture))
-        XCTAssertEqual(dir.row(project: "Commandem", preferenceKey: "Commandem\u{1}tab:2")?.name, "Kestrel")
     }
 }

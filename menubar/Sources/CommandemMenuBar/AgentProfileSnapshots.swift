@@ -4,7 +4,7 @@ import SwiftUI
 // squadron badge, three sizes), the Profiles list and one profile page, in
 // Midnight and Paper at 980 and 520 wide.
 enum AgentProfileSnapshotCatalog {
-    static let names: [String] = ["profiles-avatars", "profiles-list", "profiles-page", "profiles-tabs", "profiles-bridge-lanes"].flatMap { kind in
+    static let names: [String] = ["profiles-avatars", "profiles-list", "profiles-page", "profiles-bridge-lanes"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     } + ["none", "ready", "running", "preview"].flatMap { state in
         ["midnight", "light"].map { "profiles-generate-\(state)-\($0)-440.png" }
@@ -41,8 +41,7 @@ enum AgentProfileSnapshotCatalog {
     """
 
     /// Profiles for the surfaces that match by their own facts: squadron
-    /// members claude-1 and claude-2, the chat lane at address codex@b1 and the
-    /// chat tabs (Commandem, tab keys 0 and 2).
+    /// members claude-1 and claude-2, and the chat lane at address codex@b1.
     static let surfaceJSON = """
     {"profiles":[
      {"id":"claude-1","name":"Ember","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"super","model":"opus","squadron":"night-shift"},"ring":"busy","project":"Commandem","record":{"squadrons":9,"tasks_done":21,"tasks_failed":2,"checks_reported":14},"kind":"squadron_member"},
@@ -87,16 +86,6 @@ extension Snapshot {
                         frame(AgentAvatarGallery())
                     }
                     let surfaces = AgentNameIndex(rows: AgentProfileSnapshotCatalog.surfaceRows())
-                    let tabItems = ChatTabStrip.items(
-                        ids: [0, 2, 3], agent: { $0 == 0 ? "codex" : "claude" }, busy: { $0 == 0 },
-                        label: { id, _ in ChatAgentPrefs.label(id == 0 ? "codex" : "claude") },
-                        profile: { id in
-                            surfaces.tab(project: "Commandem", preferenceKey: id == 0 ? "Commandem" : "Commandem\u{1}tab:\(id)")
-                                .map(ChatTabStrip.Item.Profile.init(row:))
-                        })
-                    shot("profiles-tabs-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 56)) {
-                        frame(ChatTabStrip(items: tabItems, selected: 2, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
-                    }
                     shot("profiles-bridge-lanes-\(scheme)-\(width)", into: dir,
                          size: CGSize(width: CGFloat(width), height: width == 980 ? 760 : 900)) {
                         frame(OverviewAppearanceBoundary(appearanceOverride: nil) { AgentProfileBridgeLanesSample(names: surfaces) })
