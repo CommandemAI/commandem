@@ -16,8 +16,8 @@
 # A repo with NO manifest passes silently (the hook is fleet-distributable
 # via `commandem health --apply` later; it must be safe to drop anywhere).
 #
-# Deliberately dependency-free: git plumbing + grep/awk only, never shells
-# `commandem` (a push must not pay a snapshot fan-out; budget <100ms).
+# Roadmap binding uses Git plumbing and grep/awk. The write-window gate calls
+# a narrow Commandem entry that reads local state without running startup.
 #
 # Install with `make hooks`. Escape hatch, per the repo's escape-hatch
 # doctrine (named, disclosed, opt-in):
@@ -103,6 +103,56 @@ push_stdin="$(cat)"
     done <<<"$push_stdin"
     printf '%s remote=%s url=%s cwd=%s chain=%s refs=%s\n' "$(date -u +%FT%TZ)" "${1:-}" "${2:-}" "$(pwd)" "$chain" "$refs" >> "$audit_dir/push-audit.log"
 } 2>/dev/null || true
+
+# An older/missing binary can still run this hook on a host that has never
+# recorded a window. Once window state exists, a compatible reader is
+# required. Check only possible support roots here, never parse lease files
+# in the shell or assume an unrecognized lease is open.
+_write_window_state_possible() {
+    local root
+    for root in "${COMMANDEM_SUPPORT_DIR:-}" "${POLARIS_SUPPORT_DIR:-}" "${COMMANDEM_HOME:-}" "${POLARIS_HOME:-}" \
+        "${XDG_DATA_HOME:+$XDG_DATA_HOME/commandem}" "${LOCALAPPDATA:+$LOCALAPPDATA/commandem}" \
+        "${HOME:+$HOME/Library/Application Support/commandem}" "${HOME:+$HOME/Library/Application Support/polaris}" \
+        "${HOME:+$HOME/.local/share/commandem}"; do
+        root="${root#"${root%%[![:space:]]*}"}"
+        root="${root%"${root##*[![:space:]]}"}"
+        case "$root" in
+            '~/'*) root="${HOME:-}/${root:2}" ;;
+            '~') root="${HOME:-}" ;;
+        esac
+        if [[ -n "$root" && ( -e "$root/write-windows" || -L "$root/write-windows" || ( -d "$root" && ! -r "$root" ) ) ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+_check_write_window() {
+    local binary reply code mark="commandem-write-window-preflight-v1"
+    binary="$(command -v commandem || true)"
+    if [[ -z "$binary" && -n "${HOME:-}" && -x "$HOME/go/bin/commandem" ]]; then
+        binary="$HOME/go/bin/commandem"
+    fi
+    if [[ -n "$binary" ]]; then
+        reply="$("$binary" --internal-write-window-preflight </dev/null 2>&1)"
+        code=$?
+        if [[ "$reply" == "$mark" ]]; then
+            return "$code"
+        elif [[ "$reply" == "$mark"$'\n'* ]]; then
+            printf '%s\n' "${reply#*$'\n'}" >&2
+            return "$code"
+        fi
+    fi
+    if _write_window_state_possible; then
+        echo "pre-push REFUSED: cannot check write window with the available Commandem. Install a current Commandem before pushing." >&2
+        return 1
+    fi
+    return 0
+}
+
+if [[ -n "$push_stdin" ]]; then
+    _check_write_window || exit 1
+fi
 
 # NO WIP ON MAIN: `wip` checkpoints are allowed on agent branches (the
 # commit-msg hook permits them off main) but must not reach GitHub through a

@@ -1283,6 +1283,13 @@
       "takes_project": false
     },
     {
+      "name": "window",
+      "short": "Coordinate a project's Git write window for pushes and workbench landings.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": true
+    },
+    {
       "name": "workbench",
       "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
       "group": "registry",
