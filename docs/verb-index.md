@@ -1873,7 +1873,13 @@ section above or in `commandem <verb> -h`.
   [<pattern>] [--older-than D] [--apply]` -- project scoping
   is a trailing POSITIONAL per the CLI convention, never `--project`; `--force`,
   `--push`;
-  `internal/workbench`). PRUNE (owner trigger 2026-10-13: 203
+  `internal/workbench`). `workbench ls [<pattern>]` also shows the recorded owner
+  and task, lease age, and state derived from Git and verified chat activity.
+  The `--json` rows add `lease` when present, `owner` (agent and account),
+  `task`, `state`, and `age_seconds`. A slot without a lease has null owner
+  and age, an empty task, and state `unknown`. Incomplete chat observations
+  leave work-bearing slots `unknown` unless verified activity is available.
+  PRUNE (owner trigger 2026-10-13: 203
   Commandem workbenches / 453 GB accumulated once every lane started
   cutting one PER TASK instead of one durable lane per agent, with
   nothing ever removing a finished one): `land --rm` removes a workbench
