@@ -10,9 +10,10 @@
 # Staged non-test command and workbench Go source runs the command package's
 # output goldens. The prefs catalog and Preferences definition also trigger
 # the scalar completeness check. Verb registrations and reference paths
-# check the site inventory. Tests use the capped runner's private state.
-# The hook scans the index for deleted paths and for gallery reference files
-# that pre-commit's filename filter does not pass.
+# check the site inventory. Startup and pre-push source paths select their
+# ordering and lockstep tests. Tests use the capped runner's private state.
+# The hook scans the index for deleted paths and for reference and pre-push
+# paths that pre-commit's filename filter does not pass.
 #
 # Escape hatches, disclosed: COMMANDEM_SKIP_CLI_GUARD=1 skips;
 # COMMANDEM_CLI_GUARD_NO_SLOT=1 skips the slot wrapper;
@@ -38,6 +39,8 @@ output_reason=""
 prefs_reason=""
 public_reason=""
 inventory_reason=""
+startup_reason=""
+lockstep_reason=""
 classify_path() {
     local f="$1" blob="$2"
     case "$f" in
@@ -48,11 +51,16 @@ classify_path() {
             inventory_reason="${inventory_reason:-$f}" ;;
         cmd/commandem/testdata/golden/*)
             public_reason="${public_reason:-$f}" ;;
+        scripts/git-hooks/pre-push|internal/health/prepush_hook.sh)
+            lockstep_reason="${lockstep_reason:-$f}" ;;
         cmd/commandem/*_test.go|internal/workbench/*_test.go|internal/support/*_test.go) ;;
         cmd/commandem/*.go)
             output_reason="${output_reason:-$f}"
             if [ "$f" = "cmd/commandem/prefs.go" ]; then
                 prefs_reason="${prefs_reason:-$f}"
+            fi
+            if [ "$f" = "cmd/commandem/main.go" ]; then
+                startup_reason="$f"
             fi
             if [ -z "$public_reason" ] && blob_matches "$blob" 'cobra\.|pflag|FlagSet|leafCobra|\.(Persistent)?Flags\(\)|verbGroupID'; then
                 public_reason="$f"
@@ -94,12 +102,16 @@ if [ "$scan_deletions" -eq 1 ]; then
         IFS= read -r -d '' f || break
         if [ "$change" = D ]; then
             classify_path "$f" "HEAD:$f"
-        elif [[ "$f" == gallery/reference* ]]; then
-            classify_path "$f" ":$f"
+        else
+            case "$f" in
+                gallery/reference*|scripts/git-hooks/pre-push|internal/health/prepush_hook.sh)
+                    classify_path "$f" ":$f" ;;
+            esac
         fi
     done < <(
         git diff --cached --name-status --no-ext-diff --no-renames -z -- \
-            cmd/commandem internal/support internal/workbench docs/verb-index.md 'gallery/reference*' &&
+            cmd/commandem internal/support internal/workbench docs/verb-index.md 'gallery/reference*' \
+            scripts/git-hooks/pre-push internal/health/prepush_hook.sh &&
             printf '\0'
     )
     if [ "$scanned" -ne 1 ]; then
@@ -108,7 +120,7 @@ if [ "$scan_deletions" -eq 1 ]; then
     fi
 fi
 
-if [ -z "$output_reason$prefs_reason$public_reason$inventory_reason" ]; then
+if [ -z "$output_reason$prefs_reason$public_reason$inventory_reason$startup_reason$lockstep_reason" ]; then
     if [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ]; then
         echo skip
     elif [ "$scan_deletions" -eq 1 ]; then
@@ -131,6 +143,10 @@ if [ -n "$public_reason" ]; then
     echo "cli-surface-guard: $public_reason triggers the public CLI contract checks" >&2
     selector="${selector:+$selector|}"'^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$'
 fi
+if [ -n "$startup_reason" ]; then
+    echo "cli-surface-guard: $startup_reason triggers the privacy recovery startup ordering check" >&2
+    selector="${selector:+$selector|}"'^TestPrivacyRecoveryReceiverPrecedesDefaultStartup$'
+fi
 
 runner=("$script_dir/go-test-capped.sh" -count=1 -timeout 10m)
 if [ "${COMMANDEM_CLI_GUARD_NO_SLOT:-}" != "1" ] && command -v commandem >/dev/null 2>&1 \
@@ -143,6 +159,10 @@ trap 'rm -f "$log"' EXIT
 status=0
 if [ -n "$selector" ]; then
     "${runner[@]}" -run "$selector" ./cmd/commandem >"$log" 2>&1 || status=1
+fi
+if [ -n "$lockstep_reason" ]; then
+    echo "cli-surface-guard: $lockstep_reason triggers the pre-push hook lockstep check" >&2
+    "${runner[@]}" -run '^TestPrePushHookLockstep$' ./internal/health >>"$log" 2>&1 || status=1
 fi
 site_selector=""
 if [ -n "$public_reason" ]; then
@@ -191,6 +211,18 @@ if [ -n "$inventory_reason" ]; then
     cat >&2 <<'EOF2'
   - Reference identity inventory (TestSiteReferenceIdentityInventory): review
     the reference entries and their targets before updating the inventory pin.
+EOF2
+fi
+if [ -n "$startup_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Startup ordering (TestPrivacyRecoveryReceiverPrecedesDefaultStartup):
+    keep the privacy recovery receiver first in main.
+EOF2
+fi
+if [ -n "$lockstep_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Pre-push hook parity (TestPrePushHookLockstep): copy the reviewed canonical
+    scripts/git-hooks/pre-push to internal/health/prepush_hook.sh and stage both.
 EOF2
 fi
 echo 'Skip (disclosed, not for routine use): COMMANDEM_SKIP_CLI_GUARD=1.' >&2
