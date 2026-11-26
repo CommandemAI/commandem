@@ -1057,7 +1057,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit a named JSON object: status {\"admiral\": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {\"admiral_control\"}; wakes {\"wakes\"}; mute {\"mute\"}; tick {\"tick\"}.")
 				fs.Int("since", 0, "With wakes: only wakes with a seq above this.")
 				fs.String("for", "", "With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days).")
-				fs.Bool("once", false, "With tick: run one watch tick in the foreground (the loop itself runs in `commandem daemon --admiral`).")
+				fs.Bool("once", false, "With tick: run one watch tick in the foreground (the loop itself runs in the daemon).")
 			}, cmdAdmiral), "Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which."),
 		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
