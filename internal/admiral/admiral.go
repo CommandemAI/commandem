@@ -228,28 +228,35 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			}
 		}
 		if am.Live && m.ID == q.Coordinator && m.SessionID != "" {
-			q.CoordinatorLastTurnEnd = lastLiveSessionTurn(lanes, m.SessionID, processMatches)
+			q.CoordinatorLastTurnEnd, q.CoordinatorChatBusy = liveSessionActivity(lanes, m.SessionID, processMatches)
 		}
 		q.Members = append(q.Members, am)
 	}
 	return q
 }
 
-// lastLiveSessionTurn accepts only an exact recorded session and a verified
+// liveSessionActivity accepts only an exact recorded session and a verified
 // process identity. A row left behind by a dead or reused PID is not evidence.
-func lastLiveSessionTurn(lanes []chatlanes.Entry, sessionID string, processMatches func(int, string) bool) time.Time {
+func liveSessionActivity(lanes []chatlanes.Entry, sessionID string, processMatches func(int, string) bool) (time.Time, bool) {
 	var latest time.Time
+	var busy bool
 	for _, lane := range lanes {
-		if lane.SessionID == nil || *lane.SessionID != sessionID || lane.LastTurnEnd == nil ||
+		if lane.SessionID == nil || *lane.SessionID != sessionID ||
 			lane.PID == nil || *lane.PID <= 0 || lane.Lstart == nil || *lane.Lstart == "" {
 			continue
 		}
-		ended, err := time.Parse(time.RFC3339, *lane.LastTurnEnd)
-		if err == nil && ended.After(latest) && processMatches(int(*lane.PID), *lane.Lstart) {
-			latest = ended
+		if !processMatches(int(*lane.PID), *lane.Lstart) {
+			continue
+		}
+		busy = busy || lane.State == chatlanes.StateBusy
+		if lane.LastTurnEnd != nil {
+			ended, err := time.Parse(time.RFC3339, *lane.LastTurnEnd)
+			if err == nil && ended.After(latest) {
+				latest = ended
+			}
 		}
 	}
-	return latest
+	return latest, busy
 }
 
 // statusSince returns the last status change time if it matches the current status.

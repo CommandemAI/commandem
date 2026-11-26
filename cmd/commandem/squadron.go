@@ -469,6 +469,7 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 		if chatAddress != "" {
 			ci.ChatAddress = chatAddress
 		}
+		ci.SessionID = squadronCallerSession(ci.ChatAddress)
 		if _, err := sq.Join(ci, now); err != nil {
 			return squadronErr(err)
 		}
@@ -517,6 +518,28 @@ func squadronMissionTasks(cfg *registry.ProjectConfig, raw string) (string, []sq
 	return ref.String(), tasks, nil
 }
 
+// squadronCallerSession binds only the current chat, never a guessed lane.
+func squadronCallerSession(address string) string {
+	if address == "" || address != strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")) {
+		return ""
+	}
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		return ""
+	}
+	var session string
+	for _, lane := range snapshot.Lanes {
+		if lane.Address == nil || *lane.Address != address || lane.SessionID == nil || *lane.SessionID == "" {
+			continue
+		}
+		if session != "" && session != *lane.SessionID {
+			return ""
+		}
+		session = *lane.SessionID
+	}
+	return session
+}
+
 func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput {
 	str := func(n string) string { v, _ := cmd.Flags().GetString(n); return v }
 	claims, _ := cmd.Flags().GetStringArray("claim")
@@ -542,6 +565,9 @@ func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput
 	envDefault(&in.Agent, "COMMANDEM_SQUADRON_AGENT")
 	envDefault(&in.Model, "COMMANDEM_SQUADRON_MODEL")
 	envDefault(&in.ChatAddress, "COMMANDEM_CHAT_ADDRESS")
+	if in.SessionID == "" {
+		in.SessionID = squadronCallerSession(in.ChatAddress)
+	}
 	if in.Dir == "" {
 		if _, d := squadronCwdLane(); d != "" {
 			in.Dir = d
@@ -665,6 +691,16 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		if f.Changed(a.flag) {
 			v, _ := f.GetString(a.flag)
 			*a.dst = &v
+		}
+	}
+	if in.SessionID == nil {
+		address := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+		if in.ChatAddress != nil {
+			address = *in.ChatAddress
+		}
+		if session := squadronCallerSession(address); session != "" {
+			in.SessionID = &session
+			in.ChatAddress = &address
 		}
 	}
 	if pid, _ := f.GetInt("pid"); pid > 0 {
