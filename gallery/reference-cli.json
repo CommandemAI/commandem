@@ -1010,6 +1010,13 @@
       "takes_project": false
     },
     {
+      "name": "share",
+      "short": "Share squadron templates, agent definitions and Loadouts as one versioned file. Export strips accounts and absolute paths and refuses on a credential; import is a dry run until --apply.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "skills",
       "short": "List .claude/skills across projects + user level; `skills new \u003cname\u003e [\u003cpattern\u003e]` scaffolds a SKILL.md + eval.toml; `skills install \u003cname|dir|proj:name\u003e` installs a builtin/published/fleet skill; `skills search`/`skills publish \u003cdir\u003e` use the marketplace.",
       "group": "agent",
