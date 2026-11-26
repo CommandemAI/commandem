@@ -167,6 +167,9 @@ struct SessionListView: View {
     @State private var error: String?
     @State private var providers = ChatProviderOption.fallbacks
     @State private var provider = "all"
+    // true while the agent/model list is the built-in fallback (the server
+    // call failed or returned nothing); shown as a retry caption.
+    @State private var optionsStale = true
     // TestFlight report ("loads too slowly"): true while the list on screen
     // is the ON-DEVICE CACHE and a background fetch is still confirming it.
     // Stale-while-revalidate -- the list paints instantly instead of a blank
@@ -185,7 +188,7 @@ struct SessionListView: View {
     }
 
     private var selectedProvider: ChatProviderOption {
-        providers.first(where: { $0.id == creationProviderID }) ?? ChatProviderOption.fallbacks[0]
+        ChatPickerResolution.provider(in: providers, id: creationProviderID)
     }
 
     var body: some View {
@@ -289,7 +292,7 @@ struct SessionListView: View {
                             provider: route.provider, model: route.model, effort: route.effort)
         }
         .task(id: provider) {
-            if providers == ChatProviderOption.fallbacks { await loadOptions() }
+            if optionsStale { await loadOptions() }
             await load()
         }
         .refreshable { await load() }
@@ -301,10 +304,10 @@ struct SessionListView: View {
     }
 
     private var newChatContextLabel: String {
-        if provider == "all" {
-            return "\(selectedProvider.label) · project default · choose before sending"
-        }
-        return "\(selectedProvider.label) · selected agent"
+        let base = provider == "all"
+            ? "\(selectedProvider.label) · project default · choose before sending"
+            : "\(selectedProvider.label) · selected agent"
+        return optionsStale ? base + " · built-in list, pull to refresh" : base
     }
 
     private func load() async {
@@ -333,7 +336,11 @@ struct SessionListView: View {
     }
 
     private func loadOptions() async {
-        if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
+        let result: Result<[ChatProviderOption], Error>
+        do { result = .success(try await api.chatOptions(project: project)) } catch { result = .failure(error) }
+        let catalog = ChatPickerResolution.catalog(from: result)
+        if !catalog.isFallback { providers = catalog.providers }
+        optionsStale = catalog.isFallback
     }
 
     private func providerLabel(_ id: String) -> String {
@@ -642,8 +649,7 @@ struct ChatSessionView: View {
     }
 
     private var selectedProvider: ChatProviderOption {
-        providers.first(where: { $0.id == provider })
-            ?? ChatProviderOption.fallbacks[0]
+        ChatPickerResolution.provider(in: providers, id: provider)
     }
 
     // sessionModel/sessionEffort (ChatModels.swift) now surface a session's
@@ -667,7 +673,7 @@ struct ChatSessionView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Picker("Agent", selection: $provider) {
-                        ForEach(providers) { Text($0.label).tag($0.id) }
+                        ForEach(ChatPickerResolution.agentOptions(providers: providers, providerID: provider)) { Text($0.label).tag($0.id) }
                     }
                     .disabled(!sessionID.isEmpty || streaming)
                     Picker("Model", selection: $model) {
@@ -815,17 +821,11 @@ struct ChatSessionView: View {
     // internally for a non-demo empty response, so this is the one place
     // that decides when to fall back AND whether to disclose it.
     private func refreshOptions() async {
-        do {
-            let loaded = try await api.chatOptions(project: project)
-            if loaded.isEmpty {
-                optionsStale = true
-            } else {
-                providers = loaded
-                optionsStale = false
-            }
-        } catch {
-            optionsStale = true
-        }
+        let result: Result<[ChatProviderOption], Error>
+        do { result = .success(try await api.chatOptions(project: project)) } catch { result = .failure(error) }
+        let catalog = ChatPickerResolution.catalog(from: result)
+        if !catalog.isFallback { providers = catalog.providers }
+        optionsStale = catalog.isFallback
     }
 
     private func loadTranscript() async {
