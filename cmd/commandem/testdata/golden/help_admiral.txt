@@ -1,4 +1,4 @@
-Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 6 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which.
+Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which.
 
 Usage:
   commandem admiral [status|pause|resume|wakes|mute|tick] [<trigger>] [flags]
