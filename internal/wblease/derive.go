@@ -30,6 +30,9 @@ type LaneObservation struct {
 	Entries        []chatlanes.Entry
 	ProcessMatches func(int, string) bool
 	LiveMinutes    int
+	// AbsenceUnknown marks an incomplete ledger. Verified positive activity
+	// can still establish liveness, but a missing observation cannot age work.
+	AbsenceUnknown bool
 }
 
 // View combines a lease's reported fields and read-time observations. Its
@@ -79,9 +82,9 @@ func Derive(lease *Lease, git *GitFacts, lane LaneObservation, now time.Time) Vi
 	}
 
 	if v.Git != nil && !v.Git.Missing && v.Git.Ahead >= 0 && v.Git.Behind >= 0 {
-		agedAbsence := !v.SessionLive && lane.ProcessMatches != nil &&
+		agedAbsence := !v.SessionLive && !lane.AbsenceUnknown && lane.ProcessMatches != nil &&
 			oldAbsence(taken, lease.UpdatedAt, activity.LastTurnEnd, now)
-		v.State = deriveState(*v.Git, v.SessionLive, agedAbsence, v.Blocked)
+		v.State = deriveState(*v.Git, v.SessionLive, lane.AbsenceUnknown, agedAbsence, v.Blocked)
 	}
 	return v
 }
@@ -99,11 +102,13 @@ func oldAbsence(taken time.Time, update string, lastTurn, now time.Time) bool {
 	return now.Sub(updated) > AbandonAfter
 }
 
-func deriveState(git GitFacts, sessionLive, agedAbsence bool, blocked string) State {
+func deriveState(git GitFacts, sessionLive, absenceUnknown, agedAbsence bool, blocked string) State {
 	switch {
 	case !git.Dirty && git.Ahead == 0:
 		// The slot has no work outside trunk even when trunk has advanced.
 		return Landed
+	case !sessionLive && absenceUnknown:
+		return Unknown
 	case !sessionLive && agedAbsence:
 		return Abandoned
 	case !sessionLive:

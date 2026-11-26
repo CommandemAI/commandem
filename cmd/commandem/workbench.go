@@ -6,9 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
 	"github.com/spf13/cobra"
 )
@@ -140,11 +144,17 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 }
 
 func workbenchList(project, repo string, jsonOut bool) int {
-	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), jsonOut); err != nil {
+	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), workbenchLeaseViews(), jsonOut); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func workbenchLeaseViews() workbench.LeaseViews {
+	ledger, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	prefs, _ := support.LoadPreferencesReadOnly()
+	return workbench.NewLeaseViews(wblease.Default(), ledger, admiralProcessMatches, prefs.LaneLiveMinutes, time.Now())
 }
 
 // agentWorkbenchConfig resolves an agent's durable worktree while retaining
