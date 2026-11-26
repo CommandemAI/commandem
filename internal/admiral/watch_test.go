@@ -428,3 +428,52 @@ func TestStatusReadsWatchState(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+func TestAckAdvancesRefusesBackwardsAndSurvivesRestart(t *testing.T) {
+	r := newRig(t)
+	r.paused["sq-a"] = true
+	r.tick()
+	r.advance(11 * time.Minute)
+	r.paused["sq-b"] = true
+	r.tick() // wakes 1 and 2
+	if _, err := r.w.Ack(3); err == nil {
+		t.Fatal("acking a wake that does not exist must be refused")
+	}
+	if cur, err := r.w.Ack(1); err != nil || cur != 1 {
+		t.Fatalf("ack 1: cur=%d err=%v", cur, err)
+	}
+	if cur, err := r.w.Ack(2); err != nil || cur != 2 {
+		t.Fatalf("ack 2: cur=%d err=%v", cur, err)
+	}
+	if cur, err := r.w.Ack(1); err == nil || cur != 2 {
+		t.Fatalf("going back must be refused and keep the cursor: cur=%d err=%v", cur, err)
+	}
+	if cur, err := r.w.Ack(2); err != nil || cur != 2 {
+		t.Fatalf("re-acking the cursor is a no-op: cur=%d err=%v", cur, err)
+	}
+	again := &Watch{Dir: r.w.Dir, Now: r.w.Now, Sources: r.w.Sources}
+	d, err := again.DeliverState()
+	if err != nil || d.DeliveredSeq != 2 || d.Seq != 2 {
+		t.Fatalf("cursor must survive a restart: %+v err=%v", d, err)
+	}
+}
+
+func TestDeliverSwitchPersistsAndDefaultsOn(t *testing.T) {
+	r := newRig(t)
+	if d, err := r.w.DeliverState(); err != nil || !d.On {
+		t.Fatalf("a fresh watch delivers by default: %+v err=%v", d, err)
+	}
+	if err := r.w.SetDeliver(false); err != nil {
+		t.Fatal(err)
+	}
+	again := &Watch{Dir: r.w.Dir, Now: r.w.Now, Sources: r.w.Sources}
+	if d, _ := again.DeliverState(); d.On {
+		t.Fatal("off must persist across a restart")
+	}
+	if err := again.SetDeliver(true); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := r.w.DeliverState(); !d.On {
+		t.Fatal("on must persist")
+	}
+}

@@ -59,6 +59,7 @@ enum AdmiralTab {
 /// The strip above the Admiral tab's chat: who this is, the state, Check now.
 struct AdmiralTabHeader: View {
     @ObservedObject var store: AdmiralStatusStore = .shared
+    @ObservedObject var deliverer: AdmiralWakeDeliverer = .shared
     let commandemPath: String?
     let deliver: @MainActor (String) -> Void
     var now: Date = Date()
@@ -70,8 +71,23 @@ struct AdmiralTabHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.headline)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let u = deliverer.undelivered {
+                    Text("Wake #\(u.seq) undelivered: \(u.reason)")
+                        .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                        .accessibilityIdentifier("admiral.undelivered")
+                } else if let err = deliverer.controlError {
+                    Text(err).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                }
             }
             Spacer(minLength: Space.sm)
+            Toggle(isOn: Binding(
+                get: { deliverer.deliverOn },
+                set: { on in Task { await deliverer.setDeliver(on) } })) {
+                Text("Deliver wakes automatically").lineLimit(1).fixedSize()
+            }
+                .toggleStyle(.switch).controlSize(.small)
+                .accessibilityIdentifier("admiral.deliverToggle")
+                .help("When on, each Lookout wake is sent to \(name) here once. Off keeps wakes waiting.")
             Button {
                 Task { await store.checkNow(commandemPath: commandemPath, delivery: AdmiralDraftDelivery(put: deliver)) }
             } label: { Label("Check now", systemImage: "arrow.clockwise") }
@@ -103,6 +119,59 @@ struct AdmiralTileLines: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// App-level wiring for wake delivery: resolves the Admiral tab's chat and
+/// hands wakes to it. Kept separate from the deliverer so that stays testable
+/// with injected seams.
+@MainActor
+enum AdmiralWakeWiring {
+    /// How long a send may wait for the chat's write receipt before it counts
+    /// as failed. A receipt that arrives later is reported via `lateAccepted`.
+    static let receiptTimeout: Duration = .seconds(45)
+
+    static func install(model: CommandemModel) {
+        let d = AdmiralWakeDeliverer.shared
+        d.runner = { args in
+            await CommandemExec.capture(commandemPath: await MainActor.run { model.commandemPath }, args, timeout: 15)
+        }
+        d.openTab = { model.pendingWindowCommand = AdmiralTab.windowCommand }
+        d.send = { text, seq in await sendToAdmiralChat(text, seq: seq, projects: model.projects.map(\.name)) }
+        d.start()
+    }
+
+    @MainActor private final class ReceiptGate { var settled = false }
+
+    static func chat(projects: [String]) -> CommandemChat? {
+        guard let host = AdmiralTab.hostProject(in: projects), let ns = AdmiralTab.storedNamespace else { return nil }
+        let reg = ChatRegistry.shared
+        return reg.chat(project: host, key: ns, agent: reg.viewState(project: host, key: ns).chatAgent)
+    }
+
+    static func sendToAdmiralChat(_ text: String, seq: Int, projects: [String]) async -> AdmiralSendOutcome {
+        guard let chat = chat(projects: projects) else { return .failed("the \(AdmiralBranding.name) tab is not open") }
+        guard chat.canAcceptNamedAnnounce else { return .failed("the \(AdmiralBranding.name) chat is not running") }
+        let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
+        let wire = CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name)
+        return await withCheckedContinuation { (cont: CheckedContinuation<AdmiralSendOutcome, Never>) in
+            let gate = ReceiptGate()
+            chat.sendNamedAnnounce(text, wire: wire) { accepted in
+                if !gate.settled {
+                    gate.settled = true
+                    cont.resume(returning: accepted ? .accepted : .failed("the chat did not accept the message"))
+                } else if accepted {
+                    AdmiralWakeDeliverer.shared.lateAccepted(seq: seq)
+                }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: receiptTimeout)
+                if !gate.settled {
+                    gate.settled = true
+                    cont.resume(returning: .failed("the chat did not confirm the message in time"))
+                }
             }
         }
     }
