@@ -135,6 +135,9 @@ struct BridgeInput: Equatable {
     var checks: BridgeChecksState = .noCommand
     /// `projects dashboard --fleet --json` (the command view). nil = not read yet.
     var command: BridgeCommandSource? = nil
+    /// `profile ls --json`, read once per refresh. Names only decorate lanes and
+    /// squadron members; empty (not read, or an older binary) changes nothing.
+    var profiles: [AgentProfileRow] = []
 }
 
 struct BridgePlan: Equatable {
@@ -250,7 +253,8 @@ extension BridgePlan {
         // stands in while that was not read.
         if input.squadrons != nil {
             if !scopedSquadrons.isEmpty {
-                let built = scopedSquadrons.map { squadronPlan($0, runs: input.runs, stopWithoutAsking: input.squadronStopWithoutAsking) }
+                let names = AgentNameIndex(rows: input.profiles)
+                let built = scopedSquadrons.map { squadronPlan($0, runs: input.runs, stopWithoutAsking: input.squadronStopWithoutAsking, names: names) }
                 var section = BridgeSectionPlan(section: .squadrons, squadrons: built)
                 section.total = built.count
                 sections.append(section)
@@ -339,7 +343,8 @@ extension BridgePlan {
         BridgeSectionPlan(section: id, rows: rows, total: rows.count)
     }
 
-    static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool) -> BridgeSquadron {
+    static func squadronPlan(_ sq: SquadronJSON, runs: [AgentRunJSON], stopWithoutAsking: Bool,
+                             names: AgentNameIndex = .empty) -> BridgeSquadron {
         let byID = Dictionary(runs.map { ($0.run_id, $0) }, uniquingKeysWith: { a, _ in a })
         var members: [BridgeSquadronMember] = []
         for m in sq.members where m.dismissed != true {
@@ -364,7 +369,12 @@ extension BridgePlan {
                 actions.append(BridgeAction(verb: .stopMember, targetID: target,
                                             label: m.stop_mode == "note" ? "Ask to stop" : "Stop"))
             }
-            members.append(BridgeSquadronMember(member: m, run: run, actions: actions))
+            var entry = BridgeSquadronMember(member: m, run: run, actions: actions)
+            if let profile = names.member(m.id) {
+                entry.displayName = AgentNameIndex.label(name: profile.name, handle: m.id)
+                entry.tagHelp = profile.hoverText
+            }
+            members.append(entry)
         }
         var out = BridgeSquadron(id: sq.id, title: sq.title, project: sq.project, missionRef: sq.mission_ref,
                                  coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),

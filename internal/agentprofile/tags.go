@@ -77,6 +77,14 @@ type View struct {
 	SquadronID string `json:"squadron_id,omitempty"`
 	Project    string `json:"project,omitempty"`
 	Record     Record `json:"record"`
+	// Kind says what the id names: squadron_member or chat_lane. Additive.
+	Kind string `json:"kind,omitempty"`
+	// PreferenceKey is a chat lane's durable tab key (empty for other kinds).
+	// The apps match a tab by (project, preference_key) so no shell ever
+	// recomputes the id.
+	PreferenceKey string `json:"preference_key,omitempty"`
+	// Address is a chat lane's current lane address, for matching a Bridge lane.
+	Address string `json:"address,omitempty"`
 }
 
 // ringFor maps a member's reported state to the ring.
@@ -111,6 +119,12 @@ func agentFromID(id string) string {
 // squadron (read-only: nothing here writes a squadron). sq is newest first; the
 // newest squadron holding an id supplies its tags.
 func Collect(sq []*squadron.Squadron, profiles map[string]Profile) []View {
+	return CollectWith(sq, nil, profiles)
+}
+
+// CollectWith is Collect plus chat lanes. A chat lane never overrides a
+// squadron member that shares its id (ids are disjoint by construction).
+func CollectWith(sq []*squadron.Squadron, chats []ChatLane, profiles map[string]Profile) []View {
 	byID := map[string]*View{}
 	get := func(id string) *View {
 		v, ok := byID[id]
@@ -149,6 +163,7 @@ func Collect(sq []*squadron.Squadron, profiles map[string]Profile) []View {
 					t.Workbench = filepath.Base(m.WorkbenchDir)
 				}
 				v.Tags, v.Ring, v.SquadronID, v.Project = t, ringFor(m), s.ID, s.Project
+				v.Kind = "squadron_member"
 			}
 			v.Record.Squadrons++
 			v.Record.Evidence = appendUnique(v.Record.Evidence, s.ID)
@@ -169,6 +184,26 @@ func Collect(sq []*squadron.Squadron, profiles map[string]Profile) []View {
 					v.Record.TasksFailed++
 				}
 			}
+		}
+	}
+	for _, l := range chats {
+		id := l.ID()
+		if !IsAgentID(id) {
+			continue
+		}
+		v := get(id)
+		if v.Kind == "" {
+			v.Kind = "chat_lane"
+			v.PreferenceKey = l.PreferenceKey
+			v.Project = l.Project
+			v.Tags = Tags{Agent: l.Agent, Account: l.Account}
+			if v.Tags.Agent == "" {
+				v.Tags.Agent = "chat"
+			}
+		}
+		v.Ring = l.ring()
+		if l.Address != "" {
+			v.Address = l.Address
 		}
 	}
 	out := make([]View, 0, len(byID))
@@ -240,8 +275,19 @@ func tagField(v View, k string) (string, bool) {
 
 // MemberIDs lists every agent id that sits in a squadron.
 func MemberIDs(sq []*squadron.Squadron) []string {
+	return MemberIDsWith(sq, nil)
+}
+
+// MemberIDsWith lists squadron member ids and chat lane ids.
+func MemberIDsWith(sq []*squadron.Squadron, chats []ChatLane) []string {
 	var ids []string
 	seen := map[string]bool{}
+	for _, l := range chats {
+		if id := l.ID(); IsAgentID(id) && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
 	for _, s := range sq {
 		for _, m := range s.Members {
 			if IsAgentID(m.ID) && !seen[m.ID] {
