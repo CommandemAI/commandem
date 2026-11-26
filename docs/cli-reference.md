@@ -1729,6 +1729,7 @@ Inspect and control a bounded squadron of worker runs.
 | `--all` | List all swarms. |
 | `--assist` | Reserved: merge assistance is unavailable. |
 | `--detach` | Reserved: detached template execution is unavailable. |
+| `--edges-mermaid` | With template save --file: replace the template's edge list from a Mermaid file in the exported subset; anything else is refused with its line number. |
 | `--execute` | With run: dispatch confirmed foreground template workers; merge execution is unavailable. |
 | `--file` | Template input file. |
 | `--from` | With template save: capture a supported local roster from one exact full squadron ID; mutually exclusive with --file. |
@@ -1736,6 +1737,7 @@ Inspect and control a bounded squadron of worker runs.
 | `--max-budget-usd` | Set the per-worker budget in USD. |
 | `--max-turns` | Set the per-worker turn limit. |
 | `--md` | Render the report as Markdown. |
+| `--mermaid` | With template export: write the flowchart LR subset. |
 | `-n, --n` | Maximum swarms to list (0 = all). |
 | `--param` | Template parameter k=v (repeatable). |
 | `--verify` | Completion gate for an added worker. |

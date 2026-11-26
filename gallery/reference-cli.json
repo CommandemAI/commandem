@@ -702,6 +702,13 @@
       "takes_project": true
     },
     {
+      "name": "orders",
+      "short": "Orders: the handoff text a template launch sent each worker, stored by hash id. ls lists them; show prints one by id (tb-...), by member, or by squadron and member, with who holds it and whether the stored text still matches its id.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "owner-steps",
       "short": "List the things only you can do (Mission tasks in state ask); --done ID or --snooze ID acts on one.",
       "group": "status",
