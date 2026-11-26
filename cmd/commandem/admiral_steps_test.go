@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -315,5 +316,82 @@ func TestAdmiralRelayGiveUpNamesTheMissingSession(t *testing.T) {
 	_, out, _ := ownedReminderCLI(t, "admiral", "relay", "--json")
 	if !strings.Contains(out, `"failed"`) || !strings.Contains(out, "session 11111111-2222-3333-4444-555555555555 has no live lane") {
 		t.Fatalf("give-up reason must name the session: %s", out)
+	}
+}
+
+func seedUndeliveredRelays(t *testing.T, ids ...string) {
+	t.Helper()
+	err := ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+		for _, id := range ids {
+			f.Answers[id] = ownerask.AnswerEntry{Answered: true, AnsweredAt: "2026-11-25T11:00:00Z",
+				Relay: &ownerask.RelayEntry{Project: "alpha", TaskID: id[strings.LastIndex(id, ":")+1:], Title: "Step " + id,
+					Lane: origAddrOld, AnsweredAt: "2026-11-25T11:00:00Z", Attempts: 6}}
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func t11Refs(t *testing.T) string {
+	t.Helper()
+	_, out, _ := ownedReminderCLI(t, "admiral", "status", "--json")
+	return out
+}
+
+func TestAdmiralRelayHandledClearsOnlyThatStepsT11(t *testing.T) {
+	ownerStepFixture(t)
+	seedUndeliveredRelays(t, "alpha:m-1:t-aaaa1111", "alpha:m-1:t-bbbb2222")
+	if out := t11Refs(t); !strings.Contains(out, "t-aaaa1111") || !strings.Contains(out, "t-bbbb2222") {
+		t.Fatalf("both undelivered steps must fire T11: %s", out)
+	}
+	code, out, stderr := ownedReminderCLI(t, "admiral", "relay", "--handled", "t-aaaa1111", "--note", "told the lane in chat", "--json")
+	if code != 0 {
+		t.Fatalf("handled: %d %s", code, stderr)
+	}
+	var w struct {
+		H struct {
+			StepID    string `json:"step_id"`
+			HandledBy string `json:"handled_by"`
+			HandledAt string `json:"handled_at"`
+			Note      string `json:"note"`
+		} `json:"admiral_relay_handled"`
+	}
+	if err := json.Unmarshal([]byte(out), &w); err != nil || w.H.StepID != "alpha:m-1:t-aaaa1111" || w.H.HandledBy == "" || w.H.HandledAt == "" || w.H.Note != "told the lane in chat" {
+		t.Fatalf("record: %v %s", err, out)
+	}
+	st := t11Refs(t)
+	if strings.Contains(st, "t-aaaa1111") || !strings.Contains(st, "t-bbbb2222") {
+		t.Fatalf("handled must clear only its own T11: %s", st)
+	}
+	// a later relay run never sends a handled step
+	if code, _, _ := ownedReminderCLI(t, "admiral", "relay", "--json"); code != 0 {
+		t.Fatal("relay run")
+	}
+	if recs, _ := announce.List(); len(recs) != 0 {
+		for _, r := range recs {
+			if strings.Contains(r.Message, "t-aaaa1111") {
+				t.Errorf("a handled step was sent: %+v", r)
+			}
+		}
+	}
+}
+
+func TestAdmiralRelayHandledRefusals(t *testing.T) {
+	ownerStepFixture(t)
+	seedUndeliveredRelays(t, "alpha:m-1:t-aaaa1111")
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "relay", "--handled", "t-never000", "--note", "x"); code == 0 || !strings.Contains(stderr, "never answered") {
+		t.Errorf("never-answered step: %d %s", code, stderr)
+	}
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "relay", "--handled", "t-aaaa1111"); code != 2 || !strings.Contains(stderr, "--note") {
+		t.Errorf("a note is required: %d %s", code, stderr)
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "relay", "--handled", "t-aaaa1111", "--note", "x"); code != 1 || !strings.Contains(stderr, "refused") {
+		t.Errorf("unattended: %d %s", code, stderr)
+	}
+	if !strings.Contains(t11Refs(t), "t-aaaa1111") {
+		t.Error("a refused call must not clear T11")
 	}
 }
