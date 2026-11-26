@@ -137,13 +137,15 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 		dead          bool
 		wait, silence time.Duration
 		want          string
+		track         bool
 	}{
-		{"owner wait at 25m", squadron.StatusWaitingOwner, false, 25 * time.Minute, 25 * time.Minute, ""},
-		{"running at 25m", squadron.StatusRunning, false, 25 * time.Minute, 25 * time.Minute, "T7"},
-		{"owner wait at 40m", squadron.StatusWaitingOwner, false, 40 * time.Minute, 40 * time.Minute, ""},
-		{"blocked at 40m", squadron.StatusBlocked, false, 40 * time.Minute, 40 * time.Minute, "T5,T7"},
-		{"dead owner wait", squadron.StatusWaitingOwner, true, 25 * time.Minute, 25 * time.Minute, "T5,T7"},
-		{"owner wait expires despite fresh beats", squadron.StatusWaitingOwner, false, 12*time.Hour + time.Second, time.Minute, "T5,T7"},
+		{"owner wait at 25m", squadron.StatusWaitingOwner, false, 25 * time.Minute, 25 * time.Minute, "", false},
+		{"running at 25m", squadron.StatusRunning, false, 25 * time.Minute, 25 * time.Minute, "T7", false},
+		{"owner wait at 40m", squadron.StatusWaitingOwner, false, 40 * time.Minute, 40 * time.Minute, "", false},
+		{"blocked at 40m", squadron.StatusBlocked, false, 40 * time.Minute, 40 * time.Minute, "T5,T7", false},
+		{"dead owner wait", squadron.StatusWaitingOwner, true, 25 * time.Minute, 25 * time.Minute, "T5,T7", false},
+		{"owner wait expires despite fresh beats", squadron.StatusWaitingOwner, false, 12*time.Hour + time.Second, time.Minute, "T5,T7", false},
+		{"owner wait expires without a status event", squadron.StatusWaitingOwner, false, 12*time.Hour + time.Second, time.Minute, "T5,T7", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := squadron.Squadron{
@@ -153,6 +155,13 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 					{ID: "b", PID: 101, Status: squadron.StatusRunning, HeartbeatAt: now},
 				},
 				Events: []squadron.Event{{At: now.Add(-tc.wait), Kind: squadron.EventStatusChange, Member: "a", Detail: string(tc.status)}},
+			}
+			if tc.track {
+				s.Events = nil
+				s.Members[0].Track = []squadron.Span{
+					{From: now.Add(-tc.wait), To: now.Add(-time.Hour), Status: tc.status},
+					{From: now.Add(-tc.silence), To: now.Add(-tc.silence), Status: tc.status},
+				}
 			}
 			v := squadron.Derive(&s, now, squadron.Deps{PIDAlive: func(pid int, _ string) bool { return pid != 100 || !tc.dead }})
 			var got []string
