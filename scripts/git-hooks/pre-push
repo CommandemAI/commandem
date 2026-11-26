@@ -62,9 +62,12 @@ _ct_hook_timing_log() {
             "$((end - _ct_start))" "pre-push" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
             >> "$dir/hook-timing.log"
     } 2>/dev/null || true
+    [ -n "${_pp_root:-}" ] && rm -rf "$_pp_root" 2>/dev/null
     return $rc
 }
 trap _ct_hook_timing_log EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Read the stdin ref list ONCE, up front, into a variable. git's pre-push
 # protocol feeds the ref list over a pipe (fd 0), which can only be
@@ -337,42 +340,78 @@ done <<<"$push_stdin"
 if [ -f .pre-commit-config.yaml ] \
     && command -v pre-commit >/dev/null 2>&1 \
     && grep -q 'pre-push' .pre-commit-config.yaml; then
+    # TEST THE PUSHED COMMIT, NOT THE LIVE CHECKOUT (2026-11-25 audit).
+    # The suite used to run in the checkout while other lanes kept merging
+    # into it, then record a pass for whatever HEAD was at the END: push 3
+    # sent 23f82e546 but recorded tree 89ebb6d93 (merged 47 s earlier), and
+    # push 4 then skipped the suite for seven untested commits. Any file
+    # written in the checkout mid-run also failed the push ("files were
+    # modified by this hook"). Now every pushed commit is exported to a
+    # throwaway shared clone checked out detached at that exact sha, the
+    # pre-push stage runs THERE (same hooks, same private HOME/support and
+    # capped jobs from go-test-capped.sh, shared GOCACHE/GOMODCACHE so it
+    # stays warm), and a pass is recorded for the tree captured at export
+    # time. The framework's "files were modified" check still applies inside
+    # the export, where it is meaningful: a hook or test that dirties the
+    # pushed tree both fails the push and blocks the record. Writes in the
+    # live checkout can no longer affect the run.
+    #
     # RECORDED PASS BY TREE HASH (2026-11-12, build-optimization findings).
-    # go-test-all runs `go test ./...` on every push. When the exact tree
-    # being pushed already has a recorded full pass (same suite, same Go
-    # toolchain, clean working tree), skip ONLY that hook and say so. Any
-    # doubt runs the tests as before: no record, a dirty tree, another
-    # toolchain, a pushed ref whose tree is not the checked-out one, a
-    # missing helper, or COMMANDEM_FORCE_TESTS=1. Fleet copies of this hook
-    # have no helper script, so they behave exactly as before.
+    # When the exact tree being pushed already has a recorded full pass
+    # (same suite, same Go toolchain), skip ONLY go-test-all and say so. Any
+    # doubt runs the tests: no record, another toolchain, an ambiguous
+    # export, a missing helper, or COMMANDEM_FORCE_TESTS=1. Fleet copies of
+    # this hook have no helper script, so they behave exactly as before.
     tt="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/git-hooks/tested-tree.sh"
     have_go_hook=0
     grep -q 'go-test-all' .pre-commit-config.yaml && have_go_hook=1
-    skip_go=0
+    src_repo="$(pwd -P)"
+    pushed=0 seen_trees=" "
     if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
-        head_tree="$(git rev-parse 'HEAD^{tree}' 2>/dev/null)"
-        same_tree=1 pushed=0
         while IFS=' ' read -r _l _sha _r _rsha; do
             [ -z "${_sha:-}" ] && continue
             [ "$_sha" = "$zero" ] && continue
             pushed=1
-            [ "$(git rev-parse "$_sha^{tree}" 2>/dev/null)" = "$head_tree" ] || same_tree=0
-        done <<<"$push_stdin"
-        if [ "$pushed" = 1 ] && [ "$same_tree" = 1 ] && [ -n "$head_tree" ]; then
-            if tt_msg="$(bash "$tt" check go 2>&1)"; then
+            full_sha="$(git rev-parse --verify -q "$_sha^{commit}" 2>/dev/null)"
+            tree="$(git rev-parse --verify -q "$_sha^{tree}" 2>/dev/null)"
+            if [ -z "$full_sha" ] || [ -z "$tree" ]; then
+                echo "pre-push REFUSED: cannot resolve pushed commit $_sha to a tree; not testing a guess." >&2
+                exit 1
+            fi
+            case "$seen_trees" in *" $tree "*) continue ;; esac
+            seen_trees="$seen_trees$tree "
+            skip_go=0
+            if tt_msg="$(bash "$tt" check-tree go "$tree" 2>&1)"; then
                 skip_go=1
                 echo "pre-push: skipping go test ./... -- $tt_msg" >&2
             fi
-        fi
+            _pp_root="$(mktemp -d "${TMPDIR:-/tmp}/commandem-prepush.XXXXXX")" || exit 1
+            export_start="$(date +%s)"
+            if ! git clone -q --shared --no-checkout "$src_repo" "$_pp_root/tree" </dev/null \
+                || ! git -C "$_pp_root/tree" checkout -q --detach "$full_sha" </dev/null; then
+                echo "pre-push REFUSED: could not export $full_sha for testing." >&2
+                exit 1
+            fi
+            if [ "$(git -C "$_pp_root/tree" rev-parse 'HEAD^{tree}' 2>/dev/null)" != "$tree" ]; then
+                echo "pre-push REFUSED: exported tree differs from pushed tree $tree." >&2
+                exit 1
+            fi
+            echo "pre-push: testing exported $full_sha (tree $tree), export took $(( $(date +%s) - export_start ))s" >&2
+            if [ "$skip_go" = 1 ]; then
+                (cd "$_pp_root/tree" && SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
+            else
+                (cd "$_pp_root/tree" && pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
+                # The suite passed on exactly this tree: record it (refused
+                # when the export was modified or its tree is not $tree).
+                bash "$tt" record-export go "$tree" "$_pp_root/tree" >&2 || true
+            fi
+            rm -rf "$_pp_root"; _pp_root=""
+        done <<<"$push_stdin"
     fi
-    if [ "$skip_go" = 1 ]; then
-        SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files || exit 1
-    else
+    if [ "$pushed" = 0 ]; then
+        # No tested commit (delete-only push, fleet copy without the helper):
+        # the delegated hooks run as before, in the checkout.
         pre-commit run --hook-stage pre-push --all-files || exit 1
-        # The suite just passed: remember this exact tree (refused when dirty).
-        if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
-            bash "$tt" record go >&2 || true
-        fi
     fi
 fi
 

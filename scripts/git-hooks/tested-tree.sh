@@ -17,6 +17,18 @@
 #                   forced. Prints why on stdout. Exit 1 for anything else:
 #                   any doubt means "run the tests as today".
 #
+#   check-tree <suite> <tree>
+#                   like check, for an explicit tree id, and WITHOUT looking
+#                   at the live checkout: the pre-push hook tests an exported
+#                   copy of the pushed commit, so the checkout's state (a
+#                   file written or a commit landed mid-run) is irrelevant.
+#   record-export <suite> <tree> <dir>
+#                   record a pass for <tree> after the suite ran in <dir>, an
+#                   export of exactly that tree. Refuses (exit 1) unless <dir>
+#                   is still a clean checkout whose HEAD tree is <tree>: a
+#                   pass is recorded for the tree that was tested, never for
+#                   whatever the live HEAD is at the end of the run.
+#
 # <treeish> defaults to HEAD. Suites in use: go, swift-full.
 #
 # COMMANDEM_FORCE_TESTS=1                     always answer "run".
@@ -57,6 +69,9 @@ tc="$(toolchain)"
 dir="$common/commandem-hook/tested"
 file="$dir/$suite.$tree"
 
+# Full object id only: an abbreviation or a ref name is ambiguous.
+is_full_id() { case "$1" in *[!0-9a-f]*|"") return 1 ;; esac; [ "${#1}" = 40 ] || [ "${#1}" = 64 ]; }
+
 clean() { [ -z "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]; }
 
 case "$mode" in
@@ -70,12 +85,33 @@ record)
         && mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; exit 1; }
     echo "tested-tree: recorded $suite pass for tree $tree"
     ;;
-check)
+record-export)
+    exp_tree="$treeish"
+    exp_dir="${4:-}"
+    is_full_id "$exp_tree" || { echo "tested-tree: record-export needs a full tree id; not recording" >&2; exit 1; }
+    [ -n "$exp_dir" ] && [ -d "$exp_dir" ] || { echo "tested-tree: export dir missing; not recording" >&2; exit 1; }
+    got="$(git -C "$exp_dir" rev-parse --verify -q 'HEAD^{tree}' 2>/dev/null)" || got=""
+    if [ "$got" != "$exp_tree" ]; then
+        echo "tested-tree: export HEAD tree '$got' is not the tested tree $exp_tree; not recording" >&2
+        exit 1
+    fi
+    if [ -n "$(git -C "$exp_dir" status --porcelain --untracked-files=all 2>/dev/null)" ]; then
+        echo "tested-tree: export was modified during the run; not recording a pass for tree $exp_tree" >&2
+        exit 1
+    fi
+    [ "$(git cat-file -t "$exp_tree" 2>/dev/null)" = tree ] || { echo "tested-tree: $exp_tree is not a tree in this repository; not recording" >&2; exit 1; }
+    mkdir -p "$dir" || exit 1
+    file="$dir/$suite.$exp_tree"
+    printf 'tree=%s\nsuite=%s\ntoolchain=%s\ndate=%s\n' "$exp_tree" "$suite" "$tc" "$(date -u +%FT%TZ)" > "$file.tmp.$$" \
+        && mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; exit 1; }
+    echo "tested-tree: recorded $suite pass for tree $exp_tree"
+    ;;
+check|check-tree)
     if [ "${COMMANDEM_FORCE_TESTS:-}" = "1" ]; then
         echo "tested-tree: COMMANDEM_FORCE_TESTS=1; running the tests"
         exit 1
     fi
-    if ! clean; then
+    if [ "$mode" = check ] && ! clean; then
         echo "tested-tree: working tree is dirty; running the tests"
         exit 1
     fi

@@ -168,3 +168,176 @@ func TestPrePushSkipsGoTestsForRecordedTreeAndRecordsAfterARun(t *testing.T) {
 		t.Fatalf("COMMANDEM_FORCE_TESTS=1 must run go-test-all, saw %q", got)
 	}
 }
+
+// gatedRepo is a hook repo wired for the exported-tree gate: the tracked
+// tested-tree helper, a go-test-all pre-push config, and a fake pre-commit
+// whose behavior a test scripts through the file <home>/fake-act (a shell
+// snippet run INSIDE the fake, i.e. mid-suite). The fake logs "SKIP=<v> PWD=<dir>".
+func gatedRepo(t *testing.T, name string) (home, work string, env []string, seen string) {
+	t.Helper()
+	home = t.TempDir()
+	work = newHookRepo(t, home, name, "")
+	hooks := filepath.Join(work, "scripts", "git-hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(testedTreeScript(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(hooks, "tested-tree.sh"), string(src))
+	writeF(t, filepath.Join(work, ".pre-commit-config.yaml"),
+		"repos:\n  - repo: local\n    hooks:\n      - id: go-test-all\n        name: go test\n        entry: true\n        language: system\n        stages: [pre-push]\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: hooks")
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seen = filepath.Join(home, "skip-seen")
+	act := filepath.Join(home, "fake-act")
+	writeF(t, act, "")
+	writeF(t, filepath.Join(bin, "pre-commit"),
+		"#!/bin/sh\necho \"SKIP=${SKIP:-} PWD=$(pwd -P)\" >> "+seen+"\n. "+act+"\nexit 0\n")
+	if err := os.Chmod(filepath.Join(bin, "pre-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-1"}
+	return
+}
+
+func recordedTrees(t *testing.T, work string) []string {
+	t.Helper()
+	m, _ := filepath.Glob(filepath.Join(work, ".git", "commandem-hook", "tested", "go.*"))
+	var out []string
+	for _, f := range m {
+		out = append(out, strings.TrimPrefix(filepath.Base(f), "go."))
+	}
+	return out
+}
+
+func treeOf(t *testing.T, home, work, rev string) string {
+	t.Helper()
+	out, _, code := hookGit(t, home, work, nil, "rev-parse", rev+"^{tree}")
+	if code != 0 {
+		t.Fatalf("rev-parse %s failed", rev)
+	}
+	return strings.TrimSpace(out)
+}
+
+// A commit landing in the checkout while the suite runs must not get a pass
+// recorded: the pass belongs to the tree that was pushed and tested.
+func TestPrePushRecordsTheTestedTreeNotTheLiveHead(t *testing.T) {
+	t.Parallel()
+	home, work, env, _ := gatedRepo(t, "raceproj")
+	commitFile(t, home, work, "main.go", "package main\nfunc main() {}\n//a\n", "chore: tree a")
+	treeA := treeOf(t, home, work, "HEAD")
+	// Mid-run, another lane merges a new commit into the checkout.
+	writeF(t, filepath.Join(home, "fake-act"),
+		"cd '"+work+"' && echo '//b' >> main.go && git add -A && git commit -q -m 'chore: lands mid-run'\n")
+	if _, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main:refs/heads/a"); code != 0 {
+		t.Fatalf("push refused (%d): %s", code, errb)
+	}
+	treeB := treeOf(t, home, work, "HEAD")
+	if treeA == treeB {
+		t.Fatal("fixture error: mid-run commit did not change the tree")
+	}
+	got := recordedTrees(t, work)
+	if len(got) != 1 || got[0] != treeA {
+		t.Fatalf("recorded %v, want exactly the pushed tree %s (live HEAD tree %s must not be recorded)", got, treeA, treeB)
+	}
+}
+
+// A file written in the checkout mid-run must not fail the push or block the
+// record (it used to: dirty checkout => no record, and with the real
+// framework "files were modified by this hook").
+func TestPrePushIgnoresWritesInTheCheckoutDuringTheRun(t *testing.T) {
+	t.Parallel()
+	home, work, env, seen := gatedRepo(t, "writeproj")
+	commitFile(t, home, work, "main.go", "package main\nfunc main() {}\n//a\n", "chore: tree a")
+	treeA := treeOf(t, home, work, "HEAD")
+	writeF(t, filepath.Join(home, "fake-act"),
+		"echo scratch > '"+work+"/other-lane.txt'; echo '//dirty' >> '"+work+"/main.go'\n")
+	if _, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main:refs/heads/a"); code != 0 {
+		t.Fatalf("push refused (%d): %s", code, errb)
+	}
+	if got := recordedTrees(t, work); len(got) != 1 || got[0] != treeA {
+		t.Fatalf("recorded %v, want %s despite the dirty checkout", got, treeA)
+	}
+	raw, _ := os.ReadFile(seen)
+	if strings.Contains(string(raw), "PWD="+work+"\n") || !strings.Contains(string(raw), "commandem-prepush.") {
+		t.Fatalf("suite must run in the throwaway export, not the checkout: %s", raw)
+	}
+	if m, _ := filepath.Glob(filepath.Join(os.TempDir(), "commandem-prepush.*")); len(m) > 0 {
+		for _, d := range m {
+			if _, err := os.Stat(filepath.Join(d, "tree", "other-lane.txt")); err == nil {
+				t.Fatalf("export %s leaked the checkout's scratch file", d)
+			}
+		}
+	}
+}
+
+// With the real pre-commit framework a hook that edits a tracked file in the
+// checkout mid-run used to fail the push ("files were modified by this
+// hook"). Skipped when pre-commit is not installed.
+func TestPrePushRealFrameworkIgnoresCheckoutWrites(t *testing.T) {
+	t.Parallel()
+	pc, err := exec.LookPath("pre-commit")
+	if err != nil {
+		t.Skip("pre-commit not installed")
+	}
+	home, work, _, _ := gatedRepo(t, "realproj")
+	writeF(t, filepath.Join(work, ".pre-commit-config.yaml"),
+		"repos:\n  - repo: local\n    hooks:\n      - id: go-test-all\n        name: go test\n        entry: bash -c 'echo x >> \""+work+"/main.go\"'\n        language: system\n        pass_filenames: false\n        always_run: true\n        stages: [pre-push]\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: real config")
+	env := []string{"PATH=" + filepath.Dir(pc) + ":" + os.Getenv("PATH"), "COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-1"}
+	if out, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main:refs/heads/a"); code != 0 {
+		t.Fatalf("push refused (%d)\n%s\n%s", code, out, errb)
+	}
+}
+
+// A pass recorded for tree A must not let a push of tree B skip the suite,
+// even when the checkout is sitting on A.
+func TestPrePushRecordForTreeADoesNotSkipTreeB(t *testing.T) {
+	t.Parallel()
+	home, work, env, seen := gatedRepo(t, "abproj")
+	if _, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main:refs/heads/a"); code != 0 {
+		t.Fatalf("push A refused: %s", errb)
+	}
+	commitFile(t, home, work, "main.go", "package main\nfunc main() {}\n//b\n", "chore: tree b")
+	mustHookGit(t, home, work, "branch", "bbranch")
+	mustHookGit(t, home, work, "reset", "-q", "--hard", "HEAD~1") // checkout back on tree A
+	if _, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "bbranch:refs/heads/b"); code != 0 {
+		t.Fatalf("push B refused: %s", errb)
+	}
+	raw, _ := os.ReadFile(seen)
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if !strings.HasPrefix(lines[len(lines)-1], "SKIP= ") {
+		t.Fatalf("tree B must run the suite, last run was %q", lines[len(lines)-1])
+	}
+}
+
+// record-export refuses an export that is dirty or is not the named tree.
+func TestRecordExportRefusesAmbiguousExports(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "ambproj", "")
+	tc := []string{"COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-1"}
+	tree := treeOf(t, home, work, "HEAD")
+	if _, code := tt(t, home, work, tc, "record-export", "go", tree, work); code != 0 {
+		t.Fatal("a clean export of the named tree must record")
+	}
+	other := newHookRepo(t, home, "ambproj2", "")
+	commitFile(t, home, other, "main.go", "package main\n//z\n", "chore: z")
+	if out, code := tt(t, home, work, tc, "record-export", "go", tree, other); code == 0 {
+		t.Fatalf("an export of another tree must not record: %s", out)
+	}
+	writeF(t, filepath.Join(work, "stray.txt"), "x")
+	if out, code := tt(t, home, work, []string{"COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-2"}, "record-export", "go", tree, work); code == 0 {
+		t.Fatalf("a dirty export must not record: %s", out)
+	}
+	if _, code := tt(t, home, work, tc, "record-export", "go", "HEAD", work); code == 0 {
+		t.Fatal("a non-full tree id is ambiguous and must not record")
+	}
+}
