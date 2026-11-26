@@ -1,6 +1,6 @@
 package main
 
-// `commandem squadron new|join|beat|leave|ls|show|stop|close` is the verb over
+// `commandem squadron new|fanout|join|beat|leave|ls|show|stop|close` is the verb over
 // internal/squadron: a group of agent lanes working one job, visible whether or
 // not Commandem launched them. Lanes write themselves in with plain shell calls
 // (a Claude subagent has only Bash), so identity is the --squadron and --as
@@ -64,6 +64,8 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 	switch action {
 	case "new":
 		return squadronNew(cmd, rest)
+	case "fanout":
+		return squadronFanout(cmd, rest)
 	case "join":
 		return squadronJoin(cmd, rest)
 	case "beat":
@@ -87,7 +89,7 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 	case "queue", "release":
 		return squadronQueueControl(cmd, rest, action == "release")
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, join, beat, leave, ls, show, stop, close, link, rename, claim, done, queue, release)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, claim, done, queue, release)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
