@@ -65,6 +65,18 @@ type StartOptions struct {
 
 const startingGrace = 30 * time.Second
 
+// deadListingSamples bounds how often probe reads `screen -ls` when a live
+// holder is listed "(Dead ???)". macOS screen serves its session on a named
+// pipe, and a client that opens it while the server has no reader on it lists
+// the holder as dead (the server evidently closes and reopens the pipe around
+// each client). Two -ls pollers against one idle live holder saw that 1 time
+// in 300, and the shell launcher polls -ls while it waits for the first
+// attach, so one reading could call a just-started holder not running
+// (Mission m-df0336ef).
+const deadListingSamples = 5
+
+const deadListingPause = 50 * time.Millisecond
+
 type Manager struct {
 	Root, Sockets, Screen string
 	AfterClose            func(Session)
@@ -238,6 +250,23 @@ func (m Manager) probe(s Session) string {
 	if e != nil || st.Mode()&(os.ModeSocket|os.ModeNamedPipe) == 0 || !owned(st) {
 		return "unknown"
 	}
+	for sample := 1; ; sample++ {
+		listed := m.listed(s.Socket)
+		if listed == "running" {
+			return "running"
+		}
+		// Only a dead reading of a holder whose process is alive is re-read;
+		// any other answer, or a gone process, is final.
+		if listed != "dead" || sample >= deadListingSamples || !holderAlive(s) {
+			return "unknown"
+		}
+		time.Sleep(deadListingPause)
+	}
+}
+
+// listed runs `screen -ls` once and reports how it lists socket: "running"
+// (Detached or Attached), "dead" (Dead ???), or "unknown".
+func (m Manager) listed(socket string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-ls")
@@ -255,8 +284,13 @@ func (m Manager) probe(s Session) string {
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) > 1 && fields[0] == s.Socket && (strings.Contains(line, "(Detached)") || strings.Contains(line, "(Attached)")) {
-			return "running"
+		if len(fields) > 1 && fields[0] == socket {
+			switch {
+			case strings.Contains(line, "(Detached)") || strings.Contains(line, "(Attached)"):
+				return "running"
+			case strings.Contains(line, "(Dead ???)"):
+				return "dead"
+			}
 		}
 	}
 	return "unknown"

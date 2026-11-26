@@ -290,8 +290,10 @@ install-sweep:
 verify-architectures:
 	python3 scripts/verify-architectures.py --helpers "$(GOBINDIR)" /Applications/Commandem.app "$(GOBINDIR)/commandem"
 
+# --serial-split: the pre-push suite's shape, real-screen terminal tests in a
+# -p 1 step after the parallel packages (Mission m-df0336ef).
 test:
-	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
+	scripts/git-hooks/go-test-capped.sh --serial-split
 # The pre-commit hook runs `go test` WITHOUT -race (it would slow every
 # commit and needs CGO). Run this before touching concurrency-sensitive
 # code (the chat proxy, the stores, the runner) so a data-race regression
@@ -346,7 +348,7 @@ swift-test-rerun-failed:
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
 test-go-recorded:
-	scripts/git-hooks/go-test-capped.sh -timeout 30m ./...
+	scripts/git-hooks/go-test-capped.sh --serial-split
 	-scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
