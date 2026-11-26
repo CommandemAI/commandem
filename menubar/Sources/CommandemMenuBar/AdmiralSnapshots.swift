@@ -6,6 +6,8 @@ import SwiftUI
 
 enum AdmiralSnapshotCatalog {
     static let widths = [980, 520]
+    /// Window widths for the three panel sizes.
+    static let sizeWidths = [980, 1440]
     /// Scenes added for the side panel and badge.
     static let panelScenes = ["panel-over-bridge", "panel-over-chat", "panel-over-overview", "panel-pinned-over-overview"]
     static var names: [String] {
@@ -13,6 +15,9 @@ enum AdmiralSnapshotCatalog {
         for scheme in ["dark", "light"] {
             for w in widths { for scene in panelScenes { out.append("admiral-\(scene)-\(w)-\(scheme).png") } }
             for w in widths { out.append("admiral-steps-\(w)-\(scheme).png") }
+            for size in AdmiralPanelSize.allCases {
+                for w in sizeWidths { out.append("admiral-size-\(size.rawValue)-\(w)-\(scheme).png") }
+            }
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -46,6 +51,7 @@ extension Snapshot {
             let scheme = dark ? "dark" : "light"
             withAppearancePref(dark: dark) {
                 renderAdmiralPanelScenes(dark: dark, theme: theme, into: dir)
+                renderAdmiralSizeScenes(dark: dark, theme: theme, into: dir)
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
@@ -131,12 +137,14 @@ extension Snapshot {
         ]
     }
 
-    private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil) -> some View {
+    private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil,
+                                     size: AdmiralPanelSize = .pane, containerWidth: Double = 1000) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
+            size: size, containerWidth: containerWidth,
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: 6) {
@@ -147,10 +155,38 @@ extension Snapshot {
                 Spacer(minLength: 0)
             }
         }
-        .frame(width: width)
+        .frame(width: size == .wide ? nil : width)
+        .frame(maxWidth: size == .wide ? .infinity : nil)
         .background(.regularMaterial)
-        .overlay(alignment: .leading) { Divider() }
+        .overlay(alignment: .leading) { AdmiralEdgeLine() }
         .shadow(color: .black.opacity(0.18), radius: 8, x: -2)
+    }
+
+    /// One scene per panel size over a stand-in work area.
+    static func renderAdmiralSizeScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        let steps = AdmiralStepsStore()
+        steps.setQueueForPreview(AdmiralStepsSnapshotFixture.queue)
+        for size in AdmiralPanelSize.allCases {
+            for w in AdmiralSnapshotCatalog.sizeWidths {
+                let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: Double(w))
+                let panelW = CGFloat(layout.width ?? Double(w))
+                shot("admiral-size-\(size.rawValue)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 620)) {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        Text("Commandem").font(.title2.bold())
+                        Text("Work area behind the panel").font(.body).foregroundStyle(.secondary)
+                    }
+                    .padding(Space.md)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(alignment: .trailing) {
+                        panelSurface(pinned: false, width: panelW, steps: steps, size: size, containerWidth: Double(w))
+                    }
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
     }
 
     static func renderAdmiralPanelScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
