@@ -1,28 +1,25 @@
 #!/usr/bin/env bash
-# commandem cli-surface-guard: run the deterministic CLI-contract tests AT
-# COMMIT when the staged diff touches the CLI surface.
+# commandem cli-surface-guard: run deterministic checks on staged CLI changes.
 #
-# Trigger/evidence: on 2026-11-25 four pushes (8, 11, 16, 19) were rejected
-# 15 to 20 minutes into the pre-push suite by TestGoldenOutputs and the help
-# goldens, TestSiteReferenceCLIContract (compares `man --json` to
-# gallery/reference-cli.json as an ORDERED list) and TestFlagPlaceholderIsSane
-# (a backtick span in flag usage). All four are deterministic and take seconds
-# when run alone; lanes changed verbs and flags without running them.
+# Public verb/flag code, help goldens, the verb index and the reviewed site
+# pin retain the CLI contract checks that caught four late push failures on
+# 2026-11-25. Output helpers and preference catalogs can regress without a
+# verb registration changing: L4 missed the workbench output golden, and
+# lane_live_minutes reached main without a knownPrefs entry on 2026-11-26.
 #
-# Mechanism: the pre-commit `files:` filter passes cmd/commandem/*.go,
-# the help goldens, docs/verb-index.md and gallery/reference-cli.json. Of the
-# Go files only those whose STAGED content registers a verb or flag (cobra
-# Command literal, Flags()/PersistentFlags(), a verb registry) count; any other
-# staged file here is a no-op. Otherwise this exits 0 in a few milliseconds.
-# When triggered, one `go test` runs the four tests through go-test-capped.sh
-# (private HOME/COMMANDEM_HOME), wrapped in `commandem slot run` when that
-# binary exists. It never writes a file; failure prints the fix.
+# Staged non-test command and workbench Go source runs the command package's
+# output goldens. The prefs catalog and Preferences definition also trigger
+# the scalar completeness check. Only public CLI changes build the e2e site
+# check. Both test invocations use the capped runner's private support state.
+# The hook opts into a staged deletion scan because pre-commit omits deletes.
 #
 # Escape hatches, disclosed: COMMANDEM_SKIP_CLI_GUARD=1 skips;
 # COMMANDEM_CLI_GUARD_NO_SLOT=1 skips the slot wrapper;
 # COMMANDEM_CLI_GUARD_DRYRUN=1 prints "run" or "skip" and exits.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+# Commit checks compare goldens even in a shell used to regenerate them.
+unset COMMANDEM_UPDATE_GOLDEN
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 
 if [ "${COMMANDEM_SKIP_CLI_GUARD:-}" = "1" ]; then
@@ -30,58 +27,138 @@ if [ "${COMMANDEM_SKIP_CLI_GUARD:-}" = "1" ]; then
     exit 0
 fi
 
-reason=""
-for f in "$@"; do
+# Read all of the staged blob so pipefail cannot turn a grep -q SIGPIPE
+# upstream into a false negative on a large file.
+blob_matches() {
+    git show "$1" 2>/dev/null | grep -E "$2" >/dev/null
+}
+
+output_reason=""
+prefs_reason=""
+public_reason=""
+classify_path() {
+    local f="$1" blob="$2"
     case "$f" in
         docs/verb-index.md|gallery/reference-cli.json|cmd/commandem/testdata/golden/*)
-            reason="$f"; break ;;
-        cmd/commandem/*_test.go) ;;
+            public_reason="${public_reason:-$f}" ;;
+        cmd/commandem/*_test.go|internal/workbench/*_test.go|internal/support/*_test.go) ;;
         cmd/commandem/*.go)
-            if git show ":$f" 2>/dev/null | grep -E 'cobra\.|pflag|FlagSet|leafCobra|\.(Persistent)?Flags\(\)|verbGroupID' >/dev/null; then
-                reason="$f"; break
+            output_reason="${output_reason:-$f}"
+            if [ "$f" = "cmd/commandem/prefs.go" ]; then
+                prefs_reason="${prefs_reason:-$f}"
+            fi
+            if [ -z "$public_reason" ] && blob_matches "$blob" 'cobra\.|pflag|FlagSet|leafCobra|\.(Persistent)?Flags\(\)|verbGroupID'; then
+                public_reason="$f"
+            fi ;;
+        internal/workbench/*.go)
+            output_reason="${output_reason:-$f}" ;;
+        internal/support/prefs.go)
+            prefs_reason="${prefs_reason:-$f}" ;;
+        internal/support/*.go)
+            if [ -z "$prefs_reason" ] && blob_matches "$blob" '^[[:space:]]*type[[:space:]]+Preferences[[:space:]]+struct([[:space:]]|[{]|$)'; then
+                prefs_reason="$f"
             fi ;;
     esac
+}
+
+scan_deletions=0
+if [ "${1:-}" = "--staged-deletions" ]; then
+    scan_deletions=1
+    shift
+fi
+for f in "$@"; do
+    classify_path "$f" ":$f"
 done
 
-if [ -z "$reason" ]; then
-    [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ] && echo skip
+if [ "$scan_deletions" -eq 1 ]; then
+    # A final empty record proves the index scan succeeded. Disable rename
+    # detection so a path moved outside the hook's scope counts as removed.
+    scanned=0
+    while IFS= read -r -d '' f; do
+        if [ -z "$f" ]; then
+            scanned=1
+            break
+        fi
+        classify_path "$f" "HEAD:$f"
+    done < <(
+        git diff --cached --name-only --no-ext-diff --no-renames --diff-filter=D -z -- \
+            cmd/commandem internal/support internal/workbench docs/verb-index.md gallery/reference-cli.json &&
+            printf '\0'
+    )
+    if [ "$scanned" -ne 1 ]; then
+        echo "cli-surface-guard: could not inspect staged deletions" >&2
+        exit 2
+    fi
+fi
+
+if [ -z "$output_reason$prefs_reason$public_reason" ]; then
+    if [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ]; then
+        echo skip
+    elif [ "$scan_deletions" -eq 1 ]; then
+        echo "cli-surface-guard: no relevant staged changes" >&2
+    fi
     exit 0
 fi
 if [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ]; then echo run; exit 0; fi
 
-echo "cli-surface-guard: $reason touches the CLI surface -- running the CLI contract tests" >&2
-cmd=("$script_dir/go-test-capped.sh" -count=1 -timeout 10m
-    -run '^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane|TestSiteReferenceCLIContract)$'
-    ./cmd/commandem ./test/e2e)
+selector=""
+if [ -n "$output_reason" ]; then
+    echo "cli-surface-guard: $output_reason triggers the command output goldens" >&2
+    selector='Golden|OutputGolden'
+fi
+if [ -n "$prefs_reason" ]; then
+    echo "cli-surface-guard: $prefs_reason triggers preference completeness" >&2
+    selector="${selector:+$selector|}"'^TestKnownPrefsCoversEveryScalarField$'
+fi
+if [ -n "$public_reason" ]; then
+    echo "cli-surface-guard: $public_reason triggers the public CLI contract checks" >&2
+    selector="${selector:+$selector|}"'^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$'
+fi
+
+runner=("$script_dir/go-test-capped.sh" -count=1 -timeout 10m)
 if [ "${COMMANDEM_CLI_GUARD_NO_SLOT:-}" != "1" ] && command -v commandem >/dev/null 2>&1 \
     && commandem slot --help >/dev/null 2>&1; then
-    cmd=(commandem slot run --label cli-surface-guard -- "${cmd[@]}")
+    runner=(commandem slot run --label cli-surface-guard -- "${runner[@]}")
 fi
 
 log="$(mktemp "${TMPDIR:-/tmp}/cli-surface-guard.XXXXXX")" || exit 2
 trap 'rm -f "$log"' EXIT
-if "${cmd[@]}" >"$log" 2>&1; then
+status=0
+"${runner[@]}" -run "$selector" ./cmd/commandem >"$log" 2>&1 || status=1
+if [ -n "$public_reason" ]; then
+    "${runner[@]}" -run '^TestSiteReferenceCLIContract$' ./test/e2e >>"$log" 2>&1 || status=1
+fi
+if [ "$status" -eq 0 ]; then
     echo "cli-surface-guard: CLI contract tests pass" >&2
     exit 0
 fi
 cat "$log" >&2
-cat >&2 <<'EOF2'
-
-cli-surface-guard: a CLI contract test failed. Fix, re-stage, commit again:
-  - Golden / help text (TestGoldenOutputs): review the diff the test prints; if the new
-    text is intended, regenerate with COMMANDEM_UPDATE_GOLDEN=1 go test
-    -run TestGoldenOutputs ./cmd/commandem, then stage the goldens.
+echo 'cli-surface-guard: a CLI contract test failed. Fix, re-stage, commit again:' >&2
+if [ -n "$output_reason$public_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Output golden: review the failing test and diff. For an intended change
+    to TestGoldenOutputs, regenerate with:
+      COMMANDEM_UPDATE_GOLDEN=1 scripts/git-hooks/go-test-capped.sh ./cmd/commandem -run '^TestGoldenOutputs$'
+    Stage the reviewed goldens.
+EOF2
+fi
+if [ -n "$prefs_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Preference completeness (TestKnownPrefsCoversEveryScalarField): add the
+    missing entry to knownPrefs or document its exclusion in the test.
+EOF2
+fi
+if [ -n "$public_reason" ]; then
+    cat >&2 <<'EOF2'
   - Undocumented verb (TestEveryVerbDocumented): add the verb to
     docs/verb-index.md.
   - Garbled flag placeholder (TestFlagPlaceholderIsSane): a backtick span in
     a flag's usage is read as the value name. Remove the backticks or move a
-    short `<name>` to the FRONT of the usage text.
-  - Site pin (TestSiteReferenceCLIContract): run
-        make cli-pin-diff
-    to see the by-name difference, update gallery/reference-cli.json IN
-    `commandem man --json` ORDER (it is compared as an ordered list), review
-    each summary and group, and re-run make cli-pin-diff until it prints
-    "identical". Never silently regenerate the pin.
-Skip (disclosed, not for routine use): COMMANDEM_SKIP_CLI_GUARD=1.
+    short <name> to the FRONT of the usage text.
+  - Site pin (TestSiteReferenceCLIContract): run make cli-pin-diff to review
+    each summary and group. Keep gallery/reference-cli.json in the same
+    ORDER as commandem man --json. Never silently regenerate the pin.
 EOF2
+fi
+echo 'Skip (disclosed, not for routine use): COMMANDEM_SKIP_CLI_GUARD=1.' >&2
 exit 1
