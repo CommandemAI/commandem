@@ -111,15 +111,47 @@ struct ChatTabStrip: View {
         var localModelDetail: String? = nil
         /// Real approval/plan gate input; not inferred from colour or messages.
         var needsYou = false
+        /// The agent's profile when its lane has one: the strip shows the name
+        /// and a small robot face, and the caption below moves into the hover.
+        var profile: Profile? = nil
+
+        struct Profile: Equatable {
+            /// The stable profile id; the face is seeded by it.
+            let id: String
+            let name: String
+            /// The robot seed override the owner chose, when any.
+            var seed: String? = nil
+            /// The full tag set, one per line, for hover.
+            let hover: String
+
+            init(row: AgentProfileRow) {
+                id = row.id
+                name = row.name
+                seed = row.picture.kind == "robot" ? row.picture.seed : nil
+                hover = row.hoverText
+            }
+            init(id: String, name: String, seed: String? = nil, hover: String) {
+                self.id = id; self.name = name; self.seed = seed; self.hover = hover
+            }
+            var faceSeed: String { seed ?? id }
+        }
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
         var displayTitle: String {
             if filePath != nil { return ChatTabShortLabel.legacyCaption(title, isFile: true) }
+            if let profile { return ChatTabShortLabel.legacyCaption(profile.name) }
             return shortTitle ?? ChatTabShortLabel.legacyCaption(title)
         }
 
         var helpText: String {
+            // The profile name leads; the caption and detail the tab always had
+            // follow, so nothing the owner could read before is lost.
+            guard let profile, filePath == nil else { return plainHelpText }
+            return profile.hover + "\n\n" + plainHelpText
+        }
+
+        private var plainHelpText: String {
             guard let filePath else {
                 if let localModelDetail {
                     return (customCaption ? title + "\n" : "") + localModelDetail + (needsYou ? "\nAwaiting approval" : busy ? "\nWorking" : "")
@@ -276,7 +308,8 @@ struct ChatTabStrip: View {
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil,
                       roleID: (Int) -> String? = { _ in nil },
-                      needsYou: (Int) -> Bool = { _ in false }) -> [Item] {
+                      needsYou: (Int) -> Bool = { _ in false },
+                      profile: (Int) -> Item.Profile? = { _ in nil }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -303,7 +336,8 @@ struct ChatTabStrip: View {
             return Item(id: id, title: title, agent: provider, busy: busy(id),
                         modelLabel: local == nil ? model : local?.model, effort: effort(id), personaDetail: personaDetail(id),
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
-                        localModelDetail: local?.tooltip, needsYou: needsYou(id))
+                        localModelDetail: local?.tooltip, needsYou: needsYou(id),
+                        profile: profile(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

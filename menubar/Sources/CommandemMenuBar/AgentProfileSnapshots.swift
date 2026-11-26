@@ -4,7 +4,7 @@ import SwiftUI
 // squadron badge, three sizes), the Profiles list and one profile page, in
 // Midnight and Paper at 980 and 520 wide.
 enum AgentProfileSnapshotCatalog {
-    static let names: [String] = ["profiles-avatars", "profiles-list", "profiles-page"].flatMap { kind in
+    static let names: [String] = ["profiles-avatars", "profiles-list", "profiles-page", "profiles-tabs", "profiles-bridge-lanes"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     }
 
@@ -17,6 +17,23 @@ enum AgentProfileSnapshotCatalog {
      {"id":"codex-3","name":"Plover","picture":{"kind":"robot","seed":"plover-7"},"tags":{"agent":"codex","role":"tester","model":"gpt-6"},"ring":"idle","record":{"squadrons":0,"tasks_done":0,"tasks_failed":0,"checks_reported":0}}
     ]}
     """
+
+    /// Profiles for the surfaces that match by their own facts: squadron
+    /// members claude-1 and claude-2, the chat lane at address codex@b1 and the
+    /// chat tabs (Commandem, tab keys 0 and 2).
+    static let surfaceJSON = """
+    {"profiles":[
+     {"id":"claude-1","name":"Ember","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"super","model":"opus","squadron":"night-shift"},"ring":"busy","project":"Commandem","record":{"squadrons":9,"tasks_done":21,"tasks_failed":2,"checks_reported":14},"kind":"squadron_member"},
+     {"id":"claude-2","name":"Skipper","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"builder","model":"sonnet","squadron":"night-shift"},"ring":"waiting","project":"Commandem","record":{"squadrons":3,"tasks_done":7,"tasks_failed":1,"checks_reported":5},"kind":"squadron_member"},
+     {"id":"chat:3a9f0c11d2e4","name":"Kestrel","picture":{"kind":"robot"},"tags":{"agent":"codex"},"ring":"busy","project":"Commandem","record":{"squadrons":0,"tasks_done":0,"tasks_failed":0,"checks_reported":0},"kind":"chat_lane","preference_key":"Commandem","address":"codex@b1"},
+     {"id":"chat:51c7aa09be30","name":"Wren","picture":{"kind":"robot"},"tags":{"agent":"claude","account":"work"},"ring":"waiting","project":"Commandem","record":{"squadrons":0,"tasks_done":0,"tasks_failed":0,"checks_reported":0},"kind":"chat_lane","preference_key":"Commandem\\u0001tab:2"}
+    ]}
+    """
+
+    static func surfaceRows() -> [AgentProfileRow] {
+        struct E: Decodable { var profiles: [AgentProfileRow] }
+        return (try? JSONDecoder().decode(E.self, from: Data(surfaceJSON.utf8)))?.profiles ?? []
+    }
 
     static func rows() -> [AgentProfileRow] {
         struct E: Decodable { var profiles: [AgentProfileRow] }
@@ -46,6 +63,21 @@ extension Snapshot {
                     shot("profiles-avatars-\(scheme)-\(width)", into: dir,
                          size: CGSize(width: CGFloat(width), height: 420)) {
                         frame(AgentAvatarGallery())
+                    }
+                    let surfaces = AgentNameIndex(rows: AgentProfileSnapshotCatalog.surfaceRows())
+                    let tabItems = ChatTabStrip.items(
+                        ids: [0, 2, 3], agent: { $0 == 0 ? "codex" : "claude" }, busy: { $0 == 0 },
+                        label: { id, _ in ChatAgentPrefs.label(id == 0 ? "codex" : "claude") },
+                        profile: { id in
+                            surfaces.tab(project: "Commandem", preferenceKey: id == 0 ? "Commandem" : "Commandem\u{1}tab:\(id)")
+                                .map(ChatTabStrip.Item.Profile.init(row:))
+                        })
+                    shot("profiles-tabs-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 56)) {
+                        frame(ChatTabStrip(items: tabItems, selected: 2, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                    }
+                    shot("profiles-bridge-lanes-\(scheme)-\(width)", into: dir,
+                         size: CGSize(width: CGFloat(width), height: width == 980 ? 760 : 900)) {
+                        frame(OverviewAppearanceBoundary(appearanceOverride: nil) { AgentProfileBridgeLanesSample(names: surfaces) })
                     }
                     let list = AgentProfilesModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
                     list.preloadForSnapshot(rows: rows)
@@ -89,6 +121,29 @@ struct AgentAvatarGallery: View {
                     AgentAvatarView(seed: "codex-1", ring: ring, size: 20)
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The Bridge lanes section and a squadron card with profile names in the text.
+struct AgentProfileBridgeLanesSample: View {
+    let names: AgentNameIndex
+
+    var body: some View {
+        let now = BridgeFixtures.now
+        let view: BridgeFleetViewJSON? = { if case .ok(let v) = BridgeFixtures.commandBusy { return v }; return nil }()
+        let lanes = view.map { BridgeCommand.build($0, scope: .all, now: now, names: names).lanes.prefix(3) } ?? []
+        let members = [BridgeFixtures.squadronMember(id: "claude-1", role: "super", model: "opus", task: "Coordinate the lanes"),
+                       BridgeFixtures.squadronMember(id: "claude-2", task: "Review the pickup rule", status: "waiting_owner")]
+        let squadron = BridgeFixtures.squadron(id: "sq-0827e9d4", title: "Night shift", members: members,
+                                               summary: "{\"members\":2,\"live\":2,\"running\":1,\"waiting_owner\":1}")
+            .map { BridgePlan.squadronPlan($0, runs: [], stopWithoutAsking: false, names: names) }
+        VStack(alignment: .leading, spacing: Space.md) {
+            Text("Lanes").font(.headline)
+            ForEach(Array(lanes)) { row in BridgeLaneCard(row: row, now: now, avatar: nil, openPlan: {}) }
+            Text("Squadron").font(.headline)
+            if let squadron { BridgeSquadronCard(squadron: squadron, now: now, expanded: true, toggle: {}) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

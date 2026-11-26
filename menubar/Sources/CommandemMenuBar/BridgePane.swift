@@ -362,9 +362,20 @@ struct BridgePaneView: View {
         // on the same cadence. A failed read keeps the last good value, labeled
         // by the next successful read, never shown as an empty fleet.
         async let command = BridgeCommandLoader.load(commandemPath: commandemPath)
+        // Names for lanes and squadron members: one `profile ls --json` per
+        // refresh, off the main actor, never per row. A failed read keeps the
+        // last good names; the same rows feed the app-wide directory the chat
+        // tabs read.
+        async let profileRows = AgentProfileLoader.load(commandemPath: commandemPath)
         var fresh = await BridgeLive.load(commandemPath: commandemPath, snapshotOverride: model.monitorSnapshot)
         fresh.input.command = BridgeCommandSource.merged(fresh: await command,
                                                          previous: loaded?.input.command ?? held?.input.command)
+        if let rows = await profileRows {
+            fresh.input.profiles = rows
+            AgentProfileDirectory.shared.update(rows)
+        } else {
+            fresh.input.profiles = loaded?.input.profiles ?? held?.input.profiles ?? []
+        }
         if Task.isCancelled { return }
         let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
             $0.chat.isRunning && $0.chat.busy

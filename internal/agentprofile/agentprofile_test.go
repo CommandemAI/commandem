@@ -205,3 +205,44 @@ func TestTagLineFullAndRing(t *testing.T) {
 		t.Fatalf("by name: %v", err)
 	}
 }
+
+func TestChatLaneIDStableAcrossResumeAndDistinctPerTab(t *testing.T) {
+	a := ChatLane{Agent: "claude", Project: "Harbor", PreferenceKey: "Harbor\x01tab:2"}
+	resumed := a
+	resumed.State = "busy" // a new process and session change nothing that is part of the key
+	switched := ChatLane{Agent: "codex", Project: "Harbor", PreferenceKey: "Harbor\x01tab:2"}
+	other := ChatLane{Agent: "claude", Project: "Harbor", PreferenceKey: "Harbor\x01tab:3"}
+	elsewhere := ChatLane{Agent: "claude", Project: "Docs", PreferenceKey: "Harbor\x01tab:2"}
+	if a.ID() != resumed.ID() || a.ID() != switched.ID() {
+		t.Fatalf("a tab keeps one id across resume and agent switch: %s %s %s", a.ID(), resumed.ID(), switched.ID())
+	}
+	if a.ID() == other.ID() || a.ID() == elsewhere.ID() {
+		t.Fatal("different tabs or projects must not share an id")
+	}
+	if !IsAgentID(a.ID()) {
+		t.Fatalf("lane id %q is not a valid profile key", a.ID())
+	}
+	legacy := ChatLane{Agent: "claude", Project: "Harbor"}
+	if legacy.ID() == (ChatLane{Agent: "codex", Project: "Harbor"}).ID() {
+		t.Fatal("legacy rows without a tab key fall back to project and agent")
+	}
+}
+
+func TestCollectWithNamesChatLanesOnFirstSight(t *testing.T) {
+	s := testStore(t)
+	lanes := []ChatLane{{Agent: "claude", Project: "Harbor", PreferenceKey: "k1", State: "awaiting-approval", Account: "work"}}
+	profiles, err := s.Ensure(MemberIDsWith(nil, lanes)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vs := CollectWith(nil, lanes, profiles)
+	if len(vs) != 1 || vs[0].Kind != "chat_lane" || vs[0].Name == "" || vs[0].Name == vs[0].ID ||
+		vs[0].Ring != RingWaiting || vs[0].Tags.Agent != "claude" || vs[0].Tags.Account != "work" ||
+		vs[0].PreferenceKey != "k1" || vs[0].Project != "Harbor" {
+		t.Fatalf("chat lane view: %+v", vs)
+	}
+	again, _ := OpenAt(s.dir).Ensure(MemberIDsWith(nil, lanes)...)
+	if again[vs[0].ID].Name != vs[0].Name {
+		t.Fatal("the lane's name changed on the second read")
+	}
+}
