@@ -390,12 +390,18 @@ of that. When a reply has more than one point:
 Do not pad: structure is for scanning, not length. A one-line answer stays one
 line.
 
+## Route owner decisions through the Admiral
+
+When you need something only the owner can give (a decision, an approval, a sign-in), file it as an owner step instead of only asking in your own chat: `commandem roadmap --set N --add-task "<one-line ask>" --task-state ask --step-kind decision|task <project>`. Put the options and what happens next in the step's note. The Admiral asks the owner, records the answer, and relays it back to you. Keep working on anything that does not depend on the answer, and do not repeat the question in your own chat. Asking in chat with an options block is still right for a quick question inside a conversation the owner is actively having with you.
+
+Why: owner questions were scattered across dozens of chats, and the owner could not see them in one place or know which chat was waiting.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-26; mem-15ba7f4f5051] Merge: build slots measured, prioritized, fast lane, scaled 2 to 4 Trigger: owner chose all five build-slot changes; lanes waited behind a single global Swift lock and ...
-- [2026-11-26; mem-7fa1c3c06724] build(scripts): drop the machine-wide Swift lock for build slots Trigger: one lockf on /tmp/commandem-swift-build.lock capped Swift work to one job machine-wide ...
-- [2026-11-26; mem-678d8d9db0e3] feat(slot): wait log, fast lane, background QoS, load-adaptive slots Trigger: on 2026-11-25 about nine lanes building drove load to ~300 and the app hung; capacity was ...
+- [2026-11-26; mem-e36782d490f2] Merge: owner steps are resolved through the Admiral Trigger: owner decision to route every owner step through the Admiral with answers relayed to the asking lane; the ...
+- [2026-11-26; mem-1ca1e3ddc02f] feat(admiral): resolve owner steps through the Admiral, relay answers Trigger: owner decision 2026-11-26, every owner step from every project is asked and answered ...
+- [2026-11-26; mem-980b7a7f0f91] docs(roadmap): withdraw the mistaken push-guard bug note Mission: m-e35424b8 Files changed: commit 11efcd1bcf36011ec4dac7080bdcd65a338ae7fc Author: Scarcrux ...
 
 <!-- commandem:managed:end -->
