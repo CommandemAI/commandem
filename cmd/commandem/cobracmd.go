@@ -535,10 +535,12 @@ func subcommands() []*cobra.Command {
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		terminalCobra(),
-		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+		leafCobra("slot [run|status|stats] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
-				fs.Bool("json", false, "With status: emit machine-readable slot state.")
+				fs.String("priority", "", "With run: fast (reserved fast slot, never demoted), normal, or background (background QoS); default by label.")
+				fs.String("since", "", "With stats: only runs that finished within this window (e.g. 90m, 36h, 7d).")
+				fs.Bool("json", false, "With status or stats: emit machine-readable output.")
 			}, cmdSlot),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {

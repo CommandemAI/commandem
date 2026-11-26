@@ -42,13 +42,21 @@ type Machine struct {
 const (
 	defaultMinRAM   = 24 << 30
 	defaultMinCores = 10
+	bigMinRAM       = 64 << 30
+	bigMinCores     = 12
 )
 
 // DefaultSlots is the derived default: 1 slot under 24 GB RAM or under 10
-// performance cores, else 2. Unknown (zero) values count as small.
+// performance cores; 2 from there up; 3 from 64 GB and 12 performance cores
+// (a 16-core, 128 GB Mac). Unknown (zero) values count as small. On the 3-slot
+// class the limit then floats between 2 and 4 by load (see Scaler); a smaller
+// class stays fixed.
 func DefaultSlots(m Machine) int {
-	if m.RAMBytes < defaultMinRAM || m.PerfCores < defaultMinCores {
+	switch {
+	case m.RAMBytes < defaultMinRAM || m.PerfCores < defaultMinCores:
 		return 1
+	case m.RAMBytes >= bigMinRAM && m.PerfCores >= bigMinCores:
+		return 3
 	}
 	return 2
 }
@@ -99,18 +107,25 @@ func sysctlUint(key string) (uint64, bool) {
 // Resolve returns the effective slot count and where it came from.
 // Precedence: COMMANDEM_BUILD_SLOTS env > build_slots pref > derived default.
 func Resolve(pref int, m Machine) (n int, source string) {
+	n, source, _ = resolve(pref, m)
+	return n, source
+}
+
+// resolve also reports whether the value is the derived default, the only
+// kind of limit that load adaptation may move.
+func resolve(pref int, m Machine) (n int, source string, derived bool) {
 	if v := strings.TrimSpace(os.Getenv("COMMANDEM_BUILD_SLOTS")); v != "" {
 		if k, err := strconv.Atoi(v); err == nil && k >= 1 && k <= MaxSlots {
-			return k, "env COMMANDEM_BUILD_SLOTS"
+			return k, "env COMMANDEM_BUILD_SLOTS", false
 		}
 	}
 	if pref >= 1 {
 		if pref > MaxSlots {
 			pref = MaxSlots
 		}
-		return pref, "setting build_slots"
+		return pref, "setting build_slots", false
 	}
-	return DefaultSlots(m), fmt.Sprintf("default (%d GB RAM, %d performance cores)", m.RAMBytes>>30, m.PerfCores)
+	return DefaultSlots(m), fmt.Sprintf("default (%d GB RAM, %d performance cores)", m.RAMBytes>>30, m.PerfCores), true
 }
 
 // Holder describes who holds a slot.
@@ -125,6 +140,7 @@ type Holder struct {
 // SlotState is one slot in a status report.
 type SlotState struct {
 	Slot   int     `json:"slot"`
+	Lane   string  `json:"lane,omitempty"` // "fast" for the reserved slot
 	Busy   bool    `json:"busy"`
 	Holder *Holder `json:"holder,omitempty"`
 }
@@ -137,6 +153,7 @@ func slotPath(i int) string { return filepath.Join(Dir(), fmt.Sprintf("slot-%d.l
 // Held is an acquired slot.
 type Held struct {
 	Slot int
+	Fast bool
 	f    *os.File
 }
 

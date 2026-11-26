@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +151,116 @@ func TestSlotRunKilledWrapperRetainsChildLock(t *testing.T) {
 	_, stderr, code := c.run("slot", "run", "--", "true")
 	if code != 0 || time.Since(started) < 500*time.Millisecond {
 		t.Fatalf("slot freed before child exit: code=%d elapsed=%s %s", code, time.Since(started), stderr)
+	}
+}
+
+func TestSlotStatsRecordsRunsAndFlags(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.run("slot", "run", "--label", "alpha", "--", "true")
+	c.run("slot", "run", "--label", "alpha", "--priority", "normal", "--", "true")
+	c.run("slot", "run", "--label", "beta", "--priority", "background", "--", "sh", "-c", "exit 3")
+	out, stderr, code := c.run("slot", "stats", "--json", "--since", "1h")
+	if code != 0 {
+		t.Fatalf("stats: %d %s", code, stderr)
+	}
+	var res struct {
+		Stats struct {
+			Count   int `json:"count"`
+			ByLabel []struct {
+				Name  string  `json:"name"`
+				Count int     `json:"count"`
+				P95   float64 `json:"wait_p95"`
+			} `json:"by_label"`
+			ByPriority []struct {
+				Name string `json:"name"`
+			} `json:"by_priority"`
+		} `json:"stats"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Stats.Count != 3 || len(res.Stats.ByLabel) != 2 ||
+		res.Stats.ByLabel[0].Name != "alpha" || res.Stats.ByLabel[0].Count != 2 || len(res.Stats.ByPriority) != 2 {
+		t.Fatalf("stats json: %v %s", err, out)
+	}
+	// The raw log carries the exit code and the priority class.
+	raw, err := os.ReadFile(supportPath(c.home, "slots", "runs.jsonl"))
+	if err != nil || !strings.Contains(string(raw), `"exit_code":3`) || !strings.Contains(string(raw), `"priority":"background"`) ||
+		!strings.Contains(string(raw), `"load_start"`) {
+		t.Fatalf("wait log: %v %s", err, raw)
+	}
+	if o, _, code := c.run("slot", "stats"); code != 0 || !strings.Contains(o, "by label") {
+		t.Fatalf("text stats: %d %s", code, o)
+	}
+	if _, _, code := c.run("slot", "stats", "--since", "soon"); code != 2 {
+		t.Fatalf("bad --since must be a usage error, got %d", code)
+	}
+	if _, _, code := c.run("slot", "run", "--priority", "urgent", "--", "true"); code != 2 {
+		t.Fatalf("bad --priority must be a usage error, got %d", code)
+	}
+	st, _, _ := c.run("slot", "status", "--json")
+	if !strings.Contains(st, `"fast"`) || !strings.Contains(st, `"wait"`) || !strings.Contains(st, `"state"`) {
+		t.Fatalf("status json lost or missed keys: %s", st)
+	}
+}
+
+func TestSlotFastPriorityBypassesBusyGeneralSlots(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.run("prefs", "--set", "build_slots", "1")
+	marker := filepath.Join(t.TempDir(), "started")
+	holder := exec.Command(binPath, "slot", "run", "--label", "menubar-build", "--", "sh", "-c", "touch "+marker+"; sleep 4")
+	holder.Env = baseEnv(c.home)
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Process.Kill(); _ = holder.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("holder never started")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	start := time.Now()
+	out, stderr, code := c.run("slot", "run", "--label", "push-main", "--", "echo", "pushed")
+	if code != 0 || !strings.Contains(out, "pushed") || !strings.Contains(stderr, "fast-lane") || time.Since(start) > 2500*time.Millisecond {
+		t.Fatalf("push waited behind the release build: code=%d after %s: %s", code, time.Since(start), stderr)
+	}
+}
+
+// Background QoS is observable: the scheduler priority of a background child
+// is lower than a normal one's (macOS `taskpolicy -b`, no root).
+func TestSlotBackgroundPriorityLowersSchedulingPriority(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("taskpolicy background QoS is macOS only")
+	}
+	t.Parallel()
+	c := newCLI(t)
+	// ps pri is a decaying scheduler value, so sample a few times and compare
+	// the highest seen: background stays pinned low, normal reaches its usual
+	// level at least once.
+	pri := func(p string) int {
+		top := -1
+		for i := 0; i < 4; i++ {
+			out, stderr, code := c.run("slot", "run", "--label", "probe", "--priority", p, "--", "sh", "-c",
+				"i=0; while [ $i -lt 30000 ]; do i=$((i+1)); done; ps -o pri= -p $$")
+			if code != 0 {
+				t.Fatalf("%s: %d %s", p, code, stderr)
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(out))
+			if err != nil {
+				t.Fatalf("pri %q: %v", out, err)
+			}
+			if n > top {
+				top = n
+			}
+		}
+		return top
+	}
+	normal, bg := pri("normal"), pri("background")
+	if bg >= normal {
+		t.Fatalf("background pri %d is not lower than normal pri %d", bg, normal)
 	}
 }
