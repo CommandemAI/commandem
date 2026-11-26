@@ -45,7 +45,7 @@
     },
     {
       "name": "admiral",
-      "short": "The master orchestrator, read-only: escalations firing now (T1 to T11), watch state and which sources were read. No watch loop yet, so state reads offline.",
+      "short": "The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T11), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; mute silences one trigger for a while; tick --once runs one watch tick.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
