@@ -431,10 +431,16 @@ func (m Manager) CreateWith(ctx context.Context, project, root, shell string, ar
 	}
 	return created, nil
 }
+
+// attachMarkerPath is the file Attach creates to tell the launcher a display
+// is coming. It lives beside the session record, not as a ".json" entry.
+func (m Manager) attachMarkerPath(id string) string { return filepath.Join(m.Root, id+".attach") }
+
 func (m Manager) noncePath(id string) string { return filepath.Join(m.Root, id+".nonce") }
 
 // removeSidecars deletes a terminal's marks and nonce files.
 func (m Manager) removeSidecars(id string) {
+	_ = os.Remove(m.attachMarkerPath(id))
 	_ = os.Remove(m.marksPath(id))
 	_ = os.Remove(m.noncePath(id))
 	_ = os.Remove(m.scrollbackExclusionPath(id))
@@ -484,7 +490,7 @@ func (m Manager) start(ctx context.Context, s Session, root string, launch shell
 	if launcher != "" {
 		// The launcher holds the shell until the first attach, then execs it.
 		argv = append(argv, "/bin/sh", launcher)
-		env = append(env, "COMMANDEM_TERM_SCREEN="+m.Screen)
+		env = append(env, "COMMANDEM_TERM_SCREEN="+m.Screen, "COMMANDEM_TERM_ATTACH="+m.attachMarkerPath(s.ID))
 	}
 	argv = append(argv, prog...)
 	cmd := exec.CommandContext(ctx, m.Screen, argv...)
@@ -551,6 +557,9 @@ func (m Manager) Attach(project, root, id string) ([]string, []string, error) {
 	if m.probe(s) != "running" {
 		return nil, nil, errors.New("terminal holder is gone or closed; create a new session explicitly")
 	}
+	// Tell the launcher a display is coming. This is an explicit signal that
+	// persists, so a launcher that was slow or descheduled still sees it.
+	_ = os.WriteFile(m.attachMarkerPath(s.ID), nil, 0600)
 	return []string{m.Screen, "-U", "-c", "/dev/null", "-x", s.Socket}, m.env(), nil
 }
 func (m Manager) Close(ctx context.Context, project, root, id string) error {
