@@ -50,7 +50,7 @@ final class WebServerSupervisorTests: XCTestCase {
 
     func testAllowLANPrefDefaultsOffAndIsIsolated() {
         let suite = "WebServerSupervisorTests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suite)!
+        let d = ScratchDefaults(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         XCTAssertFalse(WebServerPrefs.allowLAN(defaults: d))
         d.set(true, forKey: WebServerPrefs.allowLANKey)

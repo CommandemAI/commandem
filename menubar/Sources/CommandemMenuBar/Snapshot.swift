@@ -3668,7 +3668,7 @@ enum Snapshot {
         // empty pane shown when "start a terminal on open" is off.
         for (name, mode) in [("19a-terminal-tabs-light", "light"), ("19b-terminal-tabs-dark", "dark")] {
             let suite = "snapshot-terminal-\(UUID().uuidString)"
-            let d = UserDefaults(suiteName: suite)!
+            let d = ScratchDefaults(suiteName: suite)!
             d.set(mode, forKey: ThemePrefs.modeKey)
             shot(name, into: dir, size: CGSize(width: 720, height: 420)) {
                 TerminalTabView(project: "Terminal Preview \(mode)", workingDir: "/Users/dev/api-server",
