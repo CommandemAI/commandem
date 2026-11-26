@@ -174,9 +174,9 @@ func slotRun(label, prioFlag string, argv []string) int {
 		}
 		prio = p
 	}
-	wrapped, qosOK := buildslot.WrapArgv(runtime.GOOS, prio, argv, nil)
+	wrapped, mech, qosOK := buildslot.WrapArgv(runtime.GOOS, prio, argv, nil)
 	if !qosOK {
-		fmt.Fprintln(os.Stderr, "commandem: background priority tool not found; running at normal priority.")
+		fmt.Fprintln(os.Stderr, "commandem: nice not found for background priority; running at normal priority.")
 	}
 	child := exec.Command(wrapped[0], wrapped[1:]...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -194,7 +194,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 	)
 	if os.Getenv(slotHeldEnv) == "" {
 		n, _ := resolveBuildSlots()
-		rec = buildslot.Record{Label: label, Lane: "general", Priority: prio, QueuedAt: time.Now(), LoadQueue: buildslot.LoadAvg()}
+		rec = buildslot.Record{Label: label, Lane: "general", Priority: prio, Mechanism: mech, QueuedAt: time.Now(), LoadQueue: buildslot.LoadAvg()}
 		if prio == buildslot.PriorityFast {
 			rec.Lane = "fast"
 		}
