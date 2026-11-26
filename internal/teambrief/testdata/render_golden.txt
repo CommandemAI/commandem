@@ -1,0 +1,28 @@
+<commandem_orders version="1" id="tb-a2653942c3f8">
+<role>builder A (member m1, tier: worker) in squadron sq-1 for Mission m-1</role>
+<lead_role>squad leader "leader" (reports via squadron beat)</lead_role>
+<objective>Add the parser.</objective>
+<instruction_details>
+Parser lives in internal/x.
+input file: internal/x/p.go
+</instruction_details>
+<scope>
+do: edit internal/x
+do not: touch docs
+paths: internal/x/**
+read-only: no
+</scope>
+<team>- leader | squad leader | claude | lead | plans; never: write code</team>
+<gates>- g1 | go test ./internal/x | deliverable | base: unknown | run it on the unchanged base first and report that it fails; then make it pass; passing alone is not verified</gates>
+<comms>
+to: leader | channel: squadron_beat | when: on_start, on_done
+closing report, exactly this shape:
+<report status="done|blocked|partial">
+<did>what you changed</did>
+<checked>gate id: what you ran and saw</checked>
+<not_checked>what you did not check</not_checked>
+<next>what should happen next</next>
+</report>
+</comms>
+<useful_skills_tools_mcp>- go test</useful_skills_tools_mcp>
+</commandem_orders>
