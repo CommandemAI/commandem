@@ -164,21 +164,34 @@ final class ChatLaneLedgerChatTests: XCTestCase {
         try fixture.assertIsolatedCallbacks()
     }
 
-    func testRealStreamFinishesIdleWithObservedSessionAndAtMostTwoWrites() throws {
+    func testBusyTurnPersistsEachNewSessionOnceBeforeResult() throws {
         let fixture = try Fixture()
         let (chat, binding) = attached(fixture)
         defer { close(binding) }
         chat.busy = true
         drain(binding)
         XCTAssertEqual(try fixture.wire()["state"] as? String, "busy")
-        chat.setSessionIDForTesting("fixture-stream-session")
+        fixture.resetWriteCount()
+        chat.setSessionIDForTesting("s1")
+        drain(binding)
+        XCTAssertEqual(try fixture.wire()["session_id"] as? String, "s1",
+                       "the asking tool needs the session before the first turn ends")
+        chat.setSessionIDForTesting("s1")
         for _ in 0..<96 {
+            chat.busy = true
             handle(chat, #"{"event":"delta","text":"PRIVATE_STREAM_TEXT "}"#)
         }
         drain(binding)
-        XCTAssertEqual(fixture.writeCount, 1,
-                       "session identity arriving during busy must fold into the next boundary")
-        XCTAssertNil(try fixture.wire()["session_id"])
+        XCTAssertTrue(chat.busy)
+        XCTAssertEqual(fixture.writeCount, 1, "duplicate session events and stream ticks do not write")
+        chat.setSessionIDForTesting("s2")
+        drain(binding)
+        chat.setSessionIDForTesting("s2")
+        chat.busy = true
+        drain(binding)
+        XCTAssertTrue(chat.busy)
+        XCTAssertEqual(try fixture.wire()["session_id"] as? String, "s2")
+        XCTAssertEqual(fixture.writeCount, 2, "a replacement session adds one write")
         handle(chat, #"{"event":"result","ts":"2026-10-15T13:20:00Z"}"#)
         drain(binding)
         let row = try fixture.wire()
@@ -186,11 +199,10 @@ final class ChatLaneLedgerChatTests: XCTestCase {
         XCTAssertTrue(chat.messages.last?.text.contains("PRIVATE_STREAM_TEXT") == true,
                       "the real delta/result path must actually receive and settle the treatment")
         XCTAssertEqual(row["state"] as? String, "idle")
-        XCTAssertEqual(row["session_id"] as? String, "fixture-stream-session")
+        XCTAssertEqual(row["session_id"] as? String, "s2")
         let timestamp = try XCTUnwrap(row["last_turn_end"] as? String)
         XCTAssertEqual(ISO8601DateFormatter().date(from: timestamp), end)
-        XCTAssertEqual(fixture.writeCount, 2, "this drained busy/end pair has exactly two boundaries")
-        XCTAssertLessThanOrEqual(fixture.writeCount, 2)
+        XCTAssertEqual(fixture.writeCount, 3, "the turn end adds one state write")
         try assertGenericPreview(fixture, excludes: ["PRIVATE_STREAM_TEXT"])
         try fixture.assertIsolatedCallbacks()
     }
@@ -200,6 +212,8 @@ final class ChatLaneLedgerChatTests: XCTestCase {
         let (chat, binding) = attached(fixture)
         defer { close(binding) }
         chat.busy = true
+        drain(binding)
+        chat.setSessionIDForTesting("fixture-pending-session")
         drain(binding)
         fixture.resetWriteCount()
         for _ in 0..<64 {
