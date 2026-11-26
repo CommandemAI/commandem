@@ -1090,9 +1090,9 @@ func subcommands() []*cobra.Command {
 				fs.String("handled", "", "With relay: a step id whose answer was delivered out of band; records it as delivered and clears its T11. Needs --note.")
 				fs.String("note", "", "With relay --handled: how the lane was told.")
 			}, cmdAdmiral), "Actions: steps (read-only: the open owner steps from every project in ask order, with the message the app posts), asked <step> --anchor UUID|latest --chat ADDRESS (records that the Admiral asked it and keeps the chat that raised it), relay [--dry-run] (sends answered steps back to the lane that raised them, re-resolving the lane before each send, and records delivery; relay --handled STEP --note TEXT settles one delivered out of band), register --chat ADDRESS (binds the name admiral to the Admiral chat so announce --to @admiral reaches it; refused from inside a chat lane), status (default, read-only), wakes (the wake records the watch appended, seq order), ack (the delivery cursor; refuses going back), deliver on|off (the owner's switch for automatic delivery into the app; with no argument it reads), pause and resume and mute and deliver on|off (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which."),
-		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.",
+		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop or queue).")
+				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue or squadron_fanout).")
 				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
 				fs.String("mission", "", "With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref.")
 				fs.String("chat", "", "With link: move the squadron to a stable chat tab identity in the same project.")
@@ -1134,7 +1134,9 @@ func subcommands() []*cobra.Command {
 				fs.String("stopped", "", "With leave: the lane left without finishing, with the reason.")
 				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member (one confirmation); the squadron closes only if every lane ended or left, otherwise it stays open and each lane is reported.")
 				fs.String("member", "", "With stop: stop only this member.")
-				fs.Bool("dry-run", false, "With stop: show what would be stopped.")
+				fs.Bool("dry-run", false, "With stop: show what would be stopped. With fanout: preview without taking slots (default).")
+				fs.String("slices", "", "With fanout: path to the versioned JSON slice plan.")
+				fs.Bool("execute", false, "With fanout: take pooled slots and run the planned agents.")
 				fs.Bool("yes", false, "With stop --all: skip the confirmation.")
 			}, cmdSquadron)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
