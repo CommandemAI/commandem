@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,7 +85,7 @@ func liveReservations(reservations Reservations, benches []State) map[string]str
 }
 
 // WriteList renders Git and lease observations for a project's workbenches.
-func WriteList(w io.Writer, project, repo string, reservations Reservations, env EnvStore, leases LeaseViews, jsonOut bool) error {
+func WriteList(w io.Writer, project, repo string, reservations Reservations, env EnvStore, leases LeaseViews, states []wblease.State, jsonOut bool) error {
 	benches, err := List(repo)
 	if err != nil {
 		return err
@@ -101,6 +102,9 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 		lease, v, err := leases.Read(project, b.Agent, facts)
 		if err != nil {
 			log.Warnf("workbench: lease for %s unavailable: %v", b.Agent, err)
+		}
+		if len(states) > 0 && !slices.Contains(states, v.State) {
+			continue
 		}
 		item := listItem{
 			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
@@ -123,6 +127,10 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 		return encoder.Encode(map[string]any{"project": project, "workbenches": items})
 	}
 	if len(items) == 0 {
+		if len(states) > 0 {
+			fmt.Fprintln(w, "No workbenches match the requested states.")
+			return nil
+		}
 		fmt.Fprintln(w, "No agent workbenches. Create one with `commandem workbench new <agent>`.")
 		return nil
 	}
