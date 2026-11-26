@@ -1,0 +1,17 @@
+Share squadron templates, agent definitions and Loadouts as one versioned file. Export strips accounts and absolute paths and refuses on a credential; import is a dry run until --apply.
+
+Usage:
+  commandem share <export|import> [names...|FILE] [flags]
+
+Flags:
+      --apply                With import: write the items (the default is a dry run). Refused inside unattended runs and plugins.
+      --encoding string      File encoding: toml, yaml or json (default from the file extension).
+      --force                With export: replace an existing --out file.
+  -h, --help                 help for share
+      --in string            With export: project whose .commandem/agents definitions to read.
+      --into string          With import: project that receives definitions.
+      --json                 Emit {"share_export": {...}} or {"share_import": {applied, items}}.
+      --kind string          With export: comma list of templates, definitions, loadouts (default templates and loadouts; definitions when --in is set).
+      --out string           With export: file to write (.toml, .yaml, .yml or .json), or - for stdout.
+      --rename stringArray   With import: OLD=NEW to import a definition or Loadout under another name (repeatable).
+      --replace              With import: allow replacing a definition or Loadout, or shadowing a built-in template.
