@@ -161,7 +161,7 @@ final class ReviewQueueCountTests: XCTestCase {
     }
 
     func testUnavailableAndZeroPresentationDiffer() {
-        XCTAssertEqual(ReviewQueueSummary.valueLabel(nil), "—")
+        XCTAssertEqual(ReviewQueueSummary.valueLabel(nil), "-")
         XCTAssertEqual(ReviewQueueSummary.valueLabel(0), "0")
         XCTAssertEqual(ReviewQueueSummary.accessibleValue(nil), "Review queue excluding pull requests: count unavailable")
         XCTAssertEqual(ReviewQueueSummary.accessibleValue(0), "Review queue excluding pull requests: 0")

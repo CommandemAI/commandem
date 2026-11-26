@@ -398,7 +398,8 @@ final class TranscriptMediaTests: XCTestCase {
         wait(for: [arrived], timeout: 20)
 
         let text = NSMutableAttributedString()
-        TranscriptImage.append([reference], to: text, style: vivid)
+        TranscriptImage.append([reference], to: text, style: vivid,
+                               name: "tool-result.png") // 98d70be06: the caption names the file the agent read, never the hashed copy
         let attachment = try XCTUnwrap(MediaFixture.attachments(text).first?.attachment)
         XCTAssertEqual(attachment.bounds.size, TranscriptMedia.reservedBox,
                        "a tool image's first box is the reserved 16:9 one: the build reads no header (the box was the picture's shape before 2026-11-16)")
@@ -445,12 +446,13 @@ final class TranscriptMediaTests: XCTestCase {
         var tool = CommandemChat.ChatMessage(role: "tool", text: "")
         tool.toolName = "Read"
         tool.toolResult = "[image]"
+        tool.filePath = file.path // 98d70be06: the caption names the file the agent read
         tool.toolImages = [ChatImageReference(id: "t", path: file.path, mediaType: "image/png", sizeBytes: 10)]
         let reply = CommandemChat.ChatMessage(role: "assistant", text: "Here it is.\n\n![Dashboard after the change](docs/shot.png)\n")
         for colour in [ChatColourLevel.off, .balanced] {
             let doc = TranscriptDoc.build([tool, reply], style: MediaFixture.style(root: root, colour: colour), newMarker: nil)
             let text = doc.string as NSString
-            let toolCaption = text.range(of: "tool-capture.png")
+            let toolCaption = text.range(of: "tool-capture.png · ") // the caption line, not the tool row header that also names the file
             let markdownCaption = text.range(of: "Dashboard after the change")
             XCTAssertNotEqual(toolCaption.location, NSNotFound)
             XCTAssertNotEqual(markdownCaption.location, NSNotFound)

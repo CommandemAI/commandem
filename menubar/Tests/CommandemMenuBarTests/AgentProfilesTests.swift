@@ -64,8 +64,10 @@ final class AgentProfilesTests: XCTestCase {
                                            : .init(ok: true, output: list, stderr: "", exitCode: 0)
         })
         await model.load()
-        XCTAssertEqual(model.rows.count, 5)
-        let row = try XCTUnwrap(model.rows.first)
+        // The fixed Admiral row is listed first (37cc6e845) and is not renameable.
+        XCTAssertEqual(model.rows.count, 6)
+        XCTAssertEqual(model.rows.first?.id, AdmiralProfile.row.id)
+        let row = try XCTUnwrap(model.rows.first { $0.id == "claude-4" })
         model.beginRename(row)
         XCTAssertEqual(model.renamingID, "claude-4")
         XCTAssertEqual(model.renameText, "Skipper")
