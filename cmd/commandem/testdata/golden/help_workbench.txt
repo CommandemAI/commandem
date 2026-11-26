@@ -16,6 +16,7 @@ Flags:
       --older-than string       With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. (default "48h")
       --parent-session string   With take: record the sub-agent's parent session ID in the owner lease.
       --push                    With land: also push trunk after a successful fast-forward.
+      --ready string            With land: read a ready.v1 file for the exact source head and warn when review is missing.
       --release string          With take: clear this slot's reservation and owner lease (e.g. claude-2).
       --rm rm                   With land: also remove the workbench afterward through the same safe path as rm (never --force).
       --stale                   With ls: include workbenches whose derived state is stale.

@@ -125,6 +125,10 @@ func Create(repo, dir, branch string) error {
 // FAILED" is visible in `commandem workbench land`'s own output, not just a
 // notification.
 func Land(s State, primary string, act LandAction) (landed int, mergeOutput string, err error) {
+	return land(s, primary, act, nil)
+}
+
+func land(s State, primary string, act LandAction, capture func(LandingRefs, error)) (landed int, mergeOutput string, err error) {
 	if act.NoOp {
 		return 0, "", nil
 	}
@@ -154,7 +158,15 @@ func Land(s State, primary string, act LandAction) (landed int, mergeOutput stri
 		return 0, "", nil
 	}
 	// The fast-forward must happen where trunk is checked out.
-	out, err := mergeFF(primary, s.Branch)
+	target := s.Branch
+	if capture != nil {
+		refs, err := ObserveLandingRefs(s)
+		capture(refs, err)
+		if err == nil {
+			target = refs.Head
+		}
+	}
+	out, err := mergeFF(primary, target)
 	if err != nil {
 		return 0, out, fmt.Errorf("could not fast-forward %s in %s (is it dirty in files this touches?): %w",
 			s.Trunk, primary, err)

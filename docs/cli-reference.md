@@ -1695,6 +1695,7 @@ A group of agent lanes working one job. Fan out disjoint slices from a checked p
 | `--paths` | With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench. |
 | `--pause` | With queue: pause new claims. |
 | `--pid` | With join/beat: the lane's own process id (its start time is recorded so stop can verify it); a beat from a restarted lane replaces the old pid. Omit for a lane inside the coordinator's process. |
+| `--ready` | With beat: save a ready.v1 file for the matching workbench head under its Mission. |
 | `--reason` | With queue --pause: explain why. |
 | `--resume` | With queue: enable or resume claims. |
 | `--role` | With join: free-text role (builder, auditor, research, ...). |
@@ -2293,6 +2294,7 @@ Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (
 | `--older-than` | With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. |
 | `--parent-session` | With take: record the sub-agent's parent session ID in the owner lease. |
 | `--push` | With land: also push trunk after a successful fast-forward. |
+| `--ready` | With land: read a ready.v1 file for the exact source head and warn when review is missing. |
 | `--release` | With take: clear this slot's reservation and owner lease (e.g. claude-2). |
 | `--rm` | With land: also remove the workbench afterward through the same safe path as `rm` (never --force). |
 | `--stale` | With ls: include workbenches whose derived state is stale. |
