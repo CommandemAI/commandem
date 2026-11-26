@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/ownerask/stepnote"
 	"github.com/CommandemAI/commandem/internal/rules"
 )
 
@@ -111,7 +111,22 @@ func TestTypedOwnerStepKeepsCopyBlockWhenProseIsClipped(t *testing.T) {
 	q := BuildStepQueue([]rules.OwnerStep{s}, time.Time{}, "Admiral")
 	_, payload, _ := strings.Cut(q.Steps[0].Message, "Project: alpha | Kind: decision\n\n")
 	copyBlock := "```text\n" + path + "\n```"
-	if !strings.Contains(payload, copyBlock) || !strings.HasSuffix(payload, "...") || len(payload) > ownerask.MaxStepNoteMessageBytes {
+	if !strings.Contains(payload, copyBlock) || !strings.HasSuffix(payload, "...") || len(payload) > stepnote.MaxStepNoteMessageBytes {
 		t.Errorf("typed note payload was not clipped around an intact copy block: %d bytes, %q", len(payload), payload)
+	}
+}
+
+func TestAdmiralQueueDoesNotEchoLegacyCredentialNote(t *testing.T) {
+	secret := "ghp_" + strings.Repeat("S", 36)
+	legacy := step("alpha", "t-1", "", rules.StepKindTask)
+	legacy.Note = "Old note " + secret
+	next := step("beta", "t-2", "", rules.StepKindTask)
+	q := BuildStepQueue([]rules.OwnerStep{legacy, next}, time.Time{}, "Admiral")
+	if q.NextID != next.ID() || q.Steps[0].Message != "" || !strings.Contains(q.Steps[0].NoteError, "note prose") {
+		t.Error("legacy credential note was eligible to be asked or suppressed the next step")
+	}
+	b, err := json.Marshal(q)
+	if err != nil || strings.Contains(string(b), secret) {
+		t.Error("credential leaked in the Admiral queue result")
 	}
 }
