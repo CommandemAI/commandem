@@ -1,0 +1,364 @@
+{
+  "$defs": {
+    "author": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "admiral",
+            "squad_leader",
+            "squadron_launch",
+            "owner",
+            "agent"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_author_kinds"
+        }
+      },
+      "type": "object"
+    },
+    "comms": {
+      "additionalProperties": true,
+      "properties": {
+        "channel": {
+          "enum": [
+            "squadron_beat",
+            "announce",
+            "swarm_report"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_channels"
+        },
+        "format": {
+          "enum": [
+            "report.v1"
+          ],
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "when": {
+          "items": {
+            "enum": [
+              "on_start",
+              "on_blocked",
+              "on_done",
+              "on_regression"
+            ],
+            "type": "string",
+            "x-vocab": "team_brief_when"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "details": {
+      "additionalProperties": true,
+      "properties": {
+        "context": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/ref"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/ref"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "gate": {
+      "additionalProperties": true,
+      "properties": {
+        "base_fail": {
+          "enum": [
+            "seen",
+            "claimed",
+            "unknown",
+            "not_applicable"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_gate_base_fails"
+        },
+        "class": {
+          "enum": [
+            "deliverable",
+            "invariant"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_gate_classes"
+        },
+        "command": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "worker_verify",
+            "caps_verify",
+            "mission_check",
+            "gate_contract"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_gate_sources"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "identity": {
+      "additionalProperties": true,
+      "properties": {
+        "lead": {
+          "$ref": "#/$defs/lead"
+        },
+        "member_id": {
+          "type": "string"
+        },
+        "mission_ref": {
+          "type": "string"
+        },
+        "persona_role": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "squadron_id": {
+          "type": "string"
+        },
+        "task_ref": {
+          "type": "string"
+        },
+        "tier": {
+          "enum": [
+            "super",
+            "worker",
+            "research",
+            "trivial"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_tiers"
+        }
+      },
+      "type": "object"
+    },
+    "lead": {
+      "additionalProperties": true,
+      "properties": {
+        "channel": {
+          "enum": [
+            "squadron_beat",
+            "announce",
+            "swarm_report"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_channels"
+        },
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ref": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "enum": [
+            "file",
+            "mission",
+            "commit",
+            "receipt",
+            "url",
+            "handoff"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_ref_kinds"
+        },
+        "note": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "report_status": {
+      "description": "status attribute of the closing <report> block (report.v1), parsed by teambrief.ParseReport",
+      "enum": [
+        "done",
+        "blocked",
+        "partial"
+      ],
+      "type": "string",
+      "x-vocab": "team_brief_report_statuses"
+    },
+    "scope": {
+      "additionalProperties": true,
+      "properties": {
+        "do": {
+          "items": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "do_not": {
+          "items": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "read_only": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "teammate": {
+      "additionalProperties": true,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "ask": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "relation": {
+          "enum": [
+            "lead",
+            "report",
+            "peer",
+            "reviewer",
+            "reviewed_by",
+            "feeds",
+            "fed_by"
+          ],
+          "type": "string",
+          "x-vocab": "team_brief_relations"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://commandem.app/contract/team_brief.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "The fixed-shape handoff brief (internal/teambrief). Hand-written: the type lives outside internal/contract's generator. internal/teambrief tests keep its properties and enums in lockstep with the Go struct and contract/vocab.json. Additive only; readers tolerate unknown fields and refuse to rewrite a newer schema_version.",
+  "properties": {
+    "author": {
+      "$ref": "#/$defs/author"
+    },
+    "comms": {
+      "$ref": "#/$defs/comms"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/gate"
+      },
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^tb-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "identity": {
+      "$ref": "#/$defs/identity"
+    },
+    "instruction_details": {
+      "$ref": "#/$defs/details"
+    },
+    "objective": {
+      "maxLength": 600,
+      "minLength": 1,
+      "type": "string"
+    },
+    "provenance": {
+      "additionalProperties": {
+        "enum": [
+          "computed",
+          "authored",
+          "imported"
+        ],
+        "type": "string",
+        "x-vocab": "team_brief_provenance"
+      },
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "team": {
+      "items": {
+        "$ref": "#/$defs/teammate"
+      },
+      "type": "array"
+    },
+    "useful_skills_tools": {
+      "items": {
+        "maxLength": 300,
+        "type": "string"
+      },
+      "maxItems": 12,
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "objective",
+    "gates",
+    "comms"
+  ],
+  "title": "commandem team brief v1",
+  "type": "object"
+}
