@@ -4,8 +4,8 @@ Usage:
   commandem admiral [status|pause|resume|wakes|mute|tick] [<trigger>] [flags]
 
 Flags:
-      --for string                        With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days).
-  -h, --help                              help for admiral
-      --json                              Emit a named JSON object: status {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {"admiral_control"}; wakes {"wakes"}; mute {"mute"}; tick {"tick"}.
-      --once commandem daemon --admiral   With tick: run one watch tick in the foreground (the loop itself runs in commandem daemon --admiral).
-      --since int                         With wakes: only wakes with a seq above this.
+      --for string   With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days).
+  -h, --help         help for admiral
+      --json         Emit a named JSON object: status {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {"admiral_control"}; wakes {"wakes"}; mute {"mute"}; tick {"tick"}.
+      --once         With tick: run one watch tick in the foreground (the loop itself runs in the daemon).
+      --since int    With wakes: only wakes with a seq above this.
