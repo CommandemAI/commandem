@@ -1,0 +1,195 @@
+package announce
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+type ReceiptLifecycle string
+
+const (
+	ReceiptStaged    ReceiptLifecycle = "staged"
+	ReceiptDelivered ReceiptLifecycle = "delivered"
+	ReceiptRead      ReceiptLifecycle = "read"
+	ReceiptExpired   ReceiptLifecycle = "expired"
+)
+
+// ReceiptView is an exact note's content-free state. Outcome retains the
+// routing vocabulary, including routes outside the delivery lifecycle.
+type ReceiptView struct {
+	SchemaVersion  int              `json:"schema_version"`
+	ID             string           `json:"id"`
+	Project        string           `json:"project"`
+	Lifecycle      ReceiptLifecycle `json:"lifecycle,omitempty"`
+	Outcome        Outcome          `json:"outcome,omitempty"`
+	StagedAt       time.Time        `json:"staged_at"`
+	ResolvedAt     *time.Time       `json:"resolved_at,omitempty"`
+	ReadAt         *time.Time       `json:"read_at,omitempty"`
+	ProviderStatus string           `json:"provider_status,omitempty"`
+}
+
+var (
+	ErrInvalidReceiptID = errors.New("announce receipt id must be a bounded token")
+	ErrReceiptNotFound  = errors.New("announce receipt not found in retained state")
+)
+
+const maxStagedReceiptBytes = 4 << 20
+
+// LookupReceipt inspects one exact ID without migrating or modifying any
+// store. A durable resolution takes precedence over a leftover staging file.
+func LookupReceipt(id string, now time.Time) (ReceiptView, error) {
+	if !validBoundedToken(id, maxReceiptIDBytes) {
+		return ReceiptView{}, ErrInvalidReceiptID
+	}
+	if now.IsZero() {
+		return ReceiptView{}, errors.New("announce receipt needs an observation time")
+	}
+	routed, err := lookupRoutingReceipt(id)
+	if err == nil {
+		return projectReceipt(routed, now), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return ReceiptView{}, err
+	}
+	named, err := readReceiptDocument(support.InspectionPath("announce_named", id+".json"), MaxNamedRecordBytes)
+	if err == nil {
+		var record NamedRecord
+		if json.Unmarshal(named, &record) != nil || record.ID != id || ValidateNamedRecord(record) != nil {
+			return ReceiptView{}, errors.New("invalid named announce note")
+		}
+		return projectReceipt(namedReceipt(record, now), now), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return ReceiptView{}, fmt.Errorf("inspect named announce note: %w", err)
+	}
+	staged, stagedErr := lookupStagedReceipt(id)
+	// The watcher writes a receipt before removing the stage. Recheck to
+	// cover a promotion that occurred after the first receipt lookup.
+	routed, err = lookupRoutingReceipt(id)
+	if err == nil {
+		return projectReceipt(routed, now), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return ReceiptView{}, err
+	}
+	if errors.Is(stagedErr, os.ErrNotExist) {
+		return ReceiptView{}, ErrReceiptNotFound
+	}
+	return staged, stagedErr
+}
+
+func lookupRoutingReceipt(id string) (Receipt, error) {
+	var receipt Receipt
+	data, err := readReceiptDocument(support.InspectionPath("announce_receipts", id+".json"), maxReceiptBytes)
+	if err != nil {
+		return receipt, fmt.Errorf("inspect announce routing receipt: %w", err)
+	}
+	if json.Unmarshal(data, &receipt) != nil || receipt.ID != id || ValidateReceipt(receipt) != nil {
+		return Receipt{}, errors.New("invalid announce routing receipt")
+	}
+	return receipt, nil
+}
+
+func lookupStagedReceipt(id string) (ReceiptView, error) {
+	data, err := readReceiptDocument(support.InspectionPath("announce", sanitize(id)+".json"), maxStagedReceiptBytes)
+	if err != nil {
+		return ReceiptView{}, fmt.Errorf("inspect staged announce note: %w", err)
+	}
+	var record struct {
+		ID        string    `json:"id"`
+		Project   string    `json:"project"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	if json.Unmarshal(data, &record) != nil || !validProject(record.Project) || record.CreatedAt.IsZero() {
+		return ReceiptView{}, errors.New("invalid staged announce note")
+	}
+	// The original staging filename maps dots to hyphens. An exact ID
+	// disagreement is an absent note, even if its filename exists.
+	if record.ID != id {
+		return ReceiptView{}, os.ErrNotExist
+	}
+	return ReceiptView{SchemaVersion: ReceiptSchemaVersion, ID: id, Project: record.Project,
+		Lifecycle: ReceiptStaged, StagedAt: record.CreatedAt}, nil
+}
+
+func projectReceipt(receipt Receipt, now time.Time) ReceiptView {
+	view := ReceiptView{SchemaVersion: ReceiptSchemaVersion, ID: receipt.ID, Project: receipt.Project,
+		Outcome: receipt.Outcome, StagedAt: receipt.StagedAt, ResolvedAt: &receipt.ResolvedAt}
+	switch receipt.Outcome {
+	case OutcomeStored:
+		view.Lifecycle, view.ResolvedAt = ReceiptStaged, nil
+	case OutcomeDelivered:
+		view.Lifecycle = ReceiptDelivered
+		statuses, _ := DeliveryStatuses([]Receipt{receipt}, now)
+		view.ProviderStatus = statuses[0].Status
+		if receipt.ReadAt != nil && !receipt.ReadAt.After(now) {
+			view.Lifecycle, view.ReadAt = ReceiptRead, receipt.ReadAt
+		}
+	case OutcomeExpired:
+		view.Lifecycle = ReceiptExpired
+	}
+	return view
+}
+
+// Open the validated leaf beneath the inspected directory. The named store
+// retains its private-directory rule. Ordinary stages have a legacy 0755
+// directory, with the same private ownership/mode rules on each file.
+func readReceiptDocument(path string, maxBytes int64) ([]byte, error) {
+	if path == "" {
+		return nil, errors.New("announce support path unavailable")
+	}
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	directory, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	flags, private := namedReadFlags()
+	if !directory.IsDir() || (private && filepath.Base(dir) == "announce_named" && !namedDirectorySafe(directory)) {
+		return nil, errors.New("announce state is not in a safe directory")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	current, err := root.Stat(".")
+	if err != nil || !os.SameFile(directory, current) {
+		return nil, errors.New("announce directory changed before inspection")
+	}
+	before, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	safe := func(info os.FileInfo) bool {
+		return info.Mode().IsRegular() && info.Size() <= maxBytes && (!private || namedDataFileSafe(info))
+	}
+	if !safe(before) {
+		return nil, errors.New("announce state is not a bounded regular file")
+	}
+	file, err := root.OpenFile(name, flags, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !safe(opened) || !os.SameFile(before, opened) {
+		return nil, errors.New("announce state changed before inspection")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	after, err := root.Lstat(name)
+	if err != nil || !safe(after) || !os.SameFile(opened, after) || opened.Size() != after.Size() ||
+		!opened.ModTime().Equal(after.ModTime()) || int64(len(data)) > maxBytes {
+		return nil, errors.New("announce state changed during inspection")
+	}
+	return data, nil
+}
