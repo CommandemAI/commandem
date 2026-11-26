@@ -1,6 +1,6 @@
 // Package clisurfaceguard exercises scripts/git-hooks/cli-surface-guard.sh
-// black-box in a throwaway git repo: which staged files trigger the CLI
-// contract tests, and what a failure tells the committer. The script is
+// black-box in a throwaway git repo: which staged files select each CLI
+// guard check, and what a failure tells the committer. The script is
 // copied next to a stub go-test-capped.sh, so no real Go test runs here.
 package clisurfaceguard
 
@@ -33,7 +33,8 @@ func fixture(t *testing.T, stubExit string) (repo, script string) {
 	if err := os.WriteFile(script, guardSource(t), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	stub := "#!/usr/bin/env bash\necho \"stub go test: $*\"\necho \"--- FAIL: TestSiteReferenceCLIContract\"\nexit " + stubExit + "\n"
+	stub := "#!/usr/bin/env bash\nprintf 'stub go test: %s\\n' \"$*\"\n" +
+		"printf 'golden update: %s\\n' \"${COMMANDEM_UPDATE_GOLDEN:-unset}\"\nexit " + stubExit + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go-test-capped.sh"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +90,18 @@ func TestTriggerDecision(t *testing.T) {
 		{"golden", "cmd/commandem/testdata/golden/help_x.txt", "x\n", "run"},
 		{"verb index", "docs/verb-index.md", "x\n", "run"},
 		{"site pin", "gallery/reference-cli.json", "{}\n", "run"},
-		{"plain go file", "cmd/commandem/util.go", "package main\nfunc add(a, b int) int { return a + b }\n", "skip"},
+		{"plain command source", "cmd/commandem/util.go", "package main\nfunc add(a, b int) int { return a + b }\n", "run"},
+		{"workbench output helper", "internal/workbench/list_output.go", "package workbench\n", "run"},
+		{"nested command output", "cmd/commandem/leaf/output.go", "package leaf\n", "run"},
+		{"nested workbench output", "internal/workbench/view/output.go", "package view\n", "run"},
+		{"nested workbench test", "internal/workbench/view/output_test.go", "package view\n", "skip"},
+		{"preference catalog", "cmd/commandem/prefs.go", "package main\n", "run"},
+		{"preference file", "internal/support/prefs.go", "package support\n", "run"},
+		{"moved preference definition", "internal/support/settings.go", "package support\ntype Preferences struct { X bool }\n", "run"},
+		{"unrelated support file", "internal/support/state.go", "package support\n", "skip"},
 		{"test file", "cmd/commandem/x_test.go", "package main\nvar c = &cobra.Command{}\n", "skip"},
+		{"workbench test", "internal/workbench/x_test.go", "package workbench\n", "skip"},
+		{"support test", "internal/support/x_test.go", "package support\ntype Preferences struct{}\n", "skip"},
 		{"other doc", "docs/dev-workflow.md", "x\n", "skip"},
 	}
 	for _, tc := range cases {
@@ -117,8 +128,13 @@ func TestFailureNamesTheFix(t *testing.T) {
 			t.Errorf("failure output missing %q:\n%s", want, out)
 		}
 	}
-	if !strings.Contains(out, "TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane|TestSiteReferenceCLIContract") {
-		t.Errorf("guard did not run all four tests:\n%s", out)
+	for _, want := range []string{
+		"^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$ ./cmd/commandem",
+		"^TestSiteReferenceCLIContract$ ./test/e2e",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("guard omitted public tests %q:\n%s", want, out)
+		}
 	}
 }
 
@@ -132,5 +148,75 @@ func TestPassAndSkipEnv(t *testing.T) {
 	stage(t, repo, "docs/verb-index.md", "x\n")
 	if out, code := run(t, repo, script, []string{"COMMANDEM_SKIP_CLI_GUARD=1"}, "docs/verb-index.md"); code != 0 || !strings.Contains(out, "SKIPPED") {
 		t.Fatalf("skip env must skip loudly: %d\n%s", code, out)
+	}
+}
+
+func TestGuardScopesRuntimeChecks(t *testing.T) {
+	const output = "Golden|OutputGolden"
+	const prefs = "^TestKnownPrefsCoversEveryScalarField$"
+	const public = "^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$"
+	for _, tc := range []struct {
+		name  string
+		files []string
+		unit  string
+		site  bool
+	}{
+		{"workbench output only", []string{"internal/workbench/list_output.go"}, output, false},
+		{"command output only", []string{"cmd/commandem/render.go"}, output, false},
+		{"preferences type only", []string{"internal/support/prefs.go"}, prefs, false},
+		{"CLI preference catalog", []string{"cmd/commandem/prefs.go"}, output + "|" + prefs, false},
+		{"public with other paths", []string{"docs/verb-index.md", "internal/workbench/list_output.go", "internal/support/prefs.go"}, output + "|" + prefs + "|" + public, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, script := fixture(t, "1")
+			for _, file := range tc.files {
+				stage(t, repo, file, "fixture\n")
+			}
+			out, code := run(t, repo, script, []string{"COMMANDEM_UPDATE_GOLDEN=1"}, tc.files...)
+			if code != 1 || !strings.Contains(out, "-run "+tc.unit+" ./cmd/commandem") ||
+				strings.Contains(out, "./test/e2e") != tc.site {
+				t.Fatalf("wrong check scope: exit %d\n%s", code, out)
+			}
+			if strings.Contains(out, "golden update: 1") {
+				t.Fatalf("a commit check could rewrite goldens:\n%s", out)
+			}
+			wantCalls := 1
+			if tc.site {
+				wantCalls++
+			}
+			if strings.Count(out, "stub go test:") != wantCalls {
+				t.Fatalf("want %d runner calls:\n%s", wantCalls, out)
+			}
+		})
+	}
+}
+
+func TestPublicMarkerComesFromStagedSource(t *testing.T) {
+	repo, script := fixture(t, "1")
+	const file = "cmd/commandem/flag.go"
+	stage(t, repo, file, "package main\nvar command = &cobra.Command{}\n")
+	if err := os.WriteFile(filepath.Join(repo, file), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := run(t, repo, script, nil, file)
+	if code != 1 || !strings.Contains(out, "^TestSiteReferenceCLIContract$ ./test/e2e") {
+		t.Fatalf("unstaged content hid the public marker: exit %d\n%s", code, out)
+	}
+}
+
+func TestStagedDeletionOptIn(t *testing.T) {
+	repo, script := fixture(t, "1")
+	const file = "cmd/commandem/leaf/subcommand.go"
+	stage(t, repo, file, "package leaf\nvar command = &cobra.Command{}\n")
+	git(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@users.noreply.github.com",
+		"commit", "-qm", "test: seed staged deletion")
+	git(t, repo, "rm", "--", file)
+	if out, code := run(t, repo, script, nil); code != 0 || strings.Contains(out, "stub go test:") {
+		t.Fatalf("standalone call scanned repo deletions: exit %d\n%s", code, out)
+	}
+	out, code := run(t, repo, script, nil, "--staged-deletions")
+	if code != 1 || !strings.Contains(out, "Golden|OutputGolden") ||
+		!strings.Contains(out, "^TestSiteReferenceCLIContract$ ./test/e2e") {
+		t.Fatalf("staged deletion omitted the previous public marker: exit %d\n%s", code, out)
 	}
 }
