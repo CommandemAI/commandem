@@ -54,3 +54,45 @@ func TestEvidenceRejectsInvalidMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestRedKindCanonicalAndReceiptSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		canonical, alias RedKind
+		command          string
+	}{
+		{RedBehavioral, "behavioral_red", "go test ./example"},
+		{RedCompileOnly, "compile_only_red", "go test ./example"},
+		{RedNone, "no_check", ""},
+	} {
+		for _, kind := range []RedKind{tc.canonical, tc.alias} {
+			t.Run(string(kind), func(t *testing.T) {
+				report := sampleReport()
+				report.RedKind, report.TestCommand = tc.canonical, tc.command
+				data, err := Render(report)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wire := bytes.Replace(data, []byte(`"red_kind": "`+string(tc.canonical)+`"`), []byte(`"red_kind": "`+string(kind)+`"`), 1)
+				got, err := Parse(wire)
+				if err != nil || got.RedKind != tc.canonical || got.TestCommand != tc.command {
+					t.Fatalf("Parse(%q) = %q, %q, %v; want %q, %q", kind, got.RedKind, got.TestCommand, err, tc.canonical, tc.command)
+				}
+
+				report.RedKind = kind
+				rendered, err := Render(report)
+				if err != nil || !bytes.Equal(rendered, data) {
+					t.Fatalf("Render(%q) = %s, %v; want canonical report", kind, rendered, err)
+				}
+			})
+		}
+	}
+}
+
+func TestUnknownRedKindListsCanonicalChoices(t *testing.T) {
+	report := sampleReport()
+	report.RedKind = "unrecognized"
+	_, err := Render(report)
+	if err == nil || !strings.Contains(err.Error(), "behavioral, compile_only, none") {
+		t.Fatalf("Render error = %v, want the allowed red_kind choices", err)
+	}
+}
