@@ -609,6 +609,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 					chat = ownerStepFromChatEnv()
 				}
 				t.ChatSession = chat
+				if chat != "" {
+					// Keep the session id too: the address changes on relaunch,
+					// the session does not.
+					_, t.ChatSessionID = ownerask.LookupSession(chat)
+				}
 				if sk, _ := cmd.Flags().GetString("step-kind"); sk != "" {
 					t.StepKind = strings.ToLower(strings.TrimSpace(sk))
 				}
