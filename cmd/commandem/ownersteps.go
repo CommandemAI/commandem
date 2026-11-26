@@ -20,7 +20,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/notifications"
+	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/rules"
@@ -43,15 +45,24 @@ func ownerStepsUnattended() bool {
 // unless includeSnoozed. A manifest that cannot be read is skipped and named in
 // the returned error map, never silently an empty list.
 func collectOwnerSteps(pattern string, includeSnoozed bool, now time.Time) ([]rules.OwnerStep, map[string]string, int) {
+	open, _, errs, code := collectOwnerStepsAll(pattern, includeSnoozed, now)
+	return open, errs, code
+}
+
+// collectOwnerStepsAll is collectOwnerSteps plus the decision steps the owner
+// has already answered in chat (closed, ClosedBy "answer"). It runs answer
+// detection, which reads at most one bounded transcript tail per unanswered
+// step and writes only the support-dir sidecar, never the repo.
+func collectOwnerStepsAll(pattern string, includeSnoozed bool, now time.Time) (open, closed []rules.OwnerStep, errs map[string]string, code int) {
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return nil, nil, 1
+		return nil, nil, nil, 1
 	}
 	if pattern != "" {
-		p, code := resolveProject(pattern)
+		p, rc := resolveProject(pattern)
 		if p == nil {
-			return nil, nil, code
+			return nil, nil, nil, rc
 		}
 		var one []registry.ProjectConfig
 		for _, c := range configs {
@@ -64,7 +75,8 @@ func collectOwnerSteps(pattern string, includeSnoozed bool, now time.Time) ([]ru
 		configs, _ = roadmap.SelectProjects(configs, roadmap.Options{})
 	}
 	var all []rules.OwnerStep
-	errs := map[string]string{}
+	errs = map[string]string{}
+	dirs := map[string]string{}
 	for _, c := range configs {
 		cfg, err := registry.LoadManifest(c.WorkingDir)
 		if err != nil {
@@ -73,10 +85,12 @@ func collectOwnerSteps(pattern string, includeSnoozed bool, now time.Time) ([]ru
 			}
 			continue
 		}
+		dirs[c.Name] = c.WorkingDir
 		all = append(all, rules.OwnerSteps(c.Name, cfg.Missions)...)
 	}
+	all, closed = rules.ApplyAnswers(all, detectOwnerAnswers(all, dirs, now))
 	if includeSnoozed {
-		return rules.VisibleOwnerSteps(all, nil, now), errs, 0
+		return rules.VisibleOwnerSteps(all, nil, now), closed, errs, 0
 	}
 	snoozed := map[string]time.Time{}
 	if st, err := loadState(); err == nil && st != nil {
@@ -84,7 +98,54 @@ func collectOwnerSteps(pattern string, includeSnoozed bool, now time.Time) ([]ru
 			snoozed[id] = e.Until
 		}
 	}
-	return rules.VisibleOwnerSteps(all, snoozed, now), errs, 0
+	return rules.VisibleOwnerSteps(all, snoozed, now), closed, errs, 0
+}
+
+// detectOwnerAnswers finds the owner's reply for every open step that has a
+// concrete uuid anchor and a chat, and returns step ID -> Answer. Who runs it:
+// every read of the steps (the verb, the inbox rows the app polls), because the
+// app and `inbox --next` already poll these and a step must close the moment
+// the answer lands. It is cheap: an answered step is read from the sidecar, an
+// unanswered one costs one stat when the transcript has not grown, and the
+// only write is the support-dir sidecar (never the repo, so a daemon read
+// cannot dirty a checkout or trip a push hook).
+func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now time.Time) map[string]rules.Answer {
+	out := map[string]rules.Answer{}
+	side := ownerask.ReadAnswers()
+	updates := map[string]ownerask.AnswerEntry{}
+	for _, st := range steps {
+		if st.TaskID == "" || st.AnsweredAt != "" || st.ChatSession == "" || !strings.HasPrefix(st.Anchor, ownerask.AnchorPrefix) {
+			continue
+		}
+		prev, had := side.Answers[st.ID()]
+		if had && prev.Anchor == st.Anchor && prev.Answered {
+			out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt}
+			continue
+		}
+		var prevSize int64
+		if had && prev.Anchor == st.Anchor {
+			prevSize = prev.CheckedSize
+		}
+		res := ownerask.FindAnswer(ownerask.AnswerOptions{
+			ChatRef: st.ChatSession, WorkingDir: dirs[st.Project], Anchor: st.Anchor,
+			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now})
+		switch {
+		case res.Answered:
+			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt}
+			updates[st.ID()] = ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor}
+		case res.Size > 0 && res.Size != prevSize:
+			updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: res.Size}
+		}
+	}
+	if len(updates) > 0 {
+		_ = ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+			for id, e := range updates {
+				f.Answers[id] = e
+			}
+			return true
+		})
+	}
+	return out
 }
 
 // inboxOwnerSteps turns open, unsnoozed owner steps into inbox rows so the
@@ -136,6 +197,8 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 	unsnooze, _ := cmd.Flags().GetString("unsnooze")
 	forStr, _ := cmd.Flags().GetString("for")
 	includeSnoozed, _ := cmd.Flags().GetBool("all")
+	syncAnswers, _ := cmd.Flags().GetBool("sync")
+	applySync, _ := cmd.Flags().GetBool("apply")
 	pattern := ""
 	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: owner-steps takes at most one project pattern.")
@@ -146,7 +209,13 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 	}
 	now := time.Now()
 
+	if applySync && !syncAnswers {
+		fmt.Fprintln(os.Stderr, "commandem: --apply belongs to --sync.")
+		return 2
+	}
 	switch {
+	case syncAnswers:
+		return ownerStepsSync(pattern, applySync, jsonOut, now)
 	case done != "":
 		if ownerStepsUnattended() {
 			fmt.Fprintln(os.Stderr, "commandem: `owner-steps --done` is refused inside an unattended agent run or a plugin: completing an owner step is the owner's act. Ask the owner to mark it done.")
@@ -165,7 +234,7 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 		return ownerStepSnooze(id, pattern, unsnooze != "", forStr, jsonOut, now)
 	}
 
-	steps, errs, code := collectOwnerSteps(pattern, includeSnoozed, now)
+	steps, closedSteps, errs, code := collectOwnerStepsAll(pattern, includeSnoozed, now)
 	if code != 0 {
 		return code
 	}
@@ -175,12 +244,19 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 	}
 	if jsonOut {
 		out := map[string]any{"owner_steps": rows, "count": len(rows)}
+		if len(closedSteps) > 0 {
+			closedRows := make([]ownerStepWire, 0, len(closedSteps))
+			for _, s := range closedSteps {
+				closedRows = append(closedRows, ownerStepWire{OwnerStep: s, ID: s.ID(), Age: s.Age(now), Category: rules.CategoryYourSteps})
+			}
+			out["closed_steps"] = closedRows
+		}
 		if len(errs) > 0 {
 			out["source_errors"] = errs
 		}
 		return emitJSON(out)
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 && len(closedSteps) == 0 {
 		fmt.Println("No owner steps waiting.")
 	}
 	for _, r := range rows {
@@ -192,6 +268,12 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 		if r.Note != "" {
 			fmt.Printf("           %s\n", clipLine(r.Note, 160))
 		}
+		if r.AnsweredAt != "" {
+			fmt.Printf("           Answered in chat: %s\n", clipLine(r.AnswerExcerpt, 140))
+		}
+	}
+	for _, c := range closedSteps {
+		fmt.Printf("%-10s %-12s closed by your answer: %s\n", c.TaskID, c.Project, c.Title)
 	}
 	for name, e := range errs {
 		fmt.Fprintf(os.Stderr, "commandem: could not read the roadmap of %s: %s\n", name, e)
@@ -320,3 +402,141 @@ func ownerStepSnooze(id, pattern string, clear bool, forStr string, jsonOut bool
 // ownerStepFromChatEnv returns the chat session identity when this process runs
 // inside an app chat tab, so a step created there records where it came from.
 func ownerStepFromChatEnv() string { return strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")) }
+
+// pushSlotLabel is the build-slot label of a Commandem push: its pre-push suite
+// runs under `slot run --label push-main`.
+const pushSlotLabel = "push-main"
+
+// pushSlotHeld reports whether a push holds a build slot right now.
+func pushSlotHeld() (bool, error) {
+	n, _ := resolveBuildSlots()
+	states, err := buildslot.Status(n)
+	if err != nil {
+		return false, err
+	}
+	for _, st := range states {
+		if st.Busy && st.Holder != nil && st.Holder.Label == pushSlotLabel {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+type ownerStepSyncChange struct {
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	Action  string `json:"action"` // close_decision | mark_answered
+}
+
+// ownerStepsSync writes detected answers from the support-dir sidecar into the
+// roadmap tasks: a decision becomes done (closed_by answer), a task gets the
+// answered fields only. Dry-run by default; --apply writes the repo, so it is
+// refused while a push holds the build slot (its pre-push suite fails on any
+// file modified mid-run) and inside an unattended run.
+func ownerStepsSync(pattern string, apply, jsonOut bool, now time.Time) int {
+	open, closed, _, code := collectOwnerStepsAll(pattern, true, now)
+	if code != 0 {
+		return code
+	}
+	side := ownerask.ReadAnswers()
+	changes := []ownerStepSyncChange{}
+	var targets []rules.OwnerStep
+	for _, st := range append(append([]rules.OwnerStep{}, closed...), open...) {
+		if st.AnsweredAt == "" || !side.Answers[st.ID()].Answered {
+			continue
+		}
+		action := "mark_answered"
+		if st.StepKind == rules.StepKindDecision {
+			action = "close_decision"
+		}
+		changes = append(changes, ownerStepSyncChange{ID: st.ID(), Project: st.Project, Title: st.Title, Action: action})
+		targets = append(targets, st)
+	}
+	if apply {
+		if ownerStepsUnattended() {
+			fmt.Fprintln(os.Stderr, "commandem: `owner-steps --sync --apply` is refused inside an unattended agent run or a plugin.")
+			return 1
+		}
+		if held, err := pushSlotHeld(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not read the build slots: %v\n", err)
+			return 1
+		} else if held {
+			fmt.Fprintf(os.Stderr, "commandem: a Commandem push holds the build slot %q; writing the roadmap now would make its pre-push suite fail (files were modified by this hook). Run --sync --apply again after the push finishes.\n", pushSlotLabel)
+			return 1
+		}
+		for _, st := range targets {
+			if rc := applyOwnerStepAnswer(st); rc != 0 {
+				return rc
+			}
+		}
+		if len(targets) > 0 {
+			_ = ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+				for _, st := range targets {
+					delete(f.Answers, st.ID())
+				}
+				return true
+			})
+		}
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"sync": changes, "count": len(changes), "applied": apply})
+	}
+	if len(changes) == 0 {
+		fmt.Println("No answered owner steps to record.")
+		return 0
+	}
+	verb := "Would record"
+	if apply {
+		verb = "Recorded"
+	}
+	for _, c := range changes {
+		fmt.Printf("%s: %s (%s) -> %s\n", verb, c.Title, c.Project, c.Action)
+	}
+	if !apply {
+		fmt.Println("Dry run. Pass --apply to write the roadmap.")
+	}
+	return 0
+}
+
+func applyOwnerStepAnswer(step rules.OwnerStep) int {
+	p, c := resolveProject(step.Project)
+	if p == nil {
+		return c
+	}
+	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
+		return rc
+	}
+	release, err := registry.LockRoadmap(p.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
+		return 1
+	}
+	defer release()
+	cfg, err := registry.LoadManifest(p.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	missions := cfg.Missions
+	mi, ti := step.MissionIndex-1, step.TaskIndex-1
+	if mi < 0 || mi >= len(missions) || ti < 0 || ti >= len(missions[mi].Tasks) ||
+		missions[mi].Id != step.MissionID || missions[mi].Tasks[ti].Id != step.TaskID {
+		fmt.Fprintln(os.Stderr, "commandem: the roadmap changed while recording the answer; nothing was written. Try again.")
+		return 1
+	}
+	t := &missions[mi].Tasks[ti]
+	if t.AnsweredAt != "" {
+		return 0
+	}
+	t.AnsweredAt, t.AnswerExcerpt = step.AnsweredAt, step.AnswerExcerpt
+	if step.StepKind == rules.StepKindDecision {
+		registry.SetTaskState(t, registry.TaskStateDone)
+		t.ClosedBy = rules.ClosedByAnswer
+	}
+	if err := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: cfg.Campaigns, Missions: missions}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
+		return 1
+	}
+	return 0
+}
