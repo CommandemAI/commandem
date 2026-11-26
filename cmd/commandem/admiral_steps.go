@@ -319,6 +319,33 @@ func admiralRelayRun(dry bool) ([]relayRow, int) {
 	return rows, 0
 }
 
+// admiralRelayHandled records a relay as delivered out of band.
+func admiralRelayHandled(id, note string, jsonOut bool) int {
+	if ownerStepsUnattended() {
+		fmt.Fprintln(os.Stderr, "commandem: admiral relay --handled is refused inside an unattended agent run or a plugin; settling a relay is the owner's call.")
+		return 1
+	}
+	if strings.TrimSpace(note) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: admiral relay --handled needs --note saying how the lane was told.")
+		return 2
+	}
+	by := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
+	if by == "" {
+		by = "terminal"
+	}
+	stepID, rec, err := ownerask.MarkHandled(strings.TrimSpace(id), by, strings.TrimSpace(note), time.Now())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"admiral_relay_handled": map[string]any{
+			"step_id": stepID, "handled_by": rec.HandledBy, "handled_at": rec.HandledAt, "note": rec.HandledNote}})
+	}
+	fmt.Printf("Relay for %s settled out of band (%s).\n", stepID, rec.HandledNote)
+	return 0
+}
+
 func admiralRelay(dry, jsonOut bool) int {
 	if ownerStepsUnattended() {
 		fmt.Fprintln(os.Stderr, "commandem: admiral relay is refused inside an unattended agent run or a plugin; it sends notes to lanes.")

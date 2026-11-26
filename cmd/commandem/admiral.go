@@ -62,6 +62,10 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		chat, _ := cmd.Flags().GetString("chat")
 		return admiralAsked(args, anchor, chat, jsonOut)
 	case "relay":
+		if handled, _ := cmd.Flags().GetString("handled"); handled != "" {
+			note, _ := cmd.Flags().GetString("note")
+			return admiralRelayHandled(handled, note, jsonOut)
+		}
 		dry, _ := cmd.Flags().GetBool("dry-run")
 		return admiralRelay(dry, jsonOut)
 	case "register":

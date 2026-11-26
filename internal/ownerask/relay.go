@@ -62,6 +62,11 @@ type RelayEntry struct {
 	AnnounceID  string `json:"announce_id,omitempty"`
 	StagedAt    string `json:"staged_at,omitempty"`
 	DeliveredAt string `json:"delivered_at,omitempty"`
+	// HandledBy, HandledAt and HandledNote record a relay settled out of band
+	// (the owner or a lane told the asker another way); additive.
+	HandledBy   string `json:"handled_by,omitempty"`
+	HandledAt   string `json:"handled_at,omitempty"`
+	HandledNote string `json:"handled_note,omitempty"`
 	LastError   string `json:"last_error,omitempty"`
 }
 
@@ -211,4 +216,44 @@ func UndeliveredAnswered(f AnswersFile, now time.Time, grace time.Duration) []ru
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StepID < out[j].StepID })
 	return out
+}
+
+// MarkHandled settles an undelivered relay out of band. It returns the step id
+// and the updated record, or an error when no step matches id (a step id or a
+// task id) or the step was never answered. It is idempotent: handling a
+// handled relay keeps the first record.
+func MarkHandled(id, by, note string, now time.Time) (string, RelayEntry, error) {
+	var stepID string
+	var out RelayEntry
+	var found, answered bool
+	err := MutateAnswers(func(f *AnswersFile) bool {
+		for k, e := range f.Answers {
+			if k != id && !strings.HasSuffix(k, ":"+id) {
+				continue
+			}
+			found = true
+			if !e.Answered || e.Relay == nil {
+				continue
+			}
+			answered = true
+			stepID = k
+			if e.Relay.HandledAt == "" {
+				e.Relay.HandledBy, e.Relay.HandledAt, e.Relay.HandledNote = by, now.UTC().Format(time.RFC3339), note
+				if e.Relay.DeliveredAt == "" {
+					e.Relay.DeliveredAt = e.Relay.HandledAt
+				}
+				f.Answers[k] = e
+			}
+			out = *e.Relay
+			return true
+		}
+		return false
+	})
+	switch {
+	case err != nil:
+		return "", RelayEntry{}, err
+	case !found || !answered:
+		return "", RelayEntry{}, fmt.Errorf("owner step %q was never answered through the Admiral, so there is no relay to settle", id)
+	}
+	return stepID, out, nil
 }
