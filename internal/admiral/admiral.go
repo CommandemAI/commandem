@@ -76,6 +76,9 @@ type Sources struct {
 	// Slots reports the effective build-slot limit; optional.
 	Slots    func() *SlotsInfo
 	Verifier func() ([]rules.AdmVerifierRecord, error)
+	// AnsweredSteps lists owner steps the owner answered whose lane has not
+	// received the answer (T11).
+	AnsweredSteps func() ([]rules.AdmAnsweredStep, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -134,7 +137,13 @@ func Gather(src Sources) Status {
 	}
 	// No reader exists for these yet; the triggers stay quiet and say why.
 	missing("landing_policy")
-	missing("owner_step_delivery")
+	if src.AnsweredSteps != nil {
+		v, err := src.AnsweredSteps()
+		snap.AnsweredSteps = v
+		note("owner_step_delivery", err)
+	} else {
+		missing("owner_step_delivery")
+	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
 	if st.Escalations == nil {

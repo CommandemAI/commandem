@@ -114,6 +114,18 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 	out := map[string]rules.Answer{}
 	side := ownerask.ReadAnswers()
 	updates := map[string]ownerask.AnswerEntry{}
+	admDir := ""
+	dirFor := func(st rules.OwnerStep) string {
+		if st.AskedBy != rules.AskedByAdmiral {
+			return dirs[st.Project]
+		}
+		// An Admiral-asked step is answered in the Admiral chat, whose
+		// transcript lives under the Admiral host project, not the step's.
+		if admDir == "" {
+			admDir = admiralChatDir()
+		}
+		return admDir
+	}
 	// Open steps by chat: a reply answers only the newest open step whose
 	// anchor precedes it, so each check needs its chat-mates' anchors.
 	anchorsByChat := map[string][]string{}
@@ -144,7 +156,7 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			}
 		}
 		res := ownerask.FindAnswer(ownerask.AnswerOptions{
-			ChatRef: st.ChatSession, WorkingDir: dirs[st.Project], Anchor: st.Anchor,
+			ChatRef: st.ChatSession, WorkingDir: dirFor(st), Anchor: st.Anchor,
 			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now,
 			TaskID: st.TaskID, OtherAnchors: others})
 		note := res.Note
@@ -157,7 +169,14 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 		switch {
 		case res.Answered:
 			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Checked: true}
-			updates[st.ID()] = ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor}
+			e := ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor}
+			if st.AskedBy == rules.AskedByAdmiral && (st.OrigChatSession != "" || st.OrigSessionID != "") {
+				// Capture the way back to the asking lane now, so it survives
+				// the step being closed and removed from the roadmap.
+				e.Relay = &ownerask.RelayEntry{Project: st.Project, TaskID: st.TaskID, Title: st.Title, Kind: st.StepKind,
+					Lane: st.OrigChatSession, SessionID: st.OrigSessionID, AnsweredAt: res.AnsweredAt, Answer: res.Excerpt}
+			}
+			updates[st.ID()] = e
 		default:
 			out[st.ID()] = rules.Answer{Note: note, Checked: true}
 			size := res.Size
@@ -535,6 +554,10 @@ func ownerStepsSync(pattern string, apply, jsonOut bool, now time.Time) int {
 		if len(targets) > 0 {
 			_ = ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
 				for _, st := range targets {
+					// An answer not yet relayed to its lane keeps its record.
+					if e := f.Answers[st.ID()]; e.Relay != nil && e.Relay.DeliveredAt == "" {
+						continue
+					}
 					delete(f.Answers, st.ID())
 				}
 				return true

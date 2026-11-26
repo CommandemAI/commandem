@@ -194,6 +194,13 @@ enum AdmiralWakeWiring {
         AdmiralStatusStore.shared.startPolling(commandemPath: { model.commandemPath })
         d.send = { text, seq in await sendToAdmiralChat(text, seq: seq, projects: model.projects.map(\.name)) }
         d.start()
+        // Owner steps resolved through the Admiral: Go names the next step and
+        // its message, the app posts it and records it.
+        let steps = AdmiralStepsStore.shared
+        steps.runner = d.runner
+        steps.send = { text in await sendToAdmiralChat(text, seq: 0, projects: model.projects.map(\.name)) }
+        steps.chatAddress = { chat(projects: model.projects.map(\.name))?.announceAddress }
+        steps.start()
     }
 
     @MainActor private final class ReceiptGate { var settled = false }

@@ -167,6 +167,10 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: announce name set requires <name> <provider@UUID>; a name is lowercase letters/digits/hyphens, starts with a letter, and is at most 48 characters. No name was changed.")
 		return 2
 	}
+	if args[0] == admiralRegisteredName {
+		fmt.Fprintln(os.Stderr, "commandem: the name admiral is reserved for the Admiral chat; `commandem admiral register --chat ADDRESS` binds it. No name was changed.")
+		return 2
+	}
 	address := normalizeAnnounceAddress(args[1])
 	if !announce.ValidLaneAddress(address) {
 		fmt.Fprintln(os.Stderr, "commandem: name set needs one exact provider@UUID ledger address; no name was changed.")
@@ -371,6 +375,10 @@ func cmdAnnounceNameEnsure(cmd *cobra.Command, args []string) int {
 func cmdAnnounceNameRename(cmd *cobra.Command, args []string) int {
 	if len(args) != 2 || !announceNameFlagsOnlyJSON(cmd) {
 		fmt.Fprintln(os.Stderr, "commandem: announce name rename requires old and new name; only --json is accepted")
+		return 2
+	}
+	if strings.TrimPrefix(args[1], "@") == admiralRegisteredName {
+		fmt.Fprintln(os.Stderr, "commandem: the name admiral is reserved for the Admiral chat; `commandem admiral register --chat ADDRESS` binds it. No name was changed.")
 		return 2
 	}
 	b, err := announce.RenameName(strings.TrimPrefix(args[0], "@"), strings.TrimPrefix(args[1], "@"))

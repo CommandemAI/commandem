@@ -458,6 +458,16 @@ type MissionTask struct {
 	AnsweredAt    string `toml:"answered_at,omitempty" json:"answered_at,omitempty"`
 	AnswerExcerpt string `toml:"answer_excerpt,omitempty" json:"answer_excerpt,omitempty"`
 	ClosedBy      string `toml:"closed_by,omitempty" json:"closed_by,omitempty"`
+	// AskedBy, OrigChatSession, OrigAnchor and OrigSessionID are additive
+	// owner-step fields written by `admiral asked`. AskedBy is "admiral" once
+	// the Admiral asked the owner in its own chat; ChatSession and Anchor then
+	// point at the Admiral chat, and the Orig* fields keep the chat address,
+	// message and Claude session id of the lane that raised the step, so the
+	// answer can be relayed back to it.
+	AskedBy         string `toml:"asked_by,omitempty" json:"asked_by,omitempty"`
+	OrigChatSession string `toml:"orig_chat_session,omitempty" json:"orig_chat_session,omitempty"`
+	OrigAnchor      string `toml:"orig_anchor,omitempty" json:"orig_anchor,omitempty"`
+	OrigSessionID   string `toml:"orig_session_id,omitempty" json:"orig_session_id,omitempty"`
 }
 
 // Task state tokens (State field values; "done" is Done=true, "pending" is the
