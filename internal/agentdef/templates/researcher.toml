@@ -45,6 +45,11 @@ role = "research"
 [persona]
 role = "researcher"
 
+[delegation]
+when      = "a sourced answer to an open question"
+ask_for   = ["a cited summary", "a comparison of options"]
+never_ask = ["edit the repository", "present a guess as a finding"]
+
 [tools]
 allow = [
   "read", "grep", "glob", "web_fetch", "web_search",

@@ -44,6 +44,11 @@ role = "worker"
 [persona]
 role = "tester"
 
+[delegation]
+when      = "checks for a change, written to fail first"
+ask_for   = ["new tests and edge cases", "a pass or fail report"]
+never_ask = ["change product code to make a test pass"]
+
 [tools]
 allow = [
   "read", "grep", "glob",

@@ -1,7 +1,11 @@
 // Package agentdef owns portable agent definitions; it does not execute them.
 package agentdef
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/CommandemAI/commandem/internal/asknote"
+)
 
 const (
 	SchemaName          = "commandem.agent"
@@ -115,24 +119,28 @@ func MappingClasses() []MappingClass {
 }
 
 type Definition struct {
-	Schema      string         `toml:"schema" yaml:"schema" json:"schema"`
-	Version     int            `toml:"version" yaml:"version" json:"version"`
-	Name        string         `toml:"name" yaml:"name" json:"name"`
-	Slug        string         `toml:"slug" yaml:"slug" json:"slug"`
-	Description string         `toml:"description,omitempty" yaml:"description,omitempty" json:"description,omitempty"`
-	System      string         `toml:"system,omitempty" yaml:"system,omitempty" json:"system,omitempty"`
-	Model       Model          `toml:"model,omitempty" yaml:"model,omitempty" json:"model,omitempty"`
-	Routing     Routing        `toml:"routing,omitempty" yaml:"routing,omitempty" json:"routing,omitempty"`
-	Persona     *Persona       `toml:"persona,omitempty" yaml:"persona,omitempty" json:"persona,omitempty"`
-	Tools       Tools          `toml:"tools,omitempty" yaml:"tools,omitempty" json:"tools,omitempty"`
-	Permissions Permissions    `toml:"permissions,omitempty" yaml:"permissions,omitempty" json:"permissions,omitempty"`
-	MCPServers  []MCPServer    `toml:"mcp_servers,omitempty" yaml:"mcp_servers,omitempty" json:"mcp_servers,omitempty"`
-	Skills      []string       `toml:"skills,omitempty" yaml:"skills,omitempty" json:"skills,omitempty"`
-	Multiagent  *Multiagent    `toml:"multiagent,omitempty" yaml:"multiagent,omitempty" json:"multiagent,omitempty"`
-	Properties  Properties     `toml:"properties,omitempty" yaml:"properties,omitempty" json:"properties,omitempty"`
-	Metadata    map[string]any `toml:"metadata,omitempty" yaml:"metadata,omitempty" json:"metadata,omitempty"`
-	Provenance  Provenance     `toml:"provenance,omitempty" yaml:"provenance,omitempty" json:"provenance,omitempty"`
-	Managed     Managed        `toml:"managed,omitempty" yaml:"managed,omitempty" json:"managed,omitempty"`
+	Schema      string   `toml:"schema" yaml:"schema" json:"schema"`
+	Version     int      `toml:"version" yaml:"version" json:"version"`
+	Name        string   `toml:"name" yaml:"name" json:"name"`
+	Slug        string   `toml:"slug" yaml:"slug" json:"slug"`
+	Description string   `toml:"description,omitempty" yaml:"description,omitempty" json:"description,omitempty"`
+	System      string   `toml:"system,omitempty" yaml:"system,omitempty" json:"system,omitempty"`
+	Model       Model    `toml:"model,omitempty" yaml:"model,omitempty" json:"model,omitempty"`
+	Routing     Routing  `toml:"routing,omitempty" yaml:"routing,omitempty" json:"routing,omitempty"`
+	Persona     *Persona `toml:"persona,omitempty" yaml:"persona,omitempty" json:"persona,omitempty"`
+	// Delegation is the "how to ask this agent" note (additive, commandem-only
+	// guidance for delegating agents and the owner; never exported, never
+	// enforced: permissions are unchanged).
+	Delegation  *asknote.AskNote `toml:"delegation,omitempty" yaml:"delegation,omitempty" json:"delegation,omitempty"`
+	Tools       Tools            `toml:"tools,omitempty" yaml:"tools,omitempty" json:"tools,omitempty"`
+	Permissions Permissions      `toml:"permissions,omitempty" yaml:"permissions,omitempty" json:"permissions,omitempty"`
+	MCPServers  []MCPServer      `toml:"mcp_servers,omitempty" yaml:"mcp_servers,omitempty" json:"mcp_servers,omitempty"`
+	Skills      []string         `toml:"skills,omitempty" yaml:"skills,omitempty" json:"skills,omitempty"`
+	Multiagent  *Multiagent      `toml:"multiagent,omitempty" yaml:"multiagent,omitempty" json:"multiagent,omitempty"`
+	Properties  Properties       `toml:"properties,omitempty" yaml:"properties,omitempty" json:"properties,omitempty"`
+	Metadata    map[string]any   `toml:"metadata,omitempty" yaml:"metadata,omitempty" json:"metadata,omitempty"`
+	Provenance  Provenance       `toml:"provenance,omitempty" yaml:"provenance,omitempty" json:"provenance,omitempty"`
+	Managed     Managed          `toml:"managed,omitempty" yaml:"managed,omitempty" json:"managed,omitempty"`
 }
 
 type Model struct {
