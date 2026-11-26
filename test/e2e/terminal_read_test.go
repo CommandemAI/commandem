@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"github.com/CommandemAI/commandem/internal/screenlock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ func TestTerminalReadShareLogEvidence(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS screen holders")
 	}
+	screenlock.Hold(t)
 	c := newCLI(t)
 	c.gitRepo("app")
 	shell := filepath.Join(t.TempDir(), "shell.sh")
