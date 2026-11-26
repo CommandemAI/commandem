@@ -171,7 +171,7 @@ func TestCallbackNeedsItsOwnBrowserAndState(t *testing.T) {
 		{"no sign-in cookie", "no sign-in in progress", call{method: "GET", path: b.callback}},
 		{"another browser's state", "state mismatch", call{method: "GET", path: a.callback, cookies: []*http.Cookie{b.login}}},
 		{"state removed", "state mismatch", call{method: "GET", path: strings.Split(b.callback, "&state=")[0], cookies: []*http.Cookie{b.login}}},
-		{"changed cookie", "invalid or expired sign-in state", call{method: "GET", path: b.callback, cookies: []*http.Cookie{{Name: loginCookie, Value: b.login.Value[:len(b.login.Value)-2] + "AA"}}}},
+		{"changed cookie", "invalid or expired sign-in state", call{method: "GET", path: b.callback, cookies: []*http.Cookie{{Name: loginCookie, Value: tamperTail(b.login.Value)}}}},
 		{"issuer error", "returned no code", call{method: "GET", path: b.callback + "&error=access_denied", cookies: []*http.Cookie{b.login}}},
 	} {
 		e.log.Reset()
@@ -259,5 +259,25 @@ func TestES256TokenAndWeakKeysRefused(t *testing.T) {
 	})
 	if a := e.trySignIn(adminEmail); a.result.Code != http.StatusForbidden {
 		t.Fatalf("token signed by an encryption-only key: %d", a.result.Code)
+	}
+}
+
+// tamperTail changes the last two characters to a value that always
+// differs from the original. A fixed "AA" left the cookie unchanged when it
+// already ended in "AA" (about 1 in 4096 runs), so the "changed" cookie was
+// accepted and consumed the genuine sign-in (push 28).
+func tamperTail(v string) string {
+	tail := "AA"
+	if strings.HasSuffix(v, tail) {
+		tail = "BB"
+	}
+	return v[:len(v)-2] + tail
+}
+
+func TestTamperTailAlwaysChangesTheCookie(t *testing.T) {
+	for _, v := range []string{"abcdAA", "abcdBB", "abcdxy"} {
+		if got := tamperTail(v); got == v {
+			t.Fatalf("tamperTail(%q) left it unchanged", v)
+		}
 	}
 }
