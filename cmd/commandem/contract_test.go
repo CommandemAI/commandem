@@ -666,3 +666,19 @@ func TestNeedsYouCategoriesMatchContract(t *testing.T) {
 	}
 	assertSetEqual(t, "needs_you_categories", []string{rules.CategoryYourSteps}, v.Categories)
 }
+
+// TestOwnerStepKindsMatchContract pins the owner-step kind tokens against
+// contract/vocab.json's owner_step_kinds; WireVocabTests asserts the Swift side.
+func TestOwnerStepKindsMatchContract(t *testing.T) {
+	var v struct {
+		Kinds []string `json:"owner_step_kinds"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "owner_step_kinds", []string{rules.StepKindDecision, rules.StepKindTask}, v.Kinds)
+}

@@ -2109,6 +2109,7 @@ func subcommands() []*cobra.Command {
 				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step).")
 				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")
 				fs.String("anchor", "", "With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).")
+				fs.String("step-kind", "", "With --add-task --task-state ask: decision (closes on your answer in chat) or task (sign-in, account, upload; never closes automatically; default task).")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
 				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
@@ -2180,6 +2181,8 @@ func subcommands() []*cobra.Command {
 				fs.String("unsnooze", "", "Clear the snooze on this task id.")
 				fs.String("for", "", "With --snooze: how long (Go duration, e.g. 4h).")
 				fs.Bool("all", false, "Include snoozed steps.")
+				fs.Bool("sync", false, "Record owner answers detected in chat into the roadmap: a decision step closes, a task step is marked answered. Dry run unless --apply.")
+				fs.Bool("apply", false, "With --sync: write the roadmap (refused while a push holds the build slot).")
 			}, cmdOwnerSteps),
 		leafCobra("reminders", "List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.",
 			func(fs *pflag.FlagSet) {

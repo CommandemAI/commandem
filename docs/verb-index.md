@@ -90,6 +90,7 @@ commandem snooze <pat> --clear  # remove existing snooze
 commandem owner-steps [<pat>]   # things only you can do (Mission tasks in state ask); --json key owner_steps
 commandem owner-steps --done ID # mark one done (the owner's act; refused in an unattended run or plugin)
 commandem owner-steps --snooze ID --for 4h # hide one step; --unsnooze ID clears; --all shows snoozed
+commandem owner-steps --sync [--apply] # record chat answers into the roadmap (decision closes, task marked answered); dry run by default; refused while a push holds the build slot
 commandem roadmap <p> --set N --expect-id m-x --add-task "TITLE" --task-state ask --task-note "steps or link" [--from-chat S --anchor MSG]  # add an owner step
 commandem log <pattern>         # tail most recent log for a project
 commandem log --lines 200 <pat> # show more trailing lines (default 50)

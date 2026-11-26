@@ -107,11 +107,17 @@ type Item struct {
 	Anchor       string `json:"anchor,omitempty"`
 	// Additive owner-step data: the saved asking message (redacted, capped)
 	// and why the anchor could not be resolved to a concrete message.
-	AskExcerpt   string   `json:"ask_excerpt,omitempty"`
-	AskExcerptAt string   `json:"ask_excerpt_at,omitempty"`
-	AnchorNote   string   `json:"anchor_note,omitempty"`
-	Question     string   `json:"question,omitempty"`
-	Options      []string `json:"options,omitempty"`
+	AskExcerpt   string `json:"ask_excerpt,omitempty"`
+	AskExcerptAt string `json:"ask_excerpt_at,omitempty"`
+	// Owner-step answer state (additive): the step kind (decision or task) and
+	// the owner's reply in the asking chat. A task step that is answered stays
+	// listed so the app can offer a one-click Done.
+	StepKind      string   `json:"step_kind,omitempty"`
+	AnsweredAt    string   `json:"answered_at,omitempty"`
+	AnswerExcerpt string   `json:"answer_excerpt,omitempty"`
+	AnchorNote    string   `json:"anchor_note,omitempty"`
+	Question      string   `json:"question,omitempty"`
+	Options       []string `json:"options,omitempty"`
 }
 
 // WithAsked returns the row carrying what the waiting chat asks: the question's
