@@ -9,7 +9,8 @@ import (
 // LandAndReport lands the requested workbench and relays merge and push output.
 // If remove is supplied, it receives a fresh observation after a successful
 // land so the caller can remove the workbench through the normal safety path.
-func LandAndReport(w io.Writer, project, repo, agent string, push bool, remove func(*State) error) error {
+// afterLocal runs after local Git success, before an optional push or removal.
+func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error) error {
 	state, err := LookupRequired(repo, agent)
 	if err != nil {
 		return err
@@ -22,10 +23,24 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, remove f
 	if err != nil {
 		return err
 	}
+	landed := 0
 	if action.NoOp {
 		fmt.Fprintf(w, "commandem: %s is already in sync with %s; nothing to land.\n", state.Branch, state.Trunk)
-	} else if err := landChangedWorkbench(w, *state, primary, action, push); err != nil {
-		return err
+	} else {
+		landed, err = landChangedWorkbench(w, *state, primary, action)
+		if err != nil {
+			return err
+		}
+	}
+	if afterLocal != nil {
+		afterLocal()
+	}
+	if push && landed > 0 {
+		if err := Push(primary, state.Trunk); err != nil {
+			// Preserve the workbench for a push retry. The land already succeeded.
+			return fmt.Errorf("landed locally, but push failed: %w", err)
+		}
+		fmt.Fprintf(w, "commandem: pushed %s.\n", state.Trunk)
 	}
 
 	if remove == nil {
@@ -42,18 +57,18 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, remove f
 	return nil
 }
 
-func landChangedWorkbench(w io.Writer, state State, primary string, action LandAction, push bool) error {
+func landChangedWorkbench(w io.Writer, state State, primary string, action LandAction) (int, error) {
 	landed, mergeOutput, err := Land(state, primary, action)
 	mergeOutput = strings.TrimSpace(mergeOutput)
 	if err != nil {
 		if mergeOutput != "" {
 			fmt.Fprintln(w, mergeOutput)
 		}
-		return err
+		return 0, err
 	}
 	if landed == 0 {
 		fmt.Fprintf(w, "commandem: %s caught up to %s (nothing of its own to land).\n", state.Branch, state.Trunk)
-		return nil
+		return 0, nil
 	}
 	fmt.Fprintf(w, "commandem: landed %d commit(s) from %s onto %s; divergence is back to zero.\n", landed, state.Branch, state.Trunk)
 	// Relay the fast-forward output, including the primary checkout's
@@ -61,12 +76,5 @@ func landChangedWorkbench(w io.Writer, state State, primary string, action LandA
 	if mergeOutput != "" {
 		fmt.Fprintln(w, mergeOutput)
 	}
-	if push {
-		if err := Push(primary, state.Trunk); err != nil {
-			// Preserve the workbench for a push retry. The land already succeeded.
-			return fmt.Errorf("landed locally, but push failed: %w", err)
-		}
-		fmt.Fprintf(w, "commandem: pushed %s.\n", state.Trunk)
-	}
-	return nil
+	return landed, nil
 }

@@ -1689,7 +1689,7 @@ A group of agent lanes working one job. Fan out disjoint slices from a checked p
 | `--in-process` | With join: the lane runs inside the coordinator's process. |
 | `--json` | Emit a named JSON object (squadron, squadrons, member, stop, queue or squadron_fanout). |
 | `--member` | With stop: stop only this member. |
-| `--mission` | With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref. |
+| `--mission` | Link a Mission (Project@m-id or m-id) with new or link, making its open tasks available to --task-ref. With beat, update the matching workbench lease's Mission. |
 | `--model` | With join/beat: model name. Join defaults to COMMANDEM_SQUADRON_MODEL; beat corrects it. Never inferred: an empty model reads "model not reported". |
 | `--off` | With queue: disable new claims. |
 | `--paths` | With join/beat: repo paths the lane touches (repeatable), for a lane with no workbench. |

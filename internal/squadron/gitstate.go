@@ -65,14 +65,19 @@ func ObserveGit(dir string) (GitState, bool) {
 	trunk := ""
 	if primary, err := workbench.PrimaryDir(dir); err == nil {
 		trunk, _ = workbench.TrunkBranch(primary)
+		g.PrimaryDir = primary
 	}
+	configuredTrunk := trunk
 	trunk = resolveTrunk(dir, trunk)
+	countsKnown := trunk != "" && trunk == configuredTrunk && trunk == branch
 	touched := map[string]bool{}
 	if trunk != "" && trunk != branch {
 		if counts, err := gitOut(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch); err == nil {
 			if f := strings.Fields(counts); len(f) == 2 {
-				g.Behind, _ = strconv.Atoi(f[0])
-				g.Ahead, _ = strconv.Atoi(f[1])
+				behind, behindErr := strconv.Atoi(f[0])
+				ahead, aheadErr := strconv.Atoi(f[1])
+				g.Behind, g.Ahead = behind, ahead
+				countsKnown = trunk == configuredTrunk && behindErr == nil && aheadErr == nil
 			}
 		}
 		// Only what this lane's own commits changed. Diffing against a base
@@ -91,7 +96,9 @@ func ObserveGit(dir string) (GitState, bool) {
 			}
 		}
 	}
-	if status, err := gitRaw(dir, "status", "--porcelain", "-z"); err == nil && status != "" {
+	status, statusErr := gitRaw(dir, "status", "--porcelain", "-z")
+	g.LeaseFactsKnown = countsKnown && statusErr == nil
+	if statusErr == nil && status != "" {
 		g.Dirty = true
 		for _, p := range parsePorcelainZ(status) {
 			g.DirtyCount++
