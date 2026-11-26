@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--internal-write-window-preflight" {
+		os.Exit(gitPushWriteWindowPreflight())
+	}
 	if handled, code := tryPrivacyRecoveryReceiver(os.Args[1:]); handled {
 		os.Exit(code)
 	}

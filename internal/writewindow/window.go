@@ -72,12 +72,12 @@ type document struct {
 // Read loads the lease. A missing or successfully quarantined lease returns
 // the zero value. A readable newer lease can be observed without changing it.
 func (s Store) Read(project string) (Lease, error) {
-	return s.access(project, "", "", HoldOptions{})
+	return s.access(project, "", "", HoldOptions{}, store.Lock)
 }
 
 // Open records an available write window unless there is an active hold.
 func (s Store) Open(project, reason string) (Lease, error) {
-	return s.access(project, Open, reason, HoldOptions{})
+	return s.access(project, Open, reason, HoldOptions{}, store.Lock)
 }
 
 // Hold blocks writes and records why, unless there is already an active hold.
@@ -87,7 +87,7 @@ func (s Store) Hold(project, reason string) (Lease, error) {
 
 // Release records the end of the window and clears any active hold.
 func (s Store) Release(project, reason string) (Lease, error) {
-	return s.access(project, Released, reason, HoldOptions{})
+	return s.access(project, Released, reason, HoldOptions{}, store.Lock)
 }
 
 // HoldOptions supplies the caller's known chat session and an optional TTL.
@@ -105,7 +105,7 @@ func (s Store) HoldWithOptions(project, reason string, opts HoldOptions) (Lease,
 	if opts.TTL == 0 {
 		opts.TTL = DefaultHoldTTL
 	}
-	return s.access(project, Held, reason, opts)
+	return s.access(project, Held, reason, opts, store.Lock)
 }
 
 func projectKey(project string) string { return strings.ToLower(strings.TrimSpace(project)) }
@@ -124,7 +124,7 @@ func (s Store) path(project string) (string, error) {
 
 // An empty next state makes this a read. Both reads and transitions take the
 // same lock when a record is present because a read can quarantine corruption.
-func (s Store) access(project string, next State, reason string, opts HoldOptions) (Lease, error) {
+func (s Store) access(project string, next State, reason string, opts HoldOptions, lock func(string) (func(), error)) (Lease, error) {
 	p, err := s.path(project)
 	if err != nil {
 		return Lease{}, err
@@ -160,7 +160,7 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 		}
 	}
 
-	unlock, err := store.Lock(p)
+	unlock, err := lock(p)
 	if err != nil {
 		return Lease{}, err
 	}
@@ -175,7 +175,7 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 		return current, nil
 	}
 	if current.State == Held && !current.Expired && next != Released {
-		return current, fmt.Errorf("%w for %q: %s", ErrHeld, current.Project, current.Reason)
+		return current, heldError(current)
 	}
 	project = strings.TrimSpace(project)
 	if next != Held && current.Project == project && current.State == next && current.Reason == reason {
