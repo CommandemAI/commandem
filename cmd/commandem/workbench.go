@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/CommandemAI/commandem/internal/cache"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -65,11 +64,10 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	if base == nil {
 		return code
 	}
-	repo := base.WorkingDir
 
 	switch action {
 	case "ls", "list":
-		return workbenchList(base.Name, repo, jsonOut)
+		return workbenchList(base.Name, base.WorkingDir, jsonOut)
 	case "new", "add":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench new <agent> [<project>]")
@@ -141,87 +139,10 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 	return &configs[best], 0
 }
 
-type workbenchListItem struct {
-	Agent   string `json:"agent"`
-	Branch  string `json:"branch"`
-	Dir     string `json:"dir"`
-	Trunk   string `json:"trunk"`
-	Dirty   bool   `json:"dirty"`
-	Ahead   int    `json:"ahead"`
-	Behind  int    `json:"behind"`
-	Summary string `json:"summary"`
-	// Missing is true when the workbench's working directory was removed
-	// out from under git (its admin record survives as "prunable"); Dir is
-	// still populated so a caller can suggest `git worktree prune` without
-	// a second lookup. Additive field -- an older consumer that ignores it
-	// still sees every other field unchanged.
-	Missing bool `json:"missing,omitempty"`
-	// Reserved is the live take reservation ("reserved by pid N since T"),
-	// empty when the slot is not reserved. Additive.
-	Reserved string `json:"reserved,omitempty"`
-	// Ports is the slot's recorded port block (additive; set when the
-	// project's [workbench] section asks for ports).
-	Ports *workbenchPorts `json:"ports,omitempty"`
-}
-
-// liveReservations reads (never writes) the project's reservations and maps
-// slot -> reason for those still live against the slot's present state.
-func liveReservations(baseName string, benches []workbench.State) map[string]string {
-	held, _, err := reservationStore(baseName).Load()
-	if err != nil || len(held) == 0 {
-		return nil
-	}
-	byAgent := map[string]workbench.State{}
-	for _, b := range benches {
-		byAgent[b.Agent] = b
-	}
-	out := map[string]string{}
-	now := time.Now()
-	for _, r := range held {
-		st, ok := byAgent[r.Slot]
-		if !ok || st.Missing {
-			continue
-		}
-		if v, why := workbench.DecideReservation(r, !st.Dirty, st.Ahead == 0, workbench.OwnerAlive(r), now, workbench.ReservationTTL, workbench.ReservationGrace); v == workbench.ReservationLive {
-			out[r.Slot] = why
-		}
-	}
-	return out
-}
-
 func workbenchList(project, repo string, jsonOut bool) int {
-	benches, err := workbench.List(repo)
-	if err != nil {
+	if err := workbench.WriteList(os.Stdout, project, repo, reservationStore(project), workbenchEnvStore(), jsonOut); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
-	}
-	reserved := liveReservations(project, benches)
-	if jsonOut {
-		items := make([]workbenchListItem, 0, len(benches))
-		for _, b := range benches {
-			items = append(items, workbenchListItem{
-				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
-				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
-				Missing: b.Missing, Reserved: reserved[b.Agent],
-				Ports: workbenchPortsFor(project, b.Agent),
-			})
-		}
-		return emitJSON(map[string]any{"project": project, "workbenches": items})
-	}
-	if len(benches) == 0 {
-		fmt.Println("No agent workbenches. Create one with `commandem workbench new <agent>`.")
-		return 0
-	}
-	for _, b := range benches {
-		line := b.Summary()
-		if why := reserved[b.Agent]; why != "" {
-			line += "; " + why
-		}
-		fmt.Printf("%-14s %-16s %s\n", b.Agent, b.Branch, line)
-		fmt.Printf("%-14s %s\n", "", b.Dir)
-		if p := workbenchPortsFor(project, b.Agent); p != nil {
-			fmt.Printf("%-14s ports %d-%d\n", "", p.Start, p.Start+p.Count-1)
-		}
 	}
 	return 0
 }
@@ -303,90 +224,22 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 	return 0
 }
 
-// workbenchLand lands agent's workbench onto trunk. When rm is set, a
-// successful (or already-in-sync) land is followed by removal through the
-// SAME safety path as `workbench rm` -- see landRemoveIfRequested -- so a
-// per-task workbench doesn't linger once its work has reached trunk.
 func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) int {
 	squadronCoordinatorBeat() // the coordinator landing is alive; best-effort, silent
-	repo := base.WorkingDir
-	st, code := workbenchState(repo, agent)
-	if st == nil {
-		return code
-	}
-	primary, err := workbench.PrimaryDir(repo)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	act, err := workbench.DecideLand(*st)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	if act.NoOp {
-		fmt.Printf("commandem: %s is already in sync with %s; nothing to land.\n", st.Branch, st.Trunk)
-		return landRemoveIfRequested(base, agent, rm)
-	}
-	landed, mergeOutput, err := workbench.Land(*st, primary, act)
-	if err != nil {
-		if strings.TrimSpace(mergeOutput) != "" {
-			fmt.Println(strings.TrimSpace(mergeOutput))
+	var remove func(*workbench.State) error
+	if rm {
+		remove = func(fresh *workbench.State) error {
+			if err := removeWorkbenchState(base, agent, fresh, false); err != nil {
+				return err
+			}
+			cache.Invalidate()
+			return nil
 		}
+	}
+	if err := workbench.LandAndReport(os.Stdout, base.Name, base.WorkingDir, agent, push, remove); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	if landed == 0 {
-		fmt.Printf("commandem: %s caught up to %s (nothing of its own to land).\n", st.Branch, st.Trunk)
-		return landRemoveIfRequested(base, agent, rm)
-	}
-	fmt.Printf("commandem: landed %d commit(s) from %s onto %s; divergence is back to zero.\n",
-		landed, st.Branch, st.Trunk)
-	// Relay whatever the ff-merge (and, in the primary checkout, its
-	// post-merge -> post-commit installer) printed to stdout. Previously
-	// discarded entirely (internal/workbench/git.go), so "make install
-	// FAILED" reached the user only via an osascript notification -- see
-	// the Land doc comment.
-	if trimmed := strings.TrimSpace(mergeOutput); trimmed != "" {
-		fmt.Println(trimmed)
-	}
-	if push {
-		if err := workbench.Push(primary, st.Trunk); err != nil {
-			// The land SUCCEEDED; only publishing failed. Say so precisely so
-			// nobody re-lands work that is already on local trunk. Deliberately
-			// return before any --rm removal: a workbench whose trunk commits
-			// failed to publish is safer kept around to retry the push from.
-			fmt.Fprintf(os.Stderr, "commandem: landed locally, but push failed: %v\n", err)
-			return 1
-		}
-		fmt.Printf("commandem: pushed %s.\n", st.Trunk)
-	}
-	return landRemoveIfRequested(base, agent, rm)
-}
-
-// landRemoveIfRequested is `land --rm`'s tail. It RE-OBSERVES the workbench
-// fresh (the pre-land State is stale: Land just changed Ahead/Behind) and
-// removes it through removeWorkbenchState with force=false -- the exact same
-// safety path `workbench rm` uses, never a forced discard. If anything about
-// the freshly-observed workbench still looks unsafe (DecideRemove refuses),
-// this refuses too and leaves the workbench exactly as it is; it never
-// attempts removal at all when land itself failed, because the caller only
-// reaches here after a successful (or already-in-sync) land.
-func landRemoveIfRequested(base *registry.ProjectConfig, agent string, rm bool) int {
-	if !rm {
-		return 0
-	}
-	fresh, code := workbenchState(base.WorkingDir, agent)
-	if fresh == nil {
-		return code
-	}
-	if err := removeWorkbenchState(base, agent, fresh, false); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: landed, but --rm could not remove it: %v\n", err)
-		return 1
-	}
-	cache.Invalidate()
-	fmt.Printf("commandem: removed workbench %q (%s) after landing.\n",
-		workbench.ProjectFor(base.Name, agent), fresh.Branch)
 	return 0
 }
 
@@ -507,14 +360,10 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 
 // workbenchState finds one agent's workbench, or explains that it doesn't exist.
 func workbenchState(repo, agent string) (*workbench.State, int) {
-	b, err := workbench.Lookup(repo, agent)
+	b, err := workbench.LookupRequired(repo, agent)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return nil, 1
 	}
-	if b != nil {
-		return b, 0
-	}
-	fmt.Fprintf(os.Stderr, "commandem: no workbench for %q; create it with `commandem workbench new %s`.\n", agent, agent)
-	return nil, 1
+	return b, 0
 }
