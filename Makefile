@@ -516,7 +516,7 @@ LIVEDIR ?= menubar/.live-snapshots
 LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
 	./scripts/activation_observer.sh build
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug $(if $(COMMANDEM_SWIFT_JOBS),--jobs $(COMMANDEM_SWIFT_JOBS))
 	./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png

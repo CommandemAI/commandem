@@ -77,6 +77,8 @@ struct RoadmapBoardView: View {
     var previewNoSelection = false
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
+    var coordinationProject: String? = nil
+    var coordinationCache: WorkbenchLaneCache? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
     var previewActiveNow: [ActiveNowItem]? = nil
     /// Fixture last-run times keyed by Mission ref (the Needs-a-decision order).
@@ -296,6 +298,16 @@ struct RoadmapBoardView: View {
             onOpen: { id in if let c = cards.first(where: { $0.id == id }) { selectedCardID = id; open(c) } },
             onChat: { id in if let c = cards.first(where: { $0.id == id }) { workInChat(c) } },
             onMarkDone: { id in Task { await move(id, to: "done") } })
+    }
+
+    @ViewBuilder private var coordinationStrip: some View {
+        // Workbench and squadron activity can exist before any roadmap items.
+        if !inProject && !dashboardCollapsed {
+            let fleetScope = scopeKey.hasPrefix("project:") ? String(scopeKey.dropFirst("project:".count)) : nil
+            CoordinationTile(project: fleetScope ?? coordinationProject,
+                             commandemPath: model.commandemPath,
+                             workbenches: previewCards == nil ? coordinationCache : nil)
+        }
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] { scopedCards(includingDone: false) }
@@ -634,6 +646,8 @@ struct RoadmapBoardView: View {
                 ActiveNowSection(items: activeNow, onAction: openActive)
             }
             if !inProject, !demoPlan, planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
+
+            coordinationStrip
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()

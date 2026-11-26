@@ -2963,7 +2963,11 @@ struct CommandemWindowView: View {
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
-        case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))
+        case .bridge:
+            return AnyView(BridgePaneView(model: model, paneHost: workPaneHost,
+                                          previewInput: ClickWindowCapture.bridge,
+                                          coordinationProject: coordinationProject,
+                                          coordinationCache: workbenchLaneCache))
         case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
@@ -3019,8 +3023,18 @@ struct CommandemWindowView: View {
         case .fleetTerminal: return AnyView(FleetTerminalPane(model: model))
         case .plan: return AnyView(RoadmapBoardView(model: model, paneHost: workPaneHost,
                                                     previewCards: RoadmapBoardView.harnessCards,
-                                                    previewPlanMode: RoadmapBoardView.harnessPlanMode))
+                                                    previewPlanMode: RoadmapBoardView.harnessPlanMode,
+                                                    coordinationProject: coordinationProject,
+                                                    coordinationCache: workbenchLaneCache))
         }
+    }
+
+    private var coordinationProject: String? {
+        guard let selection else { return nil }
+        if let item = model.projects.first(where: { $0.name == selection }) {
+            return SidebarTree.parent(of: item, among: model.projects) ?? item.name
+        }
+        return selection
     }
 
     // The command route sets a pane's inputs from the model's one-shot pending

@@ -160,6 +160,8 @@ struct BridgePaneView: View {
     var previewDebriefFailed = false
     /// Snapshot seam: the Start work bar open.
     var previewStartWorkOpen = false
+    var coordinationProject: String? = nil
+    var coordinationCache: WorkbenchLaneCache? = nil
 
     /// Snapshot seam: the Admiral tile. With a fixed input and no preview the
     /// tile is hidden, so existing fixtures render as before.
@@ -260,6 +262,10 @@ struct BridgePaneView: View {
                                 toggleCommandSection: { section in
                                     if expandedCommand.contains(section) { expandedCommand.remove(section) } else { expandedCommand.insert(section) }
                                 },
+                                coordination: CoordinationTile(
+                                    project: scope.project ?? coordinationProject,
+                                    commandemPath: model.commandemPath,
+                                    workbenches: fixedInput == nil ? coordinationCache : nil),
                                 quietProjectsExpanded: $quietProjectsExpanded)
                         }
                     }

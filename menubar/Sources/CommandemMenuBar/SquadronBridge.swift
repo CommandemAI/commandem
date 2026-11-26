@@ -71,6 +71,7 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var claimed_done: Bool? = nil
     var dismissed: Bool? = nil
     var left_at: String? = nil
+    var departure_head: String? = nil
     /// Workbench facts gathered in Go (`squadron show --json` only; additive).
     var workspace: Workspace? = nil
 
@@ -85,6 +86,7 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
         var last_commit: Commit? = nil
         var build: Build? = nil
         var reason: String? = nil
+        var state: String? = nil
     }
 
     var statusVocab: SquadronMemberStatusVocab { SquadronMemberStatusVocab.from(status) }
@@ -207,8 +209,16 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var overlap_files: [SquadronOverlapFileJSON] = []
     var landing_order: [SquadronLandingStepJSON] = []
     var coordinator_silent: String? = nil
+    struct AutoCloseBlocker: Decodable, Equatable {
+        let member: String
+        let reason: String
+    }
+    var auto_close_ready: Bool? = nil
+    var auto_close_queue_pending: Bool? = nil
+    var auto_close_blockers: [AutoCloseBlocker]? = nil
     enum CodingKeys: String, CodingKey {
         case overlap_files, landing_order, origin_chat_tab, queue, planned_tasks, events
+        case auto_close_ready, auto_close_queue_pending, auto_close_blockers
         case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
@@ -232,6 +242,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         overlap_files = try c.decodeIfPresent([SquadronOverlapFileJSON].self, forKey: .overlap_files) ?? []
         landing_order = try c.decodeIfPresent([SquadronLandingStepJSON].self, forKey: .landing_order) ?? []
         coordinator_silent = try c.decodeIfPresent(String.self, forKey: .coordinator_silent)
+        auto_close_ready = try c.decodeIfPresent(Bool.self, forKey: .auto_close_ready)
+        auto_close_queue_pending = try c.decodeIfPresent(Bool.self, forKey: .auto_close_queue_pending)
+        auto_close_blockers = try c.decodeIfPresent([AutoCloseBlocker].self, forKey: .auto_close_blockers)
     }
 }
 
