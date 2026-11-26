@@ -83,13 +83,21 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	p.Task.Recipe = sub(p.Task.Recipe)
 	p.Task.Text = sub(p.Task.Text)
 	p.Task.Input = sub(p.Task.Input)
-	for _, s := range []*string{&p.Routing.Role, &p.Routing.Agent, &p.Routing.Model, &p.Routing.Effort, &p.Routing.Account, &p.Routing.Loadout, &p.Routing.Definition} {
+	for _, s := range []*string{&p.Routing.Role, &p.Routing.Agent, &p.Routing.Model, &p.Routing.Effort, &p.Routing.Account, &p.Routing.Loadout, &p.Routing.Tier, &p.Routing.Definition} {
 		*s = sub(*s)
 	}
 	for i := range p.Workers {
 		w := &p.Workers[i]
-		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Loadout, &w.Verify, &w.Definition} {
+		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Loadout, &w.Tier, &w.Verify, &w.Definition} {
 			*s = sub(*s)
+		}
+	}
+	if err := checkTier("routing", p.Routing.Tier, false); err != nil {
+		return nil, err
+	}
+	for i := range p.Workers {
+		if err := checkTier(fmt.Sprintf("worker %d", i+1), p.Workers[i].Tier, false); err != nil {
+			return nil, err
 		}
 	}
 	// A definition declared in the source that renders empty must not become
