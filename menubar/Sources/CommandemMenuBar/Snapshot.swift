@@ -2566,6 +2566,74 @@ enum Snapshot {
         squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
                      open: [BridgeFixtures.squadronConflict.id], height: 760)
         renderSquadronCardAndComposerSamples(into: dir)
+        renderExpandedSquadronSamples(into: dir)
+    }
+
+    /// Expanded squadron view (5 members) and watch mode (4 chats), light and
+    /// Midnight, at 980 and 520 wide. Fixture chats stand in for live lanes.
+    private static func renderExpandedSquadronSamples(into dir: String) {
+        let now = BridgeFixtures.now
+        let specs: [(String, String, String, Int, Int)] = [
+            ("claude-4", "running", "Build the expanded view", 2, 3),
+            ("codex-1", "waiting_owner", "Review the Go workspace facts", 0, 0),
+            ("claude-2", "blocked", "Wire the poller", 1, 7),
+            ("gemini-1", "running", "Write the snapshot fixtures", 4, 0),
+            ("claude-3", "done", "Land the layout math", 0, 0),
+        ]
+        let members = specs.enumerated().map { i, spec -> String in
+            let (id, status, task, ahead, dirty) = spec
+            let agent = id.hasPrefix("codex") ? "codex" : id.hasPrefix("gemini") ? "gemini" : "claude"
+            let dirPath = "/Users/me/Code/worktrees/\(id)"
+            let age = BridgeFixtures.ago(12 + i * 9)
+            return """
+            {"id":"\(id)","role":"\(i == 1 ? "reviewer" : "builder")","agent":"\(agent)","model":"\(agent == "claude" ? "sonnet" : "default")",
+             "task":"\(task)","status":"\(status)","staleness":"fresh","chat_address":"\(agent)@lane-\(i)","workbench_dir":"\(dirPath)",
+             "left_at":null,"dismissed":false,
+             "workspace":{"dir":"\(dirPath)","branch":"agent/\(id)-squadron","ahead":\(ahead),"behind":\(i % 2),"dirty_count":\(dirty),
+              "last_commit":{"subject":"feat(squadron): \(task.lowercased())","at":"\(age)"},
+              "build":{"label":"\(id)-build","running":\(i == 0)}}}
+            """
+        }
+        guard let sq = BridgeFixtures.squadron(id: "sq-0e4a1b2c", title: "Expanded squadron", members: members,
+                                               summary: #"{"members":5,"live":4,"running":2,"waiting_owner":1,"blocked":1,"done":1}"#)
+        else { return }
+        let esc = [AdmiralEscalation(id: "e1", trigger: "T2", level: 2, project: "Commandem",
+                                     subject: "lane-2 blocked for 40 minutes", evidence: "", since: "",
+                                     sourceRef: "squadron:sq-0e4a1b2c")]
+        let lines: [(String, String)] = [
+            ("user", "Wire the poller to squadron show."), ("assistant", "Reading SquadronStore.loadDetail."),
+            ("assistant", "The runner is injected so the test can prove it leaves the main thread."),
+            ("assistant", "Running swift build through the build slot."),
+        ]
+        let agents = ["claude", "codex", "claude", "gemini", "claude"]
+        var chats: [String: CommandemChat] = [:]
+        for i in 0..<5 {
+            let c = CommandemChat()
+            c.connected = true
+            c.messages = lines.map { CommandemChat.ChatMessage(role: $0.0, text: "\($0.1) (lane \(i + 1))") }
+            c.busy = i == 0
+            chats["\(agents[i])@lane-\(i)"] = c
+        }
+        let resolver = SquadronChatResolver(resolve: { chats[$0] })
+        func expanded(_ mode: SquadronExpandedView.Mode, dark: Bool) -> some View {
+            OverviewAppearanceBoundary(appearanceOverride: nil) {
+                ScrollView {
+                    SquadronExpandedView(seed: sq, now: now, fixedEscalations: esc, initialMode: mode)
+                        .padding(14)
+                }
+            }
+            .environment(\.squadronChatResolver, resolver)
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+        let cases: [(SquadronExpandedView.Mode, String, CGFloat)] = [(.members, "members", 1500), (.watch, "watch", 1000)]
+        for (mode, tag, height) in cases {
+            for width in [CGFloat(980), CGFloat(520)] {
+                for dark in [false, true] {
+                    shot("84j-squadron-expanded-\(tag)-\(Int(width))-\(dark ? "midnight" : "light")", into: dir,
+                         size: CGSize(width: width, height: height)) { expanded(mode, dark: dark) }
+                }
+            }
+        }
     }
 
     private static func renderSquadronCardAndComposerSamples(into dir: String) {

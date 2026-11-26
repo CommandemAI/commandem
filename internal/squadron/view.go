@@ -75,6 +75,8 @@ type GitState struct {
 	Behind  int // commits on trunk this branch does not have
 	Commit  *Commit
 	Touched []string // changed against trunk, plus dirty files
+	// DirtyCount is the number of uncommitted paths (status entries).
+	DirtyCount int
 }
 
 // Grade is the evidence a member's work carries. State uses the
@@ -105,6 +107,11 @@ type Deps struct {
 	Git                 func(dir string) (GitState, bool)
 	SlotWait            func(m Member) (position, of int, ok bool)
 	Receipts            func(m Member) (Grade, bool)
+	// Workspace turns on the additive per-member `workspace` object (the
+	// expanded squadron view). Build reports a running build-slot job for a
+	// member's workbench; nil means not observable.
+	Workspace bool
+	Build     func(m Member) (label string, running bool)
 }
 
 // MemberView is a member with its derived fields. Derived values are never
@@ -142,6 +149,9 @@ type MemberView struct {
 	// ended), note (a request is recorded; the lane must comply) or none (the
 	// member already left).
 	StopMode string `json:"stop_mode,omitempty"`
+	// Workspace is the member's workbench facts, gathered in Go for the app's
+	// expanded view. Additive; present only when observation was requested.
+	Workspace *Workspace `json:"workspace,omitempty"`
 }
 
 // Overlap names members touching the same files or claiming the same unit.
@@ -376,6 +386,9 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 			}
 			mv.TouchedPaths, mv.TouchedSource = merged, "git"
 		}
+	}
+	if d.Workspace {
+		mv.Workspace = observeWorkspace(m, d)
 	}
 	if m.Model != "" {
 		mv.ModelSource = "reported"
