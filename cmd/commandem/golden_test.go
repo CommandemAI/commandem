@@ -99,6 +99,7 @@ var goldenCases = []goldenCase{
 	{name: "help_chatsearch", args: []string{"chatsearch", "--help"}},
 	{name: "help_open", args: []string{"open", "--help"}},
 	{name: "help_acp", args: []string{"acp", "--help"}},
+	{name: "help_profile", args: []string{"profile", "--help"}},
 	{name: "help_admiral", args: []string{"admiral", "--help"}},
 	{name: "help_ask", args: []string{"ask", "--help"}},
 	{name: "help_enqueue", args: []string{"enqueue", "--help"}},

@@ -5,16 +5,6 @@ import SwiftUI
 // and a profile page for the selected agent. Renders and dispatches only; the
 // profile verbs own names, tags, ring and record.
 
-/// Seam for picture generation from a prompt. No image provider is chosen yet, so
-/// nothing is available and nothing is ever called automatically; the button is
-/// shown disabled. When a provider lands it sets `isAvailable`, names itself and
-/// its cost for the confirmation, and writes the image path through
-/// `commandem profile set-picture`.
-enum AgentPictureGenerator {
-    static let isAvailable = false
-    static let unavailableNote = "Coming: describe the agent and an image model draws it. It will show the provider and cost before it runs."
-}
-
 struct AgentProfilesCard: View {
     @ObservedObject var model: AgentProfilesModel
     @FocusState private var renameFocus: Bool
@@ -46,6 +36,7 @@ struct AgentProfilesCard: View {
                          ? "No agents yet. They appear here when a squadron launches."
                          : "No agent matches that search.")
             }
+            providerSetting
             if let selected = model.selected {
                 AgentProfilePage(model: model, row: selected)
             }
@@ -53,7 +44,40 @@ struct AgentProfilesCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
         .accessibilityIdentifier("bots.profiles")
-        .task { await model.load() }
+        .task {
+            await model.load()
+            await model.loadImageProvider()
+        }
+    }
+
+    /// The image provider setting: a picker, the key reference or local command
+    /// it needs and one honest line about cost. Off by default.
+    @ViewBuilder private var providerSetting: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Picture provider").font(.subheadline.weight(.semibold))
+            Picker("Picture provider", selection: Binding(
+                get: { model.imageProvider?.provider ?? "none" },
+                set: { p in Task { await model.setImageProvider(p) } })) {
+                ForEach(AgentImageProviderSetting.providers, id: \.self) { Text(AgentImageProviderSetting.label($0)).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("profiles.provider")
+            if let p = model.imageProvider?.provider, p == "gemini" || p == "openai" {
+                TextField("Key reference (environment variable name or keychain:item)", text: $model.providerReference)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await model.saveProviderReference() } }
+                    .accessibilityIdentifier("profiles.providerReference")
+            }
+            if model.imageProvider?.provider == "local" {
+                TextField("Absolute path of your image command", text: $model.providerCommand)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await model.saveProviderCommand() } }
+                    .accessibilityIdentifier("profiles.providerCommand")
+            }
+            if let e = model.providerError { BotsNote(text: e, bad: true) }
+            BotsNote(text: model.imageProvider?.summaryLine ?? "No provider is set, so no pictures are generated.")
+            BotsNote(text: AgentPictureGenerator.creditsNote)
+        }
     }
 
     private func profileRow(_ row: AgentProfileRow) -> some View {
@@ -103,6 +127,7 @@ struct AgentProfilesCard: View {
 struct AgentProfilePage: View {
     @ObservedObject var model: AgentProfilesModel
     let row: AgentProfileRow
+    @State private var generating: AgentPictureGeneratorModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
@@ -141,12 +166,18 @@ struct AgentProfilePage: View {
             BotsNote(text: "Counts are what the agent reported. Open a squadron or Mission above for what was checked.")
             Text("Picture").font(.subheadline.weight(.semibold))
             HStack {
-                Button("Generate from a prompt") {}
-                    .disabled(!AgentPictureGenerator.isAvailable)
-                    .accessibilityIdentifier("profiles.generate")
-                Text("Coming").font(.caption).foregroundStyle(.secondary)
+                Button("Generate from a prompt") {
+                    generating = model.makePictureGenerator(for: row)
+                }
+                .accessibilityIdentifier("profiles.generate")
             }
-            BotsNote(text: AgentPictureGenerator.unavailableNote)
+            BotsNote(text: AgentPictureGenerator.creditsNote)
+        }
+        .sheet(item: $generating) { g in
+            AgentPictureSheet(model: g, agentName: row.name) { changed in
+                generating = nil
+                if changed { Task { await model.load() } }
+            }
         }
         .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)

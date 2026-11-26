@@ -6,6 +6,28 @@ import SwiftUI
 enum AgentProfileSnapshotCatalog {
     static let names: [String] = ["profiles-avatars", "profiles-list", "profiles-page", "profiles-tabs", "profiles-bridge-lanes"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
+    } + ["none", "ready", "running", "preview"].flatMap { state in
+        ["midnight", "light"].map { "profiles-generate-\(state)-\($0)-440.png" }
+    }
+
+    static let readyProvider: AgentImageProviderSetting = {
+        let json = """
+        {"provider":"gemini","model":"","credential_ref":"GEMINI_API_KEY","command":"","ready":true,
+         "plan":{"provider":"gemini","model":"imagen-4.0-fast-generate-001","size":"1024x1024","estimated_cost_usd":0.02,"price_source":"fixture"}}
+        """
+        return try! JSONDecoder().decode(AgentImageProviderSetting.self, from: Data(json.utf8))
+    }()
+
+    /// A drawn stand-in for a generated picture (no file, no provider).
+    static func previewFixture() -> NSImage {
+        let img = NSImage(size: NSSize(width: 320, height: 320))
+        img.lockFocus()
+        NSColor(calibratedRed: 0.16, green: 0.24, blue: 0.42, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 320, height: 320).fill()
+        NSColor(calibratedRed: 0.95, green: 0.78, blue: 0.32, alpha: 1).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 80, y: 80, width: 160, height: 160)).fill()
+        img.unlockFocus()
+        return img
     }
 
     static let fixtureJSON = """
@@ -79,14 +101,37 @@ extension Snapshot {
                          size: CGSize(width: CGFloat(width), height: width == 980 ? 760 : 900)) {
                         frame(OverviewAppearanceBoundary(appearanceOverride: nil) { AgentProfileBridgeLanesSample(names: surfaces) })
                     }
+                    if width == 980 {
+                        let prior = AgentPictureGeneratorModel(agentID: "claude-4", previous: .init(kind: "robot"),
+                                                               run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
+                        let states: [(String, AgentPicturePhase, String, NSImage?)] = [
+                            ("none", .noProvider("no image provider is set; choose gemini, openai or local in the image provider setting (commandem profile image-provider)"), "", nil),
+                            ("ready", .ready(AgentProfileSnapshotCatalog.readyProvider.summaryLine ?? ""), "A friendly lighthouse keeper robot, flat colors", nil),
+                            ("running", .running, "A friendly lighthouse keeper robot, flat colors", nil),
+                            ("preview", .preview, "A friendly lighthouse keeper robot, flat colors", AgentProfileSnapshotCatalog.previewFixture()),
+                        ]
+                        for (name, phase, text, img) in states {
+                            prior.preloadForSnapshot(phase: phase, prompt: text, image: img)
+                            shot("profiles-generate-\(name)-\(scheme)-440", into: dir, size: CGSize(width: 440, height: 330)) {
+                                AgentPictureSheet(model: prior, agentName: "Skipper", onClose: { _ in })
+                                    .frame(maxHeight: .infinity, alignment: .top)
+                                    .themedSurface(.base, fallback: Color.clear)
+                                    .themedForeground()
+                                    .tint(Color(hex: theme.accent))
+                                    .preferredColorScheme(dark ? .dark : .light)
+                            }
+                        }
+                    }
                     let list = AgentProfilesModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
                     list.preloadForSnapshot(rows: rows)
+                    list.preloadImageProviderForSnapshot(AgentProfileSnapshotCatalog.readyProvider)
                     shot("profiles-list-\(scheme)-\(width)", into: dir,
                          size: CGSize(width: CGFloat(width), height: width == 980 ? 520 : 600)) {
                         frame(OverviewAppearanceBoundary(appearanceOverride: nil) { AgentProfilesCard(model: list) })
                     }
                     let page = AgentProfilesModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
                     page.preloadForSnapshot(rows: rows, selectedID: "claude-4")
+                    page.preloadImageProviderForSnapshot(AgentProfileSnapshotCatalog.readyProvider)
                     shot("profiles-page-\(scheme)-\(width)", into: dir,
                          size: CGSize(width: CGFloat(width), height: width == 980 ? 1000 : 1080)) {
                         frame(OverviewAppearanceBoundary(appearanceOverride: nil) { AgentProfilesCard(model: page) })

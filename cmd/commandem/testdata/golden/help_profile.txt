@@ -1,0 +1,15 @@
+Agent profiles: the name, picture, identifying tags and record of each agent (the stable id like claude-4 stays underneath). `profile ls [query] --json` lists every agent with its tag line, status ring and record, naming new agents on first sight from an editable list; query words match the id, name or any tag, and key:value (agent:claude, role:builder, squadron:x) matches one tag. `show <id|name>`, `rename <id|name> <new name>`, `set-picture <id|name> robot|robot:<seed>|<image path>`, and `names [--set-file F|--reset]` edit the name list (agent_profiles.json, agent_names.txt). `image-provider [none|gemini|openai|local] [--model M] [--credential-ref REF] [--command PATH]` shows or sets the image provider (default none; image_provider.json holds references, never keys). `generate <id|name> --prompt TEXT [--dry-run]` plans the call with an estimated cost and, without --dry-run, spends provider credits to make the picture; the local provider runs your command as `<command> <output file>` with the prompt on stdin. Refused inside an unattended agent run or a plugin.
+
+Usage:
+  commandem profile [ls|show|rename|set-picture|generate|image-provider|names] [flags]
+
+Flags:
+      --command string          image-provider: absolute path of the local image command.
+      --credential-ref string   image-provider: environment variable name or keychain:item reference for the key (never the key itself).
+      --dry-run                 generate: show the provider, model and estimated cost without calling it.
+  -h, --help                    help for profile
+      --json                    Emit a JSON object with a named key (profiles, profile or name_list).
+      --model string            image-provider: model name (empty = the provider default).
+      --prompt string           generate: what the picture should show (1 to 1000 characters).
+      --reset                   names: remove your list so the built-in names apply again.
+      --set-file string         names: replace the auto-name list with this file (one name per line, # comments).
