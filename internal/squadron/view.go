@@ -118,6 +118,9 @@ type Deps struct {
 	Build     func(m Member) (label string, running bool)
 	// WorkbenchState projects the same slot and Git facts used by workbench ls.
 	WorkbenchState func(GitState) wblease.State
+	// AutoClose reports why a settled member's Git disposition blocks closure.
+	// Nil skips the check, as in brief and other read-only fast views.
+	AutoClose func(Member) string
 }
 
 // MemberView is a member with its derived fields. Derived values are never
@@ -208,6 +211,11 @@ type View struct {
 	LandingOrder  []LandingStep `json:"landing_order"`
 	Summary       Summary       `json:"summary"`
 	Events        []Event       `json:"events,omitempty"`
+
+	AutoCloseReady        bool               `json:"auto_close_ready,omitempty"`
+	AutoCloseBlockers     []AutoCloseBlocker `json:"auto_close_blockers,omitempty"`
+	AutoCloseQueuePending bool               `json:"auto_close_queue_pending,omitempty"`
+
 	// CoordinatorSilent is set when the coordinator member is stale or dead.
 	CoordinatorSilent string `json:"coordinator_silent,omitempty"`
 	// CoordinatorStaleness reads the coordinator's own beat, softened to quiet
@@ -261,6 +269,9 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	for _, m := range s.Members {
 		v.Members = append(v.Members, deriveMember(m, now, thr, d))
 	}
+	v.AutoCloseReady, v.AutoCloseBlockers = deriveAutoClose(s, d.AutoClose)
+	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Closed() && !s.queueTerminal()
+	v.AutoCloseReady = v.AutoCloseReady && !v.AutoCloseQueuePending
 	v.Overlaps = overlaps(v.Members)
 	v.OverlapFiles = overlapFiles(v.Members, v.Overlaps)
 	v.LandingOrder = LandingOrder(v.Members)

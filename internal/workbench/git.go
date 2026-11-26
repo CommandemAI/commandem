@@ -1,31 +1,32 @@
 package workbench
 
 import (
+	"context"
 	"fmt"
-	"github.com/CommandemAI/commandem/internal/safegit"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/gitro"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/safegit"
 )
 
 // git runs a git command in dir and returns trimmed stdout. Errors carry
 // stderr, because a bare exit status is useless when a rebase conflicts.
 func git(dir string, args ...string) (string, error) {
-	return runGit(false, dir, args...)
+	return runGit(nil, false, dir, args...)
 }
 
 // gitRO is git for read-only observers (Observe: `workbench ls`, prune,
 // doctor). It opts out of git's opportunistic index refresh so a poll never
 // holds index.lock against the agent committing in that worktree.
 func gitRO(dir string, args ...string) (string, error) {
-	return runGit(true, dir, args...)
+	return runGit(nil, true, dir, args...)
 }
 
-func runGit(readOnly bool, dir string, args ...string) (string, error) {
-	cmd := safegit.Command(nil, dir, args...)
+func runGit(ctx context.Context, readOnly bool, dir string, args ...string) (string, error) {
+	cmd := safegit.Command(ctx, dir, args...)
 	if readOnly {
 		gitro.Apply(cmd)
 	}
@@ -46,14 +47,24 @@ func runGit(readOnly bool, dir string, args ...string) (string, error) {
 // checked out. Derived rather than hardcoded to "main" so a repo on "master"
 // works, and so we can never fast-forward a branch the operator isn't on.
 func TrunkBranch(repo string) (string, error) {
-	return git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+	return TrunkBranchContext(nil, repo)
+}
+
+// TrunkBranchContext is TrunkBranch with a cancellable observation.
+func TrunkBranchContext(ctx context.Context, repo string) (string, error) {
+	return runGit(ctx, true, repo, "rev-parse", "--abbrev-ref", "HEAD")
 }
 
 // PrimaryDir is the main working tree of the repo (the first `git worktree
 // list` entry), which is where the fast-forward must run: git refuses to
 // update a branch that is checked out in another worktree.
 func PrimaryDir(repo string) (string, error) {
-	out, err := git(repo, "worktree", "list", "--porcelain")
+	return PrimaryDirContext(nil, repo)
+}
+
+// PrimaryDirContext is PrimaryDir with a cancellable observation.
+func PrimaryDirContext(ctx context.Context, repo string) (string, error) {
+	out, err := runGit(ctx, true, repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return "", err
 	}
