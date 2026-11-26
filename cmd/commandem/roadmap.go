@@ -20,6 +20,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/ownerask/stepnote"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/rules"
@@ -646,12 +647,15 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			if code := refuseUnattendedStepCompletion(&missions[i].Tasks[mIdx-1], state); code != 0 {
 				return code
 			}
-			if code := validateOwnerStepNote(missions[i].Tasks[mIdx-1].Note, state); code != 0 {
-				return code
+			t := &missions[i].Tasks[mIdx-1]
+			if t.TaskState() != state {
+				if code := validateOwnerStepNote(t.Note, state); code != 0 {
+					return code
+				}
 			}
-			registry.SetTaskState(&missions[i].Tasks[mIdx-1], state)
-			if state == registry.TaskStateAsk && missions[i].Tasks[mIdx-1].Asked == "" {
-				missions[i].Tasks[mIdx-1].Asked = time.Now().UTC().Format(time.RFC3339)
+			registry.SetTaskState(t, state)
+			if state == registry.TaskStateAsk && t.Asked == "" {
+				t.Asked = time.Now().UTC().Format(time.RFC3339)
 			}
 		}
 		// Comment thread on this mission (works on done missions too -- the point
@@ -960,7 +964,7 @@ func validateOwnerStepNote(note, state string) int {
 	if state != registry.TaskStateAsk {
 		return 0
 	}
-	if _, err := ownerask.ParseStepNote(note); err != nil {
+	if _, err := stepnote.Parse(note); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: --task-note: %v\n", err)
 		return 2
 	}
