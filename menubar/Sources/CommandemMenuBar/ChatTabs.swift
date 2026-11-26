@@ -398,6 +398,19 @@ enum ChatTabStore {
         return next
     }
 
+    /// Removes a tab from the strip WITHOUT sweeping its preferences or
+    /// recording an undo entry: the conversation moved to another surface (the
+    /// Admiral panel) and keeps its session, drafts and caption.
+    static func removeFromStripKeepingHistory(_ id: Int, in paneKey: String) {
+        guard id != 0 else { return }
+        var map = all()
+        let current = map[paneKey] ?? ChatTabState()
+        let next = current.closing(id)
+        guard next != current else { return }
+        map[paneKey] = next
+        save(map)
+    }
+
     /// Reorders `id` within its OWN pane; a no-op if it is not native there
     /// in display position (cross-pane movement is `move`, below).
     @discardableResult
