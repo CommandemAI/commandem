@@ -92,6 +92,10 @@ struct YourStep: Identifiable, Equatable {
     let stepKind: OwnerStepKindVocab
     let answeredAt: String?
     let answerExcerpt: String?
+    /// Set when answer detection could not read the asking chat, so this step
+    /// will not close by itself. Go decides; the card only words the reason.
+    let answerStatus: String?
+    let answerNote: String?
 
     /// Go closes a decision on the owner's answer, so a decision never reaches
     /// the card as answered; only a task does. The card shows "Answered in chat".
@@ -116,12 +120,16 @@ struct YourStep: Identifiable, Equatable {
         stepKind = OwnerStepKindVocab(rawValue: item.stepKind ?? "") ?? .task
         answeredAt = item.answeredAt
         answerExcerpt = item.answerExcerpt
+        answerStatus = item.answerStatus
+        answerNote = item.answerNote
     }
 
     init(id: String, project: String, taskID: String, title: String, missionID: String = "",
          missionTitle: String = "", note: String = "", age: String = "", anchor: String? = nil,
          chatSession: String? = nil, askExcerpt: String? = nil, anchorNote: String? = nil,
-         stepKind: OwnerStepKindVocab = .task, answeredAt: String? = nil, answerExcerpt: String? = nil) {
+         stepKind: OwnerStepKindVocab = .task, answeredAt: String? = nil, answerExcerpt: String? = nil,
+         answerStatus: String? = nil, answerNote: String? = nil) {
+        self.answerStatus = answerStatus; self.answerNote = answerNote
         self.askExcerpt = askExcerpt; self.anchorNote = anchorNote
         self.stepKind = stepKind; self.answeredAt = answeredAt; self.answerExcerpt = answerExcerpt
         self.id = id; self.project = project; self.taskID = taskID; self.title = title
@@ -410,6 +418,22 @@ private struct StepCopyBox: View {
 
 /// Wording for the answered state, kept pure so a test can pin it.
 enum YourStepCardText {
+    /// One plain sentence for why a step will not close on its own, nil when
+    /// detection is fine (waiting for a reply, answered, or not applicable).
+    static func unreadableLine(status: String?, note: String?) -> String? {
+        guard status == "unreadable" else { return nil }
+        switch note ?? "" {
+        case "anchor_not_found":
+            return "The asking message is too far back to find, so this will not close when you answer. Mark it done yourself."
+        case "session_unknown", "transcript_missing", "no_chat":
+            return "The chat that asked this is gone, so this will not close when you answer. Mark it done yourself."
+        case "unsupported_agent":
+            return "This chat's agent cannot be read for answers. Mark it done yourself."
+        default:
+            return "Commandem could not read the asking chat, so mark this done yourself."
+        }
+    }
+
     static func answeredLine(_ excerpt: String?) -> String {
         let e = (excerpt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return e.isEmpty ? "Answered in chat" : "Answered in chat: \(e)"
@@ -455,6 +479,11 @@ struct YourStepCard: View {
                 .padding(Space.xs)
                 .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.sm))
                 .accessibilityIdentifier("yoursteps.answered.\(step.taskID)")
+            }
+            if let line = YourStepCardText.unreadableLine(status: step.answerStatus, note: step.answerNote) {
+                Text(line).font(.caption).foregroundStyle(HomeType.secondaryColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("yoursteps.unreadable.\(step.taskID)")
             }
             if case .excerptOnly(let reason) = jump {
                 VStack(alignment: .leading, spacing: 2) {

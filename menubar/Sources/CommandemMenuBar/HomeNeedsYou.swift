@@ -62,6 +62,8 @@ struct NextItemWire: Decodable, Equatable {
     var step_kind: String? = nil
     var answered_at: String? = nil
     var answer_excerpt: String? = nil
+    var answer_status: String? = nil
+    var answer_note: String? = nil
     var question: String? = nil
     var options: [String]? = nil
 }
@@ -225,6 +227,9 @@ struct NeedsYouItem: Identifiable, Equatable {
     var stepKind: String? = nil
     var answeredAt: String? = nil
     var answerExcerpt: String? = nil
+    /// Why the asking chat could not be read ("unreadable" status only).
+    var answerStatus: String? = nil
+    var answerNote: String? = nil
     var question: String? = nil
     var options: [String] = []
 }
@@ -307,6 +312,8 @@ enum NeedsYouBuilder {
         item.stepKind = (w.step_kind ?? "").isEmpty ? nil : w.step_kind
         item.answeredAt = (w.answered_at ?? "").isEmpty ? nil : w.answered_at
         item.answerExcerpt = (w.answer_excerpt ?? "").isEmpty ? nil : w.answer_excerpt
+        item.answerStatus = (w.answer_status ?? "").isEmpty ? nil : w.answer_status
+        item.answerNote = (w.answer_note ?? "").isEmpty ? nil : w.answer_note
         item.question = (w.question ?? "").isEmpty ? nil : w.question
         item.options = w.options ?? []
         return item
