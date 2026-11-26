@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -633,8 +634,37 @@ func (m Manager) Attach(project, root, id string) ([]string, []string, error) {
 	// Tell the launcher a display is coming. This is an explicit signal that
 	// persists, so a launcher that was slow or descheduled still sees it.
 	_ = os.WriteFile(m.attachMarkerPath(s.ID), nil, 0600)
-	return []string{m.Screen, "-U", "-c", "/dev/null", "-x", s.Socket}, m.env(), nil
+	argv := []string{m.Screen, "-U", "-c", "/dev/null", "-x", s.Socket}
+	return append([]string{"/bin/sh", "-c", attachScript, "cmterm-attach", strconv.Itoa(deadListingSamples),
+		strconv.FormatFloat(deadListingPause.Seconds(), 'f', -1, 64), s.ID}, argv...), m.env(), nil
 }
+
+// attachScript is what Attach's argv runs. screen -x meets the same
+// missing-reader moment as -ls and -X (a live holder answered "(Dead ???) ...
+// There is no screen to be attached", push 47), and only the caller runs the
+// attach, so the reread lives in the argv itself: the app, the attach verb
+// and the tests all get it. $1 tries, $2 pause in seconds, $3 session id, then the
+// screen argv, whose last word is the holder's socket ("<pid>.cmterm-<id>").
+// An attach that fails within 3 s while that process is alive is tried again;
+// a gone holder, a longer attach, or a clean exit is final. The screen
+// client's own message is the user's text on each failed try.
+const attachScript = `tries=$1; pause=$2; id=$3; shift 3
+for last; do :; done
+pid=${last%%.*}
+n=0
+while :; do
+  n=$((n + 1)); t0=$(date +%s)
+  "$@"; rc=$?
+  [ $rc -eq 0 ] && exit 0
+  [ $(( $(date +%s) - t0 )) -le 3 ] || exit $rc
+  ps -p "$pid" -o command= 2>/dev/null | grep -q "cmterm-$id" || exit $rc
+  if [ $n -ge $tries ]; then
+    echo "commandem: terminal holder is alive but did not accept the attach after $n tries" >&2
+    exit $rc
+  fi
+  sleep "$pause"
+done`
+
 func (m Manager) Close(ctx context.Context, project, root, id string) error {
 	s, e := m.bound(project, root, id)
 	if e != nil {

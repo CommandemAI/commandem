@@ -268,3 +268,102 @@ func TestCloseAllSeesAttachmentThroughADeadReading(t *testing.T) {
 		t.Fatalf("closed=%d retained=%d warned=%d err=%v; want 1 0 1", closed, retained, warned, err)
 	}
 }
+
+// Push 47: `screen -x` itself answered a live holder "(Dead ???) ... There is
+// no screen to be attached". Attach's argv must retry that reading.
+
+const noAttachText = "There is a screen on:\n\tSOCK\t(Dead ???)\nRemove dead screens with 'screen -wipe'.\nThere is no screen to be attached matching SOCK."
+
+// attachStubScreen answers -ls as detached; the first failAttach `-x` calls
+// print the dead reading and exit 1, later ones print "attached" and exit 0.
+func attachStubScreen(t *testing.T, socket string, failAttach int) (bin, log string) {
+	t.Helper()
+	dir := t.TempDir()
+	log = filepath.Join(dir, "calls")
+	text := filepath.Join(dir, "text")
+	if err := os.WriteFile(text, []byte(strings.ReplaceAll(noAttachText, "SOCK", socket)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin = filepath.Join(dir, "screen")
+	script := "#!/bin/sh\n" +
+		"case \" $* \" in\n" +
+		"*\" -ls \"*) printf 'There is a screen on:\\n\\t%s\\t(Detached)\\n1 Socket in somewhere.\\n\\n' '" + socket + "'; exit 1 ;;\n" +
+		"*\" -x \"*)\n" +
+		"  n=$(grep -c '^x' '" + log + "' 2>/dev/null); n=${n:-0}; echo x >> '" + log + "'\n" +
+		"  if [ \"$n\" -lt " + strconv.Itoa(failAttach) + " ]; then cat '" + text + "'; exit 1; fi\n" +
+		"  echo attached; exit 0 ;;\n" +
+		"esac\nexit 2\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+func runAttach(t *testing.T, m Manager, s Session) (string, error, time.Duration) {
+	t.Helper()
+	argv, env, err := m.Attach("P", s.Root, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = env
+	start := time.Now()
+	out, err := cmd.CombinedOutput()
+	return string(out), err, time.Since(start)
+}
+
+func TestAttachRetriesFalseDeadReadingOfLiveHolder(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := attachStubScreen(t, s.Socket, 2)
+	m.Screen = bin
+	out, err, _ := runAttach(t, m, s)
+	if err != nil || !strings.Contains(out, "attached") {
+		t.Fatalf("attach after two false dead readings: err %v out %q (attach calls %d)", err, out, clientCalls(t, log, "x"))
+	}
+	if n := clientCalls(t, log, "x"); n != 3 {
+		t.Fatalf("attach ran %d times; want 3", n)
+	}
+}
+
+// Control: a holder that never accepts gives up within the bound, and says so.
+func TestAttachPersistentDeadReadingGivesUpWithinBound(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := attachStubScreen(t, s.Socket, 1000)
+	m.Screen = bin
+	out, err, _ := runAttach(t, m, s)
+	if err == nil {
+		t.Fatalf("attach succeeded against a holder that never accepts: %q", out)
+	}
+	if n := clientCalls(t, log, "x"); n != deadListingSamples {
+		t.Fatalf("attach ran %d times; want %d", n, deadListingSamples)
+	}
+	if !strings.Contains(out, "did not accept the attach after") {
+		t.Fatalf("no clear give-up message: %q", out)
+	}
+}
+
+// Control: a holder process that is gone mid-way is not retried. The probe
+// in Attach needs it alive, so kill it after Attach built the argv.
+func TestAttachGoneHolderIsNotRetried(t *testing.T) {
+	m, s := recordedStubHolder(t, true)
+	bin, log := attachStubScreen(t, s.Socket, 1000)
+	m.Screen = bin
+	argv, env, err := m.Attach("P", s.Root, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.SplitN(s.Socket, ".", 2)[0])
+	p, _ := os.FindProcess(pid)
+	_ = p.Kill()
+	for i := 0; i < 100 && holderAlive(s); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = env
+	if err := cmd.Run(); err == nil {
+		t.Fatal("attach to a gone holder succeeded")
+	}
+	if n := clientCalls(t, log, "x"); n != 1 {
+		t.Fatalf("attach ran %d times for a gone holder; want 1", n)
+	}
+}
