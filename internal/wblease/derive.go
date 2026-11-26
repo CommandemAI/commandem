@@ -11,6 +11,10 @@ import (
 // the six modeled lease states returned by AllStates.
 const Unknown State = "unknown"
 
+// AbandonAfter is the minimum age evidence needed to distinguish old
+// unattended work from a recently stale slot. Abandoned slots can hold work.
+const AbandonAfter = 24 * time.Hour
+
 // GitFacts is the observed subset of Git state needed to derive a lease view.
 // Missing marks a vanished worktree whose counts no longer describe its branch.
 type GitFacts struct {
@@ -20,7 +24,8 @@ type GitFacts struct {
 }
 
 // LaneObservation supplies stored chat activity and the process identity check
-// needed to verify a ledger row. Zero LiveMinutes uses the shared F2 default.
+// needed to verify a ledger row. A nil ProcessMatches leaves absence unverified.
+// Zero LiveMinutes uses the shared F2 default.
 type LaneObservation struct {
 	Entries        []chatlanes.Entry
 	ProcessMatches func(int, string) bool
@@ -57,7 +62,8 @@ func Derive(lease *Lease, git *GitFacts, lane LaneObservation, now time.Time) Vi
 	}
 	v.Owner = lease.Owner
 	v.Task, v.Mission, v.Squadron, v.Blocked = lease.Task, lease.Mission, lease.Squadron, lease.Blocked
-	if taken, err := parseUTC(lease.TakenAt); err == nil && taken.Before(now) {
+	taken, _ := parseUTC(lease.TakenAt)
+	if !taken.IsZero() && taken.Before(now) {
 		v.Age = now.Sub(taken)
 	}
 
@@ -73,27 +79,40 @@ func Derive(lease *Lease, git *GitFacts, lane LaneObservation, now time.Time) Vi
 	}
 
 	if v.Git != nil && !v.Git.Missing && v.Git.Ahead >= 0 && v.Git.Behind >= 0 {
-		v.State = deriveState(*v.Git, v.SessionLive, v.Blocked)
+		agedAbsence := !v.SessionLive && lane.ProcessMatches != nil &&
+			oldAbsence(taken, lease.UpdatedAt, activity.LastTurnEnd, now)
+		v.State = deriveState(*v.Git, v.SessionLive, agedAbsence, v.Blocked)
 	}
 	return v
 }
 
-func deriveState(git GitFacts, sessionLive bool, blocked string) State {
-	hasWork := git.Dirty || git.Ahead > 0
+// oldAbsence uses the later of the verified turn and the persisted lease
+// update. A status update can defer abandonment without establishing liveness.
+func oldAbsence(taken time.Time, update string, lastTurn, now time.Time) bool {
+	updated, err := parseUTC(update)
+	if err != nil || taken.IsZero() || updated.Before(taken) || updated.After(now) || lastTurn.After(now) {
+		return false
+	}
+	if lastTurn.After(updated) {
+		updated = lastTurn
+	}
+	return now.Sub(updated) > AbandonAfter
+}
+
+func deriveState(git GitFacts, sessionLive, agedAbsence bool, blocked string) State {
 	switch {
-	case !hasWork && git.Behind == 0:
-		// A clean slot at trunk wins over an older block or activity report.
+	case !git.Dirty && git.Ahead == 0:
+		// The slot has no work outside trunk even when trunk has advanced.
 		return Landed
-	case !hasWork && sessionLive:
-		// A clean slot behind trunk can be refreshed for its live owner.
-		return Ready
-	case !hasWork:
+	case !sessionLive && agedAbsence:
 		return Abandoned
 	case !sessionLive:
-		// Preserve the block reason in the view, but surface unattended work.
 		return Stale
 	case blocked != "":
 		return Blocked
+	case !git.Dirty:
+		// Clean ahead work is ready in Git terms. Review evidence is separate.
+		return Ready
 	default:
 		return Active
 	}

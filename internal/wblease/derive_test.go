@@ -24,14 +24,16 @@ func TestDeriveStatePrecedence(t *testing.T) {
 		{"missing worktree has no usable counts", &GitFacts{Missing: true}, true, false, false, Unknown},
 		{"at trunk overrides block and lost session", &GitFacts{}, true, false, true, Landed},
 		{"at trunk overrides block even with a live session", &GitFacts{}, true, true, true, Landed},
-		{"clean behind with live owner", &GitFacts{Behind: 1}, true, true, false, Ready},
-		{"clean behind overrides old block", &GitFacts{Behind: 1}, true, true, true, Ready},
-		{"clean behind without live owner", &GitFacts{Behind: 2}, true, false, false, Abandoned},
+		{"clean 200 behind with live owner", &GitFacts{Behind: 200}, true, true, false, Landed},
+		{"clean behind overrides old block", &GitFacts{Behind: 1}, true, true, true, Landed},
+		{"clean behind without live owner", &GitFacts{Behind: 2}, true, false, false, Landed},
 		{"dirty and gone owner", &GitFacts{Dirty: true}, true, false, false, Stale},
 		{"ahead and gone owner", &GitFacts{Ahead: 1}, true, false, false, Stale},
 		{"stale work overrides old block", &GitFacts{Ahead: 1}, true, false, true, Stale},
 		{"dirty work with active block", &GitFacts{Dirty: true}, true, true, true, Blocked},
-		{"ahead work with live owner", &GitFacts{Ahead: 1}, true, true, false, Active},
+		{"one ahead and clean with live owner", &GitFacts{Ahead: 1}, true, true, false, Ready},
+		{"one ahead and clean with live block", &GitFacts{Ahead: 1}, true, true, true, Blocked},
+		{"one ahead and dirty with live owner", &GitFacts{Ahead: 1, Dirty: true}, true, true, false, Active},
 		{"dirty work with live owner", &GitFacts{Dirty: true}, true, true, false, Active},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,6 +57,57 @@ func TestDeriveStatePrecedence(t *testing.T) {
 				t.Fatalf("legacy owner was invented: %+v", got.Owner)
 			}
 		})
+	}
+}
+
+func TestDeriveAbandonmentUsesStableAbsenceEvidence(t *testing.T) {
+	const threeDays = 3 * 24 * time.Hour
+	for _, tc := range []struct {
+		name         string
+		leaseAge     time.Duration
+		verifiedTurn time.Duration
+		badUpdate    string
+		want         State
+	}{
+		{"dirty and gone two hours", 2 * time.Hour, 0, "", Stale},
+		{"dirty and gone three days", threeDays, 0, "", Abandoned},
+		{"at 24-hour boundary", 24 * time.Hour, 0, "", Stale},
+		{"beyond 24-hour boundary", 24*time.Hour + time.Second, 0, "", Abandoned},
+		{"newer verified turn delays abandonment", threeDays, 2 * time.Hour, "", Stale},
+		{"newer lease update delays abandonment", 2 * time.Hour, threeDays, "", Stale},
+		{"both stable times beyond threshold", threeDays, 2 * 24 * time.Hour, "", Abandoned},
+		{"malformed update cannot age absence", threeDays, 0, "not-a-time", Stale},
+		{"future update cannot age absence", threeDays, 0, "2026-11-27T18:30:00Z", Stale},
+		{"future turn cannot age absence", threeDays, -time.Minute, "", Stale},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lease := fixture("codex-1", "builder")
+			lease.TakenAt = deriveNow.Add(-4 * 24 * time.Hour).Format(time.RFC3339)
+			lease.UpdatedAt = deriveNow.Add(-tc.leaseAge).Format(time.RFC3339)
+			if tc.badUpdate != "" {
+				lease.UpdatedAt = tc.badUpdate
+			}
+			var lanes []chatlanes.Entry
+			if tc.verifiedTurn != 0 {
+				lanes = []chatlanes.Entry{deriveLane("shared-session", chatlanes.StateIdle, tc.verifiedTurn)}
+			}
+			for _, git := range []GitFacts{{Dirty: true}, {Ahead: 1}} {
+				got := Derive(&lease, &git, LaneObservation{Entries: lanes, ProcessMatches: deriveProcess}, deriveNow)
+				if got.State != tc.want || got.SessionLive {
+					t.Fatalf("state = %q, live = %t with git %+v; want %q and inactive", got.State, got.SessionLive, git, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestDeriveCannotAbandonWithoutProcessVerification(t *testing.T) {
+	lease := fixture("codex-1", "builder")
+	lease.TakenAt = "2026-11-23T18:00:00Z"
+	lease.UpdatedAt = "2026-11-23T18:01:00Z"
+	got := Derive(&lease, &GitFacts{Dirty: true}, LaneObservation{}, deriveNow)
+	if got.State != Stale {
+		t.Fatalf("unknown chat inventory derived %q, want stale to retain unattended work", got.State)
 	}
 }
 
