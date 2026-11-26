@@ -22,6 +22,9 @@ final class FleetWordGuardTests: XCTestCase {
         ("HomeWidget.swift", "Fleet", .pending("Home widget title, becomes Bridge in B3 (R34); id stays")),
         // Bridge dashboard (152799f6a): one card per project is everything you command.
         ("BridgeDashboardView.swift", "Fleet", .allProjects),
+        // An item with no project belongs to everything you command (d900edb0f, DashboardParts).
+        ("BridgeCommandView.swift", "Fleet", .allProjects),
+        ("DashboardParts.swift", "Fleet", .allProjects),
         ("ProductLanguage.swift", "Fleet work and commands", .allProjects),
         // Live-snapshot harness log lines naming the Bridge Fleet card section; never shown to the owner.
         ("LiveSnapshot.swift", "Fleet cards: no main window", .allProjects),
