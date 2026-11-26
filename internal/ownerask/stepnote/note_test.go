@@ -1,4 +1,4 @@
-package ownerask
+package stepnote
 
 import (
 	"strings"
@@ -7,7 +7,7 @@ import (
 
 func TestParseStepNoteLeavesLegacyFencesVerbatim(t *testing.T) {
 	text := "Keep this example.\n```text\n```owner-step\n````\n\n```options\nYes\nNo\n```"
-	note, err := ParseStepNote(text)
+	note, err := Parse(text)
 	if err != nil || note.Text != text || len(note.Fields) != 0 || note.WhatHappensNext != "" {
 		t.Errorf("legacy note changed: %+v, %v", note, err)
 	}
@@ -26,7 +26,7 @@ func TestParseStepNoteRejectsUnsafeFields(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := stepNoteFence + "\n" + `{"fields":[` + tc.field + `],"what_happens_next":"The lane resumes."}` + "\n```"
-			_, err := ParseStepNote(text)
+			_, err := Parse(text)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("ParseStepNote error = %v, want %q", err, tc.want)
 			}
@@ -56,5 +56,31 @@ func TestTypedStepNoteFitsTheAdmiralBudget(t *testing.T) {
 				t.Error("oversized typed note was accepted")
 			}
 		})
+	}
+}
+
+func TestParseRejectsAmbiguousStructuredContent(t *testing.T) {
+	for _, body := range []string{
+		`{"fields":[],"what_happens_next":"The lane resumes.","extra":"ignored"}`,
+		`{"fields":[{"label":"Tag","value":"hidden","value":"visible","kind":"inline"}],"what_happens_next":"The lane resumes."}`,
+		`{"fields":[],"what_happens_next":"hidden","What_Happens_Next":"The lane resumes."}`,
+	} {
+		_, err := Parse(stepNoteFence + "\n" + body + "\n```")
+		if err == nil || err.Error() != "invalid owner-step JSON" {
+			t.Error("ambiguous owner-step JSON lacked a content-free refusal")
+		}
+	}
+}
+
+func TestExplicitShortPasswordRefusesEvenIfFieldIsMarkedAsPath(t *testing.T) {
+	value := "tiny" + "42"
+	note := StepNote{Fields: []Field{{Label: "Database password", Value: value, Kind: FieldPath}}}
+	err := checkCredentials(note)
+	if err == nil || !strings.Contains(err.Error(), "field 1") || strings.Contains(err.Error(), value) {
+		t.Error("short password labeled as a path did not safely refuse")
+	}
+	note = StepNote{Text: "Password: " + value}
+	if err := checkCredentials(note); err == nil || !strings.Contains(err.Error(), "note prose") || strings.Contains(err.Error(), value) {
+		t.Error("short password assignment did not safely refuse")
 	}
 }

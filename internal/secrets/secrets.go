@@ -178,3 +178,18 @@ func ApplyTruncatedPrefix(text string) string {
 	}
 	return red
 }
+
+// LooksLikeCredential detects the credential shapes used by Scan and Redact,
+// including an incomplete PEM opening marker. It returns no matched data and
+// is independent of the display-only redaction setting.
+func LooksLikeCredential(text string) bool {
+	if privateKeyLine.MatchString(text) {
+		return true
+	}
+	for _, rule := range rules {
+		if rule.re.MatchString(text) {
+			return true
+		}
+	}
+	return false
+}
