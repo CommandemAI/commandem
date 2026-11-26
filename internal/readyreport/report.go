@@ -11,6 +11,20 @@ import (
 // Schema identifies the supported READY document format.
 const Schema = "ready.v1"
 
+// RedKind records how the base check failed. It describes the lane's evidence
+// claim, alongside the command a reviewer can use to evaluate that claim.
+type RedKind string
+
+const (
+	RedBehavioral  RedKind = "behavioral"
+	RedCompileOnly RedKind = "compile_only"
+	RedNone        RedKind = "none"
+)
+
+func AllRedKinds() []RedKind {
+	return []RedKind{RedBehavioral, RedCompileOnly, RedNone}
+}
+
 // Report records the submitting lane's claims about one head. A consumer can
 // use the named Git revisions and log paths to verify the claims separately.
 type Report struct {
@@ -22,6 +36,8 @@ type Report struct {
 	RedThenGreen RedThenGreen `json:"red_then_green"`
 	Caveats      []string     `json:"caveats"`
 	Mission      string       `json:"mission"`
+	RedKind      RedKind      `json:"red_kind,omitempty"`
+	TestCommand  string       `json:"test_command,omitempty"`
 }
 
 // RedThenGreen points to separate observations before and after the change.
@@ -93,6 +109,15 @@ func (r Report) validate() error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("%s: missing or blank required fields: %s", Schema, strings.Join(missing, ", "))
+	}
+	switch r.RedKind {
+	case RedBehavioral, RedCompileOnly:
+		if strings.TrimSpace(r.TestCommand) == "" {
+			return fmt.Errorf("%s: test_command is required with red_kind %q", Schema, r.RedKind)
+		}
+	case RedNone, "":
+	default:
+		return fmt.Errorf("%s: unsupported red_kind %q", Schema, r.RedKind)
 	}
 	return nil
 }
