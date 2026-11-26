@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/wblease"
 )
 
 type listItem struct {
@@ -28,6 +32,30 @@ type listItem struct {
 	// Ports is the slot's recorded port block (additive; set when the
 	// project's [workbench] section asks for ports).
 	Ports *PortBlock `json:"ports,omitempty"`
+
+	Lease      *wblease.Lease `json:"lease,omitempty"`
+	Owner      *listOwner     `json:"owner"`
+	Task       string         `json:"task"`
+	State      wblease.State  `json:"state"`
+	AgeSeconds *int64         `json:"age_seconds"`
+}
+
+type listOwner struct {
+	Agent   string `json:"agent,omitempty"`
+	Account string `json:"account,omitempty"`
+}
+
+func (o *listOwner) label() string {
+	if o == nil {
+		return "unknown"
+	}
+	if o.Agent == "" {
+		return o.Account
+	}
+	if o.Account == "" {
+		return o.Agent
+	}
+	return fmt.Sprintf("%s (%s)", o.Agent, o.Account)
 }
 
 // liveReservations reads (never writes) the project's reservations and maps
@@ -55,42 +83,65 @@ func liveReservations(reservations Reservations, benches []State) map[string]str
 	return out
 }
 
-// WriteList renders a project's workbenches and their live reservations and
-// port blocks using the existing text or JSON command format.
-func WriteList(w io.Writer, project, repo string, reservations Reservations, env EnvStore, jsonOut bool) error {
+// WriteList renders Git and lease observations for a project's workbenches.
+func WriteList(w io.Writer, project, repo string, reservations Reservations, env EnvStore, leases LeaseViews, jsonOut bool) error {
 	benches, err := List(repo)
 	if err != nil {
 		return err
 	}
 	reserved := liveReservations(reservations, benches)
-	if jsonOut {
-		items := make([]listItem, 0, len(benches))
-		for _, b := range benches {
-			items = append(items, listItem{
-				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
-				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
-				Missing: b.Missing, Reserved: reserved[b.Agent],
-				Ports: env.portBlock(project, b.Agent),
-			})
+	items := make([]listItem, 0, len(benches))
+	for _, b := range benches {
+		lease, v, err := leases.Read(project, b.Agent, &wblease.GitFacts{
+			Ahead: b.Ahead, Behind: b.Behind, Dirty: b.Dirty, Missing: b.Missing,
+		})
+		if err != nil {
+			log.Warnf("workbench: lease for %s unavailable: %v", b.Agent, err)
 		}
+		item := listItem{
+			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
+			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
+			Missing: b.Missing, Reserved: reserved[b.Agent], Ports: env.portBlock(project, b.Agent),
+			Lease: lease, Task: v.Task, State: v.State,
+		}
+		if v.Owner.Agent != "" || v.Owner.Account != "" {
+			item.Owner = &listOwner{Agent: v.Owner.Agent, Account: v.Owner.Account}
+		}
+		if lease != nil {
+			seconds := int64(v.Age / time.Second)
+			item.AgeSeconds = &seconds
+		}
+		items = append(items, item)
+	}
+	if jsonOut {
 		encoder := json.NewEncoder(w)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(map[string]any{"project": project, "workbenches": items})
 	}
-	if len(benches) == 0 {
+	if len(items) == 0 {
 		fmt.Fprintln(w, "No agent workbenches. Create one with `commandem workbench new <agent>`.")
 		return nil
 	}
-	for _, b := range benches {
-		line := b.Summary()
-		if why := reserved[b.Agent]; why != "" {
-			line += "; " + why
+	for _, item := range items {
+		line := item.Summary
+		if item.Reserved != "" {
+			line += "; " + item.Reserved
 		}
-		fmt.Fprintf(w, "%-14s %-16s %s\n", b.Agent, b.Branch, line)
-		fmt.Fprintf(w, "%-14s %s\n", "", b.Dir)
-		if p := env.portBlock(project, b.Agent); p != nil {
+		fmt.Fprintf(w, "%-14s %-16s %s\n", item.Agent, item.Branch, line)
+		fmt.Fprintf(w, "%-14s %s\n", "", item.Dir)
+		if p := item.Ports; p != nil {
 			fmt.Fprintf(w, "%-14s ports %d-%d\n", "", p.Start, p.Start+p.Count-1)
 		}
+		details := []string{"owner: " + item.Owner.label()}
+		if item.Task != "" {
+			details = append(details, "task: "+item.Task)
+		}
+		details = append(details, "state: "+string(item.State))
+		if item.AgeSeconds != nil {
+			age := time.Duration(*item.AgeSeconds) * time.Second
+			details = append(details, "age: "+age.String())
+		}
+		fmt.Fprintf(w, "%-14s %s\n", "", strings.Join(details, "  "))
 	}
 	return nil
 }
