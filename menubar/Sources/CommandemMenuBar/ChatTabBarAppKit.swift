@@ -602,6 +602,7 @@ final class ChatTabBarView: NSStackView {
         let efforts: [String]
         let busy: [Bool]
         let needsYou: [Bool]
+        let profiles: [ChatTabStrip.Item.Profile?]
         let filePaths: [String?]
         let closableFlags: [Bool]
         let paneKey: String
@@ -695,7 +696,7 @@ final class ChatTabBarView: NSStackView {
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
             displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), customCaptions: items.map(\.customCaption), roles: items.map(\.roleID), iconsOnly: iconsOnly,
             modelLabels: items.map(\.modelLabel), localModelDetails: items.map(\.localModelDetail), efforts: items.map(\.effort),
-            busy: items.map(\.busy), needsYou: items.map(\.needsYou), filePaths: items.map(\.filePath),
+            busy: items.map(\.busy), needsYou: items.map(\.needsYou), profiles: items.map(\.profile), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey, hoverScope: Data(hoverScope.utf8),
             canStartDrag: canStartDrag, accent: accent, dark: dark)
         let selectionChanged = selectedID != selected
@@ -1032,7 +1033,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         self.badgeColourLevel = badgeColourLevel
         self.iconColours = iconColours
         self.statusColours = statusColours ?? NativeIconStatusColours.resolve(style: .standard, theme: ThemeStore.current, dark: badgeDark)
-        let side: CGFloat = item.filePath == nil ? (item.roleID == nil ? 14 : 20) : 12
+        let side: CGFloat = item.filePath == nil ? (item.profile != nil ? 18 : item.roleID == nil ? 14 : 20) : 12
         self.identitySide = side
         self.workingIndicatorView = NativeIconStatusBadge(iconSide: side)
         super.init(frame: .zero)
@@ -1100,6 +1101,13 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private func applyIdentityPaint(selected: Bool) {
         guard item.filePath == nil else {
             identityImageView.contentTintColor = .secondaryLabelColor
+            return
+        }
+        if let profile = item.profile {
+            // The agent's own face (cache read only; drawn once per spec).
+            let spec = AgentFaceSpec(seed: profile.faceSeed)
+            identityImageView.image = AgentAvatarImage.robot(spec, px: identitySide * 2, dark: badgeDark)
+            identityImageView.contentTintColor = nil
             return
         }
         if let roleID = item.roleID {

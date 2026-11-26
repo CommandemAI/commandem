@@ -217,6 +217,7 @@ extension BridgeDoc {
         var sawInProcess = false
         for entry in sq.members.prefix(squadronMemberCap) {
             let m = entry.member
+            let handle = entry.displayName.map { clip($0, 44) } ?? clip(m.id, 24)
             let who = squadronModelWord(m)
             let star = m.in_process == true ? "*" : ""
             if m.in_process == true { sawInProcess = true }
@@ -235,10 +236,10 @@ extension BridgeDoc {
                 }
             }()
             if includeHeader {
-                let line1 = "  \(m.role ?? "member")  \(clip(m.id, 24))  \(who)\(star)  \(word)  \(clip(task, taskLimit))\n"
+                let line1 = "  \(m.role ?? "member")  \(handle)  \(who)\(star)  \(word)  \(clip(task, taskLimit))\n"
                 out += piece(line1, .system(.caption, design: .monospaced), tone)
             } else {
-                out += piece("  " + clip(m.id, 24), .system(size: 13, weight: .semibold), appearance.primary)
+                out += piece("  " + handle, .system(size: 13, weight: .semibold), appearance.primary)
                 out += piece("  ·  " + word + "\n", .system(size: 11, weight: .medium),
                              appearance.dash(BridgeSquadronCard.tone(m)))
                 out += piece("  " + clip(task, taskLimit) + "\n", .system(size: 13), appearance.primary)

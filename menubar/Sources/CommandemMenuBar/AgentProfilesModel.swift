@@ -54,6 +54,12 @@ struct AgentProfileRow: Decodable, Equatable, Identifiable {
     var squadron_id: String?
     var project: String?
     var record: Record
+    /// squadron_member or chat_lane (additive; nil from an older binary).
+    var kind: String? = nil
+    /// A chat lane's durable tab key; tabs match on (project, preference_key).
+    var preference_key: String? = nil
+    /// A chat lane's current address, for matching a Bridge lane at read time.
+    var address: String? = nil
 
     var ringState: AgentRing { AgentRing(rawValue: ring) ?? .idle }
     /// The hover text: the full tag set, one per line, under the stable id.
@@ -161,13 +167,80 @@ final class AgentProfilesModel: ObservableObject {
 final class AgentProfileDirectory: ObservableObject {
     static let shared = AgentProfileDirectory()
     @Published private(set) var byID: [String: AgentProfileRow] = [:]
+    private(set) var index = AgentNameIndex.empty
 
     func update(_ rows: [AgentProfileRow]) {
         var m: [String: AgentProfileRow] = [:]
         for r in rows { m[r.id] = r }
-        if m != byID { byID = m }
+        if m != byID {
+            byID = m
+            index = AgentNameIndex(rows: rows)
+        }
+    }
+
+    /// The profile of a chat tab, matched by project and durable tab key.
+    func row(project: String, preferenceKey: String) -> AgentProfileRow? {
+        index.tab(project: project, preferenceKey: preferenceKey)
     }
 
     func name(for id: String) -> String { byID[id]?.name ?? id }
     func row(for id: String) -> AgentProfileRow? { byID[id] }
+}
+
+/// Name lookups over one `profile ls --json` read. Pure and value-typed, so a
+/// document or card builder takes it as input and an identical input rebuilds
+/// nothing. The Go verb owns identity (ids, names, tags); this only matches a
+/// surface's own facts (squadron member id, chat tab key, lane address) to a
+/// row. A miss means the surface keeps its own caption.
+struct AgentNameIndex: Equatable {
+    static let empty = AgentNameIndex(rows: [])
+    private let byID: [String: AgentProfileRow]
+    private let byTab: [String: AgentProfileRow]
+    private let byAddress: [String: AgentProfileRow]
+
+    init(rows: [AgentProfileRow]) {
+        var id: [String: AgentProfileRow] = [:], tab: [String: AgentProfileRow] = [:], addr: [String: AgentProfileRow] = [:]
+        for r in rows {
+            id[r.id] = r
+            if let k = r.preference_key, !k.isEmpty { tab[Self.tabKey(r.project ?? "", k)] = r }
+            if let a = r.address, !a.isEmpty { addr[a] = r }
+        }
+        byID = id; byTab = tab; byAddress = addr
+    }
+
+    private static func tabKey(_ project: String, _ key: String) -> String { project + "\u{0}" + key }
+
+    func tab(project: String, preferenceKey: String) -> AgentProfileRow? { byTab[Self.tabKey(project, preferenceKey)] }
+
+    /// A squadron member's profile (members are keyed by their stable id).
+    func member(_ id: String) -> AgentProfileRow? {
+        guard let r = byID[id], r.kind != "chat_lane" else { return nil }
+        return r
+    }
+
+    func lane(address: String?) -> AgentProfileRow? { address.flatMap { byAddress[$0] } }
+
+    /// "Skipper (claude-4)": the name with the stable handle after it, so the
+    /// name never hides which lane it is.
+    static func label(name: String, handle: String, limit: Int = 44) -> String {
+        let text = name == handle || handle.isEmpty ? name : "\(name) (\(handle))"
+        return text.count > limit ? String(text.prefix(limit - 1)) + "\u{2026}" : text
+    }
+}
+
+/// Reads `profile ls --json` off the main actor. The Bridge calls this once per
+/// refresh, never per row; the runner is injected so a test proves it.
+enum AgentProfileLoader {
+    static func load(run: @escaping SquadronCLIRunner) async -> [AgentProfileRow]? {
+        let r = await run(["profile", "ls", "--json"])
+        guard r.ok else { return nil }
+        return await Task.detached(priority: .utility) {
+            struct Envelope: Decodable { var profiles: [AgentProfileRow] }
+            return (try? JSONDecoder().decode(Envelope.self, from: Data(r.output.utf8)))?.profiles
+        }.value
+    }
+
+    static func load(commandemPath: String?) async -> [AgentProfileRow]? {
+        await load(run: { args in await CommandemExec.capture(commandemPath: commandemPath, args, timeout: 20) })
+    }
 }

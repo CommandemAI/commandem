@@ -228,9 +228,14 @@ struct BridgeLaneRow: Equatable, Identifiable {
     let result: String
     let age: String
     var actions: [BridgeAction] = []
+    /// "Skipper (claude-4)" when the lane has a profile; nil keeps `name`.
+    var displayName: String? = nil
+    /// The profile's full tag set, for hover and the profile page.
+    var tagHelp: String? = nil
+    var shownName: String { displayName ?? name }
     /// Show-all document line.
     var documentLine: String {
-        "\(name) · \(project) · \(status.label) · \(task) · Mission \(missionRef ?? "not linked") · Last \(result) · \(age)"
+        "\(shownName) · \(project) · \(status.label) · \(task) · Mission \(missionRef ?? "not linked") · Last \(result) · \(age)"
     }
 }
 
@@ -322,7 +327,8 @@ struct BridgeCommand: Equatable {
         return ChatAgentPrefs.label(a)
     }
 
-    static func build(_ view: BridgeFleetViewJSON, scope: BridgeScope, now: Date) -> BridgeCommand {
+    static func build(_ view: BridgeFleetViewJSON, scope: BridgeScope, now: Date,
+                      names: AgentNameIndex = .empty) -> BridgeCommand {
         func inScope(_ project: String?) -> Bool { scope.project == nil || project == scope.project }
 
         // Lanes
@@ -332,7 +338,7 @@ struct BridgeCommand: Equatable {
                 (a.status.order, a.lane.project ?? "", a.lane.name ?? "", a.lane.id ?? "")
                     < (b.status.order, b.lane.project ?? "", b.lane.name ?? "", b.lane.id ?? "")
             }
-        let laneRows = liveLanes.map { laneRow($0.lane, status: $0.status, now: now) }
+        let laneRows = liveLanes.map { laneRow($0.lane, status: $0.status, now: now, names: names) }
         let notReporting = allLanes.filter { BridgeLaneStatus($0.status) == .notReported }.count
         let busy: Int
         let waiting: Int
@@ -403,7 +409,8 @@ struct BridgeCommand: Equatable {
         }
     }
 
-    static func laneRow(_ l: FleetLaneJSON, status: BridgeLaneStatus, now: Date) -> BridgeLaneRow {
+    static func laneRow(_ l: FleetLaneJSON, status: BridgeLaneStatus, now: Date,
+                        names: AgentNameIndex = .empty) -> BridgeLaneRow {
         let agent = displayAgent(l.agent)
         let model = text(l.model)
         let who: String
@@ -426,11 +433,20 @@ struct BridgeCommand: Equatable {
         }
         var age = dashAge(l.last_update, now: now)
         if age == nil, let s = l.age_seconds { age = ProjectDashboardPresentation.age(now.addingTimeInterval(-Double(s)).ISO8601Format(), now: now) }
-        return BridgeLaneRow(id: id, name: text(l.name) ?? id, project: text(l.project) ?? "Fleet", agentLine: who,
+        var row = BridgeLaneRow(id: id, name: text(l.name) ?? id, project: text(l.project) ?? "Fleet", agentLine: who,
                              status: status, task: clip(text(l.current_task) ?? "Task not reported", 120),
                              missionRef: text(l.mission_ref),
                              result: clip(text(l.last_result) ?? "Not reported", 100),
                              age: age ?? "update time not reported", actions: actions)
+        // A squadron member is keyed by its stable id, a chat lane by its current
+        // address; a workbench slot or any miss keeps its own name.
+        let profile: AgentProfileRow? = l.kind == "squadron_member" ? names.member(text(l.name) ?? "")
+            : l.kind == "chat_lane" ? names.lane(address: text(l.chat_address)) : nil
+        if let profile {
+            row.displayName = AgentNameIndex.label(name: profile.name, handle: row.name)
+            row.tagHelp = profile.hoverText
+        }
+        return row
     }
 
     static func campaignRow(_ c: FleetCampaignJSON) -> BridgeCampaignRow {

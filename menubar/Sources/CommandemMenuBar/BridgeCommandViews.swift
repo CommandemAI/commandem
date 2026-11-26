@@ -52,7 +52,7 @@ struct BridgeLaneCard: View {
                        chips: {
                            OverviewFlowLayout(spacing: 6) {
                                DashChip(text: row.status.label, tone: row.status.tone)
-                               DashChip(text: BridgeDoc.clip(row.name, 40), systemImage: "person.crop.square")
+                               DashChip(text: BridgeDoc.clip(row.shownName, 44), systemImage: "person.crop.square", help: row.tagHelp)
                                DashChip(text: row.agentLine, systemImage: "cpu")
                                if let ref = row.missionRef {
                                    DashChip(text: "Mission " + (ref.split(separator: "@").last.map(String.init) ?? ref),
@@ -66,7 +66,7 @@ struct BridgeLaneCard: View {
                        },
                        footer: {
                            HStack(spacing: Space.sm) {
-                               if !row.actions.isEmpty { DashActions(actions: row.actions, subject: row.name) }
+                               if !row.actions.isEmpty { DashActions(actions: row.actions, subject: row.shownName) }
                                if row.missionRef != nil {
                                    Button("Plan", action: openPlan).buttonStyle(.link).font(.system(size: 11))
                                        .accessibilityIdentifier("bridge.lane.plan")
