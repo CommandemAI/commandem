@@ -156,6 +156,7 @@ func TestGuardScopesRuntimeChecks(t *testing.T) {
 	const output = "Golden|OutputGolden"
 	const prefs = "^TestKnownPrefsCoversEveryScalarField$"
 	const public = "^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$"
+	const startup = "^TestPrivacyRecoveryReceiverPrecedesDefaultStartup$"
 	for _, tc := range []struct {
 		name  string
 		files []string
@@ -164,6 +165,7 @@ func TestGuardScopesRuntimeChecks(t *testing.T) {
 	}{
 		{"workbench output only", []string{"internal/workbench/list_output.go"}, output, false},
 		{"command output only", []string{"cmd/commandem/render.go"}, output, false},
+		{"startup", []string{"cmd/commandem/main.go"}, output + "|" + startup, false},
 		{"preferences type only", []string{"internal/support/prefs.go"}, prefs, false},
 		{"CLI preference catalog", []string{"cmd/commandem/prefs.go"}, output + "|" + prefs, false},
 		{"public with other paths", []string{"docs/verb-index.md", "internal/workbench/list_output.go", "internal/support/prefs.go"}, output + "|" + prefs + "|" + public, true},
@@ -187,6 +189,22 @@ func TestGuardScopesRuntimeChecks(t *testing.T) {
 			}
 			if strings.Count(out, "stub go test:") != wantCalls {
 				t.Fatalf("want %d runner calls:\n%s", wantCalls, out)
+			}
+		})
+	}
+}
+
+func TestPrePushLockstepScope(t *testing.T) {
+	for _, file := range []string{"scripts/git-hooks/pre-push", "internal/health/prepush_hook.sh"} {
+		t.Run(file, func(t *testing.T) {
+			repo, script := fixture(t, "1")
+			stage(t, repo, file, "fixture\n")
+			// The pre-commit filename filter omits both shell paths. The
+			// always-run hook finds each independently in the index.
+			out, code := run(t, repo, script, nil, "--staged-deletions")
+			if code != 1 || !strings.Contains(out, "-run ^TestPrePushHookLockstep$ ./internal/health") ||
+				!strings.Contains(out, "copy the reviewed canonical") || strings.Count(out, "stub go test:") != 1 {
+				t.Fatalf("wrong lockstep scope: exit %d\n%s", code, out)
 			}
 		})
 	}
