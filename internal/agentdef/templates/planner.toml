@@ -44,6 +44,11 @@ role = "research"
 [persona]
 role = "planner"
 
+[delegation]
+when      = "a design or task breakdown before building"
+ask_for   = ["a stepwise plan with risks", "scoped acceptance checks"]
+never_ask = ["write or edit code"]
+
 [tools]
 allow = [
   "read", "grep", "glob",

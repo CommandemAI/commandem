@@ -121,6 +121,11 @@ engine = "claude"
 [persona]
 role = "orchestrator"
 
+[delegation]
+when      = "fleet-wide questions: what needs attention, where to route work"
+ask_for   = ["cross-project triage", "routing a task to the right agent"]
+never_ask = ["write product code", "run paid experiments"]
+
 [tools]
 allow = ["read", "grep", "glob", "edit", "write", "bash"]
 
