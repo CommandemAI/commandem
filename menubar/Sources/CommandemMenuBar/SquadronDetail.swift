@@ -5,10 +5,18 @@ import SwiftUI
 struct SquadronDetail: View {
     let squadron: BridgeSquadron
     let now: Date
+    /// The decoded squadron the expanded view starts from (the poller then
+    /// replaces it with `squadron show --json`, which carries workspace facts).
+    var expandedView = true
+    var initialMode: SquadronExpandedView.Mode = .members
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
+            if expandedView {
+                SquadronExpandedView(seed: SquadronJSON(seedFrom: squadron), now: now, initialMode: initialMode)
+                Divider().opacity(0.5)
+            }
             Text(BridgeDoc.squadronText(squadron, now: now, columns: 65, expanded: true,
                                         includeHeader: false, appearance: appearance))
                 .textSelection(.enabled)
