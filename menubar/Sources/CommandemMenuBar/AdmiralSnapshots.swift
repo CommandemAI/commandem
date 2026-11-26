@@ -43,12 +43,18 @@ extension Snapshot {
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
                         ("unavailable", .unavailable("commandem: unknown command \"admiral\"")),
                     ]
-                    shot("admiral-tab-header-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 120)) {
+                    shot("admiral-tab-header-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 210)) {
                         VStack(spacing: 0) {
                             AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
                                              commandemPath: nil, deliver: { _ in })
                             Divider()
                             AdmiralTabHeader(store: AdmiralStatusStore.fixture(.unavailable("commandem: unknown command \"admiral\"")),
+                                             deliverer: AdmiralWakeDeliverer.fixture(on: false, undelivered: nil),
+                                             commandemPath: nil, deliver: { _ in })
+                            Divider()
+                            AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: .init(seq: 7, reason: "the Admiral chat is not running")),
                                              commandemPath: nil, deliver: { _ in })
                             Spacer(minLength: 0)
                         }
@@ -94,5 +100,14 @@ extension AdmiralStatusStore {
         let s = AdmiralStatusStore(runner: { _ in CommandemExec.Result(ok: false, output: "", stderr: "fixture", exitCode: 1) })
         s.setPhaseForPreview(phase)
         return s
+    }
+}
+
+extension AdmiralWakeDeliverer {
+    /// Snapshot seam: a deliverer frozen with a switch position and an optional undelivered wake.
+    static func fixture(on: Bool, undelivered: Undelivered?) -> AdmiralWakeDeliverer {
+        let d = AdmiralWakeDeliverer()
+        d.setStateForPreview(on: on, undelivered: undelivered)
+        return d
     }
 }

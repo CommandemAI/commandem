@@ -421,6 +421,50 @@ func (w *Watch) MarkDelivered(seq int) error {
 	})
 }
 
+// Ack records that wake seq was accepted by the Admiral's chat. Unlike
+// MarkDelivered it refuses a cursor that would go back, or pass the newest
+// wake, so a stale or wrong caller cannot lose or invent a delivery. Acking
+// the current cursor again is a no-op. It returns the cursor after the call.
+func (w *Watch) Ack(seq int) (int, error) {
+	var cur int
+	err := w.update(func(st *StateFile, _ time.Time) error {
+		cur = st.DeliveredSeq
+		if seq < st.DeliveredSeq {
+			return fmt.Errorf("wake %d is behind the delivery cursor (%d); the cursor never goes back", seq, st.DeliveredSeq)
+		}
+		if seq > st.Seq {
+			return fmt.Errorf("wake %d does not exist yet (newest is %d)", seq, st.Seq)
+		}
+		st.DeliveredSeq = seq
+		cur = seq
+		return nil
+	})
+	return cur, err
+}
+
+// DeliverSwitch is what the app reads to decide whether to deliver: the
+// watch state, the owner's switch, and the cursor against the newest wake.
+type DeliverSwitch struct {
+	On           bool   `json:"on"`
+	State        string `json:"state"`
+	Seq          int    `json:"seq"`
+	DeliveredSeq int    `json:"delivered_seq"`
+}
+
+// DeliverState reads the switch without writing.
+func (w *Watch) DeliverState() (DeliverSwitch, error) {
+	st, _, err := LoadState(w.Dir, false)
+	if err != nil {
+		return DeliverSwitch{}, err
+	}
+	return DeliverSwitch{On: !st.DeliverOff, State: st.State, Seq: st.Seq, DeliveredSeq: st.DeliveredSeq}, nil
+}
+
+// SetDeliver turns app delivery of wakes on or off.
+func (w *Watch) SetDeliver(on bool) error {
+	return w.update(func(st *StateFile, _ time.Time) error { st.DeliverOff = !on; return nil })
+}
+
 // update is a locked read-modify-write of the state file for the verbs.
 func (w *Watch) update(edit func(*StateFile, time.Time) error) error {
 	if err := os.MkdirAll(w.Dir, 0o755); err != nil {

@@ -1117,6 +1117,10 @@ struct CommandemApp: App {
                     // independent of any open pane; see AnnounceWatch.
                     NamedAnnounceWatch.commandemPathProvider = { [weak model] in model?.commandemPath }
                     AnnounceWatch.start()
+                    // The Admiral's Lookout wakes: poll `commandem admiral`
+                    // off the main thread and deliver each wake once to the
+                    // Admiral tab (cursor and switch live in Go state).
+                    AdmiralWakeWiring.install(model: model)
                     // Export Loadouts for the Go resolver (squadron templates).
                     Task.detached(priority: .utility) { LoadoutExport.syncToSupportDir() }
                     // The poll above fires at most ONCE per process by design
