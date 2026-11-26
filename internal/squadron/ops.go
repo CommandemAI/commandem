@@ -213,7 +213,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	m.Paths, _ = mergeList(m.Paths, paths)
 	m.Status = in.Status
 	m.HeartbeatAt = now.UTC()
-	m.recordTrack(now)
+	m.recordTrack(now, s.Events)
 	s.recordOverlaps(in.ID, warns, now)
 	return warns, nil
 }
@@ -319,7 +319,7 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 		return false, nil, nil
 	}
 	m.HeartbeatAt = now.UTC()
-	m.recordTrack(now)
+	m.recordTrack(now, s.Events)
 	s.recordOverlaps(in.ID, warns, now)
 	return true, warns, nil
 }
@@ -340,7 +340,7 @@ func (s *Squadron) Leave(id string, done bool, reason string, now time.Time) err
 		m.Status = StatusStopped
 		s.AddEvent(now, EventLeftStopped, id, reason)
 	}
-	m.recordTrack(now)
+	m.recordTrack(now, s.Events)
 	s.recoverDepartedClaims(id, now)
 	return nil
 }

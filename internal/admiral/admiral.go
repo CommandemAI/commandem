@@ -212,7 +212,7 @@ func FromView(v squadron.View) rules.AdmSquadron {
 		// the last owner-wait beat so the rules can escalate that death.
 		if m.ReportedStatus == squadron.StatusWaitingOwner {
 			am.Status = string(squadron.StatusWaitingOwner)
-			am.OwnerWaitingSince = statusSince(v.Events, m.ID, squadron.StatusWaitingOwner)
+			am.OwnerWaitingSince = m.Member.OwnerWaitStart(v.Events)
 			if am.OwnerWaitingSince.IsZero() {
 				am.OwnerWaitingSince = m.HeartbeatAt
 			}
