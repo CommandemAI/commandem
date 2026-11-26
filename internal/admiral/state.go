@@ -41,7 +41,7 @@ const (
 // fields); a zero value in the file means "use the default".
 const (
 	DefaultMinGap         = 10 * time.Minute
-	DefaultWakesPerHour   = 6
+	DefaultWakesPerHour   = 4
 	DefaultWakesPerDay    = 48
 	DefaultTriggerPerHour = 3
 	// LoadHeavyLine and LoadSkipLine are load per core. Over the first the tick

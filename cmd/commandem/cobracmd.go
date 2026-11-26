@@ -1058,7 +1058,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("since", 0, "With wakes: only wakes with a seq above this.")
 				fs.String("for", "", "With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days).")
 				fs.Bool("once", false, "With tick: run one watch tick in the foreground (the loop itself runs in `commandem daemon --admiral`).")
-			}, cmdAdmiral), "Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 6 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which."),
+			}, cmdAdmiral), "Actions: status (default, read-only), wakes (the wake records the watch appended, seq order), pause and resume and mute (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which."),
 		withProjectCompletion(leafCobra("squadron [new|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop or queue).")
@@ -1489,7 +1489,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("notify", false, "Also run the attention notification watcher in-process.")
 				fs.String("notify-interval", "30s", "Notification watcher polling interval (floor 5s).")
-				fs.Bool("admiral", false, "Also run the Admiral's Lookout watch (a 60 s deterministic tick writing <support>/admiral/state.json and wakes.jsonl; no model calls).")
+				fs.Bool("admiral", true, "Run the Admiral's Lookout watch (default on; a 60 s deterministic tick writing <support>/admiral/state.json and wakes.jsonl; no model calls). Turn off with --admiral=false, or stop its wakes with: commandem admiral pause.")
 				fs.String("deployment-enforce-interval", "3m", "Managed Deployments daily-cap enforcement polling interval (floor 1m, the real API's own cron granularity). Always runs; bounds the worst-case overshoot deployment create discloses.")
 				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
 				fs.String("web-listen", webDefaultListen, "Web dashboard explicit listen address (host:port). Default: this Mac and Tailscale only.")
