@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/journal"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/swarmtemplate"
 	"github.com/CommandemAI/commandem/internal/teambrief"
@@ -25,6 +28,37 @@ type swarmTemplateOrdersView struct {
 	// over its cap); the worker then gets its task unchanged and the preview
 	// says so. Nothing is truncated.
 	Error string `json:"error,omitempty"`
+	// GateWarning is an advisory based on a previous verifier observation.
+	GateWarning string `json:"gate_warning,omitempty"`
+}
+
+type swarmTemplateGateEvidence struct {
+	records teambrief.GateEvidence
+	heads   map[string]string
+}
+
+func (e *swarmTemplateGateEvidence) apply(g *teambrief.Gate, c registry.ProjectConfig, command string) string {
+	if g.Class != swarmtemplate.VerifyDeliver {
+		return ""
+	}
+	if e.heads == nil {
+		e.records = teambrief.ReadGateEvidence(journal.Default())
+		e.heads = make(map[string]string)
+	}
+	if len(e.records[c.Name]) == 0 {
+		return ""
+	}
+	head, found := e.heads[c.WorkingDir]
+	if !found {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		out, err := boundedGitOutput(ctx, c.WorkingDir, 128, "rev-parse", "--verify", "HEAD^{commit}")
+		if err == nil {
+			head = strings.TrimSpace(out)
+		}
+		e.heads[c.WorkingDir] = head
+	}
+	return e.records.Apply(g, c.Name, head, command)
 }
 
 // swarmTemplateBuildOrders renders worker idx's Orders (idx is -1 for a fan-out
@@ -32,7 +66,7 @@ type swarmTemplateOrdersView struct {
 // when off) and the text the worker is dispatched: the Orders when the mode is
 // "on" and they rendered, else the task unchanged. The Orders carry the whole
 // task (objective, then context), so the task is not repeated after them.
-func swarmTemplateBuildOrders(p *swarmtemplate.Plan, idx int, task string, readOnly bool, verify string) (*swarmTemplateOrdersView, string) {
+func swarmTemplateBuildOrders(p *swarmtemplate.Plan, idx int, task string, readOnly bool, verify string, c registry.ProjectConfig, evidence *swarmTemplateGateEvidence) (*swarmTemplateOrdersView, string) {
 	prefs, _ := support.LoadPreferencesReadOnly()
 	mode := prefs.TeamBriefsMode()
 	if mode == "off" {
@@ -43,6 +77,10 @@ func swarmTemplateBuildOrders(p *swarmtemplate.Plan, idx int, task string, readO
 		src = "worker_verify"
 	}
 	b := p.Orders(idx, task, swarmtemplate.OrdersInput{ReadOnly: readOnly, Verify: verify, VerifySource: src})
+	var warning string
+	if len(b.Gates) > 0 {
+		warning = evidence.apply(&b.Gates[0], c, verify)
+	}
 	text, err := teambrief.Render(b, teambrief.RenderOptions{})
 	if err != nil {
 		var fe *teambrief.FieldError
@@ -50,10 +88,10 @@ func swarmTemplateBuildOrders(p *swarmtemplate.Plan, idx int, task string, readO
 		if errors.As(err, &fe) {
 			msg = fe.Field + ": " + fe.Reason
 		}
-		return &swarmTemplateOrdersView{Delivery: "not sent: task sent unchanged", Error: msg}, task
+		return &swarmTemplateOrdersView{Delivery: "not sent: task sent unchanged", Error: msg, GateWarning: warning}, task
 	}
 	id, _ := teambrief.TextID(text)
-	v := &swarmTemplateOrdersView{ID: id, Text: text, Delivery: "preview only: not sent (team_briefs=preview)"}
+	v := &swarmTemplateOrdersView{ID: id, Text: text, Delivery: "preview only: not sent (team_briefs=preview)", GateWarning: warning}
 	if mode == "on" {
 		v.Delivery = "sent as the worker's first turn (team_briefs=on)"
 		return v, text
@@ -65,6 +103,9 @@ func swarmTemplatePrintOrders(w io.Writer, v swarmTemplatePreviewWorker) {
 	o := v.Orders
 	if o == nil {
 		return
+	}
+	if o.GateWarning != "" {
+		fmt.Fprintf(w, "   gate warning: %s\n", o.GateWarning)
 	}
 	if o.Error != "" {
 		fmt.Fprintf(w, "   orders: %s (%s)\n", o.Delivery, o.Error)
