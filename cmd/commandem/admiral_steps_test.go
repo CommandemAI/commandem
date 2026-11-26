@@ -282,3 +282,38 @@ func TestAdmiralSyncApplyKeepsUndeliveredRelay(t *testing.T) {
 		t.Fatalf("sync dropped the undelivered relay record: %s", b)
 	}
 }
+
+// Convicted live (t-eff5544a): the asking lane's address went stale when the app
+// relaunched BEFORE the Admiral asked, so the session id was never recorded and
+// the relay gave up. The session is now recorded when the step is created.
+func TestAdmiralRelayReachesAskerAfterRelaunchBetweenCreateAndAsk(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	// relaunch: the original lane's address changes before `asked` runs
+	writeLaneLedger(t, laneRow(origAddrNew, "11111111-2222-3333-4444-555555555555", "stepbeta"), laneRow(admAddr, admSid, "stepalpha"))
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "SQLite")
+	stepAnswers(t)
+	code, out, stderr := ownedReminderCLI(t, "admiral", "relay", "--json")
+	if code != 0 || !strings.Contains(out, `"staged"`) {
+		t.Fatalf("relay must reach the session's new address: %d %s %s", code, out, stderr)
+	}
+	if recs, _ := announce.List(); len(recs) != 1 || recs[0].To != origAddrNew {
+		t.Fatalf("staged: %+v", recs)
+	}
+}
+
+func TestAdmiralRelayGiveUpNamesTheMissingSession(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "Postgres")
+	// the session has no live row at all
+	writeLaneLedger(t, laneRow(admAddr, admSid, "stepalpha"))
+	_, out, _ := ownedReminderCLI(t, "admiral", "relay", "--json")
+	if !strings.Contains(out, `"failed"`) || !strings.Contains(out, "session 11111111-2222-3333-4444-555555555555 has no live lane") {
+		t.Fatalf("give-up reason must name the session: %s", out)
+	}
+}
